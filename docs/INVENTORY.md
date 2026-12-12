@@ -53,8 +53,9 @@ inventory both ways.
   fewer); clothes and bags are put on (what was worn there swaps into the slot); a worn thing taken off goes to the
   first free slot. Tools do nothing on their own yet. `POST /api/inv/use {slot}`, checked on the server: your own
   slot, not in jail, not faster than `energy.use_gap_ms`.
-* **Energy** (0-100, the thin bar above the slots) runs down by `energy.drain_per_hour` (6: about 16 hours from full
-  to empty). Below `energy.low` (25) you walk slower, down to `energy.empty_speed` (0.7) at 0; the server's walking
+* **Energy** (0-100, the thin bar above the slots) runs down by `energy.drain_per_hour` (6) and, since migration 039,
+  also comes back by itself by `energy.regen_per_hour` (30: +5 every 10 minutes), so idle it rises about 24 an hour;
+  training sessions spend it (docs/TRAINING.md). Below `energy.low` (25) you walk slower, down to `energy.empty_speed` (0.7) at 0; the server's walking
   time stretches to match, as it does for a heavy load. What each food gives back is `item_kinds.restore` (water 20,
   soda 12, sandwich 35, chips 10, energy bar 18). Every inventory answer carries `energy` and `energySpeed`.
 
