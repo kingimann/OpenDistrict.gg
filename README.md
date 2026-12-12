@@ -20,7 +20,8 @@ executable. All ownership is virtual and fictional; it has no link to real prope
 | Server program, worker threads, jobs thread (`server/main.okay`) | Builds with the stock compiler and runs; register, login, profile and ledger checked by hand with curl |
 | Playable? | **No.** No map data imported yet and no browser client |
 | Browser client, map renderer | Missing |
-| Rust gateway (TLS, WebSockets) | Missing (planned) |
+| Supabase database through `openwar-pgbridge` (Rust: TLS + SCRAM) | Working against a local PostgreSQL set up like Supabase (TLS + SCRAM); not yet run against a real Supabase project |
+| WebSockets / HTTPS front | Missing (hosting platform terminates HTTPS for now) |
 | Families, territory control, combat, trading, missions, admin dashboard | Missing |
 
 ## Build and test

@@ -13,3 +13,9 @@
 | `panic` takes only a literal; `@test` functions cannot throw | Test boilerplate | Print, then panic with a literal. |
 | Only one `catch` per `try` | Nested try blocks | Nested. |
 | No package/import path for shared modules outside the program folder | Libraries live in `server/lib` | Kept general-purpose so they can move into the standard library. |
+
+## Rust stand-ins (to be replaced when OkayScript has the feature)
+
+| Rust part | Stands in for | Tested |
+|---|---|---|
+| `gateway/src/pgbridge.rs` (`openwar-pgbridge`) | TLS and SCRAM-SHA-256 in the OkayScript PostgreSQL client, needed for Supabase | `tests/api_test.sh` passes (30/30) with the server going through the bridge to a local PostgreSQL that requires TLS (test CA) and SCRAM-SHA-256. Not yet run against a real Supabase project. Uses the vetted `postgres-protocol` (SCRAM) and `rustls` crates. |

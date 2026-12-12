@@ -4,11 +4,14 @@
 # survives a server restart. Needs: build/openwar-server, build/openwar-import, PostgreSQL with the openwar role.
 set -u
 cd "$(dirname "$0")/.."
+# The server's own database settings may point elsewhere (for example at openwar-pgbridge); the checks below always
+# read the test database directly as the openwar role.
+CHECK_PASSWORD=${CHECK_PASSWORD:-openwar_dev}
 export OPENWAR_DB_PASSWORD=${OPENWAR_DB_PASSWORD:-openwar_dev} OPENWAR_DB_NAME=openwar_test OPENWAR_PORT=18080 \
        OPENWAR_WORKERS=32 OPENWAR_DB_CONNECTIONS=8 OPENWAR_AUTH_BURST=100 OPENWAR_MIGRATIONS=server/migrations OPENWAR_STATIC=client
 B=http://127.0.0.1:18080
 J='Content-Type: application/json'
-PSQL() { PGPASSWORD=$OPENWAR_DB_PASSWORD psql -qtA -h 127.0.0.1 -U openwar openwar_test -c "$1"; }
+PSQL() { PGPASSWORD=$CHECK_PASSWORD psql -qtA -h 127.0.0.1 -U openwar openwar_test -c "$1"; }
 pass=0; fail=0
 ok() { if [ "$1" = "$2" ]; then pass=$((pass+1)); echo "  pass  $3"; else fail=$((fail+1)); echo "  FAIL  $3: got [$1] want [$2]"; fi; }
 field() { python3 -c "import sys,json; d=json.load(sys.stdin); print(eval('d'+sys.argv[1]))" "$1"; }
@@ -16,8 +19,8 @@ field() { python3 -c "import sys,json; d=json.load(sys.stdin); print(eval('d'+sy
 PSQL "DROP TABLE IF EXISTS schema_migrations, admin_audit, economy_runs, settings, events, ledger, places, roads, properties, categories, sessions, players, regions CASCADE;
       DROP FUNCTION IF EXISTS run_income(int), property_expenses, property_income, property_value, property_demand, property_floor_area, setting_num CASCADE;" 2>/dev/null
 ./build/openwar-server migrate >/dev/null || { echo "migrate failed"; exit 1; }
-./build/openwar-import region test-city "Test City" CA -79.40 43.64 -79.37 43.66 >/dev/null
-./build/openwar-import load test-city tests/fixtures/overpass_small.json >/dev/null
+OPENWAR_DB_PORT=5432 OPENWAR_DB_USER=openwar OPENWAR_DB_PASSWORD=$CHECK_PASSWORD ./build/openwar-import region test-city "Test City" CA -79.40 43.64 -79.37 43.66 >/dev/null
+OPENWAR_DB_PORT=5432 OPENWAR_DB_USER=openwar OPENWAR_DB_PASSWORD=$CHECK_PASSWORD ./build/openwar-import load test-city tests/fixtures/overpass_small.json >/dev/null
 PSQL "UPDATE settings SET value = '5' WHERE key = 'economy.tick_seconds'"
 
 start() { ./build/openwar-server > /tmp/openwar_api_test.log 2>&1 & SERVER=$!; for i in $(seq 50); do curl -s -m1 $B/healthz >/dev/null && return; sleep 0.1; done; echo "server did not start"; exit 1; }
