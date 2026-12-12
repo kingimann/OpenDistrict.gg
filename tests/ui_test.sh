@@ -50,11 +50,15 @@ PSQL "DELETE FROM venue_found; DELETE FROM venues; DELETE FROM venue_tiles; UPDA
 node tests/browser/places.js "$OUT"
 # the inventory (032): a store beside the restaurant; drag things for real (mouse, then touch)
 PSQL "DELETE FROM inventories WHERE kind <> 'player'; DELETE FROM venues WHERE property_id = 2; INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'shop', 2, 'Thimble Store', centroid, 'test' FROM properties WHERE id = 2" >/dev/null
+# since 040 cash is notes in the pockets: these start with the game's own $5,000 (one stack), not the old $250,000
+# (eight full stacks, no free pocket)
+PSQL "UPDATE settings SET value = '5000' WHERE key = 'economy.starting_cash'" >/dev/null
 node tests/browser/inventory.js "$OUT"
 node tests/browser/police.js "$OUT"   # a call sends officers; a chase; stopped; a bribe
 node tests/browser/taps.js "$OUT"   # taps on a phone select people, cars and houses; they stay selected
 node tests/browser/mapcache.js "$OUT"   # the map from cached bitmaps on a phone: pixel for pixel, recolours, frames only when needed
 node tests/browser/hotbar.js "$OUT"   # the hotbar: pick, drink, wear, drag to and from the inventory; nothing covered
+PSQL "UPDATE settings SET value = '250000' WHERE key = 'economy.starting_cash'" >/dev/null
 PSQL "UPDATE settings SET value = '40' WHERE key = 'places.reach_m'" >/dev/null
 PSQL "UPDATE settings SET value = '120' WHERE key = 'street.crime_cooldown_s'" >/dev/null
 node tests/browser/errands.js "$OUT" desktop   # errand mini-games (030), all six kinds played for real
