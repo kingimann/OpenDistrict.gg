@@ -64,7 +64,7 @@ Sources (all OpenStreetMap data, © OpenStreetMap contributors, ODbL 1.0; the pa
 | Source | Licence | Used for |
 |---|---|---|
 | BBBike city extracts, https://download.bbbike.org/osm/bbbike/ | ODbL 1.0 (OSM data) | cities BBBike has (e.g. Toronto) |
-| openstreetmap.fr extracts, https://download.openstreetmap.fr/extracts/ | ODbL 1.0 (OSM data) | the other cities, cut to the city with --bbox |
+| openstreetmap.fr extract extracts (download.openstreetmap.fr), https://download.openstreetmap.fr/extracts/ | ODbL 1.0 (OSM data) | the other cities, cut to the city with --bbox |
 
 Each load records its source in `map_tiles.note` ("pbf: <source>"). Measured 2026-12-12 on BBBike Toronto
 (102 MB, 10.8M nodes): reading and filtering 11 s, 1.0M rows (721k buildings, 225k roads, 61k areas), 311 MB of
@@ -162,3 +162,20 @@ from there before asking Overpass.
 
 | City | Extract (source, OSM data as of) | Radius | Pieces | Size |
 |---|---|---|---|---|
+| Toronto | BBBike city extract Toronto (download.bbbike.org), OSM data as of 2026-12-05 | 18 km | 5,235 | 50.9 MB |
+| Buenos Aires | BBBike city extract BuenosAires (download.bbbike.org), OSM data as of 2026-12-05 | 15 km | 2,808 | 12.7 MB |
+| Mexico City | BBBike city extract MexicoCity (download.bbbike.org), OSM data as of 2026-12-05 | 15 km | 1,834 | 17.1 MB |
+| Delhi and New Delhi | BBBike city extract NewDelhi (download.bbbike.org), OSM data as of 2026-12-05 | 15 km | 2,226 | 20.3 MB |
+| Tokyo | BBBike city extract Tokyo (download.bbbike.org), OSM data as of 2026-12-05 | 15 km | 2,400 | 87.5 MB |
+| New York | BBBike city extract NewYork (download.bbbike.org), OSM data as of 2026-12-05 | 15 km | 3,310 | 63.8 MB |
+| Los Angeles | BBBike city extract LosAngeles (download.bbbike.org), OSM data as of 2026-12-05 | 15 km | 2,765 | 79.6 MB |
+| Kolkata and Haora | openstreetmap.fr extract asia/india/west_bengal (download.openstreetmap.fr), OSM data as of 2026-12-09 | 15 km | 2,237 | 29.2 MB |
+| Mumbai | openstreetmap.fr extract asia/india/maharashtra (download.openstreetmap.fr), OSM data as of 2026-12-09 | 15 km | 2,133 | 16.4 MB |
+| Shanghai | openstreetmap.fr extract asia/china/shanghai (download.openstreetmap.fr), OSM data as of 2026-12-09 | 15 km | 2,600 | 14.4 MB |
+| São Paulo | openstreetmap.fr extract south-america/brazil/southeast/sao-paulo (download.openstreetmap.fr), OSM data as of 2026-12-11 | 15 km | 2,265 | 91.5 MB |
+| **All** | | | **29,813** | **483 MB** of the 1,000 MB cap |
+
+The extracts are © OpenStreetMap contributors under the ODbL 1.0, cut by BBBike (weekly city extracts) and
+openstreetmap.fr (daily regional extracts). Pieces are only written wholly inside an extract's box, so a city whose
+extract is smaller than the radius (Mexico City) has fewer; anything not cached still comes from Overpass. To
+refresh a city: download its extract again, `build`, `upload` (same names: pieces are replaced).
