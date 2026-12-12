@@ -136,3 +136,7 @@ body.offline #live-dot { background: #777; }
 
 /* on a phone the property panel is a bottom sheet: the map hint would show through it, so hide it while the panel is open */
 @media (max-width: 639px) { body:has(#panel:not([hidden])) #zoom-hint { display: none; } }
+
+/* guest play */
+button.wide { width: 100%; margin-top: 10px; }
+button.small { padding: 6px 10px; font-size: 13px; align-self: center; }

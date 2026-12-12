@@ -17,7 +17,7 @@ public struct ErrorReply : json.Fields {
     @json(required) public string error
 }
 
-// POST /api/register and /api/login. The browser sends this.
+// POST /api/register, /api/login and /api/claim (a guest saving progress). The browser sends this.
 @json(strict)
 public struct Credentials : json.Fields {
     @json(required) public string username
@@ -25,7 +25,7 @@ public struct Credentials : json.Fields {
 }
 
 // The signed-in player's profile (GET /api/me, and inside other replies). channel: the Supabase Realtime topic of the
-// player's own events (keep it private).
+// player's own events (keep it private). guest: a guest who has not saved their progress yet (POST /api/claim).
 @json(strict)
 public struct Player : json.Fields {
     @json(required) public long id
@@ -41,9 +41,10 @@ public struct Player : json.Fields {
     @json(required) public double incomePerHour
     @json(required) public long netWorth
     @json(required) public string channel
+    @json(required) public bool guest
 }
 
-// POST /api/register and /api/login: the session token and the profile.
+// POST /api/register, /api/login and /api/guest: the session token and the profile.
 @json(strict)
 public struct TokenReply : json.Fields {
     @json(required) public string token
