@@ -313,35 +313,56 @@ dialog.start input { display: block; width: 100%; margin: var(--s3) 0 var(--s2);
 #citycard small { display: block; color: var(--muted); text-transform: uppercase; letter-spacing: 0.14em; font-size: 11px; }
 #citycard b { font-family: var(--serif); font-size: 28px; color: var(--gold); }
 #citycard.out { animation: out 0.5s ease-in forwards; }
-/* ---- talking to people on the street ---------------------------------------------------------------------------- */
-#talk { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 22; display: flex; gap: var(--s3);
-  align-items: flex-start; width: min(420px, calc(100vw - 32px)); padding: var(--s3) var(--s4); border-radius: var(--r3);
+/* ---- people on the street: the action panel, the challenges, wanted stars, errands ---------------------------------- */
+#talk { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 22; width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 180px); overflow: auto; padding: var(--s3) var(--s4) var(--s4); border-radius: var(--r3);
   background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); }
 #talk.pop { animation: talkIn 0.25s ease-out; }
 @keyframes talkIn { from { opacity: 0; transform: translate(-50%, 10px); } }
+#talk .talk-head { display: flex; gap: var(--s3); align-items: center; }
 #talk .talk-main { flex: 1; min-width: 0; }
 #talk b { display: block; font-family: var(--serif); font-size: 18px; }
 #talk small { display: inline-block; margin-top: 2px; padding: 1px 8px; border-radius: 99px; font-size: 12px;
   background: var(--surface-3); color: var(--muted); }
-#talk small[data-mood="happy"] { color: var(--green-text); }
-#talk small[data-mood="angry"] { color: var(--red-text); }
-#talk small[data-mood="scared"] { color: #d9b56a; }
-#talk small[data-mood="drunk"] { color: #c79ae0; }
-#talk small[data-mood="police"] { color: #8fb0ef; }
-#talk p { margin: var(--s2) 0 0; font-size: 15px; }
-#talk button.small { margin-top: var(--s2); }
-#talk-close { flex: none; }
-/* a top-down portrait in the same colours as on the map */
-.face { flex: none; position: relative; width: 44px; height: 44px; border-radius: 50%; background: var(--surface-3);
-  border: 1px solid var(--line); overflow: hidden; }
-.face::before { content: ""; position: absolute; left: 6px; right: 6px; bottom: -10px; height: 26px; border-radius: 50%;
-  background: var(--top, #555); }
-.face::after { content: ""; position: absolute; left: 13px; top: 6px; width: 18px; height: 20px; border-radius: 50%;
-  background: var(--skin, #c98e62); box-shadow: 0 -5px 0 -1px var(--head, #333); }
-.face.car::before { left: 4px; right: 4px; bottom: 12px; height: 18px; border-radius: 6px; background: #e9edf2;
-  box-shadow: inset 12px 0 0 #1d2f5c; }
-.face.car::after { left: 18px; top: 9px; width: 8px; height: 5px; border-radius: 1px; background: #d63b3b;
-  box-shadow: 0 0 0 0 transparent, 8px 0 0 #3b6bd6; }
+#talk-rel { margin-left: 6px; font-size: 12px; color: var(--muted); }
+#talk-line { margin: var(--s3) 0 0; font-size: 15px; }
+#talk-line:empty { display: none; }
+#talk .acts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: var(--s3); }
+#talk .acts button { padding: 8px 6px; font-size: 13px; }
+#talk .acts .crime { border-color: #6b2a26; color: var(--red-text); }
+#talk-extra:empty { display: none; }
+#talk-extra { margin-top: var(--s2); display: flex; flex-wrap: wrap; gap: 6px; }
+.pdot { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 3px solid rgba(10, 12, 15, 0.8); background: #888; }
+.pdot.police { background: #3b6bd6; border-color: #e9edf2; }
+#game { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: var(--s3); padding: var(--s5); background: rgba(8, 9, 11, 0.92); text-align: center; touch-action: manipulation; }
+#game h3 { margin: 0; font-family: var(--serif); font-size: 24px; color: var(--gold); }
+#game p { margin: 0; max-width: 360px; }
+#game .bar { width: min(360px, 80vw); height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+#game .bar i { display: block; height: 100%; width: 100%; background: var(--gold); transform-origin: left; }
+#game-body { display: flex; flex-direction: column; align-items: center; gap: var(--s4); margin-top: var(--s3); }
+.eye { width: 120px; height: 120px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; font-weight: 600;
+  background: #3a1d1b; border: 4px solid var(--blood-hi); color: var(--red-text); transition: background 0.12s, border-color 0.12s; }
+.eye.away { background: #173222; border-color: var(--ok); color: var(--green-text); }
+.attention { width: min(320px, 76vw); height: 14px; border-radius: 7px; background: var(--surface-3); overflow: hidden; }
+.attention i { display: block; height: 100%; background: linear-gradient(90deg, var(--ok), #d9b56a, var(--blood-hi)); }
+.reach { min-width: 200px; min-height: 64px; font-size: 18px; }
+.moves { display: flex; gap: 8px; min-height: 52px; align-items: center; }
+.moves span { width: 44px; height: 44px; border-radius: 10px; display: grid; place-items: center; font-size: 22px;
+  background: var(--surface-3); border: 1px solid var(--line); }
+.moves span.done { background: var(--gold-soft); border-color: var(--gold); }
+.pad { display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(2, 64px); gap: 8px; }
+.pad button { font-size: 26px; padding: 0; }
+.pad [data-d=up] { grid-column: 2; grid-row: 1; }
+.pad [data-d=left] { grid-column: 1; grid-row: 2; }
+.pad [data-d=down] { grid-column: 2; grid-row: 2; }
+.pad [data-d=right] { grid-column: 3; grid-row: 2; }
+#streetbar { position: fixed; top: 76px; left: 16px; z-index: 18; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+#wanted { padding: 4px 10px; border-radius: 99px; background: rgba(60, 18, 16, 0.92); border: 1px solid var(--blood);
+  color: #ffd66b; font-size: 15px; letter-spacing: 2px; }
+#errand { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-radius: var(--r2); background: var(--surface);
+  border: 1px solid var(--gold-dark); font-size: 13px; max-width: min(420px, calc(100vw - 32px)); }
+@media (max-width: 700px) { #streetbar { top: 128px; } }
 
 @keyframes cityIn { from { opacity: 0; transform: translate(-50%, -40%); } }
 

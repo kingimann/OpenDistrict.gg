@@ -12,7 +12,8 @@ const FADE_MS = 2500;
 const PER_TILE = 3.2;           // walkers per tile per window at the busiest hour in an ordinary street
 const POLICE_PER_TILE = 0.07;   // police on foot per tile per window (later: the district's police level)
 const CARS_PER_TILE = 0.025;    // police cars per tile per window
-const TRAFFIC_PER_TILE = 0.9;   // ordinary cars per tile per window at the busiest hour
+const TRAFFIC_PER_TILE = 0.9;
+const LOCALS = 2;               // the first walkers of a tile are its locals: the same people (id, name) all day   // ordinary cars per tile per window at the busiest hour
 
 export type Mood = "happy" | "busy" | "tired" | "angry" | "scared" | "drunk";
 export type PersonKind = "walker" | "police" | "car" | "traffic";   // car: a police car; traffic: anyone's car
@@ -230,6 +231,11 @@ export class Street {
     return out;
   }
 
+  // A person drawn now, by id (to follow them), or null.
+  find(id: string): Person | null {
+    return this.last.find((p) => p.id === id) ?? null;
+  }
+
   // The person drawn nearest the world point (x, y) within `radius` world units, or null.
   personAt(x: number, y: number, radius: number): Person | null {
     let best: Person | null = null, bd = radius;
@@ -270,9 +276,13 @@ export class Street {
     for (let i = 0; i < kinds.length; i++) {
       if (out.length >= cap) return;
       const kind = kinds[i]!;
-      const id = `${tx}/${ty}/${born}/${i}`;
+      // a local is out in every other window (so never twice at once) under the id the server remembers
+      const local = kind === "walker" && i < LOCALS;
+      if (local && born % 2 !== 0) continue;
+      const id = local ? `${tx}/${ty}/L${i}` : `${tx}/${ty}/${born}/${i}`;
       const pr = rng(hash(id));
-      const mood: Mood = kind === "walker" ? moodFor(pr, hour, info) : "busy";
+      const pathR = local ? rng(hash(`${id}@${born}`)) : pr;   // a local walks a new way each time
+      const mood: Mood = kind === "walker" ? moodFor(local ? pathR : pr, hour, info) : "busy";
       const driving = kind === "car" || kind === "traffic";
       const look: Look = {
         skin: pick(pr, SKIN), hair: pick(pr, HAIR),
@@ -283,12 +293,13 @@ export class Street {
       const name = kind === "car" ? "Police patrol" : kind === "traffic" ? "" : `${pick(pr, FIRST)} ${pick(pr, SUR_A)}${pick(pr, SUR_B)}`;
       const line = kind === "walker" ? pick(pr, LINES[mood]) : pick(pr, POLICE_LINES);
       const speed = driving ? 6 + pr() * 5 : kind === "police" ? 1.3 : (1.2 + pr() * 0.4) * SPEED[mood];
-      let cached = this.paths.get(id);
+      const pathKey = `${id}@${born}`;
+      let cached = this.paths.get(pathKey);
       if (!cached) {
-        const path = this.walk(pr, starts, speed * (LIFE_MS / 1000) + 5, kind, metresPerUnit);
+        const path = this.walk(local ? pathR : pr, starts, speed * (LIFE_MS / 1000) + 5, kind, metresPerUnit);
         if (!path) continue;
         cached = { path, seen: now };
-        this.paths.set(id, cached);
+        this.paths.set(pathKey, cached);
       }
       cached.seen = now;
       let along = (age / 1000) * speed;

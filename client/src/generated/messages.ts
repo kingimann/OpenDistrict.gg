@@ -231,6 +231,71 @@ export interface PlaceOffer {
   rent: RentOffer | null;
   job: JobOffer | null;
 }
+export interface StreetContact {
+  ped: string;
+  name: string;
+  mood: string;
+  rel: number;
+  recruited: boolean;
+}
+export interface StreetPlace {
+  kind: string;
+  label: string;
+  lon: number;
+  lat: number;
+  property: number;
+}
+export interface StreetTask {
+  id: number;
+  kind: string;
+  label: string;
+  lon: number;
+  lat: number;
+  pay: number;
+  expiresAt: string;
+}
+export interface StreetReply {
+  action: string;
+  contact: StreetContact;
+  line: string | null;
+  hint: StreetPlace | null;
+  place: StreetPlace | null;
+  task: StreetTask | null;
+  cash: number;
+  reputation: number;
+  wanted: number;
+}
+export interface StreetChallenge {
+  id: string;
+  kind: string;
+  difficulty: number;
+  timeMs: number;
+  taps: number;
+  windows: number[][];
+  moves: string[];
+  showMs: number;
+  expiresAt: string;
+  contact: StreetContact;
+}
+export interface StreetOutcome {
+  success: boolean;
+  kind: string;
+  loot: number;
+  line: string;
+  wanted: number;
+  caught: boolean;
+  fine: number;
+  jailedUntil: string | null;
+  cash: number;
+  skill: number;
+}
+export interface StreetStatus {
+  wanted: number;
+  jailedUntil: string | null;
+  skill: number;
+  task: StreetTask | null;
+  contacts: StreetContact[];
+}
 export interface PropertyBills {
   id: number;
   lines: unknown;

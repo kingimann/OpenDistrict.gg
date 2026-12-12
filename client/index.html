@@ -116,11 +116,24 @@
 
 <div id="zoom-hint" hidden>Zoom in to see buildings</div>
 <div id="citycard" hidden aria-live="polite"><small>Travelling to</small><b id="citycard-name"></b></div>
-<div id="talk" hidden role="status" aria-live="polite">
-  <i id="talk-face" class="face"></i>
-  <div class="talk-main"><b id="talk-name"></b><small id="talk-mood"></small><p id="talk-line"></p>
-    <button type="button" class="ghost small" id="talk-walk" hidden>Walk over</button></div>
-  <button type="button" class="ghost icon small" id="talk-close" aria-label="Close" title="Close">×</button>
+<div id="talk" hidden role="dialog" aria-label="Someone on the street">
+  <div class="talk-head"><i id="talk-dot" class="pdot"></i>
+    <div class="talk-main"><b id="talk-name"></b><small id="talk-mood"></small><span id="talk-rel"></span></div>
+    <button type="button" class="ghost icon small" id="talk-close" aria-label="Close" title="Close">×</button></div>
+  <p id="talk-line"></p>
+  <div id="talk-extra"></div>
+  <div id="talk-acts" class="acts"></div>
+</div>
+<div id="game" hidden role="dialog" aria-label="Street challenge">
+  <h3 id="game-title"></h3>
+  <p id="game-help" class="muted"></p>
+  <div class="bar"><i id="game-time"></i></div>
+  <div id="game-body"></div>
+</div>
+<div id="streetbar">
+  <div id="wanted" hidden title="Wanted level: police come for you if you are caught"></div>
+  <div id="errand" hidden><svg class="i"><use href="#i-work"/></svg><span id="errand-text"></span>
+    <button type="button" class="gold small" id="errand-done">I'm here</button></div>
 </div>
 <div id="startpick" hidden role="status"><svg class="i"><use href="#i-map"/></svg><span>Tap any street to choose where you start</span></div>
 <button id="btn-home" class="ghost icon" hidden title="Go home" aria-label="Go home"><svg class="i"><use href="#i-home"/></svg></button>

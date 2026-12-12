@@ -36,6 +36,11 @@ PSQL "UPDATE settings SET value = '1' WHERE key = 'start.radius_m'" >/dev/null  
 node tests/browser/move.js "$OUT"
 node --no-warnings tests/street_unit.mjs
 node tests/browser/street.js "$OUT"
+PSQL "DELETE FROM street_peds; UPDATE settings SET value = '0' WHERE key = 'street.crime_cooldown_s'" >/dev/null
+node tests/browser/street2.js "$OUT"
+PSQL "DELETE FROM street_peds" >/dev/null
+node tests/browser/street2.js "$OUT" mug
+PSQL "UPDATE settings SET value = '120' WHERE key = 'street.crime_cooldown_s'" >/dev/null
 node tests/browser/email.js "$OUT"
 PSQL "$NEW_ECONOMY; UPDATE properties SET owner_player_id = NULL, acquired_at = NULL WHERE id IN (1, 2, 3); UPDATE settings SET value = '8000' WHERE key = 'start.radius_m'; UPDATE rent_tiers SET share = CASE tier WHEN 'rundown' THEN 100 ELSE 0 END; UPDATE job_kinds SET seconds = 3 WHERE category = 'restaurant'" >/dev/null
 node tests/browser/start.js "$OUT"
