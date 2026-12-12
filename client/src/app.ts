@@ -18,6 +18,7 @@ import { errandText, runErrand } from "./errands.js";
 import { initPhone } from "./phone.js";
 import { initSocial } from "./social.js";
 import { initTraining } from "./training.js";
+import { initLoot } from "./loot.js";
 import type {
   ActionReply, Credentials, GameEvent, Inspection, PlaceOffer, PropertyBills, StartCity, TravelMode, TravelState, TileLoaded, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
   Region, SearchHit, TokenReply, StreetChallenge, StreetContact, StreetGangs, StreetLook, StreetOutcome, PoliceAnswer, PlaceKinds, PlaceNearest, PlaceUse, Places, StreetPlace, StreetReply, StreetStatus,
@@ -1259,6 +1260,10 @@ initSocial({ toast, key: newKey, route: (d) => void openTravelSheet(d), refresh:
   view: () => ({ lon: map.centre[0], lat: map.centre[1], zoom: map.currentZoom }), me: () => me?.id ?? 0, guest: () => !me || me.guest });
 // character and training (client/src/training.ts): the stats screen and sessions at training places
 initTraining({ toast, key: newKey, refresh: () => void loadMe(), name: () => me?.username ?? "" });
+// loot spots and finds (client/src/loot.ts): a layer over the map; what is found opens in the inventory
+initLoot({ toast, key: newKey, refresh: () => void loadMe(), ask, openInv: (inv) => void inventory.open({ inv }),
+  here: () => map.characterAt(),
+  view: () => ({ lon: map.centre[0], lat: map.centre[1], zoom: map.currentZoom }) });
 // at the place: the errand's mini-game (client/src/errands.ts), checked and paid by the server
 $("errand-done").addEventListener("click", () => void runErrand({ toast, key: newKey, done: () => {
   $("errand").hidden = true;

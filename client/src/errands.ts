@@ -80,7 +80,7 @@ function open(g: ErrandGame, title: string, help: string, body: string, onEnd: (
   $("game-title").textContent = title;
   $("game-help").textContent = help;
   $("game-body").innerHTML = `<div class="eg">${body}</div>
-    <div class="eg-foot"><span class="eg-pay">$${g.pay} · ${esc(g.level)}</span>
+    <div class="eg-foot"><span class="eg-pay">${g.pay ? `$${g.pay} · ` : ""}${esc(g.level)}</span>
     <button type="button" class="ghost small" id="eg-stop">Stop</button></div>`;
   $("game").hidden = false;
   const t0 = performance.now() - g.elapsedMs;
@@ -251,12 +251,13 @@ function playPipes(g: ErrandGame, p: ErrandPipes): Promise<Answer> {
 function playTiming(g: ErrandGame, tm: ErrandTiming): Promise<Answer> {
   return new Promise((resolve) => {
     const taps: number[] = [];
-    const dog = g.kind === "dogwalk";
-    const r = open(g, dog ? "Dog walk" : "Carrying",
-      dog ? "He pulls! Tap Walk when the lead is in the green to keep him on the path." : "Tap Step when the boxes are steady (in the green).",
-      `<div class="eg-track"><div class="eg-rail"><i class="eg-zone" id="eg-zone"></i><i class="eg-marker ${dog ? "dog" : "box"}" id="eg-marker"></i></div></div>
+    const dog = g.kind === "dogwalk", pick = g.kind === "lockpick";
+    const r = open(g, pick ? "Lockpick" : dog ? "Dog walk" : "Carrying",
+      pick ? "Tap Pick when the pin lines up with the green. Miss and the alarm goes off."
+        : dog ? "He pulls! Tap Walk when the lead is in the green to keep him on the path." : "Tap Step when the boxes are steady (in the green).",
+      `<div class="eg-track"><div class="eg-rail"><i class="eg-zone" id="eg-zone"></i><i class="eg-marker ${pick ? "pin" : dog ? "dog" : "box"}" id="eg-marker"></i></div></div>
        <div class="eg-count" id="eg-count"></div>
-       <button type="button" class="gold reach" id="eg-go">${dog ? "Walk" : "Step"}</button>`,
+       <button type="button" class="gold reach" id="eg-go">${pick ? "Pick" : dog ? "Walk" : "Step"}</button>`,
       () => resolve({ taps }));
     let cue = tm.firstMs, raf = 0, flash = "";
     const zone = $("eg-zone"), marker = $("eg-marker");
@@ -285,7 +286,7 @@ function playTiming(g: ErrandGame, tm: ErrandTiming): Promise<Answer> {
       const x = (t - cue) / tm.periodMs + z.phase;
       const pos = 1 - Math.abs(2 * (x - Math.floor(x)) - 1);
       taps.push(t);
-      flash = pos >= z.lo - 0.02 && pos <= z.hi + 0.02 ? "Nice!" : dog ? "He pulled!" : "Wobbly!";
+      flash = pos >= z.lo - 0.02 && pos <= z.hi + 0.02 ? (pick ? "Click!" : "Nice!") : pick ? "It slipped!" : dog ? "He pulled!" : "Wobbly!";
       setTimeout(() => (flash = ""), tm.gapMs - 100);
       cue = t + tm.gapMs;
       if (taps.length >= tm.rounds.length) {
