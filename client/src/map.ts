@@ -166,6 +166,7 @@ export class GameMap {
   }
   // The static layers (areas, roads, buildings, arrows, road names) are drawn once into cached bitmaps (rastercache.ts);
   // a frame copies them and draws only what moves or is selected over them.
+  private pinching = false;   // two fingers on the map
   private readonly raster = new RasterCache((ctx, rz, box) => this.drawStatic(ctx, rz, box), "#0d0f12");
   private looping = false;
   private started = false;
@@ -868,7 +869,8 @@ export class GameMap {
   private draw(): void {
     this.dirty = false;
     const ctx = this.ctx;
-    const more = this.raster.draw(ctx, { cx: this.cx, cy: this.cy, zoom: this.zoom, width: this.width, height: this.height, dpr: this.dpr, now: performance.now() });
+    const more = this.raster.draw(ctx, { cx: this.cx, cy: this.cy, zoom: this.zoom, width: this.width, height: this.height, dpr: this.dpr, now: performance.now(),
+      moving: this.pinching || this.anim !== null });
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     const sel = this.zoom >= BUILDINGS_FROM ? this.selectedRings() : null;
     if (sel) {
@@ -1475,7 +1477,13 @@ export class GameMap {
   }
 
   // People on their own canvas, up to 30 times a second, at zoom 16 and closer.
+  private zoomMovedAt = -Infinity;
+  private lastStreetZoom = NaN;
   private drawStreet(t: number): void {
+    if (this.zoom !== this.lastStreetZoom) {
+      this.lastStreetZoom = this.zoom;
+      this.zoomMovedAt = t;
+    }
     const show = this.zoom >= 16 && !this.anim && !this.streetOff;
     if (!show) {
       if (this.streetShown) {
@@ -1498,7 +1506,11 @@ export class GameMap {
     const pad = 40 / this.scale;
     const box: [number, number, number, number] = [this.wx(0) - pad, this.wy(0) - pad, this.wx(this.width) + pad, this.wy(this.height) + pad];
     const phone = this.width < 700 || (window.matchMedia?.("(pointer: coarse)").matches ?? false);
-    const people = this.street.people(box, Date.now(), phone ? 80 : 150, (x, y) => this.tileInfo(x, y));
+    // while a pinch or the wheel changes the zoom, the people stay where they are (drawn at the new scale) instead of
+    // the street being worked out again for a view that changes every frame
+    const zooming = this.pinching || t - this.zoomMovedAt < 160;
+    const people = zooming && this.street.drawn().length ? [...this.street.drawn()]
+      : this.street.people(box, Date.now(), phone ? 80 : 150, (x, y) => this.tileInfo(x, y));
     const size = this.personSize();
     // cars under people
     const onFoot = (x: Person): number => (x.kind === "car" || x.kind === "traffic" ? 0 : 1);
@@ -1685,6 +1697,7 @@ export class GameMap {
       if (pointers.size === 2) {
         const [a, b] = [...pointers.values()] as [{ x: number; y: number }, { x: number; y: number }];
         pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), zoom: this.zoom, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+        this.pinching = true;
         drag = null;
       }
     });
@@ -1721,7 +1734,10 @@ export class GameMap {
     const end = (e: PointerEvent): void => {
       pointers.delete(e.pointerId);
       c.classList.remove("dragging");
-      if (pointers.size < 2) pinch = null;
+      if (pointers.size < 2) {
+        pinch = null;
+        this.pinching = false;
+      }
       if (pointers.size > 0) return;
       // what the last tap did, for the browser tests
       this.canvas.dataset.tap = moved ? "drag" : e.type !== "pointerup" ? e.type : e.button !== 0 ? "button" : "";

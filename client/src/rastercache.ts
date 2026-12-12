@@ -39,6 +39,7 @@ export interface FrameView {
   height: number;
   dpr: number;
   now: number;         // performance.now()
+  moving?: boolean;    // a pinch or a fly under way: the bitmaps are only scaled, none drawn, until it settles
 }
 
 export class RasterCache {
@@ -82,17 +83,13 @@ export class RasterCache {
       this.zoomChanged = v.now;
     }
     let pending = false;
+    // While the zoom moves (a pinch, a fly, the wheel) the bitmaps are only scaled: nothing is drawn until it has been
+    // still for SETTLE_MS, then the bitmaps are drawn sharp for the new zoom.
+    const moving = !!v.moving || v.now - this.zoomChanged < SETTLE_MS;
     if (Number.isNaN(this.rz)) this.rz = v.zoom;
     else if (v.zoom !== this.rz) {
-      // settled: tiles drawn for exactly this zoom (sharp)
-      if (v.now - this.zoomChanged >= SETTLE_MS) {
-        this.rz = v.zoom;
-      } else {
-        // still moving: on to the nearest whole zoom once the tiles would be scaled too far (whole zooms come back in
-        // a pinch or a fly, so their tiles are often still here)
-        if (Math.abs(v.zoom - this.rz) > 1) this.rz = Math.round(v.zoom);
-        pending = true;   // come back to draw it sharp once it settles
-      }
+      if (!moving) this.rz = v.zoom;   // settled: tiles drawn for exactly this zoom (sharp)
+      else pending = true;             // come back to draw it sharp once it settles
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = this.background;
@@ -106,8 +103,9 @@ export class RasterCache {
       if (!t || t.dpr !== v.dpr || this.stale(t)) todo.push({ i, j, d, t });
     }
     todo.sort((a, b) => a.d - b.d);
-    // Missing places show another zoom's tiles still here, scaled, meanwhile. Only when there is nothing at all to show (the first map) is every tile drawn at once; otherwise as many as
-    // fit in this frame's time, at least one, so a zoom never stalls a frame.
+    // Missing places show another zoom's tiles still here, scaled, meanwhile. Only when there is nothing at all to show
+    // (the first map) is every tile drawn at once; otherwise as many as fit in this frame's time, at least one, so a
+    // zoom never stalls a frame.
     const missing = need.some(({ i, j }) => !this.tiles.has(`${this.rz}/${i}/${j}`));
     // the nearest other zoom with tiles in view (one only: each layer is a full-screen copy)
     const other = missing ? [...new Set([...this.tiles.values()].map((t) => t.rz))].filter((z) => z !== this.rz)
@@ -116,7 +114,8 @@ export class RasterCache {
     const shown = need.length > todo.length || todo.some((w) => w.t) || others.length > 0;
     let done = 0;
     for (const w of todo) {
-      if (shown && done > 0 && performance.now() - start > BUDGET_MS) {
+      // moving: nothing drawn (places not yet drawn show the background until it settles), unless nothing at all shows
+      if (shown && (moving || (done > 0 && performance.now() - start > BUDGET_MS))) {
         pending = true;
         break;
       }
