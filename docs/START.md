@@ -25,34 +25,44 @@ outside your network can reach it unless you choose to open it up.
   at run time for TLS and password hashing).
 * The database password of the `openwar` role (see `docs/DEPLOY_SUPABASE.md`, step 2). Keep it out of chats and repos.
 
-## 1. Unpack and configure
+## 0. Set the database password (once)
+
+In the Supabase dashboard of the OkayEngine project: SQL editor, run (with a long random password of your own):
+
+```sql
+ALTER ROLE openwar PASSWORD 'choose-a-long-random-password';
+```
+
+The role, the `openwar` schema, all migrations and downtown Toronto are already in Supabase (done 2026-12-12).
+
+## 1. Unpack and configure (in Ubuntu / WSL2)
 
 ```bash
+sudo apt update && sudo apt install -y libssl3 libsodium23 ca-certificates
 tar xzf openwar-*-linux-x64.tar.gz && cd openwar-*-linux-x64
 cp openwar.env.example openwar.env && chmod 600 openwar.env
-nano openwar.env          # put the database password in OPENWAR_DB_PASSWORD
+nano openwar.env          # OPENWAR_DB_PASSWORD=<the password from step 0>; for play on this PC only,
+                          # OPENWAR_LISTEN=127.0.0.1
 ```
 
-## 2. Create the tables and load a city
+## 2. Check the database connection
 
 ```bash
-./run.sh migrate
-tools/fetch_osm.sh 43.640 -79.405 43.662 -79.375 data/downtown.json          # downtown Toronto, ~9 MB
-./run.sh import toronto "Toronto (downtown)" CA -79.405 43.640 -79.375 43.662 data/downtown.json
+./run.sh migrate          # should print nothing new: everything is already applied
 ```
 
-Running the import again later updates the map and keeps every owner.
+If it prints `database: ...`, the password or network is wrong (see the end of this page).
 
-## 3. Start
+## 3. Play
 
 ```bash
-./run.sh                  # serves http://<machine>:8080
+./run.sh                  # starts the game and the map streamer; stop with Ctrl+C
 ```
 
-Open `http://<machine-address>:8080` in a browser. For other people over the internet, put HTTPS in front, for
-example Caddy (`sudo apt install caddy`, then a `/etc/caddy/Caddyfile` with `game.example.com { reverse_proxy
-127.0.0.1:8080 }` and `OPENWAR_LISTEN=127.0.0.1`, `OPENWAR_TRUST_FORWARDED=1` in `openwar.env`). To keep it running
-after you log out, use a systemd service or `tmux`.
+Open `http://localhost:8080` in your browser (Windows browsers reach WSL2 at localhost). Sign up, and you start in
+downtown Toronto; search any city and press Enter to go anywhere: the area streams in within a minute or so (the
+mapper downloads it from OpenStreetMap; its progress is in `mapper.log`). Friends on your home network can join at
+`http://<your PC's address>:8080` if you set `OPENWAR_LISTEN=0.0.0.0`.
 
 ## What players can do today
 
