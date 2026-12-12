@@ -99,6 +99,13 @@ function main() -> int {
     typescript.Declare<messages_games.Party>(ref c)
     typescript.Declare<messages_games.PartyInvite>(ref c)
     typescript.Declare<messages_games.PartyStatus>(ref c)
+    typescript.Declare<messages_games.TrainingStat>(ref c)
+    typescript.Declare<messages_games.TrainingSession>(ref c)
+    typescript.Declare<messages_games.TrainingDone>(ref c)
+    typescript.Declare<messages_games.TrainingIntensity>(ref c)
+    typescript.Declare<messages_games.TrainingPlace>(ref c)
+    typescript.Declare<messages_games.TrainingHome>(ref c)
+    typescript.Declare<messages_games.TrainingStatus>(ref c)
     try {
         try fs.WriteAll(path.AsStr(), c.Text().AsStr())
     } catch (os.IoError e) {
