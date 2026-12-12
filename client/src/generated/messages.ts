@@ -253,6 +253,8 @@ export interface StreetTask {
   lat: number;
   pay: number;
   expiresAt: string;
+  game: string;
+  level: string;
 }
 export interface StreetReply {
   action: string;
@@ -406,6 +408,8 @@ export interface ItemKind {
   pockets: number;
   carryG: number;
   price: number;
+  use: string | null;
+  restore: number;
 }
 export interface ItemKinds {
   kinds: ItemKind[];
@@ -431,6 +435,8 @@ export interface InvView {
   other: Inventory | null;
   line: string | null;
   cash: number;
+  energy: number;
+  energySpeed: number;
 }
 export interface InvContainer {
   id: number;
@@ -510,4 +516,220 @@ export interface Inspection {
   storage: number;
   upkeepPerHour: number;
   notes: string[];
+}
+export interface ErrandParcel {
+  parcel: string;
+  doors: string[];
+}
+export interface ErrandShelf {
+  list: string[];
+  shelf: string[];
+  showMs: number;
+}
+export interface ErrandPipes {
+  n: number;
+  pieces: string;
+  turns: number[];
+  entry: number;
+  exit: number;
+}
+export interface ErrandZone {
+  phase: number;
+  lo: number;
+  hi: number;
+}
+export interface ErrandTiming {
+  rounds: ErrandZone[];
+  periodMs: number;
+  gapMs: number;
+  firstMs: number;
+}
+export interface ErrandSort {
+  trays: string[];
+  papers: string[];
+}
+export interface ErrandResult {
+  success: boolean;
+  game: string;
+  score: number;
+  pay: number;
+  line: string;
+  cash: number;
+  skill: number;
+}
+export interface ErrandGame {
+  id: string;
+  game: string;
+  kind: string;
+  label: string;
+  difficulty: number;
+  level: string;
+  pay: number;
+  timeMs: number;
+  elapsedMs: number;
+  expiresAt: string;
+  parcels: ErrandParcel[] | null;
+  shelf: ErrandShelf | null;
+  pipes: ErrandPipes | null;
+  timing: ErrandTiming | null;
+  sort: ErrandSort | null;
+  result: ErrandResult | null;
+}
+export interface PhoneModel {
+  tier: number;
+  code: string;
+  name: string;
+  blurb: string;
+  price: number;
+  apps: string[];
+  hours: number;
+  weightG: number;
+}
+export interface PhoneState {
+  id: number;
+  tier: number;
+  code: string;
+  name: string;
+  number: string;
+  state: string;
+  battery: number;
+  charging: boolean;
+  condition: number;
+  apps: string[];
+  unread: number;
+}
+export interface PhoneStatus {
+  phone: PhoneState | null;
+  gone: string | null;
+  models: PhoneModel[];
+}
+export interface PhoneBought {
+  phone: PhoneState;
+  paid: number;
+  credit: number;
+  cash: number;
+}
+export interface PhoneCharged {
+  phone: PhoneState;
+}
+export interface PhoneItem {
+  id: string;
+  title: string;
+  sub: string;
+  value: string | null;
+  lon: number | null;
+  lat: number | null;
+  unread: boolean;
+}
+export interface PhoneReply {
+  app: string;
+  line: string | null;
+  items: PhoneItem[];
+  places: PhoneItem[];
+  phone: PhoneState;
+}
+export interface SocialPerson {
+  id: number;
+  name: string;
+  level: number;
+  online: boolean;
+  lastSeen: string;
+  area: string | null;
+}
+export interface Friend {
+  id: number;
+  name: string;
+  level: number;
+  online: boolean;
+  lastSeen: string;
+  area: string | null;
+  unread: number;
+}
+export interface FriendRequest {
+  id: number;
+  name: string;
+  level: number;
+  at: string;
+}
+export interface FriendsList {
+  friends: Friend[];
+  incoming: FriendRequest[];
+  outgoing: FriendRequest[];
+  blocked: FriendRequest[];
+  shareLocation: boolean;
+  unread: number;
+  line: string | null;
+}
+export interface FriendProfile {
+  id: number;
+  name: string;
+  level: number;
+  online: boolean;
+  lastSeen: string;
+  area: string | null;
+  properties: number;
+  notoriety: string;
+  mutual: number;
+  friend: boolean;
+  requested: boolean;
+  blocked: boolean;
+  guest: boolean;
+}
+export interface DirectMessage {
+  id: number;
+  mine: boolean;
+  body: string;
+  at: string;
+}
+export interface FriendThread {
+  friend: SocialPerson;
+  messages: DirectMessage[];
+  canSend: boolean;
+}
+export interface PartyMember {
+  id: number;
+  name: string;
+  level: number;
+  online: boolean;
+  lon: number | null;
+  lat: number | null;
+  leader: boolean;
+}
+export interface PartyWaypoint {
+  lon: number;
+  lat: number;
+  label: string | null;
+  by: string | null;
+}
+export interface PartyInvited {
+  id: number;
+  name: string;
+}
+export interface PartyChatLine {
+  id: number;
+  name: string;
+  mine: boolean;
+  body: string;
+  at: string;
+}
+export interface Party {
+  id: number;
+  leader: number;
+  max: number;
+  members: PartyMember[];
+  waypoint: PartyWaypoint | null;
+  invited: PartyInvited[];
+  chat: PartyChatLine[];
+}
+export interface PartyInvite {
+  party: number;
+  from: string;
+  members: number;
+  expiresAt: string;
+}
+export interface PartyStatus {
+  party: Party | null;
+  invites: PartyInvite[];
+  line: string | null;
+  cash: number;
 }

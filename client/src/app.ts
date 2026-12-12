@@ -13,6 +13,9 @@ import { PLACE_KINDS, placeSvg, type PlaceKindInfo } from "./places.js";
 import { setupInventory } from "./inventory.js";
 import type { MapPlace } from "./map.js";
 import { findRoute, estimate, durationText, distanceText, metersBetween } from "./travel.js";
+import { errandText, runErrand } from "./errands.js";
+import { initPhone } from "./phone.js";
+import { initSocial } from "./social.js";
 import type {
   ActionReply, Credentials, GameEvent, Inspection, PlaceOffer, PropertyBills, StartCity, TravelMode, TravelState, TileLoaded, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
   Region, SearchHit, TokenReply, StreetChallenge, StreetContact, StreetGangs, StreetLook, StreetOutcome, PoliceAnswer, PlaceKinds, PlaceNearest, PlaceUse, Places, StreetPlace, StreetReply, StreetStatus,
@@ -187,7 +190,8 @@ function showPlayer(p: Player | null): void {
   me = p;
   if (channelChanged && realtime) realtime.open(p ? p.channel : "");
   map.setPlayer(p ? p.id : 0, p ? p.cash : 0, p ? p.level : 0);
-  $("legend").hidden = !p;
+  if (p) void inventory.peek();
+  else inventory.hide();
   $("stats").hidden = !p;
   $("btn-inv").hidden = !p;
   $("btn-signin").hidden = !!p;
@@ -1208,7 +1212,7 @@ function showStreet(wanted: number, jailedUntil: string | null, task: StreetRepl
       window.clearInterval(errandTimer);
       return;
     }
-    $("errand-text").textContent = `${task.kind === "delivery" ? "Deliver to" : "Help move to"} ${task.label} · ${money(task.pay)} · ${durationText(left)} left`;
+    $("errand-text").textContent = `${errandText(task)} · ${money(task.pay)} · ${durationText(left)} left`;
   };
   tick();
   e.hidden = false;
@@ -1220,17 +1224,18 @@ $("errand-text").addEventListener("click", () => {
   const e = $("errand");
   void openTravelSheet({ lon: Number(e.dataset.lon), lat: Number(e.dataset.lat), label: $("errand-text").textContent ?? "Errand" });
 });
-$("errand-done").addEventListener("click", async () => {
-  try {
-    await Api.post("/api/street/deliver", { key: newKey() });
-    toast("Errand done: paid.", "good");
-    $("errand").hidden = true;
-    window.clearInterval(errandTimer);
-    void loadMe();
-  } catch (err) {
-    toast(message(err), true);
-  }
-});
+// the phone (client/src/phone.ts): its own button and overlay; routes to places open the travel sheet here
+initPhone({ toast, key: newKey, route: (d) => void openTravelSheet(d), refresh: () => void loadMe() });
+// friends and parties (client/src/social.ts): their own button, panel and a map layer for party members
+initSocial({ toast, key: newKey, route: (d) => void openTravelSheet(d), refresh: () => void loadMe(),
+  view: () => ({ lon: map.centre[0], lat: map.centre[1], zoom: map.currentZoom }), me: () => me?.id ?? 0, guest: () => !me || me.guest });
+// at the place: the errand's mini-game (client/src/errands.ts), checked and paid by the server
+$("errand-done").addEventListener("click", () => void runErrand({ toast, key: newKey, done: () => {
+  $("errand").hidden = true;
+  window.clearInterval(errandTimer);
+  void loadMe();
+  void loadStreet();
+} }));
 // Notoriety (how well known you are on the street) and an open police report: a countdown until the police get there.
 let reportTimer = 0, streetPoll = 0;
 function showHeat(s: StreetStatus): void {
@@ -2132,7 +2137,7 @@ async function loadPlaces(force = false): Promise<void> {
   if (map.currentZoom < 14) return;
   const c = map.centre;
   const key = `${Math.round(c[0] * 80)}/${Math.round(c[1] * 80)}`;
-  if (!force && key === placesKey && Date.now() - placesAt < 60000) return;
+  if (!force && key === placesKey && Date.now() - placesAt < 20000) return;   // often enough to pick up places made once buildings load
   placesKey = key;
   placesAt = Date.now();
   try {

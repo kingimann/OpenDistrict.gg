@@ -112,9 +112,6 @@
   <button data-view="signout"><svg class="i"><use href="#i-logout"/></svg>Sign out</button>
 </nav>
 
-<div id="legend" hidden aria-label="Map colours">
-  <span><i class="sw mine"></i>Yours</span><span><i class="sw buy"></i>For sale, you can buy</span><span><i class="sw free"></i>For sale</span><span><i class="sw rival"></i>Rival</span>
-</div>
 
 <div id="zoom-hint" hidden>Zoom in to see buildings</div>
 <div id="citycard" hidden aria-live="polite"><small>Travelling to</small><b id="citycard-name"></b></div>
@@ -150,10 +147,14 @@
 <button id="btn-home" class="ghost icon" hidden title="Go home" aria-label="Go home"><svg class="i"><use href="#i-home"/></svg></button>
 <button id="btn-findme" class="ghost icon" hidden title="Find me" aria-label="Find me"><svg class="i"><use href="#i-target"/></svg></button>
 <button id="btn-inv" class="ghost icon" hidden title="Inventory (I)" aria-label="Inventory"><svg class="i"><use href="#i-bag"/></svg><em id="inv-speed"></em></button>
+<div id="hotbar" hidden aria-label="Hotbar: 1-9 to pick, again to use"></div>
 <div id="inv" hidden role="dialog" aria-label="Inventory"></div>
-<button id="btn-legend" class="ghost icon" title="Places on the map" aria-label="Places on the map" aria-expanded="false"><svg class="i"><use href="#i-pin"/></svg></button>
+<button id="btn-legend" class="ghost icon" title="Map key: building colours and places" aria-label="Map key" aria-expanded="false"><svg class="i"><use href="#i-pin"/></svg></button>
 <div id="placelegend" hidden role="dialog" aria-label="Places on the map">
-  <div class="lg-head"><b>Places</b><button type="button" class="ghost icon small" id="legend-close" aria-label="Close" title="Close">×</button></div>
+  <div class="lg-head"><b>Map key</b><button type="button" class="ghost icon small" id="legend-close" aria-label="Close" title="Close">×</button></div>
+  <!-- the building colours (this row used to sit along the bottom of the map; it moved here for the hotbar) -->
+  <div id="legend" aria-label="Building colours"><span><i class="sw mine"></i>Yours</span><span><i class="sw buy"></i>For sale, you can buy</span><span><i class="sw free"></i>For sale</span><span><i class="sw rival"></i>Rival</span></div>
+  <b class="lg-sub">Places</b>
   <ul id="legend-list"></ul>
   <p class="muted lg-note">Tap a place on the map to go in. Some places only show once you have found them.</p>
 </div>

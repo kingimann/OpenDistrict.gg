@@ -1498,7 +1498,7 @@ export class GameMap {
     const pad = 40 / this.scale;
     const box: [number, number, number, number] = [this.wx(0) - pad, this.wy(0) - pad, this.wx(this.width) + pad, this.wy(this.height) + pad];
     const phone = this.width < 700 || (window.matchMedia?.("(pointer: coarse)").matches ?? false);
-    const people = this.street.people(box, Date.now(), phone ? 60 : 150, (x, y) => this.tileInfo(x, y));
+    const people = this.street.people(box, Date.now(), phone ? 80 : 150, (x, y) => this.tileInfo(x, y));
     const size = this.personSize();
     // cars under people
     const onFoot = (x: Person): number => (x.kind === "car" || x.kind === "traffic" ? 0 : 1);
@@ -1535,8 +1535,15 @@ export class GameMap {
     ds.tiles = String(this.tiles.size);
     ds.people = JSON.stringify(people.filter((x) => x.kind === "walker" && x.alpha > 0.9).slice(0, 12)
       .map((x) => ({ id: x.id, sx: Math.round(this.sx(x.x)), sy: Math.round(this.sy(x.y)), lon: xToLon(x.x), lat: yToLat(x.y) })));
+    // (only where a tap reaches the map: not under a card, the hotbar or a button)
+    const r0 = this.canvas.getBoundingClientRect();
+    const open = (sx: number, sy: number): boolean => {
+      const e = document.elementFromPoint(r0.left + sx, r0.top + sy);
+      return e === this.canvas || e === this.overlay;
+    };
     for (const k of ["walker", "police", "car", "traffic", "gang"]) {
-      const q = people.find((x) => x.kind === k && x.alpha > 0.9 && this.sx(x.x) > 40 && this.sx(x.x) < this.width - 40 && this.sy(x.y) > 80 && this.sy(x.y) < this.height - 120);
+      const q = people.find((x) => x.kind === k && x.alpha > 0.9 && this.sx(x.x) > 40 && this.sx(x.x) < this.width - 40 && this.sy(x.y) > 80 && this.sy(x.y) < this.height - 120
+        && open(this.sx(x.x), this.sy(x.y)));
       ds[k] = q ? `${Math.round(this.sx(q.x))},${Math.round(this.sy(q.y))}` : "";
     }
   }

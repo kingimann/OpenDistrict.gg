@@ -114,6 +114,41 @@ or more time claimed than really passed, are refused and recorded as `BotTiming`
 Every chance, time, reward and cooldown is a `street.*` setting. Police on foot are not robbed in the page; the server
 cannot tell them from other people yet (phase 3 gives districts a police level and the server their numbers).
 
+## Errand mini-games (migration 030, 2026-12-12)
+
+Owner, 2026-12-12: "for run errands make the player do mini games". Every errand now ends with a short game at the
+place, issued and checked by the server like the pickpocket and mug games (`errand_games`: seed, difficulty, expiry,
+answered once). "I'm here" asks for the game (`POST /api/street/errand/start`; the old `/api/street/deliver` does the
+same); the page plays it in the game overlay (`client/src/errands.ts`) and sends what the player did with the times
+(`POST /api/street/errand/finish`).
+
+| Errand | Game | Harder means |
+|---|---|---|
+| delivery | **Parcels:** the parcel's address, and 4-8 doors; tap the right one, 3-5 rounds | more doors, closer look-alikes (14, 14A, 41, 16) |
+| shopping | **Shelf:** remember 3-6 items while the list shows, then pick them off a shelf of 9-16 | longer list, bigger shelf, shorter look |
+| fixit | **Pipes:** a 4×4 to 6×6 grid of straight and elbow pieces, all turned; tap to turn until the water goes from the tap to the drain | bigger grid |
+| dogwalk, moving | **Timing:** a marker sweeps a bar and back; tap Walk/Step while it is in the green, 4-6 rounds | faster marker, narrower zone |
+| paperwork | **Sort:** one paper at a time into Bills, Letters, Forms (and Receipts when hard) | more papers, a fourth tray, less time |
+
+* **Difficulty** is set when the errand is given (the person, their mood, less with the player's errand practice,
+  `errand.skill_*`) and shown on the chip (easy, medium, hard). The pay offered rises with it (`errand.hard_bonus`).
+* **Score** 0..1 (right answers, less wrong picks; pipes: through or not, a little less for a lot of extra turning).
+  At least `errand.pass` (0.5) pays the offer × (0.5 + 0.5 × score), +2 or +3 with the person and +1 practice. A fail
+  pays `errand.fail_pay` (10 %) if the score was at least `errand.fail_floor`, otherwise nothing, and the person is
+  angry for `errand.annoy_minutes` and likes the player 2 less. Pay is earned money (ledger kind `errand`).
+* **Checked:** in order, within the game, not late; no reaction quicker than `street.human_ms` (130 ms) after a cue,
+  or `errand.read_ms` (250 ms) where a new label must be read first; no answer before its round could begin (a shelf
+  pick before the shelf is shown, a tap before a timing round starts); no claim of more time than really passed.
+  Otherwise the answer is refused, pays nothing, and is recorded as OkayGuard `BotTiming` evidence. What the page does
+  not need stays on the server: which tray each paper belongs to, the pipe's solution.
+* A game left to run out (the player walked off or closed the page) is a fail, settled the next time they ask for it
+  or for their street status.
+
+Tests: `tests/api_test.sh` (every kind played well and paid, a fail and the person annoyed, a replay, a script's
+timing, an impossible answer, more time claimed than passed, late, walked off, a partial score, easy and hard sizes,
+what stays on the server) with `tests/errand_solve.py`; `tests/browser/errands.js` plays all six through the page on a
+desktop and a phone.
+
 ## How long people stay (2026-12-12)
 
 A passer-by is out for 3 minutes (a new generation every 30 seconds, each a third as many, so as many are out as
@@ -233,6 +268,15 @@ them off" and "add cars the police can chase you in".
   for a wanted player; seen and stopped; a bribe clears it all; a refused bribe is an arrest; a building blocks the
   view; losing them and their giving up), `tests/street_unit.mjs` (drawn along the server's route by its times),
   `tests/browser/police.js` (the chase chip, the stop, a bribe; desktop and phone).
+
+## Busier streets of homes (2026-12-12)
+
+The owner found residential streets too empty next to Kensington Market. Measured on a phone at zoom 17.3 at 3 pm
+Toronto time (walkers on screen): Kensington 15, Briar Hill 2, the Annex 4. Two causes: residential tiles counted 1
+against 1.9 for shopping streets (`AREA_FACTOR`), and people start from road points in their tile, so a tile of houses
+crossed by long straight streets with no point inside it had nobody at all. Now a street starts people in every tile it
+crosses, residential counts 1.7 (unmapped land 1.3), and a phone shows up to 80 people (was 60). After: Kensington
+14-25, Briar Hill 6-11, the Annex 9-14, Leslieville 8-11.
 
 ## Phases
 
