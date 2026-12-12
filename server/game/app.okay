@@ -19,9 +19,8 @@ public struct Config {
     public bool trustForwarded = false         // read the client address from X-Forwarded-For (behind the gateway)
     public long authBurst = 10                 // sign-ins and sign-ups a client address may make at once
     public pg.Config db = pg.Config()
-    // OPENWAR_DB_TLS: "disable" (a local stand-in database) or "require" (Supabase: its direct connections and pooler
-    // need TLS). OkayScript has no TLS yet, so "require" stops the server with an explanation instead of sending the
-    // password in plain text.
+    // OPENWAR_DB_TLS: "disable" (a local database) or "require" (Supabase: TLS through okay.tls, the certificate
+    // verified for OPENWAR_DB_HOST's name).
     public string dbTls = string("disable")
     // OPENWAR_DB_SCHEMA: the schema holding every OpenWar table (default "openwar"). The Supabase project is shared
     // with OkayEngine, whose tables are in `public`; OpenWar never creates or changes anything there.
@@ -64,6 +63,8 @@ public function ConfigFromEnv() -> Config {
     c.db.database = EnvOr("OPENWAR_DB_NAME", "openwar")
     c.db.application = string("openwar-server")
     c.dbTls = EnvOr("OPENWAR_DB_TLS", "disable")
+    c.db.sslmode = string(c.dbTls.AsStr())
+    c.db.serverName = string(c.db.host.AsStr())   // kept: ResolveHost replaces host with an address
     c.dbSchema = EnvOr("OPENWAR_DB_SCHEMA", "openwar")
     // OpenWar's schema first; then public and extensions, where PostGIS and pgcrypto live (locally and on Supabase)
     c.db.searchPath = string(c.dbSchema.AsStr())

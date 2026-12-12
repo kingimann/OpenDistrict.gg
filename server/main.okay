@@ -191,12 +191,6 @@ function main() -> int {
         print("OPENWAR_DB_SCHEMA must be a lower-case name: a-z, 0-9 and _, starting with a letter, not public")
         return 64
     }
-    if (cfg.dbTls.AsStr() != "disable") {
-        print("OPENWAR_DB_TLS=require: the database (Supabase) needs TLS, which OkayScript does not have yet")
-        print("(engine branch claude/okayscript-systems). Until it lands, connect through openwar-pgbridge with")
-        print("OPENWAR_DB_TLS=disable on loopback (docs/DEPLOY_SUPABASE.md), or use a local stand-in database.")
-        return 1
-    }
     try {
         cfg.db.host = try pg.ResolveHost(cfg.db.host.AsStr())
     } catch (pg.PgError e) {
