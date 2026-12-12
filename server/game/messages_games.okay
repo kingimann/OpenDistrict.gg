@@ -313,3 +313,87 @@ public struct PartyStatus : json.Fields {
     @json(required) public string? line
     @json(required) public long cash
 }
+
+// ---- character training (039_training.sql)
+
+// A stat: level from its XP (reaching level L takes 25 * L * (L - 1) XP); bonus: its effect now, in percent of the
+// thing it changes (diminishing returns towards a cap).
+@json(strict)
+public struct TrainingStat : json.Fields {
+    @json(required) public string stat
+    @json(required) public string label
+    @json(required) public string group
+    @json(required) public string effect
+    @json(required) public long level
+    @json(required) public long xp
+    @json(required) public long levelXp
+    @json(required) public long nextXp
+    @json(required) public double bonus
+}
+
+@json(strict)
+public struct TrainingSession : json.Fields {
+    @json(required) public long id
+    @json(required) public string stat
+    @json(required) public string place
+    @json(required) public string intensity
+    @json(required) public long xp
+    @json(required) public string startedAt
+    @json(required) public string endsAt
+}
+
+// A session that has just finished (applied by the server, whether or not the player was there).
+@json(strict)
+public struct TrainingDone : json.Fields {
+    @json(required) public string stat
+    @json(required) public long xp
+    @json(required) public long level
+    @json(required) public bool levelUp
+}
+
+@json(strict)
+public struct TrainingIntensity : json.Fields {
+    @json(required) public string code
+    @json(required) public string label
+    @json(required) public long energy
+    @json(required) public long minutes
+    @json(required) public long xp
+}
+
+// A training place within reach. mine: you own it (income, upgradeCost then mean something).
+@json(strict)
+public struct TrainingPlace : json.Fields {
+    @json(required) public long id
+    @json(required) public string kind
+    @json(required) public string name
+    @json(required) public List<string> stats
+    @json(required) public long fee
+    @json(required) public long usualFee
+    @json(required) public long equipment
+    @json(required) public bool trainer
+    @json(required) public bool open
+    @json(required) public bool mine
+    @json(required) public long? income
+    @json(required) public long? upgradeCost
+}
+
+@json(strict)
+public struct TrainingHome : json.Fields {
+    @json(required) public List<string> stats
+    @json(required) public List<string>? kit
+}
+
+// GET /api/train/status, and the answer to every training action (line: what happened).
+@json(strict)
+public struct TrainingStatus : json.Fields {
+    @json(required) public double energy
+    @json(required) public long energyMax
+    @json(required) public double regenPerHour
+    @json(required) public List<TrainingStat> stats
+    @json(required) public TrainingSession? session
+    @json(required) public TrainingDone? finished
+    @json(required) public List<TrainingIntensity> intensities
+    @json(required) public List<TrainingPlace> places
+    @json(required) public TrainingHome? home
+    @json(required) public string? line
+}

@@ -733,3 +733,66 @@ export interface PartyStatus {
   line: string | null;
   cash: number;
 }
+export interface TrainingStat {
+  stat: string;
+  label: string;
+  group: string;
+  effect: string;
+  level: number;
+  xp: number;
+  levelXp: number;
+  nextXp: number;
+  bonus: number;
+}
+export interface TrainingSession {
+  id: number;
+  stat: string;
+  place: string;
+  intensity: string;
+  xp: number;
+  startedAt: string;
+  endsAt: string;
+}
+export interface TrainingDone {
+  stat: string;
+  xp: number;
+  level: number;
+  levelUp: boolean;
+}
+export interface TrainingIntensity {
+  code: string;
+  label: string;
+  energy: number;
+  minutes: number;
+  xp: number;
+}
+export interface TrainingPlace {
+  id: number;
+  kind: string;
+  name: string;
+  stats: string[];
+  fee: number;
+  usualFee: number;
+  equipment: number;
+  trainer: boolean;
+  open: boolean;
+  mine: boolean;
+  income: number | null;
+  upgradeCost: number | null;
+}
+export interface TrainingHome {
+  stats: string[];
+  kit: string[] | null;
+}
+export interface TrainingStatus {
+  energy: number;
+  energyMax: number;
+  regenPerHour: number;
+  stats: TrainingStat[];
+  session: TrainingSession | null;
+  finished: TrainingDone | null;
+  intensities: TrainingIntensity[];
+  places: TrainingPlace[];
+  home: TrainingHome | null;
+  line: string | null;
+}

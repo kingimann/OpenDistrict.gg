@@ -93,6 +93,7 @@ function CheckAs(string_view type, string_view text) -> string {
     if (type == "FriendProfile") { return Check<messages_games.FriendProfile>(text) }
     if (type == "FriendThread") { return Check<messages_games.FriendThread>(text) }
     if (type == "PartyStatus") { return Check<messages_games.PartyStatus>(text) }
+    if (type == "TrainingStatus") { return Check<messages_games.TrainingStatus>(text) }
     return string($"no message type {type}")
 }
 

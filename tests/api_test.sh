@@ -863,6 +863,80 @@ ok "$(fr "$A1" unblock '{"name":"amigo3"}' | jq -c '.blocked')" "[]" "unblocked"
 ok "$(fr "$A1" remove "{\"id\":$I2}" | jq -c '[.line, .friends]')" '["amigo2 is no longer your friend.",[]]' "a friend removed"
 ok "$(PSQL "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'openwar' AND c.relname IN ('friends','friend_requests','player_blocks','direct_messages','parties','party_members','party_invites','party_chat','party_gives') AND c.relrowsecurity")" "9" "row level security on the social tables"
 
+echo "character training (039_training.sql): stats, energy, sessions timed by the server, places, owners, effects"
+TT=$(mk trainee1); TA="Authorization: Bearer $TT"; TI=$(curl -s $B/api/me -H "$TA" | jq .id)
+TO=$(mk gymowner); OA="Authorization: Bearer $TO"; OI=$(curl -s $B/api/me -H "$OA" | jq .id)
+tr() { curl -sS -XPOST "$B/api/train/$2" -H "$J" -H "$1" -d "$3"; }
+PSQL "INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'gym', 3, 'Granite Gym', centroid, 'test' FROM properties WHERE id = 3
+      ON CONFLICT (property_id) DO UPDATE SET kind = 'gym', name = 'Granite Gym'; UPDATE venue_kinds SET opens = 0, closes = 24 WHERE code = 'gym'" >/dev/null
+GYM=$(PSQL "SELECT id FROM venues WHERE property_id = 3")
+PSQL "UPDATE players SET loc = ST_SetSRID(ST_MakePoint(-79.3852, 43.6498), 4326), cash = 10000 WHERE id IN ($TI, $OI)" >/dev/null
+R=$(curl -s $B/api/train/status -H "$TA"); echo "$R" | keep TrainingStatus
+ok "$(echo "$R" | jq -c '[(.stats | length), ([.stats[].level] | unique), .energy, .energyMax, .regenPerHour, .places]')" '[12,[1],100,100,24,[]]' "twelve stats at level 1, full energy (+30, -6 an hour)"
+ok "$(echo "$R" | jq -c '[.intensities[] | [.code, .energy, .minutes, .xp]]')" '[["light",5,1,5],["normal",15,5,20],["intensive",30,15,50],["extreme",50,30,90]]' "the four intensities"
+ok "$(tr "$TA" start "{\"place\":$GYM,\"stat\":\"strength\",\"intensity\":\"light\"}" | jq -r .error)" "walk there first: you have to be within 40 m" "training in person"
+PSQL "UPDATE players SET loc = (SELECT centroid FROM properties WHERE id = 3) WHERE id IN ($TI, $OI)" >/dev/null
+ok "$(curl -s $B/api/train/status -H "$TA" | jq -c '[.places[0].name, .places[0].stats, .places[0].fee, .places[0].mine]')" '["Granite Gym",["strength","endurance","stamina"],20,false]' "a gym in reach: what it trains and its fee"
+ok "$(tr "$TA" start "{\"place\":$GYM,\"stat\":\"charisma\",\"intensity\":\"light\"}" | jq -r .error)" "a gym does not train charisma" "a gym trains the body"
+R=$(tr "$TA" start "{\"place\":$GYM,\"stat\":\"strength\",\"intensity\":\"light\"}"); echo "$R" | keep TrainingStatus
+ok "$(echo "$R" | jq -c '[.line, .session.stat, .session.xp, .energy]')" '["Light training at Granite Gym: back in 1 min (+5 XP).","strength",5,95]' "a light session: energy paid, back in a minute"
+ok "$(curl -s $B/api/me -H "$TA" | jq .cash)" "9980" "the fee paid"
+ok "$(tr "$TA" start "{\"place\":$GYM,\"stat\":\"stamina\",\"intensity\":\"light\"}" | jq -r .error)" "you are already training" "one session at a time"
+ok "$(PSQL "INSERT INTO trips (player_id, mode, route, length_m, from_pt, to_pt, to_label, depart_at, arrive_at, idem_key) SELECT $TI, 'walk', ST_MakeLine(centroid, centroid), 1, centroid, centroid, 'x', now(), now() + interval '1 minute', 'train-test' FROM properties WHERE id = 3" 2>&1 | grep -o -m1 'you are training until' | head -1)" "you are training until" "no walking off while training"
+ok "$(curl -s $B/api/train/status -H "$TA" | jq -c '[.stats[0].xp, .finished]')" '[0,null]' "the server's clock decides: not done yet"
+PSQL "UPDATE training_sessions SET ends_at = now() - interval '1 second' WHERE player_id = $TI AND done_at IS NULL" >/dev/null
+R=$(curl -s $B/api/train/status -H "$TA"); echo "$R" | keep TrainingStatus
+ok "$(echo "$R" | jq -c '[.finished, .stats[0].xp, .session]')" '[{"xp":5,"stat":"strength","level":1,"levelUp":false},5,null]' "done when the time is up (while away too): +5 XP"
+PSQL "UPDATE player_stats SET xp = 45 WHERE player_id = $TI AND stat = 'strength'" >/dev/null
+tr "$TA" start "{\"place\":$GYM,\"stat\":\"strength\",\"intensity\":\"light\"}" >/dev/null
+PSQL "UPDATE training_sessions SET ends_at = now() - interval '1 second' WHERE player_id = $TI AND done_at IS NULL" >/dev/null
+ok "$(PSQL "SELECT training_settle_all()")" "1" "the sweep settles sessions of players who are away"
+ok "$(curl -s $B/api/train/status -H "$TA" | jq -c '[.stats[0].level, .stats[0].xp, .stats[0].levelXp, .stats[0].nextXp]')" '[2,50,50,150]' "level 2 at 50 XP (25 L (L-1)); level 3 at 150"
+PSQL "UPDATE players SET energy = 50, energy_at = now() - interval '1 hour' WHERE id = $TI" >/dev/null
+ok "$(curl -s $B/api/train/status -H "$TA" | jq .energy)" "74" "energy comes back: +30 an hour, less 6 of 036's drain"
+PSQL "UPDATE players SET energy = 3, energy_at = now() WHERE id = $TI" >/dev/null
+ok "$(tr "$TA" start "{\"place\":$GYM,\"stat\":\"strength\",\"intensity\":\"light\"}" | jq -r .error)" "not enough energy: it takes 5 and you have 3" "no energy, no training"
+PSQL "UPDATE players SET energy = 100, energy_at = now() WHERE id = $TI" >/dev/null
+tr "$TA" start "{\"place\":$GYM,\"stat\":\"stamina\",\"intensity\":\"extreme\"}" >/dev/null
+ok "$(tr "$TA" stop '{}' | jq -c '[.line, .session, .energy]')" '["You stopped training. No progress this time.",null,50]' "stopping: no XP, the energy is spent"
+ok "$(PSQL "SELECT coalesce((SELECT xp FROM player_stats WHERE player_id = $TI AND stat = 'stamina'), 0)")" "0" "and nothing learned"
+# at home
+PSQL "UPDATE players SET home_property_id = 2, loc = (SELECT centroid FROM properties WHERE id = 2), energy = 100, energy_at = now() WHERE id = $TI" >/dev/null
+ok "$(curl -s $B/api/train/status -H "$TA" | jq -c '[(.home.stats | sort), .home.kit]')" '[["awareness","business","endurance","intelligence","speed","stamina","strength"],null]' "at home: basic training"
+ok "$(tr "$TA" start '{"place":"home","stat":"charisma","intensity":"light"}' | jq -r .error)" "you cannot train that at home: find the right place" "charisma needs company"
+ok "$(tr "$TA" start '{"place":"home","stat":"strength","intensity":"light"}' | jq -c '[.session.place, .session.xp]')" '["Home",3]' "home with nothing: half the gain"
+PSQL "UPDATE training_sessions SET ends_at = now() - interval '1 second' WHERE player_id = $TI AND done_at IS NULL;
+      INSERT INTO inv_items (inventory_id, slot, kind, qty) VALUES (inv_player($TI), 3, 'dumbbells', 1)" >/dev/null
+ok "$(tr "$TA" start '{"place":"home","stat":"strength","intensity":"light"}' | jq -c '[.session.xp]')" '[4]' "with dumbbells in your pockets: 0.8"
+PSQL "UPDATE training_sessions SET ends_at = now() - interval '1 second' WHERE player_id = $TI AND done_at IS NULL" >/dev/null
+# owning a gym
+PSQL "UPDATE properties SET owner_player_id = $OI WHERE id = 3; UPDATE players SET loc = (SELECT centroid FROM properties WHERE id = 3), energy = 100, energy_at = now() WHERE id IN ($TI, $OI)" >/dev/null
+ok "$(tr "$TA" fee "{\"place\":$GYM,\"fee\":5}" | jq -r .error)" "only the owner can do that: buy the building first" "only the owner sets the fee"
+ok "$(tr "$OA" fee "{\"place\":$GYM,\"fee\":40}" | jq -r .line)" 'The fee at Granite Gym is $40 now.' "the owner sets the fee"
+ok "$(tr "$OA" fee "{\"place\":$GYM,\"fee\":999}" | jq -r .error)" 'a fee from $0 to $200' "within limits"
+C0=$(curl -s $B/api/me -H "$OA" | jq .cash)
+tr "$TA" start "{\"place\":$GYM,\"stat\":\"endurance\",\"intensity\":\"normal\"}" >/dev/null
+ok "$(curl -s $B/api/me -H "$OA" | jq .cash)" "$((C0 + 40))" "members pay the owner"
+ok "$(PSQL "SELECT kind FROM ledger WHERE player_id = $OI ORDER BY id DESC LIMIT 1")" "membership" "as membership"
+R=$(tr "$OA" upgrade "{\"place\":$GYM}"); ok "$(echo "$R" | jq -c '[.line, .places[0].equipment, .places[0].upgradeCost]')" '["New equipment at Granite Gym (level 2).",2,8000]' "the owner upgrades the equipment"
+ok "$(tr "$OA" trainer "{\"place\":$GYM}" | jq -c '[.places[0].trainer]')" '[true]' "and hires a personal trainer for a day"
+ok "$(tr "$OA" start "{\"place\":$GYM,\"stat\":\"strength\",\"intensity\":\"normal\"}" | jq -c '[.session.xp, (.places[0].income > 0)]')" '[26,true]' "better gains (20 x 1.12 x 1.15), free for the owner; town members pay too"
+I3P=$(PSQL "SELECT round(training_income(p)) FROM properties p WHERE id = 3")
+PSQL "INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'gym', 1, 'Forge Fitness', centroid, 'test' FROM properties WHERE id = 1 ON CONFLICT (property_id) DO UPDATE SET kind = 'gym';
+      INSERT INTO training_venues (venue_id, fee) SELECT id, 10 FROM venues WHERE property_id = 1 ON CONFLICT (venue_id) DO UPDATE SET fee = 10" >/dev/null
+ok "$(PSQL "SELECT round(training_income(p)) < $I3P FROM properties p WHERE id = 3")" "t" "a cheaper gym nearby takes customers"
+# the stats at work
+PSQL "INSERT INTO player_stats (player_id, stat, xp) SELECT $TI, s, 9500 FROM unnest(ARRAY['strength','speed','dexterity','charisma','intelligence','business','luck','defense','stamina']) s
+      ON CONFLICT (player_id, stat) DO UPDATE SET xp = 9500" >/dev/null
+ok "$(PSQL "SELECT round(stat_bonus($TI, 'strength')::numeric, 3) || ' ' || round(stat_bonus($TI, 'speed')::numeric, 3)")" "0.235 0.094" "level 20: strength +23 % carrying, speed +9 % (cap x (1 - e^(-19/30)))"
+ok "$(PSQL "SELECT inv_carry(i) - inv_carry_032(i) FROM inventories i WHERE player_id = $TI")" "2815" "strength: you carry more"
+ok "$(PSQL "SELECT round((inv_player_speed($TI) / inv_player_speed_036($TI))::numeric, 3)")" "1.094" "speed: you walk faster"
+ok "$(PSQL "SELECT round((police_bribe_price_034($TI) - police_bribe_price($TI))::numeric / police_bribe_price_034($TI), 2)")" "0.14" "charisma: bribes cost less"
+ok "$(curl -s $B/api/train/status -H "$TA" | jq -c '.intensities[3].energy')" "43" "stamina: training costs less energy"
+PSQL "UPDATE player_stats SET xp = 999999999 WHERE player_id = $TI AND stat = 'strength'" >/dev/null
+ok "$(PSQL "SELECT stat_level($TI, 'strength') || ' ' || (stat_bonus($TI, 'strength') <= 0.5)")" "100 true" "a stat stops at level 100, its effect below its cap"
+PSQL "DELETE FROM venues WHERE tile = 'test' AND kind = 'gym'; UPDATE properties SET owner_player_id = NULL WHERE id IN (3); UPDATE venue_kinds SET opens = 6, closes = 23 WHERE code = 'gym'" >/dev/null
+
 # the challenges: short for the test, no cooldown, no police unless asked
 PSQL "UPDATE settings SET value = CASE key WHEN 'street.crime_cooldown_s' THEN '0' WHEN 'street.pickpocket.taps' THEN '2' WHEN 'street.police_base' THEN '0' WHEN 'street.police_per_wanted' THEN '0' ELSE value END WHERE key LIKE 'street.%'" >/dev/null
 GUEST=$(curl -s -XPOST $B/api/guest | jq -r .token)
@@ -989,7 +1063,7 @@ echo "places players can visit (029): stores, banks, police stations, job boards
 pl() { curl -sS -XPOST "$B/api/places/$1" -H "$J" -H "$SA" -d "$2"; }
 PSQL "UPDATE players SET jailed_until = NULL, wanted = 0 WHERE id = $SID; UPDATE venue_kinds SET opens = 0, closes = 24" >/dev/null
 R=$(pl kinds '{}'); echo "$R" | keep PlaceKinds
-ok "$(echo "$R" | jq -c '[(.kinds | length), ([.kinds[] | select(.hidden) | .code] | join(","))]')" '[13,"chop,black"]' "thirteen kinds of place, two hidden until found"
+ok "$(echo "$R" | jq -c '[(.kinds | length), ([.kinds[] | select(.hidden) | .code] | join(","))]')" '[19,"chop,black"]' "nineteen kinds of place (039 adds six training places), two hidden until found"
 R=$(curl -sS -XPOST $B/api/places/near -H "$J" -d '{"lon":-79.3850,"lat":43.6498}'); echo "$R" | keep Places
 ok "$(echo "$R" | jq -c '[.places[] | select(.kind == "food" or .kind == "gas") | .kind]')" '["food","gas"]' "made from the buildings there: the restaurant sells food, the warehouse is a gas station"
 FOOD=$(echo "$R" | jq '.places[] | select(.kind == "food") | .id')
@@ -1112,8 +1186,9 @@ R=$(iv use "{\"slot\":$WS}")
 ok "$(echo "$R" | jq -c "[.line, .energy, ([.me.items[] | select(.slot == $WS) | .qty] | first) == $WQ - 1]")" '["You drink the bottle of water. Energy 30.",30,true]' "drink a bottle: energy back, one bottle fewer"
 PSQL "UPDATE settings SET value = '60000' WHERE key = 'energy.use_gap_ms'" >/dev/null
 ok "$(iv use "{\"slot\":$WS}" | jq -r .error)" "One thing at a time." "not faster than the server allows"
-PSQL "UPDATE settings SET value = '0' WHERE key = 'energy.use_gap_ms'; UPDATE players SET energy_at = now() - interval '2 hours' WHERE id = $SID" >/dev/null
-ok "$(iv me '{}' | jq .energy)" "18" "energy runs down by the hour (6 an hour: a setting)"
+PSQL "UPDATE settings SET value = '0' WHERE key = 'energy.use_gap_ms'; UPDATE settings SET value = '0' WHERE key = 'energy.regen_per_hour'; UPDATE players SET energy_at = now() - interval '2 hours' WHERE id = $SID" >/dev/null
+ok "$(iv me '{}' | jq .energy)" "18" "energy runs down by the hour (6 an hour: a setting; 039's regeneration off for this check)"
+PSQL "UPDATE settings SET value = '30' WHERE key = 'energy.regen_per_hour'" >/dev/null
 PSQL "INSERT INTO inv_items (inventory_id, slot, kind, qty) SELECT id, 6, 'cap', 1 FROM inventories WHERE player_id = $SID; INSERT INTO inv_items (inventory_id, slot, kind, qty) SELECT id, 7, 'screwdriver', 1 FROM inventories WHERE player_id = $SID" >/dev/null
 ok "$(iv use '{"slot":6}' | jq -c '[.me.items[] | select(.kind == "cap") | .slot]')" '[-1]' "a cap from the hotbar goes on your head"
 ok "$(iv use '{"slot":-1}' | jq -c '[.me.items[] | select(.kind == "cap") | .slot >= 0]')" '[true]' "and comes off into a free slot"

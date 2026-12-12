@@ -333,8 +333,8 @@ function Route(app.App a, ref pg.Conn c, http.Request q) -> http.Response throws
             (CASE WHEN btrim($4) = '' THEN '{}' ELSE $4 END)::jsonb)::text""", p)
         return web.Json(200, answer.AsStr())
     }
-    if (path.StartsWith("/api/friends/") || path.StartsWith("/api/party/")) {
-        // friends, direct messages and parties (migrations 035 and 037), written in SQL
+    if (path.StartsWith("/api/friends/") || path.StartsWith("/api/party/") || path.StartsWith("/api/train/")) {
+        // friends, direct messages and parties (migrations 035 and 037) and training (039), written in SQL
         long me = try MaybePlayer(ref c, q)
         pg.Params p = pg.Params()
         p.Long(me)
