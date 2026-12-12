@@ -1,0 +1,139 @@
+module game.stream
+import okay.http
+import okay.http.sse
+import okay.os
+import okay.sync
+import lib.pg
+import lib.web
+import game.app
+import game.auth
+
+// Server-Sent Events: GET /api/stream pushes game events to the browser (EventSource) as they happen, replacing the
+// old long poll. Each event is sent as one SSE message whose id is the event id and whose data is the event's JSON
+// ({"id","kind","region","player","payload","at"}). A browser that loses the stream reconnects by itself with
+// Last-Event-ID and gets what it missed.
+//
+// The stream runs on the worker thread that read the request (okay.http has no event loop yet, so a stream holds a
+// thread); at most half the workers may stream at once, and a stream ends after kMaxMs so threads come back and a
+// signed-out token stops receiving private events. It holds a database connection only while reading new events.
+//
+// EventSource cannot send an Authorization header, so the session token may come as `?token=` (the server never logs
+// query strings). Without a token the stream carries public events only.
+
+const long kKeepAliveMs = 15000
+const long kMaxMs = 600000
+
+// Events after `after` that `player` may see: one row per event, (id, JSON).
+function NewEvents(ref pg.Conn c, long after, long player) -> pg.Result throws app.ApiError {
+    pg.Params p = pg.Params()
+    p.Long(after)
+    p.Long(player)
+    return try app.Q(ref c, """
+        SELECT id, json_build_object('id', id, 'kind', kind, 'region', region_id, 'player', player_id,
+            'payload', payload, 'at', created_at)::text
+        FROM events WHERE id > $1 AND (player_id IS NULL OR player_id = $2) ORDER BY id LIMIT 200""", p)
+}
+
+// Where a new stream starts: after the browser's Last-Event-ID, else `?after=`, else the newest event (only new ones).
+function StartAfter(app.App a, http.Request q) -> long {
+    long n = 0
+    string_view last = sse.LastEventId(q)
+    if (last.length > 0 && ParseI64(last, ref n) && n >= 0) {
+        return n
+    }
+    long after = web.QueryLong(q.Query(), "after", -1)
+    if (after >= 0) {
+        return after
+    }
+    return a.lastEvent.Load(sync.Order.Acquire)
+}
+
+// Serves one GET /api/stream on `c`. Whether `c` may carry another request.
+public function Serve(app.App a, ref http.Connection c, http.Request q) -> bool {
+    long limit = a.cfg.Get().workers / 2
+    if (a.streams.Add(1, sync.Order.AcqRel) >= limit) {
+        a.streams.Sub(1, sync.Order.AcqRel)
+        return Reply(ref c, q, web.Error(503, "too many live streams; try again soon"))
+    }
+    bool keep = Run(a, ref c, q)
+    a.streams.Sub(1, sync.Order.AcqRel)
+    return keep
+}
+
+function Reply(ref http.Connection c, http.Request q, own http.Response r) -> bool {
+    try {
+        try c.WriteResponse(ref r, q.method.AsStr())
+    } catch (http.HttpError e) {
+        return false
+    }
+    return q.KeepAlive()
+}
+
+function Run(app.App a, ref http.Connection c, http.Request q) -> bool {
+    long me = 0
+    string token = web.QueryParam(q.Query(), "token") ?? web.BearerToken(q)
+    if (token.Length() > 0) {
+        pg.Conn db = a.Take()
+        try {
+            me = try auth.PlayerOf(ref db, token.AsStr())
+        } catch (app.ApiError e) {
+            app.Rollback(ref db)
+            a.Give(own db)
+            return Reply(ref c, q, web.Error(500, "server error"))
+        }
+        a.Give(own db)
+        if (me == 0) {
+            return Reply(ref c, q, web.Error(401, "sign in again"))
+        }
+    }
+    long after = StartAfter(a, q)
+    try {
+        http.Stream s = try sse.Start(ref c, q)
+        // retry: how long the browser waits before reconnecting after the stream ends
+        try sse.Send(ref c, ref s, sse.Event { name = string("hello"), data = $"{{\"player\":{me},\"after\":{after}}}",
+            id = string(""), retryMs = 2000 })
+        long started = os.MonotonicNs() / 1000000
+        long lastWrite = started
+        while (true) {
+            long now = os.MonotonicNs() / 1000000
+            if (now - started >= kMaxMs) {
+                break
+            }
+            long latest = a.lastEvent.Load(sync.Order.Acquire)
+            if (latest > after) {
+                pg.Conn db = a.Take()
+                pg.Result rows = pg.Result()
+                bool ok = true
+                try {
+                    rows = try NewEvents(ref db, after, me)
+                } catch (app.ApiError e) {
+                    app.Rollback(ref db)
+                    ok = false
+                }
+                a.Give(own db)
+                if (!ok) {
+                    break
+                }
+                for (unsigned long i = 0; i < rows.Rows(); i++) {
+                    string id = string(rows.Get(i, 0))
+                    try sse.Send(ref c, ref s, sse.Event { name = string(""), data = string(rows.Get(i, 1)), id = id,
+                        retryMs = -1 })
+                    after = rows.Long(i, 0)
+                }
+                if (rows.Rows() < 200 && after < latest) {
+                    // the rest up to `latest` are other players' private events: do not ask for them again
+                    after = latest
+                }
+                lastWrite = now
+            } else if (now - lastWrite >= kKeepAliveMs) {
+                try sse.KeepAlive(ref c, ref s)
+                lastWrite = now
+            }
+            os.SleepMs(200)
+        }
+        return try c.EndStream(ref s)
+    } catch (http.HttpError e) {
+        return false
+    }
+    return false
+}

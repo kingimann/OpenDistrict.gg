@@ -70,10 +70,28 @@ after=$(PSQL "SELECT cash FROM players WHERE id = 1")
 ok "$([ "$n" != "0" ] && echo yes)" "yes" "income job paid or charged the owner"
 ok "$(PSQL "SELECT sum(amount) FROM ledger WHERE player_id = 1")" "$after" "ledger still adds up after income"
 
-echo "selling"
+echo "leaderboard"
+L=$(curl -s "$B/api/leaderboard?limit=5")
+ok "$(echo "$L" | field '[0]["username"]')" "alice" "owner of a property leads"
+ok "$(echo "$L" | field '[0]["properties"]')" "1" "leaderboard counts properties"
+ok "$(echo "$L" | field '.__len__()')" "1" "limit respected (one player so far)"
+
+echo "selling (watched by an event stream)"
+SSE=$(mktemp)
+curl -sN -m 3 "$B/api/stream?token=$TA" -D "$SSE.head" > "$SSE" &
+CURL=$!
+sleep 0.5
 S=$(curl -s -XPOST $B/api/properties/2/sell -H "Authorization: Bearer $TA")
 ok "$(echo "$S" | field '["property"]["owner"]')" "None" "sold property has no owner"
 ok "$(PSQL "SELECT sum(amount) FROM ledger WHERE player_id = 1")" "$(PSQL "SELECT cash FROM players WHERE id = 1")" "ledger adds up after the sale"
+wait $CURL
+ok "$(grep -ci '^content-type: text/event-stream' "$SSE.head")" "1" "stream is text/event-stream"
+ok "$(grep -c '^event: hello' "$SSE")" "1" "stream says hello"
+ok "$(grep '^data: {"id"' "$SSE" | grep -c '"kind" : "property.owner"')" "1" "sale pushed as it happened"
+ok "$(grep -B1 '"kind" : "property.owner"' "$SSE" | head -1 | cut -d' ' -f2)" "$(PSQL "SELECT max(id) FROM events")" "event id sent as the SSE id"
+ok "$(curl -s -m 2 -H 'Last-Event-ID: 0' "$B/api/stream" | grep -c '"kind" : "property.owner"')" "$(PSQL "SELECT count(*) FROM events WHERE player_id IS NULL")" "Last-Event-ID replays missed public events"
+ok "$(curl -s -o /dev/null -w '%{http_code}' "$B/api/stream?token=0000")" "401" "stream with a bad token refused"
+rm -f "$SSE" "$SSE.head"
 
 echo "concurrent purchase race (20 players, one building)"
 for i in $(seq 20); do curl -s -XPOST $B/api/register -H "$J" -d "{\"username\":\"racer$i\",\"password\":\"racer-password\"}" | field '["token"]'; done > /tmp/openwar_tokens

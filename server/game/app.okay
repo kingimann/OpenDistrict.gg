@@ -5,7 +5,7 @@ import okay.log
 import lib.pg
 import lib.web
 
-// The server's shared state: configuration, the database connection pool, the newest event id (for long polls) and the
+// The server's shared state: configuration, the database connection pool, the newest event id (for event streams) and the
 // rate limiters. One App is made at start-up and shared by every worker thread.
 
 public struct Config {
@@ -75,6 +75,7 @@ public shareable class App {
     public sync.Atomic<long> lastEvent
     public sync.Atomic<long> requests
     public sync.Atomic<long> errors
+    public sync.Atomic<long> streams          // event streams open now (game.stream)
     public web.Limiter perIp
     public web.Limiter authPerIp
     public sync.Mutex<log.Logger> logger
@@ -87,6 +88,7 @@ public shareable class App {
         lastEvent = sync.Atomic<long>(0)
         requests = sync.Atomic<long>(0)
         errors = sync.Atomic<long>(0)
+        streams = sync.Atomic<long>(0)
         perIp = web.Limiter(50, 200)       // 50 requests a second, bursts of 200
         authPerIp = web.Limiter(1, burst)  // login and registration: 1 a second, bursts of OPENWAR_AUTH_BURST
         logger = sync.Mutex<log.Logger>(log.Logger())
