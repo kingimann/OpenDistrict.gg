@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.26",
+    "date": "2026-12-12",
+    "title": "Errands are mini-games, and a phone",
+    "notes": [
+      "Every errand someone on the street gives you now ends with a short game when you get there: find the right door for a parcel, remember a shopping list and pick it off the shelf, fix leaking pipes, walk a dog that pulls, carry boxes steadily, or sort a pile of papers.",
+      "Harder errands pay more, and how well you play decides how much you get. Do badly and you get little or nothing, and they won't be pleased with you.",
+      "The games work with a finger or a mouse, on a phone or a computer.",
+      "You can now carry a phone. Start with a flip phone for calls and texts, then upgrade to a keypad phone (a map and notes), an early smartphone (routes, your bank, your properties, jobs nearby) and a modern smartphone (the property market, news and a camera). Buy them at a phone shop: find one with the places button. Your phone sits in your inventory, so keep it in your pockets.",
+      "Keep it charged at home. Phones can break, and they can be stolen in a fight or lost while running from the police.",
+      "Call the person who gave you an errand to ask where to go, or for a few more minutes."
+    ]
+  },
+  {
     "version": "0.25",
     "date": "2026-12-12",
     "title": "The police come for you",

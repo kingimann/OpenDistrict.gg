@@ -3,6 +3,7 @@ import okay.json.typescript
 import okay.fs
 import okay.os
 import game.messages
+import game.messages_games
 
 // openwar-contract: writes the TypeScript declarations of the browser messages (game/messages.okay) to the file
 // given (default: ../client/src/generated/messages.ts). Run by tools/build_client.sh before the TypeScript compiler.
@@ -69,6 +70,21 @@ function main() -> int {
     typescript.Declare<messages.Trip>(ref c)
     typescript.Declare<messages.TravelMode>(ref c)
     typescript.Declare<messages.Inspection>(ref c)
+    typescript.Declare<messages_games.ErrandParcel>(ref c)
+    typescript.Declare<messages_games.ErrandShelf>(ref c)
+    typescript.Declare<messages_games.ErrandPipes>(ref c)
+    typescript.Declare<messages_games.ErrandZone>(ref c)
+    typescript.Declare<messages_games.ErrandTiming>(ref c)
+    typescript.Declare<messages_games.ErrandSort>(ref c)
+    typescript.Declare<messages_games.ErrandGame>(ref c)
+    typescript.Declare<messages_games.ErrandResult>(ref c)
+    typescript.Declare<messages_games.PhoneModel>(ref c)
+    typescript.Declare<messages_games.PhoneState>(ref c)
+    typescript.Declare<messages_games.PhoneStatus>(ref c)
+    typescript.Declare<messages_games.PhoneBought>(ref c)
+    typescript.Declare<messages_games.PhoneCharged>(ref c)
+    typescript.Declare<messages_games.PhoneItem>(ref c)
+    typescript.Declare<messages_games.PhoneReply>(ref c)
     try {
         try fs.WriteAll(path.AsStr(), c.Text().AsStr())
     } catch (os.IoError e) {
