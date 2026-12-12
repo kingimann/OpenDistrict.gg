@@ -70,6 +70,9 @@ function CheckAs(string_view type, string_view text) -> string {
     if (type == "InvView") { return Check<messages.InvView>(text) }
     if (type == "InvContainer") { return Check<messages.InvContainer>(text) }
     if (type == "InvNear") { return Check<messages.InvNear>(text) }
+    if (type == "PoliceUnit") { return Check<messages.PoliceUnit>(text) }
+    if (type == "PoliceStop") { return Check<messages.PoliceStop>(text) }
+    if (type == "PoliceAnswer") { return Check<messages.PoliceAnswer>(text) }
     if (type == "RentOffer") { return Check<messages.RentOffer>(text) }
     if (type == "JobOffer") { return Check<messages.JobOffer>(text) }
     if (type == "List<StartCity>") { return Check<List<messages.StartCity>>(text) }

@@ -1,6 +1,6 @@
 [
   {
-    "version": "0.25",
+    "version": "0.26",
     "date": "2026-12-12",
     "title": "Errands are mini-games, and a phone",
     "notes": [
@@ -10,6 +10,17 @@
       "You can now carry a phone. Start with a flip phone for calls and texts, then upgrade to a keypad phone (a map and notes), an early smartphone (routes, your bank, your properties, jobs nearby) and a modern smartphone (the property market, news and a camera). Buy them at a phone shop: find one with the places button. Your phone sits in your inventory, so keep it in your pockets.",
       "Keep it charged at home. Phones can break, and they can be stolen in a fight or lost while running from the police.",
       "Call the person who gave you an errand to ask where to go, or for a few more minutes."
+    ]
+  },
+  {
+    "version": "0.25",
+    "date": "2026-12-12",
+    "title": "The police come for you",
+    "notes": [
+      "When someone calls the police, officers really come: on foot and in patrol cars, along the streets, arriving when the countdown says.",
+      "If they see you they give chase, the car's lights flashing. Get out of their sight (round a corner, behind buildings, into a building, off the roads where a car can't follow) and they search where they last saw you, then give up.",
+      "If they catch up with you, you can offer a bribe (an honest officer won't take it), come quietly, or run.",
+      "You can still pay off your wanted level at a police station."
     ]
   },
   {

@@ -41,6 +41,11 @@ const ICON: Record<string, string> = {
   screwdriver: "M14 3l7 7-3 1-5-5zM13 6l-9 9 2 3 3 2 9-9",
   lockpick: "M4 20l9-9M13 11l2-5 3 1-1 3 3 1-2 4zM4 20l2-1",
   torch: "M8 3h8l-1 6H9zM9 9h6v12H9zM12 13v3",
+  // phones (session 2's migration 033_phone_items: phone_1 .. phone_4)
+  phone1: "M8 2h8v9H8zM7 12h10v10H7zM10 4h4v5h-4zM9 15h6M9 18h6",
+  phone2: "M7 2h10v20H7zM9 4h6v6H9zM9 13h2M13 13h2M9 16h2M13 16h2M9 19h2M13 19h2",
+  phone3: "M6 2h12v20H6zM8 5h8v12H8zM11 19h2",
+  phone4: "M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM10 20h4",
 };
 const icon = (code: string): string =>
   `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[code] ?? "M5 5h14v14H5z"}"/></svg>`;

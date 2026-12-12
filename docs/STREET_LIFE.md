@@ -234,6 +234,41 @@ fades out. Routes already walked are kept when more streets load, so nobody is s
 Watched live on the map with `?routes=1`, which draws everyone's planned route: over 2 minutes in Kensington Market
 (143 people), 0 U-turns, 0 inside buildings, 0 jumps.
 
+## The police come (migration 034, 2026-12-12)
+
+The owner: "when peds call the police i want the police to actually come. you should be able to lose the police or pay
+them off" and "add cars the police can chase you in".
+
+* **Officers are the server's**, rows in `police_units`: on foot or in a car, each with a route along the streets
+  (worked out by the game server, `server/game/police.okay`: Dijkstra over the road points round them; a car keeps
+  to roads cars use; in a chase one-way streets do not stop them), departure and arrival times, and a state:
+  responding, searching, chasing, stopped or done. Where an officer is, is a fraction of the way along the route by
+  time, as for the player's own journeys. The page draws exactly that.
+* **A call sends them** (`street_report` → `police_dispatch`): `police.units_base` (1) plus one per wanted star, plus
+  one for a gang crime, at most 4; foot first, then a car, setting out 250-600 m away, timed to arrive when the
+  report says.
+* **At every street request the server decides** (`police_tick`, before anything else):
+  * **Sight:** within 70 m on foot, 90 m from a car, the line between them crossing no building, and the player not
+    inside one (having walked into a building).
+  * **Chase:** seen, they come after the player, re-routed as the player moves. On foot they are a little slower than
+    the player walking; a car is much faster. A car cannot follow off the roads cars use: an officer gets out and goes
+    on foot.
+  * **Lost:** out of sight, they go to where they last saw the player and search a circle there that grows
+    (60 m, +2 m a second), for 60 s plus 30 s per wanted star. Then they give up, the report is settled and the
+    wanted level starts fading again.
+  * **Stopped:** within 12 m (18 m from a car) and seen. The player can offer a bribe, come quietly, or run (walk
+    away: another star, and the chase is on). Doing nothing for 25 s means being taken in.
+* **Bribes:** $150 × (wanted + 1) × (1 + notoriety / 50). Refused with chance 0.12 + 0.004 per point of notoriety,
+  +0.2 when it is $2,000 or more. A refusal is another star and an arrest. Taken in: the jail or fine of migration 025.
+  The police station's "pay off your wanted level" (029) stays.
+* **On the map:** officers as blue dots and patrol cars along their routes. In a chase their lights flash (red and
+  blue) and the top chip says "The police are after you: get out of sight". Stopped: a dialog with the bribe's price,
+  Come quietly and Run. While officers are out the page asks the server every 2 seconds.
+* All values are settings (`police.*`). Tests: `tests/api_test.sh` (one officer for a call, on a route, timed; more
+  for a wanted player; seen and stopped; a bribe clears it all; a refused bribe is an arrest; a building blocks the
+  view; losing them and their giving up), `tests/street_unit.mjs` (drawn along the server's route by its times),
+  `tests/browser/police.js` (the chase chip, the stop, a bribe; desktop and phone).
+
 ## Phases
 
 1. Pedestrians and police on the map (client, deterministic), talking. **Done** (`client/src/street.ts`, drawn on a

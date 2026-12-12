@@ -1,0 +1,227 @@
+module game.police
+import okay.dynamic
+import okay.math
+import okay.collections
+import lib.pg
+import game.app
+
+// Routes for the police (migration 034): after each street request, police_tick decides what every officer after the
+// player does and lists the routes it wants; this works them out (the shortest way along the roads in the box round
+// both ends: Dijkstra over the road points, a car on roads cars use, an officer on foot on any but motorways; in a
+// chase they ignore one-way streets) and stores them with police_route_set, which times them.
+
+struct Graph {
+    public List<double> lon = List<double>()
+    public List<double> lat = List<double>()
+    public List<List<long>> next = List<List<long>>()
+    public List<List<double>> cost = List<List<double>>()
+    public Map<string, long> at = Map<string, long>()
+}
+
+function NodeOf(ref Graph g, double lon, double lat) -> long {
+    string key = $"{(lon * 10000000.0) as long}:{(lat * 10000000.0) as long}"
+    if (g.at.Has(key)) {
+        return g.at.Get(key)
+    }
+    long n = g.lon.Length() as long
+    g.lon.Push(lon)
+    g.lat.Push(lat)
+    g.next.Push(List<long>())
+    g.cost.Push(List<double>())
+    g.at.Set(key, n)
+    return n
+}
+
+function Metres(double lon0, double lat0, double lon1, double lat1) -> double {
+    double k = 111320.0 * math.Cos(lat0 * 3.141592653589793 / 180.0)
+    double dx = (lon1 - lon0) * k
+    double dy = (lat1 - lat0) * 110570.0
+    return math.Sqrt(dx * dx + dy * dy)
+}
+
+function Link(ref Graph g, long a, long b) {
+    if (a == b) {
+        return
+    }
+    double d = Metres(g.lon.Get(a as unsigned long), g.lat.Get(a as unsigned long), g.lon.Get(b as unsigned long), g.lat.Get(b as unsigned long))
+    g.next.At(a as unsigned long).Push(b)
+    g.cost.At(a as unsigned long).Push(d)
+    g.next.At(b as unsigned long).Push(a)
+    g.cost.At(b as unsigned long).Push(d)
+}
+
+// The roads in the box round both ends (with a margin), as a graph of their points.
+function Load(ref pg.Conn c, double lon0, double lat0, double lon1, double lat1, bool car) -> Graph throws app.ApiError {
+    pg.Params p = pg.Params()
+    p.Double(math.Min(lon0, lon1) - 0.006)
+    p.Double(math.Min(lat0, lat1) - 0.0045)
+    p.Double(math.Max(lon0, lon1) + 0.006)
+    p.Double(math.Max(lat0, lat1) + 0.0045)
+    p.Bool(car)
+    pg.Result r = try app.Q(ref c, """
+        SELECT r.id, ST_X(d.geom), ST_Y(d.geom) FROM roads r, ST_DumpPoints(r.geom) d
+        WHERE r.geom && ST_MakeEnvelope($1, $2, $3, $4, 4326)
+          AND r.kind NOT IN ('motorway', 'motorway_link', 'construction')
+          AND (NOT $5 OR r.kind IN ('primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'primary_link',
+                                    'secondary_link', 'tertiary_link', 'trunk', 'trunk_link', 'road', 'living_street', 'service'))
+        ORDER BY r.id, d.path[1]
+        LIMIT 60000""", p)
+    Graph g = Graph()
+    long prevRoad = -1
+    long prev = -1
+    for (unsigned long i = 0; i < r.Rows(); i++) {
+        long road = r.Long(i, 0)
+        long n = NodeOf(ref g, r.Double(i, 1), r.Double(i, 2))
+        if (road == prevRoad && prev >= 0) {
+            Link(ref g, prev, n)
+        }
+        prevRoad = road
+        prev = n
+    }
+    return g
+}
+
+function Nearest(ref Graph g, double lon, double lat) -> long {
+    long best = -1
+    double bd = 1000000000.0
+    for (unsigned long i = 0; i < g.lon.Length(); i++) {
+        double d = Metres(lon, lat, g.lon.Get(i), g.lat.Get(i))
+        if (d < bd) {
+            bd = d
+            best = i as long
+        }
+    }
+    return best
+}
+
+// A binary heap of (cost, node).
+struct Heap {
+    public List<double> k = List<double>()
+    public List<long> v = List<long>()
+}
+
+function HeapPush(ref Heap h, double k, long v) {
+    h.k.Push(k)
+    h.v.Push(v)
+    unsigned long i = h.k.Length() - 1
+    while (i > 0) {
+        unsigned long j = (i - 1) / 2
+        if (h.k.Get(j) <= h.k.Get(i)) {
+            break
+        }
+        h.k.Swap(i, j)
+        h.v.Swap(i, j)
+        i = j
+    }
+}
+
+function HeapPop(ref Heap h, ref double k, ref long v) {
+    k = h.k.Get(0)
+    v = h.v.Get(0)
+    unsigned long n = h.k.Length() - 1
+    h.k.Swap(0, n)
+    h.v.Swap(0, n)
+    h.k.Pop()
+    h.v.Pop()
+    unsigned long i = 0
+    while (true) {
+        unsigned long l = i * 2 + 1
+        unsigned long r = l + 1
+        unsigned long m = i
+        if (l < n && h.k.Get(l) < h.k.Get(m)) {
+            m = l
+        }
+        if (r < n && h.k.Get(r) < h.k.Get(m)) {
+            m = r
+        }
+        if (m == i) {
+            break
+        }
+        h.k.Swap(i, m)
+        h.v.Swap(i, m)
+        i = m
+    }
+}
+
+// The way from (lon0, lat0) to (lon1, lat1) as JSON [lon, lat, ...], "[]" when there is none.
+public function Route(ref pg.Conn c, double lon0, double lat0, double lon1, double lat1, bool car) -> string throws app.ApiError {
+    Graph g = try Load(ref c, lon0, lat0, lon1, lat1, car)
+    if (g.lon.Length() < 2) {
+        return string("[]")
+    }
+    long a = Nearest(ref g, lon0, lat0)
+    long b = Nearest(ref g, lon1, lat1)
+    List<double> dist = ListOf<double>(g.lon.Length(), 1000000000000.0)
+    List<long> via = ListOf<long>(g.lon.Length(), -1)
+    dist.At(a as unsigned long) = 0.0
+    Heap h = Heap()
+    HeapPush(ref h, 0.0, a)
+    while (h.k.Length() > 0) {
+        double d = 0.0
+        long n = 0
+        HeapPop(ref h, ref d, ref n)
+        if (n == b) {
+            break
+        }
+        if (d > dist.Get(n as unsigned long)) {
+            continue
+        }
+        ref List<long> out = g.next.At(n as unsigned long)
+        for (unsigned long e = 0; e < out.Length(); e++) {
+            long m = out.Get(e)
+            double nd = d + g.cost.At(n as unsigned long).Get(e)
+            if (nd < dist.Get(m as unsigned long)) {
+                dist.At(m as unsigned long) = nd
+                via.At(m as unsigned long) = n
+                HeapPush(ref h, nd, m)
+            }
+        }
+    }
+    if (a != b && via.Get(b as unsigned long) < 0) {
+        return string("[]")
+    }
+    List<long> path = List<long>()
+    long k = b
+    while (k >= 0) {
+        path.Push(k)
+        if (k == a) {
+            break
+        }
+        k = via.Get(k as unsigned long)
+    }
+    string s = string("[")
+    s.Append($"{lon0},{lat0}")
+    for (unsigned long i = path.Length(); i > 0; i--) {
+        long q = path.Get(i - 1)
+        s.Append($",{g.lon.Get(q as unsigned long)},{g.lat.Get(q as unsigned long)}")
+    }
+    s.Append($",{lon1},{lat1}]")
+    return s
+}
+
+// The officers after this player: what they do now, and the routes they want, worked out and stored.
+public function Tick(ref pg.Conn c, long player) throws app.ApiError {
+    if (player <= 0) {
+        return
+    }
+    pg.Params p = pg.Params()
+    p.Long(player)
+    pg.Result r = try app.Q(ref c, "SELECT police_tick($1)::text", p)
+    dynamic wants = dynamic.DynamicMap()
+    try {
+        wants = try dynamic.ParseJson(r.Get(0, 0))
+    } catch (dynamic.JsonError e) {
+        return
+    }
+    for (unsigned long i = 0; i < wants.Count(); i++) {
+        ref dynamic w = wants.Get(i as long)
+        ref dynamic f = w.GetKey("from")
+        ref dynamic t = w.GetKey("to")
+        string pts = try Route(ref c, f.Get(0).AsDouble(), f.Get(1).AsDouble(), t.Get(0).AsDouble(), t.Get(1).AsDouble(),
+                               w.GetKey("car").AsBool())
+        pg.Params q = pg.Params()
+        q.Long(w.GetKey("id").AsLong())
+        q.Text(pts)
+        try app.Q(ref c, "SELECT police_route_set($1, $2::jsonb)", q)
+    }
+}
