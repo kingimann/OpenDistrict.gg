@@ -180,6 +180,18 @@ function Route(app.App a, ref pg.Conn c, http.Request q) -> http.Response throws
         string text = web.QueryParam(query, "q") ?? string("")
         return web.Json(200, (try map.Search(ref c, text.AsStr())).AsStr())
     }
+    // The map in blocks of tiles (migration 017, the same function as the SQL API's public.openwar_tiles).
+    if (path == "/api/map/block" && m == "GET") {
+        pg.Params p = pg.Params()
+        string layer = web.QueryParam(query, "layer") ?? string("")
+        p.Text(layer.AsStr())
+        p.Long(web.QueryLong(query, "z", -1))
+        p.Long(web.QueryLong(query, "bx", -1))
+        p.Long(web.QueryLong(query, "by", -1))
+        p.Long(web.QueryLong(query, "detail", -1))
+        string answer = try app.SqlRule(ref c, "SELECT map_block($1, $2::int, $3::int, $4::int, $5::int)::text", p)
+        return web.JsonCached(200, answer.AsStr(), 120, 600)
+    }
     // Movement and travel (docs/MOVEMENT.md): the rules are in SQL (migration 016), shared with the SQL API.
     if (path == "/api/travel" || path.StartsWith("/api/travel/")) {
         long me = try MaybePlayer(ref c, q)

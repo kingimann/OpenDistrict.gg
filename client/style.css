@@ -255,6 +255,13 @@ dialog.ask p { margin: 6px 0 4px; }
   box-shadow: var(--shadow); white-space: nowrap; max-width: calc(100vw - 24px); }
 #startpick svg.i { color: var(--gold); }
 #btn-findme { position: fixed; right: var(--s4); bottom: 64px; z-index: 4; background: var(--surface); width: 44px; height: 44px; }
+#zoombtns { position: fixed; right: var(--s4); bottom: 118px; z-index: 4; display: flex; flex-direction: column;
+  border-radius: var(--r1); overflow: hidden; border: 1px solid var(--line); background: var(--surface); }
+#zoombtns button { border: 0; border-radius: 0; width: 44px; height: 40px; font-size: 20px; font-weight: 500; background: none; }
+#zoombtns button + button { border-top: 1px solid var(--line); }
+#zoombtns button:hover { background: var(--surface-3); }
+@media (max-width: 640px), (pointer: coarse) { #zoombtns { display: none; } }
+body:has(#panel:not([hidden])) #zoombtns { right: calc(var(--s4) + 416px); }
 #btn-findme svg.i { color: var(--gold); }
 #travelbar { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 6; display: flex; gap: var(--s3);
   align-items: center; padding: 10px 12px 10px 16px; min-width: min(420px, calc(100vw - 24px)); max-width: calc(100vw - 24px);

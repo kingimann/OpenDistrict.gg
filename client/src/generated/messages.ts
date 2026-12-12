@@ -183,6 +183,14 @@ export interface StreamHello {
   player: number;
   after: number;
 }
+export interface BlockTile {
+  t: string;
+  box: number[];
+  d: unknown;
+}
+export interface MapBlock {
+  tiles: BlockTile[];
+}
 export interface Trip {
   id: number;
   mode: string;

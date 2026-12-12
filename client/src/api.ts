@@ -127,3 +127,16 @@ export function getPublic<T>(path: string): Promise<T> {
 export function post<T>(path: string, body: unknown = {}): Promise<T> {
   return call<T>("POST", path, body);
 }
+
+// A block of map tiles (server migration 017): the same for everyone, so it is a plain GET the browser may cache. On
+// Supabase it is the public GET function openwar_tiles beside openwar_api; else the server's /api/map/block.
+export async function getBlock<T>(layer: string, z: number, bx: number, by: number, detail: number): Promise<T> {
+  const q = `layer=${layer}&z=${z}&bx=${bx}&by=${by}&detail=${detail}`;
+  if (rpc) {
+    const url = rpc.url.replace(/openwar_api$/, "openwar_tiles") + "?" + q;
+    const res = await fetch(url, { headers: { apikey: rpc.key } });
+    if (!res.ok) throw new ApiError(`map block failed (${res.status})`, res.status);
+    return (await res.json()) as T;
+  }
+  return call<T>("GET", `/api/map/block?${q}`, undefined, false);
+}

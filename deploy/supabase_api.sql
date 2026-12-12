@@ -16,3 +16,16 @@ AS $$ SELECT openwar.api_call(method, path, query, body, token) $$;
 REVOKE ALL ON FUNCTION public.openwar_api(text, text, jsonb, jsonb, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.openwar_api(text, text, jsonb, jsonb, text) TO anon, authenticated;
 NOTIFY pgrst, 'reload schema';
+
+-- After migration 017_map_blocks.sql: the map's tiles in blocks, as a GET the browser can keep
+-- (GET /rest/v1/rpc/openwar_tiles?layer=buildings&z=15&bx=..&by=..&detail=17). map_block runs as the game's role
+-- (SECURITY DEFINER) and only reads; it names no player and no building, so its answers can be shared and cached.
+SET LOCAL ROLE openwar;
+GRANT EXECUTE ON FUNCTION openwar.map_block(text, integer, integer, integer, integer) TO anon, authenticated;
+RESET ROLE;
+CREATE OR REPLACE FUNCTION public.openwar_tiles(layer text, z integer, bx integer, by integer, detail integer)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_temp
+AS $$ SELECT openwar.map_block(layer, z, bx, by, detail) $$;
+REVOKE ALL ON FUNCTION public.openwar_tiles(text, integer, integer, integer, integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.openwar_tiles(text, integer, integer, integer, integer) TO anon, authenticated;
+NOTIFY pgrst, 'reload schema';

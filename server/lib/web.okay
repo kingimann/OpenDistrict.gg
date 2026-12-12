@@ -123,6 +123,13 @@ public function Json(int status, string_view body) -> http.Response {
     return r
 }
 
+// JSON that browsers and caches may keep for `maxAge` seconds and show stale for `stale` more while refreshing.
+public function JsonCached(int status, string_view body, long maxAge, long stale) -> http.Response {
+    http.Response r = http.NewResponse(status, body, "application/json; charset=utf-8")
+    r.headers.Add("Cache-Control", ($"public, max-age={maxAge}, stale-while-revalidate={stale}").AsStr())
+    return r
+}
+
 // {"error": message} with `status`.
 public function Error(int status, string_view message) -> http.Response {
     string b = string("{\"error\":")

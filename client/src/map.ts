@@ -3,9 +3,9 @@
 // from the game server in tiles (the slippy-map grid), each tile one request, cached, so the map loads as the player
 // moves and old tiles are reused. Pan with a drag (with inertia), zoom with the wheel, a pinch, a double tap or +/-,
 // tap a building to select it.
-import { getPublic, post } from "./api.js";
+import { getBlock, getPublic, post } from "./api.js";
 import { TILE, boundsOf, inRing, latToY, lonToX, project, tileBox, xToLon, yToLat, type Bounds } from "./geo.js";
-import type { MapAreas, MapBuildings, MapRoads, MapTiles } from "./generated/messages.js";
+import type { MapAreas, MapBlock, MapBuildings, MapRoads, MapTiles } from "./generated/messages.js";
 
 const MIN_ZOOM = 2;
 // Below this zoom the world outline (Natural Earth, public domain) is drawn instead of streamed map data.
@@ -45,7 +45,11 @@ interface QueuedTile {
   detail: number;
 }
 
-const MAX_IN_FLIGHT = 6;
+const MAX_IN_FLIGHT = 4;
+// Tiles are fetched in fixed blocks (server migration 017): 2 x 2 tiles of buildings, 4 x 4 of roads and areas, so a
+// city view takes a handful of requests, and the same block is the same URL for every player (cacheable).
+const blockSize = (layer: Layer): number => (layer === "buildings" ? 2 : 4);
+let blocksMissing = false;   // a server without /api/map/block: one request per tile as before
 
 interface Tile {
   key: string;
@@ -197,6 +201,12 @@ export class GameMap {
   select(id: number): void {
     this.selected = id;
     this.dirty = true;
+  }
+
+  // Zooms one step in (+1) or out (-1) around the centre.
+  zoomBy(step: number): void {
+    this.zoomAround(this.width / 2, this.height / 2, Math.round(this.zoom) + step);
+    this.changed();
   }
 
   // ---- the player's character
@@ -396,11 +406,17 @@ export class GameMap {
       const q = this.queue.shift()!;
       if (this.tiles.has(`${q.layer}/${q.z}/${q.x}/${q.y}`)) continue;
       this.inFlight++;
-      void this.fetchTile(q.layer, q.z, q.x, q.y, q.detail).finally(() => {
+      const job = blocksMissing ? this.fetchTile(q.layer, q.z, q.x, q.y, q.detail) : this.fetchBlock(q.layer, q.z, q.x, q.y, q.detail);
+      void job.finally(() => {
         this.inFlight--;
         this.pump();
       });
     }
+  }
+
+  // Tells the view listeners the current state again (e.g. for a hint that changes with time).
+  reportView(): void {
+    this.emitView(this.queue.length + this.inFlight);
   }
 
   private emitView(loading: number): void {
@@ -451,6 +467,66 @@ export class GameMap {
       if (t.state !== "loading") this.tiles.delete(key);
     }
     this.changed();
+  }
+
+  // Fetches the block holding tile (z, x, y): every tile of it not already here is loaded from one answer.
+  private async fetchBlock(layer: Layer, z: number, x: number, y: number, detail: number): Promise<void> {
+    const size = blockSize(layer), n = 2 ** z;
+    const bx = Math.floor(x / size), by = Math.floor(y / size);
+    const mine: Tile[] = [];
+    for (let i = bx * size; i < Math.min(n, bx * size + size); i++) {
+      for (let j = by * size; j < Math.min(n, by * size + size); j++) {
+        const key = `${layer}/${z}/${i}/${j}`;
+        if (this.tiles.has(key)) continue;
+        const t: Tile = { key, layer, z, x: i, y: j, state: "loading", used: ++this.useClock, buildings: [], roads: [], areas: [] };
+        this.tiles.set(key, t);
+        mine.push(t);
+      }
+    }
+    if (mine.length === 0) return;
+    try {
+      const block = await getBlock<MapBlock>(layer, z, bx, by, detail);
+      for (const bt of block.tiles) {
+        const t = this.tiles.get(`${layer}/${bt.t}`);
+        if (!t || t.state !== "loading" || !mine.includes(t)) continue;
+        this.fill(t, bt.d, bt.box as [number, number, number, number]);
+      }
+      for (const t of mine) if (t.state === "loading") t.state = "ready";
+    } catch (e) {
+      for (const t of mine) if (this.tiles.get(t.key) === t) this.tiles.delete(t.key);
+      if ((e as { status?: number }).status === 404) {
+        blocksMissing = true;   // an older server: per-tile requests from now on
+      } else {
+        // try again on a later view change
+        for (const t of mine) {
+          t.state = "failed";
+          this.tiles.set(t.key, t);
+          window.setTimeout(() => this.tiles.get(t.key) === t && this.tiles.delete(t.key), 5000);
+        }
+      }
+    }
+    this.dirty = true;
+    if (this.queue.length === 0 && this.inFlight <= 1) this.emitView(0);
+  }
+
+  // A tile's data from the server (grid positions over `box`, or degrees from an old server).
+  private fill(t: Tile, data: unknown, box: [number, number, number, number]): void {
+    const read = (flat: number[], extent: number): Float64Array => (extent > 0 ? decodeGrid(flat, box, extent) : project(flat));
+    if (t.layer === "buildings") {
+      const m = data as MapBuildings;
+      t.buildings = m.buildings.map((b) => {
+        const rings = b.rings.map((r) => read(r, m.extent ?? 0));
+        return { id: b.id, c: b.c, o: b.o, n: null, v: b.v, l: b.l, rings, ...boundsOf(rings) };
+      });
+    } else if (t.layer === "roads") {
+      const m = data as MapRoads;
+      t.roads = m.roads.map((r) => ({ k: r.k, n: r.n, pts: read(r.line, m.extent ?? 0) }));
+      t.roads.sort((a, b) => ROAD_ORDER.indexOf(a.k) - ROAD_ORDER.indexOf(b.k));
+    } else {
+      const m = data as MapAreas;
+      t.areas = m.areas.map((a) => ({ k: a.k, rings: a.rings.map((r) => read(r, m.extent ?? 0)) }));
+    }
+    t.state = "ready";
   }
 
   private async fetchTile(layer: Layer, z: number, x: number, y: number, detail: number): Promise<void> {

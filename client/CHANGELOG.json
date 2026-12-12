@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.8",
+    "date": "2026-12-12",
+    "title": "A faster map",
+    "notes": [
+      "The map loads in a handful of requests instead of over a hundred: about twice as fast on a computer.",
+      "Coming back is close to instant: the map is kept in your browser for a few minutes.",
+      "Zoom buttons on computers.",
+      "\"Loading this part of the world\" no longer stays up forever: if an area is not on the map yet, it says so and goes away."
+    ]
+  },
+  {
     "version": "0.7",
     "date": "2026-12-12",
     "title": "Walk the city",
