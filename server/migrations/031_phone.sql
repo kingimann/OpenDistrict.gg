@@ -6,7 +6,7 @@
 -- (adds routes, bank, properties, jobs) and a modern smartphone (adds market, news and camera). Bought in person at a
 -- shop with earned cash; a new phone takes the old one in part exchange. The battery runs down with time and use and
 -- charges at home (or at a property the player owns); a dead phone does nothing. A phone can break (dropped while
--- carrying, in a fight), be repaired at a shop, be stolen (a gang fight) or lost (running from a failed crime).
+-- carrying, in a fight), be repaired at a phone shop, be stolen (a gang fight) or lost (running from a failed crime).
 --
 -- Everything is decided here: which apps work depends on the phone held, its battery and its state; the page only
 -- draws it (client/src/phone.ts). Phones become inventory items when the inventory lands (they carry a weight).
@@ -240,7 +240,7 @@ BEGIN
         PERFORM api_fail(404, 'you have no phone');
     END IF;
     IF ph.state = 'broken' THEN
-        PERFORM api_fail(409, 'it is broken: get it repaired at a shop');
+        PERFORM api_fail(409, 'it is broken: get it repaired at a phone shop');
     END IF;
     p := phone_at(player, (body->>'property')::bigint, NULL);
     IF p.owner_player_id IS DISTINCT FROM player AND (SELECT home_property_id FROM players WHERE id = player) IS DISTINCT FROM p.id THEN
@@ -298,7 +298,7 @@ BEGIN
         state = CASE WHEN condition - hurt <= 0 THEN 'broken' ELSE state END,
         charging_since = CASE WHEN condition - hurt <= 0 THEN NULL ELSE charging_since END
     WHERE id = ph.id RETURNING * INTO ph;
-    RETURN CASE WHEN ph.state = 'broken' THEN 'Your phone smashed: get it repaired at a shop.' ELSE 'Your phone got knocked about.' END;
+    RETURN CASE WHEN ph.state = 'broken' THEN 'Your phone smashed: get it repaired at a phone shop.' ELSE 'Your phone got knocked about.' END;
 END $$;
 
 -- A list row for the apps: one shape for contacts, texts, notes, payments, properties, jobs, listings and news.
@@ -338,10 +338,10 @@ DECLARE ph player_phones := phone_settle(player); m phone_models; app text := co
         here geometry := travel_position(player); txt text; n integer; w integer;
 BEGIN
     IF ph.id IS NULL THEN
-        PERFORM api_fail(404, 'you have no phone: buy one at a shop');
+        PERFORM api_fail(404, 'you have no phone: buy one at a phone shop');
     END IF;
     IF ph.state = 'broken' THEN
-        PERFORM api_fail(409, 'the screen is smashed: get it repaired at a shop');
+        PERFORM api_fail(409, 'the screen is smashed: get it repaired at a phone shop');
     END IF;
     SELECT * INTO m FROM phone_models WHERE tier = ph.tier;
     IF NOT app = ANY (m.apps) THEN
@@ -439,7 +439,8 @@ BEGIN
             END IF;
             INSERT INTO phone_notes (player_id, body) VALUES (player, txt);
         ELSIF act = 'delete' THEN
-            DELETE FROM phone_notes WHERE player_id = player AND id = (phone_app.body->>'id')::bigint;
+            n := (body->>'id')::bigint;
+            DELETE FROM phone_notes WHERE player_id = player AND id = n;
         END IF;
         SELECT jsonb_agg(phone_item(x.id::text, x.body, to_char(x.at AT TIME ZONE 'UTC', 'DD Mon HH24:MI'), NULL) ORDER BY x.id DESC)
         INTO items FROM phone_notes x WHERE x.player_id = player;

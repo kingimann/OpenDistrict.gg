@@ -391,11 +391,12 @@ export class Street {
   }
 
   // The person drawn nearest the world point (x, y) within `radius` world units, or null.
-  personAt(x: number, y: number, radius: number): Person | null {
+  // `cars`: ordinary traffic counts too (a tap on a car selects it; a mouse over one shows nothing).
+  personAt(x: number, y: number, radius: number, cars = false): Person | null {
     let best: Person | null = null, bd = radius;
     for (const p of this.last) {
       const d = Math.hypot(p.x - x, p.y - y);
-      if (d <= bd && p.alpha > 0.3 && p.kind !== "traffic") {
+      if (d <= bd && p.alpha > 0.3 && (cars || p.kind !== "traffic")) {
         best = p;
         bd = d;
       }

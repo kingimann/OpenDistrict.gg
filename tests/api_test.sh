@@ -647,7 +647,10 @@ ok "$(curl -s -XPOST $B/api/street/errand/start -H "$J" -H "Authorization: Beare
 PSQL "UPDATE settings SET value = CASE key WHEN 'street.hire_share' THEN '0.2' ELSE '150' END WHERE key IN ('street.hire_share', 'street.task_min_m')" >/dev/null
 PSQL "UPDATE players SET loc = ST_SetSRID(ST_MakePoint(-79.3852, 43.6498), 4326) WHERE id = $SID" >/dev/null   # back by the street
 
-echo "the phone (031_phone.sql): models, buying in person, battery and charging, apps by phone, lost and broken"
+echo "the phone (031_phone.sql, 033_phone_items.sql): models, a phone shop, battery and charging, apps by phone, lost and broken, an inventory item"
+# a phone shop (029's places) on the fixture's shop building, open all day for the test
+PSQL "INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'phone', 4, 'Handset Line', centroid, 'test' FROM properties WHERE id = 4
+      ON CONFLICT (property_id) DO UPDATE SET kind = 'phone'; UPDATE venue_kinds SET opens = 0, closes = 24 WHERE code = 'phone'" >/dev/null
 PH=$(curl -s -XPOST $B/api/register -H "$J" -d '{"username":"caller","password":"caller-pass1"}' | jq -r .token); PA="Authorization: Bearer $PH"
 PID=$(curl -s $B/api/me -H "$PA" | jq .id)
 ph() { curl -sS -XPOST "$B/api/phone/$1" -H "$J" -H "$PA" -d "$2"; }
@@ -657,9 +660,9 @@ ok "$(echo "$R" | jq -c '[.phone, [.models[] | .tier], [.models[] | .apps | leng
 ok "$(echo "$R" | jq -c '[.models[] | .apps] | [.[0] - .[1], .[1] - .[2], .[2] - .[3]] | map(length)')" '[0,0,0]' "each tier keeps the apps of the one below"
 ok "$(curl -s $B/api/phone/status | jq -r .error)" "sign in first" "not without signing in"
 PSQL "UPDATE players SET cash = 5000, loc = NULL WHERE id = $PID" >/dev/null
-ok "$(ph buy '{"tier":1,"property":4}' | jq -r .error)" "go there first" "phones are bought in person"
-at 1; ok "$(ph buy '{"tier":1,"property":1}' | jq -r .error)" "they don't sell or fix phones here: find a shop" "only at a shop"
-at 4; R=$(ph buy '{"tier":1,"property":4}'); echo "$R" | keep PhoneBought
+ok "$(ph buy '{"tier":1}' | jq -r .error)" "go to a phone shop first (find one with the places button)" "phones are bought in person"
+at 1; ok "$(ph buy '{"tier":1}' | jq -r .error)" "go to a phone shop first (find one with the places button)" "only at a phone shop"
+at 4; R=$(ph buy '{"tier":1}'); echo "$R" | keep PhoneBought
 ok "$(echo "$R" | jq -c '[.phone.name, .phone.apps, .paid, .cash, (.phone.number | test("^555-[0-9]{4}$"))]')" '["Clamby Flip",["calls","texts"],60,4940,true]' "a flip phone: calls and texts, paid in cash"
 ok "$(PSQL "SELECT kind || ' ' || amount FROM ledger WHERE player_id = $PID ORDER BY id DESC LIMIT 1")" "phone -60" "in the ledger"
 ok "$(ph app '{"app":"map"}' | jq -r .error)" "the Clamby Flip has no map app: a better phone does" "a flip phone has no map"
@@ -673,10 +676,13 @@ PSQL "UPDATE players SET wanted = 0 WHERE id = $PID" >/dev/null
 ok "$(ph app '{"app":"calls","do":"call","to":"taxi"}' | jq -r .line)" '"City cabs. Sorry, no cars running in your part of town yet."' "a taxi (none running yet)"
 B1=$(PSQL "SELECT battery FROM player_phones WHERE player_id = $PID AND state = 'held'")
 ok "$(python3 -c "print(76.9 < $B1 < 77.01)")" "True" "calls use the battery (1 % a call)"
-ok "$(ph buy '{"tier":1,"property":4}' | jq -r .error)" "you already have that phone" "the same phone twice"
-R=$(ph buy '{"tier":3,"property":4}')
+ok "$(PSQL "SELECT i.kind || ' ' || (i.meta->>'phone' = p.id::text) FROM inv_items i JOIN inventories v ON v.id = i.inventory_id JOIN player_phones p ON p.player_id = $PID AND p.state = 'held' WHERE v.player_id = $PID AND i.kind LIKE 'phone%'")" "phone_1 true" "the phone is a thing in your pockets (033)"
+ok "$(curl -s $B/api/inv/me -H "$PA" | jq -c '[.me.weightG]')" "[$(PSQL "SELECT 110 + sum(k.weight_g) FROM inv_items i JOIN inventories v ON v.id = i.inventory_id JOIN item_kinds k ON k.code = i.kind WHERE v.player_id = $PID AND i.kind NOT LIKE 'phone%'")]" "and it weighs something"
+ok "$(ph buy '{"tier":1}' | jq -r .error)" "you already have that phone" "the same phone twice"
+R=$(ph buy '{"tier":3}')
 ok "$(echo "$R" | jq -c '[.phone.name, .credit, .paid, (.phone.apps | index("bank") != null)]')" '["Slabbit S",15,635,true]' "upgrade: part exchange for the old one (25 % of \$60), the number kept"
 ok "$(PSQL "SELECT string_agg(state, ',' ORDER BY id) || ' ' || count(DISTINCT number) FROM player_phones WHERE player_id = $PID")" "traded,held 1" "the old phone is traded in"
+ok "$(PSQL "SELECT string_agg(i.kind, ',') FROM inv_items i JOIN inventories v ON v.id = i.inventory_id WHERE v.player_id = $PID AND i.kind LIKE 'phone%'")" "phone_3" "and leaves your pockets; the new one is in them"
 R=$(ph app '{"app":"bank"}'); ok "$(echo "$R" | jq -c '[.line, .items[0].title, .items[0].value]')" '["Balance: $4305","Phone","-$635"]' "the bank app: balance and payments"
 ok "$(ph app '{"app":"notes","do":"add","text":"Buy the <b>corner</b> shop"}' | jq -c '[.items[0].title]')" '["Buy the bcorner/b shop"]' "notes: written, markup dropped"
 NID=$(ph app '{"app":"notes"}' | jq -r .items[0].id)
@@ -707,14 +713,14 @@ PSQL "UPDATE settings SET value = '1' WHERE key = 'phone.lose_chance'" >/dev/nul
 ok "$(PSQL "SELECT phone_knock($PID, 'run')")" "You dropped your phone running away." "running from a failed crime can lose it"
 R=$(curl -s $B/api/phone/status -H "$PA"); echo "$R" | keep PhoneStatus
 ok "$(echo "$R" | jq -c '[.phone, .gone]')" '[null,"Dropped while running away."]' "gone: no phone, and why"
-ok "$(ph app '{"app":"calls"}' | jq -r .error)" "you have no phone: buy one at a shop" "no phone, no calls"
+ok "$(ph app '{"app":"calls"}' | jq -r .error)" "you have no phone: buy one at a phone shop" "no phone, no calls"
 PSQL "UPDATE settings SET value = '0.08' WHERE key = 'phone.lose_chance'; UPDATE settings SET value = '1' WHERE key = 'phone.drop_chance'; UPDATE players SET cash = 5000 WHERE id = $PID" >/dev/null
-at 4; ok "$(ph buy '{"tier":4,"property":4}' | jq -c '[.phone.name, .credit, .paid, (.phone.apps | length)]')" '["Glimmer Pro",0,1600,11]' "a new modern phone (nothing to trade in)"
+at 4; ok "$(ph buy '{"tier":4}' | jq -c '[.phone.name, .credit, .paid, (.phone.apps | length)]')" '["Glimmer Pro",0,1600,11]' "a new modern phone (nothing to trade in)"
 ok "$(ph app '{"app":"news"}' | jq -r '.items | length > 0')" "true" "news"
 ok "$(ph app '{"app":"camera"}' | jq -c '[.line, (.places[0].id)]')" '["Click.","me"]' "the camera"
-ok "$(PSQL "SELECT phone_knock($PID, 'drop') || ' ' || phone_knock($PID, 'drop') || ' ' || phone_knock($PID, 'drop') || ' ' || phone_knock($PID, 'drop')")" "Your phone got knocked about. Your phone got knocked about. Your phone got knocked about. Your phone smashed: get it repaired at a shop." "dropped four times: broken"
-ok "$(ph app '{"app":"news"}' | jq -r .error)" "the screen is smashed: get it repaired at a shop" "a broken phone does nothing"
-at 2; ok "$(ph repair '{}' | jq -r .error)" "go to a shop first" "repairs at a shop"
+ok "$(PSQL "SELECT phone_knock($PID, 'drop') || ' ' || phone_knock($PID, 'drop') || ' ' || phone_knock($PID, 'drop') || ' ' || phone_knock($PID, 'drop')")" "Your phone got knocked about. Your phone got knocked about. Your phone got knocked about. Your phone smashed: get it repaired at a phone shop." "dropped four times: broken"
+ok "$(ph app '{"app":"news"}' | jq -r .error)" "the screen is smashed: get it repaired at a phone shop" "a broken phone does nothing"
+at 2; ok "$(ph repair '{}' | jq -r .error)" "go to a phone shop first (find one with the places button)" "repairs at a phone shop"
 at 4; R=$(ph repair '{}'); echo "$R" | keep PhoneBought
 ok "$(echo "$R" | jq -c '[.phone.state, .phone.condition, .paid]')" '["held",100,560]' "repaired at a shop: 35 % of the price for a wreck"
 PSQL "UPDATE settings SET value = '0.3' WHERE key = 'phone.drop_chance'" >/dev/null
@@ -731,7 +737,30 @@ ok "$(PSQL "SELECT round(extract(epoch FROM expires_at - '$E0'::timestamptz)) FR
 ok "$(ph app "{\"app\":\"calls\",\"do\":\"more_time\",\"to\":\"$TILE/$(WIN)/77\"}" | jq -r .line)" '"I already gave you more time. Hurry up!"' "once an errand"
 ok "$(ph app "{\"app\":\"texts\",\"do\":\"send\",\"to\":\"$TILE/$(WIN)/77\",\"say\":\"omw\"}" | jq -c '[.items[0].sub, .items[1].title]')" '["Great, see you soon.","To Mo Pellow"]' "text someone you know: they answer"
 PSQL "UPDATE settings SET value = CASE key WHEN 'street.hire_share' THEN '0.2' ELSE '150' END WHERE key IN ('street.hire_share', 'street.task_min_m')" >/dev/null
+# the phone as a thing: dropped it does nothing, picked up it works, found by someone with none it becomes theirs
+at 4
+SLOT=$(PSQL "SELECT i.slot FROM inv_items i JOIN inventories v ON v.id = i.inventory_id WHERE v.player_id = $PID AND i.kind LIKE 'phone%'")
+curl -s -o /dev/null -XPOST $B/api/inv/drop -H "$J" -H "$PA" -d "{\"slot\":$SLOT}"
+ok "$(ph app '{"app":"news"}' | jq -r .error)" "your phone is not on you: it is not in your pockets" "dropped on the ground, it does nothing"
+ok "$(curl -s $B/api/phone/status -H "$PA" | jq -c '[.phone.state, .phone.apps]')" '["away",[]]' "and shows as not on you"
+GID=$(PSQL "SELECT inventory_id FROM inv_items WHERE kind LIKE 'phone%' AND meta->>'phone' = (SELECT id::text FROM player_phones WHERE player_id = $PID AND state = 'held')")
+curl -s -o /dev/null -XPOST $B/api/inv/take -H "$J" -H "$PA" -d "{\"inv\":$GID}"
+ok "$(ph app '{"app":"news"}' | jq -r '.phone.state')" "held" "picked up again, it works"
+curl -s -o /dev/null -XPOST $B/api/inv/drop -H "$J" -H "$PA" -d "{\"slot\":$SLOT}"
+FT=$(curl -s -XPOST $B/api/register -H "$J" -d '{"username":"finder","password":"finder-pass1"}' | jq -r .token)
+FID=$(curl -s $B/api/me -H "Authorization: Bearer $FT" | jq .id)
+PSQL "UPDATE players SET loc = (SELECT loc FROM players WHERE id = $PID) WHERE id = $FID" >/dev/null
+curl -s -o /dev/null -XPOST $B/api/inv/take -H "$J" -H "Authorization: Bearer $FT" -d "{\"inv\":$GID}"
+ok "$(curl -s $B/api/phone/status -H "Authorization: Bearer $FT" | jq -c '[.phone.name, .phone.state]')" '["Glimmer Pro","held"]' "someone with no phone who picks one up makes it theirs"
+ok "$(curl -s $B/api/phone/status -H "$PA" | jq -c '.phone')" "null" "and it is no longer the first owner's"
+PSQL "UPDATE players SET cash = 5000 WHERE id = $PID" >/dev/null
+INV=$(PSQL "SELECT id FROM inventories WHERE player_id = $PID")
+PSQL "INSERT INTO inv_items (inventory_id, slot, kind, qty) SELECT $INV, g, 'energy_bar', 1 FROM generate_series(0, 40) g ON CONFLICT DO NOTHING" >/dev/null
+ok "$(ph buy '{"tier":1}' | jq -r .error)" "no room in your pockets for a phone: make some first" "full pockets: no phone bought ..."
+ok "$(curl -s $B/api/me -H "$PA" | jq .cash)" "5000" "... and nothing paid"
+PSQL "DELETE FROM inv_items WHERE inventory_id = $INV AND kind = 'energy_bar'" >/dev/null
 ok "$(PSQL "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'openwar' AND c.relname LIKE 'phone%' AND c.relkind = 'r' AND NOT c.relrowsecurity")" "0" "phone tables have row level security"
+PSQL "DELETE FROM venues WHERE property_id = 4 AND tile = 'test'; UPDATE venue_kinds SET opens = 10, closes = 20 WHERE code = 'phone'" >/dev/null
 
 # the challenges: short for the test, no cooldown, no police unless asked
 PSQL "UPDATE settings SET value = CASE key WHEN 'street.crime_cooldown_s' THEN '0' WHEN 'street.pickpocket.taps' THEN '2' WHEN 'street.police_base' THEN '0' WHEN 'street.police_per_wanted' THEN '0' ELSE value END WHERE key LIKE 'street.%'" >/dev/null
@@ -820,6 +849,113 @@ TX=${TURF% *}; TY=${TURF#* }
 GP=$(PSQL "SELECT ST_AsText(ST_SetSRID(ST_MakePoint(($TX + 0.5) / 16384.0 * 360 - 180, degrees(atan(sinh(pi() * (1 - 2 * ($TY + 0.5) / 16384.0))))), 4326))")
 ok "$(PSQL "SELECT street_profile('1/1/5/g0', ST_GeomFromText('$GP', 4326))->>'occupation'")" "gang member" "on turf, a gN id is a gang member"
 ok "$(PSQL "SELECT street_profile('1/1/5/3', ST_GeomFromText('$GP', 4326))->>'occupation' <> 'gang member'")" "t" "an ordinary id there is not"
+
+echo "places players can visit (029): stores, banks, police stations, job boards; hidden ones once found"
+pl() { curl -sS -XPOST "$B/api/places/$1" -H "$J" -H "$SA" -d "$2"; }
+PSQL "UPDATE players SET jailed_until = NULL, wanted = 0 WHERE id = $SID; UPDATE venue_kinds SET opens = 0, closes = 24" >/dev/null
+R=$(pl kinds '{}'); echo "$R" | keep PlaceKinds
+ok "$(echo "$R" | jq -c '[(.kinds | length), ([.kinds[] | select(.hidden) | .code] | join(","))]')" '[13,"chop,black"]' "thirteen kinds of place, two hidden until found"
+R=$(curl -sS -XPOST $B/api/places/near -H "$J" -d '{"lon":-79.3850,"lat":43.6498}'); echo "$R" | keep Places
+ok "$(echo "$R" | jq -c '[.places[] | select(.kind == "food" or .kind == "gas") | .kind]')" '["food","gas"]' "made from the buildings there: the restaurant sells food, the warehouse is a gas station"
+FOOD=$(echo "$R" | jq '.places[] | select(.kind == "food") | .id')
+ok "$(PSQL "SELECT property_id FROM venues WHERE id = $FOOD")" "1" "on a real building (the restaurant)"
+ok "$(curl -sS -XPOST $B/api/places/near -H "$J" -d '{"lon":-79.3850,"lat":43.6498}' | jq -c '[.places[].id]')" "$(echo "$R" | jq -c '[.places[].id]')" "the same places every time"
+ok "$(echo "$R" | jq -r '.places[0].name' | grep -c ' ')" "1" "a made-up name of two parts"
+# a hidden place: not listed until the player has been near it
+PSQL "INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'black', 9, 'The Cellar Trade', centroid, 'test' FROM properties WHERE id = 9" >/dev/null
+BLACK=$(PSQL "SELECT id FROM venues WHERE property_id = 9")
+ok "$(pl near '{"lon":-79.3850,"lat":43.6498}' | jq "[.places[] | select(.id == $BLACK)] | length")" "0" "a black market nobody has found is not on the map"
+PSQL "UPDATE settings SET value = '200' WHERE key = 'places.discover_m'" >/dev/null
+ok "$(pl near '{"lon":-79.3850,"lat":43.6498}' | jq "[.places[] | select(.id == $BLACK)] | length")" "1" "walk near it and it is found, and stays on your map"
+ok "$(curl -sS -XPOST $B/api/places/near -H "$J" -d '{"lon":-79.3850,"lat":43.6498}' | jq "[.places[] | select(.id == $BLACK)] | length")" "0" "but not on anyone else's"
+# using a place: in person, open, the service it offers
+PSQL "UPDATE settings SET value = '100' WHERE key = 'places.reach_m'" >/dev/null
+R=$(pl use "{\"place\":$FOOD,\"action\":\"look\"}"); echo "$R" | keep PlaceUse
+ok "$(echo "$R" | jq -r .line | cut -c1-30)" "Shelves of snacks and drinks. " "look round a store"
+ok "$(pl use "{\"place\":$FOOD,\"action\":\"deposit\",\"amount\":5}" | jq -r .error)" "they do not do that here" "only what the place offers"
+PSQL "UPDATE venue_kinds SET opens = (floor(street_hour(ST_SetSRID(ST_MakePoint(-79.385, 43.65), 4326)))::int + 2) % 24, closes = (floor(street_hour(ST_SetSRID(ST_MakePoint(-79.385, 43.65), 4326)))::int + 3) % 24 WHERE code = 'food'" >/dev/null
+ok "$(pl use "{\"place\":$FOOD,\"action\":\"look\"}" | jq -r .error | cut -c1-6)" "closed" "closed outside its hours"
+PSQL "UPDATE venue_kinds SET opens = 0, closes = 24; UPDATE settings SET value = '1' WHERE key = 'places.reach_m'" >/dev/null
+ok "$(pl use "{\"place\":$FOOD,\"action\":\"look\"}" | jq -r .error | cut -c1-15)" "walk there firs" "you have to be there"
+PSQL "UPDATE settings SET value = '300' WHERE key = 'places.reach_m'" >/dev/null
+ok "$(curl -sS -XPOST $B/api/places/use -H "$J" -d "{\"place\":$FOOD,\"action\":\"look\"}" | jq -r .error)" "sign in first" "signed in only"
+# a bank: money in the bank is safe; the ledger still adds up
+PSQL "INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'bank', 2, 'Larkspur Trust', centroid, 'test' FROM properties WHERE id = 2" >/dev/null
+BANK=$(PSQL "SELECT id FROM venues WHERE property_id = 2")
+C0=$(curl -s $B/api/me -H "$SA" | jq .cash)
+R=$(pl use "{\"place\":$BANK,\"action\":\"deposit\",\"amount\":100,\"key\":\"dep-$RANDOM-1\"}")
+ok "$(echo "$R" | jq -c "[.cash == $C0 - 100, .bank]")" "[true,100]" "deposit: cash into the bank"
+ok "$(pl use "{\"place\":$BANK,\"action\":\"withdraw\",\"amount\":101}" | jq -r .error)" "you do not have that much in the bank" "no more out than in"
+ok "$(pl use "{\"place\":$BANK,\"action\":\"withdraw\",\"amount\":40}" | jq -c '[.bank, .line]')" '[60,"Withdrew $40."]' "withdraw"
+ok "$(PSQL "SELECT sum(amount) || ' ' || (SELECT bank FROM players WHERE id = $SID) FROM ledger WHERE player_id = $SID AND kind LIKE 'bank_%'")" "-60 60" "both in the ledger: \$60 out of pocket, \$60 in the bank"
+# a police station: pay the fine, the wanted level goes
+PSQL "UPDATE venues SET kind = 'police' WHERE id = $BANK; UPDATE players SET wanted = 2, wanted_at = now() WHERE id = $SID" >/dev/null
+C0=$(curl -s $B/api/me -H "$SA" | jq .cash)
+R=$(pl use "{\"place\":$BANK,\"action\":\"pay\"}")
+ok "$(echo "$R" | jq -c "[.cash == $C0 - 300, .line]")" '[true,"You paid a $300 fine. Your record is clean for now."]' "a fine per star clears the wanted level"
+ok "$(curl -s $B/api/street/status -H "$SA" | jq .wanted)" "0" "nobody is looking for you"
+# a job board: an errand, as from a person
+PSQL "UPDATE venues SET kind = 'jobs' WHERE id = $BANK; UPDATE street_tasks SET done_at = now() WHERE player_id = $SID; UPDATE settings SET value = '0' WHERE key = 'street.task_min_m'" >/dev/null
+R=$(pl use "{\"place\":$BANK,\"action\":\"errand\"}")
+ok "$(echo "$R" | jq -c '[(.task.pay >= 40), (.task.label | length > 0)]')" "[true,true]" "a job board gives an errand"
+PSQL "UPDATE settings SET value = '150' WHERE key = 'street.task_min_m'; UPDATE settings SET value = '40' WHERE key = 'places.reach_m'; UPDATE settings SET value = '60' WHERE key = 'places.discover_m'; UPDATE street_tasks SET done_at = now() WHERE player_id = $SID" >/dev/null
+R=$(pl nearest '{"kind":"food"}'); echo "$R" | keep PlaceNearest
+ok "$(echo "$R" | jq -c "[.id, (.metres < 100)]")" "[$FOOD,true]" "the nearest food place, and how far"
+ok "$(pl nearest '{"kind":"hospital"}' | jq -r .error)" "none near here" "none of a kind near: said so"
+
+echo "the inventory (032): pockets, clothes and bags, weight, buying and selling, dropping and taking"
+iv() { curl -sS -XPOST "$B/api/inv/$1" -H "$J" -H "$SA" -d "$2"; }
+PSQL "UPDATE settings SET value = '300' WHERE key = 'places.reach_m'; UPDATE venue_kinds SET opens = 0, closes = 24; UPDATE venues SET kind = 'shop' WHERE id = $BANK" >/dev/null
+R=$(iv kinds '{}'); echo "$R" | keep ItemKinds
+ok "$(echo "$R" | jq -c '[(.kinds | length > 20), ([.kinds[] | select(.equip == "back") | .code] | join(","))]')" '[true,"small_backpack,large_backpack"]' "our own kinds of things, bags worn on the back"
+R=$(iv me '{}'); echo "$R" | keep InvView
+ok "$(echo "$R" | jq -c '[.me.slots, .me.carryG, .me.speed, ([.me.items[] | .kind] | join(","))]')" '[8,12000,1,"sneakers,jeans,hoodie"]' "you start in a hoodie, jeans and sneakers: 4 pockets plus 2 and 2"
+R=$(iv open "{\"venue\":$BANK}")
+SHOP=$(echo "$R" | jq .other.id)
+ok "$(echo "$R" | jq -c '[.other.kind, (.other.items | length > 5), ([.other.items[] | select(.kind == "small_backpack") | .price] | first)]')" '["shop",true,40]' "a store's shelves, with prices"
+BAGSLOT=$(echo "$R" | jq '[.other.items[] | select(.kind == "small_backpack") | .slot] | first')
+WATERSLOT=$(echo "$R" | jq '[.other.items[] | select(.kind == "water") | .slot] | first')
+C0=$(curl -s $B/api/me -H "$SA" | jq .cash)
+R=$(iv move "{\"from\":{\"inv\":$SHOP,\"slot\":$BAGSLOT},\"to\":{\"inv\":\"me\",\"slot\":0},\"qty\":1}")
+ok "$(echo "$R" | jq -c "[.cash == $C0 - 40, .line, (.me.items[] | select(.slot == 0) | .kind)]")" '[true,"Bought Small backpack for $40.","small_backpack"]' "drag it off the shelf: bought"
+ok "$(iv move '{"from":{"inv":"me","slot":0},"to":{"inv":"me","slot":-1}}' | jq -r .error)" "that is not worn there" "a bag is not a hat"
+R=$(iv move '{"from":{"inv":"me","slot":0},"to":{"inv":"me","slot":-5}}')
+ok "$(echo "$R" | jq -c '[.me.slots, .me.carryG]')" '[14,18000]' "wear the bag: six more slots, six more kilos"
+R=$(iv move "{\"from\":{\"inv\":$SHOP,\"slot\":$WATERSLOT},\"to\":{\"inv\":\"me\",\"slot\":1},\"qty\":3}")
+ok "$(echo "$R" | jq -c '[.me.items[] | select(.slot == 1) | .qty]')" '[3]' "three bottles in one slot"
+ok "$(iv move '{"from":{"inv":"me","slot":1},"to":{"inv":"me","slot":2},"qty":1}' | jq -c '[.me.items[] | select(.slot == 1 or .slot == 2) | .qty]')" '[2,1]' "split a stack"
+ok "$(iv move '{"from":{"inv":"me","slot":2},"to":{"inv":"me","slot":1}}' | jq -c '[.me.items[] | select(.slot >= 0) | [.slot, .qty]]')" '[[1,3]]' "and put it back together"
+PSQL "UPDATE settings SET value = '100' WHERE key = 'inv.base_carry_g'" >/dev/null
+ok "$(iv move "{\"from\":{\"inv\":$SHOP,\"slot\":$WATERSLOT},\"to\":{\"inv\":\"me\",\"slot\":3},\"qty\":6}" | jq -r .error)" "too heavy: you cannot carry that much" "not more than you can carry"
+ok "$(curl -s $B/api/me -H "$SA" | jq ".cash == $C0 - 46")" "true" "and not charged for it"
+PSQL "UPDATE settings SET value = '1000' WHERE key = 'inv.base_carry_g'" >/dev/null
+ok "$(iv me '{}' | jq '.me.speed < 1 and .me.speed >= 0.6')" "true" "carrying near the limit slows you down"
+# and the server's walking time stretches to match (the same route, light and loaded)
+HERE=$(curl -s $B/api/travel -H "$SA" | jq -c .loc)
+walk() { curl -s -XPOST $B/api/travel -H "$J" -H "$SA" -d "{\"mode\":\"walk\",\"points\":[$HERE,[-79.3810,43.6498]],\"key\":\"$1\"}" >/dev/null; PSQL "SELECT round(extract(epoch FROM arrive_at - depart_at)::numeric, 2) FROM trips WHERE player_id = $SID ORDER BY id DESC LIMIT 1"; curl -s -XPOST $B/api/travel/cancel -H "$J" -H "$SA" -d '{}' >/dev/null; }
+PSQL "UPDATE settings SET value = '-1500' WHERE key = 'inv.base_carry_g'" >/dev/null   # with the bag's 6 kg: 4.5 kg to carry
+SPEED=$(iv me '{}' | jq .me.speed)
+LOADED=$(walk "heavy-$RANDOM-1")
+PSQL "UPDATE settings SET value = '12000' WHERE key = 'inv.base_carry_g'" >/dev/null
+LIGHT=$(walk "light-$RANDOM-1")
+ok "$(python3 -c "print(abs($LOADED * $SPEED - $LIGHT) <= 0.3 and $LOADED > $LIGHT)")" "True" "a loaded walk takes longer, by the speed shown ($LIGHT s light, $LOADED s at $SPEED)"
+iv move '{"from":{"inv":"me","slot":1},"to":{"inv":"me","slot":10}}' >/dev/null
+ok "$(iv move '{"from":{"inv":"me","slot":-5},"to":{"inv":"me","slot":0}}' | jq -r .error)" "empty the bag first: there are things in it" "a bag with things in it stays on"
+ok "$(iv move "{\"from\":{\"inv\":\"me\",\"slot\":10},\"to\":{\"inv\":$SHOP,\"slot\":15}}" | jq -r .error)" "they do not buy things here: try a pawn shop" "a store does not buy"
+PSQL "UPDATE venues SET kind = 'pawn' WHERE id = $BANK; INSERT INTO inv_items (inventory_id, slot, kind, qty) SELECT id, 5, 'watch', 1 FROM inventories WHERE player_id = $SID" >/dev/null
+C0=$(curl -s $B/api/me -H "$SA" | jq .cash)
+R=$(iv move "{\"from\":{\"inv\":\"me\",\"slot\":5},\"to\":{\"inv\":$SHOP,\"slot\":15}}")
+ok "$(echo "$R" | jq -c "[.cash == $C0 + 48, .line]")" '[true,"Sold Wristwatch for $48."]' "a pawn shop pays 40% of what it is worth"
+# the ground: dropped things stay a while; anyone near can take them
+R=$(iv drop '{"slot":10,"qty":2}')
+ok "$(echo "$R" | jq -c '[.other.kind, (.other.items[0].qty), ([.me.items[] | select(.slot == 10) | .qty] | first)]')" '["ground",2,1]' "drop two bottles on the ground"
+R=$(iv near '{}'); echo "$R" | keep InvNear
+GROUND=$(echo "$R" | jq '[.containers[] | select(.kind == "ground") | .id] | first')
+ok "$(iv take "{\"inv\":$GROUND}" | jq -c '[(.other.items | length), ([.me.items[] | select(.kind == "water") | .qty] | add)]')" '[0,3]' "take all: back in your pockets"
+PSQL "UPDATE settings SET value = '1' WHERE key = 'places.reach_m'; UPDATE settings SET value = '1' WHERE key = 'inv.reach_m'" >/dev/null
+ok "$(iv open "{\"venue\":$BANK}" | jq -r .error)" "walk closer first" "only within reach"
+PSQL "UPDATE settings SET value = '40' WHERE key = 'places.reach_m'; UPDATE settings SET value = '15' WHERE key = 'inv.reach_m'" >/dev/null
+ok "$(curl -sS -XPOST $B/api/inv/me -H "$J" -d '{}' | jq -r .error)" "sign in first" "signed in only"
 
 echo "email sign-in through Supabase Auth (022_email_auth.sql; claims as Supabase's REST layer sets them after checking the token)"
 # On Supabase pgcrypto is in schema `extensions`, which the SQL API's search path names; a local PostgreSQL has it in

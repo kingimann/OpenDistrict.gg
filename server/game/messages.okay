@@ -525,6 +525,7 @@ public struct StreetOutcome : json.Fields {
     @json(required) public string? jailedUntil
     @json(required) public long cash
     @json(required) public long skill
+    @json(required) public long? container
 }
 
 // GET /api/street/status: also notoriety (0..100, fading over days), the open police report (the police arrive at
@@ -591,4 +592,137 @@ public struct StreetLook : json.Fields {
     @json(required) public string reward
     @json(required) public bool recognises
     @json(required) public StreetContact contact
+}
+
+// ---- places players can visit (migration 029)
+
+// A place: a store, bank, police station ... on a real building, with a made-up name; open by the local hour.
+@json(strict)
+public struct Place : json.Fields {
+    @json(required) public long id
+    @json(required) public string kind
+    @json(required) public string name
+    @json(required) public double lon
+    @json(required) public double lat
+    @json(required) public long opens
+    @json(required) public long closes
+    @json(required) public bool open
+}
+
+// POST /api/places/near {lon, lat}: the places within about a kilometre (hidden kinds only once found).
+@json(strict)
+public struct Places : json.Fields {
+    @json(required) public List<Place> places
+}
+
+// POST /api/places/nearest {kind}: the nearest place of a kind to the player, and how far.
+@json(strict)
+public struct PlaceNearest : json.Fields {
+    @json(required) public long id
+    @json(required) public string kind
+    @json(required) public string name
+    @json(required) public double lon
+    @json(required) public double lat
+    @json(required) public long opens
+    @json(required) public long closes
+    @json(required) public bool open
+    @json(required) public long metres
+}
+
+// A kind of place, for the legend: its label, icon colour, hours, and whether it is hidden until found.
+@json(strict)
+public struct PlaceKind : json.Fields {
+    @json(required) public string code
+    @json(required) public string label
+    @json(required) public string colour
+    @json(required) public long opens
+    @json(required) public long closes
+    @json(required) public bool hidden
+}
+
+// POST /api/places/kinds: every kind of place.
+@json(strict)
+public struct PlaceKinds : json.Fields {
+    @json(required) public List<PlaceKind> kinds
+}
+
+// POST /api/places/use {place, action, amount?}: what happened, the player's cash and bank balance, and an errand
+// taken from a job board.
+@json(strict)
+public struct PlaceUse : json.Fields {
+    @json(required) public string line
+    @json(required) public long cash
+    @json(required) public long bank
+    @json(required) public StreetTask? task
+}
+
+// ---- the inventory (migration 032)
+
+// A kind of thing: weight in grams, how many stack in a slot, where it is worn (if it is), the pockets and carrying it
+// adds when worn, and what a store asks.
+@json(strict)
+public struct ItemKind : json.Fields {
+    @json(required) public string code
+    @json(required) public string label
+    @json(required) public string icon
+    @json(required) public long weightG
+    @json(required) public long stackMax
+    @json(required) public string? equip
+    @json(required) public long pockets
+    @json(required) public long carryG
+    @json(required) public long price
+}
+
+// POST /api/inv/kinds: every kind of thing.
+@json(strict)
+public struct ItemKinds : json.Fields {
+    @json(required) public List<ItemKind> kinds
+}
+
+// A thing in a slot (worn things: slot -1 head, -2 body, -3 legs, -4 feet, -5 back, -6 hands); price on a store's shelf.
+@json(strict)
+public struct InvItem : json.Fields {
+    @json(required) public long slot
+    @json(required) public string kind
+    @json(required) public long qty
+    @json(required) public long? price
+}
+
+// An inventory: the player's (with what they can carry and how fast that lets them walk) or a container.
+@json(strict)
+public struct Inventory : json.Fields {
+    @json(required) public long id
+    @json(required) public string kind
+    @json(required) public string label
+    @json(required) public long slots
+    @json(required) public long? carryG
+    @json(required) public long weightG
+    @json(required) public double? speed
+    @json(required) public List<InvItem> items
+}
+
+// The answer to every inventory request: the player's, the container beside it (if any), what happened, cash.
+@json(strict)
+public struct InvView : json.Fields {
+    @json(required) public Inventory me
+    @json(required) public Inventory? other
+    @json(required) public string? line
+    @json(required) public long cash
+}
+
+// A container on the street near the player (things on the ground, a robbed person's pockets).
+@json(strict)
+public struct InvContainer : json.Fields {
+    @json(required) public long id
+    @json(required) public string kind
+    @json(required) public string label
+    @json(required) public double lon
+    @json(required) public double lat
+    @json(required) public string expiresAt
+}
+
+// POST /api/inv/near: the containers round the player.
+@json(strict)
+public struct InvNear : json.Fields {
+    @json(required) public List<InvContainer> containers
 }

@@ -6,6 +6,21 @@
 import { getBlock, getPublic, post } from "./api.js";
 import { TILE, boundsOf, inRing, latToY, lonToX, project, tileBox, xToLon, yToLat, type Bounds } from "./geo.js";
 import { STREET_Z, Street, drawPerson, type Person, type TileInfo } from "./street.js";
+import { drawCluster, drawPlace } from "./places.js";
+
+// A place on the map (server migration 029), in world units.
+export interface MapPlace {
+  id: number;
+  kind: string;
+  name: string;
+  lon: number;
+  lat: number;
+  open: boolean;
+  opens: number;
+  closes: number;
+  x: number;
+  y: number;
+}
 import type { MapAreas, MapBlock, MapBuildings, MapRoads, MapTiles } from "./generated/messages.js";
 
 const MIN_ZOOM = 2;
@@ -909,7 +924,80 @@ export class GameMap {
     if (this.zoom >= 16) this.drawOneWay(roadTiles);
     if (this.zoom >= 16) this.drawRoadNames(roadTiles);
     this.drawLoading();
+    this.drawPlaces();
     this.drawJourney();
+  }
+
+  // ---- places players can visit (server migration 029)
+
+  private places: MapPlace[] = [];
+  private placeColour = new Map<string, string>();
+  private placeHidden = new Set<string>();
+  private placeDrawn: Array<{ x: number; y: number; r: number; place: MapPlace; group: boolean }> = [];
+  private readonly placeListeners: Array<(p: MapPlace) => void> = [];
+  setPlaces(list: Array<Omit<MapPlace, "x" | "y">>): void {
+    this.places = list.map((p) => ({ ...p, x: lonToX(p.lon), y: latToY(p.lat) }));
+    this.dirty = true;
+  }
+  setPlaceKinds(colours: Map<string, string>, hidden: Set<string>): void {
+    this.placeColour = colours;
+    this.placeHidden = hidden;
+    this.dirty = true;
+  }
+  onPlace(f: (p: MapPlace) => void): void {
+    this.placeListeners.push(f);
+  }
+  // Places from zoom 14; close in, each its own marker; further out, ones that would overlap gather into a group.
+  private drawPlaces(): void {
+    this.placeDrawn = [];
+    if (this.zoom < 14 || this.places.length === 0) return;
+    const ctx = this.ctx;
+    const shown = this.places.filter((p) => !this.placeHidden.has(p.kind));
+    const colour = (k: string): string => this.placeColour.get(k) ?? "#c9c2b0";
+    const r = this.zoom >= 17 ? 12 : 10;
+    // markers nearer each other than this (pixels) gather into a group: far apart when zoomed out, just not touching
+    // close in
+    const near = this.zoom >= 16.5 ? r * 2.1 : 40;
+    const groups: Array<{ x: number; y: number; list: MapPlace[] }> = [];
+    for (const p of shown) {
+      const sx = this.sx(p.x), sy = this.sy(p.y);
+      if (sx < -30 || sy < -30 || sx > this.width + 30 || sy > this.height + 30) continue;
+      const g = groups.find((q) => Math.hypot(q.x - sx, q.y - sy) < near);
+      if (g) {
+        g.list.push(p);
+        g.x += (sx - g.x) / g.list.length;
+        g.y += (sy - g.y) / g.list.length;
+      } else groups.push({ x: sx, y: sy, list: [p] });
+    }
+    for (const { x: gx, y: gy, list: g } of groups) {
+      if (g.length === 1) {
+        const p = g[0]!, x = this.sx(p.x), y = this.sy(p.y);
+        drawPlace(ctx, p.kind, colour(p.kind), x, y, r, p.open);
+        this.placeDrawn.push({ x, y, r, place: p, group: false });
+        continue;
+      }
+      const x = gx, y = gy;
+      const count = new Map<string, number>();
+      for (const p of g) count.set(p.kind, (count.get(p.kind) ?? 0) + 1);
+      const top = [...count].sort((a, b) => b[1] - a[1])[0]![0];
+      drawCluster(ctx, colour(top), x, y, g.length);
+      this.placeDrawn.push({ x, y, r: 16, place: g[0]!, group: true });
+    }
+    // for the browser tests: one marker of each kind on screen, and the groups
+    const ds = this.canvas.dataset;
+    ds.places = JSON.stringify(this.placeDrawn.filter((d) => d.x > 40 && d.x < this.width - 40 && d.y > 90 && d.y < this.height - 120)
+      .slice(0, 40).map((d) => ({ id: d.place.id, kind: d.group ? "group" : d.place.kind, x: Math.round(d.x), y: Math.round(d.y) })));
+  }
+  private placeAt(sx: number, sy: number): { place: MapPlace; group: boolean } | null {
+    let best: { place: MapPlace; group: boolean } | null = null, bd = Infinity;
+    for (const d of this.placeDrawn) {
+      const dist = Math.hypot(d.x - sx, d.y - sy);
+      if (dist <= d.r + 6 && dist < bd) {
+        bd = dist;
+        best = { place: d.place, group: d.group };
+      }
+    }
+    return best;
   }
 
   // A soft light sweeping over the tiles still loading (instead of a "loading" message); static with reduced motion.
@@ -1105,10 +1193,19 @@ export class GameMap {
   }
 
   // The person drawn under the screen point, if any (a generous radius: they are small and moving).
-  private personAt(sx: number, sy: number): Person | null {
+  // Someone (or a car) under the screen point. A finger needs room: about 44 px across on a touch screen.
+  private personAt(sx: number, sy: number, tap = false): Person | null {
     if (!this.streetShown) return null;
-    const r = Math.max(12, this.personSize() * 2) / this.scale;
-    return this.street.personAt(this.wx(sx), this.wy(sy), r);
+    const r = Math.max(tap && this.coarse ? 22 : 12, this.personSize() * 2) / this.scale;
+    return this.street.personAt(this.wx(sx), this.wy(sy), r, tap);
+  }
+  private readonly coarse = typeof window !== "undefined" && (window.matchMedia?.("(pointer: coarse)").matches ?? false);
+
+  // The person or car selected (their card is open): a ring round them that follows them as they move.
+  private selectedPerson: string | null = null;
+  selectPerson(id: string | null): void {
+    this.selectedPerson = id;
+    this.streetDrawn = 0;
   }
 
   // How busy a tile of zoom STREET_Z is, from the buildings and land use loaded for it.
@@ -1200,6 +1297,16 @@ export class GameMap {
       }
     }
     for (const p of people) drawPerson(ctx, p, this.sx(p.x), this.sy(p.y), size);
+    if (this.selectedPerson) {
+      const sel = people.find((p) => p.id === this.selectedPerson);
+      if (sel) {
+        ctx.beginPath();
+        ctx.arc(this.sx(sel.x), this.sy(sel.y), Math.max(9, size * 1.4), 0, Math.PI * 2);
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = "#e6bd5a";
+        ctx.stroke();
+      }
+    }
     // for the browser tests: how many are out, and where one of each kind is on screen
     const ds = this.overlay.dataset;
     ds.count = String(people.length);
@@ -1278,6 +1385,23 @@ export class GameMap {
   }
 
   // The smallest building containing the screen point (a shop drawn inside a mall wins).
+  // The building nearest the screen point within `px` pixels of its outline's box (for a finger just off it).
+  private buildingNear(sx: number, sy: number, px: number): number {
+    const x = this.wx(sx), y = this.wy(sy), m = px / this.scale;
+    let hit = 0, best = Infinity;
+    for (const t of this.drawable("buildings")) {
+      for (const b of t.buildings) {
+        if (x < b.minX - m || x > b.maxX + m || y < b.minY - m || y > b.maxY + m) continue;
+        const dx = Math.max(b.minX - x, 0, x - b.maxX), dy = Math.max(b.minY - y, 0, y - b.maxY), d = Math.hypot(dx, dy);
+        if (d < best) {
+          best = d;
+          hit = b.id;
+        }
+      }
+    }
+    return hit;
+  }
+
   buildingAt(sx: number, sy: number): number {
     const x = this.wx(sx), y = this.wy(sy);
     let hit = 0, hitArea = Infinity;
@@ -1381,10 +1505,24 @@ export class GameMap {
         } else {
           lastTap = now;
           lastTapAt = { x: e.clientX, y: e.clientY };
+          // a place's marker under the finger (or a group of them: zoom in on it)
+          const pl = this.placeAt(e.clientX, e.clientY);
+          if (pl) {
+            drag = null;
+            if (pl.group) {
+              this.canvas.dataset.tap = "places";
+              this.zoomAround(e.clientX, e.clientY, Math.max(Math.round(this.zoom) + 1, 17));
+            } else {
+              this.canvas.dataset.tap = `place ${pl.place.id}`;
+              for (const f of this.placeListeners) f(pl.place);
+            }
+            this.changed();
+            return;
+          }
           // a person under the finger; inside a building's outline only one drawn right there (they walk outside)
-          let who = this.personAt(e.clientX, e.clientY);
+          let who = this.personAt(e.clientX, e.clientY, true);
           if (who && this.buildingAt(e.clientX, e.clientY) !== 0 &&
-            Math.hypot(this.sx(who.x) - e.clientX, this.sy(who.y) - e.clientY) > this.personSize() * 1.5) who = null;
+            Math.hypot(this.sx(who.x) - e.clientX, this.sy(who.y) - e.clientY) > Math.max(this.personSize() * 1.5, this.coarse ? 14 : 0)) who = null;
           if (who) {
             this.canvas.dataset.tap = "person";
             for (const f of this.personListeners) f(who, xToLon(who.x), yToLat(who.y));
@@ -1392,7 +1530,8 @@ export class GameMap {
             this.changed();
             return;
           }
-          const id = this.buildingAt(e.clientX, e.clientY);
+          // a building under the finger, or (on a touch screen) one just beside it
+          const id = this.buildingAt(e.clientX, e.clientY) || (this.coarse ? this.buildingNear(e.clientX, e.clientY, 14) : 0);
           this.canvas.dataset.tap = id ? `building ${id}` : "street";
           this.select(id);
           for (const f of this.selectListeners) f(id);

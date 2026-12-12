@@ -9,12 +9,15 @@ import { RealtimeEvents, type RealtimeConfig } from "./realtime.js";
 import { Updater, changelog, changelogHtml } from "./updater.js";
 import { ask, askText, lockBrowserUi, fullscreenSupported, toggleFullscreen } from "./ui.js";
 import { MOOD_COLOUR, MOOD_TEXT, type Person } from "./street.js";
+import { PLACE_KINDS, placeSvg, type PlaceKindInfo } from "./places.js";
+import { setupInventory } from "./inventory.js";
+import type { MapPlace } from "./map.js";
 import { findRoute, estimate, durationText, distanceText, metersBetween } from "./travel.js";
 import { errandText, runErrand } from "./errands.js";
 import { initPhone } from "./phone.js";
 import type {
   ActionReply, Credentials, GameEvent, Inspection, PlaceOffer, PropertyBills, StartCity, TravelMode, TravelState, TileLoaded, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
-  Region, SearchHit, TokenReply, StreetChallenge, StreetContact, StreetGangs, StreetLook, StreetOutcome, StreetPlace, StreetReply, StreetStatus,
+  Region, SearchHit, TokenReply, StreetChallenge, StreetContact, StreetGangs, StreetLook, StreetOutcome, PlaceKinds, PlaceNearest, PlaceUse, Places, StreetPlace, StreetReply, StreetStatus,
 } from "./generated/messages.js";
 
 function $<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -95,7 +98,13 @@ let recoveryToken = "";      // a password-reset link brought the player here: t
 const icon = (name: string): string => `<svg class="i"><use href="#i-${name}"/></svg>`;
 
 // A message at the bottom of the screen: `tone` true or "bad" for a problem, "good" for a success.
+const toastShown = new Map<string, number>();
 function toast(text: string, tone: boolean | "good" | "bad" = false): void {
+  // the same message again within a few seconds (two taps, a repeated failure): shown once
+  const now = Date.now();
+  if ((toastShown.get(text) ?? 0) > now - 4000) return;
+  toastShown.set(text, now);
+  if (toastShown.size > 50) toastShown.clear();
   const kind = tone === true || tone === "bad" ? "bad" : tone === "good" ? "good" : "";
   const t = document.createElement("div");
   t.className = "toast" + (kind ? " " + kind : "");
@@ -182,6 +191,7 @@ function showPlayer(p: Player | null): void {
   map.setPlayer(p ? p.id : 0, p ? p.cash : 0, p ? p.level : 0);
   $("legend").hidden = !p;
   $("stats").hidden = !p;
+  $("btn-inv").hidden = !p;
   $("btn-signin").hidden = !!p;
   $("btn-save").hidden = !p || !p.guest;
   $("guest-badge").hidden = !p || !p.guest;
@@ -682,6 +692,7 @@ $("panel-body").addEventListener("click", async (e) => {
 });
 
 map.onSelect((id) => {
+  if (id && !$("talk").hidden) hideTalk();   // another thing tapped: that one is selected instead
   if (id) void showProperty(id);
   else closePanel();
 });
@@ -831,9 +842,20 @@ async function openTravelSheet(dest: { lon: number; lat: number; property?: numb
     toast("You are already on your way. Stop first to go somewhere else.", true);
     return;
   }
-  const plan = findRoute(map.roadLines(), from, [dest.lon, dest.lat], 8000);
+  let plan = findRoute(map.roadLines(), from, [dest.lon, dest.lat], 8000);
+  // the streets in between may still be loading: show the sheet waiting and try again as they arrive
+  for (let tries = 0; !plan && tries < 10; tries++) {
+    if (tries === 0) {
+      openProperty = 0;
+      openPanel(`<h2>${esc(dest.label)}</h2><p class="sub">Finding the way there: loading the streets in between…</p>`);
+    }
+    await new Promise((r) => window.setTimeout(r, 1500));
+    if (travel?.trip) return;
+    plan = findRoute(map.roadLines(), from, [dest.lon, dest.lat], 8000);
+  }
   if (!plan) {
-    toast("No street route from here: the streets in between may not be loaded. Zoom out a little and try again.", true);
+    closePanel();
+    toast("No way there by the streets that are loaded. Try somewhere closer.", true);
     return;
   }
   sheet = { dest, points: plan.points, meters: plan.meters, mode: "walk" };
@@ -933,6 +955,7 @@ const REL_TEXT = (r: number): string => (r >= 6 ? "a friend" : r >= 3 ? "knows y
 
 function hideTalk(): void {
   $("talk").hidden = true;
+  map.selectPerson(null);
   $("talk-info").hidden = true;
   if (talkWith) map.releasePerson(talkWith.p.id);   // they walk on
   talkWith = null;
@@ -945,8 +968,8 @@ function talkHead(): void {
   const dot = $("talk-dot");
   dot.className = `pdot ${p.kind === "police" ? "police" : ""}`;
   dot.style.background = p.kind === "police" ? "" : p.gang ? p.gang.colour : MOOD_COLOUR[mood as keyof typeof MOOD_COLOUR] ?? "#888";
-  $("talk-name").textContent = p.kind === "car" ? "Police patrol" : p.kind === "police" ? `Officer ${p.name.split(" ")[1]}` : contact?.name ?? p.name;
-  $("talk-mood").textContent = p.gang ? p.gang.name : p.kind === "walker" ? MOOD_TEXT[mood as keyof typeof MOOD_TEXT] ?? mood
+  $("talk-name").textContent = p.kind === "traffic" ? "A car" : p.kind === "car" ? "Police patrol" : p.kind === "police" ? `Officer ${p.name.split(" ")[1]}` : contact?.name ?? p.name;
+  $("talk-mood").textContent = p.kind === "traffic" ? "Driving by" : p.gang ? p.gang.name : p.kind === "walker" ? MOOD_TEXT[mood as keyof typeof MOOD_TEXT] ?? mood
     : p.responding ? "Answering a call" : "On patrol";
   $("talk-mood").dataset.mood = p.kind === "walker" || p.kind === "gang" ? mood : "police";
   $("talk-rel").textContent = contact ? [REL_TEXT(contact.rel), contact.recruited ? "with you" : ""].filter(Boolean).join(" · ") : "";
@@ -961,8 +984,8 @@ function talkActs(): void {
   let html = "";
   if (!me || !travel?.loc) {
     $("talk-line").textContent = "Choose where you start first, then walk up to people.";
-  } else if (p.kind === "car") {
-    $("talk-line").textContent = "The patrol car rolls on by.";
+  } else if (p.kind === "car" || p.kind === "traffic") {
+    $("talk-line").textContent = p.kind === "car" ? "The patrol car rolls on by." : "Someone on their way somewhere. (Cars you can take come later.)";
   } else if (far === null || far > TALK_M) {
     $("talk-line").textContent = `Too far away${far !== null ? ` (${distanceText(far)})` : ""}. Walk within ${TALK_M} m to talk.`;
     if (!travel.trip) html += b("walkover", "Walk over", "gold");
@@ -981,11 +1004,12 @@ function talkActs(): void {
 }
 
 map.onPerson((p: Person, lon, lat) => {
-  if (p.kind === "traffic") return;
   window.clearInterval(followTimer);
+  $("placecard").hidden = true;
   if (talkWith && talkWith.p.id !== p.id) map.releasePerson(talkWith.p.id);
   talkWith = { p, lon, lat, contact: null };
-  map.holdPerson(p.id);   // they stop and stay while you deal with them
+  if (p.kind !== "traffic") map.holdPerson(p.id);   // they stop and stay while you deal with them
+  map.selectPerson(p.id);
   $("talk-line").textContent = "";
   $("talk-extra").innerHTML = "";
   $("ptip").hidden = true;
@@ -1151,7 +1175,11 @@ $("talk").addEventListener("click", async (e) => {
   }
   await streetAct(act);
 });
-map.onStreet(() => window.clearInterval(followTimer));
+// a tap on the empty map: whoever was selected is let go (a tap on someone else selects them instead)
+map.onStreet(() => {
+  window.clearInterval(followTimer);
+  if (!$("talk").hidden) hideTalk();
+});
 
 // ---- wanted stars, jail and the errand under way
 
@@ -1234,6 +1262,7 @@ async function loadStreet(): Promise<void> {
   try {
     const s = await Api.get<StreetStatus>("/api/street/status");
     showStreet(s.wanted, s.jailedUntil, s.task);
+    void inventory.peek();
     showHeat(s);
   } catch {
     // older server: no street status
@@ -1278,6 +1307,7 @@ async function startChallenge(kind: "pickpocket" | "mug"): Promise<void> {
     const r = await Api.post<StreetOutcome>("/api/street/resolve", { id: ch.id, key: newKey(), ...answer });
     toast(r.line, r.success ? "good" : true);
     if (me) showPlayer({ ...me, cash: r.cash });
+    if (r.container) void inventory.open({ inv: r.container });   // what was in their pockets, to take
     showStreet(r.wanted, r.jailedUntil, undefined);
     map.scareAt(Number(body.at && (body.at as number[])[0]), Number(body.at && (body.at as number[])[1]));   // people run
     void loadStreet();
@@ -1981,3 +2011,206 @@ async function start(): Promise<void> {
 }
 
 void start();
+
+// ---- places players can visit (docs/PLACES.md, server migration 029): on the map from zoom 14, a legend to show or
+// hide each kind and find the nearest, and a card to go in. The server decides: in person, open, what each offers.
+
+let placeKinds: PlaceKindInfo[] = PLACE_KINDS;
+const placeOff = new Set<string>((() => {
+  try {
+    return JSON.parse(localStorage.getItem("openwar.places.off") ?? "[]") as string[];
+  } catch {
+    return [];
+  }
+})());
+let placesNow: MapPlace[] = [];
+const kindOf = (code: string): PlaceKindInfo => placeKinds.find((k) => k.code === code) ?? { code, label: code, colour: "#c9c2b0", opens: 0, closes: 24, hidden: false };
+const openingHours = (k: { opens: number; closes: number }): string =>
+  k.opens === 0 && k.closes === 24 ? "Open day and night" : `${String(k.opens).padStart(2, "0")}:00 to ${String(k.closes % 24).padStart(2, "0")}:00`;
+
+function applyPlaceKinds(): void {
+  map.setPlaceKinds(new Map(placeKinds.map((k) => [k.code, k.colour])), placeOff);
+  try {
+    localStorage.setItem("openwar.places.off", JSON.stringify([...placeOff]));
+  } catch {
+    // private mode: the choice lasts this visit
+  }
+  renderLegend();
+}
+
+function renderLegend(): void {
+  const found = new Set(placesNow.map((p) => p.kind));
+  $("legend-list").innerHTML = placeKinds.map((k) => {
+    const secret = k.hidden && !found.has(k.code);
+    return `<li class="${placeOff.has(k.code) ? "off" : ""}"><label><input type="checkbox" data-kind="${k.code}" ${placeOff.has(k.code) ? "" : "checked"}>${placeSvg(k.code, k.colour)}<span>${esc(k.label)}<small>${secret ? "Find one first" : esc(openingHours(k))}</small></span></label>
+      <span></span><button type="button" class="ghost small" data-nearest="${k.code}" ${secret ? "disabled" : ""}>Nearest</button></li>`;
+  }).join("");
+}
+
+$("btn-legend").addEventListener("click", () => {
+  const box = $("placelegend");
+  box.hidden = !box.hidden;
+  $("btn-legend").setAttribute("aria-expanded", String(!box.hidden));
+  if (!box.hidden) renderLegend();
+});
+$("legend-close").addEventListener("click", () => {
+  $("placelegend").hidden = true;
+  $("btn-legend").setAttribute("aria-expanded", "false");
+});
+$("placelegend").addEventListener("change", (e) => {
+  const t = e.target as HTMLInputElement;
+  if (!t.dataset.kind) return;
+  if (t.checked) placeOff.delete(t.dataset.kind);
+  else placeOff.add(t.dataset.kind);
+  applyPlaceKinds();
+});
+$("placelegend").addEventListener("click", async (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>("[data-nearest]");
+  if (!b) return;
+  if (!me || !travel?.loc) {
+    toast("Choose where you start first, then find places near you.");
+    return;
+  }
+  try {
+    const p = await Api.post<PlaceNearest>("/api/places/nearest", { kind: b.dataset.nearest });
+    $("placelegend").hidden = true;
+    $("btn-legend").setAttribute("aria-expanded", "false");
+    void openTravelSheet({ lon: p.lon, lat: p.lat, label: p.name });
+  } catch (err) {
+    toast(message(err), true);
+  }
+});
+
+// The places round where the map looks, asked again when the view moves on a kilometre or so, and each minute (they
+// open and close).
+let placesKey = "", placesAt = 0;
+async function loadPlaces(force = false): Promise<void> {
+  if (map.currentZoom < 14) return;
+  const c = map.centre;
+  const key = `${Math.round(c[0] * 80)}/${Math.round(c[1] * 80)}`;
+  if (!force && key === placesKey && Date.now() - placesAt < 60000) return;
+  placesKey = key;
+  placesAt = Date.now();
+  try {
+    const r = await Api.post<Places>("/api/places/near", { lon: c[0], lat: c[1] });
+    const keep = new Map(placesNow.map((p) => [p.id, p]));
+    for (const p of r.places) keep.set(p.id, { ...p, x: 0, y: 0 });
+    placesNow = [...keep.values()].filter((p) => Math.abs(p.lon - c[0]) < 0.08 && Math.abs(p.lat - c[1]) < 0.06);
+    map.setPlaces(placesNow);
+    if (!$("placelegend").hidden) renderLegend();
+  } catch {
+    placesKey = "";   // an older server, or offline: try again later
+  }
+}
+void (async () => {
+  try {
+    placeKinds = (await Api.post<PlaceKinds>("/api/places/kinds", {})).kinds;
+  } catch {
+    // an older server: the built-in list
+  }
+  applyPlaceKinds();
+})();
+window.setInterval(() => void loadPlaces(), 1500);
+
+// A place's card: what it is, whether it is open, and what you can do there.
+let placeOpen: MapPlace | null = null;
+function placeActs(): void {
+  const p = placeOpen;
+  if (!p) return;
+  const b = (act: string, label: string, cls = "ghost"): string => `<button type="button" class="${cls}" data-place="${act}">${label}</button>`;
+  const from = map.characterAt();
+  const far = from ? metersBetween(from, [p.lon, p.lat]) : null;
+  let html = "";
+  if (!me || !travel?.loc) {
+    $("pc-line").textContent = "Choose where you start first, then walk in.";
+  } else if (far === null || far > 40) {
+    $("pc-line").textContent = `${far !== null ? distanceText(far) + " away. " : ""}Walk there to go in.`;
+    html += b("walk", "Walk there", "gold");
+  } else if (!p.open) {
+    $("pc-line").textContent = `Closed. ${openingHours(p)}.`;
+  } else {
+    if (p.kind === "bank") html += b("balance", "Balance") + b("deposit", "Deposit") + b("withdraw", "Withdraw");
+    if (p.kind === "police") html += b("pay", "Pay off wanted level");
+    if (p.kind === "jobs") html += b("errand", "Take an errand", "gold");
+    if (p.kind === "food" || p.kind === "shop" || p.kind === "pawn") html += b("shop", p.kind === "pawn" ? "Buy and sell" : "Shop", "gold");
+    html += b("look", "Look around");
+  }
+  $("pc-acts").innerHTML = html;
+}
+map.onPlace((p) => {
+  placeOpen = p;
+  const k = kindOf(p.kind);
+  $("pc-icon").innerHTML = placeSvg(p.kind, k.colour, 34);
+  $("pc-name").textContent = p.name;
+  $("pc-kind").textContent = k.label;
+  const hours = $("pc-hours");
+  hours.textContent = `${p.open ? "Open now" : "Closed now"} · ${openingHours(p)}`;
+  hours.className = p.open ? "open" : "";
+  $("pc-line").textContent = "";
+  placeActs();
+  $("placecard").hidden = false;
+  $("talk").hidden = true;
+});
+$("pc-close").addEventListener("click", () => {
+  $("placecard").hidden = true;
+  placeOpen = null;
+});
+map.onStreet(() => {
+  $("placecard").hidden = true;
+  placeOpen = null;
+});
+$("placecard").addEventListener("click", async (e) => {
+  const t = (e.target as HTMLElement).closest<HTMLElement>("[data-place]");
+  const p = placeOpen;
+  if (!t || !p) return;
+  const act = t.dataset.place!;
+  if (act === "shop") {
+    $("placecard").hidden = true;
+    void inventory.open({ venue: p.id });
+    return;
+  }
+  if (act === "walk") {
+    $("placecard").hidden = true;
+    void openTravelSheet({ lon: p.lon, lat: p.lat, label: p.name });
+    return;
+  }
+  let amount: number | undefined;
+  if (act === "deposit" || act === "withdraw") {
+    const v = await askText(act === "deposit" ? "Deposit" : "Withdraw", act === "deposit" ? "How much do you want to put in the bank? Money in the bank cannot be stolen on the street." : "How much do you want to take out?", act === "deposit" ? "Deposit" : "Withdraw", "", 12);
+    if (v === null) return;
+    amount = Math.floor(Number(v.replace(/[^0-9]/g, "")));
+    if (!amount) return;
+  }
+  try {
+    const r = await Api.post<PlaceUse>("/api/places/use", { place: p.id, action: act === "pay" ? "pay" : act, amount, key: newKey() });
+    $("pc-line").textContent = r.line;
+    if (me) showPlayer({ ...me, cash: r.cash });
+    if (act === "errand" && r.task) showStreet(0, null, r.task);
+    if (act === "pay") void loadStreet();
+  } catch (err) {
+    if (await guestGate(err)) return;
+    $("pc-line").textContent = message(err);
+  }
+});
+
+// ---- the inventory (client/src/inventory.ts, server migration 032)
+
+const inventory = setupInventory({
+  post: Api.post,
+  toast,
+  message,
+  onCash: (cash) => {
+    if (me && me.cash !== cash) showPlayer({ ...me, cash });
+  },
+});
+$("btn-inv").addEventListener("click", () => {
+  if ($("inv").hidden) void inventory.open();
+  else inventory.close();
+});
+document.addEventListener("keydown", (e) => {
+  const t = e.target as HTMLElement;
+  if ((e.key === "i" || e.key === "I") && me && !(t instanceof HTMLInputElement) && !(t instanceof HTMLTextAreaElement) && !e.ctrlKey && !e.metaKey) {
+    if ($("inv").hidden) void inventory.open();
+    else inventory.close();
+  }
+});

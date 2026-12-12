@@ -21,8 +21,8 @@ keyboard's arrows, Enter and Escape. The smartphones show a grid of apps.
 
 ## Rules (all on the server)
 
-* **Buying** in person at a shop (`retail` or `complex`, within `presence.metres` of where the server knows the player
-  is; the nearest one if none is named). Paid from cash (ledger kind `phone`). A new phone takes the old one in part
+* **Buying** in person at a phone shop (029's places of kind `phone`, within `places.reach_m` and open; migration 033).
+  Paid from cash (ledger kind `phone`). A new phone takes the old one in part
   exchange for `phone.trade_in` (25 %) of its price times its condition, and keeps the number (555-xxxx).
 * **Battery:** runs down by the model's rate per hour, and by each use (`phone.cost.*`: a call 1 %, a text 0.3 %, the
   camera 1 %, any other app 0.5 %; looking at the call or text list is free). Charges at the model's rate per minute
@@ -30,7 +30,7 @@ keyboard's arrows, Enter and Escape. The smartphones show a grid of apps.
   first journey since it went on). At 0 nothing works.
 * **Damage, theft, loss:** a failed carrying or dog-walk errand can drop it (`phone.drop_chance`, `phone.drop_damage`);
   a gang fight hurts it (`phone.beating_damage`) or takes it (`phone.steal_chance`); running from a failed pickpocket or
-  mugging can lose it (`phone.lose_chance`). Condition 0 is broken: nothing works until it is repaired at a shop
+  mugging can lose it (`phone.lose_chance`). Condition 0 is broken: nothing works until it is repaired at a phone shop
   (`phone.repair_share` of the price times the damage, at least `phone.repair_min`). A stolen or lost phone is gone;
   the phone screen says how, and offers the models.
 * **Apps** work only on a phone that has them, is not broken and has battery; the server refuses anything else
@@ -56,15 +56,17 @@ keyboard's arrows, Enter and Escape. The smartphones show a grid of apps.
 {property?}`, `/app {app, do?, to?, say?, text?, id?}`; types in `server/game/messages_games.okay`. Routed by
 `phone_request` in both servers (`server/game/api.okay`, and `api_route` for the SQL API).
 
-## Inventory
+## Inventory (migration 033)
 
-Phones carry a weight (`phone_models.weight_g`) for the inventory. Until the inventory lands, a player holds one phone
-(`player_phones`, one row `held` or `broken` at a time); then the held phone becomes an inventory item and the apps
-follow the phone in the player's hand.
+A phone is a thing in the player's inventory (item kinds `phone_1` to `phone_4`, with the model's weight; `meta`
+`{phone: id}` links it to its `player_phones` row). It works only while it is in the player's own inventory: dropped,
+left in a container or sold to a pawn shop, its apps do nothing and the phone shows "Not on you". A player with no phone
+of their own who picks one up (off the ground, from a pawn shop) makes it theirs. Buying needs room in the pockets (or
+nothing is bought); a phone taken in part exchange, stolen or lost leaves the inventory.
 
 ## Tests
 
-`tests/api_test.sh` (no phone, models, in person at a shop only, buying, the ledger, apps by tier, the welcome text,
+`tests/api_test.sh` (no phone, models, in person at a phone shop only, in the inventory and its weight, dropped and picked up, found by someone else, full pockets, buying, the ledger, apps by tier, the welcome text,
 calls, a wanted caller, battery use, part exchange keeping the number, the bank, notes with markup dropped, the map,
 jobs, a dead battery, charging at home only, charging by the minute, walking off ends the charge, running down, lost,
 dropped until broken, repairs, an errand giver's text and call for more time, texting a contact, row level security);

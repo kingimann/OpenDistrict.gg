@@ -1,5 +1,5 @@
 // Browser test of the phone (server migration 031): with no phone, the phone button offers the four models; at a
-// shop, buy the flip phone, read the welcome text, call the police with the keypad; then upgrade through the keypad
+// phone shop, buy the flip phone, read the welcome text, call the police with the keypad; then upgrade through the keypad
 // phone (its map), the early smartphone (the bank) and the modern one (the camera); a dead battery and a smashed
 // screen. Run as `node phone.js <out> [desktop|phone]`; screenshots go to <out>. Fails on any page error or dialog.
 const { chromium, devices } = require('playwright');
@@ -23,7 +23,9 @@ const PSQL = (q) => execFileSync('psql', ['-qtA', '-h', '127.0.0.1', '-U', 'open
   const me = await p.evaluate(async (t) => (await fetch('/api/me', { headers: { Authorization: 'Bearer ' + t } })).json(), token);
   // stand at the fixture's shop (P-4), with cash for every phone
   await p.evaluate(async (t) => fetch('/api/travel/place', { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify({ lon: -79.3852, lat: 43.6498 }) }), token);
-  PSQL(`UPDATE players SET cash = 10000, loc = (SELECT centroid FROM properties WHERE id = 4), home_property_id = 2 WHERE id = ${me.id}`);
+  PSQL(`UPDATE players SET cash = 10000, loc = (SELECT centroid FROM properties WHERE id = 4), home_property_id = 2 WHERE id = ${me.id};
+        INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'phone', 4, 'Handset Line', centroid, 'test' FROM properties WHERE id = 4
+        ON CONFLICT (property_id) DO UPDATE SET kind = 'phone'; UPDATE venue_kinds SET opens = 0, closes = 24 WHERE code = 'phone'`);
   await p.waitForSelector('#btn-phone:not([hidden])', { timeout: 10000 });
   const shot = (name) => p.screenshot({ path: `${out}/phone-${size}-${name}.png` });
   await p.click('#btn-phone'); await p.waitForSelector('#phone:not([hidden]) .ph-models');

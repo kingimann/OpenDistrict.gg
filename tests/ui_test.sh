@@ -17,6 +17,8 @@ OLD_ECONOMY="UPDATE settings SET value = '250000' WHERE key = 'economy.starting_
 NEW_ECONOMY="UPDATE settings SET value = '5000' WHERE key = 'economy.starting_cash'; UPDATE categories SET min_level = CASE code WHEN 'house' THEN 4 WHEN 'vacant' THEN 5 WHEN 'retail' THEN 5 WHEN 'apartment' THEN 6 WHEN 'restaurant' THEN 6 WHEN 'office' THEN 7 WHEN 'warehouse' THEN 7 WHEN 'factory' THEN 8 WHEN 'hotel' THEN 9 WHEN 'nightclub' THEN 10 WHEN 'complex' THEN 11 WHEN 'casino' THEN 12 END"
 PSQL "$OLD_ECONOMY; UPDATE settings SET value = '1' WHERE key = 'start.radius_m'" >/dev/null   # no start screen for the older tests
 PSQL "UPDATE properties SET lien = false, bills_owed = 0 WHERE id IN (1, 2); UPDATE properties SET owner_player_id = NULL, acquired_at = NULL WHERE id IN (1, 2)"
+# no places on the map for the older tests (a marker sits on a building's middle, where they click); places.js below
+PSQL "DELETE FROM venue_found; DELETE FROM venues; DELETE FROM venue_tiles; UPDATE venue_kinds SET per_tile = -per_tile WHERE per_tile > 0" >/dev/null
 node tests/browser/ui.js "$OUT"
 PSQL "UPDATE properties SET lien = false, bills_owed = 0 WHERE id = 2; UPDATE properties SET owner_player_id = NULL, acquired_at = NULL WHERE id = 2"
 node tests/browser/live.js
@@ -41,6 +43,15 @@ PSQL "DELETE FROM street_peds; UPDATE settings SET value = '0' WHERE key = 'stre
 node tests/browser/street2.js "$OUT"
 PSQL "DELETE FROM street_peds" >/dev/null
 node tests/browser/street2.js "$OUT" mug
+# places (029): a bank beside the restaurant, everything open, a little more reach for the test's standing place
+PSQL "DELETE FROM venue_found; DELETE FROM venues; DELETE FROM venue_tiles; UPDATE venue_kinds SET opens = 0, closes = 24, per_tile = abs(per_tile); UPDATE settings SET value = '80' WHERE key = 'places.reach_m';
+  INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'bank', 2, 'Larkspur Trust', centroid, 'test' FROM properties WHERE id = 2" >/dev/null
+node tests/browser/places.js "$OUT"
+# the inventory (032): a store beside the restaurant; drag things for real (mouse, then touch)
+PSQL "DELETE FROM inventories WHERE kind <> 'player'; DELETE FROM venues WHERE property_id = 2; INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'shop', 2, 'Thimble Store', centroid, 'test' FROM properties WHERE id = 2" >/dev/null
+node tests/browser/inventory.js "$OUT"
+node tests/browser/taps.js "$OUT"   # taps on a phone select people, cars and houses; they stay selected
+PSQL "UPDATE settings SET value = '40' WHERE key = 'places.reach_m'" >/dev/null
 PSQL "UPDATE settings SET value = '120' WHERE key = 'street.crime_cooldown_s'" >/dev/null
 node tests/browser/errands.js "$OUT" desktop   # errand mini-games (030), all six kinds played for real
 node tests/browser/errands.js "$OUT" phone

@@ -230,7 +230,8 @@ function statusBar(tier: number): string {
 
 function screenHtml(p: PhoneState | null): string {
   if (!p) return shopHtml(true);
-  if (p.state === "broken") return `<div class="ph-msg"><b>Smashed</b><p>Get it repaired at a shop.</p></div>`;
+  if (p.state === "broken") return `<div class="ph-msg"><b>Smashed</b><p>Get it repaired at a phone shop.</p></div>`;
+  if (p.state === "away") return `<div class="ph-msg"><b>Not on you</b><p>Your phone is not in your pockets. Pick it up again to use it.</p></div>`;
   if (p.battery <= 0) return `<div class="ph-msg dead"><i class="ph-battery-empty"></i><p>Battery empty</p></div>`;
   switch (screen.kind) {
     case "home": return homeHtml(p);
@@ -379,7 +380,7 @@ function shopHtml(none: boolean): string {
   const p = phone();
   const models = status?.models ?? [];
   const gone = none && status?.gone ? `<p class="ph-gone">${esc(status.gone)} You need a new phone.</p>` : "";
-  return `${none ? `<div class="ph-title">No phone</div>${gone}<p class="ph-help">Buy one at any shop: walk to a shop, then choose here.</p>` : `<div class="ph-title">Upgrade</div><p class="ph-help">At a shop. Your phone is taken in part exchange.</p>`}
+  return `${none ? `<div class="ph-title">No phone</div>${gone}<p class="ph-help">Buy one at a phone shop (the places button finds one): walk there, then choose here.</p>` : `<div class="ph-title">Upgrade</div><p class="ph-help">At a phone shop. Your phone is taken in part exchange.</p>`}
     <ul class="ph-models">${models.map((m) => modelHtml(m, p)).join("")}</ul>`;
 }
 
