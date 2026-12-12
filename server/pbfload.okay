@@ -1,0 +1,702 @@
+module pbfload
+import okay.os
+import okay.json
+import lib.pbf
+import lib.pg
+import lib.fetch
+import lib.num
+import okay.http
+import game.app
+import game.osm
+import game.territory
+
+// openwar-pbf: loads a whole OpenStreetMap PBF extract (a city from BBBike or openstreetmap.fr) into the game, ahead
+// of players, with the same rules as the tile loader (game/osmload.okay). Rows go in JSON batches to import_add()
+// (migration 014), then import_flush() moves them into place and import_mark_tiles() marks the area's tiles loaded.
+//
+//   openwar-pbf <file.osm.pbf> [--bbox minlon,minlat,maxlon,maxlat] [--source "text"] [--batch rows] [--dry]
+//
+// The database is the game's (OPENWAR_DB_* or openwar.env, as the server). With OPENWAR_IMPORT_REST=https://<ref>.supabase.co
+// the rows go through Supabase's REST interface instead (POST /rest/v1/rpc/openwar_import...; the service-role key is
+// added by the network proxy or sent from OPENWAR_IMPORT_KEY, never stored in the repository). --bbox keeps only nodes
+// inside the box (default: the file's own box), so a country-sized file can be cut down to one city. Two passes over
+// the file: the first finds the ways multipolygon areas need, the second loads. Nodes must be sorted by id (they are in
+// BBBike, Geofabrik and openstreetmap.fr files). Map data (c) OpenStreetMap contributors, ODbL 1.0.
+
+struct Box {
+    internal long minLon = -1800000000
+    internal long minLat = -900000000
+    internal long maxLon = 1800000000
+    internal long maxLat = 900000000
+}
+
+struct Out {
+    internal bool dry = false
+    internal bool rest = false
+    internal string url = string("")
+    internal string key = string("")
+    internal pg.Conn db
+    internal long batch = 2000
+    internal string rows = string("[")
+    internal long inRows = 0
+    internal long sent = 0          // rows sent
+    internal long bytes = 0         // bytes of JSON sent
+    internal long calls = 0
+    internal long sendMs = 0
+    internal string failed = string("")   // why sending stopped, "" while it works
+
+    public constructor(own pg.Conn c) {
+        db = c
+    }
+}
+
+function Fixed(double v, long decimals) -> string {
+    string s = string("")
+    num.AppendFixed(ref s, v, decimals)
+    return s
+}
+
+function NowMs() -> long {
+    return os.MonotonicNs() / 1000000
+}
+
+function EnvOr(string_view k, string_view fallback) -> string {
+    string v = string("")
+    if (os.Env(k, ref v) && v.Length() > 0) {
+        return v
+    }
+    return string(fallback)
+}
+
+// A coordinate in 1e-7 degrees as decimal text, exactly.
+function AppendDeg7(ref string s, long value) {
+    long v = value
+    if (v < 0) {
+        s.Append("-")
+        v = -v
+    }
+    s.Append($"{v / 10000000}")
+    long f = v % 10000000
+    if (f == 0) {
+        return
+    }
+    s.Append(".")
+    string frac = $"{f}"
+    for (unsigned long i = frac.Length(); i < 7; i++) {
+        s.Append("0")
+    }
+    // trailing zeros off
+    string_view fv = frac.AsStr()
+    unsigned long end = fv.length
+    while (end > 1 && fv[end - 1] == 48) {
+        end--
+    }
+    s.Append(fv.ByteRange(0, end))
+}
+
+function AppendPoint(ref string s, long lon, long lat) {
+    AppendDeg7(ref s, lon)
+    s.Append(" ")
+    AppendDeg7(ref s, lat)
+}
+
+function Field(ref string s, string_view name, string_view value) {
+    if (value.length == 0) {
+        return
+    }
+    s.Append(",\"")
+    s.Append(name)
+    s.Append("\":")
+    json.AppendQuoted(ref s, value)
+}
+
+// Flush, keeping the first error in o.failed (and sending nothing after it).
+function SafeFlush(ref Out o) {
+    if (o.failed.Length() > 0) {
+        o.rows = string("[")
+        o.inRows = 0
+        return
+    }
+    try {
+        try Flush(ref o)
+    } catch (pg.PgError e) {
+        o.failed = pg.ErrorText(e)
+    }
+}
+
+// Sends the rows gathered so far.
+function Flush(ref Out o) throws pg.PgError {
+    if (o.inRows == 0) {
+        return
+    }
+    o.rows.Append("]")
+    long t0 = NowMs()
+    if (!o.dry) {
+        if (o.rest) {
+            string body = string("{\"rows\":")
+            body.Append(o.rows.AsStr())
+            body.Append("}")
+            try RestCall(ref o, "openwar_import", body.AsStr())
+        } else {
+            pg.Params p = pg.Params()
+            p.Text(o.rows.AsStr())
+            try o.db.Query("SELECT import_add($1::jsonb)", p)
+        }
+    }
+    o.sendMs = o.sendMs + NowMs() - t0
+    o.bytes = o.bytes + o.rows.Length() as long
+    o.sent = o.sent + o.inRows
+    o.calls++
+    o.rows = string("[")
+    o.inRows = 0
+}
+
+// POST /rest/v1/rpc/<fn> with a JSON body; the answer's body. Retries five times on network errors and 5xx.
+function RestCall(ref Out o, string_view fn, string_view body) -> string throws pg.PgError {
+    string url = string(o.url.AsStr())
+    url.Append("/rest/v1/rpc/")
+    url.Append(fn)
+    long wait = 2000
+    for (int attempt = 0; attempt < 6; attempt++) {
+        int status = 0
+        string answer = string("")
+        try {
+            fetch.Reply r = try fetch.SendKey("POST", url.AsStr(), "application/json", body, "openwar-pbf",
+                                               o.key.AsStr(), 300000, 16 * 1024 * 1024)
+            status = r.status
+            answer = string(r.body.AsStr())
+        } catch (http.HttpError e) {
+            print($"{fn}: network error, retrying")
+        }
+        if (status >= 200 && status < 300) {
+            return answer
+        }
+        if (status > 0) {
+            print($"{fn}: HTTP {status}: {answer.AsStr()}")
+            if (status < 500) {
+                break
+            }
+        }
+        os.SleepMs(wait)
+        wait = wait * 2
+    }
+    throw pg.PgError.Protocol(string("the REST call failed"))
+}
+
+function Row(ref Out o, string_view k, string_view t, long id) {
+    if (o.inRows > 0) {
+        o.rows.Append(",")
+    }
+    o.rows.Append("{\"k\":\"")
+    o.rows.Append(k)
+    o.rows.Append("\",\"t\":\"")
+    o.rows.Append(t)
+    o.rows.Append($"\",\"id\":{id}")
+}
+
+function EndRow(ref Out o, string_view wkt, bool build) {
+    Field(ref o.rows, "g", wkt)
+    if (build) {
+        o.rows.Append(",\"b\":true")
+    }
+    o.rows.Append("}")
+    o.inRows++
+    if (o.inRows >= o.batch) {
+        SafeFlush(ref o)
+    }
+}
+
+// The tags the game reads, from a block's key/value pairs.
+function TagsOf(string_view d, pbf.Block b, List<long> kv, long from, long to) -> osm.Tags {
+    osm.Tags t = osm.Tags()
+    long i = from
+    while (i + 1 < to) {
+        string_view k = pbf.Str(d, b, kv[i as unsigned long])
+        string_view v = pbf.Str(d, b, kv[(i + 1) as unsigned long])
+        i = i + 2
+        if (k == "building") {
+            t.building = string(v)
+        } else if (k == "amenity") {
+            t.amenity = string(v)
+        } else if (k == "shop") {
+            t.shop = string(v)
+        } else if (k == "tourism") {
+            t.tourism = string(v)
+        } else if (k == "office") {
+            t.office = string(v)
+        } else if (k == "landuse") {
+            t.landuse = string(v)
+        } else if (k == "highway") {
+            t.highway = string(v)
+        } else if (k == "place") {
+            t.place = string(v)
+        } else if (k == "natural") {
+            t.natural = string(v)
+        } else if (k == "leisure") {
+            t.leisure = string(v)
+        } else if (k == "waterway") {
+            t.waterway = string(v)
+        } else if (k == "type") {
+            t.type = string(v)
+        } else if (k == "name") {
+            t.name = string(v)
+        } else if (k == "addr:street") {
+            t.street = string(v)
+        } else if (k == "addr:housenumber") {
+            t.housenumber = string(v)
+        } else if (k == "building:levels") {
+            t.levels = osm.ParseLevels(v)
+        }
+    }
+    return t
+}
+
+// Index of `id` in the sorted list, or -1.
+function Find(List<long> ids, long id) -> long {
+    unsigned long lo = 0
+    unsigned long hi = ids.Length()
+    while (lo < hi) {
+        unsigned long mid = (lo + hi) / 2
+        long v = ids[mid]
+        if (v < id) {
+            lo = mid + 1
+        } else if (v > id) {
+            hi = mid
+        } else {
+            return mid as long
+        }
+    }
+    return -1
+}
+
+function SortUnique(ref List<long> xs) {
+    xs.Sort()
+    List<long> out = List<long>()
+    for (unsigned long i = 0; i < xs.Length(); i++) {
+        if (i == 0 || xs[i] != xs[i - 1]) {
+            out.Push(xs[i])
+        }
+    }
+    xs = out
+}
+
+function ParseBox(string_view s, ref Box box) -> bool {
+    List<long> v = List<long>()
+    foreach (part in s.Split(",")) {
+        double d = 0.0
+        if (!num.Parse(part.Trim(), ref d)) {
+            return false
+        }
+        v.Push((d * 10000000.0) as long)
+    }
+    if (v.Length() != 4 || v[0] >= v[2] || v[1] >= v[3]) {
+        return false
+    }
+    box.minLon = v[0]
+    box.minLat = v[1]
+    box.maxLon = v[2]
+    box.maxLat = v[3]
+    return true
+}
+
+struct Counts {
+    internal long properties = 0
+    internal long roads = 0
+    internal long areas = 0
+    internal long places = 0
+    internal long skipped = 0
+}
+
+// Loads the file; false (with a message) when it cannot be read.
+function Load(string_view path, ref Box box, bool boxGiven, ref Out o, ref Counts n) -> bool {
+    bool ok = false
+    try {
+        ok = try LoadFile(path, ref box, boxGiven, ref o, ref n)
+    } catch (pbf.PbfError e) {
+        print($"{path}: {pbf.Describe(e)}")
+        return false
+    }
+    if (o.failed.Length() > 0) {
+        print($"sending failed: {o.failed.AsStr()}")
+        return false
+    }
+    return ok
+}
+
+// The two passes. PBF errors come out of it; sending errors are kept in o.failed (it stops at the next block).
+function LoadFile(string_view path, ref Box box, bool boxGiven, ref Out o, ref Counts n) -> bool throws pbf.PbfError {
+    long t0 = NowMs()
+    // Pass 1: the ways multipolygon areas are made of.
+    List<long> needWays = List<long>()
+    pbf.Reader r = try pbf.Open(path)
+    pbf.Block b = pbf.Block()
+    while (try pbf.Next(ref r)) {
+        string_view d = r.data.AsStr()
+        if (r.kind.AsStr() == "OSMHeader") {
+            pbf.Header h = try pbf.ParseHeader(d)
+            if (h.hasBox && !boxGiven) {
+                box.minLon = h.left
+                box.maxLon = h.right
+                box.minLat = h.bottom
+                box.maxLat = h.top
+            }
+            continue
+        }
+        if (r.kind.AsStr() != "OSMData") {
+            continue
+        }
+        try pbf.Parse(d, ref b)
+        for (unsigned long i = 0; i < b.relId.Length(); i++) {
+            osm.Tags t = TagsOf(d, b, b.relKv, b.relTag[i], b.relTag[i + 1])
+            if (t.type.AsStr() != "multipolygon" || osm.AreaKind(t).length == 0) {
+                continue
+            }
+            for (long m = b.relMem[i]; m < b.relMem[i + 1]; m++) {
+                if (b.memType[m as unsigned long] == 1) {
+                    needWays.Push(b.memId[m as unsigned long])
+                }
+            }
+        }
+    }
+    pbf.Close(ref r)
+    SortUnique(ref needWays)
+    print($"pass 1: {needWays.Length()} ways in multipolygons, {NowMs() - t0} ms")
+
+    // Pass 2: nodes (kept inside the box), then ways and relations.
+    List<long> ids = List<long>()
+    List<long> lats = List<long>()
+    List<long> lons = List<long>()
+    Map<long, string> lines = Map<long, string>()
+    long lastId = -9223372036854775807
+    bool sorted = true
+    r = try pbf.Open(path)
+    List<long> wl = List<long>()
+    List<long> wa = List<long>()
+    List<double> dlons = List<double>()
+    List<double> dlats = List<double>()
+    while (try pbf.Next(ref r)) {
+        if (r.kind.AsStr() != "OSMData") {
+            continue
+        }
+        if (o.failed.Length() > 0) {
+            break
+        }
+        string_view d = r.data.AsStr()
+        try pbf.Parse(d, ref b)
+        for (unsigned long i = 0; i < b.nodeId.Length(); i++) {
+            long id = b.nodeId[i]
+            long la = b.nodeLat[i]
+            long lo = b.nodeLon[i]
+            if (la < box.minLat || la > box.maxLat || lo < box.minLon || lo > box.maxLon) {
+                continue
+            }
+            if (id <= lastId) {
+                sorted = false
+            }
+            lastId = id
+            ids.Push(id)
+            lats.Push(la)
+            lons.Push(lo)
+            if (b.nodeTag[i + 1] > b.nodeTag[i]) {
+                osm.Tags t = TagsOf(d, b, b.nodeKv, b.nodeTag[i], b.nodeTag[i + 1])
+                if (osm.IsMappedPlace(t.place.AsStr()) && t.name.Length() > 0) {
+                    string wkt = string("POINT(")
+                    AppendPoint(ref wkt, lo, la)
+                    wkt.Append(")")
+                    Row(ref o, "l", "n", id)
+                    Field(ref o.rows, "name", t.name.AsStr())
+                    Field(ref o.rows, "cat", t.place.AsStr())
+                    EndRow(ref o, wkt.AsStr(), false)
+                    n.places++
+                }
+            }
+        }
+        if (!sorted) {
+            print("the file's nodes are not sorted by id: sort it first (osmium sort)")
+            return false
+        }
+        for (unsigned long i = 0; i < b.wayId.Length(); i++) {
+            long wid = b.wayId[i]
+            bool needed = Find(needWays, wid) >= 0
+            long tf = b.wayTag[i]
+            long tt = b.wayTag[i + 1]
+            if (tt == tf && !needed) {
+                continue
+            }
+            // The way's points, the ones inside the box.
+            wl.Clear()
+            wa.Clear()
+            long missing = 0
+            for (long k = b.wayRef[i]; k < b.wayRef[i + 1]; k++) {
+                long at = Find(ids, b.refs[k as unsigned long])
+                if (at < 0) {
+                    missing++
+                    continue
+                }
+                wl.Push(lons[at as unsigned long])
+                wa.Push(lats[at as unsigned long])
+            }
+            if (wl.Length() < 2) {
+                continue
+            }
+            if (needed && missing == 0) {
+                string seg = string("(")
+                for (unsigned long k = 0; k < wl.Length(); k++) {
+                    if (k > 0) {
+                        seg.Append(",")
+                    }
+                    AppendPoint(ref seg, wl[k], wa[k])
+                }
+                seg.Append(")")
+                lines.Set(wid, seg)
+            }
+            if (tt == tf) {
+                continue
+            }
+            osm.Tags t = TagsOf(d, b, b.wayKv, tf, tt)
+            if (t.highway.Length() > 0 && t.building.Length() == 0) {
+                if (!osm.IsMappedRoad(t.highway.AsStr())) {
+                    continue
+                }
+                string wkt = string("LINESTRING(")
+                for (unsigned long k = 0; k < wl.Length(); k++) {
+                    if (k > 0) {
+                        wkt.Append(",")
+                    }
+                    AppendPoint(ref wkt, wl[k], wa[k])
+                }
+                wkt.Append(")")
+                Row(ref o, "r", "w", wid)
+                Field(ref o.rows, "name", t.name.AsStr())
+                Field(ref o.rows, "cat", t.highway.AsStr())
+                EndRow(ref o, wkt.AsStr(), false)
+                n.roads++
+                continue
+            }
+            // A closed ring, all of it inside the box: a building or a piece of land.
+            unsigned long last = wl.Length() - 1
+            if (missing > 0 || wl.Length() < 4 || wl[0] != wl[last] || wa[0] != wa[last]) {
+                continue
+            }
+            dlons.Clear()
+            dlats.Clear()
+            double cx = 0.0
+            double cy = 0.0
+            for (unsigned long k = 0; k < wl.Length(); k++) {
+                double x = (wl[k] as double) / 10000000.0
+                double y = (wa[k] as double) / 10000000.0
+                dlons.Push(x)
+                dlats.Push(y)
+                if (k < last) {
+                    cx = cx + x
+                    cy = cy + y
+                }
+            }
+            double area = osm.RingAreaM2(dlons, dlats)
+            string_view category = osm.Category(t, area)
+            string wkt = string("POLYGON((")
+            for (unsigned long k = 0; k < wl.Length(); k++) {
+                if (k > 0) {
+                    wkt.Append(",")
+                }
+                AppendPoint(ref wkt, wl[k], wa[k])
+            }
+            wkt.Append("))")
+            if (category.length == 0) {
+                string_view areaKind = osm.AreaKind(t)
+                if (areaKind.length > 0) {
+                    Row(ref o, "a", "w", wid)
+                    Field(ref o.rows, "name", t.name.AsStr())
+                    Field(ref o.rows, "cat", areaKind)
+                    EndRow(ref o, wkt.AsStr(), false)
+                    n.areas++
+                }
+                continue
+            }
+            if (area < 15.0 || area > 500000.0) {
+                n.skipped++
+                continue
+            }
+            cx = cx / (last as double)
+            cy = cy / (last as double)
+            Row(ref o, "p", "w", wid)
+            Field(ref o.rows, "cat", category)
+            Field(ref o.rows, "name", t.name.AsStr())
+            Field(ref o.rows, "st", t.street.AsStr())
+            Field(ref o.rows, "hn", t.housenumber.AsStr())
+            o.rows.Append($",\"lv\":{if (t.levels > 0) t.levels else 1}")
+            Field(ref o.rows, "bk", territory.BlockKey(cx, cy).AsStr())
+            Field(ref o.rows, "hk", territory.HoodKey(cx, cy).AsStr())
+            Field(ref o.rows, "dk", territory.DistrictKey(cx, cy).AsStr())
+            EndRow(ref o, wkt.AsStr(), false)
+            n.properties++
+        }
+        for (unsigned long i = 0; i < b.relId.Length(); i++) {
+            osm.Tags t = TagsOf(d, b, b.relKv, b.relTag[i], b.relTag[i + 1])
+            string_view areaKind = osm.AreaKind(t)
+            if (t.type.AsStr() != "multipolygon" || areaKind.length == 0) {
+                continue
+            }
+            string wkt = string("MULTILINESTRING(")
+            long got = 0
+            for (long m = b.relMem[i]; m < b.relMem[i + 1]; m++) {
+                if (b.memType[m as unsigned long] != 1) {
+                    continue
+                }
+                long wid = b.memId[m as unsigned long]
+                if (!lines.Has(wid)) {
+                    continue
+                }
+                if (got > 0) {
+                    wkt.Append(",")
+                }
+                wkt.Append(lines.Get(wid).AsStr())
+                got++
+            }
+            wkt.Append(")")
+            if (got == 0) {
+                n.skipped++
+                continue
+            }
+            Row(ref o, "a", "r", b.relId[i])
+            Field(ref o.rows, "name", t.name.AsStr())
+            Field(ref o.rows, "cat", areaKind)
+            EndRow(ref o, wkt.AsStr(), true)
+            n.areas++
+        }
+    }
+    pbf.Close(ref r)
+    SafeFlush(ref o)
+    print($"pass 2: {ids.Length()} nodes in the box, {NowMs() - t0} ms")
+    return true
+}
+
+function main() -> int {
+    List<string> args = os.Args()
+    string file = string("")
+    string source = string("")
+    Box box = Box()
+    bool boxGiven = false
+    bool dry = false
+    long batch = 2000
+    for (unsigned long i = 1; i < args.Length(); i++) {
+        string_view a = args[i].AsStr()
+        if (a == "--bbox" && i + 1 < args.Length()) {
+            i++
+            if (!ParseBox(args[i].AsStr(), ref box)) {
+                print("--bbox wants minlon,minlat,maxlon,maxlat")
+                return 2
+            }
+            boxGiven = true
+        } else if (a == "--source" && i + 1 < args.Length()) {
+            i++
+            source = string(args[i].AsStr())
+        } else if (a == "--batch" && i + 1 < args.Length()) {
+            i++
+            double v = 0.0
+            if (num.Parse(args[i].AsStr(), ref v) && v >= 1.0) {
+                batch = v as long
+            }
+        } else if (a == "--dry") {
+            dry = true
+        } else if (file.Length() == 0) {
+            file = string(a)
+        } else {
+            print($"unknown argument {a}")
+            return 2
+        }
+    }
+    if (file.Length() == 0) {
+        print("usage: openwar-pbf <file.osm.pbf> [--bbox minlon,minlat,maxlon,maxlat] [--source text] [--batch rows] [--dry]")
+        return 2
+    }
+    if (source.Length() == 0) {
+        source = string(file.AsStr())
+    }
+    string rest = EnvOr("OPENWAR_IMPORT_REST", "")
+    pg.Conn c = pg.Conn()
+    try {
+        if (rest.Length() == 0 && !dry) {
+            app.Config cfg = app.ConfigFromEnv()
+            cfg.db.host = try pg.ResolveHost(cfg.db.host.AsStr())
+            cfg.db.application = string("openwar-pbf")
+            c = try pg.Connect(cfg.db)
+        }
+    } catch (pg.PgError e) {
+        print("cannot connect to the database (OPENWAR_DB_* or openwar.env)")
+        return 1
+    }
+    Out o = Out(c)
+    o.dry = dry
+    o.batch = batch
+    o.rest = rest.Length() > 0
+    o.url = rest
+    o.key = EnvOr("OPENWAR_IMPORT_KEY", "")
+    Counts n = Counts()
+    long t0 = NowMs()
+    try {
+        if (!Load(file.AsStr(), ref box, boxGiven, ref o, ref n)) {
+            return 1
+        }
+        long staged = NowMs()
+        double mb = (o.bytes as double) / 1048576.0
+        double secs = ((if (o.sendMs > 0) o.sendMs else 1) as double) / 1000.0
+        print($"read: {n.properties} properties, {n.roads} roads, {n.areas} areas, {n.places} places, {n.skipped} skipped")
+        print($"sent: {o.sent} rows in {o.calls} calls, {Fixed(mb, 1)} MB of JSON, {Fixed(secs, 1)} s sending ({Fixed(mb / secs * 3600.0 / 1024.0, 2)} GB/hour)")
+        if (dry) {
+            return 0
+        }
+        long moved = 0
+        long tf = NowMs()
+        while (true) {
+            long k = 0
+            if (o.rest) {
+                string ans = try RestCall(ref o, "openwar_import_flush", "{\"max_rows\":20000}")
+                double v = 0.0
+                if (!num.Parse(ans.AsStr().Trim(), ref v)) {
+                    print($"flush: unexpected answer {ans.AsStr()}")
+                    return 1
+                }
+                k = v as long
+            } else {
+                pg.Result res = try o.db.Query0("SELECT import_flush(20000)")
+                k = res.Long(0, 0)
+            }
+            if (k == 0) {
+                break
+            }
+            moved = moved + k
+            print($"flush: {moved} of {o.sent} rows in place, {NowMs() - tf} ms")
+        }
+        string marked = string("")
+        string boxArgs = string("")
+        boxArgs.Append("{\"min_lon\":")
+        AppendDeg7(ref boxArgs, box.minLon)
+        boxArgs.Append(",\"min_lat\":")
+        AppendDeg7(ref boxArgs, box.minLat)
+        boxArgs.Append(",\"max_lon\":")
+        AppendDeg7(ref boxArgs, box.maxLon)
+        boxArgs.Append(",\"max_lat\":")
+        AppendDeg7(ref boxArgs, box.maxLat)
+        boxArgs.Append(",\"note\":")
+        string note = string("pbf: ")
+        note.Append(source.AsStr())
+        json.AppendQuoted(ref boxArgs, note.AsStr())
+        boxArgs.Append("}")
+        if (o.rest) {
+            marked = try RestCall(ref o, "openwar_import_tiles", boxArgs.AsStr())
+        } else {
+            pg.Params p = pg.Params()
+            p.Text(boxArgs.AsStr())
+            pg.Result res = try o.db.Query("""SELECT import_mark_tiles((a->>'min_lon')::float8, (a->>'min_lat')::float8,
+                (a->>'max_lon')::float8, (a->>'max_lat')::float8, a->>'note') FROM (SELECT $1::jsonb AS a) x""", p)
+            marked = $"{res.Long(0, 0)}"
+        }
+        print($"tiles marked loaded: {marked.AsStr().Trim()}")
+        print($"done in {(NowMs() - t0) / 1000} s (staging {(staged - t0) / 1000} s, moving {(NowMs() - tf) / 1000} s)")
+    } catch (pg.PgError e) {
+        print($"database: {pg.ErrorText(e).AsStr()}")
+        return 1
+    }
+    return 0
+}

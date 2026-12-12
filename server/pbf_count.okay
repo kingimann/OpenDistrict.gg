@@ -1,0 +1,75 @@
+module pbf_count
+import okay.os
+import lib.pbf
+
+// Counts the objects in an OSM PBF file (a check of lib/pbf.okay against other readers): openwar-pbf-count <file>.
+function main() -> int {
+    List<string> args = os.Args()
+    if (args.Length() < 2) {
+        print("usage: pbf_count <file.osm.pbf>")
+        return 2
+    }
+    long t0 = (os.MonotonicNs() / 1000000)
+    long nodes = 0
+    long tagged = 0
+    long ways = 0
+    long rels = 0
+    long mp = 0
+    long highway = 0
+    long building = 0
+    long blobs = 0
+    long minLat = 2000000000
+    long maxLat = -2000000000
+    try {
+        pbf.Reader r = try pbf.Open(args[1].AsStr())
+        pbf.Block b = pbf.Block()
+        while (try pbf.Next(ref r)) {
+            blobs++
+            string_view d = r.data.AsStr()
+            if (r.kind.AsStr() == "OSMHeader") {
+                pbf.Header h = try pbf.ParseHeader(d)
+                print($"header: box {h.left} {h.bottom} {h.right} {h.top}")
+                continue
+            }
+            if (r.kind.AsStr() != "OSMData") {
+                continue
+            }
+            try pbf.Parse(d, ref b)
+            unsigned long n = b.nodeId.Length()
+            nodes = nodes + n as long
+            for (unsigned long i = 0; i < n; i++) {
+                if (b.nodeTag[i + 1] > b.nodeTag[i]) {
+                    tagged++
+                }
+                long la = b.nodeLat[i]
+                if (la < minLat) {
+                    minLat = la
+                }
+                if (la > maxLat) {
+                    maxLat = la
+                }
+            }
+            for (unsigned long i = 0; i < b.wayId.Length(); i++) {
+                ways++
+                if (pbf.Tag(d, b, b.wayKv, b.wayTag[i], b.wayTag[i + 1], "building").length > 0) {
+                    building++
+                }
+                if (pbf.Tag(d, b, b.wayKv, b.wayTag[i], b.wayTag[i + 1], "highway").length > 0) {
+                    highway++
+                }
+            }
+            for (unsigned long i = 0; i < b.relId.Length(); i++) {
+                rels++
+                if (pbf.Tag(d, b, b.relKv, b.relTag[i], b.relTag[i + 1], "type") == "multipolygon") {
+                    mp++
+                }
+            }
+        }
+        pbf.Close(ref r)
+    } catch (pbf.PbfError e) {
+        print($"error: {pbf.Describe(e)}")
+        return 1
+    }
+    print($"blobs {blobs} nodes {nodes} tagged_nodes {tagged} ways {ways} relations {rels} mp {mp} highway {highway} building {building} lat {minLat}..{maxLat} {(os.MonotonicNs() / 1000000) - t0} ms")
+    return 0
+}
