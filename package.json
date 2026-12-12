@@ -1,0 +1,11 @@
+{
+  "name": "openwar-client",
+  "private": true,
+  "description": "OpenWar's browser client (TypeScript). The server is OkayScript; see server/.",
+  "scripts": {
+    "build": "bash tools/build_client.sh"
+  },
+  "devDependencies": {
+    "typescript": "6.0.2"
+  }
+}

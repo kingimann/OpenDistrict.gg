@@ -3,8 +3,8 @@ import lib.pg
 import game.app
 import lib.num
 
-// The map's data: building footprints and roads inside a box, regions, and search. The JSON is built by PostgreSQL
-// (PostGIS's ST_AsGeoJSON) in the same query that finds the rows, so a map request is one round trip. Footprints are
+// The map's data: building footprints, roads and areas inside a box, regions, and search (shapes in
+// game/messages.okay). The JSON is built by PostgreSQL (PostGIS) in the same query that finds the rows, so a map request is one round trip. Footprints are
 // simplified to the screen's precision (`tolerance` in degrees, from the zoom level) and capped in number, largest
 // first, so a zoomed-out view of a whole city stays small.
 
@@ -61,39 +61,101 @@ public function Tolerance(long zoom) -> double {
     return 360.0 / (((1 as long) << z) as double) / 512.0
 }
 
-// Buildings in the box as a GeoJSON FeatureCollection. Each feature's properties: c category, o owner player id
-// (null when for sale), m true when the viewer owns it, n name.
+// The rings of polygon `g` (SQL) as JSON: [[lon, lat, lon, lat, ...], ...], outline first, then holes, 6 decimals.
+const string_view kRings = """(SELECT json_agg(jsonb_path_query_array(r.ring, '$[*][*]') ORDER BY r.n)
+    FROM jsonb_array_elements(ST_AsGeoJSON(%G%, 6)::jsonb -> 'coordinates') WITH ORDINALITY AS r(ring, n))"""
+
+function Rings(string_view geom) -> string {
+    string out = string("")
+    string_view t = kRings
+    long at = t.Find("%G%")
+    out.Append(t[0..(at as unsigned long)])
+    out.Append(geom)
+    out.Append(t[((at + 3) as unsigned long)..t.length])
+    return out
+}
+
+// Buildings in the box (messages.MapBuildings): largest first, at most kMaxFeatures, each polygon part a shape.
 public function Buildings(ref pg.Conn c, Box b, long zoom, long viewer) -> string throws app.ApiError {
     pg.Params p = BoxParams(b)
     p.Double(Tolerance(zoom))
     p.Long(kMaxFeatures)
     p.Long(viewer)
-    pg.Result r = try app.Q(ref c, """
-        SELECT json_build_object('type', 'FeatureCollection', 'truncated', count(*) >= $6,
-            'features', coalesce(json_agg(json_build_object('type', 'Feature', 'id', q.id,
-                'geometry', ST_AsGeoJSON(ST_SimplifyPreserveTopology(q.footprint, $5), 6)::json,
-                'properties', json_build_object('c', q.category, 'o', q.owner_player_id,
-                    'm', q.owner_player_id = $7, 'n', q.name))), '[]'))::text
-        FROM (SELECT id, footprint, category, owner_player_id, name FROM properties
-              WHERE footprint && ST_MakeEnvelope($1, $2, $3, $4, 4326)
-              ORDER BY area_m2 DESC LIMIT $6) q""", p)
+    string sql = string("""
+        WITH q AS (SELECT p.id, p.footprint, p.category, p.owner_player_id, p.name, p.area_m2,
+                          property_value(p) AS value, c.min_level
+                   FROM properties p JOIN categories c ON c.code = p.category
+                   WHERE p.footprint && ST_MakeEnvelope($1, $2, $3, $4, 4326)
+                   ORDER BY p.area_m2 DESC LIMIT $6)
+        SELECT json_build_object('truncated', (SELECT count(*) FROM q) >= $6,
+            'buildings', coalesce(json_agg(json_build_object('id', s.id, 'c', s.category, 'o', s.owner_player_id,
+                'm', coalesce(s.owner_player_id = $7, false), 'n', s.name, 'v', s.value, 'l', s.min_level,
+                'rings', """)
+    sql.Append(Rings("s.geom").AsStr())
+    sql.Append(""") ORDER BY s.area_m2 DESC), '[]'))::text
+        FROM (SELECT q.*, d.geom FROM q, ST_Dump(ST_SimplifyPreserveTopology(q.footprint, $5)) d) s""")
+    pg.Result r = try app.Q(ref c, sql.AsStr(), p)
     return string(r.Get(0, 0))
 }
 
-// Roads in the box as a GeoJSON FeatureCollection (properties: k kind, n name). Minor roads only when zoomed in.
+// Roads in the box (messages.MapRoads). Minor roads only when zoomed in (15 and closer).
 public function Roads(ref pg.Conn c, Box b, long zoom) -> string throws app.ApiError {
     pg.Params p = BoxParams(b)
     p.Double(Tolerance(zoom))
     p.Long(zoom)
     pg.Result r = try app.Q(ref c, """
-        SELECT json_build_object('type', 'FeatureCollection',
-            'features', coalesce(json_agg(json_build_object('type', 'Feature', 'id', q.id,
-                'geometry', ST_AsGeoJSON(ST_Simplify(q.geom, $5), 6)::json,
-                'properties', json_build_object('k', q.kind, 'n', q.name))), '[]'))::text
-        FROM (SELECT id, geom, kind, name FROM roads
+        SELECT json_build_object('roads', coalesce(json_agg(json_build_object('id', q.id, 'k', q.kind, 'n', q.name,
+                'line', jsonb_path_query_array(ST_AsGeoJSON(q.g, 6)::jsonb -> 'coordinates', '$[*][*]'))), '[]'))::text
+        FROM (SELECT id, kind, name, ST_Simplify(geom, $5) AS g FROM roads
               WHERE geom && ST_MakeEnvelope($1, $2, $3, $4, 4326)
-                AND ($6 >= 15 OR kind IN ('motorway', 'trunk', 'primary', 'secondary', 'tertiary'))
+                AND ($6 >= 15 OR kind IN ('motorway', 'trunk', 'primary', 'secondary', 'tertiary',
+                                          'motorway_link', 'trunk_link', 'primary_link'))
               LIMIT 8000) q""", p)
+    return string(r.Get(0, 0))
+}
+
+// Water, parks and land use in the box (messages.MapAreas), clipped to the box (a lake can be far larger than the
+// screen) and simplified for the zoom; areas smaller than about a pixel are left out.
+public function Areas(ref pg.Conn c, Box b, long zoom) -> string throws app.ApiError {
+    pg.Params p = BoxParams(b)
+    p.Double(Tolerance(zoom))
+    string sql = string("""
+        SELECT json_build_object('areas', coalesce(json_agg(json_build_object('id', s.id, 'k', s.kind, 'n', s.name,
+                'rings', """)
+    sql.Append(Rings("s.geom").AsStr())
+    sql.Append(""") ORDER BY s.area_m2 DESC), '[]'))::text
+        FROM (SELECT a.id, a.kind, a.name, a.area_m2, d.geom
+              FROM areas a, ST_Dump(ST_SimplifyPreserveTopology(
+                       ST_ClipByBox2D(a.geom, ST_Expand(ST_MakeEnvelope($1, $2, $3, $4, 4326), $5 * 4)), $5)) d
+              WHERE a.geom && ST_MakeEnvelope($1, $2, $3, $4, 4326)
+                AND a.area_m2 > ($5 * 111000.0) * ($5 * 111000.0)
+                AND ST_GeometryType(d.geom) = 'ST_Polygon'
+              ORDER BY a.area_m2 DESC LIMIT 4000) s""")
+    pg.Result r = try app.Q(ref c, sql.AsStr(), p)
+    return string(r.Get(0, 0))
+}
+
+// The world is streamed in tiles of zoom 14 (migration 007, openwar-mapper). `list` is "14/x/y,14/x/y,...": unknown
+// tiles are queued for the mapper (a failed one again after an hour); the answer (messages.MapTiles) gives each
+// tile's state: wanted, loading, done or failed. At most 40 tiles a request; anything else in the list is ignored.
+public function WantTiles(ref pg.Conn c, string_view list) -> string throws app.ApiError {
+    if (list.length > 1000) {
+        throw app.Fail(400, "too many tiles")
+    }
+    pg.Params p = pg.Params()
+    p.Text(list)
+    pg.Result r = try app.Q(ref c, """
+        WITH req AS (SELECT DISTINCT split_part(t, '/', 1)::int AS z, split_part(t, '/', 2)::int AS x,
+                            split_part(t, '/', 3)::int AS y
+                     FROM unnest(string_to_array($1, ',')) t WHERE t ~ '^14/[0-9]{1,5}/[0-9]{1,5}$'),
+             ok AS (SELECT * FROM req WHERE x < 16384 AND y < 16384 LIMIT 40),
+             ins AS (INSERT INTO map_tiles (z, x, y) SELECT z, x, y FROM ok
+                     ON CONFLICT (z, x, y) DO UPDATE SET state = 'wanted', tries = 0, requested_at = now(), note = NULL
+                         WHERE map_tiles.state = 'failed' AND map_tiles.requested_at < now() - interval '1 hour'
+                     RETURNING z, x, y, state)
+        SELECT json_build_object('tiles', coalesce(json_agg(json_build_object('z', ok.z, 'x', ok.x, 'y', ok.y,
+            'state', coalesce(ins.state, m.state, 'wanted'))), '[]'))::text
+        FROM ok LEFT JOIN ins USING (z, x, y) LEFT JOIN map_tiles m USING (z, x, y)""", p)
     return string(r.Get(0, 0))
 }
 

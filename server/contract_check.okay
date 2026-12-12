@@ -1,0 +1,69 @@
+module main
+import okay.json
+import okay.fs
+import okay.os
+import game.messages
+
+// openwar-contract-check <Type> <file>...: reads each file (a JSON answer of the server, saved by tests/api_test.sh)
+// into the message type named (game/messages.okay; "List<T>" for arrays) with okay.json. The types are @json(strict)
+// with every field @json(required), so an unknown key, a missing key or a value of the wrong kind fails. Exit 0 when
+// every file matches.
+
+function Check<T>(string_view text) -> string {
+    try {
+        T v = try json.Read<T>(text)
+        return string("")
+    } catch (json.ReadError e) {
+        return json.Describe(e)
+    }
+    return string("")
+}
+
+function CheckAs(string_view type, string_view text) -> string {
+    if (type == "ErrorReply") { return Check<messages.ErrorReply>(text) }
+    if (type == "TokenReply") { return Check<messages.TokenReply>(text) }
+    if (type == "OkReply") { return Check<messages.OkReply>(text) }
+    if (type == "Player") { return Check<messages.Player>(text) }
+    if (type == "Property") { return Check<messages.Property>(text) }
+    if (type == "ActionReply") { return Check<messages.ActionReply>(text) }
+    if (type == "List<OwnedProperty>") { return Check<List<messages.OwnedProperty>>(text) }
+    if (type == "List<LedgerEntry>") { return Check<List<messages.LedgerEntry>>(text) }
+    if (type == "List<Region>") { return Check<List<messages.Region>>(text) }
+    if (type == "List<SearchHit>") { return Check<List<messages.SearchHit>>(text) }
+    if (type == "List<LeaderRow>") { return Check<List<messages.LeaderRow>>(text) }
+    if (type == "MapBuildings") { return Check<messages.MapBuildings>(text) }
+    if (type == "MapRoads") { return Check<messages.MapRoads>(text) }
+    if (type == "MapAreas") { return Check<messages.MapAreas>(text) }
+    if (type == "MapTiles") { return Check<messages.MapTiles>(text) }
+    if (type == "TileLoaded") { return Check<messages.TileLoaded>(text) }
+    if (type == "GameEvent") { return Check<messages.GameEvent>(text) }
+    if (type == "List<GameEvent>") { return Check<List<messages.GameEvent>>(text) }
+    if (type == "OwnerChange") { return Check<messages.OwnerChange>(text) }
+    if (type == "StreamHello") { return Check<messages.StreamHello>(text) }
+    return string($"no message type {type}")
+}
+
+function main() -> int {
+    List<string> args = os.Args()
+    if (args.Length() < 3) {
+        print("usage: openwar-contract-check <Type> <file>...")
+        return 64
+    }
+    int status = 0
+    for (unsigned long i = 2; i < args.Length(); i++) {
+        string text = string("")
+        try {
+            text = try fs.ReadAll(args.Get(i).AsStr())
+        } catch (os.IoError e) {
+            print($"{args.Get(i).AsStr()}: cannot read")
+            status = 1
+            continue
+        }
+        string problem = CheckAs(args.Get(1).AsStr(), text.AsStr())
+        if (problem.Length() > 0) {
+            print($"{args.Get(i).AsStr()} as {args.Get(1).AsStr()}: {problem.AsStr()}")
+            status = 1
+        }
+    }
+    return status
+}

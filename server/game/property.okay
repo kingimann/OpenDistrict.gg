@@ -22,7 +22,7 @@ public function Get(ref pg.Conn c, long id, long viewer) -> string throws app.Ap
             'lon', ST_X(p.centroid), 'lat', ST_Y(p.centroid),
             'block', p.block_key, 'neighbourhood', p.hood_key, 'district', p.district_key,
             'owner', CASE WHEN o.id IS NULL THEN NULL ELSE json_build_object('id', o.id, 'username', o.username) END,
-            'mine', p.owner_player_id = $2,
+            'mine', coalesce(p.owner_player_id = $2, false),
             'security', p.security, 'condition', p.condition, 'upgradeLevel', p.upgrade_level,
             'maxUpgrade', 5, 'minLevel', c.min_level,
             'value', property_value(p), 'incomePerHour', round(property_income(p)::numeric, 2),
@@ -74,9 +74,9 @@ function AddXp(ref pg.Conn c, long player, long xp) throws app.ApiError {
     pg.Params p = pg.Params()
     p.Long(player)
     p.Long(xp)
-    // Level n needs 1000 * n^2 xp in total.
+    // Level n needs 250 * (n - 1)^2 xp in total (level 2 after about three purchases or upgrades).
     try app.Q(ref c, """UPDATE players SET xp = xp + $2,
-        level = greatest(level, floor(sqrt((xp + $2) / 1000.0))::int + 1) WHERE id = $1""", p)
+        level = greatest(level, floor(sqrt((xp + $2) / 250.0))::int + 1) WHERE id = $1""", p)
 }
 
 // Buys an unowned property from the market at its current value. The price paid.
@@ -107,7 +107,7 @@ public function Buy(ref pg.Conn c, long id, long player) -> long throws app.ApiE
         u.Long(price)
         try app.Q(ref c, """UPDATE properties SET owner_player_id = $2, acquired_at = now(), last_price = $3,
             income_paid_at = now(), income_carry = 0, version = version + 1 WHERE id = $1""", u)
-        try AddXp(ref c, player, 10 + price / 20000)
+        try AddXp(ref c, player, 10 + price / 2000)
         try app.Event(ref c, r.Long(0, 4), 0, "property.owner", $"{{\"id\":{id},\"owner\":{player}}}")
         try app.Exec(ref c, "COMMIT")
         return price
@@ -177,7 +177,7 @@ public function Upgrade(ref pg.Conn c, long id, long player) -> long throws app.
         pg.Params u = pg.Params()
         u.Long(id)
         try app.Q(ref c, "UPDATE properties SET upgrade_level = upgrade_level + 1, version = version + 1 WHERE id = $1", u)
-        try AddXp(ref c, player, 5 + cost / 20000)
+        try AddXp(ref c, player, 5 + cost / 2000)
         try app.Exec(ref c, "COMMIT")
         return cost
     } catch (app.ApiError e) {

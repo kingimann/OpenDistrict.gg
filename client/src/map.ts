@@ -1,0 +1,730 @@
+// OpenWar's map: draws the game's OpenStreetMap data (water, parks, land use, roads, building footprints coloured by
+// owner) on a canvas, in Web Mercator. Our own renderer: no map library and no third-party tile server. Data comes
+// from the game server in tiles (the slippy-map grid), each tile one request, cached, so the map loads as the player
+// moves and old tiles are reused. Pan with a drag (with inertia), zoom with the wheel, a pinch, a double tap or +/-,
+// tap a building to select it.
+import { getPublic, post } from "./api.js";
+import { TILE, boundsOf, inRing, latToY, lonToX, project, tileBox, type Bounds } from "./geo.js";
+import type { MapAreas, MapBuildings, MapRoads, MapTiles } from "./generated/messages.js";
+
+const MIN_ZOOM = 2;
+// Below this zoom the world outline (Natural Earth, public domain) is drawn instead of streamed map data.
+const OUTLINE_BELOW = 11;
+const MAX_ZOOM = 20;
+export const BUILDINGS_FROM = 15;
+const ROADS_FROM = 12;
+const AREAS_FROM = 10;
+const MAX_TILES = 300;
+
+interface Building extends Bounds {
+  id: number;
+  c: string;
+  o: number | null;
+  n: string | null;
+  v: number;
+  l: number;
+  rings: Float64Array[];
+}
+interface Road {
+  k: string;
+  n: string | null;
+  pts: Float64Array;
+}
+interface Area {
+  k: string;
+  rings: Float64Array[];
+}
+
+type Layer = "areas" | "roads" | "buildings";
+
+interface Tile {
+  key: string;
+  layer: Layer;
+  z: number;
+  x: number;
+  y: number;
+  state: "loading" | "ready" | "failed";
+  used: number;
+  buildings: Building[];
+  roads: Road[];
+  areas: Area[];
+}
+
+// The tile zoom each layer is fetched at for a view zoom, and the detail (`z` parameter) asked of the server.
+function dataZoom(layer: Layer, zoom: number): { dz: number; detail: number } | null {
+  if (layer === "buildings") return zoom >= BUILDINGS_FROM ? { dz: 15, detail: 17 } : null;
+  if (layer === "roads") {
+    if (zoom >= 15) return { dz: 15, detail: 15 };
+    return zoom >= ROADS_FROM ? { dz: 12, detail: 13 } : null;
+  }
+  if (zoom >= 15) return { dz: 15, detail: 17 };
+  if (zoom >= 13) return { dz: 13, detail: 15 };
+  return zoom >= AREAS_FROM ? { dz: 11, detail: 13 } : null;
+}
+
+const AREA_FILL: Record<string, string> = {
+  water: "#16283a",
+  park: "#18261b",
+  wood: "#16231a",
+  grass: "#1a271c",
+  sand: "#2a271d",
+  cemetery: "#1b231d",
+  residential: "#15171b",
+  commercial: "#1a171a",
+  retail: "#1c171a",
+  industrial: "#18181c",
+  railway: "#18181b",
+};
+
+// [colour, width in pixels at zoom 16]
+const ROAD_STYLE: Record<string, [string, number]> = {
+  motorway: ["#6b5a2e", 6], trunk: ["#5f5230", 5.5], primary: ["#55493a", 5], secondary: ["#4a443d", 4.4],
+  tertiary: ["#423f3b", 3.8], residential: ["#393a3d", 3], unclassified: ["#393a3d", 3],
+  motorway_link: ["#5b4d2a", 3], trunk_link: ["#544a2e", 3], primary_link: ["#4c4336", 3],
+  secondary_link: ["#433f39", 2.6], tertiary_link: ["#3d3b38", 2.4],
+  living_street: ["#35363a", 2], pedestrian: ["#33343a", 1.8], service: ["#2e3034", 1.2],
+};
+const ROAD_ORDER = ["service", "pedestrian", "living_street", "residential", "unclassified", "tertiary_link",
+  "secondary_link", "primary_link", "trunk_link", "motorway_link", "tertiary", "secondary", "primary", "trunk",
+  "motorway"];
+
+export interface ViewInfo {
+  zoom: number;
+  buildingsShown: boolean;
+  loading: number;
+  // tiles of the world in view that the server is still fetching from OpenStreetMap
+  streaming: number;
+}
+
+// The world is streamed in tiles of this zoom (server migration 007, openwar-mapper).
+const WORLD_Z = 14;
+const WANT_FROM = 13;
+
+export class GameMap {
+  private readonly ctx: CanvasRenderingContext2D;
+  private dpr = 1;
+  private width = 0;
+  private height = 0;
+  // The view: the centre in world units and a fractional zoom.
+  private cx = 0.5;
+  private cy = 0.5;
+  private zoom = 4;
+  private readonly tiles = new Map<string, Tile>();
+  private useClock = 0;
+  private dirty = true;
+  private selected = 0;
+  private me = 0;
+  private cash = 0;
+  private level = 0;
+  // Ownership learned after a tile loaded (events, our own actions): property id -> owner (null: for sale).
+  private readonly owners = new Map<number, number | null>();
+  private anim: { from: [number, number, number]; to: [number, number, number]; start: number; ms: number } | null = null;
+  private velocity: { vx: number; vy: number; t: number } | null = null;
+  private fetchTimer = 0;
+  // state of each streamed world tile we asked about ("14/x/y" -> wanted, loading, done, failed), and when we last asked
+  private readonly world = new Map<string, { state: string; asked: number }>();
+  // the world outline: land polygons and country borders, projected
+  private outline: { land: Float64Array[]; borders: Float64Array[] } | null = null;
+  private readonly selectListeners: Array<(id: number) => void> = [];
+  private readonly viewListeners: Array<(v: ViewInfo) => void> = [];
+
+  constructor(private readonly canvas: HTMLCanvasElement) {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("no 2D canvas");
+    this.ctx = ctx;
+    this.bindInput();
+    window.addEventListener("resize", () => this.resize());
+  }
+
+  start(): void {
+    this.resize();
+    void fetch("world/world110m.json")
+      .then((r) => r.json() as Promise<{ land: number[][]; borders: number[][] }>)
+      .then((w) => {
+        this.outline = { land: w.land.map(project), borders: w.borders.map(project) };
+        this.dirty = true;
+      })
+      .catch(() => undefined);
+    const frame = (t: number): void => {
+      this.step(t);
+      if (this.dirty) this.draw();
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+
+  onSelect(f: (id: number) => void): void {
+    this.selectListeners.push(f);
+  }
+  onView(f: (v: ViewInfo) => void): void {
+    this.viewListeners.push(f);
+  }
+
+  get currentZoom(): number {
+    return this.zoom;
+  }
+
+  // The signed-in player (0: none): their buildings are drawn in gold, and buildings for sale that they can buy now
+  // (enough cash, level reached) in green.
+  setPlayer(id: number, cash = 0, level = 0): void {
+    this.me = id;
+    this.cash = cash;
+    this.level = level;
+    this.dirty = true;
+  }
+
+  select(id: number): void {
+    this.selected = id;
+    this.dirty = true;
+  }
+
+  // Ownership changed (an event, or our own purchase): recolour without reloading tiles.
+  setOwner(id: number, owner: number | null): void {
+    this.owners.set(id, owner);
+    this.dirty = true;
+  }
+
+  // Moves the view to (lon, lat) at zoom `z`, animated. `offsetY` (screen pixels) puts the point that much above the
+  // centre, for a bottom sheet covering the lower part of a phone screen.
+  flyTo(lon: number, lat: number, z?: number, offsetY = 0): void {
+    const zoom = clampZoom(z ?? this.zoom);
+    const x = lonToX(lon);
+    const y = latToY(lat) + offsetY / (TILE * 2 ** zoom);
+    const far = Math.hypot(x - this.cx, y - this.cy) * TILE * 2 ** Math.min(zoom, this.zoom) > this.width * 4;
+    this.anim = {
+      from: [this.cx, this.cy, this.zoom],
+      to: [x, y, zoom],
+      start: performance.now(),
+      ms: far ? 0 : 450,
+    };
+    this.velocity = null;
+    this.dirty = true;
+  }
+
+  fitBox(w: number, s: number, e: number, n: number): void {
+    const x1 = lonToX(w), x2 = lonToX(e), y1 = latToY(n), y2 = latToY(s);
+    this.cx = (x1 + x2) / 2;
+    this.cy = (y1 + y2) / 2;
+    const zx = Math.log2(this.width / ((x2 - x1) * TILE));
+    const zy = Math.log2(this.height / ((y2 - y1) * TILE));
+    this.zoom = clampZoom(Math.min(zx, zy));
+    this.changed();
+  }
+
+  // Drops cached tiles and loads the view again.
+  reload(): void {
+    this.tiles.clear();
+    this.owners.clear();
+    this.changed();
+  }
+
+  // ---- view and tiles
+
+  private get scale(): number {
+    return TILE * 2 ** this.zoom;
+  }
+  private sx(x: number): number {
+    return (x - this.cx) * this.scale + this.width / 2;
+  }
+  private sy(y: number): number {
+    return (y - this.cy) * this.scale + this.height / 2;
+  }
+  private wx(sx: number): number {
+    return (sx - this.width / 2) / this.scale + this.cx;
+  }
+  private wy(sy: number): number {
+    return (sy - this.height / 2) / this.scale + this.cy;
+  }
+
+  private resize(): void {
+    this.dpr = window.devicePixelRatio || 1;
+    this.width = window.innerWidth;
+    this.height = window.innerHeight;
+    this.canvas.width = Math.round(this.width * this.dpr);
+    this.canvas.height = Math.round(this.height * this.dpr);
+    this.changed();
+  }
+
+  private changed(): void {
+    this.dirty = true;
+    window.clearTimeout(this.fetchTimer);
+    this.fetchTimer = window.setTimeout(() => this.loadView(), 120);
+  }
+
+  // The tiles of `layer` covering the view (with a margin of half a screen), at the layer's data zoom.
+  private wanted(layer: Layer): { tiles: Array<[number, number, number]>; detail: number } {
+    const d = dataZoom(layer, this.zoom);
+    if (!d) return { tiles: [], detail: 0 };
+    const n = 2 ** d.dz;
+    const pad = 0.5;
+    const x0 = Math.max(0, Math.floor(this.wx(-this.width * pad) * n));
+    const x1 = Math.min(n - 1, Math.floor(this.wx(this.width * (1 + pad)) * n));
+    const y0 = Math.max(0, Math.floor(this.wy(-this.height * pad) * n));
+    const y1 = Math.min(n - 1, Math.floor(this.wy(this.height * (1 + pad)) * n));
+    const tiles: Array<[number, number, number]> = [];
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) tiles.push([d.dz, x, y]);
+    // nearest the centre first
+    const cxT = this.cx * n, cyT = this.cy * n;
+    tiles.sort((a, b) => Math.hypot(a[1] + 0.5 - cxT, a[2] + 0.5 - cyT) - Math.hypot(b[1] + 0.5 - cxT, b[2] + 0.5 - cyT));
+    return { tiles, detail: d.detail };
+  }
+
+  private loadView(): void {
+    if (this.width === 0) return;
+    let loading = 0;
+    for (const layer of ["areas", "roads", "buildings"] as Layer[]) {
+      const { tiles, detail } = this.wanted(layer);
+      for (const [z, x, y] of tiles) {
+        const key = `${layer}/${z}/${x}/${y}`;
+        const t = this.tiles.get(key);
+        if (t) {
+          t.used = ++this.useClock;
+          if (t.state === "loading") loading++;
+          continue;
+        }
+        loading++;
+        this.fetchTile(layer, z, x, y, detail);
+      }
+    }
+    this.evict();
+    void this.askWorld();
+    this.emitView(loading);
+  }
+
+  private emitView(loading: number): void {
+    const streaming = this.worldInView().filter((k) => this.world.get(k)?.state !== "done").length;
+    for (const f of this.viewListeners) {
+      f({ zoom: this.zoom, buildingsShown: this.zoom >= BUILDINGS_FROM, loading, streaming });
+    }
+  }
+
+  // The streamed world tiles ("14/x/y") covering the view, when zoomed in enough to want them.
+  private worldInView(): string[] {
+    if (this.zoom < WANT_FROM || this.width === 0) return [];
+    const n = 2 ** WORLD_Z;
+    const x0 = Math.max(0, Math.floor(this.wx(0) * n)), x1 = Math.min(n - 1, Math.floor(this.wx(this.width) * n));
+    const y0 = Math.max(0, Math.floor(this.wy(0) * n)), y1 = Math.min(n - 1, Math.floor(this.wy(this.height) * n));
+    const out: string[] = [];
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) out.push(`${WORLD_Z}/${x}/${y}`);
+    return out.slice(0, 40);
+  }
+
+  // Tells the server which world tiles are in view (it fetches the missing ones from OpenStreetMap); asks again about
+  // a tile that is not done at most every 20 seconds.
+  private async askWorld(): Promise<void> {
+    const now = performance.now();
+    const ask = this.worldInView().filter((k) => {
+      const w = this.world.get(k);
+      return !w || (w.state !== "done" && now - w.asked > 20000);
+    });
+    if (ask.length === 0) return;
+    for (const k of ask) this.world.set(k, { state: this.world.get(k)?.state ?? "wanted", asked: now });
+    try {
+      const r = await post<MapTiles>(`/api/map/want?tiles=${ask.join(",")}`);
+      for (const t of r.tiles) this.world.set(`${t.z}/${t.x}/${t.y}`, { state: t.state, asked: now });
+    } catch {
+      // asked again on a later view change
+    }
+    this.emitView(0);
+  }
+
+  // A world tile has been loaded (a "map.tile" event): cached map data over it is fetched again.
+  worldTileLoaded(z: number, x: number, y: number): void {
+    this.world.set(`${z}/${x}/${y}`, { state: "done", asked: performance.now() });
+    const n = 2 ** z;
+    const ax0 = x / n, ax1 = (x + 1) / n, ay0 = y / n, ay1 = (y + 1) / n;
+    for (const [key, t] of this.tiles) {
+      const m = 2 ** t.z;
+      if ((t.x + 1) / m <= ax0 || t.x / m >= ax1 || (t.y + 1) / m <= ay0 || t.y / m >= ay1) continue;
+      if (t.state !== "loading") this.tiles.delete(key);
+    }
+    this.changed();
+  }
+
+  private async fetchTile(layer: Layer, z: number, x: number, y: number, detail: number): Promise<void> {
+    const key = `${layer}/${z}/${x}/${y}`;
+    const t: Tile = { key, layer, z, x, y, state: "loading", used: ++this.useClock, buildings: [], roads: [], areas: [] };
+    this.tiles.set(key, t);
+    const bbox = tileBox(z, x, y).map((v) => v.toFixed(6)).join(",");
+    const url = `/api/map/${layer}?bbox=${bbox}&z=${detail}`;
+    try {
+      if (layer === "buildings") {
+        const m = await getPublic<MapBuildings>(url);
+        t.buildings = m.buildings.map((b) => {
+          const rings = b.rings.map(project);
+          return { id: b.id, c: b.c, o: b.o, n: b.n, v: b.v, l: b.l, rings, ...boundsOf(rings) };
+        });
+      } else if (layer === "roads") {
+        const m = await getPublic<MapRoads>(url);
+        t.roads = m.roads.map((r) => ({ k: r.k, n: r.n, pts: project(r.line) }));
+        t.roads.sort((a, b) => ROAD_ORDER.indexOf(a.k) - ROAD_ORDER.indexOf(b.k));
+      } else {
+        const m = await getPublic<MapAreas>(url);
+        t.areas = m.areas.map((a) => ({ k: a.k, rings: a.rings.map(project) }));
+      }
+      t.state = "ready";
+    } catch {
+      t.state = "failed";
+      // try again on a later view change
+      window.setTimeout(() => this.tiles.get(key) === t && this.tiles.delete(key), 5000);
+    }
+    this.dirty = true;
+    let loading = 0;
+    for (const v of this.tiles.values()) if (v.state === "loading") loading++;
+    if (loading === 0) this.emitView(0);
+  }
+
+  // Least recently used tiles go when the cache is full.
+  private evict(): void {
+    if (this.tiles.size <= MAX_TILES) return;
+    const list = [...this.tiles.values()].filter((t) => t.state !== "loading").sort((a, b) => a.used - b.used);
+    for (let i = 0; i < list.length && this.tiles.size > MAX_TILES; i++) this.tiles.delete(list[i]!.key);
+  }
+
+  // The ready tiles of `layer` to draw: the wanted ones, and while some are missing, cached tiles of other zooms that
+  // cover the view (so zooming shows the old data until the new arrives).
+  private drawable(layer: Layer): Tile[] {
+    const { tiles } = this.wanted(layer);
+    const out: Tile[] = [];
+    let missing = false;
+    for (const [z, x, y] of tiles) {
+      const t = this.tiles.get(`${layer}/${z}/${x}/${y}`);
+      if (t?.state === "ready") out.push(t);
+      else missing = true;
+    }
+    if (missing && tiles.length > 0) {
+      const dz = tiles[0]![0];
+      const vx0 = this.wx(0), vx1 = this.wx(this.width), vy0 = this.wy(0), vy1 = this.wy(this.height);
+      for (const t of this.tiles.values()) {
+        if (t.layer !== layer || t.z === dz || t.state !== "ready") continue;
+        const n = 2 ** t.z;
+        if ((t.x + 1) / n < vx0 || t.x / n > vx1 || (t.y + 1) / n < vy0 || t.y / n > vy1) continue;
+        out.unshift(t);
+      }
+    }
+    return out;
+  }
+
+  // ---- drawing
+
+  private ownerOf(b: Building): number | null {
+    return this.owners.has(b.id) ? this.owners.get(b.id)! : b.o;
+  }
+
+  private ringPath(rings: Float64Array[]): void {
+    const ctx = this.ctx;
+    const s = this.scale, ox = this.width / 2 - this.cx * s, oy = this.height / 2 - this.cy * s;
+    for (const r of rings) {
+      for (let i = 0; i + 1 < r.length; i += 2) {
+        const x = r[i]! * s + ox, y = r[i + 1]! * s + oy;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+    }
+  }
+
+  private draw(): void {
+    this.dirty = false;
+    const ctx = this.ctx;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    if (this.zoom < OUTLINE_BELOW) {
+      // the whole world: sea, land and borders from the outline
+      ctx.fillStyle = "#101b27";
+      ctx.fillRect(0, 0, this.width, this.height);
+      if (this.outline) {
+        ctx.beginPath();
+        this.ringPath(this.outline.land);
+        ctx.fillStyle = "#16181d";
+        ctx.fill("evenodd");
+        ctx.strokeStyle = "#2c3038";
+        ctx.lineWidth = 0.8;
+        const s0 = this.scale, ox0 = this.width / 2 - this.cx * s0, oy0 = this.height / 2 - this.cy * s0;
+        ctx.beginPath();
+        for (const b of this.outline.borders) {
+          for (let i = 0; i + 1 < b.length; i += 2) {
+            const x = b[i]! * s0 + ox0, y = b[i + 1]! * s0 + oy0;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+        }
+        ctx.stroke();
+      }
+    } else {
+      ctx.fillStyle = "#0d0f12";
+      ctx.fillRect(0, 0, this.width, this.height);
+    }
+
+    // areas: land use first, then green, then water on top
+    const areas: Area[] = [];
+    for (const t of this.drawable("areas")) areas.push(...t.areas);
+    const rank = (k: string): number => (k === "water" ? 2 : k in { park: 1, wood: 1, grass: 1, sand: 1, cemetery: 1 } ? 1 : 0);
+    areas.sort((a, b) => rank(a.k) - rank(b.k));
+    for (const a of areas) {
+      ctx.beginPath();
+      this.ringPath(a.rings);
+      ctx.fillStyle = AREA_FILL[a.k] ?? "#15171b";
+      ctx.fill("evenodd");
+    }
+
+    // roads
+    const roadScale = Math.max(0.35, 2 ** (this.zoom - 16));
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    const roadTiles = this.drawable("roads");
+    const s = this.scale, ox = this.width / 2 - this.cx * s, oy = this.height / 2 - this.cy * s;
+    for (const t of roadTiles) {
+      for (const r of t.roads) {
+        const st = ROAD_STYLE[r.k] ?? ROAD_STYLE.service!;
+        ctx.strokeStyle = st[0];
+        ctx.lineWidth = Math.max(0.6, st[1] * roadScale);
+        ctx.beginPath();
+        for (let i = 0; i + 1 < r.pts.length; i += 2) {
+          const x = r.pts[i]! * s + ox, y = r.pts[i + 1]! * s + oy;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+    }
+
+    // buildings: one on a tile edge comes in both tiles (all its parts in each); draw it from the first only
+    const drawn = new Set<number>();
+    const selectedShape: Building[] = [];
+    for (const t of this.drawable("buildings")) {
+      const here = new Set<number>();
+      for (const b of t.buildings) {
+        if (drawn.has(b.id)) continue;
+        here.add(b.id);
+        if (this.sx(b.maxX) < 0 || this.sx(b.minX) > this.width || this.sy(b.maxY) < 0 || this.sy(b.minY) > this.height) continue;
+        const owner = this.ownerOf(b);
+        const mine = owner !== null && owner === this.me && this.me !== 0;
+        ctx.beginPath();
+        this.ringPath(b.rings);
+        const buyable = owner === null && this.me !== 0 && b.v <= this.cash && b.l <= this.level;
+        ctx.fillStyle = mine ? "#d4a843" : owner !== null ? "#8f2a24" : buyable ? "#2c5a44" : "#2a2e36";
+        ctx.fill("evenodd");
+        if (b.id === this.selected) selectedShape.push(b);
+        else if (this.zoom >= 16) {
+          ctx.strokeStyle = mine ? "#f0cf7d" : owner !== null ? "#c9463d" : buyable ? "#4f9a74" : "#3c414b";
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
+        }
+      }
+      for (const id of here) drawn.add(id);
+    }
+    for (const b of selectedShape) {
+      ctx.beginPath();
+      this.ringPath(b.rings);
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+
+    if (this.zoom >= 16) this.drawRoadNames(roadTiles);
+  }
+
+  // A road's name at the middle of its longest segment, turned along it; one label per name in each 200 px.
+  private drawRoadNames(tiles: Tile[]): void {
+    const ctx = this.ctx;
+    ctx.font = "12px Georgia, serif";
+    ctx.fillStyle = "#b9b3a6";
+    ctx.strokeStyle = "rgba(13,15,18,0.85)";
+    ctx.lineWidth = 3;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const placed: Array<{ n: string; x: number; y: number }> = [];
+    const s = this.scale;
+    for (const t of tiles) {
+      for (const r of t.roads) {
+        if (!r.n || r.pts.length < 4) continue;
+        let best = -1, bestLen = 0;
+        for (let i = 0; i + 3 < r.pts.length; i += 2) {
+          const len = Math.hypot((r.pts[i + 2]! - r.pts[i]!) * s, (r.pts[i + 3]! - r.pts[i + 1]!) * s);
+          if (len > bestLen) {
+            bestLen = len;
+            best = i;
+          }
+        }
+        const textW = ctx.measureText(r.n).width;
+        if (best < 0 || bestLen < textW + 12) continue;
+        const x1 = this.sx(r.pts[best]!), y1 = this.sy(r.pts[best + 1]!);
+        const x2 = this.sx(r.pts[best + 2]!), y2 = this.sy(r.pts[best + 3]!);
+        const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+        if (mx < 0 || my < 0 || mx > this.width || my > this.height) continue;
+        if (placed.some((p) => p.n === r.n && Math.hypot(p.x - mx, p.y - my) < 200)) continue;
+        placed.push({ n: r.n, x: mx, y: my });
+        let a = Math.atan2(y2 - y1, x2 - x1);
+        if (a > Math.PI / 2) a -= Math.PI;
+        else if (a < -Math.PI / 2) a += Math.PI;
+        ctx.save();
+        ctx.translate(mx, my);
+        ctx.rotate(a);
+        ctx.strokeText(r.n, 0, 0);
+        ctx.fillText(r.n, 0, 0);
+        ctx.restore();
+      }
+    }
+  }
+
+  // ---- animation
+
+  private step(now: number): void {
+    if (this.anim) {
+      const a = this.anim;
+      const k = a.ms <= 0 ? 1 : Math.min(1, (now - a.start) / a.ms);
+      const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+      this.cx = a.from[0] + (a.to[0] - a.from[0]) * e;
+      this.cy = a.from[1] + (a.to[1] - a.from[1]) * e;
+      this.zoom = a.from[2] + (a.to[2] - a.from[2]) * e;
+      this.dirty = true;
+      if (k >= 1) {
+        this.anim = null;
+        this.changed();
+      }
+    } else if (this.velocity) {
+      const v = this.velocity;
+      const dt = Math.min(50, now - v.t);
+      v.t = now;
+      this.cx -= (v.vx * dt) / this.scale;
+      this.cy -= (v.vy * dt) / this.scale;
+      const decay = Math.exp(-dt / 180);
+      v.vx *= decay;
+      v.vy *= decay;
+      this.dirty = true;
+      if (Math.hypot(v.vx, v.vy) < 0.02) {
+        this.velocity = null;
+        this.changed();
+      }
+    }
+  }
+
+  // ---- hit testing and input
+
+  // The smallest building containing the screen point (a shop drawn inside a mall wins).
+  buildingAt(sx: number, sy: number): number {
+    const x = this.wx(sx), y = this.wy(sy);
+    let hit = 0, hitArea = Infinity;
+    for (const t of this.drawable("buildings")) {
+      for (const b of t.buildings) {
+        if (x < b.minX || x > b.maxX || y < b.minY || y > b.maxY) continue;
+        let inside = false;
+        for (const r of b.rings) if (inRing(r, x, y)) inside = !inside;
+        const area = (b.maxX - b.minX) * (b.maxY - b.minY);
+        if (inside && area < hitArea) {
+          hit = b.id;
+          hitArea = area;
+        }
+      }
+    }
+    return hit;
+  }
+
+  private zoomAround(sx: number, sy: number, z: number): void {
+    const wx = this.wx(sx), wy = this.wy(sy);
+    this.zoom = clampZoom(z);
+    this.cx = wx - (sx - this.width / 2) / this.scale;
+    this.cy = wy - (sy - this.height / 2) / this.scale;
+    this.anim = null;
+    this.changed();
+  }
+
+  private bindInput(): void {
+    const c = this.canvas;
+    const pointers = new Map<number, { x: number; y: number }>();
+    let drag: { x: number; y: number; cx: number; cy: number } | null = null;
+    let pinch: { d: number; zoom: number; mx: number; my: number } | null = null;
+    let moved = false;
+    let lastTap = 0;
+    const trail: Array<{ x: number; y: number; t: number }> = [];
+
+    c.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const delta = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      this.zoomAround(e.clientX, e.clientY, this.zoom - delta * 0.0022);
+    }, { passive: false });
+
+    c.addEventListener("pointerdown", (e) => {
+      c.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      moved = false;
+      this.anim = null;
+      this.velocity = null;
+      trail.length = 0;
+      if (pointers.size === 1) drag = { x: e.clientX, y: e.clientY, cx: this.cx, cy: this.cy };
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()] as [{ x: number; y: number }, { x: number; y: number }];
+        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), zoom: this.zoom, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+        drag = null;
+      }
+    });
+
+    c.addEventListener("pointermove", (e) => {
+      if (!pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && pointers.size === 2) {
+        const [a, b] = [...pointers.values()] as [{ x: number; y: number }, { x: number; y: number }];
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (d > 0 && pinch.d > 0) this.zoomAround(pinch.mx, pinch.my, pinch.zoom + Math.log2(d / pinch.d));
+        moved = true;
+      } else if (drag) {
+        const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        if (Math.abs(dx) + Math.abs(dy) > 4) {
+          moved = true;
+          c.classList.add("dragging");
+        }
+        this.cx = drag.cx - dx / this.scale;
+        this.cy = drag.cy - dy / this.scale;
+        trail.push({ x: e.clientX, y: e.clientY, t: performance.now() });
+        if (trail.length > 6) trail.shift();
+        this.dirty = true;
+      }
+    });
+
+    const end = (e: PointerEvent): void => {
+      pointers.delete(e.pointerId);
+      c.classList.remove("dragging");
+      if (pointers.size < 2) pinch = null;
+      if (pointers.size > 0) return;
+      if (!moved && e.type === "pointerup") {
+        const now = performance.now();
+        if (now - lastTap < 300) {
+          this.zoomAround(e.clientX, e.clientY, Math.round(this.zoom) + 1);
+          lastTap = 0;
+        } else {
+          lastTap = now;
+          const id = this.buildingAt(e.clientX, e.clientY);
+          this.select(id);
+          for (const f of this.selectListeners) f(id);
+        }
+      } else if (moved && drag && trail.length >= 2) {
+        const a = trail[0]!, b = trail[trail.length - 1]!;
+        const dt = b.t - a.t;
+        if (dt > 0 && performance.now() - b.t < 80) {
+          this.velocity = { vx: (b.x - a.x) / dt, vy: (b.y - a.y) / dt, t: performance.now() };
+        }
+      }
+      drag = null;
+      this.changed();
+    };
+    c.addEventListener("pointerup", end);
+    c.addEventListener("pointercancel", end);
+
+    window.addEventListener("keydown", (e) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      const step = 120 / this.scale;
+      if (e.key === "+" || e.key === "=") this.zoomAround(this.width / 2, this.height / 2, Math.round(this.zoom) + 1);
+      else if (e.key === "-" || e.key === "_") this.zoomAround(this.width / 2, this.height / 2, Math.round(this.zoom) - 1);
+      else if (e.key === "ArrowLeft") this.cx -= step;
+      else if (e.key === "ArrowRight") this.cx += step;
+      else if (e.key === "ArrowUp") this.cy -= step;
+      else if (e.key === "ArrowDown") this.cy += step;
+      else return;
+      this.changed();
+    });
+  }
+}
+
+function clampZoom(z: number): number {
+  return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z));
+}

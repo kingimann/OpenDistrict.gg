@@ -13,13 +13,29 @@ import game.property
 import game.map
 import game.economy
 
-// The HTTP API. Every request: rate limit by client address, then static files (no database), the long poll for
-// events (waits without a database connection), or a JSON endpoint run on a pooled connection. Handlers throw
+// The HTTP API. Every request: rate limit by client address, then static files (no database) or a JSON endpoint run
+// on a pooled connection (the event stream, GET /api/stream, is served by game.stream). Handlers throw
 // app.ApiError; Status errors are sent to the client as {"error": ...}, database errors are logged and sent as 500
 // (503 for a serialization conflict the client may retry).
 
-// The response for a request from `ip`.
+// The response for a request from `ip`, with CORS headers: the browser page may be on another site (GitHub Pages)
+// than the API (a Supabase Edge Function). Any origin may call the API: it uses bearer tokens, never cookies, so a
+// foreign page cannot act for a player without their token. A preflight (OPTIONS) is answered here.
 public function Handle(app.App a, http.Request q, string_view ip) -> http.Response {
+    http.Response r = http.Response()
+    if (q.method.AsStr() == "OPTIONS") {
+        r = http.NewResponse(204, "")
+        r.headers.Add("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        r.headers.Add("Access-Control-Allow-Headers", "Authorization, Content-Type")
+        r.headers.Add("Access-Control-Max-Age", "86400")
+    } else {
+        r = HandleRequest(a, q, ip)
+    }
+    r.headers.Add("Access-Control-Allow-Origin", "*")
+    return r
+}
+
+function HandleRequest(app.App a, http.Request q, string_view ip) -> http.Response {
     a.requests.Add(1, sync.Order.Relaxed)
     string_view path = q.Path()
     if (!a.perIp.Allow(ip)) {
@@ -33,23 +49,10 @@ public function Handle(app.App a, http.Request q, string_view ip) -> http.Respon
             return web.Error(429, "too many sign-in attempts; wait a little")
         }
     }
-    if (path == "/api/events") {
-        WaitForEvents(a, web.QueryLong(q.Query(), "after", 0))
-    }
     pg.Conn c = a.Take()
     http.Response r = Run(a, ref c, q)
     a.Give(own c)
     return r
-}
-
-// Long poll: returns when an event newer than `after` exists, or after 20 seconds. Checks the shared counter that the
-// jobs thread keeps current; holds no database connection while waiting.
-function WaitForEvents(app.App a, long after) {
-    long waited = 0
-    while (waited < 20000 && a.lastEvent.Load(sync.Order.Acquire) <= after) {
-        os.SleepMs(200)
-        waited += 200
-    }
 }
 
 function Run(app.App a, ref pg.Conn c, http.Request q) -> http.Response {
@@ -119,11 +122,11 @@ function Route(app.App a, ref pg.Conn c, http.Request q) -> http.Response throws
         return web.Json(200, $"{{\"ok\":true,\"requests\":{a.requests.Load(sync.Order.Relaxed)},\"errors\":{a.errors.Load(sync.Order.Relaxed)}}}")
     }
     if (path == "/api/register" && m == "POST") {
-        string token = try auth.Register(ref c, try ReadCredentials(q))
+        string token = try auth.Register(a, ref c, try ReadCredentials(q))
         return try TokenReply(ref c, token.AsStr())
     }
     if (path == "/api/login" && m == "POST") {
-        string token = try auth.Login(ref c, try ReadCredentials(q))
+        string token = try auth.Login(a, ref c, try ReadCredentials(q))
         return try TokenReply(ref c, token.AsStr())
     }
     if (path == "/api/logout" && m == "POST") {
@@ -148,6 +151,15 @@ function Route(app.App a, ref pg.Conn c, http.Request q) -> http.Response throws
         string bbox = web.QueryParam(query, "bbox") ?? string("")
         map.Box b = try map.ParseBox(bbox.AsStr())
         return web.Json(200, (try map.Roads(ref c, b, web.QueryLong(query, "z", 16))).AsStr())
+    }
+    if (path == "/api/map/areas" && m == "GET") {
+        string bbox = web.QueryParam(query, "bbox") ?? string("")
+        map.Box b = try map.ParseBox(bbox.AsStr())
+        return web.Json(200, (try map.Areas(ref c, b, web.QueryLong(query, "z", 16))).AsStr())
+    }
+    if (path == "/api/map/want" && m == "POST") {
+        string tiles = web.QueryParam(query, "tiles") ?? string("")
+        return web.Json(200, (try map.WantTiles(ref c, tiles.AsStr())).AsStr())
     }
     if (path == "/api/search" && m == "GET") {
         string text = web.QueryParam(query, "q") ?? string("")
@@ -246,6 +258,10 @@ function SameSecret(string_view a, string_view b) -> bool {
 function Static(app.App a, http.Request q) -> http.Response {
     if (q.method.AsStr() != "GET" && q.method.AsStr() != "HEAD") {
         return web.Error(405, "method not allowed")
+    }
+    if (a.cfg.Get().staticDir.Length() == 0) {
+        // OPENWAR_STATIC="": no files here (a Supabase Edge Function: the page is on GitHub Pages)
+        return web.Error(404, "not found")
     }
     string_view path = q.Path()
     string rel = string(if (path == "/" || path.length < 2) "index.html" else path[1..path.length])

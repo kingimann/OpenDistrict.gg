@@ -204,6 +204,112 @@
     "place": "neighbourhood",
     "name": "Testville"
    }
+  },
+  {
+   "type": "way",
+   "id": 900100,
+   "tags": {
+    "leisure": "park",
+    "name": "Test Park"
+   },
+   "geometry": [
+    {
+     "lat": 43.646,
+     "lon": -79.389
+    },
+    {
+     "lat": 43.646,
+     "lon": -79.386
+    },
+    {
+     "lat": 43.648,
+     "lon": -79.386
+    },
+    {
+     "lat": 43.648,
+     "lon": -79.389
+    },
+    {
+     "lat": 43.646,
+     "lon": -79.389
+    }
+   ]
+  },
+  {
+   "type": "relation",
+   "id": 900200,
+   "tags": {
+    "type": "multipolygon",
+    "natural": "water",
+    "name": "Test Lake"
+   },
+   "members": [
+    {
+     "type": "way",
+     "ref": 900201,
+     "role": "outer",
+     "geometry": [
+      {
+       "lat": 43.641,
+       "lon": -79.399
+      },
+      {
+       "lat": 43.641,
+       "lon": -79.391
+      },
+      {
+       "lat": 43.6445,
+       "lon": -79.391
+      }
+     ]
+    },
+    {
+     "type": "way",
+     "ref": 900202,
+     "role": "outer",
+     "geometry": [
+      {
+       "lat": 43.6445,
+       "lon": -79.391
+      },
+      {
+       "lat": 43.6445,
+       "lon": -79.399
+      },
+      {
+       "lat": 43.641,
+       "lon": -79.399
+      }
+     ]
+    },
+    {
+     "type": "way",
+     "ref": 900203,
+     "role": "inner",
+     "geometry": [
+      {
+       "lat": 43.642,
+       "lon": -79.396
+      },
+      {
+       "lat": 43.642,
+       "lon": -79.394
+      },
+      {
+       "lat": 43.643,
+       "lon": -79.394
+      },
+      {
+       "lat": 43.643,
+       "lon": -79.396
+      },
+      {
+       "lat": 43.642,
+       "lon": -79.396
+      }
+     ]
+    }
+   ]
   }
  ]
 }

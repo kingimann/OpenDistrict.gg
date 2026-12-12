@@ -6,76 +6,109 @@ import okay.sync
 import okay.thread
 import lib.pg
 import lib.migrate
+import lib.web
 import game.app
 import game.api
 import game.economy
+import game.stream
 
 // openwar-server: the game's server. `openwar-server migrate` applies database migrations and ends;
 // `openwar-server` (or `serve`) applies them and serves the API and the browser client.
 //
 // Threads: one accepts connections and hands them to `workers` worker threads through a channel; each worker serves
 // its connection's requests (HTTP/1.1 keep-alive) with a pooled database connection per request. One jobs thread
-// keeps the newest event id current for long polls and runs the income job every economy.tick_seconds.
+// keeps the newest event id current for event streams and runs the income job every economy.tick_seconds.
+
+// Serves the requests of one connection (HTTP/1.1 keep-alive) until it ends.
+function ServeConnection(app.App a, own net.TcpStream s, bool single) {
+    bool trust = a.cfg.Get().trustForwarded
+    string ip = string("?")
+    try {
+        ip = (try s.PeerAddress()).HostText()
+    } catch (net.NetError e) {
+    }
+    http.Connection c = http.Over(own s)
+    c.SetTimeout(30000)
+    c.maxBody = 65536
+    while (true) {
+        http.Request? next = None
+        try {
+            next = try c.ReadRequest()
+        } catch (http.HttpError e) {
+            int status = http.StatusFor(e)
+            if (status != 0) {
+                http.Response bad = http.NewResponse(status, http.ErrorText(e).AsStr())
+                bad.headers.Add("Connection", "close")
+                try {
+                    try c.WriteResponse(ref bad, "GET")
+                } catch (http.HttpError w) {
+                }
+            }
+            break
+        }
+        if (next is None) {
+            break
+        }
+        http.Request q = next ?? http.Request()
+        string client = string(ip.AsStr())
+        if (trust) {
+            string_view? fwd = q.headers.Get("X-Forwarded-For")
+            if (fwd is Has(f)) {
+                long comma = f.Find(",")
+                client = string((if (comma < 0) f else f[0..(comma as unsigned long)]).Trim())
+            }
+        }
+        bool keep = q.KeepAlive()
+        string method = string(q.method.AsStr())
+        if (q.Path() == "/api/stream" && method.AsStr() == "GET") {
+            if (single) {
+                // one thread: a stream would hold it; live events come from Supabase Realtime instead
+                http.Response no = web.Error(501, "live events come from Supabase Realtime on this server")
+                no.headers.Add("Access-Control-Allow-Origin", "*")
+                try {
+                    try c.WriteResponse(ref no, "GET")
+                } catch (http.HttpError e) {
+                    break
+                }
+                continue
+            }
+            if (!a.perIp.Allow(client.AsStr())) {
+                http.Response busy = web.Error(429, "too many requests")
+                try {
+                    try c.WriteResponse(ref busy, "GET")
+                } catch (http.HttpError e) {
+                    break
+                }
+                continue
+            }
+            if (!stream.Serve(a, ref c, q)) {
+                break
+            }
+            continue
+        }
+        http.Response r = api.Handle(a, q, client.AsStr())
+        if (!keep) {
+            r.headers.Add("Connection", "close")
+        }
+        try {
+            try c.WriteResponse(ref r, method.AsStr())
+        } catch (http.HttpError e) {
+            break
+        }
+        if (!keep) {
+            break
+        }
+    }
+    c.Close()
+}
 
 function Worker(own sync.Shared<sync.Channel<net.TcpStream>> conns, own app.App a) {
-    bool trust = a.cfg.Get().trustForwarded
     while (true) {
         net.TcpStream s = net.TcpStream()
         if (!conns.Get().Receive(ref s)) {
             return
         }
-        string ip = string("?")
-        try {
-            ip = (try s.PeerAddress()).HostText()
-        } catch (net.NetError e) {
-        }
-        http.Connection c = http.Over(own s)
-        c.SetTimeout(30000)
-        c.maxBody = 65536
-        while (true) {
-            http.Request? next = None
-            try {
-                next = try c.ReadRequest()
-            } catch (http.HttpError e) {
-                int status = http.StatusFor(e)
-                if (status != 0) {
-                    http.Response bad = http.NewResponse(status, http.ErrorText(e).AsStr())
-                    bad.headers.Add("Connection", "close")
-                    try {
-                        try c.WriteResponse(ref bad, "GET")
-                    } catch (http.HttpError w) {
-                    }
-                }
-                break
-            }
-            if (next is None) {
-                break
-            }
-            http.Request q = next ?? http.Request()
-            string client = string(ip.AsStr())
-            if (trust) {
-                string_view? fwd = q.headers.Get("X-Forwarded-For")
-                if (fwd is Has(f)) {
-                    long comma = f.Find(",")
-                    client = string((if (comma < 0) f else f[0..(comma as unsigned long)]).Trim())
-                }
-            }
-            bool keep = q.KeepAlive()
-            string method = string(q.method.AsStr())
-            http.Response r = api.Handle(a, q, client.AsStr())
-            if (!keep) {
-                r.headers.Add("Connection", "close")
-            }
-            try {
-                try c.WriteResponse(ref r, method.AsStr())
-            } catch (http.HttpError e) {
-                break
-            }
-            if (!keep) {
-                break
-            }
-        }
-        c.Close()
+        ServeConnection(a, own s, false)
     }
 }
 
@@ -126,6 +159,20 @@ function Migrate(app.Config cfg) -> bool {
         print($"database: {pg.ErrorText(e).AsStr()}")
         return false
     }
+    // OpenWar's own schema must exist and come first in search_path before any migration runs, or unqualified
+    // CREATE TABLEs would land in `public`, which belongs to OkayEngine on the shared Supabase project.
+    try {
+        try c.Exec($"CREATE SCHEMA IF NOT EXISTS {cfg.dbSchema.AsStr()}")
+        try c.Exec($"SET search_path TO {cfg.db.searchPath.AsStr()}")
+        pg.Result cur = try c.Query0("SELECT current_schema()")
+        if (cur.Get(0, 0) != cfg.dbSchema.AsStr()) {
+            print($"database: current schema is {cur.Get(0, 0)}, not {cfg.dbSchema.AsStr()}; refusing to migrate")
+            return false
+        }
+    } catch (pg.PgError e) {
+        print($"database schema {cfg.dbSchema.AsStr()}: {pg.ErrorText(e).AsStr()}")
+        return false
+    }
     try {
         List<string> done = try migrate.Apply(ref c, cfg.migrationsDir.AsStr())
         for (unsigned long i = 0; i < done.Length(); i++) {
@@ -139,18 +186,41 @@ function Migrate(app.Config cfg) -> bool {
     return true
 }
 
+// A schema name safe to put in SQL unquoted, and not `public` (OkayEngine's on the shared Supabase project).
+function SafeSchemaName(string_view s) -> bool {
+    if (s.length == 0 || s.length > 40 || s == "public" || !(s[0] >= 'a' && s[0] <= 'z')) {
+        return false
+    }
+    foreach (ch in s) {
+        if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_')) {
+            return false
+        }
+    }
+    return true
+}
+
 function main() -> int {
     List<string> args = os.Args()
     string command = string(if (args.Length() > 1) args.Get(1).AsStr() else "serve")
     app.Config cfg = app.ConfigFromEnv()
+    if (!SafeSchemaName(cfg.dbSchema.AsStr())) {
+        print("OPENWAR_DB_SCHEMA must be a lower-case name: a-z, 0-9 and _, starting with a letter, not public")
+        return 64
+    }
     try {
         cfg.db.host = try pg.ResolveHost(cfg.db.host.AsStr())
     } catch (pg.PgError e) {
         print($"database host: {pg.ErrorText(e).AsStr()}")
         return 1
     }
-    if (!Migrate(cfg)) {
-        return 1
+    // One thread (OPENWAR_THREADS=0: wasm32 on a Supabase Edge Function, where threads cannot start): requests
+    // are served one at a time on the main thread, with no jobs thread (pg_cron pays income, Supabase Realtime carries
+    // events) and no migrations unless OPENWAR_MIGRATE=1 (they are applied once, ahead, on Supabase).
+    bool single = cfg.threads == 0     // the wasm32 Edge host sets OPENWAR_THREADS=0
+    if (command.AsStr() == "migrate" || !single || cfg.migrateOnStart) {
+        if (!Migrate(cfg)) {
+            return 1
+        }
     }
     if (command.AsStr() == "migrate") {
         return 0
@@ -175,6 +245,18 @@ function main() -> int {
     } catch (net.NetError e) {
         print($"cannot listen on {listenHost.AsStr()}:{port}: {net.ErrorText(e)}")
         return 1
+    }
+    if (single) {
+        a.Info($"openwar-server listening on {listenHost.AsStr()}:{port} on one thread")
+        while (true) {
+            try {
+                net.TcpStream s = try listener.Accept()
+                ServeConnection(a, own s, true)
+            } catch (net.NetError e) {
+                a.Warn($"accept: {net.ErrorText(e)}")
+            }
+        }
+        return 0
     }
     var conns = sync.Shared<sync.Channel<net.TcpStream>>(sync.Channel<net.TcpStream>(1024))
     // The handles are kept: a handle that ends waits for its thread (okay.thread), and these threads run until the

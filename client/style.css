@@ -121,3 +121,18 @@ dialog .row { display: flex; gap: 8px; margin-top: 16px; }
   .stat small { font-size: 10px; }
   #panel { top: auto; bottom: 0; right: 0; left: 0; width: 100%; max-height: 62vh; border-radius: 16px 16px 0 0; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
 }
+
+/* live updates: a dot in the attribution line, grey while the event stream is reconnecting */
+#live-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #4caf50; margin-right: 6px; vertical-align: middle; }
+body.offline #live-dot { background: #777; }
+
+/* map legend (bottom left, above the toasts on a phone) */
+#legend { position: fixed; right: 12px; bottom: 30px; display: flex; flex-wrap: wrap; gap: 4px 12px; max-width: calc(100vw - 24px);
+  padding: 6px 10px; border-radius: 8px; background: rgba(13,15,18,0.82); color: #b9b3a6; font-size: 12px; pointer-events: none; }
+#legend[hidden] { display: none; }
+#legend .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+#legend .sw.mine { background: #d4a843; } #legend .sw.buy { background: #2c5a44; border: 1px solid #4f9a74; }
+#legend .sw.free { background: #2a2e36; border: 1px solid #3c414b; } #legend .sw.rival { background: #8f2a24; }
+
+/* on a phone the property panel is a bottom sheet: the map hint would show through it, so hide it while the panel is open */
+@media (max-width: 639px) { body:has(#panel:not([hidden])) #zoom-hint { display: none; } }

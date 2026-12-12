@@ -1,0 +1,130 @@
+module lib.fetch
+import okay.net
+import okay.http
+import okay.https
+import okay.tls
+import okay.os
+
+// One HTTP or HTTPS request to a URL, with okay.http over okay.net, and okay.tls for https (certificate and host name
+// always verified). When HTTPS_PROXY (or https_proxy) is set to an http://host:port proxy, an https request goes
+// through it with CONNECT (RFC 9110 9.3.6) and TLS is made inside the tunnel, as curl does; hosts in NO_PROXY are not
+// proxied. Uses DNS, so call it on the main thread (docs/OKAYSCRIPT_GAPS.md: name lookup is not thread-safe).
+
+public struct Reply {
+    public int status
+    public string body
+}
+
+function EnvOr(string_view a, string_view b) -> string {
+    string v = string("")
+    if (os.Env(a, ref v) && v.Length() > 0) {
+        return v
+    }
+    if (os.Env(b, ref v) && v.Length() > 0) {
+        return v
+    }
+    return string("")
+}
+
+// Whether `host` is listed in NO_PROXY (exact names, or ".suffix"/"suffix" matching the end).
+function Bypass(string_view host) -> bool {
+    string list = EnvOr("NO_PROXY", "no_proxy")
+    foreach (part in list.AsStr().Split(",")) {
+        string_view p = part.Trim()
+        if (p.length == 0) {
+            continue
+        }
+        if (p == host || (p.StartsWith(".") && host.EndsWith(p)) || (!p.StartsWith("*") && host.EndsWith(p) && host.length > p.length && host[host.length - p.length - 1] == 46)) {
+            return true
+        }
+    }
+    return false
+}
+
+// A TCP stream to `host`:`port` through the proxy at `proxy` (http://name:port), the tunnel opened with CONNECT.
+// A proxy that does not open the tunnel: `problem` is set (1 answer too long, 2 closed, 3 refused).
+function Tunnel(http.Url pu, string_view host, unsigned short port, long ms, ref int problem) -> net.TcpStream throws net.NetError {
+    net.TcpStream s = try net.ConnectHost(pu.host.AsStr(), pu.port, ms)
+    s.SetTimeout(ms)
+    string req = string("CONNECT ")
+    req.Append(host)
+    req.Append($":{port} HTTP/1.1\r\nHost: ")
+    req.Append(host)
+    req.Append($":{port}\r\n\r\n")
+    try s.Write(req.AsStr())
+    // the proxy's answer, read a byte at a time so nothing of the tunnel is read with it
+    string head = string("")
+    while (!head.AsStr().EndsWith("\r\n\r\n")) {
+        if (head.Length() > 8192) {
+            problem = 1
+            return s
+        }
+        string one = string("")
+        unsigned long n = try s.Read(ref one, 1)
+        if (n == 0) {
+            problem = 2
+            return s
+        }
+        head.Append(one.AsStr())
+    }
+    string_view h = head.AsStr()
+    if (!h.StartsWith("HTTP/1.1 200") && !h.StartsWith("HTTP/1.0 200")) {
+        print($"fetch: the proxy answered CONNECT with: {h[0..(h.Find("\r\n") as unsigned long)]}")
+        problem = 3
+    }
+    return s
+}
+
+// Sends `method` to `url` (http:// or https://) with `body` (of `contentType`, "" for none) and reads the whole answer
+// (at most `maxBody` bytes). `ms` limits each wait.
+public function Send(string_view method, string_view url, string_view contentType, string_view body, string_view userAgent,
+                     long ms, unsigned long maxBody) -> Reply throws http.HttpError {
+    bool secure = url.StartsWith("https://")
+    http.Url u = if (secure) try https.ParseUrl(url) else try http.ParseUrl(url)
+    http.Request r = http.NewRequest(method, "/")
+    if (contentType.length > 0) {
+        r.headers.Add("Content-Type", contentType)
+    }
+    r.headers.Add("User-Agent", userAgent)
+    r.headers.Add("Accept-Encoding", "identity")
+    r.body = string(body)
+    http.PrepareRequest(ref r, u)
+    net.TcpStream s = net.TcpStream()
+    string proxy = EnvOr("HTTPS_PROXY", "https_proxy")
+    bool tunnel = secure && proxy.Length() > 0 && !Bypass(u.host.AsStr())
+    http.Url pu = http.Url()
+    if (tunnel) {
+        pu = try http.ParseUrl(proxy.AsStr())
+    }
+    int problem = 0
+    try {
+        if (tunnel) {
+            s = try Tunnel(pu, u.host.AsStr(), u.port, ms, ref problem)
+        } else {
+            s = try net.ConnectHost(u.host.AsStr(), u.port, ms)
+        }
+        s.SetTimeout(ms)
+        if (secure && problem == 0) {
+            try tls.StartClient(ref s, u.host.AsStr())
+        }
+    } catch (net.NetError e) {
+        if (secure) {
+            print($"fetch: TLS to {u.host.AsStr()}: {tls.LastError().AsStr()}")
+        }
+        throw http.HttpError.Net(e)
+    }
+    if (problem == 1) {
+        throw http.HttpError.BadMessage("the proxy's answer to CONNECT is too long")
+    } else if (problem == 2) {
+        throw http.HttpError.BadMessage("the proxy closed the connection during CONNECT")
+    } else if (problem == 3) {
+        throw http.HttpError.BadMessage("the proxy refused CONNECT")
+    }
+    http.Connection c = http.Over(own s)
+    c.SetTimeout(ms)
+    c.maxBody = maxBody
+    try c.WriteRequest(ref r)
+    http.Response resp = try c.ReadResponse(method)
+    c.Close()
+    return Reply { status = resp.status, body = string(resp.body.AsStr()) }
+}

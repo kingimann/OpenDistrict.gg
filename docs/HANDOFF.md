@@ -1,59 +1,33 @@
-# Handoff notes (state at commit after 7ce2836)
+# Handoff notes (2026-12-12)
 
-Branch: `claude/lucid-feynman-6ffbql`. Everything is committed and pushed. No pull request has been opened.
+Branch `claude/openwar-next` (from `claude/lucid-feynman-6ffbql`). Owner direction of 2026-12-12: OkayScript for every
+backend system and all game logic; TypeScript/HTML/CSS for the browser; messages defined once in OkayScript; no Rust
+gateway; third-party code only for cryptography. See `docs/OKAYSCRIPT_GAPS.md` for the language side.
 
-## What works (tested)
+## What works (tested this session)
 
-* OkayScript server (`server/main.okay`, `server/game/*`, `server/lib/*`): accounts, sessions, buy/sell/upgrade,
-  passive income job, map data endpoints, search, leaderboard, long-polled events. Threaded (acceptor + workers + jobs).
-* PostgreSQL client written in OkayScript (`server/lib/pg.okay`), migrations runner, SQL migrations 001–004.
-* OSM importer (`server/import.okay`): reads Overpass JSON; buildings → properties, roads, places.
-* Rust `gateway/` (`openwar-pgbridge`): TLS + SCRAM-SHA-256 so the OkayScript server can use Supabase.
-* Tests: `cd server && okayscript test` (unit), `bash tests/api_test.sh` (31 checks: race of 20 buyers, restart, RLS),
-  `bash tests/ui_test.sh` (headless Chromium, after api_test).
-* Supabase steps: `docs/DEPLOY_SUPABASE.md` (not yet run against a real project). Migration 004 enables RLS so
-  Supabase's Data API cannot read game tables.
+* Server (`server/main.okay`, `server/game/*`, `server/lib/*`): accounts, sessions, buy/sell/upgrade, income job,
+  leaderboard, map data (buildings, roads, areas), search, Server-Sent Events (`/api/stream`).
+* `server/game/messages.okay`: every browser message. `server/contract.okay` writes the TypeScript;
+  `server/contract_check.okay` lets `tests/api_test.sh` check real answers against the types.
+* Client (`client/src/*.ts`): own canvas renderer with tiled loading; UI; EventSource live feed.
+* Tests: `cd server && okayscript test` (23), `bash tests/api_test.sh` (61), `bash tests/ui_test.sh` (desktop, phone,
+  live update).
 
-## What the user wants next (their latest direction)
+## Local setup used
 
-The map must work like Google Maps on real OpenStreetMap data: real streets, building footprints, parks, water,
-businesses, neighbourhoods; seamless pan/zoom; data loaded dynamically as the player moves; footprints coloured by
-player/faction ownership; territories for neighbourhoods and cities; keep the existing purchase/upgrade/economy.
-Toronto first, worldwide-ready. Game logic in OkayScript; report language gaps (`docs/OKAYSCRIPT_GAPS.md`).
+PostgreSQL 16.16 + PostGIS 3.4.2 (`apt-get install postgresql-16-postgis-3`; upgrade `postgresql-16` to the same
+minor first or PostGIS fails to load); role `openwar`/`openwar_dev`; database `openwar_test` with postgis and pgcrypto;
+`pg_hba.conf`: `password` for 127.0.0.1 (no SCRAM in OkayScript yet). Compiler from a local merge of engine `claude/okayscript-web` and `claude/okayscript-systems` (two renames in
+`okay/http.okay`, see `OKAYSCRIPT_GAPS.md` 15a): `JOBS=4 bash okayscript/native/build.sh`. TLS test: `ssl = on` with a
+test CA, a `hostssl` SCRAM-only role.
 
-**`client/map.js` (hand-written canvas renderer) is a placeholder and must not become the final map.** The pictures
-of three rectangles came from the invented test fixture `tests/fixtures/overpass_small.json`, not real data.
+## Next
 
-## Planned design (not started)
-
-1. Server: `GET /tiles/{z}/{x}/{y}.mvt` in OkayScript, tiles built by PostGIS `ST_AsMVT` (OkayScript strings hold raw
-   bytes, `PushByte` works; pg text format returns bytea as `\x` hex to decode). Layers: water, parks/landuse,
-   roads, place labels, buildings with owner id (viewer-independent so tiles cache; client colours "mine" with a
-   style expression). Add cache headers.
-2. Importer: add areas (natural=water, leisure=park, landuse=*, etc.) and multipolygon relations (assemble rings in
-   PostGIS with ST_BuildArea/ST_LineMerge); real neighbourhood boundaries for territories (today territory keys are
-   Web Mercator tile cells z17/z15/z13).
-3. Client: MapLibre GL JS (BSD-3, npm `maplibre-gl@6.22.0`, vendored, no CDN) with a style pointing at our tiles.
-   v6 supports a style `font-faces` property (local font files rendered with TinySDF) so no glyph server is needed;
-   check this before relying on it. Keep the panel/auth/search code in `client/app.js`.
-
-## Blockers
-
-* OpenStreetMap downloads (`overpass-api.de`, `download.geofabrik.de`) are cut off by the egress proxy
-  ("tunnel to the egress proxy closed") even with full network access. Options: run the download on the user's
-  computer via Remote Control, or the user uploads an extract (e.g. to Supabase Storage).
-* Supabase: `api.supabase.com` is reachable but this environment has no credential (it was saved on the Default
-  environment). Ask with the credential tool; ask the user before creating a project.
-
-## Local setup used for testing
-
-PostgreSQL 16.16 + PostGIS 3.4 + pgcrypto; role `openwar`/`openwar_dev`; databases `openwar_test`. Extensions are
-created by a superuser before migrating. Compiler built from the engine repo:
-`JOBS=4 bash okayscript/native/build.sh`; binaries built into `build/`.
-
-## User rules
-
-Do not edit the OkaySpaceGameEngine repo (another Claude works on the language). Rust is allowed where OkayScript
-lacks something. Push as you go. No pull requests unless asked. Be honest in docs about what is done or missing.
-An old engine branch `claude/okayscript-const-array-threads` exists from before that rule; the user has not said
-whether to delete it.
+1. Supabase: the owner creates the `openwar` login role (`docs/DEPLOY_SUPABASE.md` step 2) and puts its password in
+   the host's secret settings; then `openwar-server migrate` against the session pooler with `OPENWAR_DB_TLS=require`.
+2. Engine: once #1749 (web) and #1757 (systems) are merged (their `http.okay` conflict resolved), build from main
+   instead of the local merge. Once #1752 (`okay.db.postgres`) works on threads (needs thread-safe `ParseF64`),
+   switch to it and delete `pg.okay`/`migrate.okay`. Thread-safe stdlib: delete `lib/num.okay`, `lib/jsonbody.okay`.
+3. Real data: Toronto extract (downloads blocked in the container).
+4. Game features: families, territory control, combat, trading, missions, admin dashboard.

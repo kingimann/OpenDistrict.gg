@@ -1,7 +1,10 @@
 module lib.pg
 import okay.net
 import okay.text
+import okay.tls
+import okay.crypto
 import lib.num
+import lib.b64
 
 // lib.pg: a PostgreSQL client written in OkayScript, speaking the PostgreSQL frontend/backend protocol version 3.0
 // over okay.net's TCP. General-purpose (nothing in it knows about the game), so it can move into the OkayScript
@@ -88,17 +91,30 @@ public struct Config {
     public string database = string("postgres")
     public string application = string("okayscript")
     public long timeoutMs = 30000
+    // Schemas to look names up in, set with SET search_path after logging in ("" leaves the server's default). Sent as
+    // a statement rather than a startup parameter so it also works through connection poolers.
+    public string searchPath = string("")
+    // "disable": plain TCP (a local or private database). "require": TLS (SSLRequest, then okay.tls with the
+    // certificate chain and host name verified); a server without TLS is refused. Supabase needs "require".
+    public string sslmode = string("disable")
+    // The host name the certificate must be for (`host` is an address after ResolveHost). Empty: `host`.
+    public string serverName = string("")
 }
 
 // Parameters for Query, in order ($1, $2, ...). Each is sent as text; the server reads it as the type the statement
 // needs (a cast such as $1::bigint makes that type explicit).
+// Parameters of a query, sent as text. Each carries its type's OID in Parse (int8 20, float8 701, bool 16; text and
+// NULL 0, "unspecified": the server infers it from the SQL), so a number is never guessed as another type (a double in
+// `$5 * 4` would otherwise be read as an integer).
 public struct Params {
     internal List<string> values
     internal List<bool> nulls
+    internal List<long> types
 
     public constructor() {
         values = List<string>()
         nulls = List<bool>()
+        types = List<long>()
     }
     public function Count(this) -> unsigned long {
         return values.Length()
@@ -106,26 +122,31 @@ public struct Params {
     public function Text(ref this, string_view v) {
         values.Push(string(v))
         nulls.Push(false)
+        types.Push(0)
     }
     public function Long(ref this, long v) {
         string s = string("")
         s.AppendI64(v)
         values.Push(s)
         nulls.Push(false)
+        types.Push(20)
     }
     public function Double(ref this, double v) {
         string s = string("")
         num.AppendFixed(ref s, v, 9)
         values.Push(s)
         nulls.Push(false)
+        types.Push(701)
     }
     public function Bool(ref this, bool v) {
         values.Push(string(if (v) "true" else "false"))
         nulls.Push(false)
+        types.Push(16)
     }
     public function Null(ref this) {
         values.Push(string(""))
         nulls.Push(true)
+        types.Push(0)
     }
 }
 
@@ -263,6 +284,50 @@ function GetCStr(string_view b, ref unsigned long at) -> string {
     return o
 }
 
+// okay.crypto's primitives with their errors as PgError.Auth.
+function Random(unsigned long n) -> string throws PgError {
+    try {
+        return try crypto.RandomBytes(n)
+    } catch (crypto.CryptoError e) {
+        throw PgError.Auth($"SCRAM: {crypto.ErrorText(e)}")
+    }
+    return string("")
+}
+function Hmac(string_view key, string_view data) -> string throws PgError {
+    try {
+        return try crypto.HmacSha256(key, data)
+    } catch (crypto.CryptoError e) {
+        throw PgError.Auth($"SCRAM: {crypto.ErrorText(e)}")
+    }
+    return string("")
+}
+function Sha(string_view data) -> string throws PgError {
+    try {
+        return try crypto.Sha256(data)
+    } catch (crypto.CryptoError e) {
+        throw PgError.Auth($"SCRAM: {crypto.ErrorText(e)}")
+    }
+    return string("")
+}
+function Pbkdf2(string_view password, string_view salt, long iterations) -> string throws PgError {
+    try {
+        return try crypto.Pbkdf2Sha256(password, salt, iterations as unsigned int, 32)
+    } catch (crypto.CryptoError e) {
+        throw PgError.Auth($"SCRAM: {crypto.ErrorText(e)}")
+    }
+    return string("")
+}
+
+// The value of `key` in a SCRAM message ("r=...,s=...,i=..."), or "".
+function ScramField(string_view msg, string_view key) -> string {
+    foreach (part in msg.Split(",")) {
+        if (part.length > key.length && part.StartsWith(key) && part[key.length] == 61) {
+            return string(part[(key.length + 1)..part.length])
+        }
+    }
+    return string("")
+}
+
 // ---- the connection
 
 public struct Conn {
@@ -385,6 +450,122 @@ public struct Conn {
         return PgError.Server(code, message, detail)
     }
 
+    // SSLRequest (55.2.10): the server answers one byte, 'S' (TLS follows) or 'N'. Then the stream is made TLS by
+    // okay.tls (the system's OpenSSL), verifying the certificate chain and the host name.
+    internal function StartTls(ref this, Config cfg) throws PgError {
+        string m = string("")
+        PutI32(ref m, 8)
+        PutI32(ref m, 80877103)
+        try Send(m.AsStr())
+        string answer = string("")
+        unsigned long n = 0
+        try {
+            n = try stream.Read(ref answer, 1)
+        } catch (net.NetError e) {
+            broken = true
+            throw PgError.Net(e)
+        }
+        if (n != 1) {
+            broken = true
+            throw PgError.Closed
+        }
+        if (answer.AsStr()[0] != 83) {
+            throw PgError.Auth(string("the server does not offer TLS, and sslmode is require"))
+        }
+        string name = string(if (cfg.serverName.Length() > 0) cfg.serverName.AsStr() else cfg.host.AsStr())
+        try {
+            try tls.StartClient(ref stream, name.AsStr())
+        } catch (net.NetError e) {
+            throw PgError.Auth($"TLS: {tls.LastError().AsStr()}")
+        }
+    }
+
+    // SCRAM-SHA-256 without channel binding (RFC 5802, RFC 7677; PostgreSQL 55.3.1). The hashes, HMAC and PBKDF2 come
+    // from okay.crypto (libsodium/libcrypto); this is only the message exchange. The password is used as given
+    // (SASLprep is not applied: ASCII passwords are unaffected).
+    internal function Scram(ref this, Config cfg) throws PgError {
+        string nonce = b64.Encode((try Random(18)).AsStr())
+        string firstBare = string("n=,r=")
+        firstBare.Append(nonce.AsStr())
+        string first = string("n,,")
+        first.Append(firstBare.AsStr())
+        string p = string("p")
+        PutI32(ref p, 0)
+        PutCStr(ref p, "SCRAM-SHA-256")
+        PutI32(ref p, first.Length() as long)
+        p.Append(first.AsStr())
+        SetLength(ref p, 1)
+        try Send(p.AsStr())
+
+        string serverFirst = try SaslReply(11)
+        string rNonce = ScramField(serverFirst.AsStr(), "r")
+        string salt64 = ScramField(serverFirst.AsStr(), "s")
+        long iterations = 0
+        if (!rNonce.AsStr().StartsWith(nonce.AsStr()) || rNonce.Length() == nonce.Length()
+            || !ParseI64(ScramField(serverFirst.AsStr(), "i").AsStr(), ref iterations)
+            || iterations < 4096 || iterations > 10000000) {
+            broken = true
+            throw PgError.Auth(string("SCRAM: the server's first message is not valid"))
+        }
+        string salt = string("")
+        if (!b64.Decode(salt64.AsStr(), ref salt)) {
+            broken = true
+            throw PgError.Auth(string("SCRAM: the salt is not base64"))
+        }
+        string salted = try Pbkdf2(cfg.password.AsStr(), salt.AsStr(), iterations)
+        string clientKey = try Hmac(salted.AsStr(), "Client Key")
+        string storedKey = try Sha(clientKey.AsStr())
+        string finalBare = string("c=biws,r=")
+        finalBare.Append(rNonce.AsStr())
+        string auth = string(firstBare.AsStr())
+        auth.Append(",")
+        auth.Append(serverFirst.AsStr())
+        auth.Append(",")
+        auth.Append(finalBare.AsStr())
+        string signature = try Hmac(storedKey.AsStr(), auth.AsStr())
+        string proof = string("")
+        for (unsigned long i = 0; i < clientKey.Length(); i++) {
+            proof.PushByte(clientKey.AsStr()[i] ^ signature.AsStr()[i])
+        }
+        string final = string(finalBare.AsStr())
+        final.Append(",p=")
+        final.Append(b64.Encode(proof.AsStr()).AsStr())
+        string f = string("p")
+        PutI32(ref f, 0)
+        f.Append(final.AsStr())
+        SetLength(ref f, 1)
+        try Send(f.AsStr())
+
+        string serverFinal = try SaslReply(12)
+        string serverKey = try Hmac(salted.AsStr(), "Server Key")
+        crypto.Wipe(ref salted)
+        string expected = b64.Encode((try Hmac(serverKey.AsStr(), auth.AsStr())).AsStr())
+        bool same = false
+        try {
+            same = try crypto.Equal(ScramField(serverFinal.AsStr(), "v").AsStr(), expected.AsStr())
+        } catch (crypto.CryptoError e) {
+            same = false
+        }
+        if (!same) {
+            broken = true
+            throw PgError.Auth(string("SCRAM: the server could not prove it knows the password"))
+        }
+    }
+
+    // The data of the next AuthenticationSASLContinue (11) or AuthenticationSASLFinal (12).
+    internal function SaslReply(ref this, long want) -> string throws PgError {
+        string body = string("")
+        unsigned char kind = try Next(ref body)
+        if (kind == 69) {
+            broken = true
+            throw ServerError(body.AsStr())
+        }
+        if (kind != 82 || GetI32(body.AsStr(), 0) != want) {
+            throw PgError.Protocol(string("SCRAM: an unexpected message"))
+        }
+        return string(body.AsStr()[4..body.Length()])
+    }
+
     internal function Startup(ref this, Config cfg) throws PgError {
         string m = string("")
         PutI32(ref m, 0)
@@ -416,8 +597,11 @@ public struct Conn {
                     try Send(p.AsStr())
                 } else if (method == 5) {
                     throw PgError.Auth(string("the server asks for MD5, which needs cryptography this client does not have; use trust or password on a private network"))
-                } else if (method == 10) {
-                    throw PgError.Auth(string("the server asks for SCRAM-SHA-256, which needs cryptography this client does not have; use trust or password on a private network"))
+                } else if (method == 10) {   // SASL: the mechanisms follow
+                    if (b.Find("SCRAM-SHA-256") < 0) {
+                        throw PgError.Auth(string("the server offers no SASL mechanism this client knows (SCRAM-SHA-256)"))
+                    }
+                    try Scram(cfg)
                 } else {
                     throw PgError.Auth($"authentication method {method} is not supported")
                 }
@@ -517,7 +701,10 @@ public struct Conn {
         PutI32(ref m, 0)
         PutCStr(ref m, "")
         PutCStr(ref m, sql)
-        PutI16(ref m, 0)
+        PutI16(ref m, p.types.Length() as long)
+        for (unsigned long i = 0; i < p.types.Length(); i++) {
+            PutI32(ref m, p.types.Get(i))
+        }
         SetLength(ref m, 1)
 
         string bind = string("B")        // Bind: all parameters and results as text
@@ -574,7 +761,17 @@ public function Connect(Config cfg) -> Conn throws PgError {
         throw PgError.Net(e)
     }
     c.stream.SetTimeout(cfg.timeoutMs)
+    if (cfg.sslmode.AsStr() == "require") {
+        try c.StartTls(cfg)
+    } else if (cfg.sslmode.AsStr() != "disable") {
+        throw PgError.Protocol($"sslmode {cfg.sslmode.AsStr()}: use disable or require")
+    }
     try c.Startup(cfg)
+    if (cfg.searchPath.Length() > 0) {
+        string set = string("SET search_path TO ")
+        set.Append(cfg.searchPath.AsStr())
+        try c.Exec(set.AsStr())
+    }
     return c
 }
 

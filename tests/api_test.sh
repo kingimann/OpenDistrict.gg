@@ -11,13 +11,17 @@ export OPENWAR_DB_PASSWORD=${OPENWAR_DB_PASSWORD:-openwar_dev} OPENWAR_DB_NAME=o
        OPENWAR_WORKERS=32 OPENWAR_DB_CONNECTIONS=8 OPENWAR_AUTH_BURST=100 OPENWAR_MIGRATIONS=server/migrations OPENWAR_STATIC=client
 B=http://127.0.0.1:18080
 J='Content-Type: application/json'
-PSQL() { PGPASSWORD=$CHECK_PASSWORD psql -qtA -h 127.0.0.1 -U openwar openwar_test -c "$1"; }
+PSQL() { PGOPTIONS="-c search_path=openwar,public" PGPASSWORD=$CHECK_PASSWORD psql -qtA -h 127.0.0.1 -U openwar openwar_test -c "$1"; }
 pass=0; fail=0
+CT=$(mktemp -d)   # server answers saved for the contract check: $CT/<Type>/<n>.json
+keep() { mkdir -p "$CT/$1"; cat > "$CT/$1/$(ls "$CT/$1" | wc -l).json"; }
 ok() { if [ "$1" = "$2" ]; then pass=$((pass+1)); echo "  pass  $3"; else fail=$((fail+1)); echo "  FAIL  $3: got [$1] want [$2]"; fi; }
 field() { python3 -c "import sys,json; d=json.load(sys.stdin); print(eval('d'+sys.argv[1]))" "$1"; }
 
-PSQL "DROP TABLE IF EXISTS schema_migrations, admin_audit, economy_runs, settings, events, ledger, places, roads, properties, categories, sessions, players, regions CASCADE;
-      DROP FUNCTION IF EXISTS run_income(int), property_expenses, property_income, property_value, property_demand, property_floor_area, setting_num CASCADE;" 2>/dev/null
+# OpenWar lives in its own schema (the Supabase project is shared with OkayEngine, which owns `public`).
+PSQL "DROP SCHEMA IF EXISTS openwar CASCADE" 2>/dev/null
+[ -x build/openwar-mapper ] || { echo "build build/openwar-mapper first"; exit 1; }
+PUBLIC_BEFORE=$(PSQL "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public'")
 ./build/openwar-server migrate >/dev/null || { echo "migrate failed"; exit 1; }
 OPENWAR_DB_PORT=5432 OPENWAR_DB_USER=openwar OPENWAR_DB_PASSWORD=$CHECK_PASSWORD ./build/openwar-import region test-city "Test City" CA -79.40 43.64 -79.37 43.66 >/dev/null
 OPENWAR_DB_PORT=5432 OPENWAR_DB_USER=openwar OPENWAR_DB_PASSWORD=$CHECK_PASSWORD ./build/openwar-import load test-city tests/fixtures/overpass_small.json >/dev/null
@@ -30,19 +34,34 @@ trap 'kill $SERVER 2>/dev/null' EXIT
 echo "accounts"
 ok "$(curl -s -XPOST $B/api/register -H "$J" -d '{"username":"x","password":"short"}' | field '["error"]')" "usernames are 3 to 20 letters, digits, _ or -" "bad username refused"
 R=$(curl -s -XPOST $B/api/register -H "$J" -d '{"username":"alice","password":"alice-password"}')
+echo "$R" | keep TokenReply
 TA=$(echo "$R" | field '["token"]')
 ok "$(echo "$R" | field '["player"]["cash"]')" "250000" "starting cash"
 ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/register -H "$J" -d '{"username":"ALICE","password":"alice-password"}')" "409" "duplicate name (any case) refused"
 ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/login -H "$J" -d '{"username":"alice","password":"nope-nope"}')" "401" "wrong password refused"
 ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/register -H "$J" -d 'not json')" "400" "bad body refused"
 ok "$(curl -s -o /dev/null -w '%{http_code}' $B/api/me -H "Authorization: Bearer 0000")" "401" "bad token refused"
+ok "$(PSQL "SELECT split_part(password_hash, '$', 2) || '/' || split_part(password_hash, '$', 3) FROM players WHERE username = 'alice'")" "pbkdf2-sha256/600000" "new passwords hashed with PBKDF2-SHA256, 600,000 rounds (okay.crypto)"
+ok "$(PSQL "SELECT count(*) FROM sessions WHERE length(token_hash) = 32")" "1" "only the SHA-256 of the token is stored"
+PSQL "INSERT INTO players (username, password_hash) VALUES ('oldtimer', crypt('old-password', gen_salt('bf', 10)))"
+ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/login -H "$J" -d '{"username":"oldtimer","password":"old-password"}')" "200" "an account with a bcrypt hash still signs in"
+ok "$(PSQL "SELECT split_part(password_hash, '$', 2) FROM players WHERE username = 'oldtimer'")" "pbkdf2-sha256" "and its hash is replaced by PBKDF2"
+ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/login -H "$J" -d '{"username":"oldtimer","password":"old-password"}')" "200" "and signs in again with the new hash"
+ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/login -H "$J" -d '{"username":"nobody-here","password":"whatever-pw"}')" "401" "unknown user refused"
 
-ok "$(PSQL "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity AND c.relname NOT IN ('spatial_ref_sys')")" "0" "row level security on every game table"
+ok "$(PSQL "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'openwar' AND c.relkind = 'r' AND NOT c.relrowsecurity")" "0" "row level security on every game table"
+ok "$(PSQL "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'openwar' AND c.relname = 'properties'")" "1" "game tables are in the openwar schema"
+ok "$(PSQL "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public'")" "$PUBLIC_BEFORE" "nothing created in public (OkayEngine's schema)"
 
 echo "map and search"
 M=$(curl -s "$B/api/map/buildings?bbox=-79.39,43.645,-79.375,43.655&z=17")
-ok "$(echo "$M" | field '["features"].__len__()')" "3" "three buildings in the box"
-ok "$(curl -s "$B/api/map/roads?bbox=-79.39,43.645,-79.375,43.655&z=17" | field '["features"][0]["properties"]["n"]')" "Test Street" "road with its name"
+ok "$(echo "$M" | field '["buildings"].__len__()')" "3" "three buildings in the box"
+ok "$(echo "$M" | field '["buildings"][0]["rings"][0].__len__()')" "10" "footprint ring as flat lon,lat pairs"
+ok "$(curl -s "$B/api/map/roads?bbox=-79.39,43.645,-79.375,43.655&z=17" | field '["roads"][0]["n"]')" "Test Street" "road with its name"
+A=$(curl -s "$B/api/map/areas?bbox=-79.40,43.64,-79.38,43.65&z=16")
+ok "$(echo "$A" | field '["areas"]' | python3 -c 'import sys,ast; print([a["k"] for a in ast.literal_eval(sys.stdin.read())])')" "['water', 'park']" "lake (relation) and park (way), largest first"
+ok "$(echo "$A" | field '["areas"][0]["rings"].__len__()')" "2" "lake built from two outer ways, with the island as a hole"
+ok "$(curl -s "$B/api/map/areas?bbox=-79.40,43.64,-79.392,43.6425&z=17" | python3 -c "import sys,json; r=json.load(sys.stdin)['areas'][0]['rings'][0]; print(max(r[0::2]) <= -79.392 + 0.001)")" "True" "large areas clipped to the box"
 ok "$(curl -s -o /dev/null -w '%{http_code}' "$B/api/map/buildings?bbox=-80,43,-79,44")" "400" "too large a box refused"
 ok "$(curl -s "$B/api/search?q=test%20d" | field '[0]["label"]')" "Test Diner" "search by name"
 ok "$(curl -s "$B/api/search?q=10%20Test%20Street" | field '[0]["id"]')" "1" "search by address"
@@ -53,12 +72,17 @@ echo "buying, upgrading, selling"
 P2=$(curl -s $B/api/properties/2)
 V2=$(echo "$P2" | field '["value"]')
 R=$(curl -s -XPOST $B/api/properties/2/buy -H "Authorization: Bearer $TA")
+echo "$R" | keep ActionReply
+curl -s "$B/api/properties/2" -H "Authorization: Bearer $TA" | keep Property
+curl -s "$B/api/my/properties" -H "Authorization: Bearer $TA" | keep "List<OwnedProperty>"
 ok "$(echo "$R" | field '["amount"]')" "$V2" "paid the listed value"
+ok "$(echo "$R" | field '["property"]' | python3 -c "import sys,ast; p=ast.literal_eval(sys.stdin.read().replace('null','None').replace('true','True').replace('false','False')); print((p['incomePerHour']-p['expensesPerHour'])*72 >= p['value'])")" "True" "balance: a house pays back within three days"
 ok "$(echo "$R" | field '["player"]["cash"]')" "$((250000 - V2))" "cash went down by the price"
 ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/properties/2/buy -H "Authorization: Bearer $TA")" "409" "cannot buy twice"
 ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/properties/3/buy -H "Authorization: Bearer $TA")" "403" "warehouse locked below level 3"
 ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/properties/2/buy)" "401" "buying needs sign-in"
 U=$(curl -s -XPOST $B/api/properties/2/upgrade -H "Authorization: Bearer $TA")
+echo "$U" | keep ActionReply
 ok "$(echo "$U" | field '["property"]["upgradeLevel"]')" "1" "upgrade raises the level"
 ok "$(PSQL "SELECT sum(amount) FROM ledger WHERE player_id = 1")" "$(PSQL "SELECT cash FROM players WHERE id = 1")" "ledger adds up to cash"
 
@@ -70,10 +94,28 @@ after=$(PSQL "SELECT cash FROM players WHERE id = 1")
 ok "$([ "$n" != "0" ] && echo yes)" "yes" "income job paid or charged the owner"
 ok "$(PSQL "SELECT sum(amount) FROM ledger WHERE player_id = 1")" "$after" "ledger still adds up after income"
 
-echo "selling"
+echo "leaderboard"
+L=$(curl -s "$B/api/leaderboard?limit=5")
+ok "$(echo "$L" | field '[0]["username"]')" "alice" "owner of a property leads"
+ok "$(echo "$L" | field '[0]["properties"]')" "1" "leaderboard counts properties"
+ok "$(curl -s "$B/api/leaderboard?limit=1" | field '.__len__()')" "1" "limit respected"
+
+echo "selling (watched by an event stream)"
+SSE=$(mktemp)
+curl -sN -m 3 "$B/api/stream?token=$TA" -D "$SSE.head" > "$SSE" &
+CURL=$!
+sleep 0.5
 S=$(curl -s -XPOST $B/api/properties/2/sell -H "Authorization: Bearer $TA")
 ok "$(echo "$S" | field '["property"]["owner"]')" "None" "sold property has no owner"
 ok "$(PSQL "SELECT sum(amount) FROM ledger WHERE player_id = 1")" "$(PSQL "SELECT cash FROM players WHERE id = 1")" "ledger adds up after the sale"
+wait $CURL
+ok "$(grep -ci '^content-type: text/event-stream' "$SSE.head")" "1" "stream is text/event-stream"
+ok "$(grep -c '^event: hello' "$SSE")" "1" "stream says hello"
+ok "$(grep '^data: {"id"' "$SSE" | grep -c '"kind" : "property.owner"')" "1" "sale pushed as it happened"
+ok "$(grep -B1 '"kind" : "property.owner"' "$SSE" | head -1 | cut -d' ' -f2)" "$(PSQL "SELECT max(id) FROM events")" "event id sent as the SSE id"
+ok "$(curl -s -m 2 -H 'Last-Event-ID: 0' "$B/api/stream" | grep -c '"kind" : "property.owner"')" "$(PSQL "SELECT count(*) FROM events WHERE player_id IS NULL")" "Last-Event-ID replays missed public events"
+ok "$(curl -s -o /dev/null -w '%{http_code}' "$B/api/stream?token=0000")" "401" "stream with a bad token refused"
+rm -f "$SSE" "$SSE.head"
 
 echo "concurrent purchase race (20 players, one building)"
 for i in $(seq 20); do curl -s -XPOST $B/api/register -H "$J" -d "{\"username\":\"racer$i\",\"password\":\"racer-password\"}" | field '["token"]'; done > /tmp/openwar_tokens
@@ -83,12 +125,63 @@ ok "$(echo "$codes" | grep -c '^409$')" "19" "the other 19 are told it is owned"
 ok "$(PSQL "SELECT count(*) FROM ledger WHERE kind = 'purchase' AND ref_id = 2 AND player_id <> 1")" "1" "one purchase in the ledger"
 ok "$(PSQL "SELECT count(*) FROM players WHERE cash <> (SELECT sum(amount) FROM ledger l WHERE l.player_id = players.id)")" "0" "every player's ledger adds up"
 
+echo "streaming the world (a Paris tile through a fake Overpass server and openwar-mapper)"
+PX=8299; PY=5636
+python3 tests/fake_overpass.py 18090 tests/fixtures/overpass_paris_tile.json & FAKE=$!
+W=$(curl -s -XPOST "$B/api/map/want?tiles=14/$PX/$PY,99/1/1,14/$PX/$PY")
+echo "$W" | keep MapTiles
+ok "$(echo "$W" | field '["tiles"].__len__()')" "1" "only valid tiles are taken, once each"
+ok "$(echo "$W" | field '["tiles"][0]["state"]')" "wanted" "an unknown tile is wanted"
+OPENWAR_DB_PORT=5432 OPENWAR_DB_HOST=127.0.0.1 OPENWAR_DB_TLS=disable OPENWAR_DB_USER=openwar OPENWAR_DB_PASSWORD=$CHECK_PASSWORD \
+  OPENWAR_OVERPASS_URL=http://127.0.0.1:18090/api/interpreter OPENWAR_MAPPER_GAP_MS=0 ./build/openwar-mapper once >/dev/null
+kill $FAKE
+ok "$(curl -s -XPOST "$B/api/map/want?tiles=14/$PX/$PY" | field '["tiles"][0]["state"]')" "done" "the mapper loaded it"
+ok "$(curl -s "$B/api/map/buildings?bbox=2.351,48.856,2.354,48.857&z=17" | field '["buildings"][0]["n"]')" "Boulangerie Test" "its building is on the map"
+ok "$(PSQL "SELECT r.slug FROM properties p JOIN regions r ON r.id = p.region_id WHERE p.osm_id = 800001")" "world" "streamed buildings belong to the world region"
+ok "$(curl -s "$B/api/events?after=0" | python3 -c "import sys,json; e=[x for x in json.load(sys.stdin) if x['kind']=='map.tile']; print(e[-1]['payload'])")" "{'x': $PX, 'y': $PY, 'z': 14}" "a map.tile event tells open maps"
+curl -s "$B/api/events?after=0" | python3 -c "import sys,json; print(json.dumps([x for x in json.load(sys.stdin) if x['kind']=='map.tile'][-1]['payload']))" | keep TileLoaded
+
+echo "contract (answers read into the OkayScript message types, strict)"
+curl -s "$B/api/me" -H "Authorization: Bearer $TA" | keep Player
+curl -s "$B/api/my/ledger" -H "Authorization: Bearer $TA" | keep "List<LedgerEntry>"
+curl -s "$B/api/regions" | keep "List<Region>"
+curl -s "$B/api/properties/1" | keep Property
+curl -s "$B/api/map/buildings?bbox=-79.39,43.645,-79.375,43.655&z=17" -H "Authorization: Bearer $TA" | keep MapBuildings
+curl -s "$B/api/map/roads?bbox=-79.39,43.645,-79.375,43.655&z=17" | keep MapRoads
+curl -s "$B/api/map/areas?bbox=-79.40,43.64,-79.38,43.65&z=16" | keep MapAreas
+for q in "test%20d" "10%20Test%20Street" "P-3" "Testv"; do curl -s "$B/api/search?q=$q" | keep "List<SearchHit>"; done
+curl -s "$B/api/leaderboard" | keep "List<LeaderRow>"
+curl -s "$B/api/events?after=0" | keep "List<GameEvent>"
+curl -s "$B/api/events?after=0" | python3 -c "import sys,json; print(json.dumps([x for x in json.load(sys.stdin) if x['kind']=='property.owner'][-1]['payload']))" | keep OwnerChange
+curl -s -m 1 "$B/api/stream" | grep -m1 '^data: {"player"' | cut -c7- | keep StreamHello
+curl -s -XPOST $B/api/logout -H "Authorization: Bearer $(curl -s -XPOST $B/api/login -H "$J" -d '{"username":"racer1","password":"racer-password"}' | field '["token"]')" | keep OkReply
+curl -s "$B/api/properties/999999" | keep ErrorReply
+curl -s -XPOST $B/api/register -H "$J" -d 'nope' | keep ErrorReply
+for d in "$CT"/*/; do
+  t=$(basename "$d")
+  ok "$(./build/openwar-contract-check "$t" "$d"*.json && echo ok)" "ok" "$t ($(ls "$d" | wc -l) answers)"
+done
+rm -rf "$CT"
+
 echo "restart keeps data"
 owner=$(PSQL "SELECT owner_player_id FROM properties WHERE id = 2")
 kill $SERVER; wait $SERVER 2>/dev/null
 start
 ok "$(curl -s $B/api/properties/2 | field '["owner"]["id"]')" "$owner" "owner survives restart"
 ok "$(curl -s -o /dev/null -w '%{http_code}' $B/api/me -H "Authorization: Bearer $TA")" "200" "session survives restart"
+
+echo "CORS (the page may be on GitHub Pages, the API on Supabase)"
+ok "$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS $B/api/me)" "204" "preflight answered"
+ok "$(curl -s -D - -o /dev/null -X OPTIONS $B/api/me | grep -ci '^access-control-allow-headers: Authorization, Content-Type')" "1" "preflight allows the token header"
+ok "$(curl -s -D - -o /dev/null $B/api/regions | grep -ci '^access-control-allow-origin: \*')" "1" "answers allow any origin"
+
+echo "one-thread mode (as on a Supabase Edge Function: OPENWAR_THREADS=0)"
+OPENWAR_THREADS=0 OPENWAR_PORT=18085 ./build/openwar-server > /tmp/openwar_single.log 2>&1 & SINGLE=$!
+for i in $(seq 50); do curl -s -m1 http://127.0.0.1:18085/healthz >/dev/null && break; sleep 0.1; done
+ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST http://127.0.0.1:18085/api/login -H "$J" -d '{"username":"alice","password":"alice-password"}')" "200" "sign-in works on one thread"
+ok "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18085/api/stream)" "501" "the event stream is left to Supabase Realtime"
+ok "$(grep -c 'on one thread' /tmp/openwar_single.log)" "1" "started without worker threads"
+kill $SINGLE
 
 echo "$pass passed, $fail failed"
 [ $fail = 0 ]

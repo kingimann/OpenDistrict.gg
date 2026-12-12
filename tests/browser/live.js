@@ -1,4 +1,4 @@
-// Browser test: a page showing a property sees another player's purchase through the event long-poll.
+// Browser test: a page showing a property sees another player's purchase through the event stream (SSE).
 const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage();

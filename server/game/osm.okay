@@ -13,6 +13,10 @@ public struct Tags {
     public string landuse = string("")
     public string highway = string("")
     public string place = string("")
+    public string natural = string("")
+    public string leisure = string("")
+    public string waterway = string("")
+    public string type = string("")
     public string name = string("")
     public string street = string("")
     public string housenumber = string("")
@@ -105,6 +109,42 @@ public function Category(Tags t, double areaM2) -> string_view {
         return "complex"
     }
     return "apartment"
+}
+
+// The map area kind of a closed way or multipolygon relation that is not a building (Key:natural, Key:leisure,
+// Key:landuse, Key:waterway), or "" when it is not drawn. Kinds: water, park, wood, grass, residential, commercial,
+// industrial, retail, cemetery, railway.
+public function AreaKind(Tags t) -> string_view {
+    if (t.building.Length() > 0) {
+        return ""
+    }
+    string_view n = t.natural.AsStr()
+    string_view l = t.landuse.AsStr()
+    string_view le = t.leisure.AsStr()
+    string_view w = t.waterway.AsStr()
+    if (n == "water" || n == "bay" || l == "reservoir" || l == "basin" || w == "riverbank" || w == "dock") {
+        return "water"
+    }
+    if (n == "wood" || l == "forest") {
+        return "wood"
+    }
+    if (le == "park" || le == "garden" || le == "nature_reserve" || le == "playground" || le == "golf_course") {
+        return "park"
+    }
+    if (le == "pitch" || le == "stadium" || le == "track" || l == "grass" || l == "meadow" || l == "village_green"
+        || l == "recreation_ground" || n == "grassland" || n == "scrub" || n == "heath") {
+        return "grass"
+    }
+    if (n == "beach" || n == "sand") {
+        return "sand"
+    }
+    if (l == "cemetery") {
+        return "cemetery"
+    }
+    if (l == "residential" || l == "commercial" || l == "industrial" || l == "retail" || l == "railway") {
+        return l
+    }
+    return ""
 }
 
 // The road kinds kept for the map (cars and people); paths, tracks and the like are left out.
