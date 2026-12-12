@@ -259,6 +259,10 @@ function Static(app.App a, http.Request q) -> http.Response {
     if (q.method.AsStr() != "GET" && q.method.AsStr() != "HEAD") {
         return web.Error(405, "method not allowed")
     }
+    if (a.cfg.Get().staticDir.Length() == 0) {
+        // OPENWAR_STATIC="": no files here (a Supabase Edge Function: the page is on GitHub Pages)
+        return web.Error(404, "not found")
+    }
     string_view path = q.Path()
     string rel = string(if (path == "/" || path.length < 2) "index.html" else path[1..path.length])
     if (!web.SafeRelative(rel.AsStr())) {
