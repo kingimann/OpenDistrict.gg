@@ -155,9 +155,38 @@ function NewSession(ref pg.Conn c, long player) -> string throws app.ApiError {
 }
 
 // Creates an account with the starting cash; its session token.
+// "Guest-" names are given only to guests.
+function IsGuestName(string_view u) -> bool {
+    return u.length >= 6 && (u[0] == 71 || u[0] == 103) && (u[1] == 85 || u[1] == 117) && (u[2] == 69 || u[2] == 101)
+        && (u[3] == 83 || u[3] == 115) && (u[4] == 84 || u[4] == 116) && u[5] == 45
+}
+
+// Adds a player with the starting cash (and its signup ledger line); the new id, or 0 when the name is taken.
+function AddPlayer(ref pg.Conn c, string_view username, string_view hash, bool guest) -> long throws app.ApiError {
+    pg.Params p = pg.Params()
+    p.Text(username)
+    p.Text(hash)
+    p.Bool(guest)
+    pg.Result r = try app.Q(ref c,
+        """INSERT INTO players (username, password_hash, is_guest, cash, protected_until, home_region_id) SELECT $1, $2, $3, setting_num('economy.starting_cash', 250000)::bigint, now() + make_interval(hours => setting_num('players.new_protection_hours', 72)::int), (SELECT min(id) FROM regions WHERE active) ON CONFLICT DO NOTHING RETURNING id, cash""", p)
+    if (r.Rows() == 0) {
+        return 0
+    }
+    long id = r.Long(0, 0)
+    pg.Params l = pg.Params()
+    l.Long(id)
+    l.Long(r.Long(0, 1))
+    try app.Q(ref c, "INSERT INTO ledger (player_id, amount, balance, kind) VALUES ($1, $2, $2, 'signup')", l)
+    return id
+}
+
+// Creates an account with the starting cash; its session token.
 public function Register(app.App a, ref pg.Conn c, Credentials cr) -> string throws app.ApiError {
     if (!ValidUsername(cr.username.AsStr())) {
         throw app.Fail(400, "usernames are 3 to 20 letters, digits, _ or -")
+    }
+    if (IsGuestName(cr.username.AsStr())) {
+        throw app.Fail(400, "names starting with Guest- are for guests")
     }
     if (!ValidPassword(cr.password.AsStr())) {
         throw app.Fail(400, "passwords are 8 to 72 characters")
@@ -165,25 +194,81 @@ public function Register(app.App a, ref pg.Conn c, Credentials cr) -> string thr
     string hash = try HashPassword(a, cr.password.AsStr())
     try app.Exec(ref c, "BEGIN")
     try {
-        pg.Params p = pg.Params()
-        p.Text(cr.username.AsStr())
-        p.Text(hash.AsStr())
-        pg.Result r = try app.Q(ref c,
-            """INSERT INTO players (username, password_hash, cash, protected_until, home_region_id) SELECT $1, $2, setting_num('economy.starting_cash', 250000)::bigint, now() + make_interval(hours => setting_num('players.new_protection_hours', 72)::int), (SELECT min(id) FROM regions WHERE active) ON CONFLICT DO NOTHING RETURNING id, cash""", p)
-        if (r.Rows() == 0) {
+        long id = try AddPlayer(ref c, cr.username.AsStr(), hash.AsStr(), false)
+        if (id == 0) {
             throw app.Fail(409, "that username is taken")
         }
-        long id = r.Long(0, 0)
-        pg.Params l = pg.Params()
-        l.Long(id)
-        l.Long(r.Long(0, 1))
-        try app.Q(ref c, "INSERT INTO ledger (player_id, amount, balance, kind) VALUES ($1, $2, $2, 'signup')", l)
         string token = try NewSession(ref c, id)
         try app.Exec(ref c, "COMMIT")
         return token
     } catch (app.ApiError e) {
         app.Rollback(ref c)
         throw e
+    }
+}
+
+// Creates a guest: a generated name ("Guest-4821"), the starting cash, no password (it cannot sign in with one: its
+// session token, kept by the browser, is the only way in until it saves its progress with Claim). Its session token.
+public function Guest(ref pg.Conn c) -> string throws app.ApiError {
+    try app.Exec(ref c, "BEGIN")
+    try {
+        long id = 0
+        for (long attempt = 0; attempt < 12 && id == 0; attempt++) {
+            string rnd = string("")
+            try {
+                rnd = try crypto.RandomBytes(4)
+            } catch (crypto.CryptoError e) {
+                throw Fail500(e)
+            }
+            string_view b = rnd.AsStr()
+            unsigned long n = ((b[0] as unsigned long) << 24) | ((b[1] as unsigned long) << 16) | ((b[2] as unsigned long) << 8) | (b[3] as unsigned long)
+            // four digits first; six once four keep colliding
+            unsigned long span = if (attempt < 6) 9000 else 900000
+            unsigned long low = if (attempt < 6) 1000 else 100000
+            string name = $"Guest-{low + n % span}"
+            id = try AddPlayer(ref c, name.AsStr(), "!", true)
+        }
+        if (id == 0) {
+            throw app.Fail(503, "no guest name free right now; try again")
+        }
+        string token = try NewSession(ref c, id)
+        try app.Exec(ref c, "COMMIT")
+        return token
+    } catch (app.ApiError e) {
+        app.Rollback(ref c)
+        throw e
+    }
+}
+
+// "Save progress": the signed-in guest becomes a normal account with this name and password, keeping its id, cash,
+// properties and session.
+public function Claim(app.App a, ref pg.Conn c, long player, Credentials cr) throws app.ApiError {
+    if (!ValidUsername(cr.username.AsStr())) {
+        throw app.Fail(400, "usernames are 3 to 20 letters, digits, _ or -")
+    }
+    if (IsGuestName(cr.username.AsStr())) {
+        throw app.Fail(400, "choose a name that does not start with Guest-")
+    }
+    if (!ValidPassword(cr.password.AsStr())) {
+        throw app.Fail(400, "passwords are 8 to 72 characters")
+    }
+    string hash = try HashPassword(a, cr.password.AsStr())
+    pg.Params p = pg.Params()
+    p.Long(player)
+    p.Text(cr.username.AsStr())
+    p.Text(hash.AsStr())
+    pg.Result r = try app.Q(ref c, """
+        UPDATE players SET username = $2, password_hash = $3, is_guest = false
+        WHERE id = $1 AND is_guest AND NOT EXISTS (SELECT 1 FROM players o WHERE lower(o.username) = lower($2))
+        RETURNING id""", p)
+    if (r.Rows() == 0) {
+        pg.Params q = pg.Params()
+        q.Long(player)
+        pg.Result g = try app.Q(ref c, "SELECT is_guest FROM players WHERE id = $1", q)
+        if (g.Rows() == 0 || !g.Bool(0, 0)) {
+            throw app.Fail(409, "this account already has a name and password")
+        }
+        throw app.Fail(409, "that username is taken")
     }
 }
 
@@ -264,7 +349,7 @@ public function Profile(ref pg.Conn c, long player) -> string throws app.ApiErro
     pg.Params p = pg.Params()
     p.Long(player)
     pg.Result r = try app.Q(ref c,
-        """SELECT json_build_object('id', pl.id, 'username', pl.username, 'cash', pl.cash, 'level', pl.level, 'xp', pl.xp, 'reputation', pl.reputation, 'isAdmin', pl.is_admin, 'protectedUntil', pl.protected_until, 'homeRegion', pl.home_region_id, 'properties', (SELECT count(*) FROM properties WHERE owner_player_id = pl.id), 'incomePerHour', (SELECT coalesce(round(sum(property_income(x) - property_expenses(x))), 0) FROM properties x WHERE x.owner_player_id = pl.id), 'netWorth', pl.cash + (SELECT coalesce(sum(property_value(x)), 0) FROM properties x WHERE x.owner_player_id = pl.id), 'channel', 'openwar:p:' || pl.channel_key)::text FROM players pl WHERE pl.id = $1""", p)
+        """SELECT json_build_object('id', pl.id, 'username', pl.username, 'cash', pl.cash, 'level', pl.level, 'xp', pl.xp, 'reputation', pl.reputation, 'isAdmin', pl.is_admin, 'protectedUntil', pl.protected_until, 'homeRegion', pl.home_region_id, 'properties', (SELECT count(*) FROM properties WHERE owner_player_id = pl.id), 'incomePerHour', (SELECT coalesce(round(sum(property_income(x) - property_expenses(x))), 0) FROM properties x WHERE x.owner_player_id = pl.id), 'netWorth', pl.cash + (SELECT coalesce(sum(property_value(x)), 0) FROM properties x WHERE x.owner_player_id = pl.id), 'channel', 'openwar:p:' || pl.channel_key, 'guest', pl.is_guest)::text FROM players pl WHERE pl.id = $1""", p)
     if (r.Rows() == 0) {
         throw app.Fail(404, "no such player")
     }

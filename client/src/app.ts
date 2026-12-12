@@ -30,6 +30,7 @@ let realtime: RealtimeEvents | null = null;
 let me: Player | null = null;   // the profile, or null when looking around
 let openProperty = 0;           // the property shown in the panel
 let registering = false;
+let claiming = false;       // the dialog saves a guest's progress (POST /api/claim)
 
 // ---- toasts
 
@@ -51,6 +52,7 @@ function showPlayer(p: Player | null): void {
   $("legend").hidden = !p;
   $("stats").hidden = !p;
   $("btn-signin").hidden = !!p;
+  $("btn-save").hidden = !p || !p.guest;
   if (!p) return;
   $("stat-cash").textContent = money(p.cash);
   $("stat-income").textContent = money(p.incomePerHour);
@@ -69,11 +71,14 @@ async function loadMe(): Promise<void> {
   }
 }
 
-function openAuth(register: boolean): void {
+function openAuth(register: boolean, claim = false): void {
   registering = register;
-  $("auth-title").textContent = register ? "Join the family business" : "Welcome back";
-  $("auth-submit").textContent = register ? "Create account" : "Sign in";
+  claiming = claim;
+  $("auth-title").textContent = claim ? "Save your progress" : register ? "Join the family business" : "Welcome back";
+  $("auth-submit").textContent = claim ? "Save" : register ? "Create account" : "Sign in";
   $("auth-switch").textContent = register ? "I have an account" : "Create an account";
+  $("auth-switch").hidden = claim;
+  $("auth-guest").hidden = claim;
   $<HTMLInputElement>("auth-pass").autocomplete = register ? "new-password" : "current-password";
   $("auth-error").hidden = true;
   const dlg = $<HTMLDialogElement>("auth");
@@ -84,12 +89,38 @@ function openAuth(register: boolean): void {
 $("btn-signin").addEventListener("click", () => openAuth(false));
 $("auth-switch").addEventListener("click", () => openAuth(!registering));
 $("auth-cancel").addEventListener("click", () => $<HTMLDialogElement>("auth").close());
+$("btn-save").addEventListener("click", () => openAuth(true, true));
+$("auth-guest").addEventListener("click", async () => {
+  const b = $<HTMLButtonElement>("auth-guest");
+  b.disabled = true;
+  try {
+    const r = await Api.post<TokenReply>("/api/guest");
+    Api.setToken(r.token);
+    showPlayer(r.player);
+    $<HTMLDialogElement>("auth").close();
+    toast(`You are playing as ${r.player.username} with ${money(r.player.cash)}. Save your progress any time.`);
+    if (openProperty) void showProperty(openProperty);
+  } catch (err) {
+    $("auth-error").textContent = message(err);
+    $("auth-error").hidden = false;
+  } finally {
+    b.disabled = false;
+  }
+});
 $("auth-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const body: Credentials = { username: $<HTMLInputElement>("auth-user").value.trim(), password: $<HTMLInputElement>("auth-pass").value };
   const submit = $<HTMLButtonElement>("auth-submit");
   submit.disabled = true;
   try {
+    if (claiming) {
+      const p = await Api.post<Player>("/api/claim", body);
+      showPlayer(p);
+      $<HTMLDialogElement>("auth").close();
+      $<HTMLInputElement>("auth-pass").value = "";
+      toast(`Saved. You are now ${p.username}; sign in with this name and password from any device.`);
+      return;
+    }
     const r = await Api.post<TokenReply>(registering ? "/api/register" : "/api/login", body);
     Api.setToken(r.token);
     showPlayer(r.player);

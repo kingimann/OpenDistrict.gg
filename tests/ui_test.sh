@@ -15,4 +15,6 @@ PSQL "UPDATE properties SET owner_player_id = NULL, acquired_at = NULL WHERE id 
 node tests/browser/ui.js "$OUT"
 PSQL "UPDATE properties SET owner_player_id = NULL, acquired_at = NULL WHERE id = 2"
 node tests/browser/live.js
+PSQL "UPDATE properties SET owner_player_id = NULL, acquired_at = NULL WHERE id = 2"
+node tests/browser/guest.js
 echo "screenshots in $OUT"

@@ -44,7 +44,7 @@ function HandleRequest(app.App a, http.Request q, string_view ip) -> http.Respon
     if (!path.StartsWith("/api/") && !path.StartsWith("/internal/") && path != "/healthz") {
         return Static(a, q)
     }
-    if (path.StartsWith("/api/register") || path.StartsWith("/api/login")) {
+    if (path.StartsWith("/api/register") || path.StartsWith("/api/login") || path.StartsWith("/api/guest")) {
         if (!a.authPerIp.Allow(ip)) {
             return web.Error(429, "too many sign-in attempts; wait a little")
         }
@@ -128,6 +128,15 @@ function Route(app.App a, ref pg.Conn c, http.Request q) -> http.Response throws
     if (path == "/api/login" && m == "POST") {
         string token = try auth.Login(a, ref c, try ReadCredentials(q))
         return try TokenReply(ref c, token.AsStr())
+    }
+    if (path == "/api/guest" && m == "POST") {
+        string token = try auth.Guest(ref c)
+        return try TokenReply(ref c, token.AsStr())
+    }
+    if (path == "/api/claim" && m == "POST") {
+        long me = try Player(ref c, q)
+        try auth.Claim(a, ref c, me, try ReadCredentials(q))
+        return web.Json(200, (try auth.Profile(ref c, me)).AsStr())
     }
     if (path == "/api/logout" && m == "POST") {
         string token = web.BearerToken(q)

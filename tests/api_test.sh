@@ -170,6 +170,37 @@ start
 ok "$(curl -s $B/api/properties/2 | field '["owner"]["id"]')" "$owner" "owner survives restart"
 ok "$(curl -s -o /dev/null -w '%{http_code}' $B/api/me -H "Authorization: Bearer $TA")" "200" "session survives restart"
 
+echo "guests"
+G=$(curl -s -XPOST $B/api/guest)
+echo "$G" | keep TokenReply
+TG=$(echo "$G" | field '["token"]')
+GN=$(echo "$G" | field '["player"]["username"]')
+ok "$(echo "$GN" | grep -cE '^Guest-[0-9]{4}$')" "1" "one click makes a guest with a generated name"
+ok "$(echo "$G" | field '["player"]["guest"]')" "True" "the profile says guest"
+ok "$(echo "$G" | field '["player"]["cash"]')" "250000" "a guest starts with the same cash"
+GID=$(echo "$G" | field '["player"]["id"]')
+ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/properties/1/buy -H "Authorization: Bearer $TG")" "403" "a guest plays by the same rules (level lock)"
+PSQL "UPDATE properties SET owner_player_id = NULL, acquired_at = NULL WHERE id = 2"
+ok "$(curl -s -XPOST $B/api/properties/2/buy -H "Authorization: Bearer $TG" | field '["property"]["mine"]')" "True" "a guest can buy"
+ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/login -H "$J" -d "{\"username\":\"$GN\",\"password\":\"!\"}")" "401" "a guest cannot sign in with a password"
+ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/register -H "$J" -d '{"username":"Guest-1234","password":"guest-password"}')" "400" "Guest- names are not for sign-up"
+ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/claim -H "Authorization: Bearer $TG" -H "$J" -d '{"username":"alice","password":"saved-password"}')" "409" "saving under a taken name is refused"
+C=$(curl -s -XPOST $B/api/claim -H "Authorization: Bearer $TG" -H "$J" -d '{"username":"vito","password":"saved-password"}')
+echo "$C" | keep Player
+ok "$(echo "$C" | field '["username"]') $(echo "$C" | field '["guest"]') $(echo "$C" | field '["properties"]')" "vito False 1" "saving progress keeps the player and what it owns"
+ok "$(curl -s -o /dev/null -w '%{http_code}' $B/api/me -H "Authorization: Bearer $TG")" "200" "the guest's session goes on"
+ok "$(curl -s -XPOST $B/api/login -H "$J" -d '{"username":"vito","password":"saved-password"}' | field '["player"]["id"]')" "$GID" "and the saved account signs in by name"
+ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/claim -H "Authorization: Bearer $TG" -H "$J" -d '{"username":"vito2","password":"saved-password"}')" "409" "an account is saved once"
+ok "$(curl -s "$B/api/leaderboard?limit=200" | python3 -c "import sys,json; print(any(r['username']=='vito' for r in json.load(sys.stdin)))")" "True" "the leaderboard shows the player"
+G2=$(curl -s -XPOST $B/api/guest)
+G2ID=$(echo "$G2" | field '["player"]["id"]')
+curl -s -XPOST $B/api/properties/3/buy -H "Authorization: Bearer $(echo "$G2" | field '["token"]')" >/dev/null
+PSQL "UPDATE properties SET owner_player_id = $G2ID WHERE id = 3"
+PSQL "UPDATE players SET last_seen_at = now() - interval '31 days' WHERE id = $G2ID"
+ok "$(PSQL "SELECT cleanup_guests(30)")" "1" "an idle guest is cleaned up after 30 days"
+ok "$(PSQL "SELECT count(*) FROM players WHERE id = $G2ID")|$(PSQL "SELECT owner_player_id IS NULL FROM properties WHERE id = 3")" "0|t" "and its property is back on the market"
+ok "$(PSQL "SELECT cleanup_guests(30)")" "0" "saved players are never cleaned up"
+
 echo "CORS (the page may be on GitHub Pages, the API on Supabase)"
 ok "$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS $B/api/me)" "204" "preflight answered"
 ok "$(curl -s -D - -o /dev/null -X OPTIONS $B/api/me | grep -ci '^access-control-allow-headers: Authorization, Content-Type')" "1" "preflight allows the token header"
