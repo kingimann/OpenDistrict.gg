@@ -1437,8 +1437,19 @@ export class GameMap {
     if (this.tileInfos.size > 2000) this.tileInfos.clear();
     const n = 2 ** STREET_Z;
     const x0 = tx / n, y0 = ty / n, x1 = (tx + 1) / n, y1 = (ty + 1) / n;
-    const counts = this.streetCounts().get(tx * n + ty);
-    const buildings = counts?.buildings ?? 0, busy = counts?.busy ?? 0, cond = counts?.cond ?? 0;
+    let buildings = 0, busy = 0, cond = 0;
+    const seen = new Set<number>();
+    for (const t of this.tiles.values()) {
+      if (t.layer !== "buildings" || t.state !== "ready") continue;
+      for (const b of t.buildings) {
+        const bx = (b.minX + b.maxX) / 2, by = (b.minY + b.maxY) / 2;
+        if (bx < x0 || bx >= x1 || by < y0 || by >= y1 || seen.has(b.id)) continue;
+        seen.add(b.id);
+        buildings++;
+        cond += b.k;
+        if (BUSY.has(b.c)) busy++;
+      }
+    }
     let area: string | null = null;
     const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
     // whether this part's building outlines are in yet (nobody is put on the street before: they would walk through them)
@@ -1451,7 +1462,6 @@ export class GameMap {
     for (const t of this.tiles.values()) {
       if (t.layer !== "areas" || t.state !== "ready") continue;
       for (const a of t.areas) {
-        if (mx < a.minX || mx > a.maxX || my < a.minY || my > a.maxY) continue;
         let inside = false;
         for (const r of a.rings) if (inRing(r, mx, my)) inside = !inside;
         // water and parks win over the land use under them
@@ -1461,31 +1471,6 @@ export class GameMap {
     const info: TileInfo = { buildings, busy, condition: buildings ? cond / buildings : 70, area, ready };
     this.tileInfos.set(key, info);
     return info;
-  }
-
-  // The loaded buildings counted by the STREET_Z tile their middle is in (each building once), made again only when the
-  // tiles change: one pass over the buildings instead of one per street tile.
-  private streetCountCache: { v: number; cells: Map<number, { buildings: number; busy: number; cond: number }> } | null = null;
-  private streetCounts(): Map<number, { buildings: number; busy: number; cond: number }> {
-    if (this.streetCountCache?.v === this.buildingsVersion) return this.streetCountCache.cells;
-    const n = 2 ** STREET_Z;
-    const cells = new Map<number, { buildings: number; busy: number; cond: number }>();
-    const seen = new Set<number>();
-    for (const t of this.tiles.values()) {
-      if (t.layer !== "buildings" || t.state !== "ready") continue;
-      for (const b of t.buildings) {
-        if (seen.has(b.id)) continue;
-        seen.add(b.id);
-        const k = Math.floor(((b.minX + b.maxX) / 2) * n) * n + Math.floor(((b.minY + b.maxY) / 2) * n);
-        let c = cells.get(k);
-        if (!c) cells.set(k, (c = { buildings: 0, busy: 0, cond: 0 }));
-        c.buildings++;
-        c.cond += b.k;
-        if (BUSY.has(b.c)) c.busy++;
-      }
-    }
-    this.streetCountCache = { v: this.buildingsVersion, cells };
-    return cells;
   }
 
   // People on their own canvas, up to 30 times a second, at zoom 16 and closer.
