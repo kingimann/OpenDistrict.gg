@@ -140,6 +140,7 @@ export interface RoadShape {
   id: number;
   k: string;
   n: string | null;
+  o: number;
   line: number[];
 }
 export interface MapRoads {

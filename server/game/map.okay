@@ -109,10 +109,10 @@ public function Roads(ref pg.Conn c, Box b, long zoom, bool enc) -> string throw
     p.Bool(enc)
     pg.Result r = try app.Q(ref c, """
         SELECT json_build_object('extent', CASE WHEN $7 THEN 4096 ELSE 0 END,
-            'roads', coalesce(json_agg(json_build_object('id', q.id, 'k', q.kind, 'n', q.name,
+            'roads', coalesce(json_agg(json_build_object('id', q.id, 'k', q.kind, 'n', q.name, 'o', q.oneway,
                 'line', CASE WHEN $7 THEN map_line(q.g, $1, $2, $3, $4)
                         ELSE jsonb_path_query_array(ST_AsGeoJSON(q.g, 6)::jsonb -> 'coordinates', '$[*][*]') END)), '[]'))::text
-        FROM (SELECT id, kind, name, ST_Simplify(geom, $5) AS g FROM roads
+        FROM (SELECT id, kind, name, oneway, ST_Simplify(geom, $5) AS g FROM roads
               WHERE geom && ST_MakeEnvelope($1, $2, $3, $4, 4326)
                 AND ($6 >= 15 OR kind IN ('motorway', 'trunk', 'primary', 'secondary', 'tertiary',
                                           'motorway_link', 'trunk_link', 'primary_link'))

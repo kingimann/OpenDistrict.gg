@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.17",
+    "date": "2026-12-12",
+    "title": "Which way the roads go, and traffic",
+    "notes": [
+      "One-way streets have arrows showing the way traffic goes, when you zoom in to street level.",
+      "Cars drive the streets now, and keep to one-way streets. Police patrol cars are smaller.",
+      "People on the street are shown as dots, coloured by their mood; police officers are blue. Tap one to talk."
+    ]
+  },
+  {
     "version": "0.16",
     "date": "2026-12-12",
     "title": "Your business, your name",

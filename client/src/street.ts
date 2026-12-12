@@ -12,9 +12,10 @@ const FADE_MS = 2500;
 const PER_TILE = 3.2;           // walkers per tile per window at the busiest hour in an ordinary street
 const POLICE_PER_TILE = 0.07;   // police on foot per tile per window (later: the district's police level)
 const CARS_PER_TILE = 0.025;    // police cars per tile per window
+const TRAFFIC_PER_TILE = 0.9;   // ordinary cars per tile per window at the busiest hour
 
 export type Mood = "happy" | "busy" | "tired" | "angry" | "scared" | "drunk";
-export type PersonKind = "walker" | "police" | "car";
+export type PersonKind = "walker" | "police" | "car" | "traffic";   // car: a police car; traffic: anyone's car
 
 export interface Look {
   skin: string;
@@ -146,6 +147,7 @@ const SPEED: Record<Mood, number> = { happy: 1.0, busy: 1.25, tired: 0.8, angry:
 
 interface Line {
   k: string;
+  o: number;            // 1 traffic only along pts, -1 only against, 0 both (migration 024)
   pts: Float64Array;
 }
 
@@ -233,7 +235,7 @@ export class Street {
     let best: Person | null = null, bd = radius;
     for (const p of this.last) {
       const d = Math.hypot(p.x - x, p.y - y);
-      if (d <= bd && p.alpha > 0.3) {
+      if (d <= bd && p.alpha > 0.3 && p.kind !== "traffic") {
         best = p;
         bd = d;
       }
@@ -256,6 +258,7 @@ export class Street {
     const walkers = Math.floor(want + r());
     const police = r() < POLICE_PER_TILE * (0.6 + 0.4 * crowd) ? 1 : 0;
     const cars = r() < CARS_PER_TILE ? 1 : 0;
+    const traffic = Math.floor(TRAFFIC_PER_TILE * HOURLY[Math.floor(hour) % 24]! * Math.min(1.4, area) * Math.min(1.3, crowd) + r());
     const age = now - born * WINDOW_MS;
     if (age < 0 || age > LIFE_MS) return;
     const alpha = Math.min(1, age / FADE_MS, (LIFE_MS - age) / FADE_MS);
@@ -263,21 +266,23 @@ export class Street {
     for (let i = 0; i < walkers; i++) kinds.push("walker");
     for (let i = 0; i < police; i++) kinds.push("police");
     for (let i = 0; i < cars; i++) kinds.push("car");
+    for (let i = 0; i < traffic; i++) kinds.push("traffic");
     for (let i = 0; i < kinds.length; i++) {
       if (out.length >= cap) return;
       const kind = kinds[i]!;
       const id = `${tx}/${ty}/${born}/${i}`;
       const pr = rng(hash(id));
       const mood: Mood = kind === "walker" ? moodFor(pr, hour, info) : "busy";
+      const driving = kind === "car" || kind === "traffic";
       const look: Look = {
         skin: pick(pr, SKIN), hair: pick(pr, HAIR),
-        top: kind === "police" ? "#1d2f5c" : kind === "car" ? "#e9edf2" : pick(pr, TOPS),
+        top: kind === "police" ? "#1d2f5c" : kind === "car" ? "#e9edf2" : kind === "traffic" ? pick(pr, CAR_PAINT) : pick(pr, TOPS),
         hat: kind === "police" ? "#111a33" : pr() < 0.22 ? pick(pr, HATS) : null,
         bag: kind === "walker" && pr() < 0.3,
       };
-      const name = kind === "car" ? "Police patrol" : `${pick(pr, FIRST)} ${pick(pr, SUR_A)}${pick(pr, SUR_B)}`;
+      const name = kind === "car" ? "Police patrol" : kind === "traffic" ? "" : `${pick(pr, FIRST)} ${pick(pr, SUR_A)}${pick(pr, SUR_B)}`;
       const line = kind === "walker" ? pick(pr, LINES[mood]) : pick(pr, POLICE_LINES);
-      const speed = kind === "car" ? 7 + pr() * 4 : kind === "police" ? 1.3 : (1.2 + pr() * 0.4) * SPEED[mood];
+      const speed = driving ? 6 + pr() * 5 : kind === "police" ? 1.3 : (1.2 + pr() * 0.4) * SPEED[mood];
       let cached = this.paths.get(id);
       if (!cached) {
         const path = this.walk(pr, starts, speed * (LIFE_MS / 1000) + 5, kind, metresPerUnit);
@@ -293,37 +298,62 @@ export class Street {
     }
   }
 
-  // A path from a seeded road point in the tile, `metres` long, turning at junctions by the seed.
+  // A path from a seeded road point in the tile, `metres` long, turning at junctions by the seed. Cars keep to the way
+  // one-way roads go (and stop at the end of one rather than turn round); people walk either way.
   private walk(r: () => number, starts: Array<[number, number]>, metres: number, kind: PersonKind, mpu: number): Path | null {
-    const ok = (k: string): boolean => (kind === "car" ? !NO_DRIVE.has(k) && k !== "service" : !NO_WALK.has(k));
+    const driving = kind === "car" || kind === "traffic";
+    const ok = (k: string): boolean => (driving ? !NO_DRIVE.has(k) && k !== "service" : !NO_WALK.has(k));
+    const count = (l: Line): number => l.pts.length / 2;
+    // the ways one may go from point v of line l: +1 (along its points) and/or -1
+    const ways = (l: Line, v: number): number[] => {
+      const out: number[] = [];
+      for (const d of [1, -1]) {
+        if (v + d < 0 || v + d >= count(l)) continue;
+        if (driving && l.o !== 0 && d !== l.o) continue;
+        out.push(d);
+      }
+      return out;
+    };
     let start: [number, number] | null = null;
     for (let tries = 0; tries < 6 && !start; tries++) {
       const s = starts[Math.floor(r() * starts.length) % starts.length]!;
-      if (ok(this.lines[s[0]]!.k) && this.lines[s[0]]!.pts.length >= 4) start = s;
+      const l = this.lines[s[0]]!;
+      if (ok(l.k) && l.pts.length >= 4 && ways(l, s[1]).length > 0) start = s;
     }
     if (!start) return null;
     let [li, vi] = start;
     let line = this.lines[li]!;
-    const count = (l: Line): number => l.pts.length / 2;
-    let dir = vi === 0 ? 1 : vi === count(line) - 1 ? -1 : r() < 0.5 ? 1 : -1;
-    const side = kind === "car" ? 2.2 : (r() < 0.5 ? -1 : 1) * (3 + r() * 2.5);
+    const first = ways(line, vi);
+    let dir = first[Math.floor(r() * first.length) % first.length]!;
+    // on the pavement either side for people; cars on the right of a two-way road, in the middle of a one-way one
+    const side = driving ? (line.o !== 0 ? 0 : 2.2) : (r() < 0.5 ? -1 : 1) * (3 + r() * 2.5);
     const pts = [line.pts[vi * 2]!, line.pts[vi * 2 + 1]!];
     const cum = [0];
     const sides: number[] = [];
     let total = 0;
+    // carry on from point vi of the current line into another line meeting there, if one may be taken
+    const turn = (): boolean => {
+      const here = this.nodes.get(keyOf(line.pts[vi * 2]!, line.pts[vi * 2 + 1]!)) ?? [];
+      const options: Array<[number, number, number]> = [];
+      for (const [l2, v2] of here) {
+        const l = this.lines[l2]!;
+        if (l2 === li || !ok(l.k) || count(l) < 2) continue;
+        for (const d of ways(l, v2)) options.push([l2, v2, d]);
+      }
+      if (options.length === 0) return false;
+      const [l2, v2, d] = options[Math.floor(r() * options.length) % options.length]!;
+      li = l2;
+      vi = v2;
+      line = this.lines[li]!;
+      dir = d;
+      return true;
+    };
     for (let steps = 0; steps < 400 && total < metres; steps++) {
       let next = vi + dir;
       if (next < 0 || next >= count(line)) {
         // the end of this line: carry on along another line from the same point, or turn round at a dead end
-        const here = this.nodes.get(keyOf(line.pts[vi * 2]!, line.pts[vi * 2 + 1]!)) ?? [];
-        const others = here.filter(([l2]) => l2 !== li && ok(this.lines[l2]!.k) && count(this.lines[l2]!) >= 2);
-        if (others.length > 0) {
-          const [l2, v2] = others[Math.floor(r() * others.length) % others.length]!;
-          li = l2;
-          vi = v2;
-          line = this.lines[li]!;
-          dir = vi === 0 ? 1 : vi === count(line) - 1 ? -1 : r() < 0.5 ? 1 : -1;
-        } else {
+        if (!turn()) {
+          if (driving && line.o !== 0) break;   // the end of a one-way road with nowhere to go: the car stops
           dir = -dir;
         }
         next = vi + dir;
@@ -331,17 +361,7 @@ export class Street {
       } else if (steps > 0) {
         // a junction in the middle of a line: sometimes turn into the crossing street
         const here = this.nodes.get(keyOf(line.pts[vi * 2]!, line.pts[vi * 2 + 1]!));
-        if (here && here.length > 1 && r() < 0.4) {
-          const others = here.filter(([l2]) => l2 !== li && ok(this.lines[l2]!.k) && count(this.lines[l2]!) >= 2);
-          if (others.length > 0) {
-            const [l2, v2] = others[Math.floor(r() * others.length) % others.length]!;
-            li = l2;
-            vi = v2;
-            line = this.lines[li]!;
-            dir = vi === 0 ? 1 : vi === count(line) - 1 ? -1 : r() < 0.5 ? 1 : -1;
-            next = vi + dir;
-          }
-        }
+        if (here && here.length > 1 && r() < 0.4 && turn()) next = vi + dir;
       }
       const x = line.pts[next * 2]!, y = line.pts[next * 2 + 1]!;
       const px = pts[pts.length - 2]!, py = pts[pts.length - 1]!;
@@ -351,7 +371,7 @@ export class Street {
       pts.push(x, y);
       total += d;
       cum.push(total);
-      sides.push(side);
+      sides.push(driving ? (line.o !== 0 ? 0 : 2.2) : side);
     }
     return cum.length >= 2 ? { pts, cum, sides } : null;
   }
@@ -374,56 +394,47 @@ function place(p: Path, along: number, mpu: number, sway: number): { x: number; 
 
 // ---- drawing (top-down, our own simple shapes)
 
+// People are dots (owner, 2026-12-12: "you can show dots for now"): by mood for people, blue for police. Cars are small
+// top-down shapes: police in white and blue with a light bar, everyone else's in their own paint.
+export const MOOD_COLOUR: Record<Mood, string> = {
+  happy: "#7fd39a", busy: "#e6bd5a", tired: "#a9a59c", angry: "#e0645a", scared: "#f0e08a", drunk: "#c79ae0",
+};
+const CAR_PAINT = ["#b8423a", "#3e6fb0", "#d9d4c8", "#2f3338", "#5f7d4a", "#c9a23c", "#8a8f96", "#6b3f7a", "#e8e6e1"];
+
 export function drawPerson(ctx: CanvasRenderingContext2D, p: Person, sx: number, sy: number, size: number): void {
   ctx.save();
   ctx.globalAlpha = p.alpha;
+  if (p.kind === "walker" || p.kind === "police") {
+    const r = Math.max(2.2, size * 0.5);
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    ctx.fillStyle = p.kind === "police" ? "#3b6bd6" : MOOD_COLOUR[p.mood];
+    ctx.fill();
+    ctx.lineWidth = Math.max(1, r * 0.35);
+    ctx.strokeStyle = p.kind === "police" ? "#e9edf2" : "rgba(10, 12, 15, 0.8)";
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
   ctx.translate(sx, sy);
   ctx.rotate(p.heading);
+  const l = size * 1.9, w = size * 0.95;
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.fillRect(-l / 2 + 1, -w / 2 + 1, l, w);
+  ctx.fillStyle = p.look.top;
+  roundRect(ctx, -l / 2, -w / 2, l, w, w * 0.3);
+  ctx.fill();
   if (p.kind === "car") {
-    const l = size * 2.6, w = size * 1.3;
-    ctx.fillStyle = "rgba(0,0,0,0.35)";
-    ctx.fillRect(-l / 2 + 1, -w / 2 + 1, l, w);
-    ctx.fillStyle = p.look.top;
-    roundRect(ctx, -l / 2, -w / 2, l, w, w * 0.3);
-    ctx.fill();
     ctx.fillStyle = "#1d2f5c";
     ctx.fillRect(-l * 0.18, -w / 2, l * 0.36, w);      // the dark middle band
-    ctx.fillStyle = "#2b3442";
-    ctx.fillRect(l * 0.16, -w * 0.38, l * 0.12, w * 0.76);   // windscreen
-    // light bar: red and blue
+  }
+  ctx.fillStyle = "#2b3442";
+  ctx.fillRect(l * 0.16, -w * 0.38, l * 0.12, w * 0.76);   // windscreen
+  if (p.kind === "car") {
     ctx.fillStyle = "#d63b3b";
     ctx.fillRect(-l * 0.06, -w * 0.42, l * 0.1, w * 0.4);
     ctx.fillStyle = "#3b6bd6";
     ctx.fillRect(-l * 0.06, w * 0.02, l * 0.1, w * 0.4);
-    ctx.restore();
-    return;
-  }
-  // shadow, shoulders (across the direction of travel), head a little forward
-  ctx.fillStyle = "rgba(0,0,0,0.35)";
-  ctx.beginPath();
-  ctx.ellipse(size * 0.15, size * 0.15, size * 0.55, size, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = p.look.top;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, size * 0.5, size, 0, 0, Math.PI * 2);
-  ctx.fill();
-  if (p.look.bag && size >= 4) {
-    ctx.fillStyle = "#4a3a2a";
-    ctx.fillRect(-size * 0.35, size * 0.85, size * 0.55, size * 0.45);
-  }
-  ctx.fillStyle = p.look.hat ?? p.look.hair;
-  ctx.beginPath();
-  ctx.arc(size * 0.12, 0, size * 0.48, 0, Math.PI * 2);
-  ctx.fill();
-  if (!p.look.hat && size >= 5) {
-    ctx.fillStyle = p.look.skin;     // face showing in front of the hair
-    ctx.beginPath();
-    ctx.arc(size * 0.32, 0, size * 0.26, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  if (p.kind === "police" && size >= 4) {
-    ctx.fillStyle = "#d9c26a";      // badge
-    ctx.fillRect(-size * 0.1, -size * 0.6, size * 0.2, size * 0.2);
   }
   ctx.restore();
 }

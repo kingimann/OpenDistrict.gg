@@ -12,6 +12,8 @@ public struct Tags {
     public string office = string("")
     public string landuse = string("")
     public string highway = string("")
+    public string oneway = string("")
+    public string junction = string("")
     public string place = string("")
     public string natural = string("")
     public string leisure = string("")
@@ -148,6 +150,27 @@ public function AreaKind(Tags t) -> string_view {
 }
 
 // The road kinds kept for the map (cars and people); paths, tracks and the like are left out.
+// Which way traffic may go along a road's points: 1 only forwards, -1 only backwards, 0 both. From oneway=yes/true/1
+// and -1/reverse; roundabouts and motorways are one-way unless tagged otherwise (OpenStreetMap wiki, Key:oneway).
+public function Oneway(Tags t) -> long {
+    string_view o = t.oneway.AsStr()
+    if (o == "yes" || o == "true" || o == "1") {
+        return 1
+    }
+    if (o == "-1" || o == "reverse") {
+        return -1
+    }
+    if (o.length > 0) {
+        return 0
+    }
+    string_view j = t.junction.AsStr()
+    string_view h = t.highway.AsStr()
+    if (j == "roundabout" || j == "circular" || h == "motorway" || h == "motorway_link") {
+        return 1
+    }
+    return 0
+}
+
 public function IsMappedRoad(string_view h) -> bool {
     return h == "motorway" || h == "trunk" || h == "primary" || h == "secondary" || h == "tertiary"
         || h == "residential" || h == "unclassified" || h == "living_street" || h == "pedestrian"
