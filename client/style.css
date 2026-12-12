@@ -133,3 +133,6 @@ body.offline #live-dot { background: #777; }
 #legend .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
 #legend .sw.mine { background: #d4a843; } #legend .sw.buy { background: #2c5a44; border: 1px solid #4f9a74; }
 #legend .sw.free { background: #2a2e36; border: 1px solid #3c414b; } #legend .sw.rival { background: #8f2a24; }
+
+/* on a phone the property panel is a bottom sheet: the map hint would show through it, so hide it while the panel is open */
+@media (max-width: 639px) { body:has(#panel:not([hidden])) #zoom-hint { display: none; } }
