@@ -33,6 +33,7 @@ OpenWar and tested here.
 | 13 | HTTP server features: gzip, `ETag`/`If-None-Match`, `Cache-Control` for API answers | Caching map tiles | Map tiles are cached in the browser's memory only |
 | 14 | `okay.dylib` in Linux executables; threads in `--emit obj` | Linking libraries | Engine `claude/okayscript-systems` |
 | 15 | Unix domain sockets | Local PostgreSQL without TCP | TCP loopback |
+| 16a | **new** `okay.db.postgres` (engine PR #1752, 402cfb5) cannot run on a spawned thread: reading a float8/numeric calls `ParseF64` (OS2084, `kPow10`) | OpenWar runs every query on worker threads, so it cannot switch from `server/lib/pg.okay` until #2 is fixed. Checked 2026-12-12: works on the main thread (`SELECT $1::float8 * 2` gives 2.5), refused when spawned | Keep `server/lib/pg.okay` (its own number parsing, `lib/num.okay`). Also: #1752 is not on the web branch, so a build needs both merged |
 | 16 | Shared modules outside the program folder | Reusable libraries | Libraries in `server/lib` (engine `claude/okayscript-workflow`); `pg.okay`/`migrate.okay` move to engine `claude/okayscript-db` when it lands |
 | 17 | Irritations: `panic` takes only a literal; `@test` cannot throw; one `catch` per `try`; a dropped `spawn` handle joins its thread | Boilerplate, a start-up hang | Engine `claude/okayscript-unify` |
 
