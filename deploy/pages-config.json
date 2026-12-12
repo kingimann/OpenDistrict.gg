@@ -3,5 +3,9 @@
   "realtime": {
     "url": "wss://tgthoueacrlanpojxoen.supabase.co/realtime/v1/websocket",
     "key": "sb_publishable_VYrh0rGNcTNTJRe1CovsoA_sP9ia4yn"
+  },
+  "rpc": {
+    "url": "https://tgthoueacrlanpojxoen.supabase.co/rest/v1/rpc/openwar_api",
+    "key": "sb_publishable_VYrh0rGNcTNTJRe1CovsoA_sP9ia4yn"
   }
 }
