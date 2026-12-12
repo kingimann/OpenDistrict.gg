@@ -5,6 +5,7 @@
 // tap a building to select it.
 import { getBlock, getPublic, post } from "./api.js";
 import { TILE, boundsOf, inRing, latToY, lonToX, project, tileBox, xToLon, yToLat, type Bounds } from "./geo.js";
+import { STREET_Z, Street, drawPerson, type Person, type TileInfo } from "./street.js";
 import type { MapAreas, MapBlock, MapBuildings, MapRoads, MapTiles } from "./generated/messages.js";
 
 const MIN_ZOOM = 2;
@@ -48,6 +49,8 @@ interface QueuedTile {
 }
 
 const MAX_IN_FLIGHT = 4;
+// building kinds that bring people out (street life)
+const BUSY = new Set(["retail", "office", "restaurant", "nightclub", "hotel", "complex", "casino"]);
 // Tiles are fetched in fixed blocks (server migration 017): 2 x 2 tiles of buildings, 4 x 4 of roads and areas, so a
 // city view takes a handful of requests, and the same block is the same URL for every player (cacheable).
 const blockSize = (layer: Layer): number => (layer === "buildings" ? 2 : 4);
@@ -150,11 +153,28 @@ export class GameMap {
   private journey: { pts: Float64Array; cum: number[]; depart: number; arrive: number } | null = null;
   private preview: Float64Array | null = null;
   private readonly viewListeners: Array<(v: ViewInfo) => void> = [];
+  // street life (docs/STREET_LIFE.md): people drawn on a canvas of their own over the map, so the map itself is only
+  // redrawn when it changes
+  private readonly street = new Street();
+  private readonly overlay: HTMLCanvasElement;
+  private readonly octx: CanvasRenderingContext2D;
+  private streetDrawn = 0;
+  private streetShown = false;
+  private readonly tileInfos = new Map<string, TileInfo>();
+  private buildingsVersion = 0;
+  private readonly personListeners: Array<(p: Person, lon: number, lat: number) => void> = [];
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("no 2D canvas");
     this.ctx = ctx;
+    this.overlay = document.createElement("canvas");
+    this.overlay.id = "street";
+    this.overlay.setAttribute("aria-hidden", "true");
+    canvas.after(this.overlay);
+    const octx = this.overlay.getContext("2d");
+    if (!octx) throw new Error("no 2D canvas");
+    this.octx = octx;
     this.bindInput();
     window.addEventListener("resize", () => this.resize());
   }
@@ -171,6 +191,7 @@ export class GameMap {
     const frame = (t: number): void => {
       this.step(t);
       if (this.dirty) this.draw();
+      this.drawStreet(t);
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
@@ -182,6 +203,10 @@ export class GameMap {
   // A tap on the map that hit no building (a street, a square): its place in degrees.
   onStreet(f: (lon: number, lat: number) => void): void {
     this.streetListeners.push(f);
+  }
+  // A tap on a person or a police patrol: who, and where they are (degrees).
+  onPerson(f: (p: Person, lon: number, lat: number) => void): void {
+    this.personListeners.push(f);
   }
   onView(f: (v: ViewInfo) => void): void {
     this.viewListeners.push(f);
@@ -343,6 +368,9 @@ export class GameMap {
     this.height = window.innerHeight;
     this.canvas.width = Math.round(this.width * this.dpr);
     this.canvas.height = Math.round(this.height * this.dpr);
+    this.overlay.width = this.canvas.width;
+    this.overlay.height = this.canvas.height;
+    this.streetDrawn = 0;
     this.changed();
   }
 
@@ -494,6 +522,7 @@ export class GameMap {
         this.fill(t, bt.d, bt.box as [number, number, number, number]);
       }
       for (const t of mine) if (t.state === "loading") t.state = "ready";
+      this.buildingsVersion++;
     } catch (e) {
       for (const t of mine) if (this.tiles.get(t.key) === t) this.tiles.delete(t.key);
       if ((e as { status?: number }).status === 404) {
@@ -529,6 +558,7 @@ export class GameMap {
       t.areas = m.areas.map((a) => ({ k: a.k, rings: a.rings.map((r) => read(r, m.extent ?? 0)) }));
     }
     t.state = "ready";
+    this.buildingsVersion++;
   }
 
   private async fetchTile(layer: Layer, z: number, x: number, y: number, detail: number): Promise<void> {
@@ -558,6 +588,7 @@ export class GameMap {
         t.areas = m.areas.map((a) => ({ k: a.k, rings: a.rings.map((r) => read(r, m.extent ?? 0)) }));
       }
       t.state = "ready";
+      this.buildingsVersion++;
     } catch {
       t.state = "failed";
       // try again on a later view change
@@ -891,6 +922,103 @@ export class GameMap {
     }
   }
 
+  // ---- street life
+
+  private personSize(): number {
+    return Math.max(2.8, Math.min(10, 2.8 * 2 ** (this.zoom - 16)));
+  }
+
+  // The person drawn under the screen point, if any (a generous radius: they are small and moving).
+  private personAt(sx: number, sy: number): Person | null {
+    if (!this.streetShown) return null;
+    const r = Math.max(12, this.personSize() * 2) / this.scale;
+    return this.street.personAt(this.wx(sx), this.wy(sy), r);
+  }
+
+  // How busy a tile of zoom STREET_Z is, from the buildings and land use loaded for it.
+  private tileInfo(tx: number, ty: number): TileInfo {
+    const key = `${tx}/${ty}/${this.buildingsVersion}`;
+    const hit = this.tileInfos.get(key);
+    if (hit) return hit;
+    if (this.tileInfos.size > 2000) this.tileInfos.clear();
+    const n = 2 ** STREET_Z;
+    const x0 = tx / n, y0 = ty / n, x1 = (tx + 1) / n, y1 = (ty + 1) / n;
+    let buildings = 0, busy = 0, cond = 0;
+    const seen = new Set<number>();
+    for (const t of this.tiles.values()) {
+      if (t.layer !== "buildings" || t.state !== "ready") continue;
+      for (const b of t.buildings) {
+        const bx = (b.minX + b.maxX) / 2, by = (b.minY + b.maxY) / 2;
+        if (bx < x0 || bx >= x1 || by < y0 || by >= y1 || seen.has(b.id)) continue;
+        seen.add(b.id);
+        buildings++;
+        cond += b.k;
+        if (BUSY.has(b.c)) busy++;
+      }
+    }
+    let area: string | null = null;
+    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+    for (const t of this.tiles.values()) {
+      if (t.layer !== "areas" || t.state !== "ready") continue;
+      for (const a of t.areas) {
+        let inside = false;
+        for (const r of a.rings) if (inRing(r, mx, my)) inside = !inside;
+        // water and parks win over the land use under them
+        if (inside && (area === null || a.k === "water" || (a.k in { park: 1, wood: 1, grass: 1 } && area !== "water"))) area = a.k;
+      }
+    }
+    const info: TileInfo = { buildings, busy, condition: buildings ? cond / buildings : 70, area };
+    this.tileInfos.set(key, info);
+    return info;
+  }
+
+  // People on their own canvas, up to 30 times a second, at zoom 16 and closer.
+  private drawStreet(t: number): void {
+    const show = this.zoom >= 16 && !this.anim;
+    if (!show) {
+      if (this.streetShown) {
+        this.octx.setTransform(1, 0, 0, 1, 0, 0);
+        this.octx.clearRect(0, 0, this.overlay.width, this.overlay.height);
+        this.streetShown = false;
+        this.overlay.dataset.count = "0";
+      }
+      return;
+    }
+    if (t - this.streetDrawn < 33) return;
+    this.streetDrawn = t;
+    this.street.setRoads(this.roadLinesCached());
+    const ctx = this.octx;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.clearRect(0, 0, this.width, this.height);
+    this.streetShown = true;
+    if (this.street.roadCount === 0) return;
+    const pad = 40 / this.scale;
+    const box: [number, number, number, number] = [this.wx(0) - pad, this.wy(0) - pad, this.wx(this.width) + pad, this.wy(this.height) + pad];
+    const phone = this.width < 700 || (window.matchMedia?.("(pointer: coarse)").matches ?? false);
+    const people = this.street.people(box, Date.now(), phone ? 50 : 120, (x, y) => this.tileInfo(x, y));
+    const size = this.personSize();
+    // cars under people
+    people.sort((a, b) => (a.kind === "car" ? 0 : 1) - (b.kind === "car" ? 0 : 1));
+    for (const p of people) drawPerson(ctx, p, this.sx(p.x), this.sy(p.y), size);
+    // for the browser tests: how many are out, and where one of each kind is on screen
+    const ds = this.overlay.dataset;
+    ds.count = String(people.length);
+    for (const k of ["walker", "police", "car"]) {
+      const q = people.find((x) => x.kind === k && x.alpha > 0.9 && this.sx(x.x) > 40 && this.sx(x.x) < this.width - 40 && this.sy(x.y) > 80 && this.sy(x.y) < this.height - 120);
+      ds[k] = q ? `${Math.round(this.sx(q.x))},${Math.round(this.sy(q.y))}` : "";
+    }
+  }
+
+  // roadLines() makes a new array each call; the street keeps its graph while the road tiles stay the same.
+  private roadCache: { sig: string; lines: Array<{ k: string; pts: Float64Array }> } | null = null;
+  private roadLinesCached(): Array<{ k: string; pts: Float64Array }> {
+    let sig = "";
+    for (const t of this.tiles.values()) if (t.layer === "roads" && t.state === "ready") sig += `${t.key};`;
+    if (this.roadCache && this.roadCache.sig === sig) return this.roadCache.lines;
+    this.roadCache = { sig, lines: this.roadLines() };
+    return this.roadCache.lines;
+  }
+
   // ---- animation
 
   private step(now: number): void {
@@ -1027,6 +1155,16 @@ export class GameMap {
           lastTap = 0;
         } else {
           lastTap = now;
+          // a person under the finger; inside a building's outline only one drawn right there (they walk outside)
+          let who = this.personAt(e.clientX, e.clientY);
+          if (who && this.buildingAt(e.clientX, e.clientY) !== 0 &&
+            Math.hypot(this.sx(who.x) - e.clientX, this.sy(who.y) - e.clientY) > this.personSize() * 1.5) who = null;
+          if (who) {
+            for (const f of this.personListeners) f(who, xToLon(who.x), yToLat(who.y));
+            drag = null;
+            this.changed();
+            return;
+          }
           const id = this.buildingAt(e.clientX, e.clientY);
           this.select(id);
           for (const f of this.selectListeners) f(id);

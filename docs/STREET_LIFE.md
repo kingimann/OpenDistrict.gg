@@ -79,6 +79,8 @@ No real names or brands, our own simple art, game-like and not graphic. Every ra
 
 ## Phases
 
-1. Pedestrians and police on the map (client, deterministic), talking.
+1. Pedestrians and police on the map (client, deterministic), talking. **Done** (`client/src/street.ts`, drawn on a
+   canvas of its own over the map at up to 30 frames a second; `tests/browser/street.js`). Police numbers are a
+   constant for now, until districts carry a police level (phase 2).
 2. Server events and the pedestrians' reactions; witness and report.
 3. Street crime, wanted level, police response, fines and jail; break-ins tied to property condition and insurance.

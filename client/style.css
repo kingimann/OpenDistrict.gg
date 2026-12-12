@@ -45,6 +45,7 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 
 #map { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; display: block; }
 #map.dragging { cursor: grabbing; }
+#street { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; display: block; }
 
 /* ---- buttons ------------------------------------------------------------------------------------------------------ */
 button { cursor: pointer; border-radius: var(--r1); border: 1px solid transparent; padding: 9px 16px; background: var(--surface-3);
@@ -310,6 +311,36 @@ dialog.start input { display: block; width: 100%; margin: var(--s3) 0 var(--s2);
 #citycard small { display: block; color: var(--muted); text-transform: uppercase; letter-spacing: 0.14em; font-size: 11px; }
 #citycard b { font-family: var(--serif); font-size: 28px; color: var(--gold); }
 #citycard.out { animation: out 0.5s ease-in forwards; }
+/* ---- talking to people on the street ---------------------------------------------------------------------------- */
+#talk { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 22; display: flex; gap: var(--s3);
+  align-items: flex-start; width: min(420px, calc(100vw - 32px)); padding: var(--s3) var(--s4); border-radius: var(--r3);
+  background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); }
+#talk.pop { animation: talkIn 0.25s ease-out; }
+@keyframes talkIn { from { opacity: 0; transform: translate(-50%, 10px); } }
+#talk .talk-main { flex: 1; min-width: 0; }
+#talk b { display: block; font-family: var(--serif); font-size: 18px; }
+#talk small { display: inline-block; margin-top: 2px; padding: 1px 8px; border-radius: 99px; font-size: 12px;
+  background: var(--surface-3); color: var(--muted); }
+#talk small[data-mood="happy"] { color: var(--green-text); }
+#talk small[data-mood="angry"] { color: var(--red-text); }
+#talk small[data-mood="scared"] { color: #d9b56a; }
+#talk small[data-mood="drunk"] { color: #c79ae0; }
+#talk small[data-mood="police"] { color: #8fb0ef; }
+#talk p { margin: var(--s2) 0 0; font-size: 15px; }
+#talk button.small { margin-top: var(--s2); }
+#talk-close { flex: none; }
+/* a top-down portrait in the same colours as on the map */
+.face { flex: none; position: relative; width: 44px; height: 44px; border-radius: 50%; background: var(--surface-3);
+  border: 1px solid var(--line); overflow: hidden; }
+.face::before { content: ""; position: absolute; left: 6px; right: 6px; bottom: -10px; height: 26px; border-radius: 50%;
+  background: var(--top, #555); }
+.face::after { content: ""; position: absolute; left: 13px; top: 6px; width: 18px; height: 20px; border-radius: 50%;
+  background: var(--skin, #c98e62); box-shadow: 0 -5px 0 -1px var(--head, #333); }
+.face.car::before { left: 4px; right: 4px; bottom: 12px; height: 18px; border-radius: 6px; background: #e9edf2;
+  box-shadow: inset 12px 0 0 #1d2f5c; }
+.face.car::after { left: 18px; top: 9px; width: 8px; height: 5px; border-radius: 1px; background: #d63b3b;
+  box-shadow: 0 0 0 0 transparent, 8px 0 0 #3b6bd6; }
+
 @keyframes cityIn { from { opacity: 0; transform: translate(-50%, -40%); } }
 
 /* ---- update banner and the news list ------------------------------------------------------------------------------ */

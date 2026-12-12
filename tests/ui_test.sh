@@ -30,6 +30,7 @@ node tests/browser/bills.js "$OUT"
 PSQL "UPDATE properties SET lien = false, bills_owed = 0 WHERE id = 2; UPDATE properties SET owner_player_id = NULL, acquired_at = NULL WHERE id = 2"
 PSQL "UPDATE settings SET value = '1' WHERE key = 'start.radius_m'" >/dev/null   # no start city: the "tap a street" start
 node tests/browser/move.js "$OUT"
+node tests/browser/street.js "$OUT"
 PSQL "$NEW_ECONOMY; UPDATE properties SET owner_player_id = NULL, acquired_at = NULL WHERE id IN (1, 2, 3); UPDATE settings SET value = '8000' WHERE key = 'start.radius_m'; UPDATE rent_tiers SET share = CASE tier WHEN 'rundown' THEN 100 ELSE 0 END; UPDATE job_kinds SET seconds = 3 WHERE category = 'restaurant'" >/dev/null
 node tests/browser/start.js "$OUT"
 PSQL "UPDATE settings SET value = '8000' WHERE key = 'start.radius_m'; UPDATE rent_tiers SET share = CASE tier WHEN 'rundown' THEN 40 WHEN 'basic' THEN 30 WHEN 'good' THEN 20 ELSE 10 END; UPDATE job_kinds SET seconds = 25 WHERE category = 'restaurant'" >/dev/null

@@ -7,6 +7,7 @@ import { LiveEvents } from "./live.js";
 import { RealtimeEvents, type RealtimeConfig } from "./realtime.js";
 import { Updater, changelog, changelogHtml } from "./updater.js";
 import { ask, lockBrowserUi, fullscreenSupported, toggleFullscreen } from "./ui.js";
+import { MOOD_TEXT, type Person } from "./street.js";
 import { findRoute, estimate, durationText, distanceText, metersBetween } from "./travel.js";
 import type {
   ActionReply, Credentials, GameEvent, Inspection, PlaceOffer, PropertyBills, StartCity, TravelMode, TravelState, TileLoaded, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
@@ -762,6 +763,54 @@ map.onStreet(async (lon, lat) => {
   if (from && metersBetween(from, [lon, lat]) < 15) return;
   void openTravelSheet({ lon, lat, label: "This street" });
 });
+
+// ---- street life (docs/STREET_LIFE.md): talking to people, in person only
+
+const TALK_M = 30;
+let talkTimer = 0;
+function hideTalk(): void {
+  window.clearTimeout(talkTimer);
+  $("talk").hidden = true;
+}
+map.onPerson((p: Person, lon, lat) => {
+  const card = $("talk");
+  const from = map.characterAt();
+  const far = !from ? null : metersBetween(from, [lon, lat]);
+  const who = p.kind === "car" ? "Police patrol" : p.kind === "police" ? `Officer ${p.name.split(" ")[1]}` : p.name;
+  const sub = p.kind === "walker" ? MOOD_TEXT[p.mood] : p.kind === "police" ? "On patrol" : "Driving the beat";
+  $("talk-face").style.setProperty("--top", p.look.top);
+  $("talk-face").style.setProperty("--head", p.look.hat ?? p.look.hair);
+  $("talk-face").style.setProperty("--skin", p.look.skin);
+  $("talk-face").className = `face ${p.kind}`;
+  $("talk-name").textContent = who;
+  $("talk-mood").textContent = sub;
+  $("talk-mood").dataset.mood = p.kind === "walker" ? p.mood : "police";
+  const line = $("talk-line"), walk = $("talk-walk") as HTMLButtonElement;
+  if (!me || !travel?.loc) {
+    line.textContent = "Choose where you start first, then walk up and talk.";
+    walk.hidden = true;
+  } else if (p.kind === "car") {
+    line.textContent = "The patrol car rolls on by.";
+    walk.hidden = true;
+  } else if (far === null || far > TALK_M) {
+    line.textContent = `Too far away to talk${far !== null ? ` (${distanceText(far)})` : ""}. Walk within ${TALK_M} m.`;
+    walk.hidden = !!travel.trip;
+    walk.onclick = (): void => {
+      hideTalk();
+      void openTravelSheet({ lon, lat, label: "Over there" });
+    };
+  } else {
+    line.textContent = `“${p.line}”`;
+    walk.hidden = true;
+  }
+  card.hidden = false;
+  card.classList.remove("pop");
+  void card.offsetWidth;
+  card.classList.add("pop");
+  window.clearTimeout(talkTimer);
+  talkTimer = window.setTimeout(hideTalk, 9000);
+});
+$("talk-close").addEventListener("click", hideTalk);
 
 $("btn-zoomin").addEventListener("click", () => map.zoomBy(1));
 $("btn-zoomout").addEventListener("click", () => map.zoomBy(-1));
