@@ -166,8 +166,9 @@ public struct LeaderRow : json.Fields {
 }
 
 // A building footprint on the map. rings: each ring is [lon, lat, lon, lat, ...]; the first ring is the outline, the
-// others holes. c category, o owner's player id (null: for sale), m owned by the viewer, n name. A building of several
-// parts comes as several shapes with the same id.
+// others holes. c category, o owner's player id (null: for sale), m owned by the viewer, n name, v value now (the
+// price when for sale; it drifts slowly, the property panel has the exact one), l the level its category unlocks at. A
+// building of several parts comes as several shapes with the same id.
 @json(strict)
 public struct BuildingShape : json.Fields {
     @json(required) public long id
@@ -175,6 +176,8 @@ public struct BuildingShape : json.Fields {
     @json(required) public long? o
     @json(required) public bool m
     @json(required) public string? n
+    @json(required) public long v
+    @json(required) public long l
     @json(required) public List<List<double>> rings
 }
 

@@ -41,7 +41,8 @@ function toast(text: string, bad = false): void {
 
 function showPlayer(p: Player | null): void {
   me = p;
-  map.setPlayer(p ? p.id : 0);
+  map.setPlayer(p ? p.id : 0, p ? p.cash : 0, p ? p.level : 0);
+  $("legend").hidden = !p;
   $("stats").hidden = !p;
   $("btn-signin").hidden = !!p;
   if (!p) return;

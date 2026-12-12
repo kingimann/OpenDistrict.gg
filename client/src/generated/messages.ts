@@ -120,6 +120,8 @@ export interface BuildingShape {
   o: number | null;
   m: boolean;
   n: string | null;
+  v: number;
+  l: number;
   rings: number[][];
 }
 export interface MapBuildings {

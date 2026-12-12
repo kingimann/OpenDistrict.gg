@@ -75,6 +75,7 @@ echo "$R" | keep ActionReply
 curl -s "$B/api/properties/2" -H "Authorization: Bearer $TA" | keep Property
 curl -s "$B/api/my/properties" -H "Authorization: Bearer $TA" | keep "List<OwnedProperty>"
 ok "$(echo "$R" | field '["amount"]')" "$V2" "paid the listed value"
+ok "$(echo "$R" | field '["property"]' | python3 -c "import sys,ast; p=ast.literal_eval(sys.stdin.read().replace('null','None').replace('true','True').replace('false','False')); print((p['incomePerHour']-p['expensesPerHour'])*72 >= p['value'])")" "True" "balance: a house pays back within three days"
 ok "$(echo "$R" | field '["player"]["cash"]')" "$((250000 - V2))" "cash went down by the price"
 ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/properties/2/buy -H "Authorization: Bearer $TA")" "409" "cannot buy twice"
 ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/properties/3/buy -H "Authorization: Bearer $TA")" "403" "warehouse locked below level 3"

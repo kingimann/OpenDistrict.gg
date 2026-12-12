@@ -19,6 +19,8 @@ interface Building extends Bounds {
   c: string;
   o: number | null;
   n: string | null;
+  v: number;
+  l: number;
   rings: Float64Array[];
 }
 interface Road {
@@ -104,6 +106,8 @@ export class GameMap {
   private dirty = true;
   private selected = 0;
   private me = 0;
+  private cash = 0;
+  private level = 0;
   // Ownership learned after a tile loaded (events, our own actions): property id -> owner (null: for sale).
   private readonly owners = new Map<number, number | null>();
   private anim: { from: [number, number, number]; to: [number, number, number]; start: number; ms: number } | null = null;
@@ -141,9 +145,12 @@ export class GameMap {
     return this.zoom;
   }
 
-  // The signed-in player (0: none): their buildings are drawn in gold.
-  setPlayer(id: number): void {
+  // The signed-in player (0: none): their buildings are drawn in gold, and buildings for sale that they can buy now
+  // (enough cash, level reached) in green.
+  setPlayer(id: number, cash = 0, level = 0): void {
     this.me = id;
+    this.cash = cash;
+    this.level = level;
     this.dirty = true;
   }
 
@@ -277,7 +284,7 @@ export class GameMap {
         const m = await getPublic<MapBuildings>(url);
         t.buildings = m.buildings.map((b) => {
           const rings = b.rings.map(project);
-          return { id: b.id, c: b.c, o: b.o, n: b.n, rings, ...boundsOf(rings) };
+          return { id: b.id, c: b.c, o: b.o, n: b.n, v: b.v, l: b.l, rings, ...boundsOf(rings) };
         });
       } else if (layer === "roads") {
         const m = await getPublic<MapRoads>(url);
@@ -404,11 +411,12 @@ export class GameMap {
         const mine = owner !== null && owner === this.me && this.me !== 0;
         ctx.beginPath();
         this.ringPath(b.rings);
-        ctx.fillStyle = mine ? "#d4a843" : owner !== null ? "#8f2a24" : "#2a2e36";
+        const buyable = owner === null && this.me !== 0 && b.v <= this.cash && b.l <= this.level;
+        ctx.fillStyle = mine ? "#d4a843" : owner !== null ? "#8f2a24" : buyable ? "#2c5a44" : "#2a2e36";
         ctx.fill("evenodd");
         if (b.id === this.selected) selectedShape.push(b);
         else if (this.zoom >= 16) {
-          ctx.strokeStyle = mine ? "#f0cf7d" : owner !== null ? "#c9463d" : "#3c414b";
+          ctx.strokeStyle = mine ? "#f0cf7d" : owner !== null ? "#c9463d" : buyable ? "#4f9a74" : "#3c414b";
           ctx.lineWidth = 0.8;
           ctx.stroke();
         }

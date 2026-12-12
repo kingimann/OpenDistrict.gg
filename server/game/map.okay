@@ -82,12 +82,15 @@ public function Buildings(ref pg.Conn c, Box b, long zoom, long viewer) -> strin
     p.Long(kMaxFeatures)
     p.Long(viewer)
     string sql = string("""
-        WITH q AS (SELECT id, footprint, category, owner_player_id, name, area_m2 FROM properties
-                   WHERE footprint && ST_MakeEnvelope($1, $2, $3, $4, 4326)
-                   ORDER BY area_m2 DESC LIMIT $6)
+        WITH q AS (SELECT p.id, p.footprint, p.category, p.owner_player_id, p.name, p.area_m2,
+                          property_value(p) AS value, c.min_level
+                   FROM properties p JOIN categories c ON c.code = p.category
+                   WHERE p.footprint && ST_MakeEnvelope($1, $2, $3, $4, 4326)
+                   ORDER BY p.area_m2 DESC LIMIT $6)
         SELECT json_build_object('truncated', (SELECT count(*) FROM q) >= $6,
             'buildings', coalesce(json_agg(json_build_object('id', s.id, 'c', s.category, 'o', s.owner_player_id,
-                'm', coalesce(s.owner_player_id = $7, false), 'n', s.name, 'rings', """)
+                'm', coalesce(s.owner_player_id = $7, false), 'n', s.name, 'v', s.value, 'l', s.min_level,
+                'rings', """)
     sql.Append(Rings("s.geom").AsStr())
     sql.Append(""") ORDER BY s.area_m2 DESC), '[]'))::text
         FROM (SELECT q.*, d.geom FROM q, ST_Dump(ST_SimplifyPreserveTopology(q.footprint, $5)) d) s""")
