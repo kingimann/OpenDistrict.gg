@@ -7,6 +7,7 @@ import { getBlock, getPublic, post } from "./api.js";
 import { TILE, boundsOf, inRing, latToY, lonToX, project, tileBox, xToLon, yToLat, type Bounds } from "./geo.js";
 import { STREET_Z, Street, drawPerson, type Person, type TileInfo } from "./street.js";
 import { drawCluster, drawPlace } from "./places.js";
+import { RasterCache } from "./rastercache.js";
 
 // A place on the map (server migration 029), in world units.
 export interface MapPlace {
@@ -43,13 +44,13 @@ interface Building extends Bounds {
   x: string | null;   // "off": utilities cut off, "lien": tax lien
   rings: Float64Array[];
 }
-interface Road {
+interface Road extends Bounds {
   k: string;
   n: string | null;
   o: number;          // which way traffic may go along pts: 1 forwards, -1 backwards, 0 both (migration 024)
   pts: Float64Array;
 }
-interface Area {
+interface Area extends Bounds {
   k: string;
   rings: Float64Array[];
 }
@@ -85,7 +86,11 @@ interface Tile {
   buildings: Building[];
   roads: Road[];
   areas: Area[];
+  // its outlines by cell of a GRID x GRID grid over the tile, so a bitmap of part of it finds its outlines quickly
+  grid?: { cells: Uint32Array[]; seen: Uint32Array };
 }
+const GRID = 8;
+let gridStamp = 0;
 
 // The tile zoom each layer is fetched at for a view zoom, and the detail (`z` parameter) asked of the server.
 function dataZoom(layer: Layer, zoom: number): { dz: number; detail: number } | null {
@@ -149,7 +154,22 @@ export class GameMap {
   private zoom = 4;
   private readonly tiles = new Map<string, Tile>();
   private useClock = 0;
-  private dirty = true;
+  // Something on the map canvas changed: it is drawn on the next frame. Setting it asks for that frame (frames run only
+  // while something changes or moves: docs/MAP_SPEED.md).
+  private redraw = true;
+  private get dirty(): boolean {
+    return this.redraw;
+  }
+  private set dirty(v: boolean) {
+    this.redraw = v;
+    if (v) this.wake();
+  }
+  // The static layers (areas, roads, buildings, arrows, road names) are drawn once into cached bitmaps (rastercache.ts);
+  // a frame copies them and draws only what moves or is selected over them.
+  private pinching = false;   // two fingers on the map
+  private readonly raster = new RasterCache((ctx, rz, box) => this.drawStatic(ctx, rz, box), "#0d0f12");
+  private looping = false;
+  private started = false;
   private selected = 0;
   private me = 0;
   private cash = 0;
@@ -215,17 +235,28 @@ export class GameMap {
       .then((r) => r.json() as Promise<{ land: number[][]; borders: number[][] }>)
       .then((w) => {
         this.outline = { land: w.land.map(project), borders: w.borders.map(project) };
+        this.raster.invalidate();
         this.dirty = true;
       })
       .catch(() => undefined);
-    const frame = (t: number): void => {
-      this.step(t);
-      if (this.dirty) this.draw();
-      this.drawStreet(t);
-      requestAnimationFrame(frame);
-    };
-    requestAnimationFrame(frame);
+    this.started = true;
+    this.wake();
   }
+
+  // Frames run while something changes: a redraw is due, the view glides or flies, the character walks, or people are
+  // out on the street (zoom 16+). Otherwise the page asks for none (no work and no battery when nothing moves).
+  private wake(): void {
+    if (this.looping || !this.started) return;
+    this.looping = true;
+    requestAnimationFrame(this.frame);
+  }
+  private readonly frame = (t: number): void => {
+    this.step(t);
+    if (this.dirty) this.draw();
+    this.drawStreet(t);
+    if (this.redraw || this.anim || this.velocity || this.journey || (this.zoom >= 16 && !this.streetOff) || this.streetShown) requestAnimationFrame(this.frame);
+    else this.looping = false;
+  };
 
   onSelect(f: (id: number) => void): void {
     this.selectListeners.push(f);
@@ -312,6 +343,7 @@ export class GameMap {
   // The signed-in player (0: none): their buildings are drawn in gold, and buildings for sale that they can buy now
   // (enough cash, level reached) in green.
   setPlayer(id: number, cash = 0, level = 0): void {
+    if (id !== this.me || cash !== this.cash || level !== this.level) this.raster.invalidate();
     this.me = id;
     this.cash = cash;
     this.level = level;
@@ -401,6 +433,8 @@ export class GameMap {
   // Ownership changed (an event, or our own purchase): recolour without reloading tiles.
   setOwner(id: number, owner: number | null): void {
     this.owners.set(id, owner);
+    const rings = this.footprint(id);
+    this.raster.invalidate(rings ? this.grow(boundsOf(rings)) : null);
     this.dirty = true;
   }
 
@@ -435,6 +469,7 @@ export class GameMap {
   reload(): void {
     this.tiles.clear();
     this.owners.clear();
+    this.raster.invalidate();
     this.changed();
   }
 
@@ -457,7 +492,8 @@ export class GameMap {
   }
 
   private resize(): void {
-    this.dpr = window.devicePixelRatio || 1;
+    // at most 2 device pixels per CSS pixel: a phone's 3 would draw 2.25 times the pixels for little visible gain
+    this.dpr = Math.min(2, window.devicePixelRatio || 1);
     this.width = window.innerWidth;
     this.height = window.innerHeight;
     this.canvas.width = Math.round(this.width * this.dpr);
@@ -633,6 +669,7 @@ export class GameMap {
       if ((t.x + 1) / m <= ax0 || t.x / m >= ax1 || (t.y + 1) / m <= ay0 || t.y / m >= ay1) continue;
       if (t.state !== "loading") this.tiles.delete(key);
     }
+    this.raster.invalidate(this.grow({ minX: ax0, minY: ay0, maxX: ax1, maxY: ay1 }));
     this.freshUntil = performance.now() + 120000;   // blocks fetched from now on skip the browser's cache for a while
     this.changed();
   }
@@ -689,14 +726,37 @@ export class GameMap {
       });
     } else if (t.layer === "roads") {
       const m = data as MapRoads;
-      t.roads = m.roads.map((r) => ({ k: r.k, n: r.n, o: r.o ?? 0, pts: read(r.line, m.extent ?? 0) }));
+      t.roads = m.roads.map((r) => roadOf(r.k, r.n, r.o ?? 0, read(r.line, m.extent ?? 0)));
       t.roads.sort((a, b) => ROAD_ORDER.indexOf(a.k) - ROAD_ORDER.indexOf(b.k));
     } else {
       const m = data as MapAreas;
-      t.areas = m.areas.map((a) => ({ k: a.k, rings: a.rings.map((r) => read(r, m.extent ?? 0)) }));
+      t.areas = m.areas.map((a) => areaOf(a.k, a.rings.map((r) => read(r, m.extent ?? 0))));
     }
+    this.tileFilled(t);
+  }
+
+  // A tile's data is in: drawn from now on. The cached bitmaps over everything it holds (its outlines can reach past
+  // its own box) are drawn again.
+  private tileFilled(t: Tile): void {
     t.state = "ready";
     this.buildingsVersion++;
+    const n = 2 ** t.z;
+    const b = { minX: t.x / n, minY: t.y / n, maxX: (t.x + 1) / n, maxY: (t.y + 1) / n };
+    for (const list of [t.buildings, t.roads, t.areas] as Bounds[][]) {
+      for (const f of list) {
+        if (f.minX < b.minX) b.minX = f.minX;
+        if (f.minY < b.minY) b.minY = f.minY;
+        if (f.maxX > b.maxX) b.maxX = f.maxX;
+        if (f.maxY > b.maxY) b.maxY = f.maxY;
+      }
+    }
+    this.raster.invalidate(this.grow(b));
+  }
+
+  // A box grown by what is drawn around outlines (strokes, marks, arrows, road names: up to 300 pixels at this zoom).
+  private grow(b: Bounds): [number, number, number, number] {
+    const m = 300 / this.scale;
+    return [b.minX - m, b.minY - m, b.maxX + m, b.maxY + m];
   }
 
   private async fetchTile(layer: Layer, z: number, x: number, y: number, detail: number): Promise<void> {
@@ -719,14 +779,13 @@ export class GameMap {
         });
       } else if (layer === "roads") {
         const m = await getPublic<MapRoads>(url);
-        t.roads = m.roads.map((r) => ({ k: r.k, n: r.n, o: r.o ?? 0, pts: read(r.line, m.extent ?? 0) }));
+        t.roads = m.roads.map((r) => roadOf(r.k, r.n, r.o ?? 0, read(r.line, m.extent ?? 0)));
         t.roads.sort((a, b) => ROAD_ORDER.indexOf(a.k) - ROAD_ORDER.indexOf(b.k));
       } else {
         const m = await getPublic<MapAreas>(url);
-        t.areas = m.areas.map((a) => ({ k: a.k, rings: a.rings.map((r) => read(r, m.extent ?? 0)) }));
+        t.areas = m.areas.map((a) => areaOf(a.k, a.rings.map((r) => read(r, m.extent ?? 0))));
       }
-      t.state = "ready";
-      this.buildingsVersion++;
+      this.tileFilled(t);
     } catch {
       t.state = "failed";
       // try again on a later view change
@@ -793,9 +852,8 @@ export class GameMap {
     return this.owners.has(b.id) ? this.owners.get(b.id)! : b.o;
   }
 
-  private ringPath(rings: Float64Array[]): void {
-    const ctx = this.ctx;
-    const s = this.scale, ox = this.width / 2 - this.cx * s, oy = this.height / 2 - this.cy * s;
+  // Outlines as a path, scaled by `s` CSS pixels per world unit and offset by (ox, oy): the view's by default.
+  private ringPath(rings: Float64Array[], ctx = this.ctx, s = this.scale, ox = this.width / 2 - this.cx * s, oy = this.height / 2 - this.cy * s): void {
     for (const r of rings) {
       for (let i = 0; i + 1 < r.length; i += 2) {
         const x = r[i]! * s + ox, y = r[i + 1]! * s + oy;
@@ -806,84 +864,220 @@ export class GameMap {
     }
   }
 
+  // A frame: the static layers from the cached bitmaps, then what changes over them (the selected building, the
+  // loading shimmer, places, the journey and the character).
   private draw(): void {
     this.dirty = false;
     const ctx = this.ctx;
+    const more = this.raster.draw(ctx, { cx: this.cx, cy: this.cy, zoom: this.zoom, width: this.width, height: this.height, dpr: this.dpr, now: performance.now(),
+      moving: this.pinching || this.anim !== null });
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    if (this.zoom < OUTLINE_BELOW) {
+    const sel = this.zoom >= BUILDINGS_FROM ? this.selectedRings() : null;
+    if (sel) {
+      ctx.beginPath();
+      this.ringPath(sel);
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+    this.drawLoading();
+    this.drawPlaces();
+    this.drawJourney();
+    this.moveLabelsOffMarker();
+    if (more) this.dirty = true;   // bitmaps still to draw (a new zoom, new data): a few more each frame
+  }
+
+  // The player's marker (a 20 px halo) never sits on a road name: the name moves along its street, or waits until the
+  // player has walked on (owner, 2026-12-12: the marker hid the street's name). Names are in the cached bitmaps, so
+  // each frame only the names near the marker are looked at, and a bitmap is drawn again only when one of them moves.
+  private labelMoves: { rz: number; at: Map<Label, [number, number] | null> } = { rz: NaN, at: new Map() };
+  private moveLabelsOffMarker(): void {
+    const rz = this.raster.zoom;
+    const me = rz >= 16 && this.labelCache?.key.startsWith(`${rz}/`) ? this.characterWorld(performance.now()) : null;
+    const at = new Map<Label, [number, number] | null>();
+    if (me) {
+      const s = TILE * 2 ** rz, R = 22;
+      const onMe = (cx: number, cy: number, a: number, w: number): boolean => {
+        const dx = (me.x - cx) * s, dy = (me.y - cy) * s;
+        const along = dx * Math.cos(a) + dy * Math.sin(a), across = -dx * Math.sin(a) + dy * Math.cos(a);
+        return Math.abs(along) < w / 2 + R && Math.abs(across) < 7 + R;
+      };
+      for (const l of this.labelCache!.list) {
+        if (Math.abs(l.x - me.x) * s > l.r + R + 8 || Math.abs(l.y - me.y) * s > l.r + R + 8 || !onMe(l.x, l.y, l.a, l.w)) continue;
+        const room = (l.w / 2 + 6) / l.len;
+        const f = [0.3, 0.7, 0.15, 0.85].find((q) => q >= room && 1 - q >= room &&
+          !onMe(l.x1 + (l.x2 - l.x1) * q, l.y1 + (l.y2 - l.y1) * q, l.a, l.w));
+        at.set(l, f === undefined ? null : [l.x1 + (l.x2 - l.x1) * f, l.y1 + (l.y2 - l.y1) * f]);
+      }
+    }
+    const was = this.labelMoves;
+    const same = was.rz === rz && was.at.size === at.size && [...at].every(([l, p]) => {
+      const q = was.at.get(l);
+      return q !== undefined && (p === null ? q === null : q !== null && q[0] === p[0] && q[1] === p[1]);
+    });
+    if (same) return;
+    // the bitmaps under the names that moved (where they were and where they are now) are drawn again
+    const s = TILE * 2 ** rz;
+    for (const l of new Set([...was.at.keys(), ...at.keys()])) {
+      const m = (l.r + 4) / s;
+      for (const p of [[l.x, l.y], was.at.get(l), at.get(l)]) {
+        if (p) this.raster.invalidate([p[0]! - m, p[1]! - m, p[0]! + m, p[1]! + m]);
+      }
+    }
+    this.labelMoves = { rz, at };
+    this.dirty = true;
+  }
+
+  // The selected building's outline (looked up again only when the selection or the tiles change).
+  private selCache: { id: number; v: number; rings: Float64Array[] | null } = { id: 0, v: -1, rings: null };
+  private selectedRings(): Float64Array[] | null {
+    if (!this.selected) return null;
+    const c = this.selCache;
+    if (c.id !== this.selected || c.v !== this.buildingsVersion) {
+      this.selCache = { id: this.selected, v: this.buildingsVersion, rings: this.footprint(this.selected) };
+    }
+    return this.selCache.rings;
+  }
+
+  // The ready tiles of `layer` over world box `box` at render zoom rz: those of the layer's data zoom, and while some
+  // are missing, tiles of other zooms over the box under them (so zooming shows the old data until the new arrives).
+  private tilesIn(layer: Layer, rz: number, box: [number, number, number, number]): Tile[] {
+    const d = dataZoom(layer, rz);
+    if (!d) return [];
+    const n = 2 ** d.dz;
+    const x0 = Math.max(0, Math.floor(box[0] * n)), x1 = Math.min(n - 1, Math.floor(box[2] * n));
+    const y0 = Math.max(0, Math.floor(box[1] * n)), y1 = Math.min(n - 1, Math.floor(box[3] * n));
+    const out: Tile[] = [];
+    let missing = false;
+    for (let x = x0; x <= x1; x++) {
+      for (let y = y0; y <= y1; y++) {
+        const t = this.tiles.get(`${layer}/${d.dz}/${x}/${y}`);
+        if (t?.state === "ready") out.push(t);
+        else missing = true;
+      }
+    }
+    if (missing) {
+      for (const t of this.tiles.values()) {
+        if (t.layer !== layer || t.z === d.dz || t.state !== "ready") continue;
+        const m = 2 ** t.z;
+        if ((t.x + 1) / m < box[0] || t.x / m > box[2] || (t.y + 1) / m < box[1] || t.y / m > box[3]) continue;
+        out.unshift(t);
+      }
+    }
+    return out;
+  }
+
+  // The outlines of tile `t` (its one list: buildings, roads or areas) whose box may meet world box `box`, in their
+  // order in the list (the drawing order). Uses a grid over the tile, made the first time.
+  private featuresIn<T extends Bounds>(t: Tile, list: T[], box: [number, number, number, number]): T[] {
+    const n = 2 ** t.z, x0 = t.x / n, y0 = t.y / n, cell = 1 / n / GRID;
+    const at = (v: number, o: number): number => Math.max(0, Math.min(GRID - 1, Math.floor((v - o) / cell)));
+    if (!t.grid) {
+      const cells: number[][] = Array.from({ length: GRID * GRID }, () => []);
+      list.forEach((f, k) => {
+        for (let i = at(f.minX, x0); i <= at(f.maxX, x0); i++) for (let j = at(f.minY, y0); j <= at(f.maxY, y0); j++) cells[i * GRID + j]!.push(k);
+      });
+      t.grid = { cells: cells.map((c) => Uint32Array.from(c)), seen: new Uint32Array(list.length) };
+    }
+    const i0 = at(box[0], x0), i1 = at(box[2], x0), j0 = at(box[1], y0), j1 = at(box[3], y0);
+    if (i0 === 0 && j0 === 0 && i1 === GRID - 1 && j1 === GRID - 1) return list;
+    const stamp = ++gridStamp, seen = t.grid.seen, picked: number[] = [];
+    for (let i = i0; i <= i1; i++) {
+      for (let j = j0; j <= j1; j++) {
+        for (const k of t.grid.cells[i * GRID + j]!) {
+          if (seen[k] === stamp) continue;
+          seen[k] = stamp;
+          picked.push(k);
+        }
+      }
+    }
+    picked.sort((a, b) => a - b);
+    return picked.map((k) => list[k]!);
+  }
+
+  // The static layers for world box `box` at render zoom rz, into a cached bitmap (rastercache.ts): world units are
+  // scaled by TILE * 2^rz CSS pixels with the box's top left at (0, 0). Everything here is the same whichever bitmap
+  // draws it, so an outline or a name over two bitmaps joins up.
+  private drawStatic(ctx: CanvasRenderingContext2D, rz: number, box: [number, number, number, number]): void {
+    const s = TILE * 2 ** rz, ox = -box[0] * s, oy = -box[1] * s;
+    const W = (box[2] - box[0]) * s, H = (box[3] - box[1]) * s;
+    const m = 24 / s;   // strokes and marks reach a little past an outline's box
+    const over = (b: Bounds): boolean => b.maxX >= box[0] - m && b.minX <= box[2] + m && b.maxY >= box[1] - m && b.minY <= box[3] + m;
+    if (rz < OUTLINE_BELOW) {
       // the whole world: sea, land and borders from the outline
       ctx.fillStyle = "#101b27";
-      ctx.fillRect(0, 0, this.width, this.height);
+      ctx.fillRect(0, 0, W, H);
       if (this.outline) {
         ctx.beginPath();
-        this.ringPath(this.outline.land);
+        this.ringPath(this.outline.land, ctx, s, ox, oy);
         ctx.fillStyle = "#16181d";
         ctx.fill("evenodd");
         ctx.strokeStyle = "#2c3038";
         ctx.lineWidth = 0.8;
-        const s0 = this.scale, ox0 = this.width / 2 - this.cx * s0, oy0 = this.height / 2 - this.cy * s0;
         ctx.beginPath();
         for (const b of this.outline.borders) {
           for (let i = 0; i + 1 < b.length; i += 2) {
-            const x = b[i]! * s0 + ox0, y = b[i + 1]! * s0 + oy0;
+            const x = b[i]! * s + ox, y = b[i + 1]! * s + oy;
             if (i === 0) ctx.moveTo(x, y);
             else ctx.lineTo(x, y);
           }
         }
         ctx.stroke();
       }
-    } else {
-      ctx.fillStyle = "#0d0f12";
-      ctx.fillRect(0, 0, this.width, this.height);
     }
 
     // areas: land use first, then green, then water on top
     const areas: Area[] = [];
-    for (const t of this.drawable("areas")) areas.push(...t.areas);
+    for (const t of this.tilesIn("areas", rz, box)) for (const a of this.featuresIn(t, t.areas, box)) if (over(a)) areas.push(a);
     const rank = (k: string): number => (k === "water" ? 2 : k in { park: 1, wood: 1, grass: 1, sand: 1, cemetery: 1 } ? 1 : 0);
     areas.sort((a, b) => rank(a.k) - rank(b.k));
     for (const a of areas) {
       ctx.beginPath();
-      this.ringPath(a.rings);
+      this.ringPath(a.rings, ctx, s, ox, oy);
       ctx.fillStyle = AREA_FILL[a.k] ?? "#15171b";
       ctx.fill("evenodd");
     }
 
-    // roads
-    const roadScale = Math.max(0.35, 2 ** (this.zoom - 16));
+    // roads: one stroke for each run of roads drawn alike (a tile's roads are in drawing order)
+    const roadScale = Math.max(0.35, 2 ** (rz - 16));
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    const roadTiles = this.drawable("roads");
-    const s = this.scale, ox = this.width / 2 - this.cx * s, oy = this.height / 2 - this.cy * s;
+    const roadTiles = this.tilesIn("roads", rz, box);
+    let style: [string, number] | null = null;
     for (const t of roadTiles) {
-      for (const r of t.roads) {
+      for (const r of this.featuresIn(t, t.roads, box)) {
+        if (!over(r)) continue;
         const st = ROAD_STYLE[r.k] ?? ROAD_STYLE.service!;
-        ctx.strokeStyle = st[0];
-        ctx.lineWidth = Math.max(0.6, st[1] * roadScale);
-        ctx.beginPath();
+        if (st !== style) {
+          if (style) ctx.stroke();
+          style = st;
+          ctx.strokeStyle = st[0];
+          ctx.lineWidth = Math.max(0.6, st[1] * roadScale);
+          ctx.beginPath();
+        }
         for (let i = 0; i + 1 < r.pts.length; i += 2) {
           const x = r.pts[i]! * s + ox, y = r.pts[i + 1]! * s + oy;
           if (i === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         }
-        ctx.stroke();
       }
+      if (style) ctx.stroke();
+      style = null;
     }
 
     // buildings: one on a tile edge comes in both tiles (all its parts in each); draw it from the first only
     const drawn = new Set<number>();
-    const selectedShape: Building[] = [];
     const marks: Building[] = [];
-    for (const t of this.drawable("buildings")) {
+    for (const t of this.tilesIn("buildings", rz, box)) {
       const here = new Set<number>();
-      for (const b of t.buildings) {
+      for (const b of this.featuresIn(t, t.buildings, box)) {
         if (drawn.has(b.id)) continue;
         here.add(b.id);
-        if (this.sx(b.maxX) < 0 || this.sx(b.minX) > this.width || this.sy(b.maxY) < 0 || this.sy(b.minY) > this.height) continue;
+        if (!over(b)) continue;
         const owner = this.ownerOf(b);
         const mine = owner !== null && owner === this.me && this.me !== 0;
         ctx.beginPath();
-        this.ringPath(b.rings);
+        this.ringPath(b.rings, ctx, s, ox, oy);
         const buyable = owner === null && this.me !== 0 && b.v <= this.cash && b.l <= this.level;
         ctx.fillStyle = mine ? "#d4a843" : owner !== null ? "#8f2a24" : buyable ? "#2c5a44" : "#2a2e36";
         ctx.fill("evenodd");
@@ -892,9 +1086,8 @@ export class GameMap {
           ctx.fillStyle = "rgba(20, 16, 10, 0.45)";
           ctx.fill("evenodd");
         }
-        if (b.x && this.zoom >= 16) marks.push(b);
-        if (b.id === this.selected) selectedShape.push(b);
-        else if (this.zoom >= 16) {
+        if (b.x && rz >= 16) marks.push(b);
+        if (rz >= 16) {
           ctx.strokeStyle = mine ? "#f0cf7d" : owner !== null ? "#c9463d" : buyable ? "#4f9a74" : "#3c414b";
           ctx.lineWidth = 0.8;
           ctx.stroke();
@@ -903,8 +1096,8 @@ export class GameMap {
       for (const id of here) drawn.add(id);
     }
     for (const b of marks) {
-      const cx = this.sx((b.minX + b.maxX) / 2), cy = this.sy((b.minY + b.maxY) / 2);
-      const r = Math.max(5, Math.min(12, (this.sx(b.maxX) - this.sx(b.minX)) / 5));
+      const cx = ((b.minX + b.maxX) / 2) * s + ox, cy = ((b.minY + b.maxY) / 2) * s + oy;
+      const r = Math.max(5, Math.min(12, ((b.maxX - b.minX) * s) / 5));
       if (b.x === "lien") {
         ctx.beginPath();
         ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -925,19 +1118,9 @@ export class GameMap {
         ctx.stroke();
       }
     }
-    for (const b of selectedShape) {
-      ctx.beginPath();
-      this.ringPath(b.rings);
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-    }
 
-    if (this.zoom >= 16) this.drawOneWay(roadTiles);
-    if (this.zoom >= 16) this.drawRoadNames(roadTiles);
-    this.drawLoading();
-    this.drawPlaces();
-    this.drawJourney();
+    if (rz >= 16) this.drawOneWay(ctx, roadTiles.map((t) => this.featuresIn(t, t.roads, box)), rz, s, ox, oy, W, H, over);
+    if (rz >= 16) this.drawRoadNames(ctx, rz, s, ox, oy, box);
   }
 
   // ---- places players can visit (server migration 029)
@@ -1111,18 +1294,17 @@ export class GameMap {
     ctx.fill();
   }
 
-  // A road's name at the middle of its longest segment, turned along it; one label per name in each 200 px.
-  // Arrows along one-way roads, pointing the way traffic may go, about every 140 pixels.
-  private drawOneWay(tiles: Tile[]): void {
-    const ctx = this.ctx;
-    const s = this.scale, ox = this.width / 2 - this.cx * s, oy = this.height / 2 - this.cy * s;
-    const size = Math.max(3.5, Math.min(7, 3.5 * 2 ** (this.zoom - 16)));
+  // Arrows along one-way roads, pointing the way traffic may go, about every 140 pixels (counted from each road's
+  // start, so every bitmap puts them in the same places). (W, H): the bitmap's size in CSS pixels.
+  private drawOneWay(ctx: CanvasRenderingContext2D, tiles: Road[][], rz: number, s: number, ox: number, oy: number, W: number, H: number,
+    over: (b: Bounds) => boolean): void {
+    const size = Math.max(3.5, Math.min(7, 3.5 * 2 ** (rz - 16)));
     const gap = 140;
     ctx.fillStyle = "rgba(220, 214, 200, 0.55)";
     const seen = new Set<string>();
-    for (const t of tiles) {
-      for (const r of t.roads) {
-        if (!r.o || r.pts.length < 4) continue;
+    for (const roads of tiles) {
+      for (const r of roads) {
+        if (!r.o || r.pts.length < 4 || !over(r)) continue;
         const key = `${r.pts[0]},${r.pts[1]},${r.pts.length}`;
         if (seen.has(key)) continue;
         seen.add(key);
@@ -1132,7 +1314,7 @@ export class GameMap {
           const x1 = r.pts[i + 2]! * s + ox, y1 = r.pts[i + 3]! * s + oy;
           const len = Math.hypot(x1 - x0, y1 - y0);
           if (len < 0.01) continue;
-          if (Math.max(x0, x1) < -20 || Math.min(x0, x1) > this.width + 20 || Math.max(y0, y1) < -20 || Math.min(y0, y1) > this.height + 20) {
+          if (Math.max(x0, x1) < -20 || Math.min(x0, x1) > W + 20 || Math.max(y0, y1) < -20 || Math.min(y0, y1) > H + 20) {
             carry = (carry + len) % gap;
             continue;
           }
@@ -1156,25 +1338,20 @@ export class GameMap {
     }
   }
 
-  private drawRoadNames(tiles: Tile[]): void {
-    const ctx = this.ctx;
-    ctx.font = "12px Georgia, serif";
-    ctx.fillStyle = "#b9b3a6";
-    ctx.strokeStyle = "rgba(13,15,18,0.85)";
-    ctx.lineWidth = 3;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    const placed: Array<{ n: string; x: number; y: number }> = [];
-    const s = this.scale;
-    // the player's marker (a 20 px halo) never sits on a name: the name moves along its street, or waits until the
-    // player has walked on (owner, 2026-12-12: the marker hid the street's name)
-    const me = this.characterWorld(performance.now());
-    const meX = me ? this.sx(me.x) : -1e9, meY = me ? this.sy(me.y) : -1e9, R = 22;
-    const onMe = (cx: number, cy: number, a: number, w: number): boolean => {
-      const dx = meX - cx, dy = meY - cy;
-      const along = dx * Math.cos(a) + dy * Math.sin(a), across = -dx * Math.sin(a) + dy * Math.cos(a);
-      return Math.abs(along) < w / 2 + R && Math.abs(across) < 7 + R;
-    };
+  // Road names: each at the middle of its road's longest segment, turned along it; one label per name in each 200 px.
+  // Placed once for all loaded roads at a render zoom (so a name over two bitmaps is the same in both), then each bitmap
+  // draws the ones over it.
+  private labelCache: { key: string; list: Label[] } | null = null;
+  private readonly textWidth = new Map<string, number>();
+  private roadLabels(ctx: CanvasRenderingContext2D, rz: number): Label[] {
+    const key = `${rz}/${this.buildingsVersion}`;
+    if (this.labelCache?.key === key) return this.labelCache.list;
+    const d = dataZoom("roads", rz);
+    const s = TILE * 2 ** rz;
+    const tiles = [...this.tiles.values()].filter((t) => t.layer === "roads" && t.state === "ready" && t.z === d?.dz)
+      .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+    const list: Label[] = [];
+    const byName = new Map<string, Array<[number, number]>>();
     for (const t of tiles) {
       for (const r of t.roads) {
         if (!r.n || r.pts.length < 4) continue;
@@ -1186,32 +1363,50 @@ export class GameMap {
             best = i;
           }
         }
-        const textW = ctx.measureText(r.n).width;
+        let textW = this.textWidth.get(r.n);
+        if (textW === undefined) {
+          textW = ctx.measureText(r.n).width;
+          this.textWidth.set(r.n, textW);
+        }
         if (best < 0 || bestLen < textW + 12) continue;
-        const x1 = this.sx(r.pts[best]!), y1 = this.sy(r.pts[best + 1]!);
-        const x2 = this.sx(r.pts[best + 2]!), y2 = this.sy(r.pts[best + 3]!);
+        const x1 = r.pts[best]!, y1 = r.pts[best + 1]!, x2 = r.pts[best + 2]!, y2 = r.pts[best + 3]!;
+        const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+        const near = byName.get(r.n) ?? [];
+        if (near.some(([px, py]) => Math.hypot((px - mx) * s, (py - my) * s) < 200)) continue;
+        near.push([mx, my]);
+        byName.set(r.n, near);
         let a = Math.atan2(y2 - y1, x2 - x1);
         if (a > Math.PI / 2) a -= Math.PI;
         else if (a < -Math.PI / 2) a += Math.PI;
-        // the middle of the stretch, or further along it if the player stands there
-        let mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-        if (onMe(mx, my, a, textW)) {
-          const room = (textW / 2 + 6) / bestLen;
-          const f = [0.3, 0.7, 0.15, 0.85].find((q) => q >= room && 1 - q >= room && !onMe(x1 + (x2 - x1) * q, y1 + (y2 - y1) * q, a, textW));
-          if (f === undefined) continue;
-          mx = x1 + (x2 - x1) * f;
-          my = y1 + (y2 - y1) * f;
-        }
-        if (mx < 0 || my < 0 || mx > this.width || my > this.height) continue;
-        if (placed.some((p) => p.n === r.n && Math.hypot(p.x - mx, p.y - my) < 200)) continue;
-        placed.push({ n: r.n, x: mx, y: my });
-        ctx.save();
-        ctx.translate(mx, my);
-        ctx.rotate(a);
-        ctx.strokeText(r.n, 0, 0);
-        ctx.fillText(r.n, 0, 0);
-        ctx.restore();
+        list.push({ n: r.n, x: mx, y: my, a, r: textW / 2 + 8, w: textW, x1, y1, x2, y2, len: bestLen });
       }
+    }
+    this.labelCache = { key, list };
+    return list;
+  }
+
+  private drawRoadNames(ctx: CanvasRenderingContext2D, rz: number, s: number, ox: number, oy: number, box: [number, number, number, number]): void {
+    ctx.font = "12px Georgia, serif";
+    const labels = this.roadLabels(ctx, rz);
+    ctx.fillStyle = "#b9b3a6";
+    ctx.strokeStyle = "rgba(13,15,18,0.85)";
+    ctx.lineWidth = 3;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const moved = this.labelMoves.rz === rz ? this.labelMoves.at : null;
+    for (const l of labels) {
+      // moved along its street off the player's marker, or waiting until they walk on (null)
+      const at = moved?.get(l);
+      if (at === null) continue;
+      const lx = at ? at[0] : l.x, ly = at ? at[1] : l.y;
+      const m = l.r / s;
+      if (lx + m < box[0] || lx - m > box[2] || ly + m < box[1] || ly - m > box[3]) continue;
+      ctx.save();
+      ctx.translate(lx * s + ox, ly * s + oy);
+      ctx.rotate(l.a);
+      ctx.strokeText(l.n, 0, 0);
+      ctx.fillText(l.n, 0, 0);
+      ctx.restore();
     }
   }
 
@@ -1282,7 +1477,13 @@ export class GameMap {
   }
 
   // People on their own canvas, up to 30 times a second, at zoom 16 and closer.
+  private zoomMovedAt = -Infinity;
+  private lastStreetZoom = NaN;
   private drawStreet(t: number): void {
+    if (this.zoom !== this.lastStreetZoom) {
+      this.lastStreetZoom = this.zoom;
+      this.zoomMovedAt = t;
+    }
     const show = this.zoom >= 16 && !this.anim && !this.streetOff;
     if (!show) {
       if (this.streetShown) {
@@ -1305,7 +1506,11 @@ export class GameMap {
     const pad = 40 / this.scale;
     const box: [number, number, number, number] = [this.wx(0) - pad, this.wy(0) - pad, this.wx(this.width) + pad, this.wy(this.height) + pad];
     const phone = this.width < 700 || (window.matchMedia?.("(pointer: coarse)").matches ?? false);
-    const people = this.street.people(box, Date.now(), phone ? 80 : 150, (x, y) => this.tileInfo(x, y));
+    // while a pinch or the wheel changes the zoom, the people stay where they are (drawn at the new scale) instead of
+    // the street being worked out again for a view that changes every frame
+    const zooming = this.pinching || t - this.zoomMovedAt < 160;
+    const people = zooming && this.street.drawn().length ? [...this.street.drawn()]
+      : this.street.people(box, Date.now(), phone ? 80 : 150, (x, y) => this.tileInfo(x, y));
     const size = this.personSize();
     // cars under people
     const onFoot = (x: Person): number => (x.kind === "car" || x.kind === "traffic" ? 0 : 1);
@@ -1492,6 +1697,7 @@ export class GameMap {
       if (pointers.size === 2) {
         const [a, b] = [...pointers.values()] as [{ x: number; y: number }, { x: number; y: number }];
         pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), zoom: this.zoom, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+        this.pinching = true;
         drag = null;
       }
     });
@@ -1528,7 +1734,10 @@ export class GameMap {
     const end = (e: PointerEvent): void => {
       pointers.delete(e.pointerId);
       c.classList.remove("dragging");
-      if (pointers.size < 2) pinch = null;
+      if (pointers.size < 2) {
+        pinch = null;
+        this.pinching = false;
+      }
       if (pointers.size > 0) return;
       // what the last tap did, for the browser tests
       this.canvas.dataset.tap = moved ? "drag" : e.type !== "pointerup" ? e.type : e.button !== 0 ? "button" : "";
@@ -1614,6 +1823,29 @@ function decodeGrid(flat: number[], box: [number, number, number, number], exten
     out[i + 1] = latToY(n - (flat[i + 1]! * (n - s)) / extent);
   }
   return out;
+}
+
+// A road name placed at a render zoom: its middle (x, y), angle, half-diagonal r and text width w in CSS pixels, and
+// the stretch (x1, y1)-(x2, y2) of length `len` pixels it sits on (world units otherwise).
+interface Label {
+  n: string;
+  x: number;
+  y: number;
+  a: number;
+  r: number;
+  w: number;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  len: number;
+}
+
+function roadOf(k: string, n: string | null, o: number, pts: Float64Array): Road {
+  return { k, n, o, pts, ...boundsOf([pts]) };
+}
+function areaOf(k: string, rings: Float64Array[]): Area {
+  return { k, rings, ...boundsOf(rings) };
 }
 
 function clampZoom(z: number): number {
