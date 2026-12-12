@@ -35,7 +35,7 @@ const AT = [-79.3852, 43.6498];
   // ana adds ben by name
   await A.p.click('#btn-social'); await A.p.waitForSelector('#so-add');
   await A.p.fill('#so-name', 'ben' + n); await A.p.click('#so-add button');
-  await A.p.waitForFunction(() => /Friend request sent/.test(document.getElementById('toasts').textContent));
+  await A.p.waitForFunction(() => /Friend request sent/.test(document.getElementById('toasts').textContent)).catch(async (e) => { console.log('DEBUG toasts:', await A.p.textContent('#toasts')); throw e; });
   console.log('ana:', (await A.p.textContent('#toasts')).match(/Friend request sent[^.]*\./)[0]);
   // ben sees it (the badge), accepts
   await B.p.waitForSelector('#social-badge:not([hidden])', { timeout: 40000 });
