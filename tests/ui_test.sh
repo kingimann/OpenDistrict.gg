@@ -52,6 +52,7 @@ PSQL "DELETE FROM inventories WHERE kind <> 'player'; DELETE FROM venues WHERE p
 node tests/browser/inventory.js "$OUT"
 node tests/browser/police.js "$OUT"   # a call sends officers; a chase; stopped; a bribe
 node tests/browser/taps.js "$OUT"   # taps on a phone select people, cars and houses; they stay selected
+node tests/browser/mapcache.js "$OUT"   # the map from cached bitmaps on a phone: pixel for pixel, recolours, frames only when needed
 PSQL "UPDATE settings SET value = '40' WHERE key = 'places.reach_m'" >/dev/null
 PSQL "UPDATE settings SET value = '120' WHERE key = 'street.crime_cooldown_s'" >/dev/null
 node tests/browser/email.js "$OUT"

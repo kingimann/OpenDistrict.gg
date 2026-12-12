@@ -79,3 +79,29 @@ found, worst first:
 * Tested by `tests/browser/mapcache.js` (phone): the cap, a drag draws only the new column, after panning away and back
   the map is pixel for pixel the map drawn from scratch, an owner change recolours at once, a name moves off the
   marker, no frames at city zoom when nothing moves.
+
+**Measured** (2026-12-12, phone profile, 4× CPU, live downtown Toronto; before = 98641bb, after = this change; runs
+back to back, before and after alternating):
+
+| | before, 4G | after, 4G | before, Fast 3G | after, Fast 3G |
+|---|---|---|---|---|
+| Walking at street zoom: frame median / p95 | 150 / 200 ms | **16.7 / 16.8 ms** | 117 / 167 ms | **16.7 / 16.8 ms** |
+| Walking: frames over 50 ms | 141 of 143 | **2 of 1176** | 168 of 170 | **2 of 1190** |
+| 5 km walk: frame median / p95 | 117 / 183 ms | **16.7 / 33 ms** | 100 / 167 ms | **16.7 / 33 ms** |
+| Panning: frame median / p95 | 33 / 183 ms | **16.7 / 33 ms** | 16.7 / 100 ms | **16.7 / 16.8 ms** |
+| Panning: long tasks | 106 (17.0 s) | **0** | 105 (9.3 s) | **0** |
+| Pinch zoom: frame median / p95 | 33 / 350 ms | 50 / **167 ms** | 33 / 217 ms | 33 / **133 ms** |
+| Pinch zoom: long tasks | 150 (33.6 s) | 168 (**18.2 s**) | 183 (27.2 s) | **130 (12.4 s)** |
+| Idle at street zoom: frame p95 | 50 ms | **16.8 ms** | 16.8 ms | 16.8 ms |
+| Main thread busy (idle + pan + zoom + walk) | 93.0 s | **55.6 s** | 76.1 s | **47.9 s** |
+| of which native canvas work | 80.0 s | **40.9 s** | 66.2 s | **37.5 s** |
+| of which map.js / street.js script | 4.9 / 3.1 s | 2.2 / 2.8 s | 3.8 / 2.1 s | 1.7 / 2.1 s |
+| Tile wanted to drawn, median / p95 | 2.27 / 3.65 s | 1.45 / 2.18 s | 3.27 / 6.28 s | 3.28 / 6.06 s |
+| Cold load: first map / map complete | 2.57 / 3.95 s | 2.54 / 3.63 s | 5.59 / 7.46 s | 5.86 / 7.69 s |
+| 5 km walk: JS heap | 7.7–40 MB | 9.3–37 MB | 9.6–41 MB | 7.6–36 MB |
+
+Notes: zoom is better at the tail (p95 and long-task time about halved) but its median frame on 4G went from 33 to
+50 ms. In this headless browser, scaling bitmaps is software work on the main thread; on an iPhone it is the GPU's.
+The next change (smooth zoom) and the street work (spikes when the view grows) address zoom further. Cold load and
+tile times are network-bound and within run-to-run noise (Fast 3G cold load +0.3 s, map blocks took longer in that
+run). Cached bitmaps on a phone: about 40 × 1 MB, outside the JS heap.
