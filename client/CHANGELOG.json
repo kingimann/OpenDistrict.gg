@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.23",
+    "date": "2026-12-12",
+    "title": "Places to visit",
+    "notes": [
+      "Stores, banks, gas stations, garages, hospitals, police stations, pawn shops, job boards, phone shops and car dealers are on the map, each in a real building with its own name and opening hours.",
+      "The new places button shows every kind with its icon: switch kinds on and off, or find the nearest one and walk there.",
+      "Walk into a bank to keep your money safe, pay off your wanted level at a police station, or pick up an errand from a job board.",
+      "Some places only show up once you have found them."
+    ]
+  },
+  {
     "version": "0.22",
     "date": "2026-12-12",
     "title": "People and cars move properly",

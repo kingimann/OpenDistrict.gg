@@ -588,3 +588,65 @@ public struct StreetLook : json.Fields {
     @json(required) public bool recognises
     @json(required) public StreetContact contact
 }
+
+// ---- places players can visit (migration 029)
+
+// A place: a store, bank, police station ... on a real building, with a made-up name; open by the local hour.
+@json(strict)
+public struct Place : json.Fields {
+    @json(required) public long id
+    @json(required) public string kind
+    @json(required) public string name
+    @json(required) public double lon
+    @json(required) public double lat
+    @json(required) public long opens
+    @json(required) public long closes
+    @json(required) public bool open
+}
+
+// POST /api/places/near {lon, lat}: the places within about a kilometre (hidden kinds only once found).
+@json(strict)
+public struct Places : json.Fields {
+    @json(required) public List<Place> places
+}
+
+// POST /api/places/nearest {kind}: the nearest place of a kind to the player, and how far.
+@json(strict)
+public struct PlaceNearest : json.Fields {
+    @json(required) public long id
+    @json(required) public string kind
+    @json(required) public string name
+    @json(required) public double lon
+    @json(required) public double lat
+    @json(required) public long opens
+    @json(required) public long closes
+    @json(required) public bool open
+    @json(required) public long metres
+}
+
+// A kind of place, for the legend: its label, icon colour, hours, and whether it is hidden until found.
+@json(strict)
+public struct PlaceKind : json.Fields {
+    @json(required) public string code
+    @json(required) public string label
+    @json(required) public string colour
+    @json(required) public long opens
+    @json(required) public long closes
+    @json(required) public bool hidden
+}
+
+// POST /api/places/kinds: every kind of place.
+@json(strict)
+public struct PlaceKinds : json.Fields {
+    @json(required) public List<PlaceKind> kinds
+}
+
+// POST /api/places/use {place, action, amount?}: what happened, the player's cash and bank balance, and an errand
+// taken from a job board.
+@json(strict)
+public struct PlaceUse : json.Fields {
+    @json(required) public string line
+    @json(required) public long cash
+    @json(required) public long bank
+    @json(required) public StreetTask? task
+}

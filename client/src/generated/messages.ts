@@ -336,6 +336,47 @@ export interface StreetLook {
   recognises: boolean;
   contact: StreetContact;
 }
+export interface Place {
+  id: number;
+  kind: string;
+  name: string;
+  lon: number;
+  lat: number;
+  opens: number;
+  closes: number;
+  open: boolean;
+}
+export interface Places {
+  places: Place[];
+}
+export interface PlaceNearest {
+  id: number;
+  kind: string;
+  name: string;
+  lon: number;
+  lat: number;
+  opens: number;
+  closes: number;
+  open: boolean;
+  metres: number;
+}
+export interface PlaceKind {
+  code: string;
+  label: string;
+  colour: string;
+  opens: number;
+  closes: number;
+  hidden: boolean;
+}
+export interface PlaceKinds {
+  kinds: PlaceKind[];
+}
+export interface PlaceUse {
+  line: string;
+  cash: number;
+  bank: number;
+  task: StreetTask | null;
+}
 export interface PropertyBills {
   id: number;
   lines: unknown;
