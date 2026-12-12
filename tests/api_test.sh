@@ -646,6 +646,9 @@ ok "$(echo "$R" | jq -c "[.success, .score, .pay]")" "[true,0.5,$(python3 -c "pr
 ok "$(curl -s -XPOST $B/api/street/errand/start -H "$J" -H "Authorization: Bearer $(curl -s -XPOST $B/api/guest | jq -r .token)" -d '{}' | jq -r .error)" "you have no errand to finish" "no errand, no game"
 PSQL "UPDATE settings SET value = CASE key WHEN 'street.hire_share' THEN '0.2' ELSE '150' END WHERE key IN ('street.hire_share', 'street.task_min_m')" >/dev/null
 PSQL "UPDATE players SET loc = ST_SetSRID(ST_MakePoint(-79.3852, 43.6498), 4326) WHERE id = $SID" >/dev/null   # back by the street
+# the script-timing checks above raised streeter's OkayGuard risk on purpose; put it back so later sections are not
+# rate-limited by it (their own checks add evidence of their own)
+PSQL "UPDATE ac_risk SET risk = 0, action = 'None' WHERE player_id = $SID" >/dev/null
 
 echo "the phone (031_phone.sql, 033_phone_items.sql): models, a phone shop, battery and charging, apps by phone, lost and broken, an inventory item"
 # a phone shop (029's places) on the fixture's shop building, open all day for the test
