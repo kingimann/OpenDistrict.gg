@@ -50,17 +50,90 @@ function HandleRequest(app.App a, http.Request q, string_view ip) -> http.Respon
         }
     }
     pg.Conn c = a.Take()
-    http.Response r = Run(a, ref c, q)
+    http.Response r = Run(a, ref c, q, ip)
     a.Give(own c)
     return r
 }
 
-function Run(app.App a, ref pg.Conn c, http.Request q) -> http.Response {
+// A request key from a JSON body ("key": 8 to 64 letters, digits, - or _), or "".
+function RequestKey(string_view body) -> string {
+    Map<string, string> m = Map<string, string>()
+    if (!jsonbody.Read(body, ref m)) {
+        return string("")
+    }
+    string k = jsonbody.Get(m, "key", "")
+    string_view v = k.AsStr()
+    if (v.length < 8 || v.length > 64) {
+        return string("")
+    }
+    for (unsigned long i = 0; i < v.length; i++) {
+        unsigned char ch = v[i]
+        bool ok = (ch >= 48 && ch <= 57) || (ch >= 65 && ch <= 90) || (ch >= 97 && ch <= 122) || ch == 45 || ch == 95
+        if (!ok) {
+            return string("")
+        }
+    }
+    return k
+}
+
+// OkayGuard (migration 020, docs/ANTICHEAT.md) around every request, as the SQL API's api_call does: a signed-in
+// player's action counts against their budget (halved on the RateLimit rung); a request key gets the first answer
+// back; a refusal is recorded as evidence when it is a sign of cheating.
+function Run(app.App a, ref pg.Conn c, http.Request q, string_view ip) -> http.Response {
+    long me = 0
+    string key = string("")
     try {
-        return try Route(a, ref c, q)
+        if (q.method.AsStr() == "POST") {
+            string token = web.BearerToken(q)
+            if (token.Length() > 0) {
+                me = try auth.PlayerOf(ref c, token.AsStr())
+            }
+            if (me > 0) {
+                pg.Params p = pg.Params()
+                p.Long(me)
+                try app.SqlRule(ref c, "SELECT coalesce(ac_before($1)::text, '')", p)
+                key = RequestKey(q.body.AsStr())
+                if (key.Length() > 0) {
+                    pg.Params k = pg.Params()
+                    k.Long(me)
+                    k.Text(key.AsStr())
+                    string kept = try app.SqlRule(ref c, "SELECT coalesce(idem_get($1, $2)::text, '')", k)
+                    if (kept.Length() > 0) {
+                        return web.Json(200, kept.AsStr())
+                    }
+                }
+            }
+        }
+        http.Response r = try Route(a, ref c, q)
+        if (me > 0 && key.Length() > 0 && r.status == 200) {
+            pg.Params k = pg.Params()
+            k.Long(me)
+            k.Text(key.AsStr())
+            k.Text(q.Path())
+            k.Text(r.body.AsStr())
+            try app.SqlRule(ref c, "SELECT coalesce(idem_put($1, $2, $3, $4::jsonb)::text, '')", k)
+        }
+        return r
     } catch (app.ApiError e) {
         match (e) {
-            Status(code, message) => return web.Error(code, message.AsStr())
+            Status(code, message) => {
+                if (me > 0) {
+                    app.Rollback(ref c)
+                    pg.Params o = pg.Params()
+                    o.Long(me)
+                    o.Text(ip)
+                    o.Text(q.method.AsStr())
+                    o.Text(q.Path())
+                    o.Long(code as long)
+                    o.Text(message.AsStr())
+                    try {
+                        try app.SqlRule(ref c, "SELECT coalesce(ac_observe($1, $2, $3, $4, $5::int, $6)::text, '')", o)
+                    } catch (app.ApiError ignored) {
+                        // recording evidence never breaks the answer
+                    }
+                }
+                return web.Error(code, message.AsStr())
+            }
             Db(d) => {
                 app.Rollback(ref c)
                 a.errors.Add(1, sync.Order.Relaxed)

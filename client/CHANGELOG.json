@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.11",
+    "date": "2026-12-12",
+    "title": "Fair play",
+    "notes": [
+      "A double tap or a retry never buys, sells or charges twice.",
+      "Cheating is watched for on the server (teleporting, flooding, money from nowhere) and slows cheaters down; honest players don't notice a thing."
+    ]
+  },
+  {
     "version": "0.10",
     "date": "2026-12-12",
     "title": "A proper welcome, and ten more cities",

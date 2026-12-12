@@ -314,6 +314,33 @@ PSQL "UPDATE travel_modes SET enabled = false WHERE mode = 'taxi'"
 ok "$(code "$(post /api/travel '{"mode":"jet","points":[[-79.3840,43.6498],[-79.3810,43.6498]],"key":"jet-key-00001"}')")" "400" "modes that are not open are refused"
 ok "$(code "$(post /api/travel '{"mode":"walk","points":"nonsense","key":"bad-body-0001"}')")|$(code "$(post /api/travel 'not json')")" "400|400" "bad bodies are refused"
 
+echo "anti-cheat (OkayGuard phase A, migration 020, docs/ANTICHEAT.md)"
+TC=$(curl -s -XPOST $B/api/register -H "$J" -d '{"username":"cheater","password":"cheater-password"}' | field '["token"]')
+CID=$(curl -s $B/api/me -H "Authorization: Bearer $TC" | field '["id"]')
+AC="Authorization: Bearer $TC"
+cpost() { curl -s -w ' %{http_code}' -XPOST "$B$1" -H "$AC" -H "$J" -d "$2"; }
+PSQL "UPDATE properties SET owner_player_id = NULL, acquired_at = NULL WHERE id = 2" >/dev/null
+R1=$(cpost /api/properties/2/buy '{"key":"buy-key-0000001"}'); R2=$(cpost /api/properties/2/buy '{"key":"buy-key-0000001"}')
+ok "$(code "$R1")|$(code "$R2")|$(body "$R2" | field '["amount"]')|$(PSQL "SELECT count(*) FROM ledger WHERE player_id = $CID AND kind = 'purchase'")" "200|200|$(body "$R1" | field '["amount"]')|1" "a buy sent twice with the same key is done once and answered the same"
+ok "$(code "$(cpost /api/properties/2/buy '{"key":"buy-key-0000002"}')")" "409" "a new key is a new request (already owned)"
+S1=$(cpost /api/properties/2/sell '{"key":"sell-key-000001"}'); S2=$(cpost /api/properties/2/sell '{"key":"sell-key-000001"}')
+ok "$(code "$S1")|$(code "$S2")|$(PSQL "SELECT count(*) FROM ledger WHERE player_id = $CID AND kind = 'sale'")" "200|200|1" "a sale sent twice is paid once"
+PSQL "UPDATE players SET loc = ST_SetSRID(ST_MakePoint(-79.3855, 43.6498), 4326) WHERE id = $CID" >/dev/null
+for i in 1 2 3 4 5 6 7; do cpost /api/travel "{\"mode\":\"walk\",\"points\":[[-79.381,43.6498],[-79.3805,43.6498]],\"key\":\"teleport-try-$i\"}" >/dev/null; done
+ok "$(PSQL "SELECT count(*) FROM ac_evidence WHERE player_id = $CID AND kind = 'Teleport'")|$(PSQL "SELECT action FROM ac_risk WHERE player_id = $CID")|$(PSQL "SELECT round(risk) >= 40 FROM ac_risk WHERE player_id = $CID")" "7|RateLimit|t" "teleport attempts are evidence; the risk climbs the ladder to RateLimit"
+ok "$(PSQL "SELECT string_agg(level || ':' || rule, ',' ORDER BY id) FROM ac_incidents WHERE subject = '$CID'")" "log:srv.teleport,log:srv.teleport,warn:srv.teleport" "each step up the ladder is an incident (Log, Flag, RateLimit)"
+ok "$(PSQL "SELECT count(*) FROM ac_incidents WHERE subject = '$CID' AND (prev_hash IS NULL OR prev_hash <> record_hash) AND record_hash ~ '^[0-9a-f]{64}$'")" "3" "incidents are hash-chained"
+PSQL "UPDATE settings SET value = '4' WHERE key = 'limits.player_per_minute'; DELETE FROM rate_limits WHERE key = 'player:$CID'" >/dev/null
+C1=$(code "$(cpost /api/travel/cancel '{}')"); C2=$(code "$(cpost /api/travel/cancel '{}')"); C3=$(code "$(cpost /api/travel/cancel '{}')")
+ok "$C1|$C2|$C3" "200|200|429" "on the RateLimit rung the budget is halved (4 a minute -> 2)"
+ok "$(PSQL "SELECT count(*) FROM ac_evidence WHERE player_id = $CID AND kind = 'MessageBurst'")" "1" "and going over it is evidence too"
+PSQL "UPDATE settings SET value = '120' WHERE key = 'limits.player_per_minute'; UPDATE ac_risk SET updated_at = now() - interval '2 hours' WHERE player_id = $CID" >/dev/null
+ok "$(PSQL "SELECT round(ac_risk_now($CID)) < 4")" "t" "risk decays with its half-life (30 minutes)"
+ok "$(PSQL "INSERT INTO ac_incidents (subject, rule, category, severity, source, level, why, record_hash) VALUES ('1', 'web.devtools', 'Debugger', 1, 'client', 'ban', 'x', 'x')" 2>&1 | grep -c ac_incidents_no_client_ban)" "1" "a client finding can never ban (OkayGuard's constraint)"
+PSQL "INSERT INTO ledger (player_id, amount, balance, kind, ref_id) VALUES ($CID, 900000, 900000, 'income', 2)" >/dev/null
+ok "$(PSQL "SELECT ac_scan_economy() >= 1")|$(PSQL "SELECT count(*) FROM ac_evidence WHERE player_id = $CID AND kind = 'EconomyDelta'")" "t|1" "income far above what a player's properties pay is EconomyDelta evidence"
+ok "$(code "$(cpost /api/travel '{"mode":"walk","points":"x","key":"malformed-001"}')")|$(PSQL "SELECT count(*) FROM ac_evidence WHERE player_id = $CID AND kind = 'Malformed'")" "400|1" "malformed requests are refused and counted"
+
 echo "the start, homes, rent, odd jobs, the guest deadline (migration 018, docs/PROGRESSION.md)"
 PSQL "UPDATE settings SET value = '5000' WHERE key = 'economy.starting_cash';
       UPDATE categories SET min_level = CASE code WHEN 'house' THEN 4 WHEN 'vacant' THEN 5 WHEN 'retail' THEN 5 WHEN 'apartment' THEN 6 WHEN 'restaurant' THEN 6 WHEN 'office' THEN 7 WHEN 'warehouse' THEN 7 WHEN 'factory' THEN 8 WHEN 'hotel' THEN 9 WHEN 'nightclub' THEN 10 WHEN 'complex' THEN 11 WHEN 'casino' THEN 12 END;
