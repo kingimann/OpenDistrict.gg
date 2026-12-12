@@ -8,11 +8,11 @@ import { LiveEvents } from "./live.js";
 import { RealtimeEvents, type RealtimeConfig } from "./realtime.js";
 import { Updater, changelog, changelogHtml } from "./updater.js";
 import { ask, askText, lockBrowserUi, fullscreenSupported, toggleFullscreen } from "./ui.js";
-import { MOOD_TEXT, type Person } from "./street.js";
+import { MOOD_COLOUR, MOOD_TEXT, type Person } from "./street.js";
 import { findRoute, estimate, durationText, distanceText, metersBetween } from "./travel.js";
 import type {
   ActionReply, Credentials, GameEvent, Inspection, PlaceOffer, PropertyBills, StartCity, TravelMode, TravelState, TileLoaded, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
-  Region, SearchHit, TokenReply,
+  Region, SearchHit, TokenReply, StreetChallenge, StreetContact, StreetOutcome, StreetPlace, StreetReply, StreetStatus,
 } from "./generated/messages.js";
 
 function $<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -205,7 +205,10 @@ async function loadMe(): Promise<void> {
   try {
     const first = !me;
     showPlayer(await Api.get<Player>("/api/me"));
-    if (first) await loadTravel();
+    if (first) {
+      await loadTravel();
+      void loadStreet();
+    }
   } catch {
     showPlayer(null);
   }
@@ -915,53 +918,361 @@ map.onStreet(async (lon, lat) => {
   void openTravelSheet({ lon, lat, label: "This street" });
 });
 
-// ---- street life (docs/STREET_LIFE.md): talking to people, in person only
+// ---- street life (docs/STREET_LIFE.md, server migration 025): people on the street, in person only. A tap on a dot
+// opens what you can do with them; the server decides every outcome. Pickpocketing and mugging are short games the
+// server sets and checks.
 
 const TALK_M = 30;
-let talkTimer = 0;
+let talkWith: { p: Person; lon: number; lat: number; contact: StreetContact | null } | null = null;
+let followTimer = 0;
+const REL_TEXT = (r: number): string => (r >= 6 ? "a friend" : r >= 3 ? "knows you" : r > 0 ? "met you" : r < -2 ? "dislikes you" : "");
+
 function hideTalk(): void {
-  window.clearTimeout(talkTimer);
   $("talk").hidden = true;
+  talkWith = null;
 }
-map.onPerson((p: Person, lon, lat) => {
-  const card = $("talk");
+
+function talkHead(): void {
+  if (!talkWith) return;
+  const { p, contact } = talkWith;
+  const mood = contact?.mood ?? p.mood;
+  const dot = $("talk-dot");
+  dot.className = `pdot ${p.kind === "police" ? "police" : ""}`;
+  dot.style.background = p.kind === "police" ? "" : MOOD_COLOUR[mood as keyof typeof MOOD_COLOUR] ?? "#888";
+  $("talk-name").textContent = p.kind === "car" ? "Police patrol" : p.kind === "police" ? `Officer ${p.name.split(" ")[1]}` : contact?.name ?? p.name;
+  $("talk-mood").textContent = p.kind === "walker" ? MOOD_TEXT[mood as keyof typeof MOOD_TEXT] ?? mood : "On patrol";
+  $("talk-mood").dataset.mood = p.kind === "walker" ? mood : "police";
+  $("talk-rel").textContent = contact ? [REL_TEXT(contact.rel), contact.recruited ? "with you" : ""].filter(Boolean).join(" · ") : "";
+}
+
+function talkActs(): void {
+  if (!talkWith) return;
+  const { p, lon, lat } = talkWith;
   const from = map.characterAt();
   const far = !from ? null : metersBetween(from, [lon, lat]);
-  const who = p.kind === "car" ? "Police patrol" : p.kind === "police" ? `Officer ${p.name.split(" ")[1]}` : p.name;
-  const sub = p.kind === "walker" ? MOOD_TEXT[p.mood] : p.kind === "police" ? "On patrol" : "Driving the beat";
-  $("talk-face").style.setProperty("--top", p.look.top);
-  $("talk-face").style.setProperty("--head", p.look.hat ?? p.look.hair);
-  $("talk-face").style.setProperty("--skin", p.look.skin);
-  $("talk-face").className = `face ${p.kind}`;
-  $("talk-name").textContent = who;
-  $("talk-mood").textContent = sub;
-  $("talk-mood").dataset.mood = p.kind === "walker" ? p.mood : "police";
-  const line = $("talk-line"), walk = $("talk-walk") as HTMLButtonElement;
+  const b = (act: string, label: string, cls = "ghost"): string => `<button type="button" class="${cls}" data-street="${act}">${label}</button>`;
+  let html = "";
   if (!me || !travel?.loc) {
-    line.textContent = "Choose where you start first, then walk up and talk.";
-    walk.hidden = true;
+    $("talk-line").textContent = "Choose where you start first, then walk up to people.";
   } else if (p.kind === "car") {
-    line.textContent = "The patrol car rolls on by.";
-    walk.hidden = true;
+    $("talk-line").textContent = "The patrol car rolls on by.";
   } else if (far === null || far > TALK_M) {
-    line.textContent = `Too far away to talk${far !== null ? ` (${distanceText(far)})` : ""}. Walk within ${TALK_M} m.`;
-    walk.hidden = !!travel.trip;
-    walk.onclick = (): void => {
-      hideTalk();
-      void openTravelSheet({ lon, lat, label: "Over there" });
-    };
+    $("talk-line").textContent = `Too far away${far !== null ? ` (${distanceText(far)})` : ""}. Walk within ${TALK_M} m to talk.`;
+    if (!travel.trip) html += b("walkover", "Walk over", "gold");
+  } else if (p.kind === "police") {
+    html += b("talk", "Talk");
   } else {
-    line.textContent = `“${p.line}”`;
-    walk.hidden = true;
+    html += b("talk", "Talk") + b("directions", "Directions") + b("give", "Give money") + b("compliment", "Compliment")
+      + b("insult", "Insult") + b("hire", "Ask for work") + b("recruit", "Recruit")
+      + b("pickpocket", me.guest ? "🔒 Pickpocket" : "Pickpocket", "ghost crime") + b("mug", me.guest ? "🔒 Mug" : "Mug", "ghost crime");
   }
+  html += b("follow", "Follow") + b("ignore", "Ignore");
+  $("talk-acts").innerHTML = html;
+}
+
+map.onPerson((p: Person, lon, lat) => {
+  if (p.kind === "traffic") return;
+  window.clearInterval(followTimer);
+  talkWith = { p, lon, lat, contact: null };
+  $("talk-line").textContent = "";
+  $("talk-extra").innerHTML = "";
+  talkHead();
+  talkActs();
+  const card = $("talk");
   card.hidden = false;
   card.classList.remove("pop");
   void card.offsetWidth;
   card.classList.add("pop");
-  window.clearTimeout(talkTimer);
-  talkTimer = window.setTimeout(hideTalk, 9000);
 });
 $("talk-close").addEventListener("click", hideTalk);
+
+// The person's place now (they keep walking): what the server checks against where you are.
+function streetBody(extra: Record<string, unknown>): Record<string, unknown> | null {
+  if (!talkWith) return null;
+  const now = map.personPlace(talkWith.p.id);
+  if (now) {
+    talkWith.lon = now.lon;
+    talkWith.lat = now.lat;
+  }
+  return { ped: talkWith.p.id, at: [talkWith.lon, talkWith.lat], name: talkWith.p.name, mood: talkWith.p.mood, key: newKey(), ...extra };
+}
+
+function placeButton(pl: StreetPlace, label: string): string {
+  return `<button type="button" class="ghost small" data-street="goto" data-lon="${pl.lon}" data-lat="${pl.lat}" data-prop="${pl.property}" data-label="${esc(pl.label)}">${icon("walk")}${esc(label)}</button>`;
+}
+
+async function streetAct(action: string, extra: Record<string, unknown> = {}): Promise<void> {
+  const body = streetBody({ action, ...extra });
+  if (!body || !talkWith) return;
+  try {
+    const r = await Api.post<StreetReply>("/api/street/act", body);
+    talkWith.contact = r.contact;
+    talkHead();
+    $("talk-line").textContent = r.line ? `“${r.line}”` : "";
+    let extraHtml = "";
+    if (r.hint) extraHtml += placeButton(r.hint, `Go to ${r.hint.label}`);
+    if (r.place) {
+      extraHtml += placeButton(r.place, `Walk to ${r.place.label}`);
+      void openTravelSheet({ lon: r.place.lon, lat: r.place.lat, property: r.place.property, label: r.place.label });
+    }
+    $("talk-extra").innerHTML = extraHtml;
+    if (me && r.cash !== me.cash) showPlayer({ ...me, cash: r.cash, reputation: r.reputation });
+    showStreet(r.wanted, null, r.task);
+  } catch (err) {
+    if (!(await guestGate(err))) $("talk-line").textContent = message(err);
+  }
+}
+
+$("talk").addEventListener("click", async (e) => {
+  const t = (e.target as HTMLElement).closest<HTMLElement>("[data-street]");
+  if (!t || !talkWith) return;
+  const act = t.dataset.street!;
+  if (act === "ignore") {
+    hideTalk();
+    return;
+  }
+  if (act === "follow") {
+    const id = talkWith.p.id;
+    hideTalk();
+    window.clearInterval(followTimer);
+    let n = 0;
+    followTimer = window.setInterval(() => {
+      const at = map.personPlace(id);
+      if (!at || ++n > 40) {
+        window.clearInterval(followTimer);
+        if (!at) toast("You lost sight of them.");
+        return;
+      }
+      map.flyTo(at.lon, at.lat, Math.max(map.currentZoom, 17.5));
+    }, 600);
+    toast("Following them for a while. Tap the map to stop.");
+    return;
+  }
+  if (act === "walkover") {
+    const { lon, lat } = talkWith;
+    hideTalk();
+    void openTravelSheet({ lon, lat, label: "Over there" });
+    return;
+  }
+  if (act === "goto") {
+    const prop = Number(t.dataset.prop);
+    const dest = { lon: Number(t.dataset.lon), lat: Number(t.dataset.lat), label: t.dataset.label ?? "There" };
+    void openTravelSheet(prop ? { ...dest, property: prop } : dest);
+    return;
+  }
+  if (act === "directions") {
+    $("talk-extra").innerHTML = ["food", "shop", "hotel", "office", "nightlife", "work"]
+      .map((k) => `<button type="button" class="ghost small" data-street="dir" data-to="${k}">${k[0]!.toUpperCase() + k.slice(1)}</button>`).join("");
+    $("talk-line").textContent = "Where to?";
+    return;
+  }
+  if (act === "dir") {
+    await streetAct("directions", { to: t.dataset.to });
+    return;
+  }
+  if (act === "give") {
+    $("talk-extra").innerHTML = [10, 50, 100].map((v) => `<button type="button" class="ghost small" data-street="giveamt" data-amount="${v}">${money(v)}</button>`).join("");
+    $("talk-line").textContent = "How much?";
+    return;
+  }
+  if (act === "giveamt") {
+    await streetAct("give", { amount: Number(t.dataset.amount) });
+    return;
+  }
+  if (act === "pickpocket" || act === "mug") {
+    await startChallenge(act);
+    return;
+  }
+  await streetAct(act);
+});
+map.onStreet(() => window.clearInterval(followTimer));
+
+// ---- wanted stars, jail and the errand under way
+
+let errandTimer = 0;
+function showStreet(wanted: number, jailedUntil: string | null, task: StreetReply["task"] | undefined): void {
+  const w = $("wanted");
+  if (jailedUntil && new Date(jailedUntil).getTime() > Date.now()) {
+    w.textContent = `In jail until ${new Date(jailedUntil).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
+    w.hidden = false;
+  } else {
+    w.textContent = "★".repeat(Math.max(0, Math.min(5, wanted)));
+    w.title = `Wanted level ${wanted}: lie low and it fades`;
+    w.hidden = wanted <= 0;
+  }
+  if (task === undefined) return;
+  window.clearInterval(errandTimer);
+  const e = $("errand");
+  if (!task) {
+    e.hidden = true;
+    return;
+  }
+  const tick = (): void => {
+    const left = (new Date(task.expiresAt).getTime() - Date.now()) / 1000;
+    if (left <= 0) {
+      e.hidden = true;
+      window.clearInterval(errandTimer);
+      return;
+    }
+    $("errand-text").textContent = `${task.kind === "delivery" ? "Deliver to" : "Help move to"} ${task.label} · ${money(task.pay)} · ${durationText(left)} left`;
+  };
+  tick();
+  e.hidden = false;
+  e.dataset.lon = String(task.lon);
+  e.dataset.lat = String(task.lat);
+  errandTimer = window.setInterval(tick, 1000);
+}
+$("errand-text").addEventListener("click", () => {
+  const e = $("errand");
+  void openTravelSheet({ lon: Number(e.dataset.lon), lat: Number(e.dataset.lat), label: $("errand-text").textContent ?? "Errand" });
+});
+$("errand-done").addEventListener("click", async () => {
+  try {
+    await Api.post("/api/street/deliver", { key: newKey() });
+    toast("Errand done: paid.", "good");
+    $("errand").hidden = true;
+    window.clearInterval(errandTimer);
+    void loadMe();
+  } catch (err) {
+    toast(message(err), true);
+  }
+});
+async function loadStreet(): Promise<void> {
+  if (!me) return;
+  try {
+    const s = await Api.get<StreetStatus>("/api/street/status");
+    showStreet(s.wanted, s.jailedUntil, s.task);
+  } catch {
+    // older server: no street status
+  }
+}
+
+// ---- the challenges: our own little games, played in the page, checked by the server
+
+const ARROW: Record<string, string> = { up: "↑", right: "→", down: "↓", left: "←" };
+
+async function startChallenge(kind: "pickpocket" | "mug"): Promise<void> {
+  const body = streetBody({ kind });
+  if (!body) return;
+  let ch: StreetChallenge;
+  try {
+    ch = await Api.post<StreetChallenge>("/api/street/challenge", body);
+  } catch (err) {
+    if (!(await guestGate(err))) $("talk-line").textContent = message(err);
+    return;
+  }
+  $("talk").hidden = true;
+  const answer = kind === "pickpocket" ? await playPickpocket(ch) : await playMug(ch);
+  $("game").hidden = true;
+  try {
+    const r = await Api.post<StreetOutcome>("/api/street/resolve", { id: ch.id, key: newKey(), ...answer });
+    toast(r.line, r.success ? "good" : true);
+    if (me) showPlayer({ ...me, cash: r.cash });
+    showStreet(r.wanted, r.jailedUntil, undefined);
+  } catch (err) {
+    toast(message(err), true);
+  }
+  hideTalk();
+}
+
+// Pickpocket: watch their attention; when they look away, reach in. Reach in `taps` times; never while they watch.
+function playPickpocket(ch: StreetChallenge): Promise<{ taps: number[] }> {
+  return new Promise((resolve) => {
+    $("game-title").textContent = "Pickpocket";
+    $("game-help").textContent = `Wait until they look away, then reach in. ${ch.taps} times, never while they are watching.`;
+    $("game-body").innerHTML = `<div class="eye" id="gp-eye">Watching</div><div class="attention"><i id="gp-att"></i></div>
+      <button type="button" class="gold reach" id="gp-reach">Reach in · 0/${ch.taps}</button>`;
+    $("game").hidden = false;
+    const start = performance.now();
+    const taps: number[] = [];
+    let done = false, raf = 0;
+    const inWindow = (t: number): boolean => ch.windows.some(([a, b]) => t >= a! && t <= b!);
+    // attention: high, falling in the 250 ms before a window, low inside it, rising after
+    const attention = (t: number): number => {
+      let v = 1;
+      for (const [a, b] of ch.windows) {
+        if (t >= a! && t <= b!) return 0.08;
+        if (t < a! && a! - t < 250) v = Math.min(v, 0.08 + (0.92 * (a! - t)) / 250);
+        if (t > b! && t - b! < 200) v = Math.min(v, 0.08 + (0.92 * (t - b!)) / 200);
+      }
+      return v;
+    };
+    const finish = (): void => {
+      if (done) return;
+      done = true;
+      cancelAnimationFrame(raf);
+      resolve({ taps });
+    };
+    const frame = (): void => {
+      const t = performance.now() - start;
+      const a = attention(t);
+      $("gp-att").style.width = `${Math.round(a * 100)}%`;
+      const eye = $("gp-eye");
+      eye.classList.toggle("away", a < 0.3);
+      eye.textContent = a < 0.3 ? "Looking away" : "Watching";
+      $("game-time").style.transform = `scaleX(${Math.max(0, 1 - t / ch.timeMs)})`;
+      if (t >= ch.timeMs) return finish();
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    $("gp-reach").addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      if (done) return;
+      const t = Math.round(performance.now() - start);
+      taps.push(t);
+      const hits = new Set(taps.filter(inWindow).map((x) => ch.windows.findIndex(([a, b]) => x >= a! && x <= b!))).size;
+      $("gp-reach").textContent = `Reach in · ${hits}/${ch.taps}`;
+      if (!inWindow(t) || hits >= ch.taps) setTimeout(finish, 150);
+    });
+  });
+}
+
+// Mug: size them up (the moves show for a moment), then make the moves in order before they run.
+function playMug(ch: StreetChallenge): Promise<{ moves: Array<{ d: string; t: number }> }> {
+  return new Promise((resolve) => {
+    $("game-title").textContent = "Mug";
+    $("game-help").textContent = "Remember the moves, then make them in order before they run.";
+    $("game-body").innerHTML = `<div class="moves" id="gm-moves">${ch.moves.map((d) => `<span>${ARROW[d] ?? "?"}</span>`).join("")}</div>
+      <div class="pad">${["up", "left", "down", "right"].map((d) => `<button type="button" class="ghost" data-d="${d}" disabled>${ARROW[d]}</button>`).join("")}</div>`;
+    $("game").hidden = false;
+    const start = performance.now();
+    const moves: Array<{ d: string; t: number }> = [];
+    let done = false, raf = 0, hidden = false;
+    const finish = (): void => {
+      if (done) return;
+      done = true;
+      cancelAnimationFrame(raf);
+      resolve({ moves });
+    };
+    const frame = (): void => {
+      const t = performance.now() - start;
+      if (!hidden && t >= ch.showMs) {
+        hidden = true;
+        $("gm-moves").innerHTML = ch.moves.map(() => "<span>?</span>").join("");
+        for (const b of $("game-body").querySelectorAll<HTMLButtonElement>(".pad button")) b.disabled = false;
+      }
+      $("game-time").style.transform = `scaleX(${Math.max(0, 1 - t / ch.timeMs)})`;
+      if (t >= ch.timeMs) return finish();
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    for (const b of $("game-body").querySelectorAll<HTMLButtonElement>(".pad button")) {
+      b.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        if (done || b.disabled) return;
+        const d = b.dataset.d!;
+        moves.push({ d, t: Math.round(performance.now() - start) });
+        const spans = $("gm-moves").querySelectorAll("span");
+        const k = moves.length - 1;
+        if (spans[k]) {
+          spans[k]!.textContent = ARROW[d] ?? "?";
+          spans[k]!.classList.add("done");
+        }
+        if (d !== ch.moves[k] || moves.length >= ch.moves.length) setTimeout(finish, 150);
+      });
+    }
+  });
+}
 
 $("btn-zoomin").addEventListener("click", () => map.zoomBy(1));
 $("btn-zoomout").addEventListener("click", () => map.zoomBy(-1));

@@ -442,3 +442,93 @@ public struct StreamHello : json.Fields {
     @json(required) public long player
     @json(required) public long after
 }
+
+// ---- street life (migration 025)
+
+// A person on the street as the player knows them: ped is the id the page made (tile/tile/window/n, or tile/tile/Ln for
+// a local); rel how they feel about the player, -10 .. 10.
+@json(strict)
+public struct StreetContact : json.Fields {
+    @json(required) public string ped
+    @json(required) public string name
+    @json(required) public string mood
+    @json(required) public long rel
+    @json(required) public bool recruited
+}
+
+// A place someone pointed to (a tip, directions, an errand's destination).
+@json(strict)
+public struct StreetPlace : json.Fields {
+    @json(required) public string kind
+    @json(required) public string label
+    @json(required) public double lon
+    @json(required) public double lat
+    @json(required) public long property
+}
+
+// An errand for someone: go to (lon, lat) before expiresAt, then POST /api/street/deliver.
+@json(strict)
+public struct StreetTask : json.Fields {
+    @json(required) public long id
+    @json(required) public string kind
+    @json(required) public string label
+    @json(required) public double lon
+    @json(required) public double lat
+    @json(required) public long pay
+    @json(required) public string expiresAt
+}
+
+// POST /api/street/act: what happened (talk, directions, give, compliment, insult, hire, recruit).
+@json(strict)
+public struct StreetReply : json.Fields {
+    @json(required) public string action
+    @json(required) public StreetContact contact
+    @json(required) public string? line
+    @json(required) public StreetPlace? hint
+    @json(required) public StreetPlace? place
+    @json(required) public StreetTask? task
+    @json(required) public long cash
+    @json(required) public long reputation
+    @json(required) public long wanted
+}
+
+// POST /api/street/challenge: the game to play. Pickpocket: tap during `taps` of the windows ([from, to] ms after the
+// start) and never outside one. Mug: the moves are shown for showMs, then repeated in order. All within timeMs.
+@json(strict)
+public struct StreetChallenge : json.Fields {
+    @json(required) public string id
+    @json(required) public string kind
+    @json(required) public double difficulty
+    @json(required) public long timeMs
+    @json(required) public long taps
+    @json(required) public List<List<long>> windows
+    @json(required) public List<string> moves
+    @json(required) public long showMs
+    @json(required) public string expiresAt
+    @json(required) public StreetContact contact
+}
+
+// POST /api/street/resolve: how it went.
+@json(strict)
+public struct StreetOutcome : json.Fields {
+    @json(required) public bool success
+    @json(required) public string kind
+    @json(required) public long loot
+    @json(required) public string line
+    @json(required) public long wanted
+    @json(required) public bool caught
+    @json(required) public long fine
+    @json(required) public string? jailedUntil
+    @json(required) public long cash
+    @json(required) public long skill
+}
+
+// GET /api/street/status.
+@json(strict)
+public struct StreetStatus : json.Fields {
+    @json(required) public long wanted
+    @json(required) public string? jailedUntil
+    @json(required) public long skill
+    @json(required) public StreetTask? task
+    @json(required) public List<StreetContact> contacts
+}

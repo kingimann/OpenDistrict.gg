@@ -85,10 +85,41 @@ and blue with a light bar, ordinary traffic in its own paint. Cars keep to the w
 migration 024) and stop at the end of one rather than turn round; people on foot walk either way. One-way roads show
 arrows from zoom 16. Street life can be turned off with `?street=off` (or `openwar.street = off` in the browser).
 
+## Phase 2: talking to people, and the street crimes (migration 025)
+
+Tap a dot within 30 m (the server checks where you are, that the person's place is a street, and that their id is
+current): **Talk** (a line by mood and time of day, sometimes a tip: a property for sale nearby, a place hiring, a rumour),
+**Directions** (food, shop, hotel, office, nightlife, work: the nearest one, with the route shown), **Give money** ($10,
+$50, $100: they like you more, +1 reputation once a day per person for $20 or more, at most 10 a day), **Compliment**,
+**Insult** (an angry person may call the police: a wanted star), **Ask for work** (about one in five has an errand: take
+something to a place a few hundred metres away within 15 minutes, paid when you are there), **Recruit** (people who know
+you well join your contacts, for organisations later), **Pickpocket**, **Mug**, **Follow**, **Ignore**. Two locals per map
+tile keep the same id and name all day, so the server remembers them (`street_contacts`: name, mood, how they feel about
+you, recruited) and meeting them again is consistent; what happened to a person (robbed: on guard for an hour) is shared.
+
+**Pickpocket and mug are short games the server sets and checks** (`street_challenges`): the server picks a seed and a
+difficulty (the person's mood: drunk easier, scared harder; the time of day; the player's practice) and sends the game;
+the page plays it and sends the inputs with their times; the server checks the answer, that it is not late, that it is
+answered once (a replay is refused), and that the timing is a person's: inputs faster than `street.human_ms` after a cue,
+or more time claimed than really passed, are refused and recorded as `BotTiming` evidence for OkayGuard.
+
+* **Pickpocket:** the target's attention rises and falls; reach in while they look away, three times, never while they
+  watch. Windows are shorter when it is harder.
+* **Mug:** moves are shown for a moment (shorter when harder), then made in order before they run (4 to 7 moves).
+* **Outcome:** success: cash (more when harder), +1 practice, and a small chance someone saw (a wanted star). Failure:
+  noticed, the person angry or scared; the police come with `street.police_base` + `street.police_per_wanted` × stars:
+  a fine (10 % of cash, at least $50) or, from the third star, jail (4 minutes per star: no walking, jobs or street
+  actions). Otherwise a star or two. Stars fade one per 10 minutes. Not for guests; one attempt per 2 minutes.
+
+Every chance, time, reward and cooldown is a `street.*` setting. Police on foot are not robbed in the page; the server
+cannot tell them from other people yet (phase 3 gives districts a police level and the server their numbers).
+
 ## Phases
 
 1. Pedestrians and police on the map (client, deterministic), talking. **Done** (`client/src/street.ts`, drawn on a
    canvas of its own over the map at up to 30 frames a second; `tests/browser/street.js`). Police numbers are a
    constant for now, until districts carry a police level (phase 2).
-2. Server events and the pedestrians' reactions; witness and report.
+2. Talking to people, errands, wanted level, fines and jail, pickpocket and mug as server-checked games. **Done**
+   (migration 025, `tests/browser/street2.js`). Still to come in this phase: server events and the pedestrians'
+   reactions; witness and report.
 3. Street crime, wanted level, police response, fines and jail; break-ins tied to property condition and insurance.

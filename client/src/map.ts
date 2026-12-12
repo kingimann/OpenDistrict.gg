@@ -214,6 +214,12 @@ export class GameMap {
   onStreet(f: (lon: number, lat: number) => void): void {
     this.streetListeners.push(f);
   }
+  // Where a person on the street is now (degrees), or null when not drawn.
+  personPlace(id: string): { lon: number; lat: number; person: Person } | null {
+    const p = this.street.find(id);
+    return p ? { lon: xToLon(p.x), lat: yToLat(p.y), person: p } : null;
+  }
+
   // A tap on a person or a police patrol: who, and where they are (degrees).
   onPerson(f: (p: Person, lon: number, lat: number) => void): void {
     this.personListeners.push(f);
@@ -1059,6 +1065,8 @@ export class GameMap {
     // for the browser tests: how many are out, and where one of each kind is on screen
     const ds = this.overlay.dataset;
     ds.count = String(people.length);
+    ds.people = JSON.stringify(people.filter((x) => x.kind === "walker" && x.alpha > 0.9).slice(0, 12)
+      .map((x) => ({ id: x.id, sx: Math.round(this.sx(x.x)), sy: Math.round(this.sy(x.y)), lon: xToLon(x.x), lat: yToLat(x.y) })));
     for (const k of ["walker", "police", "car", "traffic"]) {
       const q = people.find((x) => x.kind === k && x.alpha > 0.9 && this.sx(x.x) > 40 && this.sx(x.x) < this.width - 40 && this.sy(x.y) > 80 && this.sy(x.y) < this.height - 120);
       ds[k] = q ? `${Math.round(this.sx(q.x))},${Math.round(this.sy(q.y))}` : "";

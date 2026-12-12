@@ -44,6 +44,13 @@ function CheckAs(string_view type, string_view text) -> string {
     if (type == "TravelJob") { return Check<messages.TravelJob>(text) }
     if (type == "StartCity") { return Check<messages.StartCity>(text) }
     if (type == "PlaceOffer") { return Check<messages.PlaceOffer>(text) }
+    if (type == "StreetContact") { return Check<messages.StreetContact>(text) }
+    if (type == "StreetPlace") { return Check<messages.StreetPlace>(text) }
+    if (type == "StreetTask") { return Check<messages.StreetTask>(text) }
+    if (type == "StreetReply") { return Check<messages.StreetReply>(text) }
+    if (type == "StreetChallenge") { return Check<messages.StreetChallenge>(text) }
+    if (type == "StreetOutcome") { return Check<messages.StreetOutcome>(text) }
+    if (type == "StreetStatus") { return Check<messages.StreetStatus>(text) }
     if (type == "RentOffer") { return Check<messages.RentOffer>(text) }
     if (type == "JobOffer") { return Check<messages.JobOffer>(text) }
     if (type == "List<StartCity>") { return Check<List<messages.StartCity>>(text) }
