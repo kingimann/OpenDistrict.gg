@@ -91,7 +91,7 @@ public function Buildings(ref pg.Conn c, Box b, long zoom, long viewer, bool enc
     sql.Append(if (enc) "4096" else "0")
     sql.Append(""",
             'buildings', coalesce(json_agg(json_build_object('id', s.id, 'c', s.category, 'o', s.owner_player_id,
-                'm', coalesce(s.owner_player_id = $7, false), 'n', s.name, 'v', s.value, 'l', s.min_level,
+                'm', coalesce(s.owner_player_id = $7, false), 'n', NULL, 'v', s.value, 'l', s.min_level,
                 'rings', """)
     string degrees = Rings("s.geom")
     sql.Append(if (enc) "map_rings(s.geom, $1, $2, $3, $4)" else degrees.AsStr())

@@ -40,6 +40,7 @@ function CheckAs(string_view type, string_view text) -> string {
     if (type == "List<GameEvent>") { return Check<List<messages.GameEvent>>(text) }
     if (type == "OwnerChange") { return Check<messages.OwnerChange>(text) }
     if (type == "StreamHello") { return Check<messages.StreamHello>(text) }
+    if (type == "MapBlock") { return Check<messages.MapBlock>(text) }
     if (type == "TravelState") { return Check<messages.TravelState>(text) }
     if (type == "Trip") { return Check<messages.Trip>(text) }
     if (type == "TravelMode") { return Check<messages.TravelMode>(text) }

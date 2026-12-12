@@ -61,7 +61,7 @@ ok "$(curl -s "$B/api/map/roads?bbox=-79.39,43.645,-79.375,43.655&z=17" | field 
 ok "$(curl -s "$B/api/map/buildings?bbox=-79.39,43.645,-79.375,43.655&z=17&enc=q" | python3 -c "
 import sys,json
 d=json.load(sys.stdin); w,s,e,n=-79.39,43.645,-79.375,43.655; ext=d['extent']
-b=[x for x in d['buildings'] if x['n']=='Test Diner'][0]; r=b['rings'][0]; pts=[]
+b=[x for x in d['buildings'] if x['id']==1][0]; r=b['rings'][0]; pts=[]
 for i in range(0,len(r),2): pts.append((w+r[i]*(e-w)/ext, n-r[i+1]*(n-s)/ext))
 print(ext, abs(pts[0][0]+79.385)<0.00001 and abs(pts[0][1]-43.65)<0.00001)")" "4096 True" "enc=q: grid positions decode to the footprint"
 A=$(curl -s "$B/api/map/areas?bbox=-79.40,43.64,-79.38,43.65&z=16")
@@ -151,7 +151,7 @@ OPENWAR_DB_PORT=5432 OPENWAR_DB_HOST=127.0.0.1 OPENWAR_DB_TLS=disable OPENWAR_DB
   OPENWAR_OVERPASS_URL=http://127.0.0.1:18090/api/interpreter OPENWAR_MAPPER_GAP_MS=0 ./build/openwar-mapper once >/dev/null
 kill $FAKE
 ok "$(PSQL "SELECT string_agg(x::text, ',' ORDER BY done_at) FROM map_tiles WHERE x IN (1, 2, 3) AND state = 'done'")" "1,2" "the tile asked for again goes first, a stale one waits"
-ok "$(curl -s "$B/api/map/buildings?bbox=2.351,48.856,2.354,48.857&z=17" | field '["buildings"][0]["n"]')" "Boulangerie Test" "its building is on the map"
+ok "$(curl -s "$B/api/map/buildings?bbox=2.351,48.856,2.354,48.857&z=17" | python3 -c "import sys,json; print(len(json.load(sys.stdin)['buildings']) > 0)")" "True" "its building is on the map"
 ok "$(PSQL "SELECT r.slug FROM properties p JOIN regions r ON r.id = p.region_id WHERE p.osm_id = 800001")" "world" "streamed buildings belong to the world region"
 ok "$(curl -s "$B/api/events?after=0" | python3 -c "import sys,json; e=[x['payload'] for x in json.load(sys.stdin) if x['kind']=='map.tile']; print({'x': $PX, 'y': $PY, 'z': 14} in e)")" "True" "a map.tile event tells open maps"
 curl -s "$B/api/events?after=0" | python3 -c "import sys,json; print(json.dumps([x for x in json.load(sys.stdin) if x['kind']=='map.tile'][-1]['payload']))" | keep TileLoaded
@@ -226,6 +226,25 @@ PSQL "UPDATE players SET last_seen_at = now() - interval '31 days' WHERE id = $G
 ok "$(PSQL "SELECT cleanup_guests(30)")" "1" "an idle guest is cleaned up after 30 days"
 ok "$(PSQL "SELECT count(*) FROM players WHERE id = $G2ID")|$(PSQL "SELECT owner_player_id IS NULL FROM properties WHERE id = 3")" "0|t" "and its property is back on the market"
 ok "$(PSQL "SELECT cleanup_guests(30)")" "0" "saved players are never cleaned up"
+
+echo "map blocks (migration 017: few, cacheable requests)"
+BXY=$(python3 -c "
+import math
+z=15; n=2**z; lon,lat=-79.384,43.65
+x=int((lon+180)/360*n); y=int((1-math.log(math.tan(math.radians(lat))+1/math.cos(math.radians(lat)))/math.pi)/2*n)
+print(x//2, y//2, x//4, y//4)")
+read BBX BBY RBX RBY <<< "$BXY"
+MB=$(curl -s -D /tmp/openwar_block_headers "$B/api/map/block?layer=buildings&z=15&bx=$BBX&by=$BBY&detail=17"); echo "$MB" | keep MapBlock
+ok "$(echo "$MB" | python3 -c "
+import sys,json; b=json.load(sys.stdin); t=b['tiles']
+ids={x['id'] for tile in t for x in tile['d']['buildings']}
+names={x['n'] for tile in t for x in tile['d']['buildings']}
+print(len(t), len(t[0]['box']), 1 in ids and 2 in ids, names)")" "4 4 True {None}" "a building block is 4 tiles with their boxes, has the fixture's buildings, and no names"
+ok "$(grep -i '^cache-control' /tmp/openwar_block_headers | tr -d '\r' | cut -d' ' -f2-)" "public, max-age=120, stale-while-revalidate=600" "blocks may be cached"
+RB=$(curl -s "$B/api/map/block?layer=roads&z=15&bx=$RBX&by=$RBY&detail=15"); echo "$RB" | keep MapBlock
+ok "$(echo "$RB" | python3 -c "import sys,json; b=json.load(sys.stdin); print(len(b['tiles']), any(r['n']=='Test Street' for t in b['tiles'] for r in t['d']['roads']))")" "16 True" "a road block is 16 tiles"
+ok "$(curl -s -o /dev/null -w '%{http_code}' "$B/api/map/block?layer=people&z=15&bx=1&by=1&detail=17")|$(curl -s -o /dev/null -w '%{http_code}' "$B/api/map/block?layer=roads&z=20&bx=1&by=1&detail=17")" "400|400" "unknown layers and zooms are refused"
+ok "$(curl -s "$B/api/map/buildings?bbox=-79.40,43.64,-79.37,43.66&z=17&enc=q" | python3 -c "import sys,json; print({b['n'] for b in json.load(sys.stdin)['buildings']})")" "{None}" "the per-tile answer has no building names either"
 
 echo "movement (docs/MOVEMENT.md, migration 016)"
 TW=$(curl -s -XPOST $B/api/register -H "$J" -d '{"username":"walker","password":"walker-password"}' | field '["token"]')

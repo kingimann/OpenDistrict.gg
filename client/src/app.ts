@@ -657,6 +657,8 @@ map.onStreet(async (lon, lat) => {
   void openTravelSheet({ lon, lat, label: "This street" });
 });
 
+$("btn-zoomin").addEventListener("click", () => map.zoomBy(1));
+$("btn-zoomout").addEventListener("click", () => map.zoomBy(-1));
 $("btn-findme").addEventListener("click", () => {
   const at = map.characterAt();
   if (at) map.flyTo(at[0], at[1], Math.max(map.currentZoom, 17));
@@ -842,13 +844,32 @@ document.addEventListener("click", (e) => {
 
 // ---- map state and live updates
 
+// "Loading this part of the world": shown while the server streams the view's area in; when that takes long (no map
+// loader running for this area yet), it says so plainly after 12 s and then goes away, instead of spinning forever.
+let streamingSince = 0;
+let streamingTimer = 0;
 map.onView((v) => {
   const hint = $("zoom-hint");
   if (v.streaming > 0) {
-    hint.textContent = "Loading this part of the world…";
-    hint.classList.add("loading");
-    hint.hidden = false;
+    const now = performance.now();
+    if (!streamingSince) streamingSince = now;
+    window.clearTimeout(streamingTimer);
+    if (now - streamingSince < 12000) {
+      hint.textContent = "Loading this part of the world…";
+      hint.classList.add("loading");
+      hint.hidden = false;
+      streamingTimer = window.setTimeout(() => map.reportView(), 12100 - (now - streamingSince));
+    } else if (now - streamingSince < 20000) {
+      hint.textContent = "Part of this area is not on the map yet";
+      hint.classList.remove("loading");
+      hint.hidden = false;
+      streamingTimer = window.setTimeout(() => map.reportView(), 20100 - (now - streamingSince));
+    } else {
+      hint.hidden = true;
+    }
   } else {
+    streamingSince = 0;
+    window.clearTimeout(streamingTimer);
     hint.classList.remove("loading");
     hint.textContent = v.zoom < 11 ? "Search a city, or zoom in anywhere" : "Zoom in to see buildings";
     hint.hidden = v.buildingsShown;

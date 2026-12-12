@@ -325,6 +325,21 @@ public struct Inspection : json.Fields {
     @json(required) public List<string> notes
 }
 
+// GET /api/map/block?layer=&z=&bx=&by=&detail= (and public.openwar_tiles on Supabase): every tile of a block, each
+// with its box [west, south, east, north] and its data (MapBuildings, MapRoads or MapAreas by layer).
+@json(strict)
+public struct MapBlock : json.Fields {
+    @json(required) public List<BlockTile> tiles
+}
+
+// One tile of a MapBlock. t: "z/x/y".
+@json(strict)
+public struct BlockTile : json.Fields {
+    @json(required) public string t
+    @json(required) public List<double> box
+    @json(required) public dynamic d
+}
+
 // The first message on GET /api/stream (SSE event name "hello"): who the stream is for (0: signed out) and the event
 // id it starts after.
 @json(strict)
