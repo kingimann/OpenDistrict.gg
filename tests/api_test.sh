@@ -37,6 +37,8 @@ ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/login -H "$J" -d '{"u
 ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/register -H "$J" -d 'not json')" "400" "bad body refused"
 ok "$(curl -s -o /dev/null -w '%{http_code}' $B/api/me -H "Authorization: Bearer 0000")" "401" "bad token refused"
 
+ok "$(PSQL "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity AND c.relname NOT IN ('spatial_ref_sys')")" "0" "row level security on every game table"
+
 echo "map and search"
 M=$(curl -s "$B/api/map/buildings?bbox=-79.39,43.645,-79.375,43.655&z=17")
 ok "$(echo "$M" | field '["features"].__len__()')" "3" "three buildings in the box"

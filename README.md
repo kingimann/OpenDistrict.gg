@@ -14,13 +14,13 @@ executable. All ownership is virtual and fictional; it has no link to real prope
 | Territory cells, worldwide (`server/game/territory.okay`) | Working, 4 tests pass |
 | Schema: regions, properties, roads, players, sessions, ledger, events, settings, audit (`server/migrations`) | Written, applied in tests |
 | Economy SQL: valuation, income, upkeep job (`002_economy.sql`) | Written, not yet exercised by tests |
-| Accounts, buy/sell/upgrade, passive income, map data, search | Working: `tests/api_test.sh` 30 checks pass (incl. a 20-player purchase race and a server restart) |
+| Accounts, buy/sell/upgrade, passive income, map data, search | Working: `tests/api_test.sh` 31 checks pass (incl. a 20-player purchase race and a server restart) |
 | OSM importer (`server/import.okay`) | Working on a hand-written test file; real Toronto data not downloaded yet (network) |
 | Leaderboard, long-poll events | Written, not yet tested |
 | Server program, worker threads, jobs thread (`server/main.okay`) | Builds with the stock compiler and runs; register, login, profile and ledger checked by hand with curl |
 | Browser client (`client/`): canvas map, sign-up/sign-in, property panel, buy/sell/upgrade, search, menus, live updates | Working: `tests/ui_test.sh` drives it in headless Chromium on desktop and phone sizes |
 | Playable? | **Locally, on the small test fixture only.** Real Toronto data is not imported yet (OpenStreetMap downloads are blocked from the build environment), and it is not deployed to Supabase yet |
-| Supabase database through `openwar-pgbridge` (Rust: TLS + SCRAM) | Working against a local PostgreSQL set up like Supabase (TLS + SCRAM); not yet run against a real Supabase project |
+| Supabase database through `openwar-pgbridge` (Rust: TLS + SCRAM) | Working against a local PostgreSQL set up like Supabase (TLS + SCRAM); not yet run against a real Supabase project. Steps: `docs/DEPLOY_SUPABASE.md`. Tables use row level security so Supabase's Data API cannot read them |
 | WebSockets / HTTPS front | Missing (hosting platform terminates HTTPS for now) |
 | Families, territory control, combat, trading, missions, admin dashboard | Missing |
 
