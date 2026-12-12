@@ -265,6 +265,18 @@ export class GameMap {
   setReport(r: { id: number; lon: number; lat: number; ped: string | null; dueAt: string } | null): void {
     this.street.setReport(r ? { id: r.id, x: lonToX(r.lon), y: latToY(r.lat), ped: r.ped, from: Date.now(), due: Date.parse(r.dueAt) } : null);
   }
+  // The officers after the player, as the server sends them (routes in degrees, times by the server's clock: `now` is
+  // its time when it answered).
+  setUnits(units: Array<{ id: number; kind: string; name: string; state: string; route: number[]; departAt: string; arriveAt: string }>, now: string): void {
+    const skew = Date.now() - Date.parse(now);
+    this.street.setUnits(units.map((u) => {
+      const pts: number[] = [];
+      for (let i = 0; i + 1 < u.route.length; i += 2) pts.push(lonToX(u.route[i]!), latToY(u.route[i + 1]!));
+      return { id: u.id, kind: u.kind === "car" ? "car" : "foot", name: u.name, state: u.state, pts,
+        depart: Date.parse(u.departAt) + skew, arrive: Date.parse(u.arriveAt) + skew };
+    }));
+    this.streetDrawn = 0;
+  }
   scareAt(lon: number, lat: number): void {
     this.street.scare(lonToX(lon), latToY(lat), Date.now());
   }

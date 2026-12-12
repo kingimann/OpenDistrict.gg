@@ -19,7 +19,6 @@ const LOCALS = 2;               // the first walkers of a tile are its locals: t
 const GANG_PER_TILE = 0.2;      // gang groups per turf tile per window (night: 1.8 times); about one group out per 2-3 turf tiles by day
 const TURF_NIGHT_WALKERS = 0.45;   // at night ordinary people keep off gang turf: this share of them are out there
 const SCARE_M = 90;             // people this near a crime run from it
-const RESPONSE_STAY_MS = 45000; // police search the reported place this long after they arrive
 
 // A gang (server: street_gangs): its turf is zoom-14 tiles; its members hang around there in groups, in its colour.
 export interface Gang {
@@ -27,6 +26,34 @@ export interface Gang {
   name: string;
   colour: string;
 }
+// An officer after the player, from the server: a route (world units, flat x, y) and when they set out and arrive
+// along it (ms, this page's clock).
+export interface Unit {
+  id: number;
+  kind: "foot" | "car";
+  name: string;
+  state: string;
+  pts: number[];
+  depart: number;
+  arrive: number;
+}
+
+// The point a fraction t of the way along a polyline, and which way it goes there.
+function along(pts: number[], t: number): { x: number; y: number; heading: number } {
+  let total = 0;
+  for (let i = 2; i < pts.length; i += 2) total += Math.hypot(pts[i]! - pts[i - 2]!, pts[i + 1]! - pts[i - 1]!);
+  let want = total * t;
+  for (let i = 2; i < pts.length; i += 2) {
+    const dx = pts[i]! - pts[i - 2]!, dy = pts[i + 1]! - pts[i - 1]!, d = Math.hypot(dx, dy);
+    if (want <= d || i === pts.length - 2) {
+      const f = d > 0 ? Math.min(1, want / d) : 1;
+      return { x: pts[i - 2]! + dx * f, y: pts[i - 1]! + dy * f, heading: Math.atan2(dy, dx) };
+    }
+    want -= d;
+  }
+  return { x: pts[0] ?? 0, y: pts[1] ?? 0, heading: 0 };
+}
+
 // A police report the player has open (server: police_reports): officers head to (x, y) to be there at `due`.
 export interface Report {
   id: number;
@@ -63,6 +90,8 @@ export interface Person {
   gang?: Gang;          // a gang member's gang
   calling?: boolean;    // on the phone to the police about the player
   responding?: boolean; // police on their way to a report
+  chase?: boolean;      // police after the player: lights on
+  unit?: boolean;       // one of the server's officers (not a person you can deal with)
 }
 
 // What the map knows about a tile of zoom STREET_Z, for how many people are out there.
@@ -376,7 +405,7 @@ export class Street {
   // The line someone follows (world units, flat x, y), for the route overlay (?routes=1).
   routeOf(p: Person): number[] | null {
     for (const [k, v] of this.paths) if (k.startsWith(`${p.id}@`)) return v.path.opts;
-    if (p.responding) for (const [k, v] of this.paths) if (k.startsWith(`report:`) && k.endsWith(`:${p.kind === "car" ? 1 : 0}`)) return v.path.opts;
+    if (p.unit) return this.units.find((u) => `unit:${u.id}` === p.id)?.pts ?? null;
     if (p.kind === "gang") return this.paths.get(p.id.slice(0, -1))?.path.opts ?? null;
     return null;
   }
@@ -566,49 +595,27 @@ export class Street {
     }
   }
 
-  // Police answering the player's open report: an officer on foot and a patrol car, from a few streets away, timed to
-  // arrive at the reported place when the server says; they look round there a while, then go.
+  // The officers after the player (the server's: migration 033), along the routes it gave, by its times; and the
+  // person who called them in, with a phone.
+  private units: Unit[] = [];
+  setUnits(units: Unit[]): void {
+    this.units = units;
+  }
   private respond(now: number, out: Person[]): void {
     const rep = this.report;
-    if (!rep) return;
-    if (rep.ped) {
+    if (rep?.ped) {
       const c = out.find((p) => p.id === rep.ped);
       if (c) c.calling = now < rep.due;
     }
-    if (now > rep.due + RESPONSE_STAY_MS) return;
-    const n = 2 ** STREET_Z;
-    const rtx = Math.floor(rep.x * n), rty = Math.floor(rep.y * n);
-    const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (rty + 0.5)) / n))) * 180) / Math.PI;
-    const mpu = EARTH * Math.cos((lat * Math.PI) / 180);
-    const kinds: PersonKind[] = ["police", "car"];
-    for (let k = 0; k < kinds.length; k++) {
-      const key = `report:${rep.id}:${k}`;
-      let cached = this.paths.get(key);
-      if (!cached) {
-        const r = rng(hash(key));
-        let path: Path | null = null;
-        for (let tries = 0; tries < 8 && !path; tries++) {
-          const a = r() * Math.PI * 2, d = 2 + Math.floor(r() * 2);
-          const starts = this.byTile.get(`${rtx + Math.round(Math.cos(a) * d)}/${rty + Math.round(Math.sin(a) * d)}`);
-          if (starts && starts.length) path = this.walk(r, starts, 1500, kinds[k]!, mpu, { x: rep.x, y: rep.y });
-        }
-        if (!path) continue;
-        cached = { path, seen: now };
-        this.paths.set(key, cached);
-      }
-      cached.seen = now;
-      const len = cached.path.kE[cached.path.kE.length - 1]!;   // the effort to get there (turns slow them)
-      const t = Math.min(1, Math.max(0, (now - rep.from) / Math.max(5000, rep.due - rep.from)));
-      const at = place(cached.path, len * t + (t >= 1 ? Math.sin(now / 3000 + k) * 6 : 0), mpu, 0);
-      const pr = rng(hash(key));
-      const ttx = Math.floor(at.x * n), tty = Math.floor(at.y * n);
-      const alpha = Math.min(1, (now - rep.from) / FADE_MS, (rep.due + RESPONSE_STAY_MS - now) / FADE_MS);
-      out.push({ id: `${ttx}/${tty}/${Math.floor(rep.from / WINDOW_MS)}/${90 + k}`, kind: kinds[k]!, x: at.x, y: at.y,
-        heading: at.heading, alpha, mood: "busy",
-        look: { skin: pick(pr, SKIN), hair: pick(pr, HAIR), top: k ? "#e9edf2" : "#1d2f5c", hat: k ? null : "#111a33", bag: false },
-        name: k ? "Police patrol" : `Officer ${pick(pr, SUR_A)}${pick(pr, SUR_B)}`,
-        line: t < 1 ? "We had a call about this street." : "We're looking for someone. Seen anything?", born: Math.floor(rep.from / WINDOW_MS),
-        responding: true });
+    for (const u of this.units) {
+      const t = u.arrive > u.depart ? Math.min(1, Math.max(0, (now - u.depart) / (u.arrive - u.depart))) : 1;
+      const at = along(u.pts, t);
+      const pr = rng(hash(`unit:${u.id}`));
+      out.push({ id: `unit:${u.id}`, kind: u.kind === "car" ? "car" : "police", x: at.x, y: at.y, heading: at.heading, alpha: 1,
+        mood: "busy", look: { skin: pick(pr, SKIN), hair: pick(pr, HAIR), top: u.kind === "car" ? "#e9edf2" : "#1d2f5c",
+          hat: u.kind === "car" ? null : "#111a33", bag: false },
+        name: u.name, line: u.state === "chasing" ? "Stop! Police!" : u.state === "searching" ? "We're looking for someone." : "We had a call about this street.",
+        born: 0, responding: true, chase: u.state === "chasing" || u.state === "stopped", unit: true });
     }
   }
 
@@ -1012,8 +1019,15 @@ export function drawPerson(ctx: CanvasRenderingContext2D, p: Person, sx: number,
     ctx.fillStyle = p.kind === "police" ? "#3b6bd6" : p.kind === "gang" ? p.look.top : MOOD_COLOUR[p.mood];
     ctx.fill();
     ctx.lineWidth = Math.max(1, r * 0.35);
-    ctx.strokeStyle = p.kind === "police" ? (p.responding ? "#d63b3b" : "#e9edf2") : "rgba(10, 12, 15, 0.8)";
+    ctx.strokeStyle = p.kind === "police" ? (p.chase ? (Math.floor(Date.now() / 250) % 2 ? "#d63b3b" : "#3b6bd6") : p.responding ? "#d63b3b" : "#e9edf2") : "rgba(10, 12, 15, 0.8)";
     ctx.stroke();
+    if (p.chase && p.kind === "police") {
+      ctx.beginPath();
+      ctx.arc(sx, sy, r * 2.2, 0, Math.PI * 2);
+      ctx.strokeStyle = Math.floor(Date.now() / 250) % 2 ? "rgba(214, 59, 59, 0.6)" : "rgba(59, 107, 214, 0.6)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
     if (p.calling) drawPhone(ctx, sx, sy - r - Math.max(7, size * 0.9), Math.max(6, size * 0.75));
     ctx.restore();
     return;
@@ -1033,10 +1047,18 @@ export function drawPerson(ctx: CanvasRenderingContext2D, p: Person, sx: number,
   ctx.fillStyle = "#2b3442";
   ctx.fillRect(l * 0.16, -w * 0.38, l * 0.12, w * 0.76);   // windscreen
   if (p.kind === "car") {
-    ctx.fillStyle = "#d63b3b";
+    // the light bar; flashing in a chase, with a glow
+    const flip = p.chase && Math.floor(Date.now() / 220) % 2 === 1;
+    ctx.fillStyle = flip ? "#3b6bd6" : "#d63b3b";
     ctx.fillRect(-l * 0.06, -w * 0.42, l * 0.1, w * 0.4);
-    ctx.fillStyle = "#3b6bd6";
+    ctx.fillStyle = flip ? "#d63b3b" : "#3b6bd6";
     ctx.fillRect(-l * 0.06, w * 0.02, l * 0.1, w * 0.4);
+    if (p.chase) {
+      ctx.beginPath();
+      ctx.arc(0, 0, l * 1.1, 0, Math.PI * 2);
+      ctx.fillStyle = flip ? "rgba(59, 107, 214, 0.22)" : "rgba(214, 59, 59, 0.22)";
+      ctx.fill();
+    }
   }
   ctx.restore();
 }

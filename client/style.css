@@ -438,6 +438,15 @@ dialog.start input { display: block; width: 100%; margin: var(--s3) 0 var(--s2);
 #notoriety, #report { padding: 4px 10px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line, #3a3f48);
   font-size: 13px; }
 #report { border-color: var(--blood); color: #ffd0c8; background: rgba(60, 18, 16, 0.92); }
+#stop { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 26; width: min(440px, calc(100vw - 32px));
+  padding: var(--s3) var(--s4) var(--s4); border-radius: var(--r3); background: var(--surface); border: 1px solid var(--blood);
+  box-shadow: 0 0 0 3px rgba(59, 107, 214, 0.25), var(--shadow); animation: talkIn 0.25s ease-out; }
+#stop .talk-head { display: flex; gap: var(--s3); align-items: center; }
+#stop .talk-main small { margin-left: 6px; color: var(--muted); }
+#stop p { margin: var(--s3) 0 0; }
+#stop .acts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: var(--s3); }
+#report.chase { animation: chase 0.5s steps(2) infinite; }
+@keyframes chase { from { border-color: #d63b3b; } to { border-color: #3b6bd6; } }
 #ptip { position: fixed; z-index: 40; pointer-events: none; padding: 6px 9px; border-radius: 8px; background: rgba(14, 16, 20, 0.94);
   border: 1px solid #3a3f48; font-size: 12px; line-height: 1.35; max-width: 240px; }
 #ptip b { display: block; font-size: 13px; }
