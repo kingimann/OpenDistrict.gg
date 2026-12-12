@@ -148,6 +148,15 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
   report.toStreetZoomMs = flyQuiet;
   await page.waitForTimeout(1500);
 
+  // BENCH_FLY_ONLY=1: stop here (cold load and the fly to street zoom only: for many quick runs of the network-bound
+  // lines)
+  if (process.env.BENCH_FLY_ONLY === '1') {
+    report.network = { blocks: net.filter((r) => /openwar_tiles/.test(r.url) && r.method === 'GET').length, preflights: net.filter((r) => r.method === 'OPTIONS').length,
+      blockMsMedian: pct(net.filter((r) => /openwar_tiles/.test(r.url) && r.method === 'GET').map((r) => r.ms), 0.5) };
+    console.log(JSON.stringify(report));
+    await browser.close();
+    return;
+  }
   const prof = {};
   const m0 = await metrics();
   await cdp.send('Profiler.enable');
