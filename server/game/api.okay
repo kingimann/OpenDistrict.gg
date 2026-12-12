@@ -216,6 +216,11 @@ function Route(app.App a, ref pg.Conn c, http.Request q) -> http.Response throws
         string token = try auth.Guest(ref c)
         return try TokenReply(ref c, token.AsStr())
     }
+    if (path == "/api/auth/link" && m == "POST") {
+        // Email sign-in goes through Supabase Auth, whose tokens Supabase's REST layer checks (migration 022); this
+        // server does not check them yet, so it says so instead of trusting one.
+        return web.Error(501, "email sign-in is on the hosted game only; sign in with a player name and password here")
+    }
     if (path == "/api/claim" && m == "POST") {
         long me = try Player(ref c, q)
         try auth.Claim(a, ref c, me, try ReadCredentials(q))

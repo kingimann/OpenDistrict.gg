@@ -67,14 +67,17 @@ export function setToken(t: string): void {
   for (const f of tokenListeners) f(t);
 }
 
-async function send(method: string, path: string, body: unknown, auth: boolean): Promise<{ status: number; data: unknown }> {
+async function send(method: string, path: string, body: unknown, auth: boolean, bearer = ""): Promise<{ status: number; data: unknown }> {
   if (rpc) {
+    const headers: Record<string, string> = { apikey: rpc.key, "Content-Type": "application/json" };
+    // a Supabase Auth user's access token (email sign-in): Supabase checks it and the game reads who it is
+    if (bearer) headers.Authorization = "Bearer " + bearer;
     const at = path.indexOf("?");
     const query: Record<string, string> = {};
     if (at >= 0) new URLSearchParams(path.slice(at + 1)).forEach((v, k) => (query[k] = v));
     const res = await fetch(rpc.url, {
       method: "POST",
-      headers: { apikey: rpc.key, "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         method,
         path: at >= 0 ? path.slice(0, at) : path,
@@ -105,10 +108,10 @@ async function send(method: string, path: string, body: unknown, auth: boolean):
   return { status: res.status, data };
 }
 
-async function call<T>(method: string, path: string, body?: unknown, auth = true): Promise<T> {
-  const { status, data } = await send(method, path, body, auth);
+async function call<T>(method: string, path: string, body?: unknown, auth = true, bearer = ""): Promise<T> {
+  const { status, data } = await send(method, path, body, auth, bearer);
   if (status < 200 || status >= 300) {
-    if (status === 401 && token && path !== "/api/login") setToken("");
+    if (status === 401 && token && path !== "/api/login" && path !== "/api/auth/link") setToken("");
     const message = (data as ErrorReply | null)?.error ?? `request failed (${status})`;
     throw new ApiError(message, status);
   }
@@ -126,6 +129,11 @@ export function getPublic<T>(path: string): Promise<T> {
 
 export function post<T>(path: string, body: unknown = {}): Promise<T> {
   return call<T>("POST", path, body);
+}
+
+// POST /api/auth/link with a Supabase Auth user's access token (and the guest's session, to save it).
+export function linkAuth<T>(accessToken: string, body: unknown): Promise<T> {
+  return call<T>("POST", "/api/auth/link", body, true, accessToken);
 }
 
 // A block of map tiles (server migration 017): the same for everyone, so it is a plain GET the browser may cache. On

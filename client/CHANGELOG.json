@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.14",
+    "date": "2026-12-12",
+    "title": "Sign up with email",
+    "notes": [
+      "Create an account with your email and a password, and choose your player name. Sign in with it on any device.",
+      "Playing as a guest? Save your progress with your email and keep everything you have.",
+      "Forgot your password? Get a link to choose a new one.",
+      "Accounts with a player name and password still work: \"Use a player name instead\"."
+    ]
+  },
+  {
     "version": "0.13.1",
     "date": "2026-12-12",
     "title": "Steadier server",

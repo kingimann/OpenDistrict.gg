@@ -152,12 +152,18 @@
     <button type="button" class="gold big wide" id="auth-guest">Play now, no sign-up</button>
     <div class="divider">or with an account</div>
     <h2 id="auth-title">Welcome back</h2>
-    <label>Username <input id="auth-user" name="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_\-]+" autocomplete="username"></label>
+    <label id="auth-email-row" hidden>Email <input id="auth-email" name="email" type="email" maxlength="254" autocomplete="email"></label>
+    <label id="auth-user-row"><span id="auth-user-label">Username</span> <input id="auth-user" name="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_\-]+" autocomplete="username"></label>
     <label>Password <input id="auth-pass" name="password" type="password" required minlength="8" maxlength="72" autocomplete="current-password"></label>
     <p id="auth-error" class="error" hidden></p>
+    <p id="auth-note" class="muted small-print" hidden></p>
     <div class="row">
       <button type="submit" class="ghost" id="auth-submit" value="login">Sign in</button>
       <button type="button" class="link" id="auth-switch">Create an account</button>
+    </div>
+    <div class="alt" id="auth-alt" hidden>
+      <button type="button" class="link" id="auth-forgot">Forgot password?</button>
+      <button type="button" class="link" id="auth-mode">Use a player name instead</button>
     </div>
     <div class="foot"><button type="button" class="link" id="auth-cancel">Just look around</button></div>
   </form>

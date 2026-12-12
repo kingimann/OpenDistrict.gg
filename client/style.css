@@ -248,6 +248,7 @@ dialog.ask p { margin: 6px 0 4px; }
   text-transform: uppercase; letter-spacing: 0.1em; }
 #auth .divider::before, #auth .divider::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
 #auth-title { font-size: 20px; margin-top: var(--s3); }
+#auth .alt { display: flex; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; margin-top: var(--s2); }
 #auth .foot { text-align: center; margin-top: var(--s2); }
 #auth.claim .hero, #auth.claim .perks, #auth.claim #auth-guest, #auth.claim .divider { display: none; }
 
