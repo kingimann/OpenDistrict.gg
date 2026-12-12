@@ -97,7 +97,23 @@ Same variables plus `OPENWAR_LISTEN=0.0.0.0 OPENWAR_PORT=8080 OPENWAR_STATIC=cli
 behind a host that terminates HTTPS. `./build/openwar-server` needs a long-running Linux host (worker threads, the
 income job, event streams); Supabase Edge Functions cannot run it.
 
-### As an Edge Function (wasm32, in progress)
+### As an Edge Function (wasm32): deployed 2026-12-12, does not run there yet
+
+Tried on the project with engine main (5700196): `deploy/edge/openwar/index.ts`, `openwar.wasm` (728 KB) and the
+loader, deployed through the Management API (`functions/deploy?slug=openwar`, `verify_jwt` false, the wasm as a static
+file), with the `OPENWAR_*` settings as function secrets (the `openwar` role's password was reset to a new random value
+kept only there). `GET /functions/v1/openwar/__edge` answers what the runtime offers:
+
+    {"suspending":"undefined","promising":"undefined","deno":"supabase-edge-runtime-1.79.1 (compatible with Deno v2.1.4)",
+     "v8":"11.6.189.12","started":false,"failed":"TypeError: Creating a shared memory is not supported"}
+
+So two things stop it: the module asks for shared memory (the server is built with threads), and the runtime has no
+JSPI (`WebAssembly.Suspending`), which the loader needs for every call that waits (sockets, TLS, DNS, crypto). Until
+the engine has a build without shared memory and a way to wait without JSPI (or Supabase's runtime gets JSPI), the
+game stays on the SQL API; the function answers 503 meanwhile. The loader's `serveOkayScript` also passed no TLS to the
+program (its `net` had no `startTls`); the deployed copy adds `startTls` from Deno (with `OPENWAR_DB_CA` as an extra
+trusted CA if set). Reported to the engine's wasm session.
+
 
 Built with `okayscript build --target wasm32 server/main.okay -o openwar.wasm` (writes `openwar.wasm` and the loader
 `openwar.js`; needs a compiler with the engine's wasm server work and `okay.http.sse`). Set `OPENWAR_THREADS=0`:
