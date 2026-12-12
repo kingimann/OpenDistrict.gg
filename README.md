@@ -18,8 +18,8 @@ executable. All ownership is virtual and fictional; it has no link to real prope
 | OSM importer (`server/import.okay`) | Working on a hand-written test file; real Toronto data not downloaded yet (network) |
 | Leaderboard, long-poll events | Written, not yet tested |
 | Server program, worker threads, jobs thread (`server/main.okay`) | Builds with the stock compiler and runs; register, login, profile and ledger checked by hand with curl |
-| Playable? | **No.** No map data imported yet and no browser client |
-| Browser client, map renderer | Missing |
+| Browser client (`client/`): canvas map, sign-up/sign-in, property panel, buy/sell/upgrade, search, menus, live updates | Working: `tests/ui_test.sh` drives it in headless Chromium on desktop and phone sizes |
+| Playable? | **Locally, on the small test fixture only.** Real Toronto data is not imported yet (OpenStreetMap downloads are blocked from the build environment), and it is not deployed to Supabase yet |
 | Supabase database through `openwar-pgbridge` (Rust: TLS + SCRAM) | Working against a local PostgreSQL set up like Supabase (TLS + SCRAM); not yet run against a real Supabase project |
 | WebSockets / HTTPS front | Missing (hosting platform terminates HTTPS for now) |
 | Families, territory control, combat, trading, missions, admin dashboard | Missing |
@@ -35,6 +35,7 @@ cd server && okayscript test
 
 ```bash
 bash tests/api_test.sh
+bash tests/ui_test.sh     # after api_test.sh; needs Node and Playwright with Chromium
 ```
 
 ```bash

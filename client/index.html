@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OpenWar</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<canvas id="map" aria-label="City map"></canvas>
+
+<header id="hud">
+  <div class="brand">OPEN<span>WAR</span></div>
+  <form id="search" autocomplete="off">
+    <input id="search-input" type="search" placeholder="Search a street, place or P-code" aria-label="Search">
+    <ul id="search-results" hidden></ul>
+  </form>
+  <div id="stats" hidden>
+    <div class="stat"><small>Cash</small><b id="stat-cash">$0</b></div>
+    <div class="stat"><small>Per hour</small><b id="stat-income">$0</b></div>
+    <div class="stat"><small>Level</small><b id="stat-level">1</b></div>
+    <button id="btn-menu" class="ghost" aria-label="Open menu">☰</button>
+  </div>
+  <button id="btn-signin" class="gold">Sign in</button>
+</header>
+
+<aside id="panel" hidden>
+  <button class="close" id="panel-close" aria-label="Close">×</button>
+  <div id="panel-body"></div>
+</aside>
+
+<nav id="menu" hidden>
+  <button data-view="properties">My properties</button>
+  <button data-view="ledger">Transactions</button>
+  <button data-view="leaderboard">Leaderboard</button>
+  <button data-view="profile">Profile</button>
+  <button data-view="signout">Sign out</button>
+</nav>
+
+<div id="zoom-hint" hidden>Zoom in to see buildings</div>
+<div id="toasts" aria-live="polite"></div>
+
+<dialog id="auth">
+  <form id="auth-form" method="dialog">
+    <h2 id="auth-title">Join the family business</h2>
+    <p class="muted">Buy real-world buildings, earn income, build an empire. Everything is fictional.</p>
+    <label>Username <input id="auth-user" name="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_\-]+" autocomplete="username"></label>
+    <label>Password <input id="auth-pass" name="password" type="password" required minlength="8" maxlength="72" autocomplete="current-password"></label>
+    <p id="auth-error" class="error" hidden></p>
+    <div class="row">
+      <button type="submit" class="gold" id="auth-submit" value="login">Sign in</button>
+      <button type="button" class="ghost" id="auth-switch">Create an account</button>
+    </div>
+    <button type="button" class="link" id="auth-cancel">Just look around</button>
+  </form>
+</dialog>
+
+<footer id="attribution">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · ODbL</footer>
+
+<script src="/api.js"></script>
+<script src="/map.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
