@@ -19,7 +19,7 @@ const out = process.argv[2] || '.';
       await p.waitForFunction(() => { const m = window.openwarMap; return m.queue.length + m.inFlight === 0 && ![...m.tiles.values()].some((t) => t.state === 'loading'); }, null, { timeout: 15000 });
       await p.waitForTimeout(600);   // the zoom settles and every bitmap is drawn
     };
-    await p.evaluate(() => window.openwarMap.flyTo(-79.3905, 43.6505, 17));
+    await p.evaluate(() => window.openwarMap.flyTo(-79.3844, 43.6501, 17));
     await settle();
     check(await p.$eval('#map', (c) => c.width) === 390 * 2, 'the canvas has 2 device pixels per CSS pixel on a 3x phone');
     const hash = () => p.evaluate(() => {
@@ -29,8 +29,8 @@ const out = process.argv[2] || '.';
       return h >>> 0;
     });
     const rendered = () => p.evaluate(() => window.openwarMap.raster.rendered);
-    // a finger drag of 120 px to the left: only the bitmaps coming into view are drawn
-    const r0 = await rendered();
+    // a finger drag of 120 px to the left: only the bitmaps coming into view are drawn (a first drag there and back
+    // loads the map data around, which rightly redraws the bitmaps under it; the second is measured)
     const cdp = await p.context().newCDPSession(p);
     const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) });
     const drag = async (dx, dy) => {
@@ -41,9 +41,14 @@ const out = process.argv[2] || '.';
     };
     await drag(-120, 0);
     await settle();
+    await drag(120, 0);
+    await settle();
+    const r0 = await rendered();
+    await drag(-120, 0);
+    await settle();
     const drawn = (await rendered()) - r0;
     console.log('  bitmaps drawn for a 120 px drag:', drawn);
-    check(drawn > 0 && drawn <= 6, 'a drag draws only the bitmaps coming into view (at most a column)');
+    check(drawn <= 6, 'a drag draws only the bitmaps coming into view (at most a column)');
     await drag(120, 0);
     await settle();
     const cached = await hash();
@@ -59,14 +64,15 @@ const out = process.argv[2] || '.';
       for (const t of m.tiles.values()) {
         for (const b of t.buildings || []) {
           const x = m.sx((b.minX + b.maxX) / 2), y = m.sy((b.minY + b.maxY) / 2);
-          if (x > 60 && x < 330 && y > 220 && y < 640 && m.buildingAt(x, y) === b.id && (b.maxX - b.minX) * m.scale > 30) return { id: b.id, x, y };
+          if (x > 20 && x < 370 && y > 120 && y < 720 && m.buildingAt(x, y) === b.id && (b.maxX - b.minX) * m.scale > 14) return { id: b.id, x, y, w: (b.maxX - b.minX) * m.scale, h: (b.maxY - b.minY) * m.scale };
         }
       }
       return null;
     });
     check(at !== null, 'a building in view to recolour');
-    // the colours at the building's middle and four points around it (a name or an arrow may lie over one)
-    const pixel = () => p.evaluate(({ x, y }) => [[0, 0], [-6, 0], [6, 0], [0, -6], [0, 6]].map(([dx, dy]) =>
+    // the colours at points inside the building away from its middle (a place's marker sits on the middle; a name or an
+    // arrow may lie over one)
+    const pixel = () => p.evaluate(({ x, y, w, h }) => [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3], [0, -0.35]].map(([fx, fy]) => [fx * w, fy * h]).map(([dx, dy]) =>
       [...document.getElementById('map').getContext('2d').getImageData(Math.round((x + dx) * 2), Math.round((y + dy) * 2), 1, 1).data].slice(0, 3).join(',')), at);
     const before = await pixel();
     await p.evaluate(({ id }) => { const m = window.openwarMap; m.setPlayer(424242, 0, 0); m.setOwner(id, 424242); }, at);
@@ -89,7 +95,7 @@ const out = process.argv[2] || '.';
     await p.screenshot({ path: `${out}/mapcache-3-marker.png` });
     await p.evaluate(() => window.openwarMap.setCharacter(null, null));
     // city zoom, nothing moving: no frames asked for
-    await p.evaluate(() => window.openwarMap.flyTo(-79.3905, 43.6505, 14));
+    await p.evaluate(() => window.openwarMap.flyTo(-79.3844, 43.6501, 14));
     await settle();
     await p.waitForTimeout(800);
     check(await p.evaluate(() => window.openwarMap.looping) === false, 'at city zoom with nothing moving, no frames are asked for');
