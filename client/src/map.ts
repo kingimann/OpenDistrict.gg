@@ -955,24 +955,28 @@ export class GameMap {
     const shown = this.places.filter((p) => !this.placeHidden.has(p.kind));
     const colour = (k: string): string => this.placeColour.get(k) ?? "#c9c2b0";
     const r = this.zoom >= 17 ? 12 : 10;
-    const cell = this.zoom >= 16.5 ? 0 : 46;
-    const groups = new Map<string, MapPlace[]>();
+    // markers nearer each other than this (pixels) gather into a group: far apart when zoomed out, just not touching
+    // close in
+    const near = this.zoom >= 16.5 ? r * 2.1 : 40;
+    const groups: Array<{ x: number; y: number; list: MapPlace[] }> = [];
     for (const p of shown) {
       const sx = this.sx(p.x), sy = this.sy(p.y);
       if (sx < -30 || sy < -30 || sx > this.width + 30 || sy > this.height + 30) continue;
-      const k = cell ? `${Math.floor(sx / cell)}/${Math.floor(sy / cell)}` : String(p.id);
-      let g = groups.get(k);
-      if (!g) groups.set(k, (g = []));
-      g.push(p);
+      const g = groups.find((q) => Math.hypot(q.x - sx, q.y - sy) < near);
+      if (g) {
+        g.list.push(p);
+        g.x += (sx - g.x) / g.list.length;
+        g.y += (sy - g.y) / g.list.length;
+      } else groups.push({ x: sx, y: sy, list: [p] });
     }
-    for (const g of groups.values()) {
+    for (const { x: gx, y: gy, list: g } of groups) {
       if (g.length === 1) {
         const p = g[0]!, x = this.sx(p.x), y = this.sy(p.y);
         drawPlace(ctx, p.kind, colour(p.kind), x, y, r, p.open);
         this.placeDrawn.push({ x, y, r, place: p, group: false });
         continue;
       }
-      const x = g.reduce((a, p) => a + this.sx(p.x), 0) / g.length, y = g.reduce((a, p) => a + this.sy(p.y), 0) / g.length;
+      const x = gx, y = gy;
       const count = new Map<string, number>();
       for (const p of g) count.set(p.kind, (count.get(p.kind) ?? 0) + 1);
       const top = [...count].sort((a, b) => b[1] - a[1])[0]![0];
