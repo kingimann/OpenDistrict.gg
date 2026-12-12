@@ -495,7 +495,8 @@ $("panel-body").addEventListener("click", async (e) => {
     if (act === "sell" && !(await ask("Sell this property?", "You get back part of its value plus any unpaid income.", "Sell", true))) return;
     b.disabled = true;
     try {
-      const r = await Api.post<ActionReply>(`/api/properties/${openProperty}/${act}`);
+      // a request key: if this is sent twice (a double tap, a retry), the server does it once (OkayGuard, migration 020)
+      const r = await Api.post<ActionReply>(`/api/properties/${openProperty}/${act}`, { key: newKey() });
       showPlayer(r.player);
       shownProperty = r.property;
       openPanel(propertyHtml(r.property));
@@ -884,7 +885,7 @@ async function rentHere(b: HTMLButtonElement): Promise<void> {
   if (!(await ask("Move here?", "Your old lease ends and this flat becomes your home. Rent is paid every minute from your cash.", "Rent it"))) return;
   b.disabled = true;
   try {
-    applyTravel(await Api.post<TravelState>("/api/travel/rent", { property: p.id }));
+    applyTravel(await Api.post<TravelState>("/api/travel/rent", { property: p.id, key: newKey() }));
     toast(`This is your home now: ${address(p) || p.categoryLabel}.`, "good");
     void loadOffers(p.id);
   } catch (err) {
@@ -908,7 +909,7 @@ async function startJob(b: HTMLButtonElement): Promise<void> {
 
 $("btn-home").addEventListener("click", async () => {
   try {
-    const st = await Api.post<TravelState>("/api/travel/home");
+    const st = await Api.post<TravelState>("/api/travel/home", { key: newKey() });
     applyTravel(st);
     if (st.home) map.flyTo(st.home.lon, st.home.lat, Math.max(map.currentZoom, 17));
     toast("You are home.", "good");
