@@ -1,0 +1,219 @@
+module lib.web
+import okay.http
+import okay.json
+import okay.sync
+import okay.os
+
+// lib.web: small helpers for JSON web APIs on top of okay.http. General-purpose (no game knowledge): percent-decoding
+// (RFC 3986 2.1), query parameters (application/x-www-form-urlencoded, WHATWG URL "urlencoded parsing"), bearer
+// tokens (RFC 6750 2.1), JSON responses, path segments, and a token-bucket rate limiter shared by threads.
+
+// The value of hex digit `c`, or -1.
+function HexValue(unsigned char c) -> long {
+    if (c >= 48 && c <= 57) {
+        return (c as long) - 48
+    }
+    if (c >= 97 && c <= 102) {
+        return (c as long) - 87
+    }
+    if (c >= 65 && c <= 70) {
+        return (c as long) - 55
+    }
+    return -1
+}
+
+// %XX sequences decoded; '+' as a space when `plusIsSpace` (form encoding). A broken % sequence is kept as it is.
+public function Decode(string_view s, bool plusIsSpace) -> string {
+    string o = string("")
+    unsigned long i = 0
+    while (i < s.length) {
+        unsigned char c = s[i]
+        if (c == 37 && i + 2 < s.length) {
+            long h = HexValue(s[i + 1])
+            long l = HexValue(s[i + 2])
+            if (h >= 0 && l >= 0) {
+                o.PushByte((h * 16 + l) as unsigned char)
+                i = i + 3
+                continue
+            }
+        }
+        if (c == 43 && plusIsSpace) {
+            o.PushByte(32)
+        } else {
+            o.PushByte(c)
+        }
+        i++
+    }
+    return o
+}
+
+// The first value of `name` in a query string ("a=1&b=x%20y"), decoded; None when it is not there.
+public function QueryParam(string_view query, string_view name) -> string? {
+    foreach (part in query.Split("&")) {
+        long eq = part.Find("=")
+        string_view k = if (eq < 0) part else part[0..(eq as unsigned long)]
+        string key = Decode(k, true)
+        if (key.AsStr() == name) {
+            if (eq < 0) {
+                return string("")
+            }
+            return Decode(part[((eq as unsigned long) + 1)..part.length], true)
+        }
+    }
+    return None
+}
+
+// A query parameter as a whole number, or `fallback` when missing or not a number.
+public function QueryLong(string_view query, string_view name, long fallback) -> long {
+    string? v = QueryParam(query, name)
+    if (v is Has(s)) {
+        long n = 0
+        if (ParseI64(s.AsStr(), ref n)) {
+            return n
+        }
+    }
+    return fallback
+}
+
+public function QueryDouble(string_view query, string_view name, double fallback) -> double {
+    string? v = QueryParam(query, name)
+    if (v is Has(s)) {
+        double n = 0.0
+        if (ParseF64(s.AsStr(), ref n)) {
+            return n
+        }
+    }
+    return fallback
+}
+
+// The token of "Authorization: Bearer <token>", or "".
+public function BearerToken(http.Request q) -> string {
+    string_view? h = q.headers.Get("Authorization")
+    if (h is Has(v)) {
+        if (v.length > 7 && http.SameNoCase(v[0..7], "Bearer ")) {
+            return string(v[7..v.length].Trim())
+        }
+    }
+    return string("")
+}
+
+// Path segment `index` of "/a/b/c" (0 is "a"), or "".
+public function Segment(string_view path, unsigned long index) -> string_view {
+    unsigned long n = 0
+    unsigned long i = if (path.length > 0 && path[0] == 47) 1 else 0
+    unsigned long start = i
+    while (i <= path.length) {
+        if (i == path.length || path[i] == 47) {
+            if (n == index) {
+                return path[start..i]
+            }
+            n++
+            start = i + 1
+        }
+        i++
+    }
+    return path[path.length..path.length]
+}
+
+// A response with a JSON body that is already text.
+public function Json(int status, string_view body) -> http.Response {
+    http.Response r = http.NewResponse(status, body, "application/json; charset=utf-8")
+    r.headers.Add("Cache-Control", "no-store")
+    return r
+}
+
+// {"error": message} with `status`.
+public function Error(int status, string_view message) -> http.Response {
+    string b = string("{\"error\":")
+    json.AppendQuoted(ref b, message)
+    b.Append("}")
+    return Json(status, b.AsStr())
+}
+
+// The Content-Type of a file by its extension, for static files.
+public function ContentType(string_view path) -> string_view {
+    if (path.EndsWith(".html")) {
+        return "text/html; charset=utf-8"
+    }
+    if (path.EndsWith(".js")) {
+        return "text/javascript; charset=utf-8"
+    }
+    if (path.EndsWith(".css")) {
+        return "text/css; charset=utf-8"
+    }
+    if (path.EndsWith(".json")) {
+        return "application/json"
+    }
+    if (path.EndsWith(".svg")) {
+        return "image/svg+xml"
+    }
+    if (path.EndsWith(".png")) {
+        return "image/png"
+    }
+    if (path.EndsWith(".ico")) {
+        return "image/x-icon"
+    }
+    return "application/octet-stream"
+}
+
+// A path from a URL that is safe to join under a folder: no "..", no NUL, no backslash, no empty segment tricks.
+public function SafeRelative(string_view path) -> bool {
+    if (path.length == 0 || path.Contains("..") || path.Contains("\\") || path.Contains("//")) {
+        return false
+    }
+    foreach (c in path) {
+        if (c == '\0') {
+            return false
+        }
+    }
+    return true
+}
+
+// ---- rate limiting
+
+// One bucket: tokens left (scaled by 1000) and when it was last filled.
+struct Bucket {
+    public long milliTokens
+    public long atMs
+}
+
+// A token bucket per key (a client address, a player): `rate` tokens a second, up to `burst`. Shared by threads.
+public shareable class Limiter {
+    sync.Mutex<Map<string, Bucket>> buckets
+    long ratePerSecond
+    long burst
+
+    public constructor(long rate, long burstSize) {
+        buckets = sync.Mutex<Map<string, Bucket>>(Map<string, Bucket>())
+        ratePerSecond = rate
+        burst = burstSize
+    }
+
+    // Takes one token for `key`; false when the key has none left.
+    public function Allow(string_view key) -> bool {
+        long now = os.MonotonicNs() / 1000000
+        var g = buckets.Lock()
+        ref Map<string, Bucket> m = g.At()
+        string k = string(key)
+        if (!m.Has(k)) {
+            if (m.Length() > 100000) {
+                m.Clear()     // bound the memory a flood of addresses can take
+            }
+            m.Set(string(key), Bucket { milliTokens = burst * 1000, atMs = now })
+        }
+        ref Bucket b = m.At(k)
+        long elapsed = now - b.atMs
+        if (elapsed > 0) {
+            b.milliTokens = b.milliTokens + elapsed * ratePerSecond
+            if (b.milliTokens > burst * 1000) {
+                b.milliTokens = burst * 1000
+            }
+            b.atMs = now
+        }
+        if (b.milliTokens < 1000) {
+            return false
+        }
+        b.milliTokens = b.milliTokens - 1000
+        return true
+    }
+}

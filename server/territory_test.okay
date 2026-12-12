@@ -1,0 +1,36 @@
+module territory_test
+import okay.test
+import game.territory
+
+@test
+function TorontoCityHallTiles() {
+    // Toronto City Hall, 43.6534 N, 79.3841 W. Zoom 13 tile 2289/2989 by the standard formula (worked by hand:
+    // x = (180 - 79.3841) / 360 * 8192 = 2289.5; y = (1 - asinh(tan(43.6534 deg)) / pi) / 2 * 8192 = 2989.7).
+    territory.Tile t = territory.TileOf(-79.3841, 43.6534, 13)
+    test.Equal(t.x, 2289 as long)
+    test.Equal(t.y, 2989 as long)
+    test.Equal(territory.DistrictKey(-79.3841, 43.6534).AsStr(), "13/2289/2989")
+}
+
+@test
+function BlocksNestInHoods() {
+    territory.Tile b = territory.TileOf(-79.3841, 43.6534, 17)
+    territory.Tile h = territory.TileOf(-79.3841, 43.6534, 15)
+    test.Equal(b.x / 4, h.x)
+    test.Equal(b.y / 4, h.y)
+}
+
+@test
+function BoundsContainPoint() {
+    territory.Tile t = territory.TileOf(2.2945, 48.8584, 17)   // anywhere in the world works the same
+    var (w, s, e, n) = territory.Bounds(t)
+    test.True(w <= 2.2945 && 2.2945 < e)
+    test.True(s <= 48.8584 && 48.8584 < n)
+}
+
+@test
+function ClampsPoles() {
+    territory.Tile t = territory.TileOf(180.0, 89.9, 5)
+    test.Equal(t.x, 31 as long)
+    test.Equal(t.y, 0 as long)
+}

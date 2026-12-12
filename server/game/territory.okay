@@ -1,0 +1,56 @@
+module game.territory
+import okay.math
+
+// Territory cells: every place on Earth belongs to one city block, one neighbourhood and one district cell. The cells
+// are Web Mercator tiles (the same grid web maps use), so they exist worldwide with no per-city data and no region is
+// special. Block: zoom 17 (about 300 m across at the equator, about 220 m in Toronto). Neighbourhood: zoom 15.
+// District: zoom 13. Keys are "z/x/y". Named OSM neighbourhoods are kept separately (places) for labels and search.
+// Formula: OpenStreetMap wiki "Slippy map tilenames" (the standard Web Mercator tiling, EPSG:3857).
+
+public const int kBlockZoom = 17
+public const int kHoodZoom = 15
+public const int kDistrictZoom = 13
+
+public struct Tile {
+    public int z
+    public long x
+    public long y
+}
+
+public function TileOf(double lon, double lat, int z) -> Tile {
+    double n = (1 << z) as double
+    double clampedLat = math.Clamp(lat, -85.05112878, 85.05112878)
+    double r = clampedLat * math.PI / 180.0
+    double fx = (lon + 180.0) / 360.0 * n
+    double fy = (1.0 - math.Log(math.Tan(r) + 1.0 / math.Cos(r)) / math.PI) / 2.0 * n
+    long max = (1 << z) as long
+    long x = math.Clamp(fx as long, 0, max - 1)
+    long y = math.Clamp(fy as long, 0, max - 1)
+    return Tile { z = z, x = x, y = y }
+}
+
+public function Key(Tile t) -> string {
+    return $"{t.z}/{t.x}/{t.y}"
+}
+
+public function BlockKey(double lon, double lat) -> string {
+    return Key(TileOf(lon, lat, kBlockZoom))
+}
+
+public function HoodKey(double lon, double lat) -> string {
+    return Key(TileOf(lon, lat, kHoodZoom))
+}
+
+public function DistrictKey(double lon, double lat) -> string {
+    return Key(TileOf(lon, lat, kDistrictZoom))
+}
+
+// The west, south, east and north edges of a tile in degrees.
+public function Bounds(Tile t) -> (double, double, double, double) {
+    double n = (1 << t.z) as double
+    double w = (t.x as double) / n * 360.0 - 180.0
+    double e = ((t.x + 1) as double) / n * 360.0 - 180.0
+    double north = math.Atan(math.Sinh(math.PI * (1.0 - 2.0 * (t.y as double) / n))) * 180.0 / math.PI
+    double south = math.Atan(math.Sinh(math.PI * (1.0 - 2.0 * ((t.y + 1) as double) / n))) * 180.0 / math.PI
+    return (w, south, e, north)
+}

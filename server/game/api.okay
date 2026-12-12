@@ -1,0 +1,268 @@
+module game.api
+import okay.http
+import okay.json
+import okay.fs
+import okay.os
+import okay.sync
+import lib.pg
+import lib.web
+import game.app
+import game.auth
+import game.property
+import game.map
+import game.economy
+
+// The HTTP API. Every request: rate limit by client address, then static files (no database), the long poll for
+// events (waits without a database connection), or a JSON endpoint run on a pooled connection. Handlers throw
+// app.ApiError; Status errors are sent to the client as {"error": ...}, database errors are logged and sent as 500
+// (503 for a serialization conflict the client may retry).
+
+// The response for a request from `ip`.
+public function Handle(app.App a, http.Request q, string_view ip) -> http.Response {
+    a.requests.Add(1, sync.Order.Relaxed)
+    string_view path = q.Path()
+    if (!a.perIp.Allow(ip)) {
+        return web.Error(429, "too many requests")
+    }
+    if (!path.StartsWith("/api/") && !path.StartsWith("/internal/") && path != "/healthz") {
+        return Static(a, q)
+    }
+    if (path.StartsWith("/api/register") || path.StartsWith("/api/login")) {
+        if (!a.authPerIp.Allow(ip)) {
+            return web.Error(429, "too many sign-in attempts; wait a little")
+        }
+    }
+    if (path == "/api/events") {
+        WaitForEvents(a, web.QueryLong(q.Query(), "after", 0))
+    }
+    pg.Conn c = a.Take()
+    http.Response r = Run(a, ref c, q)
+    a.Give(own c)
+    return r
+}
+
+// Long poll: returns when an event newer than `after` exists, or after 20 seconds. Checks the shared counter that the
+// jobs thread keeps current; holds no database connection while waiting.
+function WaitForEvents(app.App a, long after) {
+    long waited = 0
+    while (waited < 20000 && a.lastEvent.Load(sync.Order.Acquire) <= after) {
+        os.SleepMs(200)
+        waited += 200
+    }
+}
+
+function Run(app.App a, ref pg.Conn c, http.Request q) -> http.Response {
+    try {
+        return try Route(a, ref c, q)
+    } catch (app.ApiError e) {
+        match (e) {
+            Status(code, message) => return web.Error(code, message.AsStr())
+            Db(d) => {
+                app.Rollback(ref c)
+                a.errors.Add(1, sync.Order.Relaxed)
+                a.Error($"{q.method.AsStr()} {q.Path()}: {pg.ErrorText(d).AsStr()}")
+                if (pg.IsRetryable(d)) {
+                    return web.Error(503, "busy, try again")
+                }
+                return web.Error(500, "server error")
+            }
+        }
+    }
+    return web.Error(500, "server error")
+}
+
+function ReadCredentials(http.Request q) -> auth.Credentials throws app.ApiError {
+    try {
+        return try json.Read<auth.Credentials>(q.body.AsStr())
+    } catch (json.ReadError e) {
+        throw app.Fail(400, "the body must be JSON: {\"username\": ..., \"password\": ...}")
+    }
+}
+
+// The signed-in player, or a 401.
+function Player(ref pg.Conn c, http.Request q) -> long throws app.ApiError {
+    string token = web.BearerToken(q)
+    long id = try auth.PlayerOf(ref c, token.AsStr())
+    if (id == 0) {
+        throw app.Fail(401, "sign in first")
+    }
+    return id
+}
+
+// The signed-in player or 0 (for pages that also work signed out).
+function MaybePlayer(ref pg.Conn c, http.Request q) -> long throws app.ApiError {
+    string token = web.BearerToken(q)
+    if (token.Length() == 0) {
+        return 0
+    }
+    return try auth.PlayerOf(ref c, token.AsStr())
+}
+
+function TokenReply(ref pg.Conn c, string_view token) -> http.Response throws app.ApiError {
+    long id = try auth.PlayerOf(ref c, token)
+    string body = string("{\"token\":")
+    json.AppendQuoted(ref body, token)
+    body.Append(",\"player\":")
+    body.Append((try auth.Profile(ref c, id)).AsStr())
+    body.Append("}")
+    return web.Json(200, body.AsStr())
+}
+
+function Route(app.App a, ref pg.Conn c, http.Request q) -> http.Response throws app.ApiError {
+    string_view path = q.Path()
+    string_view m = q.method.AsStr()
+    string_view query = q.Query()
+
+    if (path == "/healthz") {
+        pg.Result r = try app.Q(ref c, "SELECT 1", pg.Params())
+        return web.Json(200, $"{{\"ok\":true,\"requests\":{a.requests.Load(sync.Order.Relaxed)},\"errors\":{a.errors.Load(sync.Order.Relaxed)}}}")
+    }
+    if (path == "/api/register" && m == "POST") {
+        string token = try auth.Register(ref c, try ReadCredentials(q))
+        return try TokenReply(ref c, token.AsStr())
+    }
+    if (path == "/api/login" && m == "POST") {
+        string token = try auth.Login(ref c, try ReadCredentials(q))
+        return try TokenReply(ref c, token.AsStr())
+    }
+    if (path == "/api/logout" && m == "POST") {
+        string token = web.BearerToken(q)
+        try auth.Logout(ref c, token.AsStr())
+        return web.Json(200, "{\"ok\":true}")
+    }
+    if (path == "/api/me" && m == "GET") {
+        long me = try Player(ref c, q)
+        return web.Json(200, (try auth.Profile(ref c, me)).AsStr())
+    }
+    if (path == "/api/regions" && m == "GET") {
+        return web.Json(200, (try map.Regions(ref c)).AsStr())
+    }
+    if (path == "/api/map/buildings" && m == "GET") {
+        string bbox = web.QueryParam(query, "bbox") ?? string("")
+        map.Box b = try map.ParseBox(bbox.AsStr())
+        long viewer = try MaybePlayer(ref c, q)
+        return web.Json(200, (try map.Buildings(ref c, b, web.QueryLong(query, "z", 16), viewer)).AsStr())
+    }
+    if (path == "/api/map/roads" && m == "GET") {
+        string bbox = web.QueryParam(query, "bbox") ?? string("")
+        map.Box b = try map.ParseBox(bbox.AsStr())
+        return web.Json(200, (try map.Roads(ref c, b, web.QueryLong(query, "z", 16))).AsStr())
+    }
+    if (path == "/api/search" && m == "GET") {
+        string text = web.QueryParam(query, "q") ?? string("")
+        return web.Json(200, (try map.Search(ref c, text.AsStr())).AsStr())
+    }
+    if (path == "/api/leaderboard" && m == "GET") {
+        long limit = web.QueryLong(query, "limit", 50)
+        if (limit < 1 || limit > 200) {
+            limit = 50
+        }
+        return web.Json(200, (try economy.Leaderboard(ref c, web.QueryLong(query, "region", 0), limit)).AsStr())
+    }
+    if (path == "/api/events" && m == "GET") {
+        long me = try MaybePlayer(ref c, q)
+        return web.Json(200, (try economy.Events(ref c, web.QueryLong(query, "after", 0), me)).AsStr())
+    }
+    if (path == "/api/my/properties" && m == "GET") {
+        long me = try Player(ref c, q)
+        return web.Json(200, (try property.Owned(ref c, me)).AsStr())
+    }
+    if (path == "/api/my/ledger" && m == "GET") {
+        long me = try Player(ref c, q)
+        long limit = web.QueryLong(query, "limit", 50)
+        if (limit < 1 || limit > 500) {
+            limit = 50
+        }
+        return web.Json(200, (try property.Ledger(ref c, me, limit)).AsStr())
+    }
+    if (path.StartsWith("/api/properties/")) {
+        long id = 0
+        if (!ParseI64(web.Segment(path, 2), ref id) || id <= 0) {
+            throw app.Fail(404, "no such property")
+        }
+        string_view action = web.Segment(path, 3)
+        if (action.length == 0 && m == "GET") {
+            long viewer = try MaybePlayer(ref c, q)
+            return web.Json(200, (try property.Get(ref c, id, viewer)).AsStr())
+        }
+        if (m == "POST") {
+            long me = try Player(ref c, q)
+            long amount = 0
+            if (action == "buy") {
+                amount = try property.Buy(ref c, id, me)
+            } else if (action == "sell") {
+                amount = try property.Sell(ref c, id, me)
+            } else if (action == "upgrade") {
+                amount = try property.Upgrade(ref c, id, me)
+            } else {
+                throw app.Fail(404, "no such action")
+            }
+            string body = string($"{{\"ok\":true,\"amount\":{amount},\"property\":")
+            body.Append((try property.Get(ref c, id, me)).AsStr())
+            body.Append(",\"player\":")
+            body.Append((try auth.Profile(ref c, me)).AsStr())
+            body.Append("}")
+            return web.Json(200, body.AsStr())
+        }
+        throw app.Fail(405, "method not allowed")
+    }
+    if (path == "/internal/events" && m == "GET") {
+        // For the gateway: every event (public and private) after `after`. Needs the shared internal key.
+        try CheckInternal(a, q)
+        return web.Json(200, (try economy.Events(ref c, web.QueryLong(query, "after", 0), -1)).AsStr())
+    }
+    if (path == "/internal/session" && m == "GET") {
+        // For the gateway: which player a token belongs to (0: none).
+        try CheckInternal(a, q)
+        long id = try auth.PlayerOf(ref c, (web.BearerToken(q)).AsStr())
+        return web.Json(200, $"{{\"player\":{id}}}")
+    }
+    throw app.Fail(404, "not found")
+}
+
+// Refuses a request without the shared internal key (X-Internal-Key); /internal is off when no key is set.
+function CheckInternal(app.App a, http.Request q) throws app.ApiError {
+    string key = string(a.cfg.Get().internalKey.AsStr())
+    string_view given = q.headers.Get("X-Internal-Key") ?? ""
+    if (key.Length() == 0 || !SameSecret(given, key.AsStr())) {
+        throw app.Fail(403, "forbidden")
+    }
+}
+
+// Compares two secrets in time that depends only on their lengths.
+function SameSecret(string_view a, string_view b) -> bool {
+    if (a.length != b.length) {
+        return false
+    }
+    unsigned char diff = 0
+    for (unsigned long i = 0; i < a.length; i++) {
+        diff = diff | (a[i] ^ b[i])
+    }
+    return diff == 0
+}
+
+// Files of the browser client. "/" is index.html; unknown paths that look like pages also get index.html.
+function Static(app.App a, http.Request q) -> http.Response {
+    if (q.method.AsStr() != "GET" && q.method.AsStr() != "HEAD") {
+        return web.Error(405, "method not allowed")
+    }
+    string_view path = q.Path()
+    string rel = string(if (path == "/" || path.length < 2) "index.html" else path[1..path.length])
+    if (!web.SafeRelative(rel.AsStr())) {
+        return web.Error(404, "not found")
+    }
+    string full = fs.Join(a.cfg.Get().staticDir.AsStr(), rel.AsStr())
+    if (!fs.Exists(full.AsStr()) || fs.IsDir(full.AsStr())) {
+        return web.Error(404, "not found")
+    }
+    try {
+        string data = try fs.ReadAll(full.AsStr())
+        http.Response r = http.NewResponse(200, data.AsStr(), web.ContentType(rel.AsStr()))
+        r.headers.Add("Cache-Control", "no-cache")
+        r.headers.Add("X-Content-Type-Options", "nosniff")
+        return r
+    } catch (os.IoError e) {
+        return web.Error(500, "cannot read file")
+    }
+    return web.Error(500, "cannot read file")
+}

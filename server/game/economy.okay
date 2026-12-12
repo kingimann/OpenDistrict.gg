@@ -1,0 +1,68 @@
+module game.economy
+import lib.pg
+import game.app
+
+// The economy jobs that run while players are offline: passive income and upkeep for every owned property
+// (run_income in migration 002), in batches so one run never holds locks for long. Leaderboards.
+
+public struct RunResult {
+    public long properties
+    public long paid
+    public long upkeep
+}
+
+// One income run over at most `batch` properties (the ones waiting longest).
+public function RunIncome(ref pg.Conn c, long batch) -> RunResult throws app.ApiError {
+    pg.Params p = pg.Params()
+    p.Long(batch)
+    pg.Result r = try app.Q(ref c, "SELECT properties, paid, upkeep FROM run_income($1::int)", p)
+    return RunResult { properties = r.Long(0, 0), paid = r.Long(0, 1), upkeep = r.Long(0, 2) }
+}
+
+// Runs income batches until fewer than `batch` properties were due. Totals of all batches.
+public function RunAll(ref pg.Conn c, long batch) -> RunResult throws app.ApiError {
+    RunResult total = RunResult { properties = 0, paid = 0, upkeep = 0 }
+    while (true) {
+        RunResult one = try RunIncome(ref c, batch)
+        total.properties += one.properties
+        total.paid += one.paid
+        total.upkeep += one.upkeep
+        if (one.properties < batch) {
+            break
+        }
+    }
+    return total
+}
+
+// Top players by net worth (cash plus property values) as JSON. `region` 0: worldwide.
+public function Leaderboard(ref pg.Conn c, long region, long limit) -> string throws app.ApiError {
+    pg.Params p = pg.Params()
+    p.Long(region)
+    p.Long(limit)
+    pg.Result r = try app.Q(ref c, """
+        SELECT coalesce(json_agg(x ORDER BY x."netWorth" DESC), '[]')::text FROM (
+            SELECT pl.id, pl.username, pl.level, pl.cash,
+                   pl.cash + coalesce(sum(property_value(p)), 0) AS "netWorth", count(p.id) AS properties
+            FROM players pl LEFT JOIN properties p ON p.owner_player_id = pl.id AND ($1 = 0 OR p.region_id = $1)
+            WHERE pl.banned_until IS NULL OR pl.banned_until < now()
+            GROUP BY pl.id ORDER BY "netWorth" DESC LIMIT $2) x""", p)
+    return string(r.Get(0, 0))
+}
+
+// Events after `after` that `player` may see (public ones and their own), at most 200, as JSON.
+public function Events(ref pg.Conn c, long after, long player) -> string throws app.ApiError {
+    pg.Params p = pg.Params()
+    p.Long(after)
+    p.Long(player)
+    pg.Result r = try app.Q(ref c, """
+        SELECT coalesce(json_agg(json_build_object('id', id, 'kind', kind, 'region', region_id, 'player', player_id,
+            'payload', payload, 'at', created_at) ORDER BY id), '[]')::text
+        FROM (SELECT * FROM events WHERE id > $1 AND (player_id IS NULL OR player_id = $2 OR $2 < 0)
+              ORDER BY id LIMIT 200) e""", p)
+    return string(r.Get(0, 0))
+}
+
+public function LatestEventId(ref pg.Conn c) -> long throws app.ApiError {
+    pg.Result r = try app.Q(ref c, "SELECT coalesce(max(id), 0) FROM events", pg.Params())
+    return r.Long(0, 0)
+}

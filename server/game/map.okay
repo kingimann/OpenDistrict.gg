@@ -1,0 +1,139 @@
+module game.map
+import lib.pg
+import game.app
+
+// The map's data: building footprints and roads inside a box, regions, and search. The JSON is built by PostgreSQL
+// (PostGIS's ST_AsGeoJSON) in the same query that finds the rows, so a map request is one round trip. Footprints are
+// simplified to the screen's precision (`tolerance` in degrees, from the zoom level) and capped in number, largest
+// first, so a zoomed-out view of a whole city stays small.
+
+public const long kMaxFeatures = 6000
+public const double kMaxSpanDegrees = 0.5
+
+public struct Box {
+    public double west
+    public double south
+    public double east
+    public double north
+}
+
+// "west,south,east,north" in degrees, checked.
+public function ParseBox(string_view text) -> Box throws app.ApiError {
+    double[4] v = [0.0, 0.0, 0.0, 0.0]
+    unsigned long n = 0
+    foreach (part in text.Split(",")) {
+        if (n >= 4) {
+            throw app.Fail(400, "bbox has more than 4 numbers")
+        }
+        double d = 0.0
+        if (!ParseF64(part.Trim(), ref d)) {
+            throw app.Fail(400, "bbox must be west,south,east,north")
+        }
+        v[n] = d
+        n++
+    }
+    if (n != 4) {
+        throw app.Fail(400, "bbox must be west,south,east,north")
+    }
+    Box b = Box { west = v[0], south = v[1], east = v[2], north = v[3] }
+    if (b.west < -180.0 || b.east > 180.0 || b.south < -90.0 || b.north > 90.0 || b.west >= b.east || b.south >= b.north) {
+        throw app.Fail(400, "bbox is out of range")
+    }
+    if (b.east - b.west > kMaxSpanDegrees || b.north - b.south > kMaxSpanDegrees) {
+        throw app.Fail(400, "bbox is too large; zoom in")
+    }
+    return b
+}
+
+function BoxParams(Box b) -> pg.Params {
+    pg.Params p = pg.Params()
+    p.Double(b.west)
+    p.Double(b.south)
+    p.Double(b.east)
+    p.Double(b.north)
+    return p
+}
+
+// Simplification tolerance in degrees for a zoom level: about half a pixel of a 256-pixel tile.
+public function Tolerance(long zoom) -> double {
+    long z = if (zoom < 1) 1 else if (zoom > 22) 22 else zoom
+    return 360.0 / (((1 as long) << z) as double) / 512.0
+}
+
+// Buildings in the box as a GeoJSON FeatureCollection. Each feature's properties: c category, o owner player id
+// (null when for sale), m true when the viewer owns it, n name.
+public function Buildings(ref pg.Conn c, Box b, long zoom, long viewer) -> string throws app.ApiError {
+    pg.Params p = BoxParams(b)
+    p.Double(Tolerance(zoom))
+    p.Long(kMaxFeatures)
+    p.Long(viewer)
+    pg.Result r = try app.Q(ref c, """
+        SELECT json_build_object('type', 'FeatureCollection', 'truncated', count(*) >= $6,
+            'features', coalesce(json_agg(json_build_object('type', 'Feature', 'id', q.id,
+                'geometry', ST_AsGeoJSON(ST_SimplifyPreserveTopology(q.footprint, $5), 6)::json,
+                'properties', json_build_object('c', q.category, 'o', q.owner_player_id,
+                    'm', q.owner_player_id = $7, 'n', q.name))), '[]'))::text
+        FROM (SELECT id, footprint, category, owner_player_id, name FROM properties
+              WHERE footprint && ST_MakeEnvelope($1, $2, $3, $4, 4326)
+              ORDER BY area_m2 DESC LIMIT $6) q""", p)
+    return string(r.Get(0, 0))
+}
+
+// Roads in the box as a GeoJSON FeatureCollection (properties: k kind, n name). Minor roads only when zoomed in.
+public function Roads(ref pg.Conn c, Box b, long zoom) -> string throws app.ApiError {
+    pg.Params p = BoxParams(b)
+    p.Double(Tolerance(zoom))
+    p.Long(zoom)
+    pg.Result r = try app.Q(ref c, """
+        SELECT json_build_object('type', 'FeatureCollection',
+            'features', coalesce(json_agg(json_build_object('type', 'Feature', 'id', q.id,
+                'geometry', ST_AsGeoJSON(ST_Simplify(q.geom, $5), 6)::json,
+                'properties', json_build_object('k', q.kind, 'n', q.name))), '[]'))::text
+        FROM (SELECT id, geom, kind, name FROM roads
+              WHERE geom && ST_MakeEnvelope($1, $2, $3, $4, 4326)
+                AND ($6 >= 15 OR kind IN ('motorway', 'trunk', 'primary', 'secondary', 'tertiary'))
+              LIMIT 8000) q""", p)
+    return string(r.Get(0, 0))
+}
+
+public function Regions(ref pg.Conn c) -> string throws app.ApiError {
+    pg.Result r = try app.Q(ref c, """
+        SELECT coalesce(json_agg(json_build_object('id', g.id, 'slug', g.slug, 'name', g.name, 'country', g.country,
+            'bbox', json_build_array(ST_XMin(g.bounds), ST_YMin(g.bounds), ST_XMax(g.bounds), ST_YMax(g.bounds)),
+            'properties', (SELECT count(*) FROM properties p WHERE p.region_id = g.id)) ORDER BY g.id), '[]')::text
+        FROM regions g WHERE g.active""", pg.Params())
+    return string(r.Get(0, 0))
+}
+
+// Search by property code ("P-123"), property name, street (with or without a house number) or place name.
+public function Search(ref pg.Conn c, string_view text) -> string throws app.ApiError {
+    string_view t = text.Trim()
+    if (t.length < 2 || t.length > 100) {
+        throw app.Fail(400, "search for 2 to 100 characters")
+    }
+    pg.Params p = pg.Params()
+    p.Text(t)
+    pg.Result r = try app.Q(ref c, """
+        WITH q AS (SELECT $1::text AS t, lower($1::text) AS l,
+                          substring($1::text from '^[Pp]-?([0-9]+)$')::bigint AS code,
+                          substring($1::text from '^([0-9]+[A-Za-z]?)\s') AS num,
+                          lower(regexp_replace($1::text, '^[0-9]+[A-Za-z]?\s+', '')) AS street)
+        SELECT coalesce(json_agg(x), '[]')::text FROM (
+            (SELECT 'property' AS kind, p.id, coalesce(p.name, concat_ws(' ', p.housenumber, p.street), 'P-' || p.id) AS label,
+                    ST_X(p.centroid) AS lon, ST_Y(p.centroid) AS lat
+             FROM properties p, q WHERE p.id = q.code)
+            UNION ALL
+            (SELECT 'property', p.id, concat_ws(' ', p.housenumber, p.street), ST_X(p.centroid), ST_Y(p.centroid)
+             FROM properties p, q WHERE q.num IS NOT NULL AND p.housenumber = q.num AND lower(p.street) = q.street LIMIT 5)
+            UNION ALL
+            (SELECT 'property', p.id, p.name, ST_X(p.centroid), ST_Y(p.centroid)
+             FROM properties p, q WHERE lower(p.name) LIKE q.l || '%' ORDER BY p.area_m2 DESC LIMIT 8)
+            UNION ALL
+            (SELECT 'street', min(r.id), r.name, ST_X(ST_Centroid(ST_Collect(r.geom))), ST_Y(ST_Centroid(ST_Collect(r.geom)))
+             FROM roads r, q WHERE lower(r.name) LIKE q.l || '%' GROUP BY r.name LIMIT 8)
+            UNION ALL
+            (SELECT 'place', pl.id, pl.name, ST_X(pl.location), ST_Y(pl.location)
+             FROM places pl, q WHERE lower(pl.name) LIKE q.l || '%' LIMIT 8)
+        ) x""", p)
+    return string(r.Get(0, 0))
+}

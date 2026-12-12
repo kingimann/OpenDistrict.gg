@@ -1,0 +1,212 @@
+module game.property
+import lib.pg
+import game.app
+
+// Buying, selling and upgrading properties. Every change of money and ownership happens in one database
+// transaction with the property row locked first and the player row second (the same order everywhere, including the
+// income job), so two players buying the same building at the same moment cannot both get it, and cash can never be
+// spent twice: the debit is `cash = cash - price WHERE cash >= price`, and the CHECK (cash >= 0) on players backs it.
+
+public const long kMaxUpgrade = 5
+
+// The property as JSON text (with its current price, income and expenses), or a 404.
+public function Get(ref pg.Conn c, long id, long viewer) -> string throws app.ApiError {
+    pg.Params p = pg.Params()
+    p.Long(id)
+    p.Long(viewer)
+    pg.Result r = try app.Q(ref c, """
+        SELECT json_build_object(
+            'id', p.id, 'code', 'P-' || p.id, 'osm', p.osm_type || p.osm_id, 'region', p.region_id,
+            'category', p.category, 'categoryLabel', c.label, 'name', p.name, 'street', p.street,
+            'housenumber', p.housenumber, 'areaM2', round(p.area_m2), 'levels', p.levels,
+            'lon', ST_X(p.centroid), 'lat', ST_Y(p.centroid),
+            'block', p.block_key, 'neighbourhood', p.hood_key, 'district', p.district_key,
+            'owner', CASE WHEN o.id IS NULL THEN NULL ELSE json_build_object('id', o.id, 'username', o.username) END,
+            'mine', p.owner_player_id = $2,
+            'security', p.security, 'condition', p.condition, 'upgradeLevel', p.upgrade_level,
+            'maxUpgrade', 5, 'minLevel', c.min_level,
+            'value', property_value(p), 'incomePerHour', round(property_income(p)::numeric, 2),
+            'expensesPerHour', round(property_expenses(p)::numeric, 2),
+            'storage', round(property_floor_area(p) * c.storage_per_m2), 'influence', c.influence,
+            'upgradeCost', CASE WHEN p.upgrade_level < 5 THEN (property_value(p) * 0.3 * (p.upgrade_level + 1))::bigint END,
+            'acquiredAt', p.acquired_at, 'lastPrice', p.last_price)::text
+        FROM properties p JOIN categories c ON c.code = p.category LEFT JOIN players o ON o.id = p.owner_player_id
+        WHERE p.id = $1""", p)
+    if (r.Rows() == 0) {
+        throw app.Fail(404, "no such property")
+    }
+    return string(r.Get(0, 0))
+}
+
+// Takes `amount` from the player's cash (the row must already be the next lock in order) and records it.
+function Debit(ref pg.Conn c, long player, long amount, string_view kind, long ref_id) throws app.ApiError {
+    pg.Params p = pg.Params()
+    p.Long(player)
+    p.Long(amount)
+    pg.Result r = try app.Q(ref c, "UPDATE players SET cash = cash - $2 WHERE id = $1 AND cash >= $2 RETURNING cash", p)
+    if (r.Rows() == 0) {
+        throw app.Fail(402, "not enough cash")
+    }
+    pg.Params l = pg.Params()
+    l.Long(player)
+    l.Long(-amount)
+    l.Long(r.Long(0, 0))
+    l.Text(kind)
+    l.Long(ref_id)
+    try app.Q(ref c, "INSERT INTO ledger (player_id, amount, balance, kind, ref_id) VALUES ($1, $2, $3, $4, $5)", l)
+}
+
+function Credit(ref pg.Conn c, long player, long amount, string_view kind, long ref_id) throws app.ApiError {
+    pg.Params p = pg.Params()
+    p.Long(player)
+    p.Long(amount)
+    pg.Result r = try app.Q(ref c, "UPDATE players SET cash = cash + $2 WHERE id = $1 RETURNING cash", p)
+    pg.Params l = pg.Params()
+    l.Long(player)
+    l.Long(amount)
+    l.Long(r.Long(0, 0))
+    l.Text(kind)
+    l.Long(ref_id)
+    try app.Q(ref c, "INSERT INTO ledger (player_id, amount, balance, kind, ref_id) VALUES ($1, $2, $3, $4, $5)", l)
+}
+
+function AddXp(ref pg.Conn c, long player, long xp) throws app.ApiError {
+    pg.Params p = pg.Params()
+    p.Long(player)
+    p.Long(xp)
+    // Level n needs 1000 * n^2 xp in total.
+    try app.Q(ref c, """UPDATE players SET xp = xp + $2,
+        level = greatest(level, floor(sqrt((xp + $2) / 1000.0))::int + 1) WHERE id = $1""", p)
+}
+
+// Buys an unowned property from the market at its current value. The price paid.
+public function Buy(ref pg.Conn c, long id, long player) -> long throws app.ApiError {
+    try app.Exec(ref c, "BEGIN")
+    try {
+        pg.Params p = pg.Params()
+        p.Long(id)
+        p.Long(player)
+        pg.Result r = try app.Q(ref c, """
+            SELECT p.owner_player_id IS NOT NULL OR p.owner_family_id IS NOT NULL, property_value(p), c.min_level,
+                   (SELECT level FROM players WHERE id = $2), p.region_id
+            FROM properties p JOIN categories c ON c.code = p.category WHERE p.id = $1 FOR UPDATE OF p""", p)
+        if (r.Rows() == 0) {
+            throw app.Fail(404, "no such property")
+        }
+        if (r.Bool(0, 0)) {
+            throw app.Fail(409, "this property is already owned")
+        }
+        long price = r.Long(0, 1)
+        if (r.Long(0, 3) < r.Long(0, 2)) {
+            throw app.Fail(403, $"this kind of business unlocks at level {r.Long(0, 2)}")
+        }
+        try Debit(ref c, player, price, "purchase", id)
+        pg.Params u = pg.Params()
+        u.Long(id)
+        u.Long(player)
+        u.Long(price)
+        try app.Q(ref c, """UPDATE properties SET owner_player_id = $2, acquired_at = now(), last_price = $3,
+            income_paid_at = now(), income_carry = 0, version = version + 1 WHERE id = $1""", u)
+        try AddXp(ref c, player, 10 + price / 20000)
+        try app.Event(ref c, r.Long(0, 4), 0, "property.owner", $"{{\"id\":{id},\"owner\":{player}}}")
+        try app.Exec(ref c, "COMMIT")
+        return price
+    } catch (app.ApiError e) {
+        app.Rollback(ref c)
+        throw e
+    }
+}
+
+// Sells an owned property back to the market for economy.sell_back_ratio of its value. The money received.
+public function Sell(ref pg.Conn c, long id, long player) -> long throws app.ApiError {
+    try app.Exec(ref c, "BEGIN")
+    try {
+        pg.Params p = pg.Params()
+        p.Long(id)
+        pg.Result r = try app.Q(ref c, """
+            SELECT p.owner_player_id, (property_value(p) * setting_num('economy.sell_back_ratio', 0.7))::bigint, p.region_id,
+                   floor((property_income(p) - property_expenses(p))
+                         * extract(epoch FROM (now() - coalesce(p.income_paid_at, now()))) / 3600.0 + p.income_carry)::bigint
+            FROM properties p WHERE p.id = $1 FOR UPDATE""", p)
+        if (r.Rows() == 0) {
+            throw app.Fail(404, "no such property")
+        }
+        if (r.IsNull(0, 0) || r.Long(0, 0) != player) {
+            throw app.Fail(403, "you do not own this property")
+        }
+        // The sale price plus (or minus) the net income earned since the last income run, so selling never loses
+        // or doubles income.
+        long amount = r.Long(0, 1) + r.Long(0, 3)
+        if (amount < 0) {
+            amount = 0
+        }
+        pg.Params s = pg.Params()
+        s.Long(id)
+        try app.Q(ref c, """UPDATE properties SET owner_player_id = NULL, acquired_at = NULL, upgrade_level = 0,
+            security = 0, income_paid_at = NULL, income_carry = 0, version = version + 1 WHERE id = $1""", s)
+        try Credit(ref c, player, amount, "sale", id)
+        try app.Event(ref c, r.Long(0, 2), 0, "property.owner", $"{{\"id\":{id},\"owner\":null}}")
+        try app.Exec(ref c, "COMMIT")
+        return amount
+    } catch (app.ApiError e) {
+        app.Rollback(ref c)
+        throw e
+    }
+}
+
+// Raises the upgrade level by one (more income, more value). The cost paid.
+public function Upgrade(ref pg.Conn c, long id, long player) -> long throws app.ApiError {
+    try app.Exec(ref c, "BEGIN")
+    try {
+        pg.Params p = pg.Params()
+        p.Long(id)
+        pg.Result r = try app.Q(ref c, """
+            SELECT p.owner_player_id, p.upgrade_level, (property_value(p) * 0.3 * (p.upgrade_level + 1))::bigint
+            FROM properties p WHERE p.id = $1 FOR UPDATE""", p)
+        if (r.Rows() == 0) {
+            throw app.Fail(404, "no such property")
+        }
+        if (r.IsNull(0, 0) || r.Long(0, 0) != player) {
+            throw app.Fail(403, "you do not own this property")
+        }
+        if (r.Long(0, 1) >= kMaxUpgrade) {
+            throw app.Fail(409, "this property is fully upgraded")
+        }
+        long cost = r.Long(0, 2)
+        try Debit(ref c, player, cost, "upgrade", id)
+        pg.Params u = pg.Params()
+        u.Long(id)
+        try app.Q(ref c, "UPDATE properties SET upgrade_level = upgrade_level + 1, version = version + 1 WHERE id = $1", u)
+        try AddXp(ref c, player, 5 + cost / 20000)
+        try app.Exec(ref c, "COMMIT")
+        return cost
+    } catch (app.ApiError e) {
+        app.Rollback(ref c)
+        throw e
+    }
+}
+
+// The player's properties as a JSON array.
+public function Owned(ref pg.Conn c, long player) -> string throws app.ApiError {
+    pg.Params p = pg.Params()
+    p.Long(player)
+    pg.Result r = try app.Q(ref c, """
+        SELECT coalesce(json_agg(json_build_object('id', p.id, 'name', p.name, 'street', p.street,
+            'housenumber', p.housenumber, 'category', p.category, 'value', property_value(p),
+            'netPerHour', round((property_income(p) - property_expenses(p))::numeric, 2),
+            'upgradeLevel', p.upgrade_level, 'condition', p.condition, 'lon', ST_X(p.centroid), 'lat', ST_Y(p.centroid))
+            ORDER BY p.acquired_at DESC), '[]')::text
+        FROM properties p WHERE p.owner_player_id = $1""", p)
+    return string(r.Get(0, 0))
+}
+
+public function Ledger(ref pg.Conn c, long player, long limit) -> string throws app.ApiError {
+    pg.Params p = pg.Params()
+    p.Long(player)
+    p.Long(limit)
+    pg.Result r = try app.Q(ref c, """
+        SELECT coalesce(json_agg(json_build_object('id', id, 'amount', amount, 'balance', balance, 'kind', kind,
+            'ref', ref_id, 'at', created_at) ORDER BY id DESC), '[]')::text
+        FROM (SELECT * FROM ledger WHERE player_id = $1 ORDER BY id DESC LIMIT $2) l""", p)
+    return string(r.Get(0, 0))
+}

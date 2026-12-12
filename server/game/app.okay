@@ -1,0 +1,189 @@
+module game.app
+import okay.os
+import okay.sync
+import okay.log
+import lib.pg
+import lib.web
+
+// The server's shared state: configuration, the database connection pool, the newest event id (for long polls) and the
+// rate limiters. One App is made at start-up and shared by every worker thread.
+
+public struct Config {
+    public string listenHost = string("127.0.0.1")
+    public unsigned short port = 8080
+    public long workers = 32
+    public long dbConnections = 8
+    public string staticDir = string("client")
+    public string migrationsDir = string("server/migrations")
+    public string internalKey = string("")     // shared secret for /internal/* (the gateway); empty: /internal is off
+    public bool trustForwarded = false         // read the client address from X-Forwarded-For (behind the gateway)
+    public pg.Config db = pg.Config()
+}
+
+function EnvOr(string_view name, string_view fallback) -> string {
+    string v = string("")
+    if (os.Env(name, ref v)) {
+        return v
+    }
+    return string(fallback)
+}
+
+function EnvLong(string_view name, long fallback) -> long {
+    string v = string("")
+    long n = 0
+    if (os.Env(name, ref v) && ParseI64(v.AsStr(), ref n)) {
+        return n
+    }
+    return fallback
+}
+
+// Settings from OPENWAR_* environment variables (docs/OPERATIONS.md lists them).
+public function ConfigFromEnv() -> Config {
+    Config c = Config()
+    c.listenHost = EnvOr("OPENWAR_LISTEN", "127.0.0.1")
+    c.port = EnvLong("OPENWAR_PORT", 8080) as unsigned short
+    c.workers = EnvLong("OPENWAR_WORKERS", 32)
+    c.dbConnections = EnvLong("OPENWAR_DB_CONNECTIONS", 8)
+    c.staticDir = EnvOr("OPENWAR_STATIC", "client")
+    c.migrationsDir = EnvOr("OPENWAR_MIGRATIONS", "server/migrations")
+    c.internalKey = EnvOr("OPENWAR_INTERNAL_KEY", "")
+    c.trustForwarded = EnvOr("OPENWAR_TRUST_FORWARDED", "0").AsStr() == "1"
+    c.db.host = EnvOr("OPENWAR_DB_HOST", "127.0.0.1")
+    c.db.port = EnvLong("OPENWAR_DB_PORT", 5432) as unsigned short
+    c.db.user = EnvOr("OPENWAR_DB_USER", "openwar")
+    c.db.password = EnvOr("OPENWAR_DB_PASSWORD", "")
+    c.db.database = EnvOr("OPENWAR_DB_NAME", "openwar")
+    c.db.application = string("openwar-server")
+    return c
+}
+
+// What a handler can fail with. Status errors are the client's (bad input, not allowed); Db errors are logged.
+public enum ApiError {
+    Status(int code, string message)
+    Db(pg.PgError e)
+}
+
+public function Fail(int code, string_view message) -> ApiError {
+    return ApiError.Status(code, string(message))
+}
+
+public shareable class App {
+    public sync.Shared<Config> cfg
+    public sync.Channel<pg.Conn> pool
+    public sync.Atomic<long> lastEvent
+    public sync.Atomic<long> requests
+    public sync.Atomic<long> errors
+    public web.Limiter perIp
+    public web.Limiter authPerIp
+    public sync.Mutex<log.Logger> logger
+
+    public constructor(own Config c) {
+        long n = c.dbConnections
+        cfg = sync.Shared<Config>(c)
+        pool = sync.Channel<pg.Conn>((if (n < 1) 1 else n) as unsigned long)
+        lastEvent = sync.Atomic<long>(0)
+        requests = sync.Atomic<long>(0)
+        errors = sync.Atomic<long>(0)
+        perIp = web.Limiter(50, 200)       // 50 requests a second, bursts of 200
+        authPerIp = web.Limiter(1, 10)     // login and registration: 1 a second, bursts of 10
+        logger = sync.Mutex<log.Logger>(log.Logger())
+    }
+
+    public function Info(string_view m) {
+        var g = logger.Lock()
+        g.At().Info(m)
+    }
+    public function Warn(string_view m) {
+        var g = logger.Lock()
+        g.At().Warning(m)
+    }
+    public function Error(string_view m) {
+        var g = logger.Lock()
+        g.At().Error(m)
+    }
+
+    // A connection from the pool (waits while all are in use).
+    public function Take() -> pg.Conn {
+        pg.Conn c = pg.Conn()
+        pool.Receive(ref c)
+        return c
+    }
+
+    // Gives a connection back; a broken one is replaced by a new one first.
+    public function Give(own pg.Conn c) {
+        if (!c.IsOpen() || c.TransactionStatus() != 73) {
+            c.Close()
+            try {
+                c = try pg.Connect(cfg.Get().db)
+            } catch (pg.PgError e) {
+                Error($"database reconnect failed: {pg.ErrorText(e)}")
+            }
+        }
+        pool.Send(own c)
+    }
+}
+
+// Fills the pool; the first connection error if any.
+public function OpenPool(App app) throws pg.PgError {
+    long n = app.cfg.Get().dbConnections
+    for (long i = 0; i < n; i++) {
+        pg.Conn c = try pg.Connect(app.cfg.Get().db)
+        app.pool.Send(own c)
+    }
+}
+
+// Runs `sql` with `p` on `c`, turning a database error into ApiError.Db.
+public function Q(ref pg.Conn c, string_view sql, pg.Params p) -> pg.Result throws ApiError {
+    try {
+        return try c.Query(sql, p)
+    } catch (pg.PgError e) {
+        throw ApiError.Db(e)
+    }
+}
+
+public function Exec(ref pg.Conn c, string_view sql) throws ApiError {
+    try {
+        try c.Exec(sql)
+    } catch (pg.PgError e) {
+        throw ApiError.Db(e)
+    }
+}
+
+// Rolls back if a transaction is open; errors ignored (the connection is replaced by Give if it broke).
+public function Rollback(ref pg.Conn c) {
+    if (c.TransactionStatus() != 73) {
+        try {
+            try c.Exec("ROLLBACK")
+        } catch (pg.PgError e) {
+        }
+    }
+}
+
+// Records an event for real-time push. `player` 0: public to the region.
+public function Event(ref pg.Conn c, long region, long player, string_view kind, string_view payloadJson) throws ApiError {
+    pg.Params p = pg.Params()
+    if (region > 0) {
+        p.Long(region)
+    } else {
+        p.Null()
+    }
+    if (player > 0) {
+        p.Long(player)
+    } else {
+        p.Null()
+    }
+    p.Text(kind)
+    p.Text(payloadJson)
+    try Q(ref c, "INSERT INTO events (region_id, player_id, kind, payload) VALUES ($1, $2, $3, $4::jsonb)", p)
+}
+
+// A runtime setting as a number (settings table), or `fallback`.
+public function Setting(ref pg.Conn c, string_view key, double fallback) -> double throws ApiError {
+    pg.Params p = pg.Params()
+    p.Text(key)
+    pg.Result r = try Q(ref c, "SELECT value FROM settings WHERE key = $1", p)
+    if (r.Rows() == 0) {
+        return fallback
+    }
+    return r.Double(0, 0)
+}

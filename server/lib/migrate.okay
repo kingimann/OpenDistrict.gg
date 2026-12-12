@@ -1,0 +1,103 @@
+module lib.migrate
+import okay.fs
+import okay.os
+import lib.pg
+
+// lib.migrate: applies numbered SQL files from a folder to a PostgreSQL database, once each, in name order.
+// General-purpose (no game knowledge). Each file runs in its own transaction together with its row in
+// schema_migrations, so a crash leaves a file either fully applied or not at all. A session-level advisory lock keeps
+// two servers that start at the same time from applying the same file twice.
+
+public enum MigrateError {
+    Db(pg.PgError e)
+    Io(string why)
+}
+
+public function ErrorText(MigrateError e) -> string {
+    match (e) {
+        Db(d) => return pg.ErrorText(d)
+        Io(why) => return string(why.AsStr())
+    }
+    return string("")
+}
+
+const long kLockKey = 7340021
+
+// The .sql files of `folder`, sorted by name.
+public function Files(string_view folder) -> List<string> throws MigrateError {
+    List<string> names = List<string>()
+    try {
+        List<string> all = try fs.ListDir(folder)
+        for (unsigned long i = 0; i < all.Length(); i++) {
+            if (all.Get(i).AsStr().EndsWith(".sql")) {
+                names.Push(string(all.Get(i).AsStr()))
+            }
+        }
+    } catch (os.IoError e) {
+        throw MigrateError.Io($"cannot list {folder}: {os.ErrorText(e)}")
+    }
+    names.Sort()
+    return names
+}
+
+// Applies every file not applied yet; the names applied now.
+public function Apply(ref pg.Conn c, string_view folder) -> List<string> throws MigrateError {
+    List<string> done = List<string>()
+    List<string> files = try Files(folder)
+    try {
+        try c.Exec("CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())")
+        try c.Exec($"SELECT pg_advisory_lock({kLockKey})")
+    } catch (pg.PgError e) {
+        throw MigrateError.Db(e)
+    }
+    bool bad = false
+    MigrateError failed = MigrateError.Io(string(""))
+    for (unsigned long i = 0; i < files.Length(); i++) {
+        string_view name = files.Get(i).AsStr()
+        try {
+            pg.Params p = pg.Params()
+            p.Text(name)
+            pg.Result have = try c.Query("SELECT 1 FROM schema_migrations WHERE name = $1", p)
+            if (have.Rows() > 0) {
+                continue
+            }
+        } catch (pg.PgError e) {
+            bad = true
+            failed = MigrateError.Db(e)
+            break
+        }
+        string sql = string("")
+        try {
+            sql = try fs.ReadAll(fs.Join(folder, name).AsStr())
+        } catch (os.IoError e) {
+            bad = true
+            failed = MigrateError.Io($"cannot read {name}: {os.ErrorText(e)}")
+            break
+        }
+        try {
+            try c.Exec("BEGIN")
+            try c.Exec(sql.AsStr())
+            pg.Params p2 = pg.Params()
+            p2.Text(name)
+            try c.Query("INSERT INTO schema_migrations (name) VALUES ($1)", p2)
+            try c.Exec("COMMIT")
+            done.Push(string(name))
+        } catch (pg.PgError e) {
+            try {
+                try c.Exec("ROLLBACK")
+            } catch (pg.PgError e2) {
+            }
+            bad = true
+            failed = MigrateError.Db(e)
+            break
+        }
+    }
+    try {
+        try c.Exec($"SELECT pg_advisory_unlock({kLockKey})")
+    } catch (pg.PgError e) {
+    }
+    if (bad) {
+        throw failed
+    }
+    return done
+}

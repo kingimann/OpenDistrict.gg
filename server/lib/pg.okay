@@ -1,0 +1,588 @@
+module lib.pg
+import okay.net
+import okay.text
+
+// lib.pg: a PostgreSQL client written in OkayScript, speaking the PostgreSQL frontend/backend protocol version 3.0
+// over okay.net's TCP. General-purpose (nothing in it knows about the game), so it can move into the OkayScript
+// standard library once it has been reviewed there.
+//
+//   pg.Conn c = try pg.Connect(pg.Config { ... })
+//   pg.Params p = pg.Params()
+//   p.Text("alice")
+//   p.Long(42)
+//   pg.Result r = try c.Query("SELECT id, name FROM t WHERE name = $1 AND n > $2", p)
+//   for (unsigned long i = 0; i < r.Rows(); i++) { print(r.Get(i, 1)) }
+//   try c.Exec("BEGIN")       // a statement without parameters, through the simple query protocol (may hold several)
+//
+// What it does: the start-up message, authentication by "trust" (none) or "password" (the password sent as it is: only
+// on a loopback or private network); the simple query protocol (Exec, for scripts and migrations); the extended query
+// protocol with parameters sent as text (Query: Parse, Bind, Describe, Execute, Sync in one round trip, so values are
+// never pasted into SQL text); results as text with NULL kept apart from ""; the command tag (rows changed); server
+// errors with their SQLSTATE code; the transaction state from ReadyForQuery; notices are read and dropped.
+//
+// Not there (each needs reviewed cryptography, which OkayScript does not have yet; see docs/OKAYSCRIPT_GAPS.md):
+// SCRAM-SHA-256 and MD5 authentication, and TLS. COPY, LISTEN/NOTIFY delivery, binary result formats and pipelining
+// several queries are not written yet.
+//
+// Written from the PostgreSQL 16 documentation, chapter 55 "Frontend/Backend Protocol" (55.2 message flow, 55.7
+// message formats, 55.8 error fields). No other client's code was read or followed.
+
+public const int kProtocol = 196608        // 3.0: major 3 in the high 16 bits, minor 0
+public const unsigned long kMaxMessage = 1073741824   // 1 GiB: a larger length is a broken stream
+
+public enum PgError {
+    Net(net.NetError e)                         // the connection failed
+    Protocol(string why)                        // the server sent something this client does not understand
+    Auth(string why)                            // an authentication method this client cannot do, or refused
+    Server(string code, string message, string detail)   // an ErrorResponse: SQLSTATE code, message, detail
+    Closed                                      // the connection is closed (or broke earlier)
+}
+
+public function ErrorText(PgError e) -> string {
+    string o = string("")
+    match (e) {
+        Net(n) => {
+            o.Append("network: ")
+            o.Append(net.ErrorText(n))
+        }
+        Protocol(why) => {
+            o.Append("protocol: ")
+            o.Append(why.AsStr())
+        }
+        Auth(why) => {
+            o.Append("authentication: ")
+            o.Append(why.AsStr())
+        }
+        Server(code, message, detail) => {
+            o.Append($"server {code.AsStr()}: {message.AsStr()}")
+            if (detail.Length() > 0) {
+                o.Append($" ({detail.AsStr()})")
+            }
+        }
+        Closed => o.Append("the connection is closed")
+    }
+    return o
+}
+
+// The SQLSTATE of a server error, or "" for any other error.
+public function CodeOf(PgError e) -> string {
+    match (e) {
+        Server(code, message, detail) => return string(code.AsStr())
+        _ => return string("")
+    }
+    return string("")
+}
+
+// SQLSTATE 40001 and 40P01: a transaction that may succeed if it is tried again.
+public function IsRetryable(PgError e) -> bool {
+    string c = CodeOf(e)
+    return c.AsStr() == "40001" || c.AsStr() == "40P01"
+}
+
+public struct Config {
+    public string host = string("127.0.0.1")
+    public unsigned short port = 5432
+    public string user = string("postgres")
+    public string password = string("")
+    public string database = string("postgres")
+    public string application = string("okayscript")
+    public long timeoutMs = 30000
+}
+
+// Parameters for Query, in order ($1, $2, ...). Each is sent as text; the server reads it as the type the statement
+// needs (a cast such as $1::bigint makes that type explicit).
+public struct Params {
+    internal List<string> values
+    internal List<bool> nulls
+
+    public constructor() {
+        values = List<string>()
+        nulls = List<bool>()
+    }
+    public function Count(this) -> unsigned long {
+        return values.Length()
+    }
+    public function Text(ref this, string_view v) {
+        values.Push(string(v))
+        nulls.Push(false)
+    }
+    public function Long(ref this, long v) {
+        string s = string("")
+        s.AppendI64(v)
+        values.Push(s)
+        nulls.Push(false)
+    }
+    public function Double(ref this, double v) {
+        string s = string("")
+        s.AppendF64(v)
+        values.Push(s)
+        nulls.Push(false)
+    }
+    public function Bool(ref this, bool v) {
+        values.Push(string(if (v) "true" else "false"))
+        nulls.Push(false)
+    }
+    public function Null(ref this) {
+        values.Push(string(""))
+        nulls.Push(true)
+    }
+}
+
+// Rows from a query, every value as the server's text. Get of a NULL is "".
+public struct Result {
+    internal List<string> names
+    internal List<string> cells
+    internal List<bool> nulls
+    internal string tag
+
+    public constructor() {
+        names = List<string>()
+        cells = List<string>()
+        nulls = List<bool>()
+        tag = string("")
+    }
+    public function Rows(this) -> unsigned long {
+        if (names.Length() == 0) {
+            return 0
+        }
+        return cells.Length() / names.Length()
+    }
+    public function Columns(this) -> unsigned long {
+        return names.Length()
+    }
+    public function Name(this, unsigned long col) -> string_view {
+        return names.Get(col).AsStr()
+    }
+    // The column called `name`, or -1.
+    public function Column(this, string_view name) -> long {
+        for (unsigned long i = 0; i < names.Length(); i++) {
+            if (names.Get(i).AsStr() == name) {
+                return i as long
+            }
+        }
+        return -1
+    }
+    public function Get(this, unsigned long row, unsigned long col) -> string_view {
+        return cells.Get(row * names.Length() + col).AsStr()
+    }
+    public function IsNull(this, unsigned long row, unsigned long col) -> bool {
+        return nulls.Get(row * names.Length() + col)
+    }
+    // The value as a whole number; 0 for NULL or text that is not one.
+    public function Long(this, unsigned long row, unsigned long col) -> long {
+        long v = 0
+        if (!ParseI64(Get(row, col), ref v)) {
+            return 0
+        }
+        return v
+    }
+    public function Double(this, unsigned long row, unsigned long col) -> double {
+        double v = 0.0
+        if (!ParseF64(Get(row, col), ref v)) {
+            return 0.0
+        }
+        return v
+    }
+    public function Bool(this, unsigned long row, unsigned long col) -> bool {
+        return Get(row, col) == "t"
+    }
+    // The command tag ("INSERT 0 1", "UPDATE 3", "SELECT 2" ...).
+    public function Tag(this) -> string_view {
+        return tag.AsStr()
+    }
+    // Rows the command changed or returned: the tag's last number.
+    public function Affected(this) -> long {
+        string_view t = tag.AsStr()
+        long sp = t.FindLast(" ")
+        if (sp < 0) {
+            return 0
+        }
+        long v = 0
+        if (!ParseI64(t[((sp as unsigned long) + 1)..t.length], ref v)) {
+            return 0
+        }
+        return v
+    }
+}
+
+// ---- encoding (55.7: integers are big-endian; strings end with a 0 byte)
+
+function PutI32(ref string out, long v) {
+    out.PushByte(((v >> 24) & 255) as unsigned char)
+    out.PushByte(((v >> 16) & 255) as unsigned char)
+    out.PushByte(((v >> 8) & 255) as unsigned char)
+    out.PushByte((v & 255) as unsigned char)
+}
+
+function PutI16(ref string out, long v) {
+    out.PushByte(((v >> 8) & 255) as unsigned char)
+    out.PushByte((v & 255) as unsigned char)
+}
+
+function PutCStr(ref string out, string_view s) {
+    out.Append(s)
+    out.PushByte(0)
+}
+
+// Writes the 4-byte length of the message that starts at `start` (its type byte is before `start`).
+function SetLength(ref string out, unsigned long start) {
+    long n = (out.Length() - start) as long
+    string fixed = string(out.AsStr()[0..start])
+    PutI32(ref fixed, n)
+    fixed.Append(out.AsStr()[(start + 4)..out.Length()])
+    out = fixed
+}
+
+function GetI32(string_view b, unsigned long at) -> long {
+    long v = ((b[at] as long) << 24) | ((b[at + 1] as long) << 16) | ((b[at + 2] as long) << 8) | (b[at + 3] as long)
+    if (v >= 2147483648) {
+        v = v - 4294967296
+    }
+    return v
+}
+
+function GetI16(string_view b, unsigned long at) -> long {
+    long v = ((b[at] as long) << 8) | (b[at + 1] as long)
+    if (v >= 32768) {
+        v = v - 65536
+    }
+    return v
+}
+
+// The text from `at` up to its 0 byte; `at` moves past the 0.
+function GetCStr(string_view b, ref unsigned long at) -> string {
+    unsigned long s = at
+    while (at < b.length && b[at] != 0) {
+        at++
+    }
+    string o = string(b[s..at])
+    if (at < b.length) {
+        at++
+    }
+    return o
+}
+
+// ---- the connection
+
+public struct Conn {
+    internal net.TcpStream stream
+    internal string buf
+    internal unsigned long at
+    internal bool broken
+    internal unsigned char txStatus   // 'I' idle, 'T' in a transaction, 'E' in a failed transaction
+    internal long backendPid
+
+    public constructor() {
+        stream = net.TcpStream()
+        buf = string("")
+        at = 0
+        broken = true
+        txStatus = 73
+        backendPid = 0
+    }
+
+    public function IsOpen(this) -> bool {
+        return !broken && stream.IsOpen()
+    }
+    public function BackendPid(this) -> long {
+        return backendPid
+    }
+    // 'I', 'T' or 'E' as the server last said (ReadyForQuery).
+    public function TransactionStatus(this) -> unsigned char {
+        return txStatus
+    }
+
+    public function Close(ref this) {
+        if (stream.IsOpen()) {
+            string m = string("X")
+            PutI32(ref m, 4)
+            try {
+                try stream.Write(m.AsStr())
+            } catch (net.NetError e) {
+            }
+            try {
+                try stream.Close()
+            } catch (net.NetError e) {
+            }
+        }
+        broken = true
+    }
+
+    internal function Send(ref this, string_view data) throws PgError {
+        try {
+            try stream.Write(data)
+        } catch (net.NetError e) {
+            broken = true
+            throw PgError.Net(e)
+        }
+    }
+
+    // Makes sure `need` unread bytes are in buf.
+    internal function Want(ref this, unsigned long need) throws PgError {
+        while (buf.Length() - at < need) {
+            if (at > 0 && at > 65536) {
+                string rest = string(buf.AsStr()[at..buf.Length()])
+                buf = rest
+                at = 0
+            }
+            unsigned long n = 0
+            try {
+                n = try stream.Read(ref buf, 65536)
+            } catch (net.NetError e) {
+                broken = true
+                throw PgError.Net(e)
+            }
+            if (n == 0) {
+                broken = true
+                throw PgError.Closed
+            }
+        }
+    }
+
+    // The next message: its type byte, and its body into `body`.
+    internal function Next(ref this, ref string body) -> unsigned char throws PgError {
+        try Want(5)
+        string_view b = buf.AsStr()
+        unsigned char kind = b[at]
+        long len = GetI32(b, at + 1)
+        if (len < 4 || (len as unsigned long) > kMaxMessage) {
+            broken = true
+            throw PgError.Protocol(string("a message length out of range"))
+        }
+        unsigned long bodyLen = (len as unsigned long) - 4
+        try Want(5 + bodyLen)
+        string_view b2 = buf.AsStr()
+        body.Clear()
+        body.Append(b2[(at + 5)..(at + 5 + bodyLen)])
+        at = at + 5 + bodyLen
+        if (at == buf.Length()) {
+            buf.Clear()
+            at = 0
+        }
+        return kind
+    }
+
+    // An ErrorResponse body as a PgError (55.8: fields are a type byte and a string; S severity, C code, M message,
+    // D detail).
+    internal function ServerError(this, string_view body) -> PgError {
+        string code = string("")
+        string message = string("")
+        string detail = string("")
+        unsigned long i = 0
+        while (i < body.length && body[i] != 0) {
+            unsigned char f = body[i]
+            i++
+            string v = GetCStr(body, ref i)
+            if (f == 67) {
+                code = v
+            } else if (f == 77) {
+                message = v
+            } else if (f == 68) {
+                detail = v
+            }
+        }
+        return PgError.Server(code, message, detail)
+    }
+
+    internal function Startup(ref this, Config cfg) throws PgError {
+        string m = string("")
+        PutI32(ref m, 0)
+        PutI32(ref m, kProtocol as long)
+        PutCStr(ref m, "user")
+        PutCStr(ref m, cfg.user.AsStr())
+        PutCStr(ref m, "database")
+        PutCStr(ref m, cfg.database.AsStr())
+        PutCStr(ref m, "application_name")
+        PutCStr(ref m, cfg.application.AsStr())
+        PutCStr(ref m, "client_encoding")
+        PutCStr(ref m, "UTF8")
+        m.PushByte(0)
+        SetLength(ref m, 0)
+        try Send(m.AsStr())
+        string body = string("")
+        while (true) {
+            unsigned char kind = try Next(ref body)
+            string_view b = body.AsStr()
+            if (kind == 82) {            // 'R' authentication request
+                long method = GetI32(b, 0)
+                if (method == 0) {
+                    continue
+                } else if (method == 3) {    // cleartext password
+                    string p = string("p")
+                    PutI32(ref p, 0)
+                    PutCStr(ref p, cfg.password.AsStr())
+                    SetLength(ref p, 1)
+                    try Send(p.AsStr())
+                } else if (method == 5) {
+                    throw PgError.Auth(string("the server asks for MD5, which needs cryptography this client does not have; use trust or password on a private network"))
+                } else if (method == 10) {
+                    throw PgError.Auth(string("the server asks for SCRAM-SHA-256, which needs cryptography this client does not have; use trust or password on a private network"))
+                } else {
+                    throw PgError.Auth($"authentication method {method} is not supported")
+                }
+            } else if (kind == 69) {     // 'E'
+                broken = true
+                throw ServerError(b)
+            } else if (kind == 75) {     // 'K' BackendKeyData
+                backendPid = GetI32(b, 0)
+            } else if (kind == 90) {     // 'Z' ReadyForQuery
+                txStatus = b[0]
+                broken = false
+                return
+            }
+            // 'S' ParameterStatus, 'N' NoticeResponse: read and dropped
+        }
+    }
+
+    // Reads replies until ReadyForQuery, filling `r` with the last result's rows; the first ErrorResponse is thrown
+    // after ReadyForQuery (so the connection stays usable).
+    internal function Collect(ref this, ref Result r) throws PgError {
+        string body = string("")
+        bool hasFailed = false
+        PgError failed = PgError.Closed
+        while (true) {
+            unsigned char kind = try Next(ref body)
+            string_view b = body.AsStr()
+            if (kind == 84) {            // 'T' RowDescription
+                r.names.Clear()
+                r.cells.Clear()
+                r.nulls.Clear()
+                long n = GetI16(b, 0)
+                unsigned long i = 2
+                for (long c = 0; c < n; c++) {
+                    r.names.Push(GetCStr(b, ref i))
+                    i = i + 18           // table oid, column number, type oid, size, modifier, format
+                }
+            } else if (kind == 68) {     // 'D' DataRow
+                long n = GetI16(b, 0)
+                unsigned long i = 2
+                for (long c = 0; c < n; c++) {
+                    long len = GetI32(b, i)
+                    i = i + 4
+                    if (len < 0) {
+                        r.cells.Push(string(""))
+                        r.nulls.Push(true)
+                    } else {
+                        unsigned long l = len as unsigned long
+                        if (i + l > b.length) {
+                            broken = true
+                            throw PgError.Protocol(string("a DataRow value runs past its message"))
+                        }
+                        r.cells.Push(string(b[i..(i + l)]))
+                        r.nulls.Push(false)
+                        i = i + l
+                    }
+                }
+            } else if (kind == 67) {     // 'C' CommandComplete
+                unsigned long i = 0
+                r.tag = GetCStr(b, ref i)
+            } else if (kind == 69) {     // 'E' ErrorResponse
+                if (!hasFailed) {
+                    failed = ServerError(b)
+                    hasFailed = true
+                }
+            } else if (kind == 90) {     // 'Z' ReadyForQuery
+                txStatus = b[0]
+                if (hasFailed) {
+                    throw failed
+                }
+                return
+            }
+            // '1' ParseComplete, '2' BindComplete, 'n' NoData, 'I' EmptyQueryResponse, 'S', 'N', 'A': nothing to keep
+        }
+    }
+
+    // Runs `sql` through the simple query protocol: no parameters, several statements allowed. The last statement's rows.
+    public function Exec(ref this, string_view sql) -> Result throws PgError {
+        if (broken) {
+            throw PgError.Closed
+        }
+        string m = string("Q")
+        PutI32(ref m, 0)
+        PutCStr(ref m, sql)
+        SetLength(ref m, 1)
+        try Send(m.AsStr())
+        Result r = Result()
+        try Collect(ref r)
+        return r
+    }
+
+    // Runs one statement with parameters through the extended query protocol (the unnamed statement and portal).
+    public function Query(ref this, string_view sql, Params p) -> Result throws PgError {
+        if (broken) {
+            throw PgError.Closed
+        }
+        string m = string("P")           // Parse
+        PutI32(ref m, 0)
+        PutCStr(ref m, "")
+        PutCStr(ref m, sql)
+        PutI16(ref m, 0)
+        SetLength(ref m, 1)
+
+        string bind = string("B")        // Bind: all parameters and results as text
+        PutI32(ref bind, 0)
+        PutCStr(ref bind, "")
+        PutCStr(ref bind, "")
+        PutI16(ref bind, 0)
+        PutI16(ref bind, p.values.Length() as long)
+        for (unsigned long i = 0; i < p.values.Length(); i++) {
+            if (p.nulls.Get(i)) {
+                PutI32(ref bind, -1)
+            } else {
+                string_view v = p.values.Get(i).AsStr()
+                PutI32(ref bind, v.length as long)
+                bind.Append(v)
+            }
+        }
+        PutI16(ref bind, 0)
+        SetLength(ref bind, 1)
+        m.Append(bind.AsStr())
+
+        m.Append("D")                    // Describe the portal (so a SELECT's column names come back)
+        PutI32(ref m, 6)
+        m.PushByte(80)
+        m.PushByte(0)
+        m.Append("E")                    // Execute, no row limit
+        PutI32(ref m, 9)
+        m.PushByte(0)
+        PutI32(ref m, 0)
+        m.Append("S")                    // Sync
+        PutI32(ref m, 4)
+        try Send(m.AsStr())
+        Result r = Result()
+        try Collect(ref r)
+        return r
+    }
+
+    // Query with no parameters.
+    public function Query0(ref this, string_view sql) -> Result throws PgError {
+        return try Query(sql, Params())
+    }
+}
+
+// A connection made, started and authenticated.
+public function Connect(Config cfg) -> Conn throws PgError {
+    Conn c = Conn()
+    try {
+        c.stream = try net.ConnectHost(cfg.host.AsStr(), cfg.port, cfg.timeoutMs)
+    } catch (net.NetError e) {
+        throw PgError.Net(e)
+    }
+    c.stream.SetTimeout(cfg.timeoutMs)
+    try c.Startup(cfg)
+    return c
+}
+
+// `s` as an SQL string literal ('it''s'), for the rare place a parameter cannot go (DDL). Prefer Params.
+public function Quote(string_view s) -> string {
+    string o = string("'")
+    foreach (c in s) {
+        if (c == '\'') {
+            o.Append("''")
+        } else {
+            o.Push(c)
+        }
+    }
+    o.Append("'")
+    return o
+}

@@ -1,0 +1,43 @@
+module web_test
+import okay.test
+import lib.web
+
+@test
+function DecodesPercentAndPlus() {
+    test.Equal(web.Decode("a%20b+c%2", true).AsStr(), "a b c%2")
+    test.Equal(web.Decode("a+b", false).AsStr(), "a+b")
+}
+
+@test
+function QueryParams() {
+    string_view q = "bbox=-79.4%2C43.6&z=15&name=King+St"
+    string? b = web.QueryParam(q, "bbox")
+    test.True(b is Has(_))
+    test.Equal((web.QueryParam(q, "name") ?? string("")).AsStr(), "King St")
+    test.Equal(web.QueryLong(q, "z", 0), 15 as long)
+    test.Equal(web.QueryLong(q, "missing", 7), 7 as long)
+}
+
+@test
+function Segments() {
+    test.Equal(web.Segment("/api/properties/42/buy", 2), "42")
+    test.Equal(web.Segment("/api/properties/42/buy", 3), "buy")
+    test.Equal(web.Segment("/api", 5), "")
+}
+
+@test
+function SafePaths() {
+    test.True(web.SafeRelative("js/app.js"))
+    test.True(!web.SafeRelative("../etc/passwd"))
+    test.True(!web.SafeRelative("a//b"))
+}
+
+@test
+function LimiterBlocksBurst() {
+    web.Limiter l = web.Limiter(1, 3)
+    test.True(l.Allow("x"))
+    test.True(l.Allow("x"))
+    test.True(l.Allow("x"))
+    test.True(!l.Allow("x"))
+    test.True(l.Allow("y"))
+}

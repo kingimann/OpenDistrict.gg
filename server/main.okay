@@ -1,0 +1,188 @@
+module main
+import okay.net
+import okay.http
+import okay.os
+import okay.sync
+import lib.pg
+import lib.migrate
+import game.app
+import game.api
+import game.economy
+
+// openwar-server: the game's server. `openwar-server migrate` applies database migrations and ends;
+// `openwar-server` (or `serve`) applies them and serves the API and the browser client.
+//
+// Threads: one accepts connections and hands them to `workers` worker threads through a channel; each worker serves
+// its connection's requests (HTTP/1.1 keep-alive) with a pooled database connection per request. One jobs thread
+// keeps the newest event id current for long polls and runs the income job every economy.tick_seconds.
+
+function Worker(own sync.Shared<sync.Channel<net.TcpStream>> conns, own app.App a) {
+    bool trust = a.cfg.Get().trustForwarded
+    while (true) {
+        net.TcpStream s = net.TcpStream()
+        if (!conns.Get().Receive(ref s)) {
+            return
+        }
+        string ip = string("?")
+        try {
+            ip = (try s.PeerAddress()).HostText()
+        } catch (net.NetError e) {
+        }
+        http.Connection c = http.Over(own s)
+        c.SetTimeout(30000)
+        c.maxBody = 65536
+        while (true) {
+            http.Request? next = None
+            try {
+                next = try c.ReadRequest()
+            } catch (http.HttpError e) {
+                int status = http.StatusFor(e)
+                if (status != 0) {
+                    http.Response bad = http.NewResponse(status, http.ErrorText(e).AsStr())
+                    bad.headers.Add("Connection", "close")
+                    try {
+                        try c.WriteResponse(ref bad, "GET")
+                    } catch (http.HttpError w) {
+                    }
+                }
+                break
+            }
+            if (next is None) {
+                break
+            }
+            http.Request q = next ?? http.Request()
+            string client = string(ip.AsStr())
+            if (trust) {
+                string_view? fwd = q.headers.Get("X-Forwarded-For")
+                if (fwd is Has(f)) {
+                    long comma = f.Find(",")
+                    client = string((if (comma < 0) f else f[0..(comma as unsigned long)]).Trim())
+                }
+            }
+            bool keep = q.KeepAlive()
+            string method = string(q.method.AsStr())
+            http.Response r = api.Handle(a, q, client.AsStr())
+            if (!keep) {
+                r.headers.Add("Connection", "close")
+            }
+            try {
+                try c.WriteResponse(ref r, method.AsStr())
+            } catch (http.HttpError e) {
+                break
+            }
+            if (!keep) {
+                break
+            }
+        }
+        c.Close()
+    }
+}
+
+function Jobs(own app.App a) {
+    pg.Conn c = pg.Conn()
+    long lastIncome = 0
+    while (true) {
+        if (!c.IsOpen()) {
+            try {
+                c = try pg.Connect(a.cfg.Get().db)
+            } catch (pg.PgError e) {
+                a.Error($"jobs: cannot connect: {pg.ErrorText(e).AsStr()}")
+                os.SleepMs(5000)
+                continue
+            }
+        }
+        try {
+            long latest = try economy.LatestEventId(ref c)
+            a.lastEvent.Store(latest, sync.Order.Release)
+            long now = os.MonotonicNs() / 1000000
+            long tick = (try app.Setting(ref c, "economy.tick_seconds", 60.0)) as long
+            if (tick < 5) {
+                tick = 5
+            }
+            if (lastIncome == 0 || now - lastIncome >= tick * 1000) {
+                lastIncome = now
+                economy.RunResult r = try economy.RunAll(ref c, 2000)
+                if (r.properties > 0) {
+                    a.Info($"income: {r.properties} properties, paid {r.paid}, upkeep {r.upkeep}")
+                }
+            }
+        } catch (app.ApiError e) {
+            match (e) {
+                Status(code, message) => a.Error($"jobs: {message.AsStr()}")
+                Db(d) => a.Error($"jobs: {pg.ErrorText(d).AsStr()}")
+            }
+            app.Rollback(ref c)
+        }
+        os.SleepMs(250)
+    }
+}
+
+function Migrate(app.Config cfg) -> bool {
+    pg.Conn c = pg.Conn()
+    try {
+        c = try pg.Connect(cfg.db)
+    } catch (pg.PgError e) {
+        print($"database: {pg.ErrorText(e).AsStr()}")
+        return false
+    }
+    try {
+        List<string> done = try migrate.Apply(ref c, cfg.migrationsDir.AsStr())
+        for (unsigned long i = 0; i < done.Length(); i++) {
+            print($"migrated {done.Get(i).AsStr()}")
+        }
+    } catch (migrate.MigrateError e) {
+        print($"migration failed: {migrate.ErrorText(e).AsStr()}")
+        return false
+    }
+    c.Close()
+    return true
+}
+
+function main() -> int {
+    List<string> args = os.Args()
+    string command = string(if (args.Length() > 1) args.Get(1).AsStr() else "serve")
+    app.Config cfg = app.ConfigFromEnv()
+    if (!Migrate(cfg)) {
+        return 1
+    }
+    if (command.AsStr() == "migrate") {
+        return 0
+    }
+    if (command.AsStr() != "serve") {
+        print("usage: openwar-server [serve | migrate]")
+        return 64
+    }
+    string listenHost = string(cfg.listenHost.AsStr())
+    unsigned short port = cfg.port
+    long workers = cfg.workers
+    app.App a = app.App(own cfg)
+    try {
+        try app.OpenPool(a)
+    } catch (pg.PgError e) {
+        print($"database pool: {pg.ErrorText(e).AsStr()}")
+        return 1
+    }
+    net.TcpListener listener = net.TcpListener()
+    try {
+        listener = try net.Listen(try net.ParseHost(listenHost.AsStr(), port))
+    } catch (net.NetError e) {
+        print($"cannot listen on {listenHost.AsStr()}:{port}: {net.ErrorText(e)}")
+        return 1
+    }
+    var conns = sync.Shared<sync.Channel<net.TcpStream>>(sync.Channel<net.TcpStream>(1024))
+    for (long i = 0; i < workers; i++) {
+        spawn Worker(conns.Clone(), a)
+    }
+    spawn Jobs(a)
+    a.Info($"openwar-server listening on {listenHost.AsStr()}:{port} with {workers} workers")
+    while (true) {
+        try {
+            net.TcpStream s = try listener.Accept()
+            conns.Get().Send(own s)
+        } catch (net.NetError e) {
+            a.Warn($"accept: {net.ErrorText(e)}")
+            os.SleepMs(10)
+        }
+    }
+    return 0
+}

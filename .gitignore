@@ -1,0 +1,4 @@
+/build/
+*.o
+/data/
+/gateway/target/

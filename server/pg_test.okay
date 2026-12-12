@@ -1,0 +1,98 @@
+module pg_test
+import okay.test
+import lib.pg
+
+function Cfg() -> pg.Config {
+    pg.Config c = pg.Config()
+    c.user = string("openwar")
+    c.password = string("openwar_dev")
+    c.database = string("openwar_test")
+    return c
+}
+
+function Open() -> pg.Conn {
+    try {
+        return try pg.Connect(Cfg())
+    } catch (pg.PgError e) {
+        print(pg.ErrorText(e))
+        panic("database error")
+    }
+    return pg.Conn()
+}
+
+function Q(ref pg.Conn c, string_view sql, pg.Params p) -> pg.Result {
+    try {
+        return try c.Query(sql, p)
+    } catch (pg.PgError e) {
+        print(pg.ErrorText(e))
+        panic("database error")
+    }
+    return pg.Result()
+}
+
+@test
+function RoundTrip() {
+    pg.Conn c = Open()
+    test.True(c.IsOpen())
+    pg.Params p = pg.Params()
+    p.Text("it's")
+    p.Long(41)
+    p.Null()
+    pg.Result r = Q(ref c, "SELECT $1::text AS a, $2::bigint + 1 AS b, $3::text IS NULL AS c, NULL::text AS d", p)
+    test.Equal(r.Rows(), 1 as unsigned long)
+    test.Equal(r.Get(0, 0), "it's")
+    test.Equal(r.Long(0, 1), 42 as long)
+    test.True(r.Bool(0, 2))
+    test.True(r.IsNull(0, 3))
+    test.Equal(r.Column("b"), 1 as long)
+    c.Close()
+}
+
+@test
+function ServerErrorKeepsConnection() {
+    pg.Conn c = Open()
+    bool failed = false
+    try {
+        pg.Result r = try c.Query0("SELECT * FROM no_such_table_xyz")
+    } catch (pg.PgError e) {
+        failed = true
+        test.Equal(pg.CodeOf(e).AsStr(), "42P01")
+    }
+    test.True(failed)
+    pg.Result r2 = Q(ref c, "SELECT 1", pg.Params())
+    test.Equal(r2.Long(0, 0), 1 as long)
+}
+
+@test
+function TransactionsAndAffected() {
+    pg.Conn c = Open()
+    try {
+        try c.Exec("DROP TABLE IF EXISTS pg_test_t; CREATE TABLE pg_test_t (id bigint primary key, v text)")
+        try c.Exec("BEGIN")
+        test.Equal(c.TransactionStatus(), 84 as unsigned char)
+        for (long i = 0; i < 50; i++) {
+            pg.Params p = pg.Params()
+            p.Long(i)
+            p.Text("row")
+            try c.Query("INSERT INTO pg_test_t VALUES ($1, $2)", p)
+        }
+        try c.Exec("COMMIT")
+        pg.Result u = try c.Query0("UPDATE pg_test_t SET v = 'x' WHERE id < 10")
+        test.Equal(u.Affected(), 10 as long)
+        pg.Result s = try c.Query0("SELECT id, v FROM pg_test_t ORDER BY id")
+        test.Equal(s.Rows(), 50 as unsigned long)
+        test.Equal(s.Get(49, 1), "row")
+        try c.Exec("DROP TABLE pg_test_t")
+    } catch (pg.PgError e) {
+        print(pg.ErrorText(e))
+        panic("database error")
+    }
+}
+
+@test
+function LargeResult() {
+    pg.Conn c = Open()
+    pg.Result r = Q(ref c, "SELECT g, repeat('x', 100) FROM generate_series(1, 20000) g", pg.Params())
+    test.Equal(r.Rows(), 20000 as unsigned long)
+    test.Equal(r.Long(19999, 0), 20000 as long)
+}
