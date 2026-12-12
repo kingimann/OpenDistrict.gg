@@ -1,0 +1,1827 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenWar characters, detailed</title>
+<meta name="claude:search" content="An animated preview of rigged 2D game characters with knees, elbows and ankles: standing, walking and running side-on with planted feet, talking and calling from the front, a street strip with people walking past, and a person card. Flat vector characters, walk cycle and run cycle preview, sprite animation sheet.">
+<meta name="claude:viewport-fit-sides" content="cover">
+</head><body>
+<style>
+/* VOICE work: a motion review sheet for the owner
+   IDEA an animator's model sheet: each character in a labelled pose
+   PICTURE the figures moving, plus a pavement strip with people walking past at their stride
+   COLOUR the game's dark ground, warm paper tiles
+   TYPE system sans
+   LAYOUT rows of tiles by pose; the strip full width; three across on a phone */
+:root{color-scheme:light dark;--bg:light-dark(#f4f2ee,#14161a);--ink:light-dark(#1c1e22,#e8e6e1);--muted:light-dark(#5f5c55,#9a978f);--tile:light-dark(#fff,#1e2127);--paper:#e4e1da}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.band{padding-block:24px 40px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px));max-width:1320px;margin:0 auto}
+h1{font-size:32px;line-height:1.1;letter-spacing:-.02em;margin:0 0 6px}
+.lead{margin:0 0 8px;color:var(--muted);max-width:74ch}
+.note{margin:6px 0 0;color:var(--muted);font-size:13px}
+h2{font-size:17px;margin:26px 0 10px}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
+.c{background:var(--tile);border-radius:12px;padding:8px;text-align:center}
+.c b{display:block;font-size:13px;line-height:1.25}.c span{font-size:13px;color:var(--muted)}
+.slot{background:var(--paper);border-radius:10px;display:flex;justify-content:center;margin-bottom:6px;overflow:hidden}
+.slot svg{max-width:100%;height:auto}
+.frames{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}.frames .slot{flex-direction:column;align-items:center;padding-top:4px}.frames small{font-size:12px;color:#555;padding:2px 0 4px}
+@media(max-width:600px){.frames{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.street{position:relative;height:150px;border-radius:14px;overflow:hidden;background:linear-gradient(#3a3f48 0 78%,#5d5850 78% 81%,#2b2e34 81%)}
+.street .w{position:absolute;left:0;bottom:24px;will-change:transform}
+.card{display:flex;gap:14px;align-items:center;background:var(--tile);border-radius:14px;padding:12px;max-width:420px}
+.card .slot{width:96px;flex:none;margin:0}.card .slot svg{width:96px;height:auto}
+.card b{font-size:16px}.card i{display:block;color:var(--muted);margin-top:3px}
+@media(max-width:600px){.g{grid-template-columns:repeat(3,minmax(0,1fr))}h1{font-size:26px}}
+</style>
+<div class="band">
+<h1>Characters, more detail (preview 4)</h1>
+<p class="lead">More detail, as asked: faces with almond eyes, lids, lashes, irises and catchlights, shaped brows, noses and two-part lips, five face shapes, freckles, blush, stubble and clear age lines; 18 hairstyles (fades, curls, afros, locs, braids, cornrows, buns, bobs, long straight and wavy, ponytails, side parts, buzz, pixie) in three tones; five body types with their own shoulders, waist and hips; hands with fingers; sneakers, boots, dress shoes, heels; tees, hoodies, jackets, blazers, shirts, sweaters, polos, dresses, cardigans, jeans, cargos, skirts and shorts, some striped or checked; watches, glasses, hats, scarves, bags, jewellery, tattoos; fuller uniforms (police vest and duty belt, hi-vis with tool belt, nurse lanyard, double-breasted chef). One light from the upper left. The same rig and walk as before. The crowd row shows the variety.</p>
+<p class="note">One small loop poses every figure each frame (cheap on phones; figures off screen are skipped; "reduce motion" stops it). Our own art, no real people or logos. Not in the game yet: waiting for your OK.</p>
+<div id="out"></div>
+</div>
+<script>
+{
+// Characters (owner, 2026-12-12: "can we do 2d characters too, so when you click on peds or police you see a preview
+// of them"; then "much better" on the rigged, animated version): full-body figures with a skeleton. Every limb has two segments with a joint (thigh + shin at the
+// knee, upper arm + forearm at the elbow, a foot at the ankle), all pivots are explicit points in the figure's own
+// coordinates (no stretching), and a small per-frame function poses them: a walk and a run drawn side-on with the feet
+// solved from where they stand on the ground (so a planted foot stays put), and standing / talking / calling seen from
+// the front. Same seed, same person. Our own flat-vector art: no real people, brands or logos.
+// ---- deterministic randomness
+function hash(s) {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+    }
+    h ^= h >>> 15;
+    h = Math.imul(h, 2246822507);
+    h ^= h >>> 13;
+    return h >>> 0;
+}
+function rng(seed) {
+    let a = seed >>> 0;
+    return () => {
+        a = (a + 0x6d2b79f5) >>> 0;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+const pick = (r, a) => a[Math.floor(r() * a.length) % a.length];
+function shade(hex, f) {
+    const n = parseInt(hex.slice(1), 16);
+    const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(f < 0 ? v * (1 + f) : v + (255 - v) * f));
+    return "#" + c.map((v) => Math.max(0, Math.min(255, v)).toString(16).padStart(2, "0")).join("");
+}
+const f1 = (n) => (Math.round(n * 10) / 10).toString();
+function sv(s, ...v) {
+    let o = s[0];
+    for (let i = 0; i < v.length; i++) {
+        const x = v[i];
+        o += (typeof x === "number" ? f1(x) : x) + s[i + 1];
+    }
+    return o;
+}
+function rgb(hex) { const n = parseInt(hex.slice(1, 7), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
+function mix(a, b, t) {
+    const x = rgb(a), y = rgb(b);
+    return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+const lum = (hex) => { const [r, g, b] = rgb(hex); return (0.299 * r + 0.587 * g + 0.114 * b) / 255; };
+const SKIN = ["#f6dcc6", "#f0cfb2", "#e8bf9a", "#dba77c", "#c98e62", "#b0754d", "#93603d", "#7e4c2d", "#64402a", "#4b2f1d"];
+const HAIR = ["#14110e", "#1f1813", "#2e2118", "#3d2b1d", "#5e4128", "#7b5232", "#9a7444", "#c49a62", "#ddbf88", "#86361f", "#a8502c"];
+const DYED = ["#3f6f94", "#8f3e63", "#6a4a8a", "#c8687a"];
+const GREY = ["#8c8a86", "#aeaba5", "#cdc9c1", "#e8e4dc"];
+const TOPS = ["#3a5a8c", "#8c3a3a", "#3a7a5a", "#7a6a3a", "#5a3a7a", "#33343a", "#b0a89a", "#c46a2a", "#2a6a7a", "#9a2f5a", "#c9b860",
+    "#e8e4da", "#d8c8a8", "#5a7a3a", "#6a8ab0", "#b07a8a", "#2a3a5a", "#a84a3a", "#4a4a52", "#e0a8a0", "#f2f0ea"];
+const LEGC = ["#2e3a52", "#3b4b6b", "#4f6488", "#2a2a2e", "#5a5048", "#6a6a72", "#8a7a5a", "#3e4a3a", "#7a6a58", "#c8bca4", "#1f2a3f"];
+const ACC = ["#c94a3a", "#3a6a9a", "#d6a23a", "#4a7a4a", "#7a4a8a", "#e0d6c0", "#2a2a2e", "#a83a5a", "#2a6a6a"];
+const JOBS = ["office", "builder", "student", "casual", "casual", "runner", "chef", "nurse"];
+// ---- the body plan (an adult about 6.5 heads tall; feet on y = 212)
+const G = 212; // the ground
+const HIP_Y = 112, SH_Y = 57, NECK_Y = 48, HEAD_Y = 30;
+const L1 = 47, L2 = 45, ANK = 8; // thigh, shin, ankle above the ground (hip to ground: 47 + 45 + 8 = 100)
+const U1 = 31, U2 = 28; // upper arm, forearm
+function lookOf(o) {
+    const r = rng(hash("face:" + o.id));
+    const age = o.age ?? (o.role === "ped" ? pick(r, ["young", "adult", "adult", "older", "elderly"]) : pick(r, ["young", "adult", "adult", "older"]));
+    const job = o.role !== "ped" ? "casual" : o.job ?? (age === "elderly" ? "retired" : pick(r, JOBS));
+    const skin = o.skin ?? pick(r, SKIN);
+    const dark = lum(skin) < 0.5, old = age === "older" || age === "elderly";
+    const female = r() < 0.5;
+    const grey = age === "elderly" || (age === "older" && r() < 0.5);
+    let hair = grey ? pick(r, GREY) : o.hair ?? (dark ? pick(r, HAIR.slice(0, 5)) : pick(r, HAIR));
+    if (!grey && !o.hair && age === "young" && r() < 0.1)
+        hair = pick(r, DYED);
+    const tex = r() < (dark ? 0.72 : 0.16);
+    let hairStyle = female
+        ? (tex ? pick(r, ["afro", "curls", "braids", "locs", "bun", "ponytail", "bob", "pixie", "cornrows", "braids"]) : pick(r, ["long", "long", "wavy", "wavy", "ponytail", "bun", "bob", "bob", "pixie", "side", "curls"]))
+        : (tex ? pick(r, ["fade", "fade", "buzz", "curls", "afro", "locs", "cornrows", "bald", "crop", "braids"]) : pick(r, ["crop", "crop", "side", "side", "quiff", "buzz", "fade", "curls", "bald", "long", "bun"]));
+    if (old && !female && r() < 0.4)
+        hairStyle = "bald";
+    if (old && female && ["braids", "cornrows", "locs", "ponytail", "wavy", "long", "afro"].includes(hairStyle) && r() < 0.65)
+        hairStyle = pick(r, ["bob", "bun", "pixie", "curls"]);
+    const fringe = r() < 0.4;
+    let beard = !female && age !== "young" && r() < 0.42 ? pick(r, ["full", "short", "goatee", "moustache", "stubble", "stubble"]) : !female && r() < 0.15 ? "stubble" : null;
+    let glasses = r() < (age === "elderly" ? 0.6 : age === "older" ? 0.38 : 0.16) ? pick(r, ["round", "rect", "rect", "browline"]) : null;
+    if (!glasses && !old && r() < 0.07)
+        glasses = "sun";
+    const frame = pick(r, ["#2a2a2a", "#5a3a22", "#8a8a90", "#7a2a2a", "#c9a24a"]);
+    const earring = r() < (female ? 0.55 : 0.12);
+    const face = pick(r, ["oval", "round", "square", "heart", "long"]);
+    const nose = pick(r, dark ? [1, 2, 2] : [0, 1, 1, 2]);
+    const brow = female ? 0.9 + r() * 0.4 : 1.3 + r() * 0.6, arch = female ? 1.2 + r() * 0.8 : 0.4 + r() * 0.7;
+    const lashes = female && r() < 0.88;
+    const eyeCol = dark ? pick(r, ["#3b2414", "#4a2e1a", "#2a1a10", "#5a3a1e"]) : pick(r, ["#3b2a1c", "#5a3a20", "#4a6a3a", "#3a5a7a", "#5a7a9a", "#6a5a3a", "#4a3020"]);
+    const lip = female && r() < 0.45 ? mix(skin, pick(r, ["#b8384a", "#a04a5a", "#c0606a", "#8a3040"]), 0.6) : mix(skin, "#9a3a42", female ? 0.4 : 0.26);
+    const blush = (female || age === "young") && r() < 0.5;
+    const freckles = lum(skin) > 0.66 && r() < 0.3;
+    const body = female ? pick(r, old ? ["slim", "average", "curvy", "heavy"] : ["slim", "average", "curvy", "curvy", "heavy", "athletic"])
+        : pick(r, old ? ["slim", "average", "average", "heavy"] : ["slim", "average", "average", "athletic", "heavy"]);
+    const build = pick(r, [0.96, 1, 1, 1.04]);
+    // clothes: an everyday outfit first, then work and uniforms on top
+    let top = o.top ?? pick(r, TOPS), top2 = pick(r, ["#f2f0ea", "#e8e4da", "#2a2a2e", "#d8d2c4", "#8aa0b8", "#c94a3a", "#3a5a8c"]);
+    let garment = female ? pick(r, ["tee", "tee", "longtee", "sweater", "shirt", "zip", "bomber", "dress", "dress", "cardigan", "hoodie", "tank"])
+        : pick(r, ["tee", "tee", "longtee", "hoodie", "zip", "bomber", "shirt", "shirt", "sweater", "polo"]);
+    let pattern = garment === "tee" || garment === "longtee" || garment === "dress" ? pick(r, ["none", "none", "stripes", "graphic"])
+        : garment === "shirt" ? pick(r, ["none", "check", "check", "stripes"]) : garment === "sweater" ? pick(r, ["none", "band", "stripes"]) : "none";
+    let patCol = lum(top) > 0.6 ? pick(r, ACC) : pick(r, ["#f2f0ea", "#e0d6c0", shade(top, 0.45), "#d6a23a"]);
+    let legs = female ? pick(r, ["jeans", "jeans", "trousers", "skirt", "skirt", "shorts", "leggings", "cargo"]) : pick(r, ["jeans", "jeans", "trousers", "cargo", "shorts"]);
+    let legCol = legs === "jeans" ? pick(r, ["#2e3a52", "#3b4b6b", "#4f6488", "#2a2a2e", "#6a7a96"]) : pick(r, LEGC);
+    let skirtLen = pick(r, [26, 32, 38, 46]);
+    let tights = null;
+    if (garment === "dress") {
+        legs = "skirt";
+        legCol = top;
+    }
+    if (legs === "skirt" && r() < 0.3)
+        tights = pick(r, ["#2a2a30", "#3a3036", "#5a4a44"]);
+    let shoeType = legs === "skirt" ? pick(r, ["heel", "flat", "sneaker", "boot"]) : legs === "jeans" || legs === "cargo" ? pick(r, ["sneaker", "sneaker", "boot"])
+        : legs === "trousers" ? pick(r, ["sneaker", "dress", "boot"]) : "sneaker";
+    let shoe = shoeType === "sneaker" ? pick(r, ["#efefea", "#efefea", "#2a2a2e", "#3a5a8c", "#b8443a", "#d8d2c4", "#4a6a4a"]) : shoeType === "boot" ? pick(r, ["#5a3a1c", "#2a2a2e", "#8a6a3a"])
+        : pick(r, ["#1c1712", "#4a2c1a", "#7a2a2a", "#2a2a2e", "#c8a890"]);
+    let sole = shoeType === "sneaker" ? (r() < 0.75 ? "#f4f2ec" : "#2a2a2e") : shoeType === "boot" ? "#2a2420" : shade(shoe, -0.4);
+    let hat = r() < 0.16 ? pick(r, old && !female ? ["flatcap", "flatcap", "cap", "bucket"] : ["cap", "beanie", "beanie", "bucket"]) : null;
+    let hatCol = pick(r, ["#2f3a4c", "#7a3a3a", "#3a5a3a", "#c9b07a", "#2a2a2e", "#d06a3a", "#e8e4da", "#5a5a6a"]);
+    let tie = null, vest = "#e4ee3a", apron = "#ebe5d3", checkLegs = false;
+    let bag = o.bag ? pick(r, ["cross", "tote"]) : r() < 0.15 ? pick(r, ["cross", "tote", "backpack"]) : null;
+    const bagCol = pick(r, ["#7a5a3a", "#3a3a40", "#9a6a3a", "#5a2a2a", "#2a4a5a", "#c9b07a"]);
+    let watch = r() < (job === "office" ? 0.65 : 0.3) ? pick(r, ["#c9c9c9", "#d6b44c", "#2a2a2e", "#8a5a3a"]) : null;
+    let scarf = r() < 0.1 ? pick(r, ACC) : null;
+    let necklace = female && r() < 0.35;
+    const tatRoll = r(), tattoo = !old && tatRoll < 0.22 ? 1 + Math.floor(tatRoll * 13.6) : 0;
+    const sleeveRoll = r();
+    if (o.role === "police") {
+        garment = "police";
+        top = "#1d2f5c";
+        legCol = "#16223f";
+        legs = "trousers";
+        shoeType = "boot";
+        shoe = "#151515";
+        sole = "#0e0e0e";
+        hat = "police";
+        pattern = "none";
+        bag = null;
+        scarf = null;
+        necklace = false;
+    }
+    else if (o.role === "gang") {
+        garment = "hoodie";
+        pattern = "none";
+        legCol = pick(r, ["#23262e", "#2e3a52"]);
+        legs = "jeans";
+        shoeType = "sneaker";
+        shoe = pick(r, ["#efefea", "#151515"]);
+        sole = "#f4f2ec";
+        hat = pick(r, ["bandana", "hood", "hood", "beanie"]);
+        hatCol = shade(top, -0.2);
+        scarf = null;
+        necklace = false;
+        bag = null;
+    }
+    else if (o.role === "staff") {
+        garment = "apron";
+        legCol = "#2a2a2e";
+        legs = "trousers";
+        shoeType = pick(r, ["dress", "sneaker"]);
+        shoe = "#2a2a2e";
+        sole = "#1a1a1a";
+        hat = null;
+        pattern = "none";
+        scarf = null;
+        bag = null;
+        apron = pick(r, ["#ebe5d3", "#2f4a3a", "#6a3a2a", "#3a3a44"]);
+    }
+    else if (job === "office") {
+        garment = female && r() < 0.3 ? "shirt" : "blazer";
+        top = pick(r, ["#2f2f35", "#3a4660", "#55555d", "#4a3a2c", "#2a3550", "#6a6a6a"]);
+        top2 = pick(r, ["#f2f2ee", "#dfe8f2", "#f0e0e4", "#f2ecd8"]);
+        if (garment === "shirt") {
+            top = top2;
+            pattern = r() < 0.3 ? "stripes" : "none";
+            patCol = "#8aa0c8";
+        }
+        else
+            pattern = "none";
+        legCol = garment === "shirt" ? pick(r, ["#2f2f35", "#3a4660", "#55555d"]) : top;
+        legs = female && r() < 0.5 ? "skirt" : "trousers";
+        skirtLen = pick(r, [32, 38]);
+        tights = null;
+        shoeType = female && r() < 0.6 ? "heel" : "dress";
+        shoe = pick(r, ["#1c1712", "#4a2c1a", "#2a2a2e"]);
+        sole = shade(shoe, -0.4);
+        hat = null;
+        tie = !female && r() < 0.65 ? pick(r, ["#8c3a3a", "#3a5a8c", "#6a5a2a", "#2a6a5a", "#5a3a6a"]) : null;
+        bag = bag ?? (r() < 0.3 ? "tote" : null);
+        scarf = null;
+    }
+    else if (job === "builder") {
+        garment = "hivis";
+        top = pick(r, ["#4a4a50", "#3a5a8c", "#6a5a4a", "#7a3a3a", "#e8e4da"]);
+        legCol = pick(r, ["#4a4438", "#3a3f4a", "#5a5040"]);
+        legs = "cargo";
+        shoeType = "boot";
+        shoe = pick(r, ["#6a4a24", "#3a2a1c"]);
+        sole = "#2a2420";
+        hat = "hardhat";
+        hatCol = pick(r, ["#f2c230", "#f2c230", "#f0f0ea", "#ef7a2a"]);
+        pattern = "none";
+        vest = pick(r, ["#e4ee3a", "#f28a1e"]);
+        bag = null;
+        scarf = null;
+        necklace = false;
+    }
+    else if (job === "nurse") {
+        garment = "scrubs";
+        top = pick(r, ["#5aa0a6", "#4a78b0", "#6a5a9a", "#3a7a6a", "#2a4a6a", "#c06a8a"]);
+        legCol = top;
+        legs = "trousers";
+        shoeType = pick(r, ["sneaker", "clog"]);
+        shoe = pick(r, ["#efefea", "#d8d8dc", "#2a2a2e"]);
+        sole = "#f4f2ec";
+        hat = null;
+        pattern = "none";
+        scarf = null;
+        bag = null;
+        necklace = false;
+    }
+    else if (job === "chef") {
+        garment = "chef";
+        top = r() < 0.8 ? "#f4f1ea" : "#2a2a2e";
+        legCol = "#3a3a40";
+        legs = "trousers";
+        checkLegs = r() < 0.6;
+        shoeType = "clog";
+        shoe = "#1c1712";
+        sole = "#111";
+        hat = "chef";
+        pattern = "none";
+        apron = pick(r, ["#fbfaf6", "#fbfaf6", "#2a2a2e", "#3a4a5a"]);
+        scarf = r() < 0.4 ? pick(r, ["#c94a3a", "#3a5a8c"]) : null;
+        bag = null;
+        necklace = false;
+        if (top !== "#f4f1ea" && apron === "#2a2a2e")
+            apron = "#fbfaf6";
+    }
+    else if (job === "runner") {
+        garment = pick(r, ["tank", "tee"]);
+        pattern = "none";
+        patCol = pick(r, ACC);
+        legs = female ? pick(r, ["shorts", "leggings"]) : "shorts";
+        legCol = pick(r, ["#23262e", "#2a3a5a", "#3a3a40"]);
+        shoeType = "sneaker";
+        shoe = pick(r, ["#efefea", "#e14b4b", "#3ab0d0", "#f2c230", "#7ad04a"]);
+        sole = "#f4f2ec";
+        hat = r() < 0.3 ? "band" : null;
+        hatCol = pick(r, ACC);
+        bag = null;
+        scarf = null;
+        watch = watch ?? "#2a2a2e";
+        necklace = false;
+    }
+    else if (job === "retired") {
+        garment = pick(r, ["cardigan", "cardigan", "sweater", "shirt"]);
+        top = pick(r, ["#8a7a62", "#6a6a72", "#7a5a5a", "#5f6f5a", "#a89a80", "#5a6a8a"]);
+        top2 = pick(r, ["#ece6d8", "#dfe8f2", "#e8d8c8"]);
+        pattern = garment === "shirt" ? "check" : garment === "sweater" ? pick(r, ["none", "band"]) : "none";
+        patCol = shade(top, 0.4);
+        legCol = pick(r, ["#6a6050", "#4a4a52", "#7a6a58", "#5a5a48"]);
+        legs = female && r() < 0.5 ? "skirt" : "trousers";
+        skirtLen = 46;
+        shoeType = female && legs === "skirt" ? "flat" : "dress";
+        shoe = pick(r, ["#4a2c1a", "#2a2a2e", "#6a4a3a"]);
+        sole = shade(shoe, -0.4);
+        if (hat === "cap" && !female)
+            hat = "flatcap";
+    }
+    else if (job === "student") {
+        garment = pick(r, ["hoodie", "hoodie", "tee", "longtee", "bomber", "zip"]);
+        bag = "backpack";
+        if (legs === "skirt" && garment !== "tee")
+            legs = "jeans";
+    }
+    if (garment === "dress" && legs !== "skirt")
+        garment = "tee";
+    const sleeve = garment === "tee" || garment === "polo" || garment === "scrubs" || garment === "police" || garment === "apron" || garment === "hivis" ? "short"
+        : garment === "tank" ? "none" : garment === "dress" ? (sleeveRoll < 0.5 ? "short" : "none") : garment === "shirt" && job !== "office" && sleeveRoll < 0.4 ? "rolled" : "long";
+    // a hat over big hair sits on it: the volume goes under the hat
+    if (hat && hat !== "band" && hat !== "bandana") {
+        if (hairStyle === "afro")
+            hairStyle = "curls";
+        if (hairStyle === "quiff")
+            hairStyle = "crop";
+        if (hairStyle === "bun")
+            hairStyle = female ? "ponytail" : "crop";
+    }
+    const headphones = o.headphones ?? (o.role === "ped" && (job === "student" || job === "runner") && r() < 0.6);
+    if (headphones && hat === "hood")
+        hat = null;
+    if (hairStyle === "bald" && (beard === null) && !female && r() < 0.3)
+        beard = "short";
+    return { seed: hash(o.id), skin, hair, hairStyle, fringe, beard, glasses, frame, earring, face, nose, brow, arch, lashes, eyeCol, lip, blush, freckles,
+        top, top2, garment, pattern, patCol, tie, legCol, legs, skirtLen, tights, checkLegs, shoe, shoeType, sole, sleeve, job, role: o.role, age, build, body, female,
+        headphones, bag, bagCol, hat, hatCol, watch, scarf, necklace, tattoo, vest, apron };
+}
+function dims(L) {
+    const b = L.build, f = L.female;
+    const t = {
+        slim: [17.6, 13.2, 10.8, 12.6, 7.4, 9.4, 8.8, 0, 0.5],
+        average: [19, 14.4, 12.4, 13.6, 8, 10.2, 9.4, 0.8, 1],
+        athletic: [21, 15.6, 12.2, 13.4, 8.9, 11.2, 10, 0, 1],
+        curvy: [17.6, 14.2, 10.6, 16.2, 7.8, 10.2, 9.4, 0.5, 2.6],
+        heavy: [20, 16.4, 16.6, 16.4, 9.4, 11.6, 10.6, 3.8, 1.6],
+    };
+    let [S, C, W, H, arm, fr, bk, belly, seat] = t[L.body];
+    if (f) {
+        S -= 1.3;
+        C -= 0.3;
+        W -= 0.7;
+        H += 0.8;
+        arm -= 0.6;
+        seat += 0.6;
+    }
+    S *= b;
+    C *= b;
+    W *= b;
+    H *= b;
+    arm *= b;
+    fr *= b;
+    bk *= b;
+    const tw = H * 1.06;
+    return { S, C, W, H, nk: f ? 3.9 : L.body === "athletic" || L.body === "heavy" ? 5 : 4.5, arm, tw, hx: H * 0.56, ax: S - 4.2, fr, bk, belly, seat, bust: f ? 1.6 : 0 };
+}
+// ---- drawing helpers
+// a limb segment hanging down from (x, y): length len, width w0 at the top, wm a third of the way down, w1 at the bottom, rounded ends
+function limb(x, y, len, w0, wm, w1, fill, extra = "") {
+    const a = w0 / 2, m = wm / 2, b = w1 / 2;
+    return sv `<path d="M${x - a} ${y} C${x - m} ${y + len * 0.3} ${x - b} ${y + len * 0.68} ${x - b} ${y + len} A${b} ${b} 0 0 0 ${x + b} ${y + len} C${x + b} ${y + len * 0.68} ${x + m} ${y + len * 0.3} ${x + a} ${y} A${a} ${a} 0 0 0 ${x - a} ${y} Z" fill="${fill}"${extra}/>`;
+}
+// a sleeve or trouser leg: round at the top, cut straight at the bottom
+function tube(x, y, len, w0, w1, fill, extra = "") {
+    const a = w0 / 2, b = w1 / 2;
+    return sv `<path d="M${x - a} ${y} L${x - b} ${y + len} L${x + b} ${y + len} L${x + a} ${y} A${a} ${a} 0 0 0 ${x - a} ${y} Z" fill="${fill}"${extra}/>`;
+}
+// a hand hanging from the wrist at (x, y): a mitten with four fingers and a thumb toward `th`
+function hand(x, y, sk, th, k = 1) {
+    const d = shade(sk, -0.24);
+    return sv `<path d="M${x - 2.9 * k} ${y - 0.6} C${x - 3.9 * k} ${y + 3 * k} ${x - 3.8 * k} ${y + 7.2 * k} ${x - 2.5 * k} ${y + 9.3 * k} Q${x} ${y + 10.8 * k} ${x + 2.5 * k} ${y + 9.3 * k} C${x + 3.8 * k} ${y + 7.2 * k} ${x + 3.9 * k} ${y + 3 * k} ${x + 2.9 * k} ${y - 0.6} Z" fill="${sk}"/>` +
+        sv `<path d="M${x + 1.2 * k} ${y + 1} Q${x + 3.4 * k} ${y + 5 * k} ${x + 1.8 * k} ${y + 9.4 * k}" stroke="${d}" stroke-width="${1.4 * k}" fill="none" opacity=".35"/>` +
+        sv `<path d="M${x - 1.3 * k} ${y + 6.4 * k} v${2.9 * k} M${x + 0.1 * k} ${y + 6.8 * k} v${3.2 * k} M${x + 1.4 * k} ${y + 6.4 * k} v${2.8 * k}" stroke="${d}" stroke-width="${0.45 * k}" stroke-linecap="round"/>` +
+        sv `<path d="M${x + th * 2.2 * k} ${y + 1.4 * k} C${x + th * 4.7 * k} ${y + 2.6 * k} ${x + th * 4.6 * k} ${y + 6.2 * k} ${x + th * 3 * k} ${y + 7.2 * k} C${x + th * 2.2 * k} ${y + 5.8 * k} ${x + th * 1.7 * k} ${y + 3.8 * k} ${x + th * 1.4 * k} ${y + 2.4 * k} Z" fill="${shade(sk, th > 0 ? -0.08 : 0.04)}" stroke="${d}" stroke-width="${0.35 * k}"/>`;
+}
+function figure(o, height = 220) {
+    const L = lookOf(o);
+    const pose = o.pose ?? "idle";
+    const view = pose === "walk" || pose === "run" ? "side" : "front";
+    const uid = "f" + (hash(o.id + pose) % 1e7);
+    const body = view === "side" ? sideBody(L, uid, o) : frontBody(L, uid, o, pose);
+    const w = Math.round((height * 120) / 234);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -14 120 234" width="${w}" height="${height}" class="rig" aria-hidden="true" data-who="${o.id}">${body}</svg>`;
+    return { svg, view, look: L, pose, mood: o.mood, seed: hash(o.id) };
+}
+// shared paints, one set per figure: light from the upper left
+function gradients(L, uid) {
+    const sk = L.skin, h = L.hair;
+    const lin = (id, c, a = 0.16, b = -0.3) => `<linearGradient id="${uid}${id}" x1="0" x2="1"><stop offset="0" stop-color="${shade(c, a)}"/><stop offset=".5" stop-color="${c}"/><stop offset="1" stop-color="${shade(c, b)}"/></linearGradient>`;
+    let s = `<defs>` + lin("t", L.top) + lin("l", L.legCol, 0.12, -0.32) + lin("k", sk, 0.08, -0.18) +
+        `<radialGradient id="${uid}s" gradientUnits="userSpaceOnUse" cx="55" cy="22" r="22" fx="53" fy="19"><stop offset="0" stop-color="${shade(sk, 0.1)}"/><stop offset=".62" stop-color="${sk}"/><stop offset="1" stop-color="${shade(sk, -0.16)}"/></radialGradient>` +
+        `<linearGradient id="${uid}h" x1="0" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="${shade(h, lum(h) < 0.2 ? 0.26 : 0.2)}"/><stop offset=".45" stop-color="${h}"/><stop offset="1" stop-color="${shade(h, -0.3)}"/></linearGradient>`;
+    if (L.pattern === "stripes")
+        s += `<pattern id="${uid}p" width="8" height="5" patternUnits="userSpaceOnUse"><rect width="8" height="1.9" fill="${L.patCol}" opacity=".7"/></pattern>`;
+    if (L.pattern === "check")
+        s += `<pattern id="${uid}p" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0 0h4v8H0zM0 0h8v4H0z" fill="${L.patCol}" opacity=".3"/><path d="M6 0v8M0 6h8" stroke="${L.patCol}" stroke-width=".5" opacity=".6"/></pattern>`;
+    if (L.checkLegs)
+        s += `<pattern id="${uid}q" width="3" height="3" patternUnits="userSpaceOnUse"><path d="M0 0h1.5v1.5H0zM1.5 1.5H3V3H1.5z" fill="#e8e4da" opacity=".55"/></pattern>`;
+    return s + `</defs>`;
+}
+// ---- FRONT VIEW (standing, talking, calling)
+// shoes from the front, standing at (x, G), the ankle at ay
+function shoeFront(L, x, ay, sk) {
+    const c = L.shoe, d = shade(c, -0.3), hi = shade(c, 0.35), t = L.shoeType;
+    if (t === "heel")
+        return sv `<ellipse cx="${x}" cy="${G - 4.6}" rx="2.6" ry="2.6" fill="${L.tights ?? sk}"/>` +
+            sv `<path d="M${x - 3.8} ${G} Q${x - 4.3} ${G - 3.8} ${x - 2.2} ${G - 4.4} Q${x} ${G - 3.2} ${x + 2.2} ${G - 4.4} Q${x + 4.3} ${G - 3.8} ${x + 3.8} ${G} Z" fill="${c}"/>` +
+            sv `<path d="M${x - 2.6} ${ay + 1.4} h5.2" stroke="${c}" stroke-width=".9"/><ellipse cx="${x - 1.6}" cy="${G - 2.4}" rx="1" ry=".5" fill="#fff" opacity=".35"/>`;
+    if (t === "boot")
+        return sv `<path d="M${x - 5.4} ${G - 1.6} L${x - 5.2} ${ay - 6} Q${x} ${ay - 8} ${x + 5.2} ${ay - 6} L${x + 5.4} ${G - 1.6} Z" fill="${c}"/>` +
+            sv `<path d="M${x - 6.6} ${G - 1.6} Q${x - 6.8} ${ay - 0.6} ${x - 3.6} ${ay - 1.2} L${x + 3.6} ${ay - 1.2} Q${x + 6.8} ${ay - 0.6} ${x + 6.6} ${G - 1.6} Z" fill="${c}"/>` +
+            sv `<path d="M${x - 1.6} ${ay - 5} l3.2 1.6 M${x + 1.6} ${ay - 5} l-3.2 1.6 M${x - 1.6} ${ay - 2.4} l3.2 1.6 M${x + 1.6} ${ay - 2.4} l-3.2 1.6" stroke="${hi}" stroke-width=".55"/>` +
+            sv `<rect x="${x - 7}" y="${G - 2.8}" width="14" height="3" rx="1" fill="${L.sole}"/><path d="M${x - 6.4} ${G - 0.5} h12.8" stroke="#000" stroke-width=".7" stroke-dasharray="1 .9" opacity=".4"/>` +
+            sv `<path d="M${x - 4.4} ${ay} q-.8 3 .4 5" stroke="${hi}" stroke-width=".8" fill="none" opacity=".5"/>`;
+    if (t === "dress" || t === "flat")
+        return sv `<path d="M${x - 5.6} ${G - 0.8} Q${x - 6} ${ay + 1.4} ${x - 2.6} ${ay - 0.2} L${x + 2.6} ${ay - 0.2} Q${x + 6} ${ay + 1.4} ${x + 5.6} ${G - 0.8} Z" fill="${c}"/>` +
+            sv `<rect x="${x - 5.9}" y="${G - 1.3}" width="11.8" height="1.6" rx=".7" fill="${L.sole}"/><ellipse cx="${x - 2}" cy="${ay + 2.8}" rx="1.6" ry=".7" fill="#fff" opacity=".45"/>` +
+            (t === "flat" ? sv `<path d="M${x - 2.4} ${ay + 1} q2.4 1.4 4.8 0" stroke="${d}" stroke-width=".7" fill="none"/>` : sv `<path d="M${x - 2.4} ${ay + 0.6} h4.8" stroke="${d}" stroke-width=".5"/>`);
+    if (t === "clog")
+        return sv `<path d="M${x - 6} ${G - 1.6} Q${x - 6.6} ${ay - 1.4} ${x} ${ay - 1.8} Q${x + 6.6} ${ay - 1.4} ${x + 6} ${G - 1.6} Z" fill="${c}"/><rect x="${x - 6.4}" y="${G - 2.6}" width="12.8" height="2.8" rx="1.2" fill="${L.sole}"/><ellipse cx="${x - 2.2}" cy="${ay + 0.8}" rx="1.8" ry=".8" fill="#fff" opacity=".3"/>`;
+    // a sneaker: upper, tongue and laces, a thick sole
+    return sv `<path d="M${x - 5.8} ${G - 2} Q${x - 6.4} ${ay - 0.4} ${x - 3.2} ${ay - 2.6} Q${x} ${ay - 4} ${x + 3.2} ${ay - 2.6} Q${x + 6.4} ${ay - 0.4} ${x + 5.8} ${G - 2} Z" fill="${c}"/>` +
+        sv `<path d="M${x - 2.2} ${ay - 2.8} L${x + 2.2} ${ay - 2.8} L${x + 2.6} ${ay + 2.6} L${x - 2.6} ${ay + 2.6} Z" fill="${shade(c, c === "#efefea" ? -0.08 : 0.12)}"/>` +
+        sv `<path d="M${x - 2} ${ay - 1.4} h4 M${x - 2.2} ${ay + 0.3} h4.4 M${x - 2.4} ${ay + 1.9} h4.8" stroke="${lum(c) > 0.7 ? "#9a9a9a" : "#f2f2ee"}" stroke-width=".55"/>` +
+        sv `<rect x="${x - 6.4}" y="${G - 3}" width="12.8" height="3.2" rx="1.4" fill="${L.sole}"/><path d="M${x - 5.8} ${G - 1.8} h11.6" stroke="${shade(L.sole, -0.18)}" stroke-width=".5"/>` +
+        sv `<path d="M${x - 4.6} ${ay + 1.6} q-.5 1.6 .2 2.8" stroke="${hi}" stroke-width=".8" fill="none" opacity=".6"/>`;
+}
+function frontBody(L, uid, o, pose) {
+    const D = dims(L), cx = 60, sk = L.skin;
+    const T = `url(#${uid}t)`, LG = `url(#${uid}l)`, K = `url(#${uid}k)`;
+    const p = [gradients(L, uid), sv `<ellipse cx="${cx}" cy="${G + 1}" rx="${D.S + 7}" ry="3.6" fill="#000" opacity=".13"/><ellipse cx="${cx + 1}" cy="${G + 0.6}" rx="${D.H + 3}" ry="2" fill="#000" opacity=".16"/>`];
+    p.push(`<g data-p="root">`);
+    const covered = L.legs === "trousers" || L.legs === "jeans" || L.legs === "cargo";
+    const tw = D.tw, kw = tw * 0.77, aw = tw * 0.6, ld = shade(L.legCol, -0.38), ll = shade(L.legCol, 0.22);
+    const skinLeg = L.tights ?? K, legOver = L.checkLegs ? `url(#${uid}q)` : "";
+    // legs: thigh (hip) > shin (knee) > foot (ankle)
+    for (const side of [-1, 1]) {
+        const x = cx + side * D.hx, n = side < 0 ? "L" : "R", ay = HIP_Y + L1 + L2, out = side;
+        let thigh = "", shin = "";
+        if (covered) {
+            thigh = limb(x, HIP_Y - 2, L1 + 4, tw, tw * 0.96, kw, LG) + (legOver ? limb(x, HIP_Y - 2, L1 + 4, tw, tw * 0.96, kw, legOver) : "");
+            if (L.legs === "jeans")
+                thigh += sv `<path d="M${x - out * 1.2} ${HIP_Y + 3} Q${x + out * (tw / 2 - 3)} ${HIP_Y + 3.6} ${x + out * (tw / 2 - 0.5)} ${HIP_Y + 9}" stroke="${ld}" stroke-width=".7" fill="none"/>` +
+                    sv `<path d="M${x + out * (tw / 2 - 1.3)} ${HIP_Y + 6} L${x + out * (kw / 2 - 1)} ${HIP_Y + L1 + 1}" stroke="${ll}" stroke-width=".5" stroke-dasharray="1.3 .9" fill="none"/>` +
+                    sv `<ellipse cx="${x - 0.8}" cy="${HIP_Y + L1 - 6}" rx="${kw * 0.22}" ry="8" fill="#fff" opacity=".06"/>`;
+            if (L.legs === "cargo") {
+                const px = x + out * (tw / 2 - 3.8);
+                thigh += sv `<rect x="${px - 3.4}" y="${HIP_Y + 20}" width="6.8" height="11" rx="1" fill="${shade(L.legCol, -0.08)}" stroke="${ld}" stroke-width=".5"/><path d="M${px - 3.6} ${HIP_Y + 23.4} h7.2" stroke="${ld}" stroke-width=".6"/><path d="M${px - 3.6} ${HIP_Y + 20} h7.2 v3 h-7.2 z" fill="${shade(L.legCol, 0.06)}"/>`;
+            }
+            if (L.legs === "trousers")
+                thigh += sv `<path d="M${x - 0.6} ${HIP_Y + 6} L${x - 0.4} ${HIP_Y + L1}" stroke="${ll}" stroke-width=".5" opacity=".7"/>`;
+            shin = limb(x, HIP_Y + L1, L2 + 1, kw, kw * 0.93, aw * 1.05, LG) + (legOver ? limb(x, HIP_Y + L1, L2 + 1, kw, kw * 0.93, aw * 1.05, legOver) : "") +
+                sv `<path d="M${x - 2.6} ${HIP_Y + L1 - 1.5} q2.6 1.8 5.2 0 M${x - 1.6} ${HIP_Y + L1 + 2.2} q1.8 1 3.6 0" stroke="${ld}" stroke-width=".7" fill="none" opacity=".8"/>` +
+                sv `<path d="M${x - aw / 2} ${ay - 4} q${aw / 4} 1.6 ${aw / 2} 0 q${aw / 4} -1.4 ${aw / 2} .4" stroke="${ld}" stroke-width=".6" fill="none" opacity=".7"/>` +
+                (L.legs === "trousers" ? sv `<path d="M${x - 0.4} ${HIP_Y + L1 + 3} L${x - 0.2} ${ay - 2}" stroke="${ll}" stroke-width=".5" opacity=".7"/>` : sv `<path d="M${x + out * (kw / 2 - 1)} ${HIP_Y + L1 + 1} L${x + out * (aw / 2 - 0.6)} ${ay - 1}" stroke="${ll}" stroke-width=".5" stroke-dasharray="1.3 .9" fill="none"/>`);
+        }
+        else if (L.legs === "shorts") {
+            thigh = limb(x, HIP_Y + 10, L1 - 8, tw * 0.8, tw * 0.78, kw * 0.78, K) + tube(x, HIP_Y - 2, 23, tw * 1.02, tw * 1.04, LG) +
+                sv `<path d="M${x - tw * 0.52} ${HIP_Y + 18.4} h${tw * 1.04}" stroke="${ld}" stroke-width=".8"/><path d="M${x + out * (tw / 2 - 1.4)} ${HIP_Y + 2} L${x + out * (tw / 2 - 1)} ${HIP_Y + 20}" stroke="${ll}" stroke-width=".5" opacity=".7"/>`;
+            shin = limb(x, HIP_Y + L1, L2, kw * 0.78, kw * 0.86, aw * 0.6, K) + sv `<path d="M${x - 1.8} ${HIP_Y + L1 - 0.5} q1.8 1.4 3.6 0" stroke="${shade(sk, -0.25)}" stroke-width=".55" fill="none"/>`;
+        }
+        else if (L.legs === "leggings") {
+            thigh = limb(x, HIP_Y - 2, L1 + 3, tw * 0.9, tw * 0.86, kw * 0.8, LG) + sv `<path d="M${x + out * (tw * 0.42)} ${HIP_Y + 2} L${x + out * (kw * 0.38)} ${HIP_Y + L1}" stroke="${L.patCol}" stroke-width="1" opacity=".8"/>`;
+            shin = limb(x, HIP_Y + L1, L2, kw * 0.8, kw * 0.86, aw * 0.62, LG) + sv `<path d="M${x + out * (kw * 0.38)} ${HIP_Y + L1} L${x + out * (aw * 0.28)} ${ay - 2}" stroke="${L.patCol}" stroke-width="1" opacity=".8"/>`;
+        }
+        else { // a skirt or dress: bare legs or tights
+            thigh = limb(x, HIP_Y - 2, L1 + 3, tw * 0.84, tw * 0.82, kw * 0.78, skinLeg);
+            shin = limb(x, HIP_Y + L1, L2, kw * 0.78, kw * 0.86, aw * 0.6, skinLeg) + sv `<path d="M${x - 1.8} ${HIP_Y + L1 - 0.5} q1.8 1.4 3.6 0" stroke="${shade(L.tights ?? sk, -0.25)}" stroke-width=".55" fill="none"/>`;
+        }
+        p.push(sv `<g data-p="thigh${n}" data-px="${x}" data-py="${HIP_Y}">${thigh}<g data-p="shin${n}" data-px="${x}" data-py="${HIP_Y + L1}">${shin}<g data-p="foot${n}" data-px="${x}" data-py="${ay}">${shoeFront(L, x, ay, sk)}</g></g></g>`);
+    }
+    if (covered || L.legs === "shorts" || L.legs === "leggings") // the seat between the legs, and its shadow
+        p.push(sv `<path d="M${cx - D.hx} ${HIP_Y - 2} L${cx + D.hx} ${HIP_Y - 2} L${cx} ${HIP_Y + 9} Z" fill="${L.legCol}"/><path d="M${cx - 2.6} ${HIP_Y + 3} L${cx} ${HIP_Y + 12} L${cx + 2.6} ${HIP_Y + 3} Z" fill="#000" opacity=".22"/>`);
+    if (L.legs === "skirt") {
+        const len = L.skirtLen, fl = 2 + len * 0.16, y0 = HIP_Y - 5;
+        const sk2 = `M${f1(cx - D.H - 0.4)} ${y0} L${f1(cx + D.H + 0.4)} ${y0} Q${f1(cx + D.H + fl * 0.6)} ${f1(y0 + len * 0.5)} ${f1(cx + D.H + fl)} ${f1(y0 + len)} Q${cx} ${f1(y0 + len + 3)} ${f1(cx - D.H - fl)} ${f1(y0 + len)} Q${f1(cx - D.H - fl * 0.6)} ${f1(y0 + len * 0.5)} ${f1(cx - D.H - 0.4)} ${y0} Z`;
+        p.push(`<path d="${sk2}" fill="${LG}"/>` + (L.garment === "dress" && L.pattern === "stripes" ? `<path d="${sk2}" fill="url(#${uid}p)"/>` : ""), sv `<path d="M${cx - 4} ${y0 + 6} L${cx - 6} ${y0 + len} M${cx + 5} ${y0 + 6} L${cx + 7.5} ${y0 + len - 0.4} M${cx - 11} ${y0 + 10} L${cx - 14} ${y0 + len - 1}" stroke="${shade(L.legCol, -0.32)}" stroke-width=".7" opacity=".7"/>` +
+            sv `<path d="M${cx - D.H - fl + 1} ${y0 + len - 0.5} Q${cx} ${y0 + len + 2.5} ${cx + D.H + fl - 1} ${y0 + len - 0.5}" stroke="${shade(L.legCol, -0.3)}" stroke-width=".8" fill="none"/>`);
+    }
+    // the upper body: torso, arms, head (turned together when leaning)
+    p.push(`<g data-p="upper" data-px="${cx}" data-py="${HIP_Y}">`);
+    if (L.bag === "backpack")
+        p.push(sv `<rect x="${cx - D.S + 1.4}" y="${SH_Y - 4}" width="${2 * D.S - 2.8}" height="${HIP_Y - SH_Y - 6}" rx="6" fill="${shade(L.bagCol, -0.15)}"/>`);
+    p.push(`<g data-p="torso" data-px="${cx}" data-py="${HIP_Y}">`);
+    p.push(frontTorso(L, D, cx, uid));
+    p.push(`</g>`);
+    // bags hang under the arms
+    if (L.bag === "cross")
+        p.push(sv `<path d="M${cx - D.S + 5} ${SH_Y - 2.4} L${cx + D.H + 2} ${HIP_Y - 9}" stroke="${shade(L.bagCol, -0.3)}" stroke-width="2.2"/>` +
+            sv `<rect x="${cx + D.H - 5}" y="${HIP_Y - 13}" width="14" height="12" rx="2.4" fill="${L.bagCol}"/><path d="M${cx + D.H - 5} ${HIP_Y - 10} q0 -3 3 -3 h8 q3 0 3 3 v3 h-14z" fill="${shade(L.bagCol, -0.2)}"/><rect x="${cx + D.H + 1}" y="${HIP_Y - 7.6}" width="2" height="2.4" rx=".4" fill="#c9b07a"/><rect x="${cx + D.H - 5}" y="${HIP_Y - 13}" width="14" height="12" rx="2.4" fill="none" stroke="${shade(L.bagCol, -0.35)}" stroke-width=".5"/>`);
+    if (L.bag === "tote")
+        p.push(sv `<path d="M${cx - D.S - 8} ${SH_Y + 25} Q${cx - D.S - 3} ${SH_Y + 6} ${cx - D.S + 3} ${SH_Y - 2} M${cx - D.S - 1} ${SH_Y + 25} Q${cx - D.S + 1} ${SH_Y + 8} ${cx - D.S + 4.5} ${SH_Y - 1.5}" stroke="${shade(L.bagCol, -0.3)}" stroke-width="1.6" fill="none"/>` +
+            sv `<path d="M${cx - D.S - 10} ${SH_Y + 24} L${cx - D.S + 1} ${SH_Y + 24} L${cx - D.S + 2.4} ${SH_Y + 42} L${cx - D.S - 11.4} ${SH_Y + 42} Z" fill="${L.bagCol}"/><path d="M${cx - D.S - 10} ${SH_Y + 24} h11 l.3 3 h-11.6z" fill="${shade(L.bagCol, -0.18)}"/>`);
+    // arms: upper (shoulder) > fore (elbow) > hand
+    for (const side of [-1, 1]) {
+        const x = cx + side * D.ax, n = side < 0 ? "L" : "R";
+        const [up, fore, wrist] = frontArm(L, D, x, side, uid);
+        const phone = (pose === "call" && side > 0) ? sv `<rect x="${x + 1}" y="${SH_Y + U1 + U2 - 6}" width="5" height="10" rx="1.3" fill="#1d1d22"/><rect x="${x + 1.6}" y="${SH_Y + U1 + U2 - 5}" width="3.8" height="7.4" rx=".6" fill="#3a4a5a"/>` : "";
+        p.push(sv `<g data-p="up${n}" data-px="${x}" data-py="${SH_Y}">${up}<g data-p="fore${n}" data-px="${x}" data-py="${SH_Y + U1}">${fore}<g data-p="hand${n}" data-px="${x}" data-py="${SH_Y + U1 + U2}">${phone}${hand(x, SH_Y + U1 + U2, sk, -side)}${wrist}</g></g></g>`);
+    }
+    p.push(`<g data-p="head" data-px="${cx}" data-py="${NECK_Y}">${frontHead(L, cx, o.mood, uid)}</g>`);
+    p.push(`</g></g>`); // upper, root
+    return p.join("");
+}
+// an arm from the front: [upper arm, forearm (with the elbow), something at the wrist]
+function frontArm(L, D, x, side, uid) {
+    const T = `url(#${uid}t)`, K = `url(#${uid}k)`, a = D.arm, sk = L.skin, td = shade(L.top, -0.32), sd = shade(sk, -0.22);
+    const pat = L.pattern === "stripes" || L.pattern === "check" ? `url(#${uid}p)` : "";
+    const ribbed = L.garment === "hoodie" || L.garment === "sweater" || L.garment === "bomber" || L.garment === "cardigan" || L.garment === "zip";
+    let up = "", fore = "";
+    const ey = SH_Y + U1, wy = SH_Y + U1 + U2;
+    if (L.sleeve === "long" || L.sleeve === "rolled") {
+        up = limb(x, SH_Y, U1 + 2, a + 1.8, a + 1.3, a + 0.6, T) + (pat ? limb(x, SH_Y, U1 + 2, a + 1.8, a + 1.3, a + 0.6, pat) : "") +
+            sv `<path d="M${x - side * 2.6} ${ey - 4} l${side * 2.2} 1.8 M${x - side * 2.2} ${ey - 1.4} l${side * 2} 1.2" stroke="${td}" stroke-width=".6" opacity=".8"/>`;
+    }
+    else if (L.sleeve === "short") {
+        up = limb(x, SH_Y + 8, U1 - 6, a - 0.2, a, a * 0.86, K) + tube(x, SH_Y, 14.5, a + 2.4, a + 2.2, T) + (pat ? tube(x, SH_Y, 14.5, a + 2.4, a + 2.2, pat) : "") +
+            sv `<path d="M${x - a / 2 - 1.1} ${SH_Y + 12.6} h${a + 2.2}" stroke="${td}" stroke-width=".7"/>`;
+        if (L.garment === "police")
+            up += sv `<rect x="${x - 3.4}" y="${SH_Y - 4}" width="6.8" height="2.6" rx=".8" fill="#2b3f73"/><circle cx="${x}" cy="${SH_Y - 2.7}" r=".7" fill="#c9cdd4"/><path d="M${x - 2.6} ${SH_Y + 2.6} h5.2 v3.4 q-2.6 2.4 -5.2 0z" fill="#5a6a8a" stroke="#c9b25a" stroke-width=".4"/>`;
+    }
+    else
+        up = limb(x, SH_Y - 1, U1 + 2, a + 0.4, a + 0.8, a * 0.86, K) + sv `<path d="M${x - side * 1.2} ${SH_Y + 4} q${side * 2.4} 4 ${side * 2.6} 10" stroke="${sd}" stroke-width=".6" fill="none" opacity=".6"/>`;
+    if (L.tattoo === 3 && L.sleeve === "none")
+        up += sv `<path d="M${x - 2} ${SH_Y + 10} q2 -3 4 0 q-2 3 -4 0 M${x - 2.6} ${SH_Y + 16} q2.6 2 5.2 0 M${x - 1} ${SH_Y + 19} l1 2 l1 -2" stroke="#2e4652" stroke-width=".8" fill="none" opacity=".7"/>`;
+    if (L.sleeve === "long") {
+        const cuff = L.garment === "chef" ? 4 : 2.6;
+        fore = sv `<circle cx="${x}" cy="${ey}" r="${(a + 0.6) / 2}" fill="${shade(L.top, 0.02)}"/>` + limb(x, ey, U2 - 1, a + 0.6, a + 0.4, a * 0.84, T) + (pat ? limb(x, ey, U2 - 1, a + 0.6, a + 0.4, a * 0.84, pat) : "") +
+            sv `<path d="M${x - side * 2.4} ${ey + 2} q${side * 1.4} 1.4 ${side * 3} 1.2" stroke="${td}" stroke-width=".6" fill="none" opacity=".8"/>` +
+            sv `<rect x="${x - a * 0.46}" y="${wy - cuff - 0.6}" width="${a * 0.92}" height="${cuff}" rx="1" fill="${shade(L.top, ribbed ? -0.12 : -0.04)}"/>` +
+            (ribbed ? sv `<path d="M${x - a * 0.4} ${wy - 2} h${a * 0.8}" stroke="${td}" stroke-width="${cuff - 0.8}" stroke-dasharray=".5 .8" opacity=".5"/>` : L.garment === "shirt" || L.garment === "blazer" ? sv `<circle cx="${x - side * 1.6}" cy="${wy - 2}" r=".5" fill="${shade(L.top, 0.4)}"/>` : "");
+        if (L.garment === "blazer")
+            fore += sv `<rect x="${x - a * 0.4}" y="${wy - 1.6}" width="${a * 0.8}" height="1.6" fill="${L.top2}"/>`;
+    }
+    else {
+        fore = sv `<circle cx="${x}" cy="${ey}" r="${(a * 0.86) / 2}" fill="${shade(sk, -0.03)}"/>` + limb(x, ey, U2, a * 0.86, a * 0.94, a * 0.62, K) +
+            sv `<path d="M${x - side * 1.5} ${ey + 1} q${side * 0.6} 1 ${side * 1.6} 1" stroke="${sd}" stroke-width=".5" fill="none" opacity=".7"/>`;
+        if (L.sleeve === "rolled")
+            fore += sv `<rect x="${x - a / 2 - 0.4}" y="${ey - 1.5}" width="${a + 0.8}" height="5" rx="2" fill="${shade(L.top, -0.06)}"/><path d="M${x - a / 2} ${ey + 1} h${a}" stroke="${td}" stroke-width=".5"/>`;
+        if (L.tattoo === 1)
+            fore += sv `<path d="M${x - a * 0.44} ${ey + 9} q${a * 0.44} 1.4 ${a * 0.88} 0 M${x - a * 0.43} ${ey + 11} q${a * 0.43} 1.4 ${a * 0.86} 0" stroke="#2e4652" stroke-width=".8" fill="none" opacity=".7"/>`;
+        if (L.tattoo >= 2 && side > 0)
+            fore += sv `<path d="M${x - 1.6} ${ey + 6} q1.6 -2 3.2 0 t3.2 0 M${x - 1.2} ${ey + 10} c0 -2.4 2.4 -2.4 2.4 0 c0 1.6 -2.4 2.6 -1.2 4" stroke="#2e4652" stroke-width=".7" fill="none" opacity=".7"/>`;
+    }
+    // a watch on the left wrist (screen right)
+    const wrist = L.watch && side > 0 ? sv `<rect x="${x - a * 0.36}" y="${wy - 3.4}" width="${a * 0.72}" height="2.6" rx=".8" fill="${shade(L.watch, -0.25)}"/><rect x="${x - 1.4}" y="${wy - 4}" width="2.8" height="3.6" rx="1" fill="${L.watch}"/><rect x="${x - 0.9}" y="${wy - 3.5}" width="1.8" height="2.6" rx=".6" fill="#e8eef2"/>` : "";
+    return [up, fore, wrist];
+}
+// the torso from the front: neck, body shape by type, the garment with its details, shading from the upper left
+function frontTorso(L, D, cx, uid) {
+    const { S, C, W, H, nk } = D, sk = L.skin, t = L.top, td = shade(t, -0.3), tl = shade(t, 0.25), T = `url(#${uid}t)`;
+    const y0 = SH_Y - 6, bot = HIP_Y + 3, g = L.garment, s = [];
+    const neckline = g === "tee" || g === "longtee" || g === "polo" ? (L.female ? "scoop" : "crew") : g === "scrubs" || g === "dress" && L.seed % 2 ? "v" : g === "dress" || g === "tank" ? "scoop" : g === "shirt" ? "v" : "high";
+    const nl = neckline === "crew" ? sv `Q${cx} ${SH_Y - 0.6} ${cx - nk - 0.6} ${y0}` : neckline === "scoop" ? sv `Q${cx} ${SH_Y + 6} ${cx - nk - 0.6} ${y0}`
+        : neckline === "v" ? sv `L${cx} ${SH_Y + (g === "scrubs" ? 10 : 6)} L${cx - nk - 0.6} ${y0}` : sv `Q${cx} ${SH_Y - 3.4} ${cx - nk - 0.6} ${y0}`;
+    // neck with the chest showing in an open neckline; the chin's shadow
+    s.push(sv `<path d="M${cx - nk} ${NECK_Y - 7} L${cx + nk} ${NECK_Y - 7} L${cx + nk + 0.5} ${y0 + 1} Q${cx + nk + 6} ${SH_Y - 2} ${cx + nk + 6} ${SH_Y + 5} L${cx} ${SH_Y + 15} L${cx - nk - 6} ${SH_Y + 5} Q${cx - nk - 6} ${SH_Y - 2} ${cx - nk - 0.5} ${y0 + 1} Z" fill="${shade(sk, -0.08)}"/>`, sv `<path d="M${cx + nk * 0.3} ${NECK_Y - 6} L${cx + nk} ${NECK_Y - 6} L${cx + nk + 0.5} ${y0 + 1} L${cx + nk * 0.4} ${y0 + 2} Z" fill="${shade(sk, -0.3)}" opacity=".35"/>`, sv `<path d="M${cx - nk} ${NECK_Y - 7} L${cx + nk} ${NECK_Y - 7} L${cx + nk + 0.2} ${NECK_Y - 1.4} Q${cx + 1} ${NECK_Y + 1.6} ${cx - nk - 0.2} ${NECK_Y - 1.4} Z" fill="${shade(sk, -0.4)}" opacity=".42"/>`);
+    if (neckline === "scoop" || neckline === "v")
+        s.push(sv `<path d="M${cx - nk - 4} ${SH_Y - 2} q${nk} 1.6 ${nk + 2.6} 1 M${cx + nk + 4} ${SH_Y - 2} q${-nk} 1.6 ${-nk - 2.6} 1" stroke="${shade(sk, -0.2)}" stroke-width=".6" fill="none" opacity=".7"/>`);
+    if (L.necklace)
+        s.push(sv `<path d="M${cx - nk - 1.2} ${y0 + 1} Q${cx} ${SH_Y + 6} ${cx + nk + 1.2} ${y0 + 1}" stroke="#d6b44c" stroke-width=".5" fill="none"/><path d="M${cx} ${SH_Y + 3.6} l1 1.4 l-1 1.6 l-1 -1.6z" fill="#d6b44c"/>`);
+    const body = sv `M${cx - nk - 0.6} ${y0} Q${cx - nk - 3} ${SH_Y - 3.4} ${cx - S + 4.6} ${SH_Y - 2.6} Q${cx - S + 0.3} ${SH_Y - 1.8} ${cx - S} ${SH_Y + 4.6} L${cx - S + 1} ${SH_Y + 12}` +
+        sv ` Q${cx - C - 0.4} ${SH_Y + 14} ${cx - C} ${SH_Y + 19} C${cx - C + 0.3} ${SH_Y + 25} ${cx - W} ${HIP_Y - 31} ${cx - W} ${HIP_Y - 24} C${cx - W} ${HIP_Y - 14} ${cx - H} ${HIP_Y - 8} ${cx - H} ${bot}` +
+        sv ` L${cx + H} ${bot} C${cx + H} ${HIP_Y - 8} ${cx + W} ${HIP_Y - 14} ${cx + W} ${HIP_Y - 24} C${cx + W} ${HIP_Y - 31} ${cx + C - 0.3} ${SH_Y + 25} ${cx + C} ${SH_Y + 19} Q${cx + C + 0.4} ${SH_Y + 14} ${cx + S - 1} ${SH_Y + 12}` +
+        sv ` L${cx + S} ${SH_Y + 4.6} Q${cx + S - 0.3} ${SH_Y - 1.8} ${cx + S - 4.6} ${SH_Y - 2.6} Q${cx + nk + 3} ${SH_Y - 3.4} ${cx + nk + 0.6} ${y0} ` + nl + " Z";
+    s.push(`<path d="${body}" fill="${T}"/>`);
+    if (g === "tank")
+        s.push(sv `<path d="M${cx - nk - 2} ${y0} Q${cx - nk - 3} ${SH_Y - 3.6} ${cx - S + 4.6} ${SH_Y - 2.6} Q${cx - S + 0.3} ${SH_Y - 1.8} ${cx - S} ${SH_Y + 4.6} L${cx - S + 1} ${SH_Y + 12} Q${cx - S + 6} ${SH_Y + 12} ${cx - nk - 3.4} ${SH_Y + 1} Z M${cx + nk + 2} ${y0} Q${cx + nk + 3} ${SH_Y - 3.6} ${cx + S - 4.6} ${SH_Y - 2.6} Q${cx + S - 0.3} ${SH_Y - 1.8} ${cx + S} ${SH_Y + 4.6} L${cx + S - 1} ${SH_Y + 12} Q${cx + S - 6} ${SH_Y + 12} ${cx + nk + 3.4} ${SH_Y + 1} Z" fill="${shade(sk, -0.04)}"/>` +
+            sv `<path d="M${cx - S + 2} ${SH_Y + 12} Q${cx - S + 6} ${SH_Y + 12} ${cx - nk - 3.4} ${SH_Y + 1} M${cx + S - 2} ${SH_Y + 12} Q${cx + S - 6} ${SH_Y + 12} ${cx + nk + 3.4} ${SH_Y + 1}" stroke="${L.patCol}" stroke-width="1" fill="none"/>`);
+    if (L.pattern === "stripes" || L.pattern === "check")
+        s.push(`<path d="${body}" fill="url(#${uid}p)"/>`);
+    // the light: a shadow down the right side, under the arms and the chest, a highlight on the left shoulder
+    s.push(sv `<path d="M${cx + S - 5} ${SH_Y + 1} Q${cx + C - 3} ${SH_Y + 20} ${cx + W - 3} ${HIP_Y - 24} Q${cx + H - 3} ${HIP_Y - 10} ${cx + H - 2} ${bot} L${cx + H} ${bot} C${cx + H} ${HIP_Y - 8} ${cx + W} ${HIP_Y - 14} ${cx + W} ${HIP_Y - 24} C${cx + W} ${HIP_Y - 31} ${cx + C - 0.3} ${SH_Y + 25} ${cx + C} ${SH_Y + 19} Q${cx + C + 0.4} ${SH_Y + 14} ${cx + S - 1} ${SH_Y + 12} Z" fill="#000" opacity=".12"/>`, sv `<path d="M${cx - S + 6} ${SH_Y + 9} Q${cx - C + 3} ${SH_Y + 26} ${cx - W + 2.4} ${HIP_Y - 14} M${cx + S - 6} ${SH_Y + 9} Q${cx + C - 3} ${SH_Y + 26} ${cx + W - 2.4} ${HIP_Y - 14}" stroke="#000" stroke-width="2.6" fill="none" opacity=".1"/>`, sv `<path d="M${cx - S + 4} ${SH_Y - 1} Q${cx - nk - 3} ${SH_Y - 2.4} ${cx - nk - 1} ${y0 + 1.4}" stroke="#fff" stroke-width="1.4" fill="none" opacity=".16"/>`);
+    if (L.female && g !== "hivis" && g !== "police" && g !== "chef")
+        s.push(sv `<path d="M${cx - C + 3} ${SH_Y + 19} Q${cx - 5} ${SH_Y + 23} ${cx - 1.2} ${SH_Y + 19.6} M${cx + C - 3} ${SH_Y + 19} Q${cx + 5} ${SH_Y + 23} ${cx + 1.2} ${SH_Y + 19.6}" stroke="${td}" stroke-width=".8" fill="none" opacity=".45"/>`);
+    else if (L.body === "athletic" && g !== "hivis" && g !== "police")
+        s.push(sv `<path d="M${cx - C + 3.4} ${SH_Y + 15} Q${cx - 5} ${SH_Y + 18.4} ${cx - 0.8} ${SH_Y + 15.6} M${cx + C - 3.4} ${SH_Y + 15} Q${cx + 5} ${SH_Y + 18.4} ${cx + 0.8} ${SH_Y + 15.6}" stroke="${td}" stroke-width=".7" fill="none" opacity=".4"/>`);
+    if (L.body === "heavy")
+        s.push(sv `<path d="M${cx - W + 3} ${HIP_Y - 10} Q${cx} ${HIP_Y - 4} ${cx + W - 3} ${HIP_Y - 10}" stroke="${td}" stroke-width=".9" fill="none" opacity=".45"/>`);
+    s.push(frontGarment(L, D, cx, uid, neckline));
+    // a scarf on top of everything at the neck
+    if (L.scarf) {
+        const c = L.scarf, d = shade(c, -0.25);
+        s.push(sv `<path d="M${cx - nk - 4.6} ${y0 - 1} Q${cx} ${SH_Y + 2.4} ${cx + nk + 4.6} ${y0 - 1} L${cx + nk + 5} ${SH_Y + 0.6} Q${cx} ${SH_Y + 7} ${cx - nk - 5} ${SH_Y + 0.6} Z" fill="${c}"/>` +
+            sv `<path d="M${cx - 4.6} ${SH_Y + 3} L${cx - 1} ${SH_Y + 3.6} L${cx - 3.2} ${SH_Y + 26} L${cx - 8} ${SH_Y + 25} Z" fill="${d}"/><path d="M${cx - 2.4} ${SH_Y + 3} L${cx + 1.6} ${SH_Y + 3.4} L${cx + 0.6} ${SH_Y + 23} L${cx - 4} ${SH_Y + 23} Z" fill="${c}"/>` +
+            sv `<path d="M${cx - 3.6} ${SH_Y + 12} l4.2 .3 M${cx - 3.8} ${SH_Y + 16} l4.2 .3 M${cx - 4} ${SH_Y + 23.2} v2 m1.2 -2 v2 m1.2 -2 v2 m1.2 -2 v2" stroke="${shade(c, 0.35)}" stroke-width=".8"/>`);
+    }
+    return s.join("");
+}
+// what each garment adds on the front: collars, plackets, zips, pockets, ribbing, uniforms
+function frontGarment(L, D, cx, uid, neckline) {
+    const { S, C, W, H, nk } = D, t = L.top, td = shade(t, -0.3), tl = shade(t, 0.3), g = L.garment, s = [];
+    const y0 = SH_Y - 6, bot = HIP_Y + 3;
+    const rib = (y, h, w, col) => sv `<rect x="${cx - w}" y="${y}" width="${2 * w}" height="${h}" fill="${col}"/><path d="M${cx - w + 0.6} ${y + h / 2} h${2 * w - 1.2}" stroke="${shade(col, -0.25)}" stroke-width="${h - 0.6}" stroke-dasharray=".5 .9" opacity=".55"/>`;
+    const belt = (col, buckle) => sv `<path d="M${cx - H + 0.2} ${HIP_Y - 4.6} L${cx + H - 0.2} ${HIP_Y - 4.6} L${cx + H} ${HIP_Y - 0.4} L${cx - H} ${HIP_Y - 0.4} Z" fill="${col}"/><rect x="${cx - 2.8}" y="${HIP_Y - 5.2}" width="5.6" height="5.6" rx="1" fill="none" stroke="${buckle}" stroke-width="1.2"/><path d="M${cx - 8} ${HIP_Y - 4.6} v4.2 M${cx + 8} ${HIP_Y - 4.6} v4.2" stroke="${shade(col, -0.3)}" stroke-width=".8"/>`;
+    const hem = () => sv `<path d="M${cx - H + 0.6} ${bot - 1.6} Q${cx} ${bot - 0.8} ${cx + H - 0.6} ${bot - 1.6}" stroke="${td}" stroke-width=".7" fill="none"/>`;
+    const waistFolds = () => sv `<path d="M${cx - W + 1} ${HIP_Y - 12} q3 2 6 1 M${cx + W - 1} ${HIP_Y - 13} q-3 2.4 -6.4 1.2 M${cx - 3} ${HIP_Y - 7} q2.4 1 5 0" stroke="${td}" stroke-width=".7" fill="none" opacity=".6"/>`;
+    const crewRib = () => neckline === "crew" ? sv `<path d="M${cx + nk + 0.6} ${y0} Q${cx} ${SH_Y - 0.6} ${cx - nk - 0.6} ${y0}" stroke="${shade(t, -0.15)}" stroke-width="1.6" fill="none"/>`
+        : neckline === "scoop" ? sv `<path d="M${cx + nk + 0.6} ${y0} Q${cx} ${SH_Y + 6} ${cx - nk - 0.6} ${y0}" stroke="${shade(t, -0.15)}" stroke-width="1.1" fill="none"/>` : "";
+    const graphic = () => {
+        const k = L.seed % 4, y = SH_Y + 18, c = L.patCol;
+        if (k === 0)
+            return sv `<circle cx="${cx + 0.5}" cy="${y}" r="4.6" fill="${c}"/><path d="M${cx - 4.6} ${y + 1.5} h10.2 M${cx - 4} ${y + 3.2} h9" stroke="${t}" stroke-width=".9"/>`; // a setting sun
+        if (k === 1)
+            return sv `<path d="M${cx - 6} ${y + 4} L${cx - 2} ${y - 3} L${cx + 0.6} ${y + 1} L${cx + 2.6} ${y - 1.4} L${cx + 7} ${y + 4} Z" fill="${c}"/>`; // hills
+        if (k === 2)
+            return sv `<path d="M${cx - 6} ${y - 2} q1.5 -2 3 0 t3 0 t3 0 t3 0 M${cx - 6} ${y + 1} q1.5 -2 3 0 t3 0 t3 0 t3 0 M${cx - 6} ${y + 4} q1.5 -2 3 0 t3 0 t3 0 t3 0" stroke="${c}" stroke-width="1.1" fill="none"/>`; // waves
+        return sv `<rect x="${cx - 5.5}" y="${y - 4.5}" width="11" height="9" rx="1.6" fill="none" stroke="${c}" stroke-width="1.2"/><circle cx="${cx + 0.5}" cy="${y}" r="2.2" fill="${c}"/>`; // a frame
+    };
+    switch (g) {
+        case "tee":
+        case "longtee":
+            s.push(crewRib(), waistFolds(), hem());
+            if (L.pattern === "graphic")
+                s.push(graphic());
+            break;
+        case "tank":
+            s.push(hem());
+            break;
+        case "dress":
+            s.push(crewRib(), sv `<path d="M${cx - W - 0.2} ${HIP_Y - 24} Q${cx} ${HIP_Y - 22} ${cx + W + 0.2} ${HIP_Y - 24} L${cx + W + 0.3} ${HIP_Y - 21} Q${cx} ${HIP_Y - 19} ${cx - W - 0.3} ${HIP_Y - 21} Z" fill="${td}"/>`, sv `<path d="M${cx - 6} ${HIP_Y - 24} l-1 -10 M${cx + 6} ${HIP_Y - 24} l1 -10" stroke="${td}" stroke-width=".6" opacity=".5"/>`);
+            if (L.pattern === "graphic")
+                s.push(sv `<g opacity=".9">` + [[-6, 8], [3, 4], [-2, 15], [6, 13], [-7, 22], [2, 25], [7, 21]].map(([dx, dy]) => sv `<circle cx="${cx + dx}" cy="${SH_Y + dy}" r="1.2" fill="${L.patCol}"/>`).join("") + `</g>`);
+            break;
+        case "hoodie": {
+            const hc = shade(t, -0.12);
+            if (L.hat !== "hood")
+                s.push(sv `<path d="M${cx - nk - 6} ${y0 - 1} Q${cx} ${SH_Y + 9} ${cx + nk + 6} ${y0 - 1}" stroke="${hc}" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M${cx - nk - 4} ${y0 + 0.6} Q${cx} ${SH_Y + 6.4} ${cx + nk + 4} ${y0 + 0.6}" stroke="${shade(t, -0.4)}" stroke-width="1" fill="none"/>`);
+            s.push(sv `<path d="M${cx - 2.6} ${SH_Y + 1} q-.6 7 -.4 15 M${cx + 2.6} ${SH_Y + 1} q.6 7 .4 13" stroke="${lum(t) > 0.6 ? "#7a7a7a" : "#ecebe6"}" stroke-width=".9" fill="none"/><rect x="${cx - 3.6}" y="${SH_Y + 15.6}" width="1.4" height="2.6" rx=".5" fill="#c9c9c9"/><rect x="${cx + 2.2}" y="${SH_Y + 13.6}" width="1.4" height="2.6" rx=".5" fill="#c9c9c9"/>`, sv `<path d="M${cx - W + 1.6} ${HIP_Y - 21} L${cx + W - 1.6} ${HIP_Y - 21} Q${cx + W + 0.6} ${HIP_Y - 13} ${cx + W + 0.8} ${HIP_Y - 4.6} L${cx - W - 0.8} ${HIP_Y - 4.6} Q${cx - W - 0.6} ${HIP_Y - 13} ${cx - W + 1.6} ${HIP_Y - 21} Z" fill="${shade(t, -0.05)}" stroke="${td}" stroke-width=".6"/>`, sv `<path d="M${cx - W + 1.8} ${HIP_Y - 20} Q${cx - W + 3.6} ${HIP_Y - 13} ${cx - W + 0.4} ${HIP_Y - 6} M${cx + W - 1.8} ${HIP_Y - 20} Q${cx + W - 3.6} ${HIP_Y - 13} ${cx + W - 0.4} ${HIP_Y - 6}" stroke="${shade(t, -0.45)}" stroke-width=".9" fill="none"/>`, rib(HIP_Y - 3, 6, H, shade(t, -0.1)));
+            if (L.role === "gang")
+                s.push(sv `<path d="M${cx - nk - 2} ${y0 + 1} Q${cx} ${SH_Y + 16} ${cx + nk + 2} ${y0 + 1}" fill="none" stroke="#d8d0b0" stroke-width="1.2" stroke-dasharray="1.5 1"/><circle cx="${cx}" cy="${SH_Y + 9.6}" r="1.6" fill="#d8d0b0"/>`);
+            break;
+        }
+        case "zip":
+            s.push(sv `<path d="M${cx - nk - 1.4} ${y0 - 0.4} L${cx + nk + 1.4} ${y0 - 0.4} L${cx} ${SH_Y + 17} Z" fill="${L.top2}"/>`, sv `<path d="M${cx - nk - 1.4} ${y0 - 0.4} L${cx} ${SH_Y + 17} M${cx + nk + 1.4} ${y0 - 0.4} L${cx} ${SH_Y + 17}" stroke="${td}" stroke-width="1.1"/><path d="M${cx} ${SH_Y + 17} L${cx} ${bot}" stroke="#9a9a9a" stroke-width="1.1" stroke-dasharray=".6 .5"/><rect x="${cx - 0.9}" y="${SH_Y + 16}" width="1.8" height="3.6" rx=".6" fill="#bcbcbc"/>`, sv `<path d="M${cx - nk - 1.2} ${y0} l-3 -2.4 l-1.4 4.4 z M${cx + nk + 1.2} ${y0} l3 -2.4 l1.4 4.4 z" fill="${shade(t, -0.1)}"/>`, sv `<path d="M${cx - W + 1.4} ${HIP_Y - 19} l4 7 M${cx + W - 1.4} ${HIP_Y - 19} l-4 7" stroke="${td}" stroke-width=".9"/>`, sv `<path d="M${cx - S + 2.4} ${SH_Y + 6} L${cx - C + 1} ${HIP_Y} M${cx + S - 2.4} ${SH_Y + 6} L${cx + C - 1} ${HIP_Y}" stroke="${shade(L.top2 === t ? tl : L.patCol, 0)}" stroke-width="1.2" opacity=".85"/>`, rib(HIP_Y - 2, 5, H, shade(t, -0.08)));
+            break;
+        case "bomber":
+            s.push(sv `<path d="M${cx - nk - 1.6} ${y0 - 0.8} Q${cx} ${SH_Y + 1} ${cx + nk + 1.6} ${y0 - 0.8} L${cx + nk + 2} ${y0 + 2.6} Q${cx} ${SH_Y + 4.6} ${cx - nk - 2} ${y0 + 2.6} Z" fill="${shade(t, -0.14)}"/><path d="M${cx - nk - 1.8} ${y0 + 1.6} Q${cx} ${SH_Y + 3.4} ${cx + nk + 1.8} ${y0 + 1.6}" stroke="${L.patCol}" stroke-width=".5" fill="none"/>`, sv `<path d="M${cx + 0.4} ${SH_Y + 2} L${cx + 0.4} ${bot}" stroke="#a8a8a8" stroke-width="1" stroke-dasharray=".6 .5"/><rect x="${cx - 0.5}" y="${SH_Y + 2}" width="1.8" height="3.4" rx=".6" fill="#c8c8c8"/>`, sv `<path d="M${cx - W + 1} ${HIP_Y - 18} l3 9 M${cx + W - 1} ${HIP_Y - 18} l-3 9" stroke="${td}" stroke-width="1"/>`, waistFolds(), rib(HIP_Y - 3.4, 6, H + 0.2, shade(t, -0.14)), sv `<path d="M${cx - H} ${HIP_Y - 1.6} h${2 * H} M${cx - H} ${HIP_Y + 0.2} h${2 * H}" stroke="${L.patCol}" stroke-width=".5"/>`);
+            break;
+        case "blazer": {
+            const sh = L.top2, bt = SH_Y + 31;
+            s.push(sv `<path d="M${cx - nk - 1.2} ${y0 - 0.6} L${cx + nk + 1.2} ${y0 - 0.6} L${cx + 0.4} ${bt} L${cx - 0.4} ${bt} Z" fill="${sh}"/>`);
+            if (L.tie)
+                s.push(sv `<path d="M${cx - 1.8} ${SH_Y - 2.6} L${cx + 1.8} ${SH_Y - 2.6} L${cx + 1.2} ${SH_Y + 0.8} L${cx - 1.2} ${SH_Y + 0.8} Z" fill="${shade(L.tie, -0.15)}"/><path d="M${cx - 1.2} ${SH_Y + 0.8} L${cx + 1.2} ${SH_Y + 0.8} L${cx + 2.6} ${SH_Y + 25} L${cx} ${SH_Y + 28} L${cx - 2.6} ${SH_Y + 25} Z" fill="${L.tie}"/><path d="M${cx - 1.6} ${SH_Y + 6} l3.2 2.6 M${cx - 2} ${SH_Y + 12} l4 3 M${cx - 2.4} ${SH_Y + 18} l4.6 3.4" stroke="${shade(L.tie, 0.3)}" stroke-width=".6"/>`);
+            else
+                s.push(sv `<path d="M${cx - nk + 0.4} ${y0 + 0.4} Q${cx} ${SH_Y + 6} ${cx + nk - 0.4} ${y0 + 0.4}" fill="${shade(L.skin, -0.08)}"/>`);
+            s.push(sv `<path d="M${cx - nk - 1} ${y0 - 0.6} L${cx - 0.8} ${SH_Y + 2.4} L${cx - nk - 3.4} ${SH_Y + 3.4} Z M${cx + nk + 1} ${y0 - 0.6} L${cx + 0.8} ${SH_Y + 2.4} L${cx + nk + 3.4} ${SH_Y + 3.4} Z" fill="${shade(sh, 0.05)}" stroke="${shade(sh, -0.2)}" stroke-width=".4"/>`);
+            const lap = (k) => sv `<path d="M${cx + k * (nk + 1.4)} ${y0 - 0.8} L${cx + k * 0.6} ${bt} L${cx + k * 5.4} ${SH_Y + 15} L${cx + k * 9.6} ${SH_Y + 9} L${cx + k * 7.6} ${SH_Y + 7.4} L${cx + k * (nk + 3.6)} ${SH_Y - 2.6} Z" fill="${shade(t, -0.1)}" stroke="${shade(t, -0.4)}" stroke-width=".5"/>`;
+            s.push(lap(-1), lap(1), sv `<path d="M${cx + 0.6} ${bt} Q${cx + 1.4} ${HIP_Y - 6} ${cx + 4.6} ${bot + 4}" stroke="${shade(t, -0.45)}" stroke-width=".8" fill="none"/><path d="M${cx - 0.6} ${bt} Q${cx - 1.4} ${HIP_Y - 6} ${cx - 4.6} ${bot + 4} L${cx + 4.6} ${bot + 4} Q${cx + 1.4} ${HIP_Y - 6} ${cx + 0.6} ${bt} Z" fill="${shade(L.legCol, -0.1)}"/>`, sv `<circle cx="${cx + 0.6}" cy="${bt + 1.6}" r="1" fill="${shade(t, -0.5)}"/><circle cx="${cx + 1.4}" cy="${bt + 10}" r="1" fill="${shade(t, -0.5)}"/>`, sv `<path d="M${cx - W - 1} ${HIP_Y - 13} h8 M${cx + W + 1} ${HIP_Y - 13} h-8 M${cx + 5} ${SH_Y + 16} h7" stroke="${shade(t, -0.45)}" stroke-width="1.1"/>`, waistFolds(), sv `<path d="M${cx - H - 0.6} ${bot - 2} L${cx - H - 0.4} ${bot + 4} L${cx - 4.6} ${bot + 4} L${cx - 3} ${bot - 2} Z M${cx + H + 0.6} ${bot - 2} L${cx + H + 0.4} ${bot + 4} L${cx + 4.6} ${bot + 4} L${cx + 3} ${bot - 2} Z" fill="${t}"/>`);
+            if (L.seed % 3 === 0)
+                s.push(sv `<path d="M${cx + 6} ${SH_Y + 16} l1.6 -2.4 l1.4 1.6 l1.6 -1.8 l1.2 2.6 z" fill="#f4f2ec"/>`);
+            break;
+        }
+        case "shirt": {
+            const tuck = L.job === "office" || L.job === "retired";
+            s.push(sv `<path d="M${cx - nk - 0.8} ${y0 - 0.6} L${cx - 0.6} ${SH_Y + 5} L${cx - nk - 4.6} ${SH_Y + 3} Z M${cx + nk + 0.8} ${y0 - 0.6} L${cx + 0.6} ${SH_Y + 5} L${cx + nk + 4.6} ${SH_Y + 3} Z" fill="${shade(t, 0.06)}" stroke="${td}" stroke-width=".5"/>`, sv `<rect x="${cx - 1.4}" y="${SH_Y + 5}" width="2.8" height="${bot - SH_Y - 5}" fill="${shade(t, -0.04)}"/><path d="M${cx - 1.4} ${SH_Y + 5} v${bot - SH_Y - 5} M${cx + 1.4} ${SH_Y + 5} v${bot - SH_Y - 5}" stroke="${td}" stroke-width=".4"/>`, [SH_Y + 9, SH_Y + 18, SH_Y + 27, SH_Y + 36, SH_Y + 45].map((y) => sv `<circle cx="${cx}" cy="${y}" r=".75" fill="${lum(t) > 0.7 ? "#c8c8c8" : shade(t, 0.5)}"/>`).join(""), sv `<path d="M${cx + 4.4} ${SH_Y + 11} h6.4 v6.4 q-3.2 1.6 -6.4 0 z" fill="none" stroke="${td}" stroke-width=".6"/>`, waistFolds());
+            s.push(tuck ? belt(shade(L.legCol, -0.4), "#b8b8b8") : hem());
+            break;
+        }
+        case "sweater":
+            s.push(sv `<path d="M${cx + nk + 0.6} ${y0} Q${cx} ${SH_Y - 3.4} ${cx - nk - 0.6} ${y0}" stroke="${shade(t, -0.14)}" stroke-width="2.6" fill="none"/><path d="M${cx + nk + 0.6} ${y0} Q${cx} ${SH_Y - 3.4} ${cx - nk - 0.6} ${y0}" stroke="${td}" stroke-width="2.2" stroke-dasharray=".5 .9" fill="none" opacity=".6"/>`);
+            if (L.pattern === "band")
+                s.push(sv `<rect x="${cx - C - 1}" y="${SH_Y + 12}" width="${2 * C + 2}" height="7" fill="${L.patCol}"/><path d="M${cx - C} ${SH_Y + 15.5} l2.5 -2.5 l2.5 2.5 l2.5 -2.5 l2.5 2.5 l2.5 -2.5 l2.5 2.5 l2.5 -2.5 l2.5 2.5 l2.5 -2.5 l2.5 2.5 l2.5 -2.5 l2.5 2.5" stroke="${t}" stroke-width="1" fill="none"/>`);
+            else if (L.pattern === "none")
+                s.push(sv `<path d="M${cx - 4} ${SH_Y + 2} q-1.2 3 0 6 t0 6 t0 6 t0 6 t0 6 t0 6 t0 6 M${cx + 4} ${SH_Y + 2} q1.2 3 0 6 t0 6 t0 6 t0 6 t0 6 t0 6 t0 6" stroke="${td}" stroke-width=".8" fill="none" opacity=".5"/>`);
+            s.push(waistFolds(), rib(HIP_Y - 3, 6, H, shade(t, -0.1)));
+            break;
+        case "polo":
+            s.push(sv `<path d="M${cx - nk - 1} ${y0 - 0.6} L${cx - 1} ${SH_Y + 3} L${cx - nk - 5} ${SH_Y + 2.4} Z M${cx + nk + 1} ${y0 - 0.6} L${cx + 1} ${SH_Y + 3} L${cx + nk + 5} ${SH_Y + 2.4} Z" fill="${shade(t, 0.06)}" stroke="${td}" stroke-width=".5"/>`, sv `<path d="M${cx - 1.4} ${SH_Y - 1} L${cx - 1.4} ${SH_Y + 10} L${cx + 1.4} ${SH_Y + 10} L${cx + 1.4} ${SH_Y - 1}" fill="${shade(t, -0.06)}" stroke="${td}" stroke-width=".5"/><circle cx="${cx}" cy="${SH_Y + 4}" r=".7" fill="${tl}"/><circle cx="${cx}" cy="${SH_Y + 8}" r=".7" fill="${tl}"/>`, waistFolds(), hem());
+            break;
+        case "cardigan": {
+            const vb = SH_Y + 20;
+            s.push(sv `<path d="M${cx - nk - 1.4} ${y0 - 0.6} L${cx + nk + 1.4} ${y0 - 0.6} L${cx} ${vb} Z" fill="${L.top2}"/>`);
+            if (!L.female)
+                s.push(sv `<path d="M${cx - nk - 0.8} ${y0 - 0.6} L${cx - 0.6} ${SH_Y + 3.6} L${cx - nk - 3.4} ${SH_Y + 2.6} Z M${cx + nk + 0.8} ${y0 - 0.6} L${cx + 0.6} ${SH_Y + 3.6} L${cx + nk + 3.4} ${SH_Y + 2.6} Z" fill="${shade(L.top2, 0.04)}" stroke="${shade(L.top2, -0.25)}" stroke-width=".4"/>`);
+            s.push(sv `<path d="M${cx - nk - 1.6} ${y0 - 0.6} L${cx - 0.4} ${vb} L${cx - 0.4} ${bot} M${cx + nk + 1.6} ${y0 - 0.6} L${cx + 0.4} ${vb} L${cx + 1.4} ${bot}" stroke="${shade(t, -0.16)}" stroke-width="2.2" fill="none"/>`, [vb + 3, vb + 12, vb + 21, vb + 30].map((y) => sv `<circle cx="${cx + 0.3}" cy="${y}" r="1" fill="${shade(t, 0.35)}" stroke="${td}" stroke-width=".3"/>`).join(""), sv `<rect x="${cx - W - 0.6}" y="${HIP_Y - 18}" width="8" height="8" rx="1.2" fill="none" stroke="${td}" stroke-width=".7"/><rect x="${cx + W - 7.4}" y="${HIP_Y - 18}" width="8" height="8" rx="1.2" fill="none" stroke="${td}" stroke-width=".7"/>`, rib(HIP_Y - 3, 6, H, shade(t, -0.1)));
+            break;
+        }
+        case "hivis": {
+            const v = L.vest, vd = shade(v, -0.2), refl = "#d8dcdc";
+            const panel = (k) => sv `<path d="M${cx + k * (nk + 1.6)} ${y0 - 0.4} Q${cx + k * (nk + 3)} ${SH_Y - 3.6} ${cx + k * (S - 5.4)} ${SH_Y - 2.8} L${cx + k * (S - 3.4)} ${SH_Y + 12} Q${cx + k * (C - 0.6)} ${SH_Y + 19} ${cx + k * (W + 0.4)} ${HIP_Y - 24} C${cx + k * (W + 0.4)} ${HIP_Y - 14} ${cx + k * (H + 0.5)} ${HIP_Y - 8} ${cx + k * (H + 0.6)} ${HIP_Y + 1} L${cx + k * 1.1} ${HIP_Y + 1} L${cx + k * 1.1} ${SH_Y + 16} Z" fill="${v}"/>`;
+            s.push(panel(-1), panel(1), sv `<path d="M${cx + 1.1} ${SH_Y + 16} L${cx + 1.1} ${HIP_Y + 1} L${cx + H + 0.6} ${HIP_Y + 1} C${cx + H + 0.5} ${HIP_Y - 8} ${cx + W + 0.4} ${HIP_Y - 14} ${cx + W + 0.4} ${HIP_Y - 24} Z" fill="${vd}" opacity=".4"/>`);
+            for (const y of [SH_Y + 26, HIP_Y - 12])
+                s.push(sv `<rect x="${cx - C - 1}" y="${y}" width="${2 * C + 2}" height="3.4" fill="${refl}"/><path d="M${cx - C - 1} ${y + 1.7} h${2 * C + 2}" stroke="#fff" stroke-width=".7" opacity=".8"/>`);
+            s.push(sv `<path d="M${cx - nk - 4} ${SH_Y - 3.6} L${cx - nk - 3} ${SH_Y + 26} M${cx + nk + 4} ${SH_Y - 3.6} L${cx + nk + 3} ${SH_Y + 26}" stroke="${refl}" stroke-width="3.2"/><path d="M${cx - nk - 4} ${SH_Y - 3.6} L${cx - nk - 3} ${SH_Y + 26} M${cx + nk + 4} ${SH_Y - 3.6} L${cx + nk + 3} ${SH_Y + 26}" stroke="#fff" stroke-width=".6" opacity=".8"/>`, sv `<path d="M${cx} ${SH_Y + 16} L${cx} ${HIP_Y}" stroke="${vd}" stroke-width=".8"/><rect x="${cx + 4}" y="${SH_Y + 10}" width="6" height="7" rx=".8" fill="${vd}"/><path d="M${cx + 5.2} ${SH_Y + 10} v-3" stroke="#2a2a2e" stroke-width="1"/>`);
+            // the tool belt: leather, pouches with tools at both hips, a hammer in a loop, a tape measure
+            const lb = "#7a4e2a", ld = "#5a3418";
+            s.push(sv `<path d="M${cx - H - 0.4} ${HIP_Y - 5} L${cx + H + 0.4} ${HIP_Y - 5} L${cx + H + 0.6} ${HIP_Y - 0.6} L${cx - H - 0.6} ${HIP_Y - 0.6} Z" fill="${lb}"/><rect x="${cx - 2.6}" y="${HIP_Y - 5.4}" width="5.2" height="5.2" rx=".8" fill="none" stroke="#b8b0a0" stroke-width="1.1"/>`, sv `<path d="M${cx - H - 2.6} ${HIP_Y - 3} L${cx - H + 7.6} ${HIP_Y - 3} L${cx - H + 7} ${HIP_Y + 9} Q${cx - H + 2.4} ${HIP_Y + 12} ${cx - H - 2} ${HIP_Y + 9} Z" fill="${lb}" stroke="${ld}" stroke-width=".6"/><path d="M${cx - H - 1.6} ${HIP_Y} h8 M${cx - H - 1.2} ${HIP_Y + 1} L${cx - H - 0.8} ${HIP_Y + 8.6}" stroke="#d8c8a8" stroke-width=".45" stroke-dasharray="1 .8"/>` +
+                sv `<rect x="${cx - H - 1}" y="${HIP_Y - 8}" width="1.6" height="5.4" fill="#d6b030"/><rect x="${cx - H + 2}" y="${HIP_Y - 9}" width="2" height="4" rx=".6" fill="#c0392b"/><rect x="${cx - H + 2.6}" y="${HIP_Y - 5.2}" width=".8" height="2.6" fill="#9a9a9a"/>`, sv `<path d="M${cx + H - 7.6} ${HIP_Y - 3} L${cx + H + 2.6} ${HIP_Y - 3} L${cx + H + 2} ${HIP_Y + 8} Q${cx + H - 2.6} ${HIP_Y + 11} ${cx + H - 7} ${HIP_Y + 8} Z" fill="${lb}" stroke="${ld}" stroke-width=".6"/><path d="M${cx + H - 6.6} ${HIP_Y} h8" stroke="#d8c8a8" stroke-width=".45" stroke-dasharray="1 .8"/>` +
+                sv `<rect x="${cx + H - 6}" y="${HIP_Y - 9}" width="5.6" height="5.6" rx="1.6" fill="#f2c230" stroke="#b08a10" stroke-width=".5"/><circle cx="${cx + H - 3.2}" cy="${HIP_Y - 6.2}" r="1.1" fill="#2a2a2e"/>`, sv `<rect x="${cx + 7}" y="${HIP_Y - 2}" width="1.6" height="15" rx=".6" fill="#a8763a"/><path d="M${cx + 5} ${HIP_Y - 3.6} h6.4 l-.6 2.4 h-5.2 z" fill="#6a6a70"/>`);
+            break;
+        }
+        case "scrubs":
+            s.push(sv `<path d="M${cx + nk + 0.6} ${y0} L${cx} ${SH_Y + 10} L${cx - nk - 0.6} ${y0}" stroke="${shade(t, -0.18)}" stroke-width="1.4" fill="none"/>`, sv `<path d="M${cx + 4.6} ${SH_Y + 12} h7 v7 q-3.5 1.4 -7 0 z" fill="${shade(t, -0.06)}" stroke="${td}" stroke-width=".6"/><rect x="${cx + 6}" y="${SH_Y + 8.6}" width="1.2" height="4.4" rx=".5" fill="#2a4a8a"/><rect x="${cx + 8}" y="${SH_Y + 9.4}" width="1.2" height="3.6" rx=".5" fill="#2a2a2e"/>`, sv `<path d="M${cx - nk - 1.6} ${y0 + 0.4} Q${cx - 5} ${SH_Y + 17} ${cx - 0.4} ${SH_Y + 26} M${cx + nk + 1.6} ${y0 + 0.4} Q${cx + 5} ${SH_Y + 17} ${cx + 0.4} ${SH_Y + 26}" stroke="${pick(rng(L.seed), ["#c0392b", "#2a5aa8", "#2a2a2e", "#3a8a5a"])}" stroke-width="1.1" fill="none"/>`, sv `<rect x="${cx - 3.4}" y="${SH_Y + 26}" width="6.8" height="9" rx=".9" fill="#f4f6f8" stroke="#8a96a0" stroke-width=".4"/><rect x="${cx - 3.4}" y="${SH_Y + 26}" width="6.8" height="2" rx=".9" fill="#5a8ab0"/><rect x="${cx - 2.4}" y="${SH_Y + 28.8}" width="2.6" height="3.2" fill="#b8c4cc"/><path d="M${cx + 0.8} ${SH_Y + 29.4} h1.8 M${cx + 0.8} ${SH_Y + 31} h1.8 M${cx - 2.4} ${SH_Y + 33.4} h4.8" stroke="#b8c4cc" stroke-width=".6"/>`, sv `<path d="M${cx - H + 0.6} ${bot - 6} v6 M${cx + H - 0.6} ${bot - 6} v6" stroke="${td}" stroke-width=".7"/>`, waistFolds(), hem());
+            break;
+        case "chef": {
+            const pip = t === "#f4f1ea" ? "#c8c2b4" : "#e8e4da";
+            s.push(sv `<path d="M${cx - nk - 1.2} ${y0 - 1.4} L${cx + nk + 1.2} ${y0 - 1.4} L${cx + nk + 1.6} ${y0 + 2.6} Q${cx} ${SH_Y - 0.8} ${cx - nk - 1.6} ${y0 + 2.6} Z" fill="${shade(t, -0.05)}" stroke="${pip}" stroke-width=".6"/>`);
+            if (L.scarf)
+                s.push(sv `<path d="M${cx - 3} ${SH_Y - 2} L${cx + 3} ${SH_Y - 2} L${cx + 1.6} ${SH_Y + 3} L${cx} ${SH_Y + 6} L${cx - 1.6} ${SH_Y + 3} Z" fill="${L.scarf}"/>`);
+            s.push(sv `<path d="M${cx + nk + 1.4} ${y0 + 2.4} L${cx + 6.4} ${SH_Y + 6} L${cx + 6.4} ${bot}" stroke="${shade(t, -0.2)}" stroke-width=".9" fill="none"/><path d="M${cx + 6.4} ${SH_Y + 6} L${cx + 6.4} ${bot} L${cx + 8} ${bot} L${cx + 8} ${SH_Y + 6} Z" fill="#000" opacity=".06"/>`);
+            for (const y of [SH_Y + 8, SH_Y + 17, SH_Y + 26, SH_Y + 35])
+                s.push(sv `<circle cx="${cx - 3.4}" cy="${y}" r="1.35" fill="${pip}"/><circle cx="${cx + 9.4}" cy="${y}" r="1.35" fill="${pip}"/><circle cx="${cx - 3.7}" cy="${y - 0.4}" r=".45" fill="#fff" opacity=".7"/><circle cx="${cx + 9.1}" cy="${y - 0.4}" r=".45" fill="#fff" opacity=".7"/>`);
+            const ap = L.apron, apd = shade(ap, -0.15);
+            s.push(sv `<path d="M${cx - H - 1} ${HIP_Y - 13} L${cx + H + 1} ${HIP_Y - 13} L${cx + H + 3.6} ${HIP_Y + 30} Q${cx} ${HIP_Y + 32} ${cx - H - 3.6} ${HIP_Y + 30} Z" fill="${ap}" stroke="${apd}" stroke-width=".5"/>` +
+                sv `<path d="M${cx - H - 1} ${HIP_Y - 13} h${2 * H + 2}" stroke="${apd}" stroke-width="1.6"/><path d="M${cx - 5} ${HIP_Y - 10} l-1.6 38 M${cx + 6} ${HIP_Y - 10} l2 38" stroke="${apd}" stroke-width=".7" opacity=".6"/><path d="M${cx + H + 1} ${HIP_Y - 13} l2.6 5 l-1 6 M${cx + H + 1} ${HIP_Y - 13} l3.6 3" stroke="${apd}" stroke-width="1.2" fill="none"/>`);
+            break;
+        }
+        case "police": {
+            // the shirt collar and tie above a dark vest with reflective trim, badge, a blank nameplate, the radio, the duty belt
+            s.push(sv `<path d="M${cx - nk - 1} ${y0 - 0.6} L${cx - 0.6} ${SH_Y + 3.4} L${cx - nk - 4.4} ${SH_Y + 2.4} Z M${cx + nk + 1} ${y0 - 0.6} L${cx + 0.6} ${SH_Y + 3.4} L${cx + nk + 4.4} ${SH_Y + 2.4} Z" fill="${shade(t, 0.08)}" stroke="${td}" stroke-width=".4"/><path d="M${cx - 1.4} ${SH_Y - 2.2} L${cx + 1.4} ${SH_Y - 2.2} L${cx + 1.8} ${SH_Y + 10} L${cx} ${SH_Y + 11.6} L${cx - 1.8} ${SH_Y + 10} Z" fill="#0d1428"/>`);
+            const vc = "#1a1d26", refl = "#c9d2d6";
+            const panel = (k) => sv `<path d="M${cx + k * (nk + 3)} ${SH_Y - 2.4} L${cx + k * (S - 5.6)} ${SH_Y - 2.2} L${cx + k * (S - 3.6)} ${SH_Y + 12} Q${cx + k * (C - 0.4)} ${SH_Y + 19} ${cx + k * (W + 0.4)} ${HIP_Y - 24} L${cx + k * (W + 0.6)} ${HIP_Y - 5} L${cx + k * 0.5} ${HIP_Y - 5} L${cx + k * 0.5} ${SH_Y + 7} Q${cx + k * (nk + 3)} ${SH_Y + 5} ${cx + k * (nk + 3)} ${SH_Y - 2.4} Z" fill="${vc}"/>`;
+            s.push(panel(-1), panel(1), sv `<path d="M${cx} ${SH_Y + 7} L${cx} ${HIP_Y - 5}" stroke="#30343e" stroke-width=".8"/>`);
+            for (const y of [SH_Y + 30, HIP_Y - 11])
+                s.push(sv `<rect x="${cx - C - 0.4}" y="${y}" width="${2 * C + 0.8}" height="2.6" fill="${refl}"/><path d="M${cx - C} ${y + 1.3} h${2 * C}" stroke="#fff" stroke-width=".5" stroke-dasharray="2 1.2" opacity=".9"/>`);
+            s.push(sv `<path d="M${cx + 6.6} ${SH_Y + 9} h5.2 v3.4 q0 3.4 -2.6 4.8 q-2.6 -1.4 -2.6 -4.8 z" fill="#d6b44c" stroke="#a8862a" stroke-width=".4"/><circle cx="${cx + 9.2}" cy="${SH_Y + 12.6}" r="1.2" fill="#a8862a"/>`, sv `<rect x="${cx - 13}" y="${SH_Y + 11}" width="8" height="2.2" rx=".5" fill="#d8dce0"/><rect x="${cx - 13}" y="${SH_Y + 11}" width="8" height="2.2" rx=".5" fill="none" stroke="#8a9096" stroke-width=".3"/>`, sv `<rect x="${cx - S + 5.4}" y="${SH_Y + 0.6}" width="4.6" height="8.4" rx="1.2" fill="#111"/><rect x="${cx - S + 6.4}" y="${SH_Y - 3.4}" width="1.2" height="4.4" fill="#111"/><rect x="${cx - S + 6.1}" y="${SH_Y + 2}" width="3.2" height="2" rx=".4" fill="#3a4a3a"/><path d="M${cx - S + 9.6} ${SH_Y + 6} q2 1 1 3 q-1 2 1 3 q2 1 1 3" stroke="#111" stroke-width=".7" fill="none"/>`, sv `<path d="M${cx - H - 0.2} ${HIP_Y - 5.4} L${cx + H + 0.2} ${HIP_Y - 5.4} L${cx + H + 0.4} ${HIP_Y} L${cx - H - 0.4} ${HIP_Y} Z" fill="#141414"/><rect x="${cx - 2.6}" y="${HIP_Y - 5.6}" width="5.2" height="5.4" rx=".8" fill="none" stroke="#b8bcc2" stroke-width="1"/>`, sv `<rect x="${cx + W - 4}" y="${HIP_Y - 7}" width="6.4" height="8" rx="1.2" fill="#202024"/><path d="M${cx + W - 4} ${HIP_Y - 4.4} h6.4" stroke="#3a3a40" stroke-width=".6"/><circle cx="${cx + W - 0.8}" cy="${HIP_Y - 5.8}" r=".6" fill="#9a9a9a"/>`, sv `<rect x="${cx - W - 2.6}" y="${HIP_Y - 7}" width="5.6" height="9" rx="1" fill="#202024"/><rect x="${cx - W + 3.6}" y="${HIP_Y - 6}" width="4" height="6" rx=".8" fill="#202024"/><rect x="${cx + 5}" y="${HIP_Y - 6}" width="3.6" height="5.6" rx=".8" fill="#202024"/>`);
+            break;
+        }
+        case "apron": {
+            const ap = L.apron, apd = shade(ap, -0.18), dark = lum(ap) < 0.4;
+            s.push(sv `<path d="M${cx - nk - 1} ${y0 - 0.6} L${cx - 1} ${SH_Y + 3.4} L${cx - nk - 5} ${SH_Y + 2.6} Z M${cx + nk + 1} ${y0 - 0.6} L${cx + 1} ${SH_Y + 3.4} L${cx + nk + 5} ${SH_Y + 2.6} Z" fill="${shade(t, 0.06)}" stroke="${td}" stroke-width=".5"/>`, sv `<path d="M${cx - 9} ${SH_Y + 10} L${cx - nk - 2} ${y0} M${cx + 9} ${SH_Y + 10} L${cx + nk + 2} ${y0}" stroke="${ap}" stroke-width="1.8"/>`, sv `<path d="M${cx - 9} ${SH_Y + 10} L${cx + 9} ${SH_Y + 10} L${cx + 10} ${HIP_Y - 24} Q${cx + H + 1} ${HIP_Y - 20} ${cx + H + 2.4} ${HIP_Y + 26} L${cx - H - 2.4} ${HIP_Y + 26} Q${cx - H - 1} ${HIP_Y - 20} ${cx - 10} ${HIP_Y - 24} Z" fill="${ap}"/>` +
+                sv `<path d="M${cx + 10} ${HIP_Y - 24} Q${cx + H + 1} ${HIP_Y - 20} ${cx + H + 2.4} ${HIP_Y + 26} L${cx + H - 2} ${HIP_Y + 26} Q${cx + H - 3} ${HIP_Y - 18} ${cx + 8} ${HIP_Y - 22} Z" fill="#000" opacity=".1"/>`, sv `<path d="M${cx - 8.4} ${SH_Y + 11} L${cx + 8.4} ${SH_Y + 11}" stroke="${apd}" stroke-width=".5" stroke-dasharray="1 .8"/><path d="M${cx - W - 1} ${HIP_Y - 22} l-3 1.6 l-1 7 M${cx + W + 1} ${HIP_Y - 22} l3 1.6" stroke="${ap}" stroke-width="1.4" fill="none"/>`, sv `<rect x="${cx - 11}" y="${HIP_Y - 11}" width="22" height="11" rx="1" fill="${shade(ap, -0.06)}" stroke="${apd}" stroke-width=".6"/><path d="M${cx - 3} ${HIP_Y - 11} v11 M${cx + 4} ${HIP_Y - 11} v11" stroke="${apd}" stroke-width=".6"/><rect x="${cx + 5.4}" y="${HIP_Y - 15}" width="1.2" height="5" rx=".5" fill="#2a4a8a"/>`, sv `<rect x="${cx + 1}" y="${SH_Y + 15}" width="7" height="3.6" rx=".6" fill="${dark ? "#f2f2ee" : "#fff"}" stroke="#9a9a9a" stroke-width=".4"/><rect x="${cx + 1}" y="${SH_Y + 15}" width="7" height="1.1" rx=".5" fill="${shade(t, 0.1)}"/>`);
+            break;
+        }
+    }
+    if (L.bag === "backpack")
+        s.push(sv `<path d="M${cx - S + 6.4} ${SH_Y - 2.6} Q${cx - C + 1} ${SH_Y + 16} ${cx - C + 2} ${SH_Y + 30} M${cx + S - 6.4} ${SH_Y - 2.6} Q${cx + C - 1} ${SH_Y + 16} ${cx + C - 2} ${SH_Y + 30}" stroke="${shade(L.bagCol, -0.3)}" stroke-width="3" fill="none"/><rect x="${cx - C + 0.6}" y="${SH_Y + 20}" width="3" height="2" fill="#9a9a9a"/><rect x="${cx + C - 3.6}" y="${SH_Y + 20}" width="3" height="2" fill="#9a9a9a"/>`);
+    return s.join("");
+}
+function faceGeo(L) {
+    const f = L.face, rx = f === "round" ? 13 : f === "long" ? 12 : f === "square" ? 12.8 : 12.5;
+    const geo = {
+        oval: [15, 5, rx - 2, 11, 4.2], round: [14.6, 6.5, rx - 1, 11.5, 5.2], square: [15, 7.5, rx - 0.8, 10.6, 6.2], heart: [15, 3.5, rx - 4, 10.6, 3], long: [15.8, 6, rx - 2.2, 12, 4.2],
+    };
+    const [ry, cb, jw, jy, cw] = geo[f];
+    return { rx, ry, cb, jw, jy, cw };
+}
+const MOODFACE = {
+    happy: { o: 0.78, lo: 0.55, tilt: -0.2, lift: 0.8 }, busy: { o: 1, lo: 1, tilt: 0.5, lift: 0 }, tired: { o: 0.5, lo: 1, tilt: -1.1, lift: -0.3 },
+    angry: { o: 0.82, lo: 0.85, tilt: 1.9, lift: -0.5 }, scared: { o: 1.28, lo: 1.15, tilt: -1.7, lift: 1.5 }, drunk: { o: 0.5, lo: 0.9, tilt: 0, lift: 0.2 },
+};
+const browColOf = (L) => lum(L.hair) > 0.55 ? shade(L.hair, -0.35) : lum(L.hair) > 0.3 ? shade(L.hair, -0.15) : L.hair;
+// the head from the front: hair behind, ears, a shaded face, eyes with lids and irises, brows, nose, lips by mood, hair and hats on top
+function frontHead(L, cx, mood, uid) {
+    const s = [], hy = HEAD_Y, sk = L.skin, F = faceGeo(L), { rx, ry, cb, jw, jy, cw } = F, t0 = hy - ry;
+    const ink = "#241a14", skD = shade(sk, -0.2), SG = `url(#${uid}s)`, M = MOODFACE[mood], old = L.age === "older" || L.age === "elderly";
+    s.push(hairBackFront(L, cx, hy, F, uid));
+    // ears with the folds inside
+    for (const side of [-1, 1]) {
+        const x = cx + side * (rx - 0.7);
+        s.push(sv `<path d="M${x} ${hy - 2.6} C${x + side * 3.8} ${hy - 4} ${x + side * 4.2} ${hy + 3.6} ${x + side * 1.3} ${hy + 7.6} Q${x} ${hy + 8} ${x - side * 0.4} ${hy + 6} Z" fill="${shade(sk, side > 0 ? -0.1 : -0.03)}"/>` +
+            sv `<path d="M${x + side * 0.6} ${hy - 0.9} C${x + side * 2.9} ${hy - 1.6} ${x + side * 2.9} ${hy + 3.6} ${x + side * 1.1} ${hy + 4.8} M${x + side * 1.1} ${hy + 1} q${side * 1} .9 0 2.3" stroke="${shade(sk, -0.3)}" stroke-width=".65" fill="none"/>`);
+        if (L.earring)
+            s.push(L.female && L.seed % 2 ? sv `<circle cx="${x + side * 1.3}" cy="${hy + 9.2}" r="1.6" fill="none" stroke="#d6b44c" stroke-width=".6"/>` : sv `<circle cx="${x + side * 1.2}" cy="${hy + 7.4}" r=".9" fill="#e3c25a"/>`);
+    }
+    // the face
+    const jaw = sv `C${cx + rx} ${hy + cb} ${cx + jw} ${hy + jy} ${cx + cw} ${hy + ry - 1.2} Q${cx} ${hy + ry + 1.4} ${cx - cw} ${hy + ry - 1.2} C${cx - jw} ${hy + jy} ${cx - rx} ${hy + cb} ${cx - rx} ${hy - 2}`;
+    s.push(sv `<path d="M${cx - rx} ${hy - 2} C${cx - rx} ${hy - ry * 0.7} ${cx - rx * 0.62} ${hy - ry} ${cx} ${hy - ry} C${cx + rx * 0.62} ${hy - ry} ${cx + rx} ${hy - ry * 0.7} ${cx + rx} ${hy - 2} ` + jaw + ` Z" fill="${SG}"/>`);
+    // shading: the jaw and cheek away from the light, a soft cheekbone, light on the forehead
+    s.push(sv `<path d="M${cx + rx - 1.1} ${hy - 1} C${cx + rx - 1.1} ${hy + cb} ${cx + jw - 1.2} ${hy + jy - 0.6} ${cx + cw - 0.8} ${hy + ry - 2}" stroke="${shade(sk, -0.28)}" stroke-width="2.4" fill="none" opacity=".35" stroke-linecap="round"/>`, sv `<path d="M${cx + rx - 3.4} ${hy + 3.6} q-1.6 2.8 -3.6 4" stroke="${shade(sk, -0.2)}" stroke-width="1.6" fill="none" opacity=".25" stroke-linecap="round"/>`, sv `<ellipse cx="${cx - 4}" cy="${hy - 8}" rx="5" ry="2.6" fill="#fff" opacity=".1"/><ellipse cx="${cx - 6.6}" cy="${hy + 4.6}" rx="2.4" ry="1.4" fill="#fff" opacity=".1"/>`);
+    if (old)
+        s.push(sv `<path d="M${cx - 5.4} ${hy - 9} q5.4 -1.4 10.8 0 M${cx - 4} ${hy - 11.2} q4 -1 8 0" stroke="${shade(sk, -0.22)}" stroke-width=".55" fill="none" opacity=".8"/>`);
+    if (L.freckles) {
+        const fr = rng(L.seed + 7);
+        let d = "";
+        for (let i = 0; i < 14; i++) {
+            const side = i % 2 ? 1 : -1;
+            d += sv `<circle cx="${cx + side * (2.6 + fr() * 6)}" cy="${hy + 3 + fr() * 4}" r=".42"/>`;
+        }
+        s.push(`<g fill="${shade(sk, -0.3)}" opacity=".55">${d}</g>`);
+    }
+    const blushO = mood === "drunk" ? 0.4 : mood === "happy" ? (L.female || L.blush ? 0.3 : 0.14) : L.blush ? 0.2 : 0;
+    if (blushO)
+        s.push(sv `<ellipse cx="${cx - 7.4}" cy="${hy + 6}" rx="2.8" ry="1.6" fill="#e0606e" opacity="${blushO}"/><ellipse cx="${cx + 7.4}" cy="${hy + 6}" rx="2.8" ry="1.6" fill="#e0606e" opacity="${blushO}"/>`);
+    // eyes: an almond shape with white, iris, pupil and a catchlight from the upper left, the upper lid line, lashes, the crease
+    const ey = hy + 1, ex = 5.3, defs = [];
+    const eye = (x, side, open, lo, id) => {
+        const w = 3.05, up = 2.15 * open, dn = 1.35 * lo, i = x - side * w, o = x + side * w;
+        const top = sv `M${i} ${ey + 0.35} C${i + side * 1.1} ${ey - up} ${o - side * 1.7} ${ey - up - 0.15} ${o} ${ey - 0.45}`;
+        const shape = top + sv ` C${o - side * 1.1} ${ey + dn} ${i + side * 1.3} ${ey + dn + 0.1} ${i} ${ey + 0.35}Z`;
+        defs.push(`<clipPath id="${id}"><path d="${shape}"/></clipPath>`);
+        const ix = x + side * 0.15, iy = ey - 0.1;
+        let g = `<g clip-path="url(#${id})"><path d="${shape}" fill="#f8f5ef"/>` +
+            sv `<circle cx="${ix}" cy="${iy}" r="1.9" fill="${L.eyeCol}"/><circle cx="${ix}" cy="${iy}" r="1.65" fill="none" stroke="${shade(L.eyeCol, -0.5)}" stroke-width=".5"/><circle cx="${ix}" cy="${iy + 0.5}" r="1" fill="${shade(L.eyeCol, 0.25)}" opacity=".5"/><circle cx="${ix}" cy="${iy}" r=".85" fill="#0e0a08"/><circle cx="${ix - 0.65}" cy="${iy - 0.75}" r=".5" fill="#fff"/>` +
+            sv `<path d="M${i - 1} ${ey - up - 2} L${o + side} ${ey - up - 2} L${o + side} ${ey - 0.2} Q${x} ${ey - up * 0.55} ${i - 1} ${ey + 0.4} Z" fill="${shade(sk, -0.45)}" opacity=".22"/></g>`;
+        g += `<path d="${top}" stroke="${ink}" stroke-width="${L.lashes ? 1.15 : 1}" fill="none" stroke-linecap="round"/>`;
+        if (L.lashes)
+            g += sv `<path d="M${o} ${ey - 0.45} l${side * 1.3} -.9 M${o - side * 0.9} ${ey - up * 0.8} l${side * 0.9} -1.1 M${o - side * 1.9} ${ey - up * 0.95} l${side * 0.5} -1" stroke="${ink}" stroke-width=".42" stroke-linecap="round"/>`;
+        g += sv `<path d="M${i + side * 0.8} ${ey + 0.8} C${i + side * 1.6} ${ey + dn + 0.4} ${o - side * 1.2} ${ey + dn + 0.4} ${o - side * 0.3} ${ey + 0.1}" stroke="${shade(sk, -0.32)}" stroke-width=".5" fill="none" opacity=".8"/>` +
+            sv `<path d="M${i + side * 0.5} ${ey - up - 0.4} Q${x} ${ey - up - 2.1} ${o - side * 0.2} ${ey - up - 0.7}" stroke="${shade(sk, -0.24)}" stroke-width=".55" fill="none"/>`;
+        if (old)
+            g += sv `<path d="M${o + side * 0.8} ${ey - 0.4} l${side * 1.6} -.8 M${o + side * 0.9} ${ey + 0.8} l${side * 1.6} .4" stroke="${shade(sk, -0.26)}" stroke-width=".45" opacity=".8"/>`;
+        if (L.age === "elderly" || mood === "tired")
+            g += sv `<path d="M${i + side * 0.6} ${ey + dn + 1.3} Q${x} ${ey + dn + 2.8} ${o - side * 0.4} ${ey + dn + 1}" stroke="${shade(sk, -0.28)}" stroke-width=".55" fill="none" opacity=".75"/>`;
+        return g;
+    };
+    const oL = mood === "drunk" ? 0.42 : M.o, oR = mood === "drunk" ? 0.7 : M.o;
+    const eyes = eye(cx - ex, -1, oL, M.lo, uid + "a") + eye(cx + ex, 1, oR, M.lo, uid + "b");
+    s.push(`<defs>${defs.join("")}</defs>`, eyes);
+    // blinking lids (the animator shows them now and then)
+    s.push(`<g data-p="lids" opacity="0">` + [-1, 1].map((side) => {
+        const x = cx + side * ex, i = x - side * 3.4, o = x + side * 3.4;
+        return sv `<path d="M${i} ${ey + 0.4} C${i + side * 1.2} ${ey - 3.2} ${o - side * 1.8} ${ey - 3.4} ${o} ${ey - 0.6} C${o - side * 1.1} ${ey + 2} ${i + side * 1.3} ${ey + 2} ${i} ${ey + 0.4}Z" fill="${SG}"/>` +
+            sv `<path d="M${i + side * 0.4} ${ey + 0.6} Q${x} ${ey + 1.9} ${o - side * 0.3} ${ey + 0.1}" stroke="${ink}" stroke-width="1" fill="none" stroke-linecap="round"/>`;
+    }).join("") + `</g>`);
+    // brows: tapered, thick at the inner end, shape and weight by person, tilted by mood
+    const bc = browColOf(L);
+    const brow = (x, side, tilt, lift) => {
+        const th = L.brow, xi = x - side * 2.9, xo = x + side * 3.7, by = ey - 4.4 - lift;
+        const yi = by + tilt * 0.55, yo = by + 0.8 - tilt * 0.25, xp = x + side * 0.9, yp = by - L.arch * 0.7;
+        return sv `<path d="M${xi} ${yi + th * 0.45} Q${xp} ${yp + th * 0.4} ${xo} ${yo} Q${xp} ${yp - th * 0.75} ${xi} ${yi - th * 0.55} Z" fill="${bc}"/>`;
+    };
+    s.push(brow(cx - ex, -1, mood === "drunk" ? 0.6 : M.tilt, M.lift), brow(cx + ex, 1, mood === "drunk" ? -0.6 : M.tilt, M.lift + (mood === "drunk" ? 0.6 : 0)));
+    if (mood === "angry")
+        s.push(sv `<path d="M${cx - 1} ${ey - 4.4} l.3 1.8 M${cx + 1} ${ey - 4.4} l-.3 1.8" stroke="${shade(sk, -0.3)}" stroke-width=".55"/>`);
+    if (mood === "scared" || mood === "tired")
+        s.push(sv `<path d="M${cx - 2.6} ${ey - 8.4} q2.6 -.8 5.2 0" stroke="${shade(sk, -0.24)}" stroke-width=".5" fill="none"/>`);
+    // nose: the bridge's shadow on the right, the wings, nostrils, a light on the tip
+    const nw = 1.5 + 0.5 * L.nose + (mood === "angry" ? 0.3 : 0);
+    s.push(sv `<path d="M${cx + 1.3} ${ey + 0.6} Q${cx + 2.2} ${hy + 4} ${cx + nw + 0.5} ${hy + 5.3}" stroke="${shade(sk, -0.24)}" stroke-width=".8" fill="none" opacity=".55"/>`, sv `<path d="M${cx - nw - 0.2} ${hy + 5} Q${cx - nw - 1.2} ${hy + 6.8} ${cx - nw + 0.6} ${hy + 7.1} M${cx + nw + 0.2} ${hy + 5} Q${cx + nw + 1.2} ${hy + 6.8} ${cx + nw - 0.6} ${hy + 7.1} M${cx - nw + 0.7} ${hy + 7.1} Q${cx} ${hy + 8} ${cx + nw - 0.7} ${hy + 7.1}" stroke="${shade(sk, -0.3)}" stroke-width=".65" fill="none" stroke-linecap="round"/>`, sv `<ellipse cx="${cx - nw * 0.5}" cy="${hy + 7}" rx=".7" ry=".35" fill="${shade(sk, -0.5)}" opacity=".6"/><ellipse cx="${cx + nw * 0.5}" cy="${hy + 7}" rx=".7" ry=".35" fill="${shade(sk, -0.5)}" opacity=".6"/><circle cx="${cx - 0.4}" cy="${hy + 5.5}" r=".9" fill="#fff" opacity=".2"/>`);
+    if (mood === "drunk")
+        s.push(sv `<ellipse cx="${cx}" cy="${hy + 5.6}" rx="2" ry="1.4" fill="#e0505a" opacity=".42"/>`);
+    if (old)
+        s.push(sv `<path d="M${cx - nw - 1.2} ${hy + 6.4} Q${cx - nw - 3.4} ${hy + 9.4} ${cx - 5.6} ${hy + 12} M${cx + nw + 1.2} ${hy + 6.4} Q${cx + nw + 3.4} ${hy + 9.4} ${cx + 5.6} ${hy + 12}" stroke="${shade(sk, -0.25)}" stroke-width=".6" fill="none" opacity=".75"/>`);
+    if (L.age === "elderly")
+        s.push(sv `<path d="M${cx - 4.6} ${hy + 12.6} q-.4 1.6 -.2 3 M${cx + 4.6} ${hy + 12.6} q.4 1.6 .2 3" stroke="${shade(sk, -0.25)}" stroke-width=".55" fill="none" opacity=".7"/>`);
+    // facial hair under the mouth
+    s.push(beardFront(L, cx, hy, F));
+    // the mouth by mood: lips with an upper and a lower shape
+    const my = hy + 10.2, mw = L.female ? 3.9 : 4.3, lc = L.lip, lD = shade(lc, -0.22), th = L.female ? 1.1 : 0.85;
+    const closed = (kl, kr, t = th) => {
+        const mid = my + 0.5 - (kl + kr) * 0.25;
+        return sv `<path d="M${cx - mw} ${my - kl} C${cx - mw * 0.55} ${my - 1.5 * t - kl * 0.4} ${cx - 1.3} ${my - 1.8 * t} ${cx} ${my - 1.05 * t} C${cx + 1.3} ${my - 1.8 * t} ${cx + mw * 0.55} ${my - 1.5 * t - kr * 0.4} ${cx + mw} ${my - kr} Q${cx} ${mid} ${cx - mw} ${my - kl}Z" fill="${lD}"/>` +
+            sv `<path d="M${cx - mw} ${my - kl} Q${cx} ${mid} ${cx + mw} ${my - kr} C${cx + mw * 0.55} ${my + 2.5 * t - kr * 0.3} ${cx - mw * 0.55} ${my + 2.5 * t - kl * 0.3} ${cx - mw} ${my - kl}Z" fill="${lc}"/>` +
+            sv `<path d="M${cx - mw - 0.2} ${my - kl} Q${cx} ${mid} ${cx + mw + 0.2} ${my - kr}" stroke="${shade(lc, -0.5)}" stroke-width=".6" fill="none" stroke-linecap="round"/>` +
+            sv `<ellipse cx="${cx - 0.7}" cy="${my + 1.2 * t}" rx="1.3" ry=".45" fill="#fff" opacity=".28"/><path d="M${cx - 1.7} ${my + 2.7 * t + 0.9} q1.7 .8 3.4 0" stroke="${shade(sk, -0.22)}" stroke-width=".6" fill="none" opacity=".7"/>`;
+    };
+    if (mood === "happy") {
+        const w = mw + 0.6;
+        s.push(sv `<path d="M${cx - w} ${my - 1.4} Q${cx} ${my + 0.6} ${cx + w} ${my - 1.4} Q${cx + w * 0.6} ${my + 4.6} ${cx} ${my + 4.8} Q${cx - w * 0.6} ${my + 4.6} ${cx - w} ${my - 1.4}Z" fill="#5c1f26"/>` +
+            sv `<path d="M${cx - w + 0.9} ${my - 0.9} Q${cx} ${my + 0.9} ${cx + w - 0.9} ${my - 0.9} L${cx + w - 1.5} ${my + 0.8} Q${cx} ${my + 2.3} ${cx - w + 1.5} ${my + 0.8}Z" fill="#fbf8f2"/><ellipse cx="${cx + 0.3}" cy="${my + 3.5}" rx="2" ry=".9" fill="#c55a62"/>` +
+            sv `<path d="M${cx - w} ${my - 1.4} C${cx - w * 0.5} ${my - 2.6} ${cx - 1.2} ${my - 2.8} ${cx} ${my - 2.1} C${cx + 1.2} ${my - 2.8} ${cx + w * 0.5} ${my - 2.6} ${cx + w} ${my - 1.4} Q${cx} ${my + 0.6} ${cx - w} ${my - 1.4}Z" fill="${lD}"/>` +
+            sv `<path d="M${cx - w + 0.3} ${my - 0.9} Q${cx - w * 0.6} ${my + 4.6} ${cx} ${my + 4.8} Q${cx + w * 0.6} ${my + 4.6} ${cx + w - 0.3} ${my - 0.9}" stroke="${lc}" stroke-width="${L.female ? 1.4 : 1.1}" fill="none"/>` +
+            sv `<path d="M${cx - w - 0.7} ${my - 2.6} q-.9 1.4 0 2.8 M${cx + w + 0.7} ${my - 2.6} q.9 1.4 0 2.8" stroke="${skD}" stroke-width=".55" fill="none" opacity=".7"/>`);
+    }
+    else if (mood === "scared") {
+        s.push(sv `<ellipse cx="${cx}" cy="${my + 1.3}" rx="2.5" ry="3" fill="#5c1f26"/><path d="M${cx - 2} ${my - 0.6} Q${cx} ${my - 1.6} ${cx + 2} ${my - 0.6} L${cx + 1.7} ${my + 0.3} Q${cx} ${my - 0.2} ${cx - 1.7} ${my + 0.3}Z" fill="#fbf8f2"/>` +
+            sv `<ellipse cx="${cx}" cy="${my + 1.3}" rx="2.6" ry="3.1" fill="none" stroke="${lc}" stroke-width="${L.female ? 1.3 : 1}"/>`, sv `<path d="M${cx + rx - 1.6} ${hy - 8} q1.6 3 0 4.6 q-1.6 -1.6 0 -4.6" fill="#a9d6ff"/><path d="M${cx + rx - 2} ${hy - 5.6} q.4 .6 .2 1.2" stroke="#fff" stroke-width=".4" fill="none"/>`);
+    }
+    else if (mood === "angry")
+        s.push(closed(-1.3, -1.3, th * 0.7), sv `<path d="M${cx - 2} ${my + 4.2} q2 .8 4 0" stroke="${shade(sk, -0.24)}" stroke-width=".6" fill="none"/>`);
+    else if (mood === "tired")
+        s.push(closed(-0.5, -0.4, th * 0.95));
+    else if (mood === "drunk")
+        s.push(closed(-0.4, 1.7));
+    else
+        s.push(closed(0, 0.35));
+    if (L.beard === "full" || L.beard === "moustache" || L.beard === "goatee" || L.beard === "short") {
+        const hc = L.hair;
+        s.push(sv `<path d="M${cx - mw - 1.4} ${my - 0.2} Q${cx - mw - 0.6} ${my - 3.4} ${cx} ${my - 2.9} Q${cx + mw + 0.6} ${my - 3.4} ${cx + mw + 1.4} ${my - 0.2} Q${cx + mw * 0.5} ${my - 1.6} ${cx} ${my - 1.5} Q${cx - mw * 0.5} ${my - 1.6} ${cx - mw - 1.4} ${my - 0.2}Z" fill="${hc}"/>` +
+            sv `<path d="M${cx - 3} ${my - 2.4} l-.6 1 M${cx - 1.2} ${my - 2.6} l-.3 1 M${cx + 1.2} ${my - 2.6} l.3 1 M${cx + 3} ${my - 2.4} l.6 1" stroke="${shade(hc, lum(hc) < 0.25 ? 0.3 : -0.3)}" stroke-width=".4"/>`);
+    }
+    // glasses
+    if (L.glasses)
+        s.push(glassesFront(L, cx, ey, rx));
+    s.push(hairFront(L, cx, hy, F, uid));
+    s.push(hatFront(L, cx, hy, F));
+    if (L.headphones)
+        s.push(sv `<path d="M${cx - rx - 2.4} ${hy + 1} C${cx - rx - 3} ${t0 - 5} ${cx - 6} ${t0 - 7} ${cx} ${t0 - 7} C${cx + 6} ${t0 - 7} ${cx + rx + 3} ${t0 - 5} ${cx + rx + 2.4} ${hy + 1}" stroke="#2a2a2e" stroke-width="2.2" fill="none"/>` +
+            sv `<rect x="${cx - rx - 4.6}" y="${hy - 4}" width="5.4" height="9.4" rx="2.5" fill="#e14b4b"/><rect x="${cx + rx - 0.8}" y="${hy - 4}" width="5.4" height="9.4" rx="2.5" fill="#b83a3a"/><rect x="${cx - rx - 1.2}" y="${hy - 3}" width="1.8" height="7.4" rx=".9" fill="#2a2a2e"/><rect x="${cx + rx - 0.6}" y="${hy - 3}" width="1.8" height="7.4" rx=".9" fill="#2a2a2e"/><path d="M${cx - rx - 3.4} ${hy - 2.4} v5" stroke="#fff" stroke-width=".6" opacity=".4"/>`);
+    return s.join("");
+}
+function beardFront(L, cx, hy, F) {
+    const b = L.beard, { rx, ry, cb, jw, jy, cw } = F, hc = L.hair, mw = L.female ? 3.9 : 4.3, my = hy + 10.2;
+    if (!b || b === "moustache")
+        return "";
+    if (b === "goatee")
+        return sv `<path d="M${cx - mw - 0.6} ${my + 0.6} Q${cx - mw} ${my + 5.4} ${cx} ${hy + ry + 1.8} Q${cx + mw} ${my + 5.4} ${cx + mw + 0.6} ${my + 0.6} Q${cx} ${my + 2.4} ${cx - mw - 0.6} ${my + 0.6}Z" fill="${hc}"/>`;
+    const v = b === "full" ? 1.5 : b === "short" ? 0.5 : 0;
+    const d = sv `M${cx - rx + 0.4} ${hy - 1.5} C${cx - rx - v * 0.3} ${hy + cb} ${cx - jw - v} ${hy + jy + v} ${cx - cw - v * 0.5} ${hy + ry - 1.2 + v} Q${cx} ${hy + ry + 1.4 + v * 1.4} ${cx + cw + v * 0.5} ${hy + ry - 1.2 + v} C${cx + jw + v} ${hy + jy + v} ${cx + rx + v * 0.3} ${hy + cb} ${cx + rx - 0.4} ${hy - 1.5}` +
+        sv ` L${cx + rx - 1.6} ${hy - 1.5} L${cx + rx - 1.8} ${hy + 3.6} Q${cx + rx - 3.6} ${hy + 8.4} ${cx + mw + 1.6} ${my - 1.4} Q${cx + 3} ${hy + 6.6} ${cx} ${hy + 7.2} Q${cx - 3} ${hy + 6.6} ${cx - mw - 1.6} ${my - 1.4} Q${cx - rx + 3.6} ${hy + 8.4} ${cx - rx + 1.8} ${hy + 3.6} L${cx - rx + 1.6} ${hy - 1.5}Z`;
+    if (b === "stubble")
+        return `<path d="${d}" fill="${lum(hc) > 0.5 ? shade(hc, -0.3) : hc}" opacity=".22"/>`;
+    const tx = shade(hc, lum(hc) < 0.25 ? 0.25 : -0.25);
+    return `<path d="${d}" fill="${hc}"/>` + sv `<path d="M${cx - 6} ${hy + 12} l.6 2 M${cx - 3} ${hy + 14} l.3 2 M${cx + 3} ${hy + 14} l-.3 2 M${cx + 6} ${hy + 12} l-.6 2 M${cx - 9} ${hy + 7} l.6 2 M${cx + 9} ${hy + 7} l-.6 2 M${cx} ${hy + 15} v1.8" stroke="${tx}" stroke-width=".5" opacity=".8"/>` +
+        sv `<path d="M${cx + rx - 1.6} ${hy + 2} C${cx + rx - 1.4} ${hy + cb + 2} ${cx + jw - 1} ${hy + jy + 1} ${cx + cw} ${hy + ry}" stroke="#000" stroke-width="2" fill="none" opacity=".12"/>`;
+}
+function glassesFront(L, cx, ey, rx) {
+    const c = L.frame, gx = 5.4, k = L.glasses, sun = k === "sun";
+    const lens = sun ? `fill="#1c2430" fill-opacity=".88"` : `fill="#fff" fill-opacity=".12"`;
+    let s = "";
+    for (const side of [-1, 1]) {
+        const x = cx + side * gx;
+        s += k === "round" ? sv `<circle cx="${x}" cy="${ey}" r="3.4" ${lens} stroke="${c}" stroke-width=".9"/>`
+            : k === "browline" ? sv `<rect x="${x - 3.9}" y="${ey - 2.6}" width="7.8" height="5.4" rx="2" ${lens} stroke="${c}" stroke-width=".5"/><path d="M${x - 4} ${ey - 1.2} Q${x - 3.8} ${ey - 2.8} ${x - 2} ${ey - 2.8} L${x + 2} ${ey - 2.8} Q${x + 3.8} ${ey - 2.8} ${x + 4} ${ey - 1.2}" stroke="${c}" stroke-width="1.6" fill="none"/>`
+                : sv `<rect x="${x - 3.9}" y="${ey - 2.7}" width="7.8" height="5.6" rx="${sun ? 2.4 : 1.4}" ${lens} stroke="${c}" stroke-width="1"/>`;
+        s += sv `<path d="M${x - 2.4} ${ey - 0.6} l1.8 -1.6" stroke="#fff" stroke-width=".55" opacity="${sun ? 0.5 : 0.6}"/>`;
+        s += sv `<path d="M${x + side * 3.9} ${ey - 1} L${cx + side * (rx - 0.2)} ${ey - 1.8}" stroke="${c}" stroke-width=".8"/>`;
+    }
+    return s + sv `<path d="M${cx - gx + 3.6} ${ey - 0.6} Q${cx} ${ey - 2} ${cx + gx - 3.6} ${ey - 0.6}" stroke="${c}" stroke-width=".8" fill="none"/>`;
+}
+// hair behind the head (long, bob, ponytail, afro, locs, braids) and a hood
+function hairBackFront(L, cx, hy, F, uid) {
+    const { rx, ry } = F, t0 = hy - ry, hb = L.hair, hd = shade(hb, -0.32), HG = `url(#${uid}h)`, st = L.hairStyle, s = [];
+    const notch = sv ` L${cx - 5.4} ${hy + 21} L${cx - 4.8} ${hy + 12.6} L${cx + 4.8} ${hy + 12.6} L${cx + 5.4} ${hy + 21}`; // the neck shows in front of the hair behind
+    if (st === "long" || st === "wavy")
+        s.push(sv `<path d="M${cx - rx - 1.5} ${hy - 6} C${cx - rx - 5.4} ${hy + 6} ${cx - rx - 5} ${hy + 16} ${cx - rx - 4.4} ${hy + 22} Q${cx - rx} ${hy + 23.6} ${cx - 5.4} ${hy + 21}` + notch + sv ` Q${cx + rx} ${hy + 23.6} ${cx + rx + 4.4} ${hy + 22} C${cx + rx + 5} ${hy + 16} ${cx + rx + 5.4} ${hy + 6} ${cx + rx + 1.5} ${hy - 6} Z" fill="${hd}"/>`);
+    if (L.hat === "hood")
+        s.push(sv `<path d="M${cx - rx - 5.4} ${hy + 19} C${cx - rx - 7.6} ${hy - 8} ${cx - rx - 4} ${t0 - 7.4} ${cx} ${t0 - 7.4} C${cx + rx + 4} ${t0 - 7.4} ${cx + rx + 7.6} ${hy - 8} ${cx + rx + 5.4} ${hy + 19} L${cx + 5.4} ${hy + 19} L${cx + 4.8} ${hy + 12.6} L${cx - 4.8} ${hy + 12.6} L${cx - 5.4} ${hy + 19} Z" fill="${shade(L.top, -0.28)}"/>`);
+    if (st === "bob")
+        s.push(sv `<path d="M${cx - rx - 2} ${hy - 6} C${cx - rx - 4.4} ${hy + 4} ${cx - rx - 3.8} ${hy + 10} ${cx - rx - 1.6} ${hy + 13.6} L${cx + rx + 1.6} ${hy + 13.6} C${cx + rx + 3.8} ${hy + 10} ${cx + rx + 4.4} ${hy + 4} ${cx + rx + 2} ${hy - 6} Z" fill="${hd}"/>`);
+    if (st === "ponytail")
+        s.push(sv `<path d="M${cx + rx - 3} ${hy - 9} C${cx + rx + 8} ${hy - 7} ${cx + rx + 6.4} ${hy + 12} ${cx + rx + 3.4} ${hy + 22} C${cx + rx + 2.4} ${hy + 12} ${cx + rx + 1.4} ${hy + 2} ${cx + rx - 4} ${hy - 3} Z" fill="${HG}"/><path d="M${cx + rx + 1} ${hy - 4} q3 8 2.4 20" stroke="${hd}" stroke-width=".6" fill="none"/>`);
+    if (st === "afro")
+        s.push(`<path d="${bumpy(cx, hy - 5, rx + 7.4, ry + 5.4, 18, 1.4)}" fill="${HG}"/>`);
+    if (st === "curls" && L.female)
+        s.push(`<path d="${bumpy(cx, hy - 1, rx + 4.6, ry + 3.4, 16, 1.2)}" fill="${hd}"/>`);
+    if (st === "locs" || st === "braids") {
+        const w = st === "locs" ? 2.7 : 1.9, len = st === "locs" ? 28 : 34, fr = rng(L.seed + 3);
+        for (const dx of [-rx - 3.4, -rx - 1.2, -rx + 1.2, -rx - 2.2, rx + 3.4, rx + 1.2, rx - 1.2, rx + 2.2]) {
+            const x0 = cx + dx, x1 = x0 + Math.sign(dx) * (1 + fr() * 2), y1 = hy + len - 6 + fr() * 8;
+            s.push(sv `<path d="M${x0} ${hy - 6} Q${x0 + Math.sign(dx) * 1.4} ${hy + 10} ${x1} ${y1}" stroke="${fr() < 0.5 ? hd : hb}" stroke-width="${w}" stroke-linecap="round" fill="none"/>`);
+            if (st === "braids")
+                s.push(sv `<path d="M${x0} ${hy - 6} Q${x0 + Math.sign(dx) * 1.4} ${hy + 10} ${x1} ${y1}" stroke="${shade(hb, 0.25)}" stroke-width="${w - 0.6}" stroke-dasharray=".6 1.1" fill="none" opacity=".7"/>`);
+        }
+    }
+    return s.join("");
+}
+// a bumpy outline around an ellipse (curls, afros)
+function bumpy(cx, cy, rx, ry, n, amp) {
+    let d = "";
+    for (let i = 0; i <= n; i++) {
+        const a = (i / n) * Math.PI * 2, x = cx + Math.cos(a) * rx, y = cy + Math.sin(a) * ry;
+        if (i === 0) {
+            d += sv `M${x} ${y}`;
+            continue;
+        }
+        const am = ((i - 0.5) / n) * Math.PI * 2, k = 1 + amp * 0.12;
+        d += sv ` Q${cx + Math.cos(am) * rx * k} ${cy + Math.sin(am) * ry * k} ${x} ${y}`;
+    }
+    return d + "Z";
+}
+// hair over the face: the cap with its hairline, fringes, parts, strands and highlights
+function hairFront(L, cx, hy, F, uid) {
+    const { rx, ry } = F, t0 = hy - ry, hb = L.hair, hd = shade(hb, -0.32), hh = shade(hb, lum(hb) < 0.2 ? 0.34 : 0.28), HG = `url(#${uid}h)`, st = L.hairStyle, s = [];
+    const rec = (L.age === "older" || L.age === "elderly") && !L.female ? 2.2 : 0;
+    const cap = (v, sy, hl, inset = 0.7) => sv `M${cx - rx - v * 0.5} ${sy} C${cx - rx - v} ${hy - ry * 0.55} ${cx - rx * 0.66 - v * 0.4} ${t0 - v} ${cx} ${t0 - v} C${cx + rx * 0.66 + v * 0.4} ${t0 - v} ${cx + rx + v} ${hy - ry * 0.55} ${cx + rx + v * 0.5} ${sy}` +
+        sv ` L${cx + rx - inset} ${sy} L${cx + rx - inset} ${hy - 3} C${cx + rx - 1.8} ${t0 + hl + 1} ${cx + 5} ${t0 + hl} ${cx} ${t0 + hl} C${cx - 5} ${t0 + hl} ${cx - rx + 1.8} ${t0 + hl + 1} ${cx - rx + inset} ${hy - 3} L${cx - rx + inset} ${sy} Z`;
+    const burns = (col, op = 1) => sv `<path d="M${cx - rx + 0.5} ${hy - 3.4} L${cx - rx + 2.1} ${hy - 3.4} L${cx - rx + 1.7} ${hy + 3} L${cx - rx + 0.6} ${hy + 3} Z M${cx + rx - 0.5} ${hy - 3.4} L${cx + rx - 2.1} ${hy - 3.4} L${cx + rx - 1.7} ${hy + 3} L${cx + rx - 0.6} ${hy + 3} Z" fill="${col}" opacity="${op}"/>`;
+    const shine = () => sv `<path d="M${cx - rx * 0.55} ${t0 + 0.6} Q${cx - 3} ${t0 - 2.4} ${cx + 3} ${t0 - 1.6}" stroke="${hh}" stroke-width="1.3" fill="none" opacity=".7" stroke-linecap="round"/>`;
+    const strands = (ds, col = hd, w = 0.55) => `<path d="${ds.join(" ")}" stroke="${col}" stroke-width="${w}" fill="none" stroke-linecap="round"/>`;
+    switch (st) {
+        case "buzz":
+            s.push(`<path d="${cap(0.4, hy - 2.6, 4.4 + rec)}" fill="${hb}" opacity=".85"/>`, burns(hb, 0.85), sv `<ellipse cx="${cx - 4}" cy="${t0 + 1.4}" rx="4" ry="1.4" fill="${hh}" opacity=".3"/>`);
+            break;
+        case "fade":
+            s.push(`<path d="${cap(0.4, hy - 1.4, 4.2 + rec)}" fill="${hb}" opacity=".38"/>`, burns(hb, 0.4), sv `<path d="M${cx - rx - 0.9} ${hy - 7.4} C${cx - rx - 1.4} ${t0 - 1.4} ${cx - rx * 0.6} ${t0 - 2.8} ${cx} ${t0 - 2.8} C${cx + rx * 0.6} ${t0 - 2.8} ${cx + rx + 1.4} ${t0 - 1.4} ${cx + rx + 0.9} ${hy - 7.4} Q${cx + rx - 2} ${t0 + 4.2 + rec} ${cx} ${t0 + 4.2 + rec} Q${cx - rx + 2} ${t0 + 4.2 + rec} ${cx - rx - 0.9} ${hy - 7.4} Z" fill="${HG}"/>`, strands([sv `M${cx - 5} ${t0 + 2.6} q2 -3 5 -3.6`, sv `M${cx} ${t0 + 3} q2.4 -3 5.6 -3`, sv `M${cx - 8} ${t0 + 4} q1.6 -3 4 -4`]), shine());
+            break;
+        case "crop":
+            s.push(`<path d="${cap(2, hy - 2.6, 5 + rec)}" fill="${HG}"/>`, burns(hb), `<path d="` + [-3, -2, -1, 0, 1, 2, 3].map((i) => sv `M${cx + i * 2.7 - 1.5} ${t0 + 4.4 + rec} L${cx + i * 2.7 + 0.2} ${t0 + 7.2 + rec - Math.abs(i) * 0.5} L${cx + i * 2.7 + 1.4} ${t0 + 4.2 + rec}Z`).join(" ") + `" fill="${hb}"/>`, strands([sv `M${cx - 7} ${t0 + 3} q2 -3 4 -4.4`, sv `M${cx - 2} ${t0 + 3.6} q1.6 -3 4 -4.6`, sv `M${cx + 3} ${t0 + 3.4} q2 -2.6 4.4 -3.4`]), shine());
+            break;
+        case "side":
+            s.push(`<path d="${cap(2.6, hy - 2.6, 4.6 + rec)}" fill="${HG}"/>`, burns(hb), sv `<path d="M${cx - 4.6} ${t0 - 2.6} C${cx + 3} ${t0 - 4} ${cx + rx + 2.4} ${t0 - 0.6} ${cx + rx + 1.6} ${hy - 6.4} C${cx + rx - 2} ${t0 + 3.4} ${cx + 3} ${t0 + 5.8} ${cx - 3.6} ${t0 + 6.2 + rec * 0.5} Q${cx - 5.6} ${t0 + 3} ${cx - 4.6} ${t0 - 2.6} Z" fill="${hb}"/>`, sv `<path d="M${cx - 4.6} ${t0 - 2.4} Q${cx - 5.4} ${t0 + 2} ${cx - 4.2} ${t0 + 5.6}" stroke="${hd}" stroke-width=".8" fill="none"/>`, strands([sv `M${cx - 2} ${t0 + 4.4} C${cx + 3} ${t0 + 1} ${cx + 8} ${t0 + 1} ${cx + 11} ${hy - 8}`, sv `M${cx - 3} ${t0 + 1.4} C${cx + 2} ${t0 - 1.4} ${cx + 7} ${t0 - 1} ${cx + 11} ${t0 + 3}`]), strands([sv `M${cx - 1} ${t0 - 1.4} C${cx + 3} ${t0 - 2.6} ${cx + 7} ${t0 - 2} ${cx + 9.6} ${t0 + 0.6}`], hh, 1));
+            break;
+        case "quiff":
+            s.push(`<path d="${cap(1.4, hy - 2.6, 4.6 + rec)}" fill="${hb}" opacity=".9"/>`, burns(hb, 0.8), sv `<path d="M${cx - rx + 0.6} ${t0 + 3.4} C${cx - rx} ${t0 - 5.6} ${cx - 3} ${t0 - 9.4} ${cx + 4} ${t0 - 7.6} C${cx + rx + 2} ${t0 - 6} ${cx + rx + 1.4} ${t0 + 0.6} ${cx + rx - 0.8} ${t0 + 4} C${cx + 4} ${t0 + 1.6} ${cx - 4} ${t0 + 2} ${cx - rx + 0.6} ${t0 + 3.4} Z" fill="${HG}"/>`, strands([sv `M${cx - 7} ${t0 + 2.4} C${cx - 6} ${t0 - 4} ${cx - 1} ${t0 - 7} ${cx + 4} ${t0 - 6.6}`, sv `M${cx - 2} ${t0 + 2} C${cx - 1} ${t0 - 3} ${cx + 3} ${t0 - 5} ${cx + 8} ${t0 - 4}`, sv `M${cx + 3} ${t0 + 2} C${cx + 5} ${t0 - 1} ${cx + 8} ${t0 - 2} ${cx + 11} ${t0}`]), strands([sv `M${cx - 5} ${t0 - 2} C${cx - 3} ${t0 - 6} ${cx} ${t0 - 7.4} ${cx + 4} ${t0 - 7}`], hh, 1.1));
+            break;
+        case "curls":
+        case "afro": {
+            const big = st === "afro";
+            s.push(`<path d="${cap(big ? 0.6 : 2.4, L.female && !big ? hy + 5 : hy - 1.4, 4.6)}" fill="${hd}"/>`);
+            const ring = [];
+            if (!big)
+                for (let i = 0; i <= 9; i++) {
+                    const a = Math.PI * (1.1 + i * 0.09);
+                    ring.push([cx + Math.cos(a) * (rx + 0.8), hy - 1 + Math.sin(a) * (ry + 0.4), 3.4]);
+                }
+            for (let i = 0; i <= 7; i++) {
+                const a = Math.PI * (1.18 + i * 0.09);
+                ring.push([cx + Math.cos(a) * (rx - 2.6), hy - 1.6 + Math.sin(a) * (ry - 2.8), 2.7]);
+            }
+            if (L.female && !big)
+                for (const side of [-1, 1])
+                    for (const dy of [1, 5.4])
+                        ring.push([cx + side * (rx + 1.4), hy + dy, 3]);
+            ring.forEach(([x, y, r], i) => s.push(sv `<circle cx="${x}" cy="${y}" r="${r}" fill="${i % 3 === 1 ? shade(hb, 0.08) : hb}"/><path d="M${x - r * 0.5} ${y - r * 0.1} q${r * 0.5} ${-r * 0.6} ${r} 0" stroke="${hh}" stroke-width=".6" fill="none" opacity=".8"/>`));
+            if (big) {
+                const fr = rng(L.seed + 11);
+                let d = "";
+                for (let i = 0; i < 14; i++) {
+                    const a = Math.PI * (1.05 + fr() * 0.9), rr = 0.75 + fr() * 0.3, x = cx + Math.cos(a) * (rx + 6) * rr, y = hy - 5 + Math.sin(a) * (ry + 4) * rr;
+                    d += sv `M${x} ${y} q1 -1.2 2 0 `;
+                }
+                s.push(`<path d="${d}" stroke="${hh}" stroke-width=".6" fill="none" opacity=".7"/>`);
+            }
+            break;
+        }
+        case "locs":
+        case "braids": {
+            const w = st === "locs" ? 2.6 : 1.9;
+            s.push(`<path d="${cap(2.2, hy + 1, 4.6)}" fill="${HG}"/>`, strands([sv `M${cx - 6} ${t0 + 4} Q${cx - 5} ${t0} ${cx - 3} ${t0 - 2}`, sv `M${cx} ${t0 + 4.6} L${cx} ${t0 - 2}`, sv `M${cx + 6} ${t0 + 4} Q${cx + 5} ${t0} ${cx + 3} ${t0 - 2}`, sv `M${cx - rx} ${t0 + 7} Q${cx - 6} ${t0 + 2} ${cx - 8} ${t0 - 1}`, sv `M${cx + rx} ${t0 + 7} Q${cx + 6} ${t0 + 2} ${cx + 8} ${t0 - 1}`], hd, 0.8));
+            for (const [x, len] of [[cx - rx - 0.8, 20], [cx - rx + 1.4, 16], [cx + rx + 0.8, 21], [cx + rx - 1.4, 15]]) {
+                s.push(sv `<path d="M${x} ${hy - 6} Q${x + (x < cx ? -1.2 : 1.2)} ${hy + 4} ${x + (x < cx ? -0.4 : 0.4)} ${hy + len}" stroke="${hb}" stroke-width="${w}" stroke-linecap="round" fill="none"/><path d="M${x} ${hy - 6} Q${x + (x < cx ? -1.2 : 1.2)} ${hy + 4} ${x + (x < cx ? -0.4 : 0.4)} ${hy + len}" stroke="${st === "locs" ? hd : hh}" stroke-width="${w - 0.7}" stroke-dasharray="${st === "locs" ? "1.4 1.6" : ".6 1"}" fill="none" opacity=".8"/>`);
+            }
+            s.push(shine());
+            break;
+        }
+        case "cornrows":
+            s.push(`<path d="${cap(0.6, hy - 1.6, 4.4)}" fill="${hb}"/>`, strands([-2, -1, 0, 1, 2].map((i) => sv `M${cx + i * 3.1} ${t0 + 4.4} Q${cx + i * 3.6} ${t0 + 0.6} ${cx + i * 3.9} ${t0 - 1}`), hd, 1), strands([-1.5, -0.5, 0.5, 1.5].map((i) => sv `M${cx + i * 3.1} ${t0 + 4} Q${cx + i * 3.6} ${t0 + 0.6} ${cx + i * 3.9} ${t0 - 0.6}`), hh, 0.6));
+            break;
+        case "bun":
+            s.push(`<path d="${cap(1, hy + 0.5, 4.5)}" fill="${HG}"/>`, strands([sv `M${cx - 9} ${t0 + 5} Q${cx - 6} ${t0} ${cx - 1.6} ${t0 - 1}`, sv `M${cx - 4} ${t0 + 4.6} Q${cx - 2.4} ${t0 + 1} ${cx - 0.6} ${t0 - 1}`, sv `M${cx + 4} ${t0 + 4.6} Q${cx + 2.4} ${t0 + 1} ${cx + 0.6} ${t0 - 1}`, sv `M${cx + 9} ${t0 + 5} Q${cx + 6} ${t0} ${cx + 1.6} ${t0 - 1}`]), sv `<circle cx="${cx}" cy="${t0 - 4.6}" r="5.3" fill="${HG}"/><path d="M${cx - 3.6} ${t0 - 4.4} Q${cx - 1} ${t0 - 9} ${cx + 3} ${t0 - 6} M${cx - 2} ${t0 - 2.4} Q${cx + 2} ${t0 - 2} ${cx + 3.6} ${t0 - 5}" stroke="${hd}" stroke-width=".6" fill="none"/><path d="M${cx - 3} ${t0 - 7} q2 -2 4.6 -1" stroke="${hh}" stroke-width=".9" fill="none"/><path d="M${cx - 3.4} ${t0 - 0.6} q3.4 1.4 6.8 0" stroke="${shade(L.top, -0.1)}" stroke-width="1.4" fill="none"/>`);
+            break;
+        case "bob":
+        case "long":
+        case "wavy": {
+            const down = st === "bob" ? 13.4 : st === "long" ? 35 : 33;
+            const fringe = L.fringe && st !== "wavy";
+            const outerWave = st === "wavy";
+            for (const k of [-1, 1]) {
+                const out = outerWave
+                    ? sv `C${cx + k * (rx + 3.4)} ${hy - 2} ${cx + k * (rx + 1.6)} ${hy + 8} ${cx + k * (rx + 3.6)} ${hy + 14} S${cx + k * (rx + 1.2)} ${hy + 24} ${cx + k * (rx + 3.4)} ${hy + down}`
+                    : sv `C${cx + k * (rx + 3.6)} ${hy} ${cx + k * (rx + 3.6)} ${hy + down * 0.7} ${cx + k * (rx + 2.6)} ${hy + down}`;
+                const back = st === "bob" ? sv `Q${cx + k * (rx + 0.4)} ${hy + down + 0.8} ${cx + k * (rx - 1.4)} ${hy + down - 1.6} L${cx + k * (rx - 1.4)} ${hy - 1}`
+                    : outerWave ? sv `Q${cx + k * (rx + 1)} ${hy + down + 1} ${cx + k * (rx - 0.2)} ${hy + down - 4} S${cx + k * (rx + 0.4)} ${hy + 14} ${cx + k * (rx - 1.4)} ${hy + 6} L${cx + k * (rx - 1.4)} ${hy - 1}`
+                        : sv `Q${cx + k * (rx + 0.6)} ${hy + down - 2} ${cx + k * (rx - 0.4)} ${hy + down - 8} C${cx + k * (rx - 1)} ${hy + 14} ${cx + k * (rx - 1.2)} ${hy + 6} ${cx + k * (rx - 1.4)} ${hy - 1}`;
+                const top = sv `M${cx + k * 0.6} ${t0 - 3.2} C${cx + k * rx * 0.7} ${t0 - 3.4} ${cx + k * (rx + 2.8)} ${hy - 9} ${cx + k * (rx + 2.8)} ${hy - 2} `;
+                const inn = fringe ? sv `L${cx + k * (rx - 1.4)} ${hy - 2} Q${cx + k * (rx - 1.6)} ${t0 + 8.4} ${cx + k * 4} ${t0 + 8.6} L${cx} ${t0 + 8.6} L${cx} ${t0 - 3.2} Z`
+                    : sv `C${cx + k * (rx - 1.8)} ${t0 + 5} ${cx + k * 5} ${t0 + 3.4} ${cx + k * 0.6} ${t0 + 3.6} Z`;
+                s.push(`<path d="${top}${out} ${back} ${inn}" fill="${HG}"/>`);
+                s.push(strands([sv `M${cx + k * 3} ${t0 - 2.4} C${cx + k * (rx + 1)} ${t0} ${cx + k * (rx + 1.6)} ${hy + 4} ${cx + k * (rx + 1.2)} ${hy + down * 0.85}`, sv `M${cx + k * 6} ${t0 - 0.8} C${cx + k * (rx + 2.4)} ${hy - 4} ${cx + k * (rx + 2.6)} ${hy + 6} ${cx + k * (rx + 2)} ${hy + down * 0.7}`]));
+            }
+            if (fringe)
+                s.push(strands([-4, -1.6, 1, 3.4].map((dx) => sv `M${cx + dx} ${t0 + 1} L${cx + dx - 0.4} ${t0 + 8}`)));
+            else
+                s.push(sv `<path d="M${cx + 0.6} ${t0 - 3} Q${cx - 0.4} ${t0} ${cx + 0.6} ${t0 + 3.6}" stroke="${hd}" stroke-width=".8" fill="none"/>`);
+            s.push(strands([sv `M${cx - rx * 0.6} ${t0 + 0.4} Q${cx - 4} ${t0 - 2.4} ${cx - 1} ${t0 - 2.4}`], hh, 1.3));
+            break;
+        }
+        case "ponytail":
+            s.push(`<path d="${cap(1.2, hy + 0.4, 4.6)}" fill="${HG}"/>`, strands([sv `M${cx - 9} ${t0 + 5} Q${cx - 3} ${t0 - 1} ${cx + 6} ${t0 - 1}`, sv `M${cx - 4} ${t0 + 4.4} Q${cx} ${t0} ${cx + 8} ${t0 + 0.4}`, sv `M${cx + 3} ${t0 + 4.4} Q${cx + 7} ${t0 + 2} ${cx + 10} ${t0 + 3}`]), shine());
+            break;
+        case "pixie":
+            s.push(`<path d="${cap(1.8, hy + 1.6, 4.8)}" fill="${HG}"/>`, sv `<path d="M${cx - rx + 0.4} ${t0 + 3} C${cx - 4} ${t0 - 1.4} ${cx + 5} ${t0 + 0.6} ${cx + rx - 0.8} ${t0 + 7.6} L${cx + 3.4} ${t0 + 5.2} L${cx + 1.6} ${t0 + 7.8} L${cx - 1.6} ${t0 + 5.4} L${cx - 4.6} ${t0 + 7.2} L${cx - 6} ${t0 + 4.6} Z" fill="${hb}"/>`, strands([sv `M${cx - 7} ${t0 + 2} C${cx - 2} ${t0 + 0.4} ${cx + 3} ${t0 + 2} ${cx + 7} ${t0 + 6}`]), shine(), sv `<path d="M${cx - rx - 0.4} ${hy + 1.6} l.8 2.4 l.8 -2 M${cx + rx + 0.4} ${hy + 1.6} l-.8 2.4 l-.8 -2" fill="${hb}"/>`);
+            break;
+        case "bald":
+            if (L.age !== "young")
+                s.push(sv `<path d="M${cx - rx - 0.8} ${hy + 1.4} C${cx - rx - 1.4} ${hy - 4} ${cx - rx - 0.4} ${hy - 8} ${cx - rx + 1.6} ${hy - 10} L${cx - rx + 2.4} ${hy - 8.4} C${cx - rx + 0.9} ${hy - 6} ${cx - rx + 0.6} ${hy - 2} ${cx - rx + 0.8} ${hy + 1.4} Z M${cx + rx + 0.8} ${hy + 1.4} C${cx + rx + 1.4} ${hy - 4} ${cx + rx + 0.4} ${hy - 8} ${cx + rx - 1.6} ${hy - 10} L${cx + rx - 2.4} ${hy - 8.4} C${cx + rx - 0.9} ${hy - 6} ${cx + rx - 0.6} ${hy - 2} ${cx + rx - 0.8} ${hy + 1.4} Z" fill="${hb}" opacity=".9"/>`);
+            else
+                s.push(`<path d="${cap(0.2, hy - 2.6, 4.4)}" fill="${hb}" opacity=".14"/>`);
+            s.push(sv `<ellipse cx="${cx - 3.6}" cy="${t0 + 3.4}" rx="4.4" ry="2" fill="#fff" opacity=".18" transform="rotate(-18 ${cx - 3.6} ${t0 + 3.4})"/>`);
+            break;
+    }
+    return s.join("");
+}
+function hatFront(L, cx, hy, F) {
+    const { rx, ry } = F, t0 = hy - ry, c = L.hatCol, cd = shade(c, -0.22), cl = shade(c, 0.2);
+    switch (L.hat) {
+        case "cap": return sv `<path d="M${cx - rx - 1.6} ${t0 + 8} C${cx - rx - 1.8} ${t0 - 2} ${cx - rx * 0.6} ${t0 - 5.6} ${cx} ${t0 - 5.6} C${cx + rx * 0.6} ${t0 - 5.6} ${cx + rx + 1.8} ${t0 - 2} ${cx + rx + 1.6} ${t0 + 8} Z" fill="${c}"/>` +
+            sv `<path d="M${cx + 3} ${t0 - 5.2} C${cx + rx} ${t0 - 4} ${cx + rx + 1.8} ${t0} ${cx + rx + 1.6} ${t0 + 8} L${cx + 5} ${t0 + 8} Z" fill="#000" opacity=".14"/><path d="M${cx} ${t0 - 5.6} L${cx} ${t0 + 7} M${cx - 6} ${t0 - 4} Q${cx - 5} ${t0 + 1} ${cx - 5.6} ${t0 + 7.6} M${cx + 6} ${t0 - 4} Q${cx + 5} ${t0 + 1} ${cx + 5.6} ${t0 + 7.6}" stroke="${cd}" stroke-width=".5" fill="none"/><circle cx="${cx}" cy="${t0 - 5.4}" r="1" fill="${cd}"/>` +
+            sv `<path d="M${cx - rx - 1} ${t0 + 7.4} Q${cx} ${t0 + 5.2} ${cx + rx + 1} ${t0 + 7.4} Q${cx + rx + 2} ${t0 + 10.8} ${cx} ${t0 + 11.8} Q${cx - rx - 2} ${t0 + 10.8} ${cx - rx - 1} ${t0 + 7.4} Z" fill="${cd}"/><ellipse cx="${cx}" cy="${t0 + 12.6}" rx="${rx - 2}" ry="1.1" fill="#000" opacity=".16"/>`;
+        case "beanie": return sv `<path d="M${cx - rx - 1.8} ${t0 + 8.4} C${cx - rx - 2} ${t0 - 3} ${cx - rx * 0.6} ${t0 - 7} ${cx} ${t0 - 7} C${cx + rx * 0.6} ${t0 - 7} ${cx + rx + 2} ${t0 - 3} ${cx + rx + 1.8} ${t0 + 8.4} Z" fill="${c}"/>` +
+            sv `<path d="M${cx - 7} ${t0 + 4} Q${cx - 6.6} ${t0 - 2} ${cx - 4} ${t0 - 5.4} M${cx - 2.4} ${t0 + 4} L${cx - 1.4} ${t0 - 6.4} M${cx + 2.4} ${t0 + 4} L${cx + 1.4} ${t0 - 6.4} M${cx + 7} ${t0 + 4} Q${cx + 6.6} ${t0 - 2} ${cx + 4} ${t0 - 5.4}" stroke="${cd}" stroke-width=".6" fill="none"/><path d="M${cx + 4} ${t0 - 6} C${cx + rx} ${t0 - 4} ${cx + rx + 2} ${t0} ${cx + rx + 1.8} ${t0 + 8} L${cx + 6} ${t0 + 8} Z" fill="#000" opacity=".12"/>` +
+            sv `<path d="M${cx - rx - 2.2} ${t0 + 3.4} Q${cx} ${t0 + 1.6} ${cx + rx + 2.2} ${t0 + 3.4} L${cx + rx + 2} ${t0 + 9} Q${cx} ${t0 + 7.6} ${cx - rx - 2} ${t0 + 9} Z" fill="${cd}"/><path d="M${cx - rx - 1.6} ${t0 + 6} Q${cx} ${t0 + 4.4} ${cx + rx + 1.6} ${t0 + 6}" stroke="${shade(c, -0.4)}" stroke-width="4" stroke-dasharray=".6 1.2" fill="none" opacity=".45"/>` +
+            (L.seed % 3 === 0 ? sv `<circle cx="${cx}" cy="${t0 - 8}" r="3.2" fill="${cl}"/><circle cx="${cx - 1}" cy="${t0 - 9}" r="1.2" fill="#fff" opacity=".3"/>` : "");
+        case "bucket": return sv `<path d="M${cx - rx - 0.6} ${t0 + 6} C${cx - rx - 0.4} ${t0 - 3.4} ${cx - rx * 0.5} ${t0 - 5.4} ${cx} ${t0 - 5.4} C${cx + rx * 0.5} ${t0 - 5.4} ${cx + rx + 0.4} ${t0 - 3.4} ${cx + rx + 0.6} ${t0 + 6} Z" fill="${c}"/><path d="M${cx - rx} ${t0 + 3} Q${cx} ${t0 + 1.4} ${cx + rx} ${t0 + 3}" stroke="${cd}" stroke-width="1.6" fill="none"/>` +
+            sv `<path d="M${cx - rx - 4.8} ${t0 + 10.6} Q${cx} ${t0 + 8} ${cx + rx + 4.8} ${t0 + 10.6} L${cx + rx + 1} ${t0 + 5.4} Q${cx} ${t0 + 4} ${cx - rx - 1} ${t0 + 5.4} Z" fill="${cd}"/><path d="M${cx - rx - 3.4} ${t0 + 9.2} Q${cx} ${t0 + 6.8} ${cx + rx + 3.4} ${t0 + 9.2}" stroke="${cl}" stroke-width=".4" stroke-dasharray="1 .8" fill="none"/>`;
+        case "flatcap": return sv `<path d="M${cx - rx - 1.4} ${t0 + 7} C${cx - rx - 1.6} ${t0 - 1} ${cx - rx * 0.4} ${t0 - 3.6} ${cx + 1} ${t0 - 3.4} C${cx + rx * 0.7} ${t0 - 3} ${cx + rx + 1.8} ${t0 - 0.5} ${cx + rx + 1.4} ${t0 + 7} Z" fill="${c}"/>` +
+            sv `<path d="M${cx - rx} ${t0} h${2 * rx} M${cx - rx} ${t0 + 3} h${2 * rx}" stroke="${cd}" stroke-width=".5" stroke-dasharray="1 1" opacity=".7"/>` +
+            sv `<path d="M${cx - rx} ${t0 + 6} Q${cx} ${t0 + 4.4} ${cx + rx} ${t0 + 6} Q${cx + rx - 1} ${t0 + 9.4} ${cx} ${t0 + 9.8} Q${cx - rx + 1} ${t0 + 9.4} ${cx - rx} ${t0 + 6} Z" fill="${cd}"/>`;
+        case "police": return sv `<path d="M${cx - rx - 3.4} ${t0 + 1.5} C${cx - rx - 3} ${t0 - 5} ${cx - 6} ${t0 - 6.6} ${cx} ${t0 - 6.6} C${cx + 6} ${t0 - 6.6} ${cx + rx + 3} ${t0 - 5} ${cx + rx + 3.4} ${t0 + 1.5} L${cx + rx + 1.4} ${t0 + 4.6} L${cx - rx - 1.4} ${t0 + 4.6} Z" fill="#1d2f5c"/>` +
+            sv `<path d="M${cx - rx - 2} ${t0 - 2} Q${cx - 4} ${t0 - 5.4} ${cx + 4} ${t0 - 5}" stroke="#fff" stroke-width="1" fill="none" opacity=".15"/><path d="M${cx - rx - 1.4} ${t0 + 4} L${cx + rx + 1.4} ${t0 + 4} L${cx + rx + 1.2} ${t0 + 8.4} L${cx - rx - 1.2} ${t0 + 8.4} Z" fill="#0f1730"/><path d="M${cx - rx - 1.3} ${t0 + 6.2} h${2 * rx + 2.6}" stroke="#c9d2d6" stroke-width=".7" stroke-dasharray="1.6 1.2"/>` +
+            sv `<path d="M${cx} ${t0 - 1.4} l2.4 1 v2.4 q0 2.2 -2.4 3.2 q-2.4 -1 -2.4 -3.2 v-2.4z" fill="#d6b44c"/><circle cx="${cx}" cy="${t0 + 1.4}" r=".9" fill="#a8862a"/>` +
+            sv `<path d="M${cx - rx - 0.6} ${t0 + 8.2} Q${cx} ${t0 + 13.8} ${cx + rx + 0.6} ${t0 + 8.2} Q${cx} ${t0 + 10.2} ${cx - rx - 0.6} ${t0 + 8.2} Z" fill="#07090f"/><path d="M${cx - 6} ${t0 + 10.4} Q${cx - 2} ${t0 + 11.8} ${cx + 2} ${t0 + 11.4}" stroke="#fff" stroke-width=".5" fill="none" opacity=".35"/>`;
+        case "hardhat": return sv `<path d="M${cx - rx - 2} ${t0 + 7.4} C${cx - rx - 2} ${t0 - 4} ${cx - rx * 0.6} ${t0 - 8.6} ${cx} ${t0 - 8.6} C${cx + rx * 0.6} ${t0 - 8.6} ${cx + rx + 2} ${t0 - 4} ${cx + rx + 2} ${t0 + 7.4} Z" fill="${c}"/>` +
+            sv `<path d="M${cx + 2} ${t0 - 8.2} C${cx + rx} ${t0 - 6} ${cx + rx + 2} ${t0 - 2} ${cx + rx + 2} ${t0 + 7.4} L${cx + 4} ${t0 + 7.4} Z" fill="#000" opacity=".12"/><rect x="${cx - 1.5}" y="${t0 - 8.4}" width="3" height="15" rx="1.4" fill="${cd}"/><path d="M${cx - rx + 1} ${t0 - 1} Q${cx - rx + 2} ${t0 - 6} ${cx - 5} ${t0 - 7.4}" stroke="#fff" stroke-width="1.2" fill="none" opacity=".45"/>` +
+            sv `<path d="M${cx - rx - 4.4} ${t0 + 7} Q${cx} ${t0 + 5} ${cx + rx + 4.4} ${t0 + 7} Q${cx + rx + 4.2} ${t0 + 9.8} ${cx} ${t0 + 9.6} Q${cx - rx - 4.2} ${t0 + 9.8} ${cx - rx - 4.4} ${t0 + 7} Z" fill="${cd}"/>`;
+        case "chef": return sv `<path d="M${cx - 10} ${t0 + 4.6} L${cx - 10.4} ${t0 - 4} C${cx - 16} ${t0 - 8} ${cx - 13} ${t0 - 17} ${cx - 6} ${t0 - 14.4} C${cx - 3} ${t0 - 20} ${cx + 4} ${t0 - 20} ${cx + 6} ${t0 - 14.4} C${cx + 13} ${t0 - 17} ${cx + 16} ${t0 - 8} ${cx + 10.4} ${t0 - 4} L${cx + 10} ${t0 + 4.6} Z" fill="#fbfaf6" stroke="#d8d4ca" stroke-width=".5"/>` +
+            sv `<path d="M${cx + 6} ${t0 - 14} C${cx + 13} ${t0 - 16} ${cx + 15} ${t0 - 8} ${cx + 10.4} ${t0 - 4} L${cx + 10} ${t0 + 4.6} L${cx + 6} ${t0 + 4.6} Z" fill="#000" opacity=".06"/><path d="M${cx - 10} ${t0 - 1} h20 M${cx - 5} ${t0 - 4} l-1 -8 M${cx} ${t0 - 4} v-10 M${cx + 5} ${t0 - 4} l1 -8" stroke="#e0dcd2" stroke-width=".8" fill="none"/>`;
+        case "bandana": {
+            const b = L.top, bd = shade(b, -0.25);
+            return sv `<path d="M${cx - rx - 1.6} ${hy - 2} C${cx - rx - 2} ${t0 - 3} ${cx - 6} ${t0 - 5.6} ${cx} ${t0 - 5.6} C${cx + 6} ${t0 - 5.6} ${cx + rx + 2} ${t0 - 3} ${cx + rx + 1.6} ${hy - 2} L${cx + rx + 1} ${hy - 5} Q${cx} ${t0 + 0.6} ${cx - rx - 1} ${hy - 5} Z" fill="${b}"/>` +
+                sv `<path d="M${cx + rx} ${hy - 4.4} l6 2.6 l-2.4 3.6 z M${cx + rx} ${hy - 4} l5.4 -1.4 l-.4 4.2 z" fill="${bd}"/><g fill="${shade(b, 0.45)}" opacity=".8"><circle cx="${cx - 5}" cy="${t0 - 1.4}" r=".8"/><circle cx="${cx + 1}" cy="${t0 - 2.6}" r=".8"/><circle cx="${cx + 6}" cy="${t0 - 1}" r=".8"/><circle cx="${cx - 9}" cy="${t0 + 2.6}" r=".8"/><circle cx="${cx + 10}" cy="${t0 + 3}" r=".8"/></g>`;
+        }
+        case "hood": {
+            const hc = shade(L.top, -0.06);
+            return sv `<path d="M${cx - rx - 5} ${hy + 19} C${cx - rx - 7} ${hy - 6} ${cx - rx - 3.6} ${t0 - 6.6} ${cx} ${t0 - 6.6} C${cx + rx + 3.6} ${t0 - 6.6} ${cx + rx + 7} ${hy - 6} ${cx + rx + 5} ${hy + 19} L${cx + rx + 1.6} ${hy + 16} C${cx + rx + 2.6} ${hy - 4} ${cx + rx} ${t0 + 1} ${cx} ${t0 + 0.6} C${cx - rx} ${t0 + 1} ${cx - rx - 2.6} ${hy - 4} ${cx - rx - 1.6} ${hy + 16} Z" fill="${hc}"/>` +
+                sv `<path d="M${cx + rx + 1.6} ${hy + 16} C${cx + rx + 2.6} ${hy - 4} ${cx + rx} ${t0 + 1} ${cx} ${t0 + 0.6} C${cx - rx} ${t0 + 1} ${cx - rx - 2.6} ${hy - 4} ${cx - rx - 1.6} ${hy + 16}" stroke="#000" stroke-width="1.4" fill="none" opacity=".25"/><path d="M${cx + 4} ${t0 - 6.2} C${cx + rx + 4} ${t0 - 5} ${cx + rx + 7} ${hy - 6} ${cx + rx + 5} ${hy + 19} L${cx + rx + 2.6} ${hy + 17} C${cx + rx + 4} ${hy - 2} ${cx + rx + 2} ${t0} ${cx + 4} ${t0 - 2} Z" fill="#000" opacity=".14"/>`;
+        }
+        case "band": return sv `<path d="M${cx - rx - 0.6} ${t0 + 5.6} Q${cx} ${t0 + 2.6} ${cx + rx + 0.6} ${t0 + 5.6} L${cx + rx + 0.4} ${t0 + 9.4} Q${cx} ${t0 + 6.8} ${cx - rx - 0.4} ${t0 + 9.4} Z" fill="${c}"/>`;
+    }
+    return "";
+}
+// ---- SIDE VIEW (walking, running; facing right). Far limbs darker, behind; near limbs in front.
+// a shoe in profile: heel under the ankle at (x, ay), the toe forward
+function shoeSide(L, x, ay, dark, sk) {
+    const c = shade(L.shoe, dark), hi = shade(c, 0.35), sole = shade(L.sole, dark), t = L.shoeType;
+    if (t === "heel")
+        return sv `<path d="M${x - 3.6} ${ay - 1.6} Q${x + 2} ${ay - 1.6} ${x + 5.6} ${ay + 2.6} L${x + 3.4} ${ay + 4.4} Z" fill="${L.tights ? shade(L.tights, dark) : shade(sk, dark)}"/>` +
+            sv `<path d="M${x - 4.8} ${ay - 0.4} Q${x - 4} ${ay + 1.4} ${x + 1} ${ay + 1.6} L${x + 4.6} ${ay + 3} Q${x + 12} ${G - 2.6} ${x + 13.4} ${G - 0.6} L${x + 8.6} ${G} Q${x + 3} ${G - 1.4} ${x - 3.4} ${G - 4.2} L${x - 4.8} ${G - 4.2} Z" fill="${c}"/>` +
+            sv `<path d="M${x - 4.8} ${G - 4.4} L${x - 3.2} ${G - 4.4} L${x - 3.8} ${G} L${x - 4.6} ${G} Z" fill="${shade(c, -0.3)}"/><path d="M${x + 6} ${ay + 4.6} q3 1.2 5 3" stroke="${hi}" stroke-width=".6" fill="none" opacity=".6"/>`;
+    if (t === "boot")
+        return sv `<path d="M${x - 5.4} ${G - 2.4} L${x - 5.6} ${ay - 7} Q${x - 1} ${ay - 8.6} ${x + 3.4} ${ay - 7} L${x + 4.4} ${ay - 0.4} Q${x + 13} ${ay + 1.6} ${x + 14} ${G - 2.4} Z" fill="${c}"/>` +
+            sv `<path d="M${x - 6.2} ${G - 2.8} L${x + 14.6} ${G - 2.8} L${x + 14.6} ${G + 0.4} Q${x + 4} ${G + 1} ${x - 6.2} ${G + 0.4} Z" fill="${sole}"/><path d="M${x - 5.6} ${G - 0.2} h20" stroke="#000" stroke-width=".7" stroke-dasharray="1 .9" opacity=".4"/>` +
+            sv `<path d="M${x + 3.6} ${ay - 5} l1.6 .2 M${x + 3.9} ${ay - 2.8} l1.8 .4 M${x + 4.6} ${ay - 0.6} l2 .6" stroke="${hi}" stroke-width=".6"/><path d="M${x - 4.6} ${ay - 5} v8" stroke="${hi}" stroke-width=".7" opacity=".45"/>`;
+    if (t === "dress" || t === "flat")
+        return sv `<path d="M${x - 5} ${G - 1.4} L${x - 5.2} ${ay - 1.6} Q${x + 1.6} ${ay - 1.8} ${x + 5.4} ${ay + 2} Q${x + 13} ${ay + 3.6} ${x + 13.8} ${G - 1} Z" fill="${c}"/>` +
+            sv `<path d="M${x - 5.4} ${G - 1.6} L${x + 14} ${G - 1.6} L${x + 14} ${G} L${x - 5.4} ${G} Z" fill="${sole}"/>` + (t === "dress" ? sv `<rect x="${x - 5.4}" y="${G - 2.8}" width="5" height="2.8" fill="${sole}"/><ellipse cx="${x + 9}" cy="${ay + 4.4}" rx="2.6" ry=".8" fill="#fff" opacity=".4" transform="rotate(14 ${x + 9} ${ay + 4.4})"/>` : sv `<path d="M${x + 4} ${ay + 2.2} q2 1.6 4 1" stroke="${hi}" stroke-width=".6" fill="none"/>`);
+    if (t === "clog")
+        return sv `<path d="M${x - 5.4} ${G - 2.6} L${x - 5.4} ${ay - 2} Q${x + 2} ${ay - 3} ${x + 6} ${ay + 0.6} Q${x + 13.4} ${ay + 1.6} ${x + 13.8} ${G - 2.6} Z" fill="${c}"/><path d="M${x - 5.8} ${G - 3} L${x + 14.2} ${G - 3} L${x + 14.2} ${G} L${x - 5.8} ${G} Z" fill="${sole}"/><ellipse cx="${x + 8}" cy="${ay + 3}" rx="2.4" ry=".8" fill="#fff" opacity=".3"/>`;
+    return sv `<path d="M${x - 5} ${G - 2.6} L${x - 5.3} ${ay - 3} Q${x - 3} ${ay - 4.6} ${x + 0.6} ${ay - 3.2} Q${x + 4} ${ay - 0.6} ${x + 7} ${ay + 1.4} Q${x + 13} ${ay + 2.8} ${x + 13.8} ${G - 2.6} Z" fill="${c}"/>` +
+        sv `<path d="M${x + 1.4} ${ay - 2.4} l1.4 -1 M${x + 3} ${ay - 1} l1.4 -1 M${x + 4.6} ${ay + 0.4} l1.4 -1" stroke="${lum(c) > 0.7 ? "#9a9a9a" : "#f2f2ee"}" stroke-width=".6"/><path d="M${x - 5.2} ${ay - 2.6} q2 -1 3 1 l-.4 5 h-2.6z" fill="${shade(c, -0.15)}"/>` +
+        sv `<path d="M${x - 5.8} ${G - 3} L${x + 14.4} ${G - 3} Q${x + 14.8} ${G - 0.2} ${x + 12.6} ${G + 0.3} L${x - 5.2} ${G + 0.3} Q${x - 6.2} ${G} ${x - 5.8} ${G - 3} Z" fill="${sole}"/><path d="M${x - 5.4} ${G - 1.6} h19.6" stroke="${shade(sole, -0.18)}" stroke-width=".5"/>` +
+        sv `<path d="M${x + 7} ${ay + 2.2} q3.6 .8 5.6 3" stroke="${hi}" stroke-width=".8" fill="none" opacity=".5"/>`;
+}
+function sideBody(L, uid, o) {
+    const D = dims(L), cx = 60, sk = L.skin;
+    const T = `url(#${uid}t)`, LG = `url(#${uid}l)`, K = `url(#${uid}k)`;
+    const p = [gradients(L, uid), sv `<ellipse data-p="shadow" cx="${cx + 2}" cy="${G + 1}" rx="${D.fr + D.bk + 4}" ry="3.2" fill="#000" opacity=".17"/>`];
+    p.push(`<g data-p="root">`);
+    const covered = L.legs === "trousers" || L.legs === "jeans" || L.legs === "cargo";
+    const tw = D.tw * 1.02, kw = tw * 0.77, aw = tw * 0.6;
+    const legPart = (n) => {
+        const dark = n === "F" ? -0.22 : 0, lc = shade(L.legCol, dark), ld = shade(lc, -0.35), sc = shade(sk, dark);
+        const lf = n === "F" ? lc : LG, skf = L.tights ? shade(L.tights, dark) : n === "F" ? sc : K;
+        const over = L.checkLegs ? `url(#${uid}q)` : "";
+        const ay = HIP_Y + L1 + L2;
+        let thigh = "", shin = "";
+        if (covered) {
+            thigh = limb(cx, HIP_Y - 2, L1 + 4, tw, tw * 0.98, kw, lf) + (over ? limb(cx, HIP_Y - 2, L1 + 4, tw, tw * 0.98, kw, over) : "") +
+                (L.legs === "cargo" ? sv `<rect x="${cx - 4}" y="${HIP_Y + 18}" width="7.6" height="11" rx="1" fill="${shade(lc, -0.08)}" stroke="${ld}" stroke-width=".5"/><path d="M${cx - 4.2} ${HIP_Y + 18} h8 v3 h-8z" fill="${shade(lc, 0.06)}"/>` : "") +
+                (L.legs === "jeans" ? sv `<path d="M${cx} ${HIP_Y + 2} L${cx - 0.4} ${HIP_Y + L1}" stroke="${shade(lc, 0.25)}" stroke-width=".5" stroke-dasharray="1.3 .9"/>` : "");
+            shin = limb(cx, HIP_Y + L1, L2 + 1, kw, kw * 0.94, aw * 1.05, lf) + (over ? limb(cx, HIP_Y + L1, L2 + 1, kw, kw * 0.94, aw * 1.05, over) : "") +
+                sv `<circle cx="${cx}" cy="${HIP_Y + L1}" r="${kw / 2}" fill="${n === "F" ? lc : shade(L.legCol, 0.02)}"/><path d="M${cx - kw / 2 + 1} ${HIP_Y + L1 + 1} q2 -2 3 -4 M${cx - kw / 2 + 1.4} ${HIP_Y + L1 + 4} q2.6 -1.6 4 -4" stroke="${ld}" stroke-width=".6" fill="none" opacity=".8"/>` +
+                sv `<path d="M${cx - aw / 2} ${ay - 4} q${aw / 2} 1.6 ${aw} -.4" stroke="${ld}" stroke-width=".6" fill="none" opacity=".7"/>` +
+                (L.legs === "jeans" ? sv `<path d="M${cx - 0.4} ${HIP_Y + L1 + 2} L${cx} ${ay - 1}" stroke="${shade(lc, 0.25)}" stroke-width=".5" stroke-dasharray="1.3 .9"/>` : "");
+        }
+        else if (L.legs === "shorts") {
+            thigh = limb(cx, HIP_Y + 10, L1 - 8, tw * 0.8, tw * 0.8, kw * 0.78, skf) + tube(cx, HIP_Y - 2, 23, tw * 1.04, tw * 1.08, lf) + sv `<path d="M${cx - tw * 0.54} ${HIP_Y + 18.6} h${tw * 1.08}" stroke="${ld}" stroke-width=".8"/>`;
+            shin = sv `<circle cx="${cx}" cy="${HIP_Y + L1}" r="${kw * 0.39}" fill="${sc}"/>` + limb(cx, HIP_Y + L1, L2, kw * 0.78, kw * 0.9, aw * 0.6, skf);
+        }
+        else if (L.legs === "leggings") {
+            thigh = limb(cx, HIP_Y - 2, L1 + 3, tw * 0.9, tw * 0.86, kw * 0.8, lf);
+            shin = sv `<circle cx="${cx}" cy="${HIP_Y + L1}" r="${kw * 0.4}" fill="${lc}"/>` + limb(cx, HIP_Y + L1, L2, kw * 0.8, kw * 0.9, aw * 0.62, lf);
+        }
+        else {
+            thigh = limb(cx, HIP_Y - 2, L1 + 3, tw * 0.84, tw * 0.82, kw * 0.78, skf);
+            shin = sv `<circle cx="${cx}" cy="${HIP_Y + L1}" r="${kw * 0.39}" fill="${L.tights ? shade(L.tights, dark) : sc}"/>` + limb(cx, HIP_Y + L1, L2, kw * 0.78, kw * 0.9, aw * 0.6, skf);
+        }
+        return sv `<g data-p="thigh${n}" data-px="${cx}" data-py="${HIP_Y}">${thigh}<g data-p="shin${n}" data-px="${cx}" data-py="${HIP_Y + L1}">${shin}<g data-p="foot${n}" data-px="${cx}" data-py="${ay}">${shoeSide(L, cx, ay, dark, sk)}</g></g></g>`;
+    };
+    const armPart = (n) => {
+        const dark = n === "F" ? -0.22 : 0, tc = shade(L.top, dark), sc = shade(sk, dark), x = cx + 1, y = SH_Y + 1, a = D.arm;
+        const tf = n === "F" ? tc : T, skf = n === "F" ? sc : K, td = shade(tc, -0.3);
+        const pat = (L.pattern === "stripes" || L.pattern === "check") && n === "N" ? `url(#${uid}p)` : "";
+        const ey = y + U1, wy = y + U1 + U2;
+        let up, fore;
+        if (L.sleeve === "long" || L.sleeve === "rolled")
+            up = limb(x, y, U1 + 2, a + 2.2, a + 1.4, a + 0.6, tf) + (pat ? limb(x, y, U1 + 2, a + 2.2, a + 1.4, a + 0.6, pat) : "") + sv `<path d="M${x + 1.6} ${ey - 4} l-2.4 2 M${x + 2} ${ey - 1.4} l-2 1.4" stroke="${td}" stroke-width=".6"/>`;
+        else if (L.sleeve === "short")
+            up = limb(x, y + 8, U1 - 6, a - 0.2, a, a * 0.86, skf) + tube(x, y, 14.5, a + 2.6, a + 2.4, tf) + (pat ? tube(x, y, 14.5, a + 2.6, a + 2.4, pat) : "") + sv `<path d="M${x - a / 2 - 1.2} ${y + 12.6} h${a + 2.4}" stroke="${td}" stroke-width=".7"/>` +
+                (L.garment === "police" ? sv `<rect x="${x - 3.4}" y="${y - 4.4}" width="6.8" height="2.6" rx=".8" fill="${shade("#2b3f73", dark)}"/><path d="M${x - 2.6} ${y + 2.4} h5.2 v3.4 q-2.6 2.4 -5.2 0z" fill="${shade("#5a6a8a", dark)}" stroke="#c9b25a" stroke-width=".4"/>` : "");
+        else
+            up = limb(x, y - 1, U1 + 2, a + 0.6, a + 0.8, a * 0.86, skf);
+        if (L.sleeve === "long")
+            fore = sv `<circle cx="${x}" cy="${ey}" r="${(a + 0.6) / 2}" fill="${tc}"/>` + limb(x, ey, U2 - 1, a + 0.6, a + 0.4, a * 0.84, tf) + (pat ? limb(x, ey, U2 - 1, a + 0.6, a + 0.4, a * 0.84, pat) : "") +
+                sv `<path d="M${x + 1.4} ${ey + 1} q-1.4 1.6 -3 1.2" stroke="${td}" stroke-width=".6" fill="none"/><rect x="${x - a * 0.46}" y="${wy - 3.2}" width="${a * 0.92}" height="${L.garment === "chef" ? 4 : 2.6}" rx="1" fill="${shade(tc, -0.1)}"/>`;
+        else
+            fore = sv `<circle cx="${x}" cy="${ey}" r="${(a * 0.86) / 2}" fill="${sc}"/>` + limb(x, ey, U2, a * 0.86, a * 0.94, a * 0.62, skf) +
+                (L.sleeve === "rolled" ? sv `<rect x="${x - a / 2 - 0.4}" y="${ey - 1.5}" width="${a + 0.8}" height="5" rx="2" fill="${shade(tc, -0.06)}"/>` : "") +
+                (L.tattoo && n === "N" ? sv `<path d="M${x - 1.6} ${ey + 6} q1.6 -2 3.2 0 M${x - a * 0.4} ${ey + 11} q${a * 0.4} 1.4 ${a * 0.8} 0" stroke="#2e4652" stroke-width=".7" fill="none" opacity=".7"/>` : "");
+        const watch = L.watch && n === "N" ? sv `<rect x="${x - a * 0.36}" y="${wy - 3.4}" width="${a * 0.72}" height="2.6" rx=".8" fill="${shade(L.watch, -0.25)}"/><rect x="${x - 1.2}" y="${wy - 4}" width="2.4" height="3.6" rx="1" fill="${L.watch}"/>` : "";
+        return sv `<g data-p="up${n}" data-px="${x}" data-py="${y}">${up}<g data-p="fore${n}" data-px="${x}" data-py="${ey}">${fore}<g data-p="hand${n}" data-px="${x}" data-py="${wy}">${hand(x, wy, sc, 1)}${watch}</g></g></g>`;
+    };
+    // the far leg, then the near leg (under the body, so the hem and the near hand go over it)
+    p.push(legPart("F"), legPart("N"));
+    p.push(`<g data-p="upper" data-px="${cx}" data-py="${HIP_Y}">`);
+    if (L.bag === "backpack")
+        p.push(sv `<path d="M${cx - D.bk + 1} ${SH_Y - 1} Q${cx - D.bk - 13} ${SH_Y + 2} ${cx - D.bk - 12} ${HIP_Y - 18} Q${cx - D.bk - 10} ${HIP_Y - 10} ${cx - D.bk + 1} ${HIP_Y - 12} Z" fill="${L.bagCol}"/><path d="M${cx - D.bk - 10} ${SH_Y + 14} q-1.6 8 0 14 l5 0 q1 -7 0 -14z" fill="${shade(L.bagCol, -0.15)}"/><path d="M${cx - D.bk - 4} ${SH_Y + 1} q-6 2 -6.6 10" stroke="${shade(L.bagCol, -0.3)}" stroke-width=".6" fill="none" stroke-dasharray="1 .8"/>`);
+    p.push(armPart("F"));
+    p.push(sideTorso(L, D, cx, uid));
+    if (L.legs === "skirt") {
+        const len = L.skirtLen - 4, y0 = HIP_Y - 5, sk2 = sv `M${cx - D.bk - 1 - D.seat * 0.5} ${y0} L${cx + D.fr + 0.4} ${y0} Q${cx + D.fr + 4} ${y0 + len * 0.6} ${cx + D.fr + 6} ${y0 + len} Q${cx} ${y0 + len + 3} ${cx - D.bk - 7} ${y0 + len} Q${cx - D.bk - 4} ${y0 + len * 0.5} ${cx - D.bk - 1 - D.seat * 0.5} ${y0} Z`;
+        p.push(`<path d="${sk2}" fill="${LG}"/>`, sv `<path d="M${cx - 2} ${y0 + 4} L${cx - 4} ${y0 + len} M${cx + 5} ${y0 + 4} L${cx + 8} ${y0 + len - 0.6}" stroke="${shade(L.legCol, -0.3)}" stroke-width=".7" opacity=".7"/>`);
+    }
+    if (L.bag === "cross")
+        p.push(sv `<path d="M${cx + 3} ${SH_Y - 2} L${cx - D.bk + 1} ${HIP_Y - 12}" stroke="${shade(L.bagCol, -0.3)}" stroke-width="2.2"/><rect x="${cx - D.bk - 6}" y="${HIP_Y - 16}" width="12" height="12" rx="2.4" fill="${L.bagCol}"/><path d="M${cx - D.bk - 6} ${HIP_Y - 13} q0 -3 3 -3 h6 q3 0 3 3 v3 h-12z" fill="${shade(L.bagCol, -0.2)}"/>`);
+    if (L.bag === "tote")
+        p.push(sv `<path d="M${cx - 6} ${SH_Y + 24} Q${cx - 4} ${SH_Y + 6} ${cx} ${SH_Y - 2} M${cx + 2} ${SH_Y + 24} Q${cx + 3} ${SH_Y + 8} ${cx + 2} ${SH_Y - 2}" stroke="${shade(L.bagCol, -0.3)}" stroke-width="1.6" fill="none"/><path d="M${cx - 8} ${SH_Y + 24} L${cx + 5} ${SH_Y + 24} L${cx + 6.4} ${SH_Y + 42} L${cx - 9.4} ${SH_Y + 42} Z" fill="${L.bagCol}"/><path d="M${cx - 8} ${SH_Y + 24} h13 l.3 3 h-13.6z" fill="${shade(L.bagCol, -0.18)}"/>`);
+    p.push(`<g data-p="head" data-px="${cx}" data-py="${NECK_Y}">${sideHead(L, cx, o.mood, uid)}</g>`);
+    p.push(armPart("N"));
+    p.push(`</g>`); // upper
+    p.push(`</g>`); // root
+    return p.join("");
+}
+// the torso in profile: the back's curve, chest, belly and seat by body type; the garment and its details
+function sideTorso(L, D, cx, uid) {
+    const { fr, bk, belly, seat, bust } = D, sk = L.skin, t = L.top, td = shade(t, -0.3), g = L.garment, s = [];
+    const f = g === "hivis" || g === "police" || g === "chef" ? 0 : bust, bot = HIP_Y + 3;
+    s.push(sv `<path d="M${cx - 5.6} ${NECK_Y - 9} L${cx + 3.4} ${NECK_Y - 5} L${cx + 4.8} ${SH_Y - 1} L${cx - 5} ${SH_Y - 1} Z" fill="${shade(sk, -0.1)}"/><path d="M${cx + 1} ${NECK_Y - 5.6} L${cx + 4} ${NECK_Y - 4.6} L${cx + 4.6} ${NECK_Y} Z" fill="${shade(sk, -0.4)}" opacity=".4"/>`);
+    const body = sv `M${cx - 4.6} ${SH_Y - 5.6} Q${cx - bk} ${SH_Y - 4.4} ${cx - bk} ${SH_Y + 5} C${cx - bk - 0.6} ${SH_Y + 20} ${cx - bk + 1.6} ${HIP_Y - 28} ${cx - bk + 1.4} ${HIP_Y - 18}` +
+        sv ` C${cx - bk + 1} ${HIP_Y - 12} ${cx - bk - 1 - seat} ${HIP_Y - 6} ${cx - bk - 0.4 - seat * 0.5} ${bot} L${cx + fr - 1} ${bot} C${cx + fr + belly} ${HIP_Y - 6} ${cx + fr + belly} ${HIP_Y - 18} ${cx + fr - 1 + belly * 0.3} ${HIP_Y - 24}` +
+        sv ` C${cx + fr - 1} ${HIP_Y - 30} ${cx + fr + 1 + f} ${SH_Y + 20} ${cx + fr} ${SH_Y + 10} Q${cx + fr - 1} ${SH_Y - 2} ${cx + 4} ${SH_Y - 5.6} Z`;
+    s.push(`<path d="${body}" fill="url(#${uid}t)"/>`);
+    if (L.pattern === "stripes" || L.pattern === "check")
+        s.push(`<path d="${body}" fill="url(#${uid}p)"/>`);
+    if (g === "tank")
+        s.push(sv `<ellipse cx="${cx + 1}" cy="${SH_Y + 2}" rx="${fr * 0.62}" ry="7" fill="${shade(sk, -0.04)}"/>`);
+    // light: the back in shadow, a soft light down the chest
+    s.push(sv `<path d="M${cx - bk + 2.6} ${SH_Y + 3} C${cx - bk + 2} ${SH_Y + 20} ${cx - bk + 3.6} ${HIP_Y - 26} ${cx - bk + 3.2} ${bot}" stroke="#000" stroke-width="3.6" fill="none" opacity=".12"/><path d="M${cx + fr - 2.4} ${SH_Y + 6} Q${cx + fr - 1.6} ${SH_Y + 18} ${cx + fr - 3} ${HIP_Y - 22}" stroke="#fff" stroke-width="1.6" fill="none" opacity=".12"/>`);
+    const belt = (col) => sv `<path d="M${cx - bk + 0.6 - seat * 0.5} ${HIP_Y - 5} L${cx + fr - 0.4 + belly * 0.6} ${HIP_Y - 5} L${cx + fr - 0.6 + belly * 0.6} ${HIP_Y - 0.6} L${cx - bk + 0.2 - seat * 0.6} ${HIP_Y - 0.6} Z" fill="${col}"/>`;
+    const rib = (col) => sv `<path d="M${cx - bk - seat * 0.5} ${HIP_Y - 3} L${cx + fr - 0.6 + belly * 0.6} ${HIP_Y - 3} L${cx + fr - 1} ${bot} L${cx - bk - 0.4 - seat * 0.5} ${bot} Z" fill="${col}"/>`;
+    const hem = sv `<path d="M${cx - bk - seat * 0.5} ${bot - 1.4} L${cx + fr - 1} ${bot - 1.4}" stroke="${td}" stroke-width=".7"/>`;
+    const fx = cx + fr - 1.4; // the front edge, where plackets and zips run
+    switch (g) {
+        case "tee":
+        case "longtee":
+        case "polo":
+        case "tank":
+            s.push(sv `<path d="M${cx + 4} ${SH_Y - 5.4} Q${cx + 5} ${SH_Y - 1.6} ${cx + 7.6} ${SH_Y - 2.2}" stroke="${shade(t, -0.18)}" stroke-width="1.4" fill="none"/>`, hem);
+            if (g === "polo")
+                s.push(sv `<path d="M${cx + 2} ${SH_Y - 5} L${cx + 8.6} ${SH_Y - 2.4} L${cx + 4} ${SH_Y} Z" fill="${shade(t, 0.06)}" stroke="${td}" stroke-width=".4"/><path d="M${fx} ${SH_Y - 1} v10" stroke="${td}" stroke-width=".6"/>`);
+            if (L.pattern === "graphic")
+                s.push(sv `<circle cx="${fx - 2}" cy="${SH_Y + 17}" r="2.6" fill="${L.patCol}"/>`);
+            break;
+        case "dress":
+            s.push(sv `<path d="M${cx - bk + 1.4} ${HIP_Y - 23} L${cx + fr - 0.6} ${HIP_Y - 23}" stroke="${td}" stroke-width="2.6"/>`);
+            break;
+        case "hoodie":
+        case "zip":
+        case "bomber": {
+            if (g !== "bomber" && L.hat !== "hood")
+                s.push(sv `<path d="M${cx - bk + 1} ${SH_Y - 1} Q${cx - bk - 6} ${SH_Y - 9} ${cx - bk + 3.4} ${NECK_Y - 7} Q${cx - 1} ${NECK_Y - 5} ${cx + 1} ${SH_Y - 3} Z" fill="${shade(t, -0.15)}"/><path d="M${cx - bk + 2} ${SH_Y - 2} Q${cx - bk - 2} ${SH_Y - 7} ${cx - bk + 4} ${NECK_Y - 5}" stroke="${td}" stroke-width=".7" fill="none"/>`);
+            if (g === "hoodie")
+                s.push(sv `<path d="M${cx + 5} ${SH_Y - 3} q1 8 .6 15" stroke="${lum(t) > 0.6 ? "#7a7a7a" : "#ecebe6"}" stroke-width=".9" fill="none"/><path d="M${fx - 9} ${HIP_Y - 21} L${fx + 0.4 + belly * 0.4} ${HIP_Y - 21} L${fx + 0.6 + belly * 0.5} ${HIP_Y - 5} L${fx - 9} ${HIP_Y - 5} Q${fx - 6} ${HIP_Y - 13} ${fx - 9} ${HIP_Y - 21} Z" fill="${shade(t, -0.05)}" stroke="${td}" stroke-width=".6"/>`);
+            else
+                s.push(sv `<path d="M${fx} ${SH_Y - 3} Q${fx + 1.6} ${SH_Y + 16} ${fx + belly * 0.6} ${bot}" stroke="#a8a8a8" stroke-width="1" fill="none" stroke-dasharray=".6 .5"/><path d="M${cx + 3} ${SH_Y - 6} L${cx + 8} ${SH_Y - 5} L${cx + 7.4} ${SH_Y - 1} L${cx + 3} ${SH_Y - 2} Z" fill="${shade(t, -0.12)}"/>`);
+            if (L.role === "gang")
+                s.push(sv `<path d="M${cx + 2} ${SH_Y - 2} Q${cx + 9} ${SH_Y + 8} ${cx + 8} ${SH_Y + 14}" stroke="#d8d0b0" stroke-width="1.2" fill="none" stroke-dasharray="1.5 1"/>`);
+            s.push(rib(shade(t, -0.1)));
+            break;
+        }
+        case "blazer":
+            s.push(sv `<path d="M${cx + 3.4} ${SH_Y - 5.6} L${fx + 1.4} ${SH_Y - 2} L${fx + 0.6} ${SH_Y + 26} L${cx + 6} ${SH_Y + 10} Z" fill="${L.top2}"/>`);
+            if (L.tie)
+                s.push(sv `<path d="M${fx - 0.4} ${SH_Y} L${fx + 1.6} ${SH_Y + 1} L${fx + 1.8} ${SH_Y + 24} L${fx} ${SH_Y + 26} Z" fill="${L.tie}"/>`);
+            s.push(sv `<path d="M${cx + 3} ${SH_Y - 5.4} L${fx + 0.6} ${SH_Y + 28} L${cx + 6} ${SH_Y + 12} L${cx + 5.4} ${SH_Y + 2} Z" fill="${shade(t, -0.12)}" stroke="${shade(t, -0.4)}" stroke-width=".5"/>`, sv `<path d="M${cx - bk - seat * 0.5} ${bot} L${cx - bk - seat * 0.5 - 0.4} ${bot + 5} L${fx + 1} ${bot + 5} L${fx + 0.4} ${bot} Z" fill="${t}"/><path d="M${cx + 2} ${HIP_Y - 12} h7" stroke="${shade(t, -0.45)}" stroke-width="1.1"/><circle cx="${fx}" cy="${SH_Y + 31}" r="1" fill="${shade(t, -0.5)}"/>`);
+            break;
+        case "shirt":
+            s.push(sv `<path d="M${cx + 2.6} ${SH_Y - 6} L${cx + 8.6} ${SH_Y - 3} L${cx + 5} ${SH_Y + 1} Z" fill="${shade(t, 0.06)}" stroke="${td}" stroke-width=".4"/><path d="M${fx - 1} ${SH_Y + 1} L${fx - 0.6 + belly * 0.4} ${bot}" stroke="${td}" stroke-width=".5"/>`, [SH_Y + 9, SH_Y + 18, SH_Y + 27, SH_Y + 36, SH_Y + 45].map((y, i) => sv `<circle cx="${fx - 0.2 + (i > 2 ? belly * 0.4 : 0)}" cy="${y}" r=".7" fill="${lum(t) > 0.7 ? "#c0c0c0" : shade(t, 0.5)}"/>`).join(""));
+            s.push(L.job === "office" || L.job === "retired" ? belt(shade(L.legCol, -0.4)) : hem);
+            break;
+        case "sweater":
+        case "cardigan":
+            s.push(sv `<path d="M${cx + 4} ${SH_Y - 5.4} Q${cx + 5} ${SH_Y - 1.4} ${cx + 7.8} ${SH_Y - 2}" stroke="${shade(t, -0.15)}" stroke-width="2.4" fill="none"/>`, rib(shade(t, -0.1)));
+            if (g === "cardigan")
+                s.push(sv `<path d="M${cx + 6} ${SH_Y - 3} L${fx} ${SH_Y + 20} L${fx + belly * 0.5} ${bot}" stroke="${shade(t, -0.18)}" stroke-width="2" fill="none"/>` + [SH_Y + 24, SH_Y + 33, SH_Y + 42].map((y) => sv `<circle cx="${fx}" cy="${y}" r=".9" fill="${shade(t, 0.35)}"/>`).join(""));
+            if (L.pattern === "band")
+                s.push(sv `<path d="M${cx - bk} ${SH_Y + 12} L${cx + fr + 0.4} ${SH_Y + 12} L${cx + fr + 0.4} ${SH_Y + 19} L${cx - bk} ${SH_Y + 19} Z" fill="${L.patCol}"/>`);
+            break;
+        case "hivis":
+            s.push(sv `<path d="M${cx - bk - 0.4} ${SH_Y - 1} L${cx + fr + 0.4} ${SH_Y + 1} L${cx + fr + 0.4 + belly * 0.5} ${HIP_Y} L${cx - bk - 0.6 - seat * 0.5} ${HIP_Y} Z" fill="${L.vest}"/><ellipse cx="${cx + 1}" cy="${SH_Y + 6}" rx="${fr * 0.55}" ry="8" fill="${L.top}"/>`, sv `<path d="M${cx - bk - 0.4} ${SH_Y + 26} L${cx + fr + 0.6} ${SH_Y + 26} M${cx - bk - 0.4} ${HIP_Y - 12} L${cx + fr + 0.6 + belly * 0.5} ${HIP_Y - 12}" stroke="#d8dcdc" stroke-width="3.2"/><path d="M${cx - bk - 0.4} ${SH_Y + 26} L${cx + fr + 0.6} ${SH_Y + 26} M${cx - bk - 0.4} ${HIP_Y - 12} L${cx + fr + 0.6 + belly * 0.5} ${HIP_Y - 12}" stroke="#fff" stroke-width=".6"/>`, sv `<path d="M${cx - bk} ${HIP_Y - 5} L${cx + fr + belly * 0.5} ${HIP_Y - 5} L${cx + fr + belly * 0.5} ${HIP_Y - 0.6} L${cx - bk} ${HIP_Y - 0.6} Z" fill="#7a4e2a"/><path d="M${cx + 1} ${HIP_Y - 3} L${cx + 10} ${HIP_Y - 3} L${cx + 9.4} ${HIP_Y + 9} Q${cx + 5} ${HIP_Y + 12} ${cx + 1.4} ${HIP_Y + 9} Z" fill="#7a4e2a" stroke="#5a3418" stroke-width=".6"/><rect x="${cx + 3}" y="${HIP_Y - 9}" width="1.6" height="6" fill="#d6b030"/><rect x="${cx + 6}" y="${HIP_Y - 9.6}" width="2" height="4.6" rx=".6" fill="#c0392b"/>`, sv `<rect x="${cx - bk + 2}" y="${HIP_Y - 2}" width="1.6" height="15" rx=".6" fill="#a8763a"/><path d="M${cx - bk - 0.4} ${HIP_Y - 3.6} h6.4 l-.6 2.4 h-5.2 z" fill="#6a6a70"/>`);
+            break;
+        case "scrubs":
+            s.push(sv `<path d="M${cx + 4} ${SH_Y - 5.4} L${fx - 1} ${SH_Y + 6}" stroke="${shade(t, -0.2)}" stroke-width="1.3"/><path d="M${cx + 5} ${SH_Y - 4.6} Q${fx + 1.4} ${SH_Y + 12} ${fx} ${SH_Y + 24}" stroke="#2a5aa8" stroke-width="1" fill="none"/><rect x="${fx - 1.6}" y="${SH_Y + 23}" width="4" height="7.6" rx=".7" fill="#f4f6f8" stroke="#8a96a0" stroke-width=".4"/>`, sv `<rect x="${cx + 1}" y="${SH_Y + 12}" width="6.4" height="6.6" rx=".8" fill="${shade(t, -0.06)}" stroke="${td}" stroke-width=".5"/><rect x="${cx + 2.4}" y="${SH_Y + 9}" width="1.2" height="4" fill="#2a4a8a"/>`, hem);
+            break;
+        case "chef":
+            s.push(sv `<path d="M${cx + 3.6} ${SH_Y - 6.4} L${cx + 8.6} ${SH_Y - 5.2} L${cx + 8.4} ${SH_Y - 1.6} L${cx + 3.6} ${SH_Y - 2.4} Z" fill="${shade(t, -0.06)}"/>`, [SH_Y + 8, SH_Y + 17, SH_Y + 26, SH_Y + 35].map((y) => sv `<circle cx="${fx - 0.8}" cy="${y}" r="1.3" fill="#c8c2b4"/><circle cx="${fx - 7}" cy="${y}" r="1.2" fill="#c8c2b4" opacity=".8"/>`).join(""), sv `<path d="M${cx - 1} ${HIP_Y - 13} L${cx + fr + 1 + belly * 0.4} ${HIP_Y - 13} L${cx + fr + 4} ${HIP_Y + 28} L${cx - 1} ${HIP_Y + 28} Z" fill="${L.apron}" stroke="${shade(L.apron, -0.15)}" stroke-width=".5"/><path d="M${cx - bk} ${HIP_Y - 13} L${cx} ${HIP_Y - 13}" stroke="${shade(L.apron, -0.1)}" stroke-width="1.6"/>`);
+            break;
+        case "police":
+            s.push(sv `<path d="M${cx + 2.6} ${SH_Y - 6} L${cx + 8.4} ${SH_Y - 3} L${cx + 4.6} ${SH_Y} Z" fill="${shade(t, 0.08)}"/><path d="M${cx - bk - 0.4} ${SH_Y - 1} L${cx + fr + 0.6} ${SH_Y + 1} L${cx + fr + 0.6} ${HIP_Y - 5} L${cx - bk - 0.6} ${HIP_Y - 5} Z" fill="#1a1d26"/>`, sv `<path d="M${cx - bk - 0.4} ${SH_Y + 30} L${cx + fr + 0.6} ${SH_Y + 30} M${cx - bk - 0.4} ${HIP_Y - 11} L${cx + fr + 0.6} ${HIP_Y - 11}" stroke="#c9d2d6" stroke-width="2.6"/><path d="M${fx - 3} ${SH_Y + 8} h4 v3 q0 3 -2 4 q-2 -1 -2 -4z" fill="#d6b44c"/><rect x="${cx + 4.6}" y="${SH_Y - 1.4}" width="4.4" height="8" rx="1.2" fill="#111"/><rect x="${cx + 5.6}" y="${SH_Y - 5.6}" width="1.2" height="4.4" fill="#111"/>`, belt("#141414"), sv `<rect x="${cx + fr - 6}" y="${HIP_Y - 7}" width="6" height="9" rx="1" fill="#202024"/><rect x="${cx - bk + 1}" y="${HIP_Y - 7}" width="7" height="9" rx="1" fill="#202024"/><rect x="${cx - 2}" y="${HIP_Y - 6.4}" width="4" height="6.4" rx=".8" fill="#202024"/>`);
+            break;
+        case "apron":
+            s.push(sv `<path d="M${cx + 2.6} ${SH_Y - 6} L${cx + 8.4} ${SH_Y - 3} L${cx + 4.6} ${SH_Y} Z" fill="${shade(t, 0.08)}"/><path d="M${fx - 2} ${SH_Y + 8} L${fx + 1.4} ${SH_Y + 10} L${fx + 4 + belly * 0.5} ${HIP_Y + 26} L${cx} ${HIP_Y + 26} L${cx + 2} ${HIP_Y - 18} Q${cx + 4} ${SH_Y + 14} ${fx - 2} ${SH_Y + 8} Z" fill="${L.apron}"/>`, sv `<path d="M${cx + 2} ${HIP_Y - 22} L${cx - bk - 1} ${HIP_Y - 22} l-3 3 M${cx - bk - 1} ${HIP_Y - 22} l-2.4 6" stroke="${L.apron}" stroke-width="1.4" fill="none"/><path d="M${fx - 2} ${SH_Y + 8} L${cx + 4} ${SH_Y - 5}" stroke="${L.apron}" stroke-width="1.4"/><rect x="${cx + 3}" y="${HIP_Y - 11}" width="${fr - 1}" height="10" rx="1" fill="${shade(L.apron, -0.06)}" stroke="${shade(L.apron, -0.18)}" stroke-width=".5"/>`);
+            break;
+    }
+    if (L.scarf && g !== "chef")
+        s.push(sv `<path d="M${cx - 6.4} ${SH_Y - 7} Q${cx} ${SH_Y - 4} ${cx + 6.4} ${SH_Y - 6} L${cx + 6.8} ${SH_Y - 1} Q${cx} ${SH_Y + 1.6} ${cx - 6.6} ${SH_Y - 2} Z" fill="${L.scarf}"/><path d="M${cx + 4} ${SH_Y - 2} L${cx + 8.6} ${SH_Y - 1.6} L${cx + 10} ${SH_Y + 20} L${cx + 6} ${SH_Y + 20} Z" fill="${shade(L.scarf, -0.2)}"/>`);
+    if (L.bag === "backpack")
+        s.push(sv `<path d="M${cx - 3} ${SH_Y - 4} Q${cx + 4} ${SH_Y + 2} ${cx + 3} ${SH_Y + 26}" stroke="${shade(L.bagCol, -0.3)}" stroke-width="2.8" fill="none"/>`);
+    return s.join("");
+}
+// the head in profile, facing right
+function sideHead(L, cx, mood, uid) {
+    const s = [], hy = HEAD_Y, ink = "#241a14", sk = L.skin, SG = `url(#${uid}s)`, M = MOODFACE[mood], t0 = hy - 15;
+    const hb = L.hair, hd = shade(hb, -0.32), hh = shade(hb, lum(hb) < 0.2 ? 0.34 : 0.28), HG = `url(#${uid}h)`, st = L.hairStyle;
+    const nt = 14.4 + L.nose * 0.5 + (L.seed % 3 === 0 ? 0.5 : 0), bump = L.seed % 5 === 0 ? 0.9 : L.seed % 5 === 1 ? -0.4 : 0.2;
+    const chin = L.face === "square" ? 13 : L.face === "heart" ? 11.6 : L.face === "round" ? 12 : 12.4, jawA = L.face === "square" ? 11.6 : 10.4;
+    const old = L.age === "older" || L.age === "elderly";
+    // behind the head: a hood, long hair, a ponytail, an afro, locs and braids
+    if (L.hat === "hood")
+        s.push(sv `<path d="M${cx - 16.5} ${hy + 17} C${cx - 19} ${hy - 6} ${cx - 12} ${t0 - 8} ${cx + 1} ${t0 - 7.4} C${cx + 12} ${t0 - 7} ${cx + 15} ${t0 + 1} ${cx + 14.4} ${hy - 2} L${cx + 9} ${hy + 6} L${cx + 6} ${hy + 17} Z" fill="${shade(L.top, -0.28)}"/>`);
+    if (st === "long" || st === "wavy")
+        s.push(sv `<path d="M${cx - 3} ${hy - 16} C${cx - 15} ${hy - 16} ${cx - 16.5} ${hy + 4} ${cx - 16} ${hy + 20} C${cx - 15.5} ${hy + 30} ${cx - 13} ${hy + 37} ${cx - 10} ${hy + 39} ${st === "wavy" ? sv `Q${cx - 8} ${hy + 35} ${cx - 5} ${hy + 37}` : sv `L${cx - 3} ${hy + 37}`} C${cx - 3} ${hy + 26} ${cx - 1} ${hy + 14} ${cx + 1} ${hy + 6} Z" fill="${hd}"/>`);
+    if (st === "bob")
+        s.push(sv `<path d="M${cx - 2} ${hy - 16} C${cx - 14} ${hy - 16} ${cx - 16.6} ${hy - 2} ${cx - 14.4} ${hy + 13.6} L${cx + 2.6} ${hy + 13.6} L${cx + 2} ${hy - 4} Z" fill="${hd}"/>`);
+    if (st === "ponytail")
+        s.push(sv `<path d="M${cx - 10} ${hy - 9} C${cx - 20} ${hy - 10} ${cx - 21} ${hy + 4} ${cx - 17.4} ${hy + 20} C${cx - 15.6} ${hy + 10} ${cx - 14} ${hy + 1} ${cx - 11.4} ${hy - 4} Z" fill="${HG}"/><path d="M${cx - 13} ${hy - 6} q-5 6 -4.4 22" stroke="${hd}" stroke-width=".6" fill="none"/>`);
+    if (st === "afro")
+        s.push(`<path d="${bumpy(cx - 2.5, hy - 5, 19, 19.5, 18, 1.4)}" fill="${HG}"/>`);
+    if (st === "curls" && L.female)
+        s.push(`<path d="${bumpy(cx - 3, hy - 1, 15.6, 17, 16, 1.2)}" fill="${hd}"/>`);
+    if (st === "locs" || st === "braids") {
+        const w = st === "locs" ? 2.7 : 1.9, len = st === "locs" ? 30 : 36, fr = rng(L.seed + 5);
+        for (let i = 0; i < 7; i++) {
+            const x0 = cx - 13 + i * 2.2, y0 = hy - 8 + i * 1.6, x1 = x0 - 4 - fr() * 3, y1 = hy + len - i * 2 + fr() * 4;
+            s.push(sv `<path d="M${x0} ${y0} Q${x0 - 3} ${(y0 + y1) / 2} ${x1} ${y1}" stroke="${i % 2 ? hb : hd}" stroke-width="${w}" stroke-linecap="round" fill="none"/>`);
+            if (st === "braids")
+                s.push(sv `<path d="M${x0} ${y0} Q${x0 - 3} ${(y0 + y1) / 2} ${x1} ${y1}" stroke="${hh}" stroke-width="${w - 0.6}" stroke-dasharray=".6 1.1" fill="none" opacity=".7"/>`);
+        }
+    }
+    // the head: cranium, brow, nose, lips, chin and jaw
+    s.push(sv `<path d="M${cx - 10.5} ${hy + 5} C${cx - 14.5} ${hy - 3} ${cx - 12.5} ${hy - 15.6} ${cx + 0.5} ${hy - 15.6} C${cx + 8.5} ${hy - 15.6} ${cx + 12} ${hy - 11} ${cx + 12.3} ${hy - 5} Q${cx + 13} ${hy - 2.2} ${cx + 12.4} ${hy - 0.6}` +
+        sv ` Q${cx + 13 + bump} ${hy + 1.6} ${cx + nt} ${hy + 4.6} Q${cx + nt + 0.5} ${hy + 6} ${cx + nt - 1.9} ${hy + 6.2} Q${cx + 12.8} ${hy + 6.2} ${cx + 12.5} ${hy + 6.9} Q${cx + 13.5} ${hy + 7.6} ${cx + 13.3} ${hy + 8.5} L${cx + 12.7} ${hy + 8.9}` +
+        sv ` Q${cx + 13.5} ${hy + 9.6} ${cx + 12.7} ${hy + 10.8} Q${cx + 12} ${hy + 11.2} ${cx + chin - 0.4} ${hy + 12.4} Q${cx + chin + 0.3} ${hy + 15.6} ${cx + 8} ${hy + 15.8} Q${cx + 1} ${hy + 15.4} ${cx - 3.5} ${hy + jawA} Q${cx - 7.5} ${hy + 8.6} ${cx - 10.5} ${hy + 5} Z" fill="${SG}"/>`);
+    s.push(sv `<path d="M${cx + 7} ${hy + 14.6} Q${cx + 1} ${hy + 14.2} ${cx - 3} ${hy + jawA - 0.6}" stroke="${shade(sk, -0.25)}" stroke-width="1.6" fill="none" opacity=".5"/><path d="M${cx + 3.4} ${hy + 2} q2 3 5.6 3.4" stroke="${shade(sk, -0.18)}" stroke-width="1.6" fill="none" opacity=".25"/><ellipse cx="${cx + 3}" cy="${hy - 9}" rx="5" ry="2.6" fill="#fff" opacity=".1"/>`);
+    if (old)
+        s.push(sv `<path d="M${cx + 8.4} ${hy - 9} q2 .2 3.4 1 M${cx + 8} ${hy - 11} q2 .2 3 1 M${cx + 11.6} ${hy + 6.6} q-1.6 1.6 -1.4 4" stroke="${shade(sk, -0.24)}" stroke-width=".55" fill="none"/>`);
+    // the ear
+    s.push(sv `<path d="M${cx - 0.6} ${hy - 2.4} C${cx - 5} ${hy - 3.4} ${cx - 5.4} ${hy + 5.4} ${cx - 2.4} ${hy + 7.2} Q${cx - 0.8} ${hy + 7.6} ${cx - 0.4} ${hy + 5.2} C${cx + 0.4} ${hy + 2.6} ${cx + 0.6} ${hy - 0.6} ${cx - 0.6} ${hy - 2.4} Z" fill="${shade(sk, -0.06)}"/>` +
+        sv `<path d="M${cx - 1.4} ${hy - 0.8} C${cx - 4} ${hy - 0.6} ${cx - 4} ${hy + 4.4} ${cx - 2.2} ${hy + 5.2} M${cx - 0.8} ${hy + 1.6} q-1 .8 0 1.8" stroke="${shade(sk, -0.3)}" stroke-width=".65" fill="none"/>`);
+    if (L.earring)
+        s.push(L.female && L.seed % 2 ? sv `<circle cx="${cx - 2.2}" cy="${hy + 9}" r="1.6" fill="none" stroke="#d6b44c" stroke-width=".6"/>` : sv `<circle cx="${cx - 2.2}" cy="${hy + 7.4}" r=".9" fill="#e3c25a"/>`);
+    const blushO = mood === "drunk" ? 0.4 : mood === "happy" ? (L.female || L.blush ? 0.28 : 0.12) : L.blush ? 0.2 : 0;
+    if (blushO)
+        s.push(sv `<ellipse cx="${cx + 8}" cy="${hy + 5.4}" rx="2.6" ry="1.7" fill="#e0606e" opacity="${blushO}"/>`);
+    if (L.freckles)
+        s.push(sv `<g fill="${shade(sk, -0.3)}" opacity=".55"><circle cx="${cx + 9}" cy="${hy + 3.6}" r=".4"/><circle cx="${cx + 10.6}" cy="${hy + 4.6}" r=".4"/><circle cx="${cx + 7.6}" cy="${hy + 4.8}" r=".4"/><circle cx="${cx + 12.4}" cy="${hy + 2.6}" r=".4"/></g>`);
+    // the eye from the side, its lid and lashes, the brow
+    const ex = cx + 9.3, ey = hy + 0.6, open = M.o, up = 2.1 * open, dn = 1.4 * M.lo;
+    const shape = sv `M${ex - 1.7} ${ey + 0.1} Q${ex + 0.2} ${ey - up} ${ex + 2.1} ${ey - 0.5} Q${ex + 0.6} ${ey + dn} ${ex - 1.7} ${ey + 0.1} Z`;
+    s.push(`<defs><clipPath id="${uid}c"><path d="${shape}"/></clipPath></defs>`, `<g clip-path="url(#${uid}c)"><path d="${shape}" fill="#f8f5ef"/>` + sv `<ellipse cx="${ex + 0.8}" cy="${ey - 0.1}" rx="1.05" ry="1.7" fill="${L.eyeCol}"/><ellipse cx="${ex + 1}" cy="${ey - 0.1}" rx=".5" ry=".9" fill="#0e0a08"/><circle cx="${ex + 0.5}" cy="${ey - 0.8}" r=".4" fill="#fff"/><path d="M${ex - 2} ${ey - up - 1} L${ex + 2.4} ${ey - up - 1} L${ex + 2.4} ${ey - 0.5} Q${ex} ${ey - up * 0.5} ${ex - 2} ${ey + 0.2} Z" fill="${shade(sk, -0.45)}" opacity=".22"/></g>`, sv `<path d="M${ex - 2} ${ey - 0.1} Q${ex + 0.2} ${ey - up - 0.2} ${ex + 2.2} ${ey - 0.55}" stroke="${ink}" stroke-width="${L.lashes ? 1.2 : 0.95}" fill="none" stroke-linecap="round"/><path d="M${ex - 1.4} ${ey - up - 0.8} Q${ex + 0.4} ${ey - up - 1.8} ${ex + 1.6} ${ey - up - 0.6}" stroke="${shade(sk, -0.24)}" stroke-width=".5" fill="none"/>`);
+    if (L.lashes)
+        s.push(sv `<path d="M${ex + 1.6} ${ey - up * 0.7} l1.2 -.8 M${ex + 0.6} ${ey - up * 0.95} l.8 -1.1" stroke="${ink}" stroke-width=".5" stroke-linecap="round"/>`);
+    if (L.age === "elderly" || mood === "tired")
+        s.push(sv `<path d="M${ex - 1.4} ${ey + dn + 1} q1.6 1 3 0" stroke="${shade(sk, -0.28)}" stroke-width=".5" fill="none"/>`);
+    s.push(`<g data-p="lids" opacity="0">` + sv `<path d="M${ex - 2} ${ey + 0.2} Q${ex + 0.2} ${ey - 3} ${ex + 2.5} ${ey - 0.6} Q${ex + 0.6} ${ey + 2} ${ex - 2} ${ey + 0.2} Z" fill="${SG}"/><path d="M${ex - 1.8} ${ey + 0.4} q2 1.1 4 -.2" stroke="${ink}" stroke-width=".9" fill="none"/>` + `</g>`);
+    const tilt = mood === "drunk" ? 0.3 : M.tilt, by = ey - 4.3 - M.lift, th = L.brow;
+    s.push(sv `<path d="M${ex - 2.6} ${by + 0.6 - tilt * 0.2 + th * 0.2} Q${ex} ${by - L.arch * 0.6 + th * 0.3} ${ex + 2.9} ${by + tilt * 0.55 + th * 0.4} L${ex + 3} ${by + tilt * 0.55 - th * 0.6} Q${ex} ${by - L.arch * 0.6 - th * 0.75} ${ex - 2.6} ${by + 0.2 - tilt * 0.2} Z" fill="${browColOf(L)}"/>`);
+    // nose: the wing and nostril, a light on the bridge
+    s.push(sv `<path d="M${cx + nt - 3} ${hy + 4.2} q-1.3 .9 -.4 2" stroke="${shade(sk, -0.3)}" stroke-width=".6" fill="none"/><ellipse cx="${cx + nt - 2.3}" cy="${hy + 5.8}" rx=".75" ry=".3" fill="${shade(sk, -0.5)}" opacity=".6"/><path d="M${cx + 13} ${hy + 0.8} Q${cx + 13.6 + bump * 0.6} ${hy + 2.4} ${cx + nt - 0.8} ${hy + 4}" stroke="#fff" stroke-width=".7" fill="none" opacity=".2"/>`);
+    if (mood === "drunk")
+        s.push(sv `<ellipse cx="${cx + nt - 1}" cy="${hy + 4.6}" rx="1.6" ry="1.2" fill="#e0505a" opacity=".45"/>`);
+    // facial hair
+    const fx = cx + 12.7;
+    if (L.beard && L.beard !== "moustache") {
+        const v = L.beard === "full" ? 1.6 : L.beard === "short" ? 0.6 : 0;
+        const d = L.beard === "goatee" ? sv `M${fx - 1.8} ${hy + 10.6} Q${fx + 0.6} ${hy + 10.4} ${cx + chin + 0.8} ${hy + 12.6} Q${cx + chin + 1.2} ${hy + 16.6} ${cx + 8} ${hy + 16.8} Q${cx + 7} ${hy + 13.6} ${fx - 1.8} ${hy + 10.6} Z`
+            : sv `M${cx + 0.8} ${hy - 1.6} L${cx + 1.8} ${hy + 4.6} Q${cx + 6} ${hy + 8.4} ${cx + 10.4} ${hy + 8.2} L${fx - 0.4} ${hy + 10.8} L${cx + chin + 0.4 + v * 0.4} ${hy + 12.2} Q${cx + chin + 1 + v} ${hy + 16.4 + v} ${cx + 8} ${hy + 16 + v} Q${cx + 1} ${hy + 15.8 + v} ${cx - 3.8 - v * 0.4} ${hy + jawA} Q${cx - 2} ${hy + 5} ${cx - 0.4} ${hy - 1.6} Z`;
+        s.push(L.beard === "stubble" ? `<path d="${d}" fill="${lum(hb) > 0.5 ? shade(hb, -0.3) : hb}" opacity=".22"/>` : `<path d="${d}" fill="${hb}"/>`);
+    }
+    // the lips and mouth by mood
+    const lc = L.lip, lD = shade(lc, -0.22);
+    s.push(sv `<path d="M${cx + 12.5} ${hy + 6.9} Q${cx + 13.5} ${hy + 7.6} ${cx + 13.3} ${hy + 8.5} L${cx + 11.6} ${hy + 8.7} Q${cx + 11.8} ${hy + 7.6} ${cx + 12.5} ${hy + 6.9} Z" fill="${lD}"/><path d="M${cx + 12.7} ${hy + 8.9} Q${cx + 13.5} ${hy + 9.6} ${cx + 12.7} ${hy + 10.8} Q${cx + 11.6} ${hy + 10.6} ${cx + 11.4} ${hy + 9} Z" fill="${lc}"/>`);
+    const mk = mood === "happy" ? 1.2 : mood === "angry" ? -0.9 : mood === "tired" ? -0.5 : mood === "drunk" ? 0.7 : 0;
+    if (mood === "scared")
+        s.push(sv `<path d="M${cx + 13.4} ${hy + 8.4} Q${cx + 11.6} ${hy + 9.6} ${cx + 13.2} ${hy + 11.2} L${cx + 13.8} ${hy + 11} Q${cx + 13} ${hy + 9.6} ${cx + 13.8} ${hy + 8.6} Z" fill="#5c1f26"/><path d="M${cx + 13.7} ${hy - 7.4} q1.6 3 0 4.6 q-1.6 -1.6 0 -4.6" fill="#a9d6ff"/>`);
+    else
+        s.push(sv `<path d="M${cx + 13} ${hy + 8.8} Q${cx + 11.8} ${hy + 9 - mk * 0.2} ${cx + 10.4} ${hy + 8.8 - mk}" stroke="${shade(lc, -0.5)}" stroke-width=".7" fill="none" stroke-linecap="round"/>`);
+    if (mood === "happy")
+        s.push(sv `<path d="M${cx + 13.1} ${hy + 8.7} L${cx + 11.6} ${hy + 8.8} L${cx + 12.8} ${hy + 9.5} Z" fill="#fbf8f2"/><path d="M${cx + 9.6} ${hy + 6.4} q-.8 1.6 .2 3.2" stroke="${shade(sk, -0.22)}" stroke-width=".55" fill="none"/>`);
+    if (L.beard === "full" || L.beard === "short" || L.beard === "moustache" || L.beard === "goatee")
+        s.push(sv `<path d="M${cx + 10.4} ${hy + 7.4} Q${cx + 12.6} ${hy + 6.2} ${cx + 13.9} ${hy + 7.8} Q${cx + 12.6} ${hy + 8.4} ${cx + 10.4} ${hy + 8.4} Z" fill="${hb}"/>`);
+    // glasses from the side
+    if (L.glasses) {
+        const c = L.frame, sun = L.glasses === "sun";
+        s.push(sv `<rect x="${ex - 1.4}" y="${ey - 2.7}" width="${L.glasses === "round" ? 4.4 : 4}" height="5.4" rx="${L.glasses === "round" ? 2.2 : 1.2}" fill="${sun ? "#1c2430" : "#fff"}" fill-opacity="${sun ? 0.88 : 0.12}" stroke="${c}" stroke-width="${L.glasses === "browline" ? 0.6 : 0.9}"/><path d="M${ex - 1.4} ${ey - 0.8} L${cx - 0.6} ${hy}" stroke="${c}" stroke-width=".85"/>` + (L.glasses === "browline" ? sv `<path d="M${ex - 1.4} ${ey - 2.4} h4" stroke="${c}" stroke-width="1.5"/>` : ""));
+    }
+    // hair from the side
+    const rec = old && !L.female ? 2.2 : 0;
+    const capS = (v, nape, hl) => sv `M${cx + 10.6 - hl * 0.25} ${hy - 9.5 + hl * 0.45} C${cx + 12 + v * 0.3} ${hy - 15 - v} ${cx + 4} ${hy - 16.6 - v} ${cx - 2} ${hy - 16.4 - v} C${cx - 12 - v} ${hy - 16 - v * 0.6} ${cx - 15 - v} ${hy - 5} ${cx - 11.8 - v * 0.4} ${hy + nape}` +
+        sv ` L${cx - 9} ${hy + nape} Q${cx - 6.5} ${hy - 0.4} ${cx - 3.8} ${hy - 2.2} Q${cx - 1.4} ${hy - 4.2} ${cx + 0.6} ${hy - 2.6} L${cx + 1.4} ${hy + 3.2} L${cx + 2.8} ${hy + 3.2} Q${cx + 3.2} ${hy - 5.4} ${cx + 6} ${hy - 7.4} Q${cx + 8.6} ${hy - 9 + hl * 0.3} ${cx + 10.6 - hl * 0.25} ${hy - 9.5 + hl * 0.45} Z`;
+    const strands = (ds, col = hd, w = 0.55) => `<path d="${ds.join(" ")}" stroke="${col}" stroke-width="${w}" fill="none" stroke-linecap="round"/>`;
+    const shine = strands([sv `M${cx - 6} ${hy - 15.4} Q${cx} ${hy - 17.4} ${cx + 6} ${hy - 15}`], hh, 1.3);
+    switch (st) {
+        case "buzz":
+            s.push(`<path d="${capS(0.4, 4, 4.5 + rec)}" fill="${hb}" opacity=".85"/>`);
+            break;
+        case "fade":
+            s.push(`<path d="${capS(0.4, 4, 4.5 + rec)}" fill="${hb}" opacity=".38"/>`, sv `<path d="M${cx + 10.2} ${hy - 8 + rec * 0.4} C${cx + 12.4} ${hy - 15.5} ${cx + 4} ${hy - 18.6} ${cx - 2} ${hy - 18.4} C${cx - 10} ${hy - 18} ${cx - 13.6} ${hy - 12} ${cx - 12.6} ${hy - 7.6} Q${cx - 2} ${hy - 10.2} ${cx + 5.4} ${hy - 7.4} Z" fill="${HG}"/>`, strands([sv `M${cx - 8} ${hy - 13} q6 -4 14 -2`, sv `M${cx - 4} ${hy - 10} q6 -3 12 -2`]));
+            break;
+        case "crop":
+            s.push(`<path d="${capS(2, 5, 5 + rec)}" fill="${HG}"/>`, sv `<path d="M${cx + 9.4} ${hy - 7.6 + rec * 0.4} l1.6 2 l.4 -2.4 l1.4 1.2 l-.4 -3.4 Z" fill="${hb}"/>`, strands([sv `M${cx - 9} ${hy - 10} q8 -6 18 -3`, sv `M${cx - 6} ${hy - 6} q7 -5 15 -2`]), shine);
+            break;
+        case "side":
+            s.push(`<path d="${capS(2.4, 5, 4.6 + rec)}" fill="${HG}"/>`, sv `<path d="M${cx + 10.6} ${hy - 8 + rec * 0.4} C${cx + 14} ${hy - 12} ${cx + 10} ${hy - 19} ${cx + 2} ${hy - 19} L${cx - 2} ${hy - 17} C${cx + 5} ${hy - 16} ${cx + 9} ${hy - 13} ${cx + 10.6} ${hy - 8 + rec * 0.4} Z" fill="${hb}"/>`, strands([sv `M${cx - 8} ${hy - 13} q8 -5 18 -2`], hh, 1));
+            break;
+        case "quiff":
+            s.push(`<path d="${capS(1.4, 5, 4.6 + rec)}" fill="${hb}"/>`, sv `<path d="M${cx + 11} ${hy - 9} C${cx + 15} ${hy - 17} ${cx + 7} ${hy - 22.5} ${cx - 3} ${hy - 19.5} L${cx - 4} ${hy - 16} C${cx + 3} ${hy - 17} ${cx + 8} ${hy - 14} ${cx + 11} ${hy - 9} Z" fill="${HG}"/>`, strands([sv `M${cx - 2} ${hy - 18.6} C${cx + 6} ${hy - 21} ${cx + 12} ${hy - 17} ${cx + 11.4} ${hy - 10}`], hh, 1));
+            break;
+        case "curls":
+        case "afro": {
+            s.push(`<path d="${capS(st === "afro" ? 0.6 : 2.4, L.female && st === "curls" ? 10 : 5, 4.6)}" fill="${hd}"/>`);
+            const pts = [];
+            if (st === "curls")
+                for (let i = 0; i <= 8; i++) {
+                    const a = Math.PI * (0.92 + i * 0.12);
+                    pts.push([cx - 1 + Math.cos(a) * 13.4, hy - 3 + Math.sin(a) * 14, 3.4]);
+                }
+            pts.push([cx + 9.6, hy - 10.4, 2.6], [cx + 6, hy - 13, 2.8], [cx + 1, hy - 14.4, 2.8]);
+            if (L.female && st === "curls")
+                pts.push([cx - 12, hy + 6, 3], [cx - 9, hy + 9, 2.8]);
+            pts.forEach(([x, y, r], i) => s.push(sv `<circle cx="${x}" cy="${y}" r="${r}" fill="${i % 3 === 1 ? shade(hb, 0.08) : hb}"/><path d="M${x - r * 0.5} ${y - r * 0.1} q${r * 0.5} ${-r * 0.6} ${r} 0" stroke="${hh}" stroke-width=".6" fill="none" opacity=".8"/>`));
+            break;
+        }
+        case "locs":
+        case "braids":
+            s.push(`<path d="${capS(2, 6, 4.6)}" fill="${HG}"/>`, strands([sv `M${cx + 8} ${hy - 12} q-8 -3 -18 3`, sv `M${cx + 6} ${hy - 8} q-7 -3 -16 3`, sv `M${cx + 9} ${hy - 15} q-8 -3 -17 1`], hd, 0.8), shine);
+            break;
+        case "cornrows":
+            s.push(`<path d="${capS(0.6, 4, 4.4)}" fill="${hb}"/>`, strands([0, 1, 2, 3].map((i) => sv `M${cx + 9.6 - i * 0.6} ${hy - 10 - i * 1.6} Q${cx} ${hy - 15 - i * 1.4} ${cx - 11.4 + i * 0.4} ${hy - 6 - i * 2.4}`), hd, 1));
+            break;
+        case "bun":
+            s.push(`<path d="${capS(0.9, 5, 4.6)}" fill="${HG}"/>`, strands([sv `M${cx + 8} ${hy - 10} Q${cx} ${hy - 15} ${cx - 7} ${hy - 14}`, sv `M${cx + 3} ${hy - 6} Q${cx - 3} ${hy - 11} ${cx - 8} ${hy - 12}`]), sv `<circle cx="${cx - 9}" cy="${t0 - 1.6}" r="5.2" fill="${HG}"/><path d="M${cx - 12} ${t0 - 2} q2 -4 6 -2" stroke="${hh}" stroke-width=".9" fill="none"/><path d="M${cx - 5.6} ${t0 + 1.6} l-2 -4" stroke="${shade(L.top, -0.1)}" stroke-width="1.4"/>`);
+            break;
+        case "bob":
+        case "long":
+        case "wavy": {
+            const down = st === "bob" ? 13.6 : 15;
+            s.push(sv `<path d="M${cx + 10.6} ${hy - 9} C${cx + 12} ${hy - 15.4} ${cx + 4} ${hy - 17.2} ${cx - 2} ${hy - 17} C${cx - 12.4} ${hy - 16.6} ${cx - 16} ${hy - 4} ${cx - 14.6} ${hy + down} Q${cx - 6} ${hy + down + 1.4} ${cx + 2.6} ${hy + down - 0.4} L${cx + 3.4} ${hy - 1} Q${cx + 4.6} ${hy - 6.8} ${cx + 7} ${hy - 8} Q${cx + 9} ${hy - 8.8} ${cx + 10.6} ${hy - 9} Z" fill="${HG}"/>`, strands([sv `M${cx + 6} ${hy - 13} C${cx - 4} ${hy - 13} ${cx - 10} ${hy - 4} ${cx - 10} ${hy + down - 1}`, sv `M${cx + 1} ${hy - 9} C${cx - 4} ${hy - 6} ${cx - 4} ${hy + 2} ${cx - 4} ${hy + down - 1}`]), shine);
+            if (L.fringe && st !== "wavy")
+                s.push(sv `<path d="M${cx + 10.2} ${hy - 9.6} C${cx + 12.4} ${hy - 7} ${cx + 12.6} ${hy - 5.6} ${cx + 12.4} ${hy - 4.4} L${cx + 7.4} ${hy - 5} Q${cx + 7.6} ${hy - 8} ${cx + 10.2} ${hy - 9.6} Z" fill="${hb}"/>`);
+            break;
+        }
+        case "ponytail":
+            s.push(`<path d="${capS(1, 5, 4.6)}" fill="${HG}"/>`, strands([sv `M${cx + 8} ${hy - 10} Q${cx} ${hy - 13} ${cx - 10} ${hy - 9}`, sv `M${cx + 3} ${hy - 6} Q${cx - 3} ${hy - 9} ${cx - 10} ${hy - 8}`]), sv `<ellipse cx="${cx - 11}" cy="${hy - 8}" rx="1.6" ry="2.4" fill="${shade(L.top, -0.1)}"/>`, shine);
+            break;
+        case "pixie":
+            s.push(`<path d="${capS(1.6, 6, 4.8)}" fill="${HG}"/>`, sv `<path d="M${cx + 10} ${hy - 9} C${cx + 13} ${hy - 11} ${cx + 13.6} ${hy - 6.4} ${cx + 12.4} ${hy - 4.8} L${cx + 10.4} ${hy - 6} L${cx + 9.4} ${hy - 4.4} L${cx + 8} ${hy - 6.4} Z" fill="${hb}"/>`, shine);
+            break;
+        case "bald":
+            if (L.age !== "young")
+                s.push(sv `<path d="M${cx - 11.8} ${hy + 4} C${cx - 13.6} ${hy - 1} ${cx - 12.6} ${hy - 6.4} ${cx - 9.6} ${hy - 8.6} L${cx - 3} ${hy - 4.4} Q${cx - 1} ${hy - 4} ${cx + 0.6} ${hy - 2.6} L${cx + 1.4} ${hy + 2.4} L${cx - 3} ${hy - 1.4} Q${cx - 7} ${hy} ${cx - 8.6} ${hy + 4} Z" fill="${hb}" opacity=".9"/>`);
+            s.push(sv `<ellipse cx="${cx + 1}" cy="${hy - 12.4}" rx="5" ry="2" fill="#fff" opacity=".18" transform="rotate(-8 ${cx + 1} ${hy - 12.4})"/>`);
+            break;
+    }
+    // hats from the side
+    const c = L.hatCol, cd = shade(c, -0.22);
+    switch (L.hat) {
+        case "cap":
+            s.push(sv `<path d="M${cx - 12.6} ${t0 + 7.6} C${cx - 13} ${t0 - 3} ${cx - 6} ${t0 - 6} ${cx + 1} ${t0 - 5.8} C${cx + 9} ${t0 - 5.4} ${cx + 12.8} ${t0 + 1} ${cx + 12.6} ${t0 + 7} Z" fill="${c}"/><path d="M${cx - 2} ${t0 - 5.6} Q${cx + 1} ${t0} ${cx} ${t0 + 7}" stroke="${cd}" stroke-width=".5" fill="none"/><circle cx="${cx + 1}" cy="${t0 - 5.6}" r="1" fill="${cd}"/>` +
+                sv `<path d="M${cx + 10} ${t0 + 5.6} Q${cx + 22} ${t0 + 5.2} ${cx + 23} ${t0 + 8.6} L${cx + 11} ${t0 + 8.4} Z" fill="${cd}"/><path d="M${cx + 11} ${t0 + 8.6} L${cx + 20} ${t0 + 9} L${cx + 12} ${t0 + 11} Z" fill="#000" opacity=".12"/>`);
+            break;
+        case "beanie":
+            s.push(sv `<path d="M${cx - 13.4} ${t0 + 8.6} C${cx - 14} ${t0 - 4} ${cx - 5} ${t0 - 8.4} ${cx + 1} ${t0 - 8} C${cx + 10} ${t0 - 7.4} ${cx + 13.8} ${t0 - 1} ${cx + 13} ${t0 + 8.4} Z" fill="${c}"/><path d="M${cx - 13.6} ${t0 + 3.4} L${cx + 13.6} ${t0 + 3.4} L${cx + 13.2} ${t0 + 9} L${cx - 13.4} ${t0 + 9} Z" fill="${cd}"/><path d="M${cx - 13} ${t0 + 6.2} h26" stroke="${shade(c, -0.4)}" stroke-width="4.4" stroke-dasharray=".6 1.2" opacity=".45"/>` +
+                (L.seed % 3 === 0 ? sv `<circle cx="${cx - 1}" cy="${t0 - 9}" r="3.2" fill="${shade(c, 0.2)}"/>` : ""));
+            break;
+        case "bucket":
+            s.push(sv `<path d="M${cx - 12} ${t0 + 6} C${cx - 12} ${t0 - 3.6} ${cx - 5} ${t0 - 5.6} ${cx + 1} ${t0 - 5.4} C${cx + 8} ${t0 - 5} ${cx + 12} ${t0 - 2} ${cx + 12} ${t0 + 6} Z" fill="${c}"/><path d="M${cx - 17} ${t0 + 11} Q${cx} ${t0 + 5} ${cx + 18} ${t0 + 10.6} L${cx + 12} ${t0 + 5.6} L${cx - 12.6} ${t0 + 6} Z" fill="${cd}"/>`);
+            break;
+        case "flatcap":
+            s.push(sv `<path d="M${cx - 12.6} ${t0 + 7} C${cx - 13} ${t0 - 1.6} ${cx - 4} ${t0 - 4.4} ${cx + 4} ${t0 - 3.4} C${cx + 10} ${t0 - 2.6} ${cx + 15} ${t0 + 2.6} ${cx + 17} ${t0 + 6.6} L${cx + 11} ${t0 + 8} L${cx - 12.6} ${t0 + 8} Z" fill="${c}"/><path d="M${cx + 10} ${t0 + 6} L${cx + 17.6} ${t0 + 6.6} L${cx + 16.6} ${t0 + 8.6} L${cx + 10} ${t0 + 8.6} Z" fill="${cd}"/>`);
+            break;
+        case "police":
+            s.push(sv `<path d="M${cx - 14} ${t0 + 2} C${cx - 13} ${t0 - 6} ${cx - 2} ${t0 - 7.6} ${cx + 5} ${t0 - 6.6} C${cx + 12} ${t0 - 5.6} ${cx + 15} ${t0 - 1.6} ${cx + 14} ${t0 + 2} L${cx + 12.6} ${t0 + 4.6} L${cx - 12.6} ${t0 + 4.6} Z" fill="#1d2f5c"/><path d="M${cx - 12.6} ${t0 + 4} L${cx + 12.6} ${t0 + 4} L${cx + 12.4} ${t0 + 8.4} L${cx - 12.4} ${t0 + 8.4} Z" fill="#0f1730"/><path d="M${cx - 12.4} ${t0 + 6.2} h25" stroke="#c9d2d6" stroke-width=".7" stroke-dasharray="1.6 1.2"/>` +
+                sv `<path d="M${cx + 9} ${t0 + 7.8} Q${cx + 16} ${t0 + 8} ${cx + 20.5} ${t0 + 10.2} Q${cx + 16} ${t0 + 11} ${cx + 9.6} ${t0 + 10} Z" fill="#07090f"/><path d="M${cx + 9} ${t0 - 2} l1.8 .8 v1.8 q0 1.6 -1.8 2.4 q-1.8 -.8 -1.8 -2.4 v-1.8z" fill="#d6b44c"/>`);
+            break;
+        case "hardhat":
+            s.push(sv `<path d="M${cx - 13} ${t0 + 7} C${cx - 13} ${t0 - 6} ${cx - 4} ${t0 - 9.6} ${cx + 2} ${t0 - 9.2} C${cx + 10} ${t0 - 8.6} ${cx + 14} ${t0 - 3} ${cx + 13} ${t0 + 7} Z" fill="${c}"/><path d="M${cx - 9} ${t0 - 4} Q${cx} ${t0 - 11.6} ${cx + 11} ${t0 - 4}" stroke="${cd}" stroke-width="2.4" fill="none"/><path d="M${cx - 8} ${t0} Q${cx - 6} ${t0 - 6} ${cx - 1} ${t0 - 8}" stroke="#fff" stroke-width="1.2" fill="none" opacity=".45"/><path d="M${cx - 15} ${t0 + 5.4} L${cx + 19} ${t0 + 5.4} Q${cx + 19} ${t0 + 8} ${cx + 17} ${t0 + 8} L${cx - 15} ${t0 + 8} Z" fill="${cd}"/>`);
+            break;
+        case "chef":
+            s.push(sv `<path d="M${cx - 11} ${t0 + 5} L${cx - 11} ${t0 - 3} Q${cx - 15} ${t0 - 14} ${cx - 3} ${t0 - 13} Q${cx + 3} ${t0 - 19} ${cx + 8} ${t0 - 12} Q${cx + 15} ${t0 - 10} ${cx + 10} ${t0 - 2} L${cx + 10} ${t0 + 5} Z" fill="#fbfaf6" stroke="#d8d4ca" stroke-width=".5"/><path d="M${cx - 11} ${t0 + 1} h21 M${cx - 4} ${t0 - 2} l-1 -9 M${cx + 3} ${t0 - 2} l1 -9" stroke="#e0dcd2" stroke-width=".8"/>`);
+            break;
+        case "bandana":
+            s.push(sv `<path d="M${cx - 12} ${hy - 1} Q${cx - 11} ${t0 - 5} ${cx + 3} ${t0 - 4} Q${cx + 12} ${t0 - 2} ${cx + 12} ${hy - 5} Q${cx} ${t0 + 1} ${cx - 10} ${hy - 4} Z" fill="${L.top}"/><path d="M${cx - 11} ${hy - 3} l-7 3 l2 4 z M${cx - 11} ${hy - 3} l-6 -1 l1 4 z" fill="${shade(L.top, -0.25)}"/><g fill="${shade(L.top, 0.45)}" opacity=".8"><circle cx="${cx}" cy="${t0 - 2}" r=".8"/><circle cx="${cx + 6}" cy="${t0 - 0.6}" r=".8"/><circle cx="${cx - 6}" cy="${t0 + 0.4}" r=".8"/></g>`);
+            break;
+        case "hood":
+            s.push(sv `<path d="M${cx + 11.6} ${t0 + 3} C${cx + 12.4} ${t0 - 4.6} ${cx + 4} ${t0 - 7.6} ${cx - 2} ${t0 - 7.4} C${cx - 13} ${t0 - 7} ${cx - 18} ${hy - 6} ${cx - 16.5} ${hy + 17} L${cx + 3} ${hy + 17} C${cx + 1.4} ${hy + 10} ${cx + 2.4} ${hy + 2} ${cx + 5} ${hy - 4} C${cx + 7} ${hy - 8} ${cx + 9.6} ${t0 + 4} ${cx + 11.6} ${t0 + 3} Z" fill="${shade(L.top, -0.06)}"/><path d="M${cx + 3} ${hy + 17} C${cx + 1.4} ${hy + 10} ${cx + 2.4} ${hy + 2} ${cx + 5} ${hy - 4} C${cx + 7} ${hy - 8} ${cx + 9.6} ${t0 + 4} ${cx + 11.6} ${t0 + 3}" stroke="#000" stroke-width="1.2" fill="none" opacity=".25"/>`);
+            break;
+        case "band":
+            s.push(sv `<path d="M${cx - 12.4} ${t0 + 7} Q${cx} ${t0 + 3} ${cx + 11.6} ${t0 + 5.4} L${cx + 12} ${t0 + 9} Q${cx} ${t0 + 7} ${cx - 12.2} ${t0 + 10.6} Z" fill="${c}"/>`);
+            break;
+    }
+    if (L.headphones)
+        s.push(sv `<path d="M${cx - 2} ${hy - 1} Q${cx - 4} ${t0 - 6} ${cx + 3} ${t0 - 6}" stroke="#2a2a2e" stroke-width="2.2" fill="none"/><rect x="${cx - 5}" y="${hy - 3}" width="6.4" height="9" rx="2.8" fill="#e14b4b"/><path d="M${cx - 3.6} ${hy - 1.4} v5.6" stroke="#fff" stroke-width=".6" opacity=".4"/>`);
+    return s.join("");
+}
+// =====================================================================================================================
+// The animator: one requestAnimationFrame loop for every figure on the page, each posed by a function of time.
+// Angles in degrees, SVG's sense (positive turns clockwise; facing right, a limb hanging down turns BACK).
+// =====================================================================================================================
+const RAD = Math.PI / 180;
+const ease = (u) => 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, u))); // in and out
+const wrap = (p) => p - Math.floor(p);
+// Two-bone IK: the hip at (hx, hy), the ankle wanted at (ax, ay); the knee bends forward (facing right).
+function solve(hx, hy, ax, ay, footAngle) {
+    let dx = ax - hx, dy = ay - hy;
+    let d = Math.hypot(dx, dy);
+    const max = L1 + L2 - 0.05;
+    if (d > max) {
+        dx *= max / d;
+        dy *= max / d;
+        d = max;
+    }
+    const base = Math.atan2(dx, dy); // from straight down, positive forward
+    const a = Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d))));
+    const th = base + a; // the thigh forward of the line hip-ankle: the knee in front
+    const kx = hx + L1 * Math.sin(th), ky = hy + L1 * Math.cos(th);
+    const sh = Math.atan2(hx + dx - kx, hy + dy - ky);
+    const thigh = -th / RAD, shinAbs = -sh / RAD;
+    return { thigh, shin: shinAbs - thigh, foot: -footAngle - shinAbs, ax: hx + dx, ay: hy + dy };
+}
+const WALK = { stride: 42, stance: 0.62, lift: 9, period: 1.05, lean: 3, bounce: 1, run: false };
+const RUN = { stride: 56, stance: 0.36, lift: 30, period: 0.62, lean: 11, bounce: 1, run: true };
+// Where one foot is at phase p (0..1, 0 = heel down in front): ankle x relative to the hip, its height above the
+// ground, and the foot's angle (positive: toe up).
+function footAt(g, p) {
+    const S = g.stride;
+    if (p < g.stance) {
+        const u = p / g.stance;
+        const x = S / 2 - S * u; // on the ground: slides back at a constant speed (the body moves over it)
+        let ang = 0, h = 0;
+        if (u < 0.14)
+            ang = 16 * (1 - u / 0.14); // heel strike: toe still up, comes down
+        if (u > 0.72) {
+            const k = (u - 0.72) / 0.28;
+            ang = -38 * ease(k);
+            h = Math.sin(-ang * RAD) * 13;
+        } // heel rises, rolling onto the toe
+        return { x, h, ang, planted: true };
+    }
+    const u = (p - g.stance) / (1 - g.stance);
+    const x = -S / 2 + S * ease(u);
+    // the foot lifts early in the swing (the knee bends), then reaches forward and comes down heel first
+    const h = g.lift * Math.pow(Math.sin(Math.PI * Math.pow(u, g.run ? 0.75 : 0.85)), 1.5) + (u < 0.25 ? 13 * Math.sin(38 * RAD) * (1 - ease(u / 0.25)) : 0); // eased down onto the heel
+    const ang = u < 0.3 ? -38 + 38 * ease(u / 0.3) - 10 * (g.run ? 1 : 0) : 16 * ease((u - 0.3) / 0.7);
+    return { x, h, ang, planted: false };
+}
+// The hip's height over a stride: a walk is lowest when a foot lands (two dips a stride, only as low as both feet need),
+// highest over a nearly straight leg at mid-stance; a run is lowest at mid-stance (the leg taking the weight) and
+// highest in flight. A smooth curve, so the knees never snap.
+function hipAt(g, ph) {
+    const reach = (L1 + L2) * (g.run ? 0.975 : 0.998);
+    const top = G - ANK - reach;
+    if (!g.run) {
+        const dip = reach - Math.sqrt(reach * reach - (g.stride / 2) * (g.stride / 2)); // what a landing foot needs
+        // each half stride: lowest as a foot lands (0, 0.5), highest when that foot is right under the hip (half its stance)
+        const u = wrap(ph * 2) / 2, m = g.stance / 2;
+        const up = u < m ? 0.5 - 0.5 * Math.cos((Math.PI * u) / m) : 0.5 + 0.5 * Math.cos((Math.PI * (u - m)) / (0.5 - m));
+        return top + dip * (1 - up);
+    }
+    const mid = g.stance / 2;
+    return top + 8 - 7 * (0.5 - 0.5 * Math.cos(4 * Math.PI * (ph - mid)));
+}
+function rot(r, name, deg, extra = "") {
+    const p = r.parts.get(name);
+    if (p)
+        p.g.setAttribute("transform", `${extra}rotate(${f1(deg)} ${p.px} ${p.py})`);
+}
+function move(r, name, x, y, deg = 0, px, py) {
+    const p = r.parts.get(name);
+    if (p)
+        p.g.setAttribute("transform", `translate(${f1(x)} ${f1(y)})` + (deg ? ` rotate(${f1(deg)} ${px ?? p.px} ${py ?? p.py})` : ""));
+}
+// seeded "now and then": true for `len` seconds in every `every` (varying), at times fixed by the seed
+function now_and_then(seed, t, every, len) {
+    const slot = Math.floor(t / every), r = rng(seed + slot * 7919)();
+    const start = slot * every + r * (every - len);
+    const u = (t - start) / len;
+    return u >= 0 && u <= 1 ? u : -1;
+}
+function pose(r, tSec) {
+    const F = r.fig, L = F.look, seed = r.seed;
+    const t = tSec + (seed % 1000) / 137; // not everyone in step
+    // blinking (both views): about every 3-6 s
+    const bl = now_and_then(seed, t, 4.2, 0.16);
+    const lids = r.parts.get("lids");
+    if (lids)
+        lids.g.setAttribute("opacity", bl >= 0 ? "1" : "0");
+    if (F.view === "side") {
+        const g = F.pose === "run" ? RUN : WALK;
+        const period = g.period * (F.mood === "tired" && !g.run ? 1.35 : 1) * (L.age === "elderly" ? 1.2 : 1);
+        const ph = wrap(t / period);
+        const near = footAt(g, ph), far = footAt(g, wrap(ph + 0.5));
+        // the hip on a smooth curve: highest over a straight stance leg at mid-stance, lowest when a foot lands (just low
+        // enough for both feet to touch), never jumping; a run sinks at mid-stance and rises in flight
+        const hip = hipAt(g, ph);
+        const drunk = F.mood === "drunk" ? Math.sin(t * 2.3) * 2.5 : 0;
+        const dy = hip - HIP_Y;
+        move(r, "root", drunk, dy);
+        const lean = g.lean + (F.mood === "tired" ? 3 : 0) + (F.mood === "scared" && g.run ? 3 : 0);
+        // hips and shoulders turn a little against each other: the upper body rocks with the step
+        rot(r, "upper", lean + Math.sin(ph * 2 * Math.PI) * (g.run ? 2 : 1.2));
+        const hx = 60, hy = HIP_Y;
+        for (const [n, f] of [["N", near], ["F", far]]) {
+            const s = solve(hx, hy, hx + f.x, G - ANK - f.h - dy, f.ang);
+            rot(r, "thigh" + n, s.thigh);
+            rot(r, "shin" + n, s.shin);
+            rot(r, "foot" + n, s.foot);
+        }
+        // arms swing against the legs (the near arm with the far leg), elbows bent, the swing lagging a little
+        const sw = (q) => Math.sin(2 * Math.PI * (q - 0.06));
+        const amp = g.run ? 46 : 20, bend = g.run ? 88 : 14;
+        for (const [n, q] of [["N", ph + 0.5], ["F", ph]]) {
+            const a = -amp * sw(q) * 0.9 - (g.run ? 8 : 2); // forward is negative
+            const e = -(bend + (g.run ? 10 : 12) * Math.max(0, -sw(q))); // more bend as it swings forward
+            rot(r, "up" + n, F.pose === "run" ? a : a);
+            rot(r, "fore" + n, e);
+            rot(r, "hand" + n, g.run ? -10 : -4);
+        }
+        // the head stays steadier than the body
+        rot(r, "head", -lean * 0.7 - (F.mood === "tired" ? -6 : 0), `translate(0 ${f1(-dy * 0.35)}) `);
+        const sh = r.parts.get("shadow");
+        if (sh)
+            sh.g.setAttribute("transform", `translate(${f1(drunk)} 0)`);
+        return;
+    }
+    // FRONT VIEW: standing, talking, on the phone
+    const breathe = Math.sin(t * 2 * Math.PI / 3.8);
+    // weight on one leg, now the other, every so often (a slow, eased shift)
+    const wslot = Math.floor(t / 6), wr = rng(seed + wslot)(), wprev = rng(seed + wslot - 1)();
+    const wu = ease((t - wslot * 6) / 1.4);
+    const weight = ((wprev < 0.5 ? -1 : 1) * (1 - wu) + (wr < 0.5 ? -1 : 1) * wu); // -1 left .. 1 right
+    let sway = 0, bounce = 0, tremble = 0;
+    if (F.mood === "drunk")
+        sway = Math.sin(t * 1.9) * 3.5 + Math.sin(t * 0.7) * 1.5;
+    if (F.mood === "happy" && F.pose === "idle")
+        bounce = -Math.max(0, Math.sin(t * 2 * Math.PI / 1.5)) * 1.6;
+    if (F.mood === "scared")
+        tremble = (Math.sin(t * 61) + Math.sin(t * 47 + 1)) * 0.35;
+    const shift = weight * 1.8;
+    move(r, "root", shift + tremble, bounce + Math.abs(weight) * 0.4, sway, 60, G);
+    // the leg without the weight bends a little at the knee; the hip drops on that side
+    const relaxL = weight > 0 ? weight : 0, relaxR = weight < 0 ? -weight : 0;
+    rot(r, "thighL", -shift * 0.7 + relaxL * 3);
+    rot(r, "shinL", -relaxL * 7);
+    rot(r, "footL", relaxL * 4);
+    rot(r, "thighR", -shift * 0.7 - relaxR * 3);
+    rot(r, "shinR", relaxR * 7);
+    rot(r, "footR", -relaxR * 4);
+    rot(r, "upper", -weight * 1.6 + breathe * 0.25);
+    const torso = r.parts.get("torso");
+    if (torso)
+        torso.g.setAttribute("transform", `translate(0 ${f1(HIP_Y * (1 - (1 + breathe * 0.012)))}) scale(1 ${f1(1 + breathe * 0.012)})`);
+    // arms: hanging and swaying a little, or busy
+    let upL = 6 + breathe * 0.8, foreL = -6, upR = -6 - breathe * 0.8, foreR = 6, handL = 0, handR = 0;
+    if (L.role === "police" || L.role === "gang") {
+        upL = 12;
+        foreL = -38;
+        upR = -12;
+        foreR = 38;
+    } // thumbs on the belt / hands in the pocket
+    if (F.mood === "angry" && F.pose === "idle") {
+        upL = -12;
+        foreL = -112;
+        upR = 12;
+        foreR = 112;
+    } // arms folded
+    if (F.pose === "talk") {
+        // the hand goes with the words: up, a beat, down, now and then the other hand too
+        const w1 = Math.sin(t * 2 * Math.PI / 1.9), w2 = Math.max(0, Math.sin(t * 2 * Math.PI / 3.1 + 1));
+        upR = -14 - 10 * ease(0.5 + 0.5 * w1);
+        foreR = 115 + 30 * ease(0.5 + 0.5 * w1);
+        handR = -20 * w1;
+        upL = 8 + 8 * w2;
+        foreL = -20 - 40 * w2;
+    }
+    if (F.pose === "call") {
+        upR = -150;
+        foreR = -126;
+        handR = -20;
+    } // elbow up, the phone at the ear
+    if (F.pose === "radio") {
+        upL = 30;
+        foreL = -170;
+        handL = 0;
+    } // a hand up on the shoulder radio
+    rot(r, "upL", upL);
+    rot(r, "foreL", foreL);
+    rot(r, "handL", handL);
+    rot(r, "upR", upR);
+    rot(r, "foreR", foreR);
+    rot(r, "handR", handR);
+    // the head: steady, a look to one side now and then, a nod while talking, down when tired, glancing when scared
+    let head = 0;
+    const look = now_and_then(seed + 3, t, 7, 2.2);
+    if (look >= 0)
+        head = Math.sin(Math.PI * look) * (rng(seed + Math.floor(t / 7))() < 0.5 ? -7 : 7);
+    if (F.pose === "talk")
+        head += Math.sin(t * 2 * Math.PI / 1.3) * 2.5;
+    if (F.pose === "call")
+        head += 6;
+    if (F.mood === "scared") {
+        const gl = now_and_then(seed + 5, t, 2.2, 0.9);
+        if (gl >= 0)
+            head += Math.sin(2 * Math.PI * gl) * 10;
+    }
+    if (F.mood === "tired")
+        head += 0;
+    rot(r, "head", head + weight * 1.2, F.mood === "tired" ? "translate(0 1.5) " : "");
+}
+// ---- running them all: one loop; figures off screen (or with reduced motion asked for) are not posed
+const rigs = new Set();
+let raf = 0;
+const reduce = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const io = typeof IntersectionObserver !== "undefined" ? new IntersectionObserver((es) => {
+    for (const e of es)
+        for (const r of rigs)
+            if (r.el === e.target)
+                r.vis = e.isIntersecting;
+}) : null;
+function animate(el, fig) {
+    const parts = new Map();
+    el.querySelectorAll("g[data-p]").forEach((g) => parts.set(g.dataset.p, { g, px: Number(g.dataset.px ?? 0), py: Number(g.dataset.py ?? 0) }));
+    el.querySelectorAll("[data-p=shadow]").forEach((g) => parts.set("shadow", { g: g, px: 0, py: 0 }));
+    const r = { el, fig, parts, t0: performance.now(), seed: fig.seed, vis: true };
+    rigs.add(r);
+    io?.observe(el);
+    pose(r, 0);
+    if (!reduce && !raf)
+        raf = requestAnimationFrame(loop);
+    return r;
+}
+// Put a figure into an element (replacing what was there), moving unless asked not to.
+function show(into, o, height, still = false) {
+    const f = figure(o, height);
+    into.innerHTML = f.svg;
+    const svg = into.querySelector("svg");
+    if (!svg)
+        return;
+    if (still) {
+        const r = { el: svg, fig: f, parts: new Map(), t0: 0, seed: f.seed, vis: false };
+        svg.querySelectorAll("g[data-p]").forEach((g) => r.parts.set(g.dataset.p, { g, px: Number(g.dataset.px ?? 0), py: Number(g.dataset.py ?? 0) }));
+        pose(r, 0.4); // a natural standing pose, not the bind pose
+    }
+    else
+        animate(svg, f);
+}
+function loop(now) {
+    for (const r of rigs) {
+        if (!r.el.isConnected) {
+            rigs.delete(r);
+            io?.unobserve(r.el);
+            continue;
+        } // gone from the page: forgotten
+        if (r.vis && !document.hidden)
+            pose(r, now / 1000);
+    }
+    raf = rigs.size ? requestAnimationFrame(loop) : 0; // nothing to move: the loop stops until a figure is added
+}
+// A person on the street as a figure (map dots: street.ts). job and age come from what the server says they look like
+// (street_look), when known.
+const JOB_OF = { "office worker": "office", "business owner": "office", student: "student", "shop worker": "casual",
+    tourist: "casual", builder: "builder", nurse: "nurse", retiree: "retired", "delivery rider": "runner", "off-duty police officer": "casual" };
+function whoOf(p, pose, occupation, ageRange) {
+    const role = p.kind === "police" ? "police" : p.kind === "gang" ? "gang" : "ped";
+    const age = !ageRange ? undefined : ageRange.startsWith("18") ? "young" : ageRange.startsWith("25") || ageRange.startsWith("35") ? "adult" : ageRange.startsWith("50") ? "older" : "elderly";
+    return { id: p.id, role, mood: p.mood ?? "busy", pose, skin: p.look.skin, hair: p.look.hair, top: role === "ped" ? undefined : p.look.top,
+        bag: p.look.bag || occupation === "tourist", job: occupation ? JOB_OF[occupation] : undefined, age };
+}
+
+// builds the preview into #out (uses figure/animate from rig.js)
+function build({ figure, animate, pose, WALK, RUN }) {
+  const groups = [
+    ["Standing", "idle", [["Ada Calby","ped","happy",{job:"office"},"happy"],["Ben Forder","ped","busy",{job:"office",bag:true},"busy"],["Cleo Hartwell","ped","tired",{job:"nurse"},"tired"],
+      ["Dev Moreton","ped","angry",{job:"builder"},"angry: arms folded"],["Eli Stenby","ped","scared",{job:"student",headphones:true},"scared"],["Fay Rosfield","ped","drunk",{job:"casual"},"drunk"]]],
+    ["Walking (side view)", "walk", [["Gus Talley","ped","happy",{age:"elderly"},"retired"],["Hana Quinley","ped","busy",{job:"runner",age:"young"},"runner"],["Jun Varson","ped","tired",{job:"chef"},"tired: slower"],
+      ["Lena Wexmore","ped","happy",{job:"student",age:"young",bag:true},"student"],["Officer Pell","police","busy",{},"on patrol"],["Fay Rosfield","ped","drunk",{job:"casual"},"drunk"]]],
+    ["Running (side view)", "run", [["Eli Stenby","ped","scared",{job:"student",headphones:true},"fleeing"],["Officer Garner","police","angry",{},"chasing you"],["Red Crowns #1","gang","angry",{top:"#b23a3a"},"gang"],["Ben Forder","ped","busy",{job:"office"},"late for a meeting"]]],
+    ["Crowd (twelve random people, standing)", "idle", ["happy","busy","tired","angry","scared","drunk","busy","happy","tired","busy","happy","angry"].map((m, i) => ["crowd-" + (i + 1), "ped", m, {}, m])],
+    ["Talking and calling", "talk", [["Kit Brookholt","ped","angry",{job:"casual"},"talking"],["Noor (cashier)","staff","happy",{top:"#2a6a7a"},"cashier, talking"],["Ivo Dunwick","ped","scared",{job:"casual",pose:"call"},"calling the police"],["Sgt. Halby","police","tired",{age:"older",pose:"radio"},"on the radio"]]],
+  ];
+  let h = "";
+  for (const [title, pose, list] of groups) {
+    h += `<h2>${title}</h2><div class="g">`;
+    for (const [name, role, mood, extra, note] of list) h += `<div class="c" data-fig='${JSON.stringify({ id: name, role, mood, pose, ...extra })}'><div class="slot"></div><b>${name}</b><span>${note}</span></div>`;
+    h += "</div>";
+  }
+  h += `<h2>One walk cycle, frame by frame</h2><div class="frames" id="frames"></div><p class="note">Eight moments of one stride (heel down, weight on, passing, push off, and again with the other foot): the standing leg nearly straight, the bend on the swinging leg, the hip lowest as a foot lands.</p>`;
+  h += `<h2>On the street</h2><div class="street"><div class="kerb"></div></div><p class="note">Walking at the speed of their stride, so a planted foot stays where it is on the pavement.</p>`;
+  h += `<h2>On a person's card</h2><div class="card"><div class="slot" data-fig='${JSON.stringify({ id: "Dev Moreton", role: "ped", mood: "angry", job: "builder", pose: "talk" })}'></div><div><b>Dev Moreton</b><i>"Rent went up again. Unbelievable."</i></div></div>`;
+  document.getElementById("out").innerHTML = h;
+  for (const el of document.querySelectorAll("[data-fig]")) {
+    const o = JSON.parse(el.dataset.fig), f = figure(o, 200);
+    const slot = el.classList.contains("slot") ? el : el.querySelector(".slot");
+    slot.innerHTML = f.svg; animate(slot.querySelector("svg"), f);
+  }
+  // the frame sheet: one walker posed at eight moments of a stride
+  { const box = document.getElementById("frames"); const period = WALK.period;
+    for (let i = 0; i < 8; i++) { const f = figure({ id: "Hana Quinley", role: "ped", mood: "busy", job: "runner", age: "young", pose: "walk" }, 160);
+      const d = document.createElement("div"); d.className = "slot"; d.innerHTML = f.svg + `<small>${i}/8</small>`; box.appendChild(d);
+      const svg = d.querySelector("svg"); const r = { el: svg, fig: f, parts: new Map(), t0: 0, seed: f.seed, vis: false };
+      svg.querySelectorAll("g[data-p]").forEach((g) => r.parts.set(g.dataset.p, { g, px: Number(g.dataset.px || 0), py: Number(g.dataset.py || 0) }));
+      const off = (f.seed % 1000) / 137; pose(r, (i / 8) * period - off + Math.ceil(off / period) * period); } }
+  // the street: walkers crossing at stride / (stance time), scaled to the strip
+  const street = document.querySelector(".street");
+  const people = [["Ada Calby","ped","happy",{job:"office"},"walk"],["Officer Pell","police","busy",{},"walk"],["Lena Wexmore","ped","happy",{job:"student",bag:true},"walk"],["Eli Stenby","ped","scared",{job:"student"},"run"],["Gus Talley","ped","happy",{age:"elderly"},"walk"]];
+  const H = 120, k = H / 234, walkers = [];
+  people.forEach(([id, role, mood, x, pose], i) => {
+    const f = figure({ id, role, mood, pose, ...x }, H), d = document.createElement("div");
+    d.className = "w"; d.innerHTML = f.svg; street.appendChild(d); const r = animate(d.querySelector("svg"), f);
+    const g = pose === "run" ? RUN : WALK;
+    const period = g.period * (mood === "tired" ? 1.35 : 1) * (x.age === "elderly" ? 1.2 : 1);
+    walkers.push({ d, v: (g.stride / (g.stance * period)) * k, x: -80 + i * 170 });
+  });
+  let last = performance.now();
+  const tick = (now) => { const dt = Math.min(0.05, (now - last) / 1000); last = now; const W = street.clientWidth;
+    for (const w of walkers) { w.x += w.v * dt; if (w.x > W + 20) w.x = -80; w.d.style.transform = `translateX(${w.x.toFixed(1)}px)`; }
+    requestAnimationFrame(tick); };
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) requestAnimationFrame(tick);
+}
+
+build({ figure, animate, pose, WALK, RUN });
+}
+</script>
+
+</body></html>
