@@ -3,6 +3,20 @@
 One page to get a playable OpenWar running. The game is one Linux program (`bin/openwar-server`) that serves the
 browser client and the API, plus a database (Supabase, schema `openwar`).
 
+## Where it runs
+
+On **your own computer** (owner's choice, 2026-12-12: nobody else hosts it). The database stays on Supabase; the
+game server runs on your PC and connects to Supabase over TLS. On Windows, use WSL2 (the server's TLS and password
+hashing are Linux-only today):
+
+```powershell
+wsl --install -d Ubuntu-24.04        # once, in an administrator PowerShell; restart if asked
+```
+
+Then open the "Ubuntu" app and follow the steps below inside it. Play at `http://localhost:8080` in your Windows
+browser. Other people on your home network can join at `http://<your-PC's-address>:8080` while your PC is on; nobody
+outside your network can reach it unless you choose to open it up.
+
 ## What you need
 
 * A **Linux x86-64 machine** that stays on: a small VPS (1 CPU, 1–2 GB RAM is enough for a test group), a Linux
