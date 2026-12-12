@@ -735,7 +735,15 @@ ok "$(iv move "{\"from\":{\"inv\":$SHOP,\"slot\":$WATERSLOT},\"to\":{\"inv\":\"m
 ok "$(curl -s $B/api/me -H "$SA" | jq ".cash == $C0 - 46")" "true" "and not charged for it"
 PSQL "UPDATE settings SET value = '1000' WHERE key = 'inv.base_carry_g'" >/dev/null
 ok "$(iv me '{}' | jq '.me.speed < 1 and .me.speed >= 0.6')" "true" "carrying near the limit slows you down"
+# and the server's walking time stretches to match (the same route, light and loaded)
+HERE=$(curl -s $B/api/travel -H "$SA" | jq -c .loc)
+walk() { curl -s -XPOST $B/api/travel -H "$J" -H "$SA" -d "{\"mode\":\"walk\",\"points\":[$HERE,[-79.3810,43.6498]],\"key\":\"$1\"}" >/dev/null; PSQL "SELECT round(extract(epoch FROM arrive_at - depart_at)::numeric, 2) FROM trips WHERE player_id = $SID ORDER BY id DESC LIMIT 1"; curl -s -XPOST $B/api/travel/cancel -H "$J" -H "$SA" -d '{}' >/dev/null; }
+PSQL "UPDATE settings SET value = '-1500' WHERE key = 'inv.base_carry_g'" >/dev/null   # with the bag's 6 kg: 4.5 kg to carry
+SPEED=$(iv me '{}' | jq .me.speed)
+LOADED=$(walk "heavy-$RANDOM-1")
 PSQL "UPDATE settings SET value = '12000' WHERE key = 'inv.base_carry_g'" >/dev/null
+LIGHT=$(walk "light-$RANDOM-1")
+ok "$(python3 -c "print(abs($LOADED * $SPEED - $LIGHT) <= 0.3 and $LOADED > $LIGHT)")" "True" "a loaded walk takes longer, by the speed shown ($LIGHT s light, $LOADED s at $SPEED)"
 iv move '{"from":{"inv":"me","slot":1},"to":{"inv":"me","slot":10}}' >/dev/null
 ok "$(iv move '{"from":{"inv":"me","slot":-5},"to":{"inv":"me","slot":0}}' | jq -r .error)" "empty the bag first: there are things in it" "a bag with things in it stays on"
 ok "$(iv move "{\"from\":{\"inv\":\"me\",\"slot\":10},\"to\":{\"inv\":$SHOP,\"slot\":15}}" | jq -r .error)" "they do not buy things here: try a pawn shop" "a store does not buy"

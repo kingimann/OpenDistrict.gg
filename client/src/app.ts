@@ -10,6 +10,7 @@ import { Updater, changelog, changelogHtml } from "./updater.js";
 import { ask, askText, lockBrowserUi, fullscreenSupported, toggleFullscreen } from "./ui.js";
 import { MOOD_COLOUR, MOOD_TEXT, type Person } from "./street.js";
 import { PLACE_KINDS, placeSvg, type PlaceKindInfo } from "./places.js";
+import { setupInventory } from "./inventory.js";
 import type { MapPlace } from "./map.js";
 import { findRoute, estimate, durationText, distanceText, metersBetween } from "./travel.js";
 import type {
@@ -182,6 +183,7 @@ function showPlayer(p: Player | null): void {
   map.setPlayer(p ? p.id : 0, p ? p.cash : 0, p ? p.level : 0);
   $("legend").hidden = !p;
   $("stats").hidden = !p;
+  $("btn-inv").hidden = !p;
   $("btn-signin").hidden = !!p;
   $("btn-save").hidden = !p || !p.guest;
   $("guest-badge").hidden = !p || !p.guest;
@@ -1236,6 +1238,7 @@ async function loadStreet(): Promise<void> {
   try {
     const s = await Api.get<StreetStatus>("/api/street/status");
     showStreet(s.wanted, s.jailedUntil, s.task);
+    void inventory.peek();
     showHeat(s);
   } catch {
     // older server: no street status
@@ -1280,6 +1283,7 @@ async function startChallenge(kind: "pickpocket" | "mug"): Promise<void> {
     const r = await Api.post<StreetOutcome>("/api/street/resolve", { id: ch.id, key: newKey(), ...answer });
     toast(r.line, r.success ? "good" : true);
     if (me) showPlayer({ ...me, cash: r.cash });
+    if (r.container) void inventory.open({ inv: r.container });   // what was in their pockets, to take
     showStreet(r.wanted, r.jailedUntil, undefined);
     map.scareAt(Number(body.at && (body.at as number[])[0]), Number(body.at && (body.at as number[])[1]));   // people run
     void loadStreet();
@@ -2104,6 +2108,7 @@ function placeActs(): void {
     if (p.kind === "bank") html += b("balance", "Balance") + b("deposit", "Deposit") + b("withdraw", "Withdraw");
     if (p.kind === "police") html += b("pay", "Pay off wanted level");
     if (p.kind === "jobs") html += b("errand", "Take an errand", "gold");
+    if (p.kind === "food" || p.kind === "shop" || p.kind === "pawn") html += b("shop", p.kind === "pawn" ? "Buy and sell" : "Shop", "gold");
     html += b("look", "Look around");
   }
   $("pc-acts").innerHTML = html;
@@ -2135,6 +2140,11 @@ $("placecard").addEventListener("click", async (e) => {
   const p = placeOpen;
   if (!t || !p) return;
   const act = t.dataset.place!;
+  if (act === "shop") {
+    $("placecard").hidden = true;
+    void inventory.open({ venue: p.id });
+    return;
+  }
   if (act === "walk") {
     $("placecard").hidden = true;
     void openTravelSheet({ lon: p.lon, lat: p.lat, label: p.name });
@@ -2156,5 +2166,27 @@ $("placecard").addEventListener("click", async (e) => {
   } catch (err) {
     if (await guestGate(err)) return;
     $("pc-line").textContent = message(err);
+  }
+});
+
+// ---- the inventory (client/src/inventory.ts, server migration 032)
+
+const inventory = setupInventory({
+  post: Api.post,
+  toast,
+  message,
+  onCash: (cash) => {
+    if (me && me.cash !== cash) showPlayer({ ...me, cash });
+  },
+});
+$("btn-inv").addEventListener("click", () => {
+  if ($("inv").hidden) void inventory.open();
+  else inventory.close();
+});
+document.addEventListener("keydown", (e) => {
+  const t = e.target as HTMLElement;
+  if ((e.key === "i" || e.key === "I") && me && !(t instanceof HTMLInputElement) && !(t instanceof HTMLTextAreaElement) && !e.ctrlKey && !e.metaKey) {
+    if ($("inv").hidden) void inventory.open();
+    else inventory.close();
   }
 });

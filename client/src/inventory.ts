@@ -1,0 +1,293 @@
+// The inventory (server migration 032): your pockets as a grid of slots (more from clothes with pockets and from
+// bags), what you wear beside it, and a container on the other side when you open one (a store's shelves, things on
+// the ground, a robbed person's pockets). Drag things between slots and panels: with a mouse, press and drag; on a
+// touch screen, hold for a moment, then drag. Double-click or double-tap moves a thing across in one go (or puts on /
+// takes off what you can wear). "Half" moves half a stack; drop on the strip at the bottom to leave it on the ground.
+// The page only shows and asks: every move is one request the server checks (reach, slot, weight, price).
+import type { InvView, Inventory, ItemKind } from "./generated/messages.js";
+
+type Post = <T>(path: string, body: unknown) => Promise<T>;
+interface Deps {
+  post: Post;
+  toast: (text: string, tone?: boolean | "good" | "bad") => void;
+  message: (e: unknown) => string;
+  onCash: (cash: number) => void;
+}
+
+const EQUIP: Array<[number, string, string]> = [[-1, "head", "Head"], [-2, "body", "Body"], [-3, "legs", "Legs"],
+  [-4, "feet", "Feet"], [-5, "back", "Back"], [-6, "hands", "Hands"]];
+
+// Our own small line drawings for things (24 x 24, stroked).
+const ICON: Record<string, string> = {
+  cap: "M4 15c0-5 3.5-8 8-8s8 3 8 8H4zM4 15h17l-2 2H4z",
+  hoodie: "M8 4l4 3 4-3 4 4-2 3v9H6v-9L4 8zM10 4c0 2 1 3 2 3s2-1 2-3M10 14h4",
+  jacket: "M8 4l4 2 4-2 4 4-2 3v9h-5V8M11 20H6v-9L4 8l4-4M11 8v12M8 13h2M14 13h2",
+  jeans: "M7 3h10l1 18h-4l-2-12-2 12H6zM7 6h10",
+  cargo: "M7 3h10l1 18h-4l-2-12-2 12H6zM7 6h10M7 12h3v3H7zM14 12h3v3h-3z",
+  shoes: "M3 16v-4l5-1 3 2h4l6 2v3H3zM3 16h18",
+  backpack: "M7 7a5 5 0 0 1 10 0v13H7zM9 12h6v4H9zM10 4V3h4v1",
+  backpack2: "M6 7a6 6 0 0 1 12 0v14H6zM8 11h8v5H8zM10 3h4M6 14H4v5h2M18 14h2v5h-2",
+  duffel: "M3 10h18v9H3zM8 10V7h8v3M3 13h18",
+  bottle: "M10 2h4v3l1.5 2v14h-7V7L10 5zM8.5 11h7",
+  can: "M7 5h10v15H7zM7 8h10M7 17h10M10 3h4",
+  sandwich: "M3 15l9-9 9 9zM3 15v3h18v-3M6 15h12",
+  chips: "M6 3h12l-1 18H7zM9 9l6 6M15 9l-6 6",
+  bar: "M3 9h18v6H3zM7 9v6M11 9v6",
+  wallet: "M3 7h16v12H3zM3 7l13-3v3M15 12h6v4h-6z",
+  watch: "M9 3h6v4H9zM9 17h6v4H9zM7 7h10v10H7zM12 10v2l1.5 1.5",
+  necklace: "M5 4c0 8 3 12 7 12s7-4 7-12M12 16v2M10 18h4l-2 3z",
+  headphones: "M4 15v-3a8 8 0 0 1 16 0v3M4 14h3v6H4zM17 14h3v6h-3z",
+  laptop: "M5 5h14v10H5zM2 18h20l-2-3H4z",
+  screwdriver: "M14 3l7 7-3 1-5-5zM13 6l-9 9 2 3 3 2 9-9",
+  lockpick: "M4 20l9-9M13 11l2-5 3 1-1 3 3 1-2 4zM4 20l2-1",
+  torch: "M8 3h8l-1 6H9zM9 9h6v12H9zM12 13v3",
+};
+const icon = (code: string): string =>
+  `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[code] ?? "M5 5h14v14H5z"}"/></svg>`;
+const kg = (g: number): string => (g / 1000).toFixed(g < 10000 ? 1 : 0).replace(/\.0$/, "") + " kg";
+const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+export function setupInventory(deps: Deps): { open: (target?: { inv?: number; venue?: number }) => Promise<void>; close: () => void; peek: () => Promise<void> } {
+  let kinds = new Map<string, ItemKind>();
+  let view: InvView | null = null;
+  let half = false;
+  let nearby: Array<{ id: number; label: string }> = [];
+  const root = document.getElementById("inv")!;
+
+  async function loadKinds(): Promise<void> {
+    if (kinds.size) return;
+    try {
+      const r = await deps.post<{ kinds: ItemKind[] }>("/api/inv/kinds", {});
+      kinds = new Map(r.kinds.map((k) => [k.code, k]));
+    } catch {
+      // try again next time
+    }
+  }
+
+  function cell(inv: Inventory, slot: number, label = ""): string {
+    const it = inv.items.find((i) => i.slot === slot);
+    const k = it ? kinds.get(it.kind) : undefined;
+    const tip = k ? `${k.label}${it!.qty > 1 ? ` × ${it!.qty}` : ""} · ${kg(k.weightG * it!.qty)}${it!.price != null ? ` · $${it!.price}` : ""}` : label;
+    return `<div class="slot${slot < 0 ? " eq" : ""}" data-inv="${inv.kind === "player" ? "me" : inv.id}" data-slot="${slot}" title="${esc(tip)}">
+      ${it && k ? `<div class="thing" data-kind="${it.kind}">${icon(k.icon)}${it.qty > 1 ? `<b>${it.qty}</b>` : ""}${it.price != null ? `<i>$${it.price}</i>` : ""}</div>`
+        : label ? `<span>${label}</span>` : ""}</div>`;
+  }
+
+  // on the map: how much slower the load makes you walk (nothing at full speed)
+  function hud(me: Inventory): void {
+    const speed = me.speed ?? 1, badge = document.getElementById("inv-speed");
+    if (badge) badge.textContent = speed >= 0.995 ? "" : `${Math.round(speed * 100)}%`;
+    document.getElementById("btn-inv")?.setAttribute("title", `Inventory (I): ${kg(me.weightG)} of ${kg(me.carryG ?? 0)}${speed >= 0.995 ? "" : `, walking at ${Math.round(speed * 100)}%`}`);
+  }
+
+  function render(): void {
+    if (!view) return;
+    hud(view.me);
+    const me = view.me, other = view.other;
+    const w = me.weightG, c = me.carryG ?? 1, speed = me.speed ?? 1;
+    const pct = Math.min(100, Math.round((w / c) * 100));
+    let html = `<div class="inv-head"><h2>Inventory</h2>
+        <div class="inv-weight" title="What you carry and the most you can"><div class="bar"><i style="width:${pct}%" class="${pct > 50 ? "slow" : ""}"></i></div>
+          <span>${kg(w)} / ${kg(c)} · ${speed >= 0.995 ? "full speed" : `walking at ${Math.round(speed * 100)}%`}</span></div>
+        <button type="button" class="ghost small${half ? " on" : ""}" id="inv-half" aria-pressed="${half}" title="Move half a stack">Half</button>
+        <button type="button" class="ghost icon small" id="inv-close" aria-label="Close" title="Close">×</button></div>
+      <div class="inv-body${other ? " two" : ""}">
+        <section class="inv-me"><div class="eqs">${EQUIP.map(([s, , l]) => cell(me, s, l)).join("")}</div>
+          <div class="grid">${Array.from({ length: me.slots }, (_, i) => cell(me, i)).join("")}</div></section>`;
+    if (other) {
+      html += `<section class="inv-other"><h3>${esc(other.label)}${other.kind === "shop" ? ' <small>drag to buy</small>' : ""}</h3>
+          <div class="grid">${Array.from({ length: other.slots }, (_, i) => cell(other, i)).join("")}</div>
+          ${other.kind !== "shop" ? '<button type="button" class="gold small" id="inv-takeall">Take all</button>' : ""}</section>`;
+    }
+    if (!other && nearby.length) {
+      html += `<section class="inv-near"><h3>Nearby</h3>${nearby.map((c) => `<button type="button" class="ghost small" data-open="${c.id}">${esc(c.label)}</button>`).join("")}</section>`;
+    }
+    html += `</div><div class="inv-drop" data-drop="ground">Drop here to leave it on the ground</div>
+      <p class="inv-line" id="inv-line">${esc(view.line ?? "")}</p>`;
+    root.innerHTML = html;
+  }
+
+  async function send(path: string, body: unknown): Promise<void> {
+    try {
+      const r = await deps.post<InvView>(path, body);
+      // keep the container open across moves into the player's own slots
+      if (!r.other && view?.other && path !== "/api/inv/drop") {
+        r.other = view.other.id === r.me.id ? null : (await deps.post<InvView>("/api/inv/open", { inv: view.other.id }).catch(() => ({ other: null } as unknown as InvView))).other;
+      }
+      view = r;
+      deps.onCash(r.cash);
+      render();
+      if (r.line) deps.toast(r.line, "good");
+    } catch (err) {
+      const line = document.getElementById("inv-line");
+      if (line) line.textContent = deps.message(err);
+    }
+  }
+
+  const invOf = (key: string): Inventory | null => (key === "me" ? view?.me ?? null : view?.other && String(view.other.id) === key ? view.other : null);
+  const keyOf = (inv: Inventory): string => (inv.kind === "player" ? "me" : String(inv.id));
+
+  function move(fromInv: string, fromSlot: number, toInv: string, toSlot: number, all = false): void {
+    const src = invOf(fromInv)?.items.find((i) => i.slot === fromSlot);
+    if (!src) return;
+    // off a store's shelf one at a time (each is paid for); otherwise the whole stack, or half of it
+    const qty = invOf(fromInv)?.kind === "shop" ? 1 : !all && half && src.qty > 1 ? Math.ceil(src.qty / 2) : src.qty;
+    void send("/api/inv/move", { from: { inv: fromInv === "me" ? "me" : Number(fromInv), slot: fromSlot },
+      to: { inv: toInv === "me" ? "me" : Number(toInv), slot: toSlot }, qty });
+  }
+
+  // Double-click: across to the other side (or on/off when it can be worn)
+  function quick(fromInv: string, fromSlot: number): void {
+    if (!view) return;
+    const src = invOf(fromInv)?.items.find((i) => i.slot === fromSlot);
+    if (!src) return;
+    const k = kinds.get(src.kind);
+    let target: Inventory | null = null, slot: number | null = null;
+    if (fromInv === "me" && fromSlot >= 0 && k?.equip) {
+      target = view.me;
+      slot = EQUIP.find(([, e]) => e === k.equip)![0];
+    } else {
+      target = fromInv === "me" ? (fromSlot < 0 ? view.me : view.other) : view.me;
+      if (!target) return;
+      const free = (inv: Inventory): number | null => {
+        const same = inv.items.find((i) => i.slot >= 0 && i.kind === src.kind && i.qty < (k?.stackMax ?? 1) && !(inv === invOf(fromInv) && i.slot === fromSlot));
+        if (same) return same.slot;
+        for (let s = 0; s < inv.slots; s++) if (!inv.items.some((i) => i.slot === s)) return s;
+        return null;
+      };
+      slot = free(target);
+    }
+    if (target === null || slot === null) {
+      const line = document.getElementById("inv-line");
+      if (line) line.textContent = "No room for it.";
+      return;
+    }
+    // off a store's shelf: one at a time
+    if (invOf(fromInv)?.kind === "shop") {
+      void send("/api/inv/move", { from: { inv: Number(fromInv), slot: fromSlot }, to: { inv: "me", slot }, qty: 1 });
+      return;
+    }
+    move(fromInv, fromSlot, keyOf(target), slot, true);
+  }
+
+  // ---- dragging (pointer events: mouse, pen and touch alike)
+  let drag: { inv: string; slot: number; el: HTMLElement; ghost: HTMLElement | null; x: number; y: number; id: number; timer: number; armed: boolean } | null = null;
+  let lastTap = { at: 0, key: "" };
+  root.addEventListener("pointerdown", (e) => {
+    const thing = (e.target as HTMLElement).closest<HTMLElement>(".thing");
+    const slot = thing?.parentElement;
+    if (!thing || !slot || e.button > 0) return;
+    e.preventDefault();
+    const key = `${slot.dataset.inv}/${slot.dataset.slot}`;
+    const now = performance.now();
+    if (now - lastTap.at < 350 && lastTap.key === key) {
+      lastTap = { at: 0, key: "" };
+      quick(slot.dataset.inv!, Number(slot.dataset.slot));
+      return;
+    }
+    lastTap = { at: now, key };
+    drag = { inv: slot.dataset.inv!, slot: Number(slot.dataset.slot), el: thing, ghost: null, x: e.clientX, y: e.clientY, id: e.pointerId, timer: 0,
+      armed: e.pointerType === "mouse" };
+    // touch: hold a moment before it lifts (so a quick swipe is not a drag)
+    if (!drag.armed) drag.timer = window.setTimeout(() => { if (drag) { drag.armed = true; lift(drag.x, drag.y); } }, 180);
+    root.setPointerCapture(e.pointerId);
+  });
+  function lift(x: number, y: number): void {
+    if (!drag || drag.ghost) return;
+    const g = drag.el.cloneNode(true) as HTMLElement;
+    g.classList.add("ghost-thing");
+    document.body.appendChild(g);
+    drag.ghost = g;
+    drag.el.classList.add("lifted");
+    place(x, y);
+  }
+  function place(x: number, y: number): void {
+    if (!drag?.ghost) return;
+    drag.ghost.style.left = `${x - 26}px`;
+    drag.ghost.style.top = `${y - 26}px`;
+    root.querySelectorAll(".over").forEach((n) => n.classList.remove("over"));
+    drag.ghost.hidden = true;
+    const under = document.elementFromPoint(x, y)?.closest<HTMLElement>(".slot, .inv-drop");
+    drag.ghost.hidden = false;
+    under?.classList.add("over");
+  }
+  root.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.armed) {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 10) end();   // a swipe, not a hold
+      return;
+    }
+    if (!drag.ghost && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) lift(e.clientX, e.clientY);
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    place(e.clientX, e.clientY);
+  });
+  function end(): void {
+    if (!drag) return;
+    window.clearTimeout(drag.timer);
+    drag.ghost?.remove();
+    drag.el.classList.remove("lifted");
+    root.querySelectorAll(".over").forEach((n) => n.classList.remove("over"));
+    drag = null;
+  }
+  root.addEventListener("pointerup", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag;
+    const lifted = !!d.ghost;
+    if (d.ghost) d.ghost.hidden = true;
+    const under = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>(".slot, .inv-drop");
+    end();
+    if (!lifted || !under) return;
+    if (under.classList.contains("inv-drop")) {
+      if (d.inv !== "me") return;
+      const src = view?.me.items.find((i) => i.slot === d.slot);
+      void send("/api/inv/drop", { slot: d.slot, qty: half && src && src.qty > 1 ? Math.ceil(src.qty / 2) : src?.qty });
+      return;
+    }
+    const toInv = under.dataset.inv!, toSlot = Number(under.dataset.slot);
+    if (toInv === d.inv && toSlot === d.slot) return;
+    move(d.inv, d.slot, toInv, toSlot);
+  });
+  root.addEventListener("pointercancel", end);
+
+  root.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest("#inv-close")) close();
+    else if (t.closest("#inv-half")) {
+      half = !half;
+      render();
+    } else if (t.closest("#inv-takeall") && view?.other) void send("/api/inv/take", { inv: view.other.id });
+    else if (t.closest("[data-open]")) void open({ inv: Number(t.closest<HTMLElement>("[data-open]")!.dataset.open) });
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !root.hidden) close();
+  });
+
+  function close(): void {
+    root.hidden = true;
+    end();
+  }
+
+  async function open(target?: { inv?: number; venue?: number }): Promise<void> {
+    await loadKinds();
+    try {
+      view = target ? await deps.post<InvView>("/api/inv/open", target) : await deps.post<InvView>("/api/inv/me", {});
+      nearby = target ? [] : (await deps.post<{ containers: Array<{ id: number; label: string }> }>("/api/inv/near", {}).catch(() => ({ containers: [] }))).containers;
+    } catch (err) {
+      deps.toast(deps.message(err), true);
+      return;
+    }
+    deps.onCash(view.cash);
+    render();
+    root.hidden = false;
+  }
+  // the map's badge, without opening anything
+  async function peek(): Promise<void> {
+    try {
+      hud((await deps.post<InvView>("/api/inv/me", {})).me);
+    } catch {
+      // an older server, or not signed in
+    }
+  }
+  return { open, close, peek };
+}
