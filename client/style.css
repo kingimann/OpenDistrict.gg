@@ -255,7 +255,7 @@ dialog.ask p { margin: 6px 0 4px; }
   box-shadow: var(--shadow); white-space: nowrap; max-width: calc(100vw - 24px); }
 #startpick svg.i { color: var(--gold); }
 #btn-findme { position: fixed; right: var(--s4); bottom: 64px; z-index: 4; background: var(--surface); width: 44px; height: 44px; }
-#zoombtns { position: fixed; right: var(--s4); bottom: 118px; z-index: 4; display: flex; flex-direction: column;
+#zoombtns { position: fixed; right: var(--s4); bottom: 226px; z-index: 4; display: flex; flex-direction: column;
   border-radius: var(--r1); overflow: hidden; border: 1px solid var(--line); background: var(--surface); }
 #zoombtns button { border: 0; border-radius: 0; width: 44px; height: 40px; font-size: 20px; font-weight: 500; background: none; }
 #zoombtns button + button { border-top: 1px solid var(--line); }
@@ -281,6 +281,26 @@ body:has(#panel:not([hidden])) #zoombtns { right: calc(var(--s4) + 416px); }
 .here { display: flex; gap: var(--s2); align-items: center; color: var(--green-text); margin: var(--s3) 0 0; font-size: 14px; }
 .notes { margin: var(--s2) 0 0; padding-left: 18px; color: var(--text); }
 .notes li { margin: 4px 0; }
+
+/* the start screen, home button, offers */
+dialog.start { width: min(460px, calc(100vw - 24px)); }
+dialog.start input { display: block; width: 100%; margin: var(--s3) 0 var(--s2); padding: 10px 12px; border-radius: var(--r1);
+  border: 1px solid var(--line); background: #0f1114; color: var(--text); }
+#start-list { max-height: 38vh; overflow: auto; }
+#start-list li { cursor: pointer; padding: 10px 6px; border-radius: 6px; }
+#start-list li:hover { background: var(--surface-3); }
+#start-list li small { color: var(--muted); }
+#start-suggest .sugg { display: flex; align-items: center; gap: var(--s3); padding: var(--s3); border-radius: var(--r2);
+  border: 1px solid var(--gold); background: var(--gold-soft); margin-top: var(--s3); }
+#start-suggest .sugg div { flex: 1; } #start-suggest .sugg small { color: var(--muted); display: block; }
+.small-print { font-size: 12px; margin: var(--s2) 0 0; }
+#btn-home { position: fixed; right: var(--s4); bottom: 172px; z-index: 4; background: var(--surface); width: 44px; height: 44px; }
+#btn-home svg.i, #travelbar .tb-job { color: var(--gold); }
+.offer { display: flex; align-items: center; gap: var(--s3); padding: 10px 12px; border-radius: var(--r1);
+  border: 1px solid var(--line-soft); background: var(--surface-2); margin: 6px 0; }
+.offer > svg.i { color: var(--gold); }
+.offer div { flex: 1; } .offer small { color: var(--muted); display: block; }
+.badge.home { border-color: var(--gold); color: var(--gold); }
 
 /* ---- update banner and the news list ------------------------------------------------------------------------------ */
 #update { position: fixed; top: 72px; left: 50%; transform: translateX(-50%); z-index: 30; display: flex; gap: var(--s3);
@@ -312,7 +332,9 @@ body:has(#panel:not([hidden])) #zoombtns { right: calc(var(--s4) + 416px); }
   #startpick { top: 118px; }
   #travelbar { bottom: 30px; }
   #btn-findme { bottom: 60px; right: 10px; }
-  body:has(#panel:not([hidden])) #travelbar, body:has(#panel:not([hidden])) #btn-findme { display: none; }
+  #btn-home { bottom: 112px; right: 10px; }
+  body:has(#panel:not([hidden])) #travelbar, body:has(#panel:not([hidden])) #btn-findme,
+  body:has(#panel:not([hidden])) #btn-home { display: none; }
   #legend { bottom: 26px; right: 6px; left: 6px; justify-content: center; font-size: 11px; }
   #auth .perks { margin: var(--s3) 0; }
   dialog { padding: var(--s5) var(--s4) var(--s4); }

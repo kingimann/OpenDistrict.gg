@@ -26,7 +26,8 @@ public struct Credentials : json.Fields {
 
 // The signed-in player's profile (GET /api/me, and inside other replies). channel: the Supabase Realtime topic of the
 // player's own events (keep it private). guest: a guest who has not saved their progress yet (POST /api/claim).
-// cashCap, levelCap: a guest's cash and level stop there (migration 015); null for accounts.
+// cashCap, levelCap: a guest's cash and level stop there (migration 015); null for accounts. guestExpiresAt: when an
+// unsaved guest and what it holds are removed (migration 018).
 @json(strict)
 public struct Player : json.Fields {
     @json(required) public long id
@@ -45,6 +46,7 @@ public struct Player : json.Fields {
     @json(required) public bool guest
     @json(required) public long? cashCap
     @json(required) public long? levelCap
+    @json(required) public string? guestExpiresAt
 }
 
 // POST /api/register, /api/login and /api/guest: the session token and the profile.
@@ -274,13 +276,15 @@ public struct OwnerChange : json.Fields {
     @json(required) public long? owner
 }
 
-// GET /api/travel and the answer of every travel action: where the player is and the journey under way. loc: [lon,
-// lat], null until the player chooses where to start. now: the server's time, to place a moving player between
-// departAt and arriveAt.
+// GET /api/travel and the answer of every travel action: where the player is, the journey under way, their home and
+// the odd job they are doing. loc: [lon, lat], null until the player chooses where to start. now: the server's time,
+// to place a moving player between departAt and arriveAt.
 @json(strict)
 public struct TravelState : json.Fields {
     @json(required) public List<double>? loc
     @json(required) public Trip? trip
+    @json(required) public TravelHome? home
+    @json(required) public TravelJob? job
     @json(required) public string now
 }
 
@@ -323,6 +327,70 @@ public struct Inspection : json.Fields {
     @json(required) public long storage
     @json(required) public double upkeepPerHour
     @json(required) public List<string> notes
+}
+
+// The player's home (a rented flat, migration 018): where its door is, the rent, what is owed, and when the free
+// return home is ready again (null: now).
+@json(strict)
+public struct TravelHome : json.Fields {
+    @json(required) public long id
+    @json(required) public string label
+    @json(required) public double lon
+    @json(required) public double lat
+    @json(required) public long? rentPerHour
+    @json(required) public long owed
+    @json(required) public string? freeReturnAt
+}
+
+// An odd job under way: it pays when doneAt is reached.
+@json(strict)
+public struct TravelJob : json.Fields {
+    @json(required) public long id
+    @json(required) public long property
+    @json(required) public string label
+    @json(required) public long pay
+    @json(required) public string startedAt
+    @json(required) public string doneAt
+}
+
+// GET /api/travel/cities: a city a new player can start in (its map and starter flats are loaded).
+@json(strict)
+public struct StartCity : json.Fields {
+    @json(required) public long id
+    @json(required) public string name
+    @json(required) public string? admin1
+    @json(required) public string country
+    @json(required) public double lon
+    @json(required) public double lat
+}
+
+// GET /api/travel/offer?id=: what a building offers this player: a flat to rent and odd work (blocked: why not now;
+// null: it can be taken).
+@json(strict)
+public struct PlaceOffer : json.Fields {
+    @json(required) public long id
+    @json(required) public RentOffer? rent
+    @json(required) public JobOffer? job
+}
+
+// A flat to rent in a building.
+@json(strict)
+public struct RentOffer : json.Fields {
+    @json(required) public string tier
+    @json(required) public string label
+    @json(required) public long rentPerHour
+    @json(required) public bool home
+    @json(required) public string? blocked
+}
+
+// Odd work at a building.
+@json(strict)
+public struct JobOffer : json.Fields {
+    @json(required) public string label
+    @json(required) public long pay
+    @json(required) public long seconds
+    @json(required) public long xp
+    @json(required) public string? blocked
 }
 
 // GET /api/map/block?layer=&z=&bx=&by=&detail= (and public.openwar_tiles on Supabase): every tile of a block, each

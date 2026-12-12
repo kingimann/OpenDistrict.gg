@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.9",
+    "date": "2026-12-12",
+    "title": "A new start: your own flat",
+    "notes": [
+      "New players choose where to start (your own city is suggested) and arrive with $5,000 and a run-down flat to rent.",
+      "Shops, restaurants, offices and more have odd jobs: walk there and work to earn your first money.",
+      "Better flats unlock as you level up; buying your first house comes later.",
+      "A home button takes you home for free once every 30 minutes.",
+      "Guests have 24 hours to save their progress; the top bar counts down."
+    ]
+  },
+  {
     "version": "0.8",
     "date": "2026-12-12",
     "title": "A faster map",

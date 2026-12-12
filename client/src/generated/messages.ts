@@ -23,6 +23,7 @@ export interface Player {
   guest: boolean;
   cashCap: number | null;
   levelCap: number | null;
+  guestExpiresAt: string | null;
 }
 export interface TokenReply {
   token: string;
@@ -183,6 +184,50 @@ export interface StreamHello {
   player: number;
   after: number;
 }
+export interface TravelHome {
+  id: number;
+  label: string;
+  lon: number;
+  lat: number;
+  rentPerHour: number | null;
+  owed: number;
+  freeReturnAt: string | null;
+}
+export interface TravelJob {
+  id: number;
+  property: number;
+  label: string;
+  pay: number;
+  startedAt: string;
+  doneAt: string;
+}
+export interface StartCity {
+  id: number;
+  name: string;
+  admin1: string | null;
+  country: string;
+  lon: number;
+  lat: number;
+}
+export interface RentOffer {
+  tier: string;
+  label: string;
+  rentPerHour: number;
+  home: boolean;
+  blocked: string | null;
+}
+export interface JobOffer {
+  label: string;
+  pay: number;
+  seconds: number;
+  xp: number;
+  blocked: string | null;
+}
+export interface PlaceOffer {
+  id: number;
+  rent: RentOffer | null;
+  job: JobOffer | null;
+}
 export interface BlockTile {
   t: string;
   box: number[];
@@ -205,6 +250,8 @@ export interface Trip {
 export interface TravelState {
   loc: number[] | null;
   trip: Trip | null;
+  home: TravelHome | null;
+  job: TravelJob | null;
   now: string;
 }
 export interface TravelMode {
