@@ -82,7 +82,7 @@ public function Buildings(ref pg.Conn c, Box b, long zoom, long viewer, bool enc
     p.Long(kMaxFeatures)
     p.Long(viewer)
     string sql = string("""
-        WITH q AS (SELECT p.id, p.footprint, p.category, p.owner_player_id, p.name, p.area_m2,
+        WITH q AS (SELECT p.id, p.footprint, p.category, p.owner_player_id, p.name, p.area_m2, p.condition, p.utilities_off, p.lien,
                           property_list_value(p) AS value, c.min_level
                    FROM properties p JOIN categories c ON c.code = p.category
                    WHERE p.footprint && ST_MakeEnvelope($1, $2, $3, $4, 4326)
@@ -91,7 +91,7 @@ public function Buildings(ref pg.Conn c, Box b, long zoom, long viewer, bool enc
     sql.Append(if (enc) "4096" else "0")
     sql.Append(""",
             'buildings', coalesce(json_agg(json_build_object('id', s.id, 'c', s.category, 'o', s.owner_player_id,
-                'm', coalesce(s.owner_player_id = $7, false), 'n', NULL, 'v', s.value, 'l', s.min_level,
+                'm', coalesce(s.owner_player_id = $7, false), 'n', NULL, 'k', s.condition, 'x', CASE WHEN s.lien THEN 'lien' WHEN s.utilities_off THEN 'off' END, 'v', s.value, 'l', s.min_level,
                 'rings', """)
     string degrees = Rings("s.geom")
     sql.Append(if (enc) "map_rings(s.geom, $1, $2, $3, $4)" else degrees.AsStr())

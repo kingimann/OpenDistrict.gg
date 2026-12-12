@@ -127,6 +127,8 @@ export interface BuildingShape {
   n: string | null;
   v: number;
   l: number;
+  k: number | null;
+  x: string | null;
   rings: number[][];
 }
 export interface MapBuildings {
@@ -227,6 +229,23 @@ export interface PlaceOffer {
   id: number;
   rent: RentOffer | null;
   job: JobOffer | null;
+}
+export interface PropertyBills {
+  id: number;
+  lines: unknown;
+  perHour: number;
+  owed: number;
+  overdueSince: string | null;
+  cutoffAt: string | null;
+  lienAt: string | null;
+  seizeAt: string | null;
+  utilitiesOff: boolean;
+  lien: boolean;
+  insured: boolean;
+  condition: number;
+  worksUntil: string | null;
+  repairCost: number;
+  renovateCost: number;
 }
 export interface BlockTile {
   t: string;

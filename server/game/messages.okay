@@ -176,8 +176,9 @@ public struct LeaderRow : json.Fields {
 
 // A building footprint on the map. rings: each ring is [lon, lat, lon, lat, ...]; the first ring is the outline, the
 // others holes. c category, o owner's player id (null: for sale), m owned by the viewer, n name, v value now (the
-// price when for sale; it drifts slowly, the property panel has the exact one), l the level its category unlocks at. A
-// building of several parts comes as several shapes with the same id.
+// price when for sale; it drifts slowly, the property panel has the exact one), l the level its category unlocks at, k
+// its condition (0-100), x a bill mark ("off": utilities cut off, "lien": tax lien; null: none). A building of several
+// parts comes as several shapes with the same id.
 @json(strict)
 public struct BuildingShape : json.Fields {
     @json(required) public long id
@@ -187,6 +188,8 @@ public struct BuildingShape : json.Fields {
     @json(required) public string? n
     @json(required) public long v
     @json(required) public long l
+    @json(required) public long? k
+    @json(required) public string? x
     @json(required) public List<List<double>> rings
 }
 
@@ -391,6 +394,28 @@ public struct JobOffer : json.Fields {
     @json(required) public long seconds
     @json(required) public long xp
     @json(required) public string? blocked
+}
+
+// GET /api/properties/{id}/bills (owner only), and the answer of pay, insure, repair and renovate: the bills per hour
+// by kind (tax, utilities, maintenance, insurance, fees), what is owed and since when, the next steps of decline
+// (cutoffAt, lienAt, seizeAt; null: not coming), and the price of repairs.
+@json(strict)
+public struct PropertyBills : json.Fields {
+    @json(required) public long id
+    @json(required) public dynamic lines
+    @json(required) public double perHour
+    @json(required) public long owed
+    @json(required) public string? overdueSince
+    @json(required) public string? cutoffAt
+    @json(required) public string? lienAt
+    @json(required) public string? seizeAt
+    @json(required) public bool utilitiesOff
+    @json(required) public bool lien
+    @json(required) public bool insured
+    @json(required) public long condition
+    @json(required) public string? worksUntil
+    @json(required) public long repairCost
+    @json(required) public long renovateCost
 }
 
 // GET /api/map/block?layer=&z=&bx=&by=&detail= (and public.openwar_tiles on Supabase): every tile of a block, each
