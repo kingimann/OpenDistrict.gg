@@ -998,6 +998,7 @@ PSQL "UPDATE settings SET value = '40' WHERE key = 'places.reach_m'; UPDATE sett
 ok "$(curl -sS -XPOST $B/api/inv/me -H "$J" -d '{}' | jq -r .error)" "sign in first" "signed in only"
 
 echo "the hotbar (036): energy; tapping the picked slot eats, drinks, puts on or takes off"
+PSQL "DELETE FROM rate_limits WHERE key = 'player:$SID'" >/dev/null   # a fresh minute's budget: the sections before used it up
 R=$(iv me '{}'); echo "$R" | keep InvView
 ok "$(echo "$R" | jq -c '[.energy, .energySpeed]')" '[100,1]' "full energy, no slower"
 WS=$(echo "$R" | jq '[.me.items[] | select(.kind == "water") | .slot] | first')
