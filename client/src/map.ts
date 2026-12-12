@@ -639,6 +639,15 @@ export class GameMap {
 
   // ---- hit testing and input
 
+  // A building's outline as loaded for the map (world coordinates, y down), or null when its tile is not loaded.
+  footprint(id: number): Float64Array[] | null {
+    for (const t of this.tiles.values()) {
+      if (!t.buildings) continue;
+      for (const b of t.buildings) if (b.id === id) return b.rings;
+    }
+    return null;
+  }
+
   // The smallest building containing the screen point (a shop drawn inside a mall wins).
   buildingAt(sx: number, sy: number): number {
     const x = this.wx(sx), y = this.wy(sy);

@@ -2,10 +2,13 @@
   {
     "version": "0.5",
     "date": "2026-12-12",
-    "title": "Feels like a game, not a web page",
+    "title": "A new look, and it feels like a game",
     "notes": [
-      "No more browser pop-ups: selling now asks in the game's own dialog.",
-      "Right-click, text selection, page zoom and pull-to-refresh no longer get in the way.",
+      "A cleaner, easier-to-read design on computers and phones.",
+      "The property card now shows the building's outline, what it earns, how long it takes to pay for itself, and its floors and floor area.",
+      "Your cash counts up and down when it changes, so you can see every sale and every payday.",
+      "Phones get a proper search bar and a bottom sheet that no longer shows the map legend through it.",
+      "No more browser pop-ups: selling asks in the game's own dialog. Right-click, text selection and page zoom stay out of the way.",
       "Full screen from the ☰ menu, and on phones you can add OpenWar to your home screen."
     ]
   },

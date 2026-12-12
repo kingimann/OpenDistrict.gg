@@ -16,20 +16,38 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-building" viewBox="0 0 24 24"><path d="M4 21V5l8-3v19M12 9l8 3v9M2 21h20M7 8h2M7 12h2M7 16h2M15 14h2M15 18h2"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+  <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4ZM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3Z"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l-5-5 5-5M5 12h11"/></symbol>
+  <symbol id="i-coins" viewBox="0 0 24 24"><ellipse cx="9" cy="7" rx="6" ry="3"/><path d="M3 7v5c0 1.7 2.7 3 6 3s6-1.3 6-3V7M3 12v5c0 1.7 2.7 3 6 3 1.4 0 2.7-.2 3.7-.6"/><ellipse cx="17" cy="15" rx="4" ry="2"/><path d="M13 15v3c0 1.1 1.8 2 4 2s4-.9 4-2v-3"/></symbol>
+  <symbol id="i-map" viewBox="0 0 24 24"><path d="m9 4-6 2v14l6-2 6 2 6-2V4l-6 2-6-2ZM9 4v14M15 6v14"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.01"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l3 3v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM8 3v5h7V3M8 21v-7h8v7"/></symbol>
+</svg>
 <canvas id="map" aria-label="City map"></canvas>
 
 <header id="hud">
   <div class="brand">OPEN<span>WAR</span></div>
   <form id="search" autocomplete="off">
-    <input id="search-input" type="search" placeholder="Search a street, a city anywhere, or a P-code" aria-label="Search">
+    <svg class="i"><use href="#i-search"/></svg>
+    <input id="search-input" type="search" placeholder="Search a city, street or P-code" aria-label="Search" autocomplete="off" spellcheck="false">
     <ul id="search-results" hidden></ul>
   </form>
   <div id="stats" hidden>
-    <div class="stat"><small>Cash</small><b id="stat-cash">$0</b></div>
+    <div class="stat" id="chip-cash"><small>Cash</small><b id="stat-cash">$0</b></div>
     <div class="stat"><small>Per hour</small><b id="stat-income">$0</b></div>
     <div class="stat"><small>Level</small><b id="stat-level">1</b></div>
-    <button id="btn-save" class="gold small" hidden>Save progress</button>
-    <button id="btn-menu" class="ghost" aria-label="Open menu">☰</button>
+    <button id="btn-save" class="gold small" hidden title="Save your progress">Save</button>
+    <button id="btn-menu" class="ghost icon" aria-label="Open menu">☰</button>
   </div>
   <button id="btn-signin" class="gold">Sign in</button>
 </header>
@@ -40,13 +58,14 @@
 </aside>
 
 <nav id="menu" hidden>
-  <button data-view="properties">My properties</button>
-  <button data-view="ledger">Transactions</button>
-  <button data-view="leaderboard">Leaderboard</button>
-  <button data-view="profile">Profile</button>
-  <button data-view="news">What's new</button>
-  <button data-view="fullscreen" id="menu-fullscreen">Full screen</button>
-  <button data-view="signout">Sign out</button>
+  <button data-view="properties"><svg class="i"><use href="#i-building"/></svg>My properties</button>
+  <button data-view="ledger"><svg class="i"><use href="#i-list"/></svg>Transactions</button>
+  <button data-view="leaderboard"><svg class="i"><use href="#i-trophy"/></svg>Leaderboard</button>
+  <button data-view="profile"><svg class="i"><use href="#i-user"/></svg>Profile</button>
+  <hr>
+  <button data-view="news"><svg class="i"><use href="#i-star"/></svg>What's new</button>
+  <button data-view="fullscreen" id="menu-fullscreen"><svg class="i"><use href="#i-expand"/></svg><span>Full screen</span></button>
+  <button data-view="signout"><svg class="i"><use href="#i-logout"/></svg>Sign out</button>
 </nav>
 
 <div id="legend" hidden aria-label="Map colours">
@@ -63,17 +82,26 @@
 
 <dialog id="auth">
   <form id="auth-form" method="dialog">
-    <h2 id="auth-title">Join the family business</h2>
-    <p class="muted">Buy real-world buildings, earn income, build an empire. Everything is fictional.</p>
+    <div class="hero">
+      <div class="brand">OPEN<span>WAR</span></div>
+      <p>Build a property empire on the real world map. Everything in the game is fictional.</p>
+    </div>
+    <div class="perks">
+      <div><svg class="i"><use href="#i-map"/></svg>Any city on Earth</div>
+      <div><svg class="i"><use href="#i-building"/></svg>Buy real buildings</div>
+      <div><svg class="i"><use href="#i-coins"/></svg>Earn every hour</div>
+    </div>
+    <button type="button" class="gold big wide" id="auth-guest">Play now, no sign-up</button>
+    <div class="divider">or with an account</div>
+    <h2 id="auth-title">Welcome back</h2>
     <label>Username <input id="auth-user" name="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_\-]+" autocomplete="username"></label>
     <label>Password <input id="auth-pass" name="password" type="password" required minlength="8" maxlength="72" autocomplete="current-password"></label>
     <p id="auth-error" class="error" hidden></p>
     <div class="row">
-      <button type="submit" class="gold" id="auth-submit" value="login">Sign in</button>
-      <button type="button" class="ghost" id="auth-switch">Create an account</button>
+      <button type="submit" class="ghost" id="auth-submit" value="login">Sign in</button>
+      <button type="button" class="link" id="auth-switch">Create an account</button>
     </div>
-    <button type="button" class="ghost wide" id="auth-guest">Play as guest</button>
-    <button type="button" class="link" id="auth-cancel">Just look around</button>
+    <div class="foot"><button type="button" class="link" id="auth-cancel">Just look around</button></div>
   </form>
 </dialog>
 
