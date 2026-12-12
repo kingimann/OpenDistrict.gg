@@ -253,7 +253,7 @@ export class GameMap {
     this.step(t);
     if (this.dirty) this.draw();
     this.drawStreet(t);
-    if (this.redraw || this.anim || this.velocity || this.journey || (this.zoom >= 16 && !this.streetOff) || this.streetShown) requestAnimationFrame(this.frame);
+    if (this.redraw || this.anim || this.zoomAnim || this.velocity || this.journey || (this.zoom >= 16 && !this.streetOff) || this.streetShown) requestAnimationFrame(this.frame);
     else this.looping = false;
   };
 
@@ -354,10 +354,9 @@ export class GameMap {
     this.dirty = true;
   }
 
-  // Zooms one step in (+1) or out (-1) around the centre.
+  // Zooms one step in (+1) or out (-1) around the centre, animated.
   zoomBy(step: number): void {
-    this.zoomAround(this.width / 2, this.height / 2, Math.round(this.zoom) + step);
-    this.changed();
+    this.zoomSmooth(this.width / 2, this.height / 2, Math.round(this.zoomTarget()) + step);
   }
 
   // ---- the player's character
@@ -1566,7 +1565,19 @@ export class GameMap {
 
   private step(now: number): void {
     if (this.journey) this.dirty = true;   // a moving character is redrawn every frame
-    if (this.anim) {
+    if (this.zoomAnim) {
+      const a = this.zoomAnim;
+      const k = Math.min(1, (now - a.start) / a.ms);
+      this.zoom = a.from + (a.to - a.from) * (1 - (1 - k) ** 3);   // eases out
+      // the world point that was under the finger (or the pointer) stays under it
+      this.cx = a.wx - (a.sx - this.width / 2) / this.scale;
+      this.cy = a.wy - (a.sy - this.height / 2) / this.scale;
+      this.dirty = true;
+      if (k >= 1) {
+        this.zoomAnim = null;
+        this.changed();
+      }
+    } else if (this.anim) {
       const a = this.anim;
       const k = a.ms <= 0 ? 1 : Math.min(1, (now - a.start) / a.ms);
       const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
@@ -1648,7 +1659,23 @@ export class GameMap {
     this.cx = wx - (sx - this.width / 2) / this.scale;
     this.cy = wy - (sy - this.height / 2) / this.scale;
     this.anim = null;
+    this.zoomAnim = null;
     this.changed();
+  }
+
+  // A zoom to `z` animated around screen point (sx, sy) (a double tap, the buttons and keys, the wheel), instead of a
+  // jump: about a quarter of a second, easing out; the point under the finger stays under it. A new one (the wheel
+  // turning on) carries on from where the last has got to.
+  private zoomAnim: { sx: number; sy: number; wx: number; wy: number; from: number; to: number; start: number; ms: number } | null = null;
+  private zoomSmooth(sx: number, sy: number, z: number, ms = 260): void {
+    this.zoomAnim = { sx, sy, wx: this.wx(sx), wy: this.wy(sy), from: this.zoom, to: clampZoom(z), start: performance.now(), ms };
+    this.anim = null;
+    this.velocity = null;
+    this.dirty = true;
+  }
+  // The zoom the view is heading for (the end of a zoom animation under way).
+  private zoomTarget(): number {
+    return this.zoomAnim ? this.zoomAnim.to : this.zoom;
   }
 
   private bindInput(): void {
@@ -1664,7 +1691,9 @@ export class GameMap {
     c.addEventListener("wheel", (e) => {
       e.preventDefault();
       const delta = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-      this.zoomAround(e.clientX, e.clientY, this.zoom - delta * 0.0022);
+      // a trackpad pinch (ctrlKey) follows the fingers; a wheel's steps glide
+      if (e.ctrlKey) this.zoomAround(e.clientX, e.clientY, this.zoom - delta * 0.0022);
+      else this.zoomSmooth(e.clientX, e.clientY, this.zoomTarget() - delta * 0.0022, 140);
     }, { passive: false });
 
     c.addEventListener("pointerdown", (e) => {
@@ -1672,6 +1701,7 @@ export class GameMap {
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       moved = false;
       this.anim = null;
+      this.zoomAnim = null;
       this.velocity = null;
       trail.length = 0;
       if (pointers.size === 1) drag = { x: e.clientX, y: e.clientY, cx: this.cx, cy: this.cy };
@@ -1721,7 +1751,7 @@ export class GameMap {
       if (!moved && e.type === "pointerup" && e.button === 0) {
         const now = performance.now();
         if (now - lastTap < 300 && Math.hypot(e.clientX - lastTapAt.x, e.clientY - lastTapAt.y) < 30) {
-          this.zoomAround(e.clientX, e.clientY, Math.round(this.zoom) + 1);
+          this.zoomSmooth(e.clientX, e.clientY, Math.round(this.zoomTarget()) + 1);
           lastTap = 0;
           this.canvas.dataset.tap = "zoom";
         } else {
@@ -1733,7 +1763,7 @@ export class GameMap {
             drag = null;
             if (pl.group) {
               this.canvas.dataset.tap = "places";
-              this.zoomAround(e.clientX, e.clientY, Math.max(Math.round(this.zoom) + 1, 17));
+              this.zoomSmooth(e.clientX, e.clientY, Math.max(Math.round(this.zoomTarget()) + 1, 17));
             } else {
               this.canvas.dataset.tap = `place ${pl.place.id}`;
               for (const f of this.placeListeners) f(pl.place);
@@ -1778,8 +1808,8 @@ export class GameMap {
     window.addEventListener("keydown", (e) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       const step = 120 / this.scale;
-      if (e.key === "+" || e.key === "=") this.zoomAround(this.width / 2, this.height / 2, Math.round(this.zoom) + 1);
-      else if (e.key === "-" || e.key === "_") this.zoomAround(this.width / 2, this.height / 2, Math.round(this.zoom) - 1);
+      if (e.key === "+" || e.key === "=") this.zoomBy(1);
+      else if (e.key === "-" || e.key === "_") this.zoomBy(-1);
       else if (e.key === "ArrowLeft") this.cx -= step;
       else if (e.key === "ArrowRight") this.cx += step;
       else if (e.key === "ArrowUp") this.cy -= step;
