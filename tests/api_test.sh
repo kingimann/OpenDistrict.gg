@@ -516,6 +516,8 @@ R=$(act talk); echo "$R" | keep StreetReply
 ok "$(echo "$R" | jq -c '[.action, .contact.name, .contact.rel, (.line | length > 3)]')" '["talk","Ada Branby",1,true]' "talk to a local: a line, and they remember you"
 ok "$(st act "{\"ped\":\"$TILE/$(WIN)/2\",\"at\":[-79.3830,43.6498],\"action\":\"talk\"}" | jq -r .error)" "walk closer: you have to be within 30 m" "only in person (within street.reach_m)"
 ok "$(st act "{\"ped\":\"$TILE/12/2\",\"at\":[-79.3850,43.6498],\"action\":\"talk\"}" | jq -r .error)" "they have gone on their way" "a passer-by from long ago is gone"
+OLDW=$(( $(WIN) - 10 ))
+ok "$(st act "{\"ped\":\"$TILE/$OLDW/1\",\"at\":[-79.3850,43.6498],\"name\":\"Kit Calder\",\"mood\":\"busy\",\"action\":\"talk\"}" | jq -r .action)" "talk" "someone out for 5 minutes can still be talked to (026, street.ped_max_age_s)"
 ok "$(st act "{\"ped\":\"not-a-person\",\"at\":[-79.3850,43.6498],\"action\":\"talk\"}" | jq -r .error)" "who is that?" "a made-up id is refused"
 ok "$(st act "{\"ped\":\"$PED\",\"at\":[-79.3850,43.6501],\"action\":\"talk\"}" | jq -r .error)" "nobody walks there" "nobody stands off the street"
 ok "$(st act "{\"ped\":\"1/1/L0\",\"at\":[-79.3850,43.6498],\"action\":\"talk\"}" | jq -r .error)" "they are not there" "a person from another tile is not here"

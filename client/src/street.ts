@@ -7,13 +7,15 @@
 const EARTH = 40075016.686;     // metres around the equator
 export const STREET_Z = 17;     // people are seeded per tile of this zoom
 const WINDOW_MS = 30000;        // a new generation per tile every window
-const LIFE_MS = 60000;          // and each walks for this long
+const LIFE_MS = 180000;         // and each walks for this long (owner: people should last longer)
+const GENS = LIFE_MS / WINDOW_MS;   // generations out at once; each spawns 2/GENS of the old numbers, so as many are out
+const PIN_MS = 120000;          // someone you deal with stays at least this long after the last time
 const FADE_MS = 2500;
 const PER_TILE = 3.2;           // walkers per tile per window at the busiest hour in an ordinary street
 const POLICE_PER_TILE = 0.07;   // police on foot per tile per window (later: the district's police level)
 const CARS_PER_TILE = 0.025;    // police cars per tile per window
-const TRAFFIC_PER_TILE = 0.9;
-const LOCALS = 2;               // the first walkers of a tile are its locals: the same people (id, name) all day   // ordinary cars per tile per window at the busiest hour
+const TRAFFIC_PER_TILE = 0.9;   // ordinary cars per tile per window at the busiest hour
+const LOCALS = 2;               // the first walkers of a tile are its locals: the same people (id, name) all day
 
 export type Mood = "happy" | "busy" | "tired" | "angry" | "scared" | "drunk";
 export type PersonKind = "walker" | "police" | "car" | "traffic";   // car: a police car; traffic: anyone's car
@@ -37,6 +39,7 @@ export interface Person {
   look: Look;
   name: string;
   line: string;
+  born: number;         // the 30-second window they set out in
 }
 
 // What the map knows about a tile of zoom STREET_Z, for how many people are out there.
@@ -216,12 +219,20 @@ export class Street {
     tiles.sort((a, b) => Math.hypot(a[0] - cx, a[1] - cy) - Math.hypot(b[0] - cx, b[1] - cy));
     const out: Person[] = [];
     const w = Math.floor(now / WINDOW_MS);
+    // a pin goes when it has run out, and (for someone who stood still a while) when they would have gone anyway
+    for (const [k, v] of this.pins) {
+      if (v.until < now && v.holdSince === null && now > v.born * WINDOW_MS + LIFE_MS + v.delay) this.pins.delete(k);
+    }
     for (const [tx, ty] of tiles) {
       if (out.length >= cap) break;
       const starts = this.byTile.get(`${tx}/${ty}`);
       if (!starts || starts.length === 0) continue;
       const ti = info(tx, ty);
-      for (const born of [w - 1, w]) this.spawn(tx, ty, born, now, starts, ti, out, cap);
+      const borns = new Set<number>();
+      for (let b = w - GENS + 1; b <= w; b++) borns.add(b);
+      // older generations someone is still dealing with
+      for (const [id, v] of this.pins) if (id.startsWith(`${tx}/${ty}/`)) borns.add(v.born);
+      for (const born of borns) this.spawn(tx, ty, born, now, starts, ti, out, cap);
     }
     // forget paths not drawn for a while
     if (this.paths.size > 600) {
@@ -229,6 +240,35 @@ export class Street {
     }
     this.last = out;
     return out;
+  }
+
+  // Keeps a person out (and walking, then waiting at the end of their way) until `until` (ms since 1970), whatever
+  // their age: someone the player is talking to, robbing or following never disappears.
+  // `holdSince`: they stopped to deal with the player then; `delay`: how long they have stood still in all, so they
+  // walk on from where they stopped instead of jumping ahead.
+  private readonly pins = new Map<string, { born: number; until: number; holdSince: number | null; delay: number }>();
+  pin(id: string, until: number): void {
+    const p = this.last.find((x) => x.id === id);
+    const had = this.pins.get(id);
+    const born = p?.born ?? had?.born;
+    if (born === undefined) return;
+    this.pins.set(id, { born, until: Math.max(until, had?.until ?? 0), holdSince: had?.holdSince ?? null, delay: had?.delay ?? 0 });
+  }
+  // They stop where they are (talking to the player, being robbed) until released.
+  hold(id: string, now: number): void {
+    this.pin(id, now + PIN_MS);
+    const v = this.pins.get(id);
+    if (v && v.holdSince === null) v.holdSince = now;
+  }
+  release(id: string, now: number): void {
+    const v = this.pins.get(id);
+    if (!v || v.holdSince === null) return;
+    v.delay += now - v.holdSince;
+    v.holdSince = null;
+    v.until = Math.max(v.until, now + PIN_MS);
+  }
+  pinFor(id: string, now: number): void {
+    this.pin(id, now + PIN_MS);
   }
 
   // A person drawn now, by id (to follow them), or null.
@@ -261,13 +301,13 @@ export class Street {
     const crowd = Math.min(1.6, 0.35 + info.buildings / 18 + info.busy / 10);
     const cond = info.condition < 35 ? 0.5 : info.condition < 55 ? 0.8 : 1;
     const want = PER_TILE * HOURLY[Math.floor(hour) % 24]! * area * crowd * cond;
-    const walkers = Math.floor(want + r());
-    const police = r() < POLICE_PER_TILE * (0.6 + 0.4 * crowd) ? 1 : 0;
-    const cars = r() < CARS_PER_TILE ? 1 : 0;
-    const traffic = Math.floor(TRAFFIC_PER_TILE * HOURLY[Math.floor(hour) % 24]! * Math.min(1.4, area) * Math.min(1.3, crowd) + r());
-    const age = now - born * WINDOW_MS;
-    if (age < 0 || age > LIFE_MS) return;
-    const alpha = Math.min(1, age / FADE_MS, (LIFE_MS - age) / FADE_MS);
+    const share = 2 / GENS;   // each generation brings its part of the people out on the street
+    const walkers = Math.floor(want * share + r());
+    const police = r() < POLICE_PER_TILE * share * (0.6 + 0.4 * crowd) ? 1 : 0;
+    const cars = r() < CARS_PER_TILE * share ? 1 : 0;
+    const traffic = Math.floor(TRAFFIC_PER_TILE * share * HOURLY[Math.floor(hour) % 24]! * Math.min(1.4, area) * Math.min(1.3, crowd) + r());
+    const realAge = now - born * WINDOW_MS;
+    if (realAge < 0) return;
     const kinds: PersonKind[] = [];
     for (let i = 0; i < walkers; i++) kinds.push("walker");
     for (let i = 0; i < police; i++) kinds.push("police");
@@ -278,8 +318,16 @@ export class Street {
       const kind = kinds[i]!;
       // a local is out in every other window (so never twice at once) under the id the server remembers
       const local = kind === "walker" && i < LOCALS;
-      if (local && born % 2 !== 0) continue;
+      if (local && born % GENS !== 0) continue;   // one of each local out at a time
       const id = local ? `${tx}/${ty}/L${i}` : `${tx}/${ty}/${born}/${i}`;
+      const pinned = this.pins.get(id);
+      if (pinned !== undefined && pinned.born !== born) continue;   // a local being dealt with: that one is out, not the next
+      const mine = pinned !== undefined && pinned.born === born;
+      const held = mine && (pinned.until >= now || pinned.holdSince !== null);
+      // their own time: less the time they stood still for the player
+      const age = mine ? (pinned.holdSince ?? now) - born * WINDOW_MS - pinned.delay : realAge;
+      if (age > LIFE_MS && !held) continue;
+      const alpha = held ? 1 : Math.min(1, age / FADE_MS, (LIFE_MS - age) / FADE_MS);
       const pr = rng(hash(id));
       const pathR = local ? rng(hash(`${id}@${born}`)) : pr;   // a local walks a new way each time
       const mood: Mood = kind === "walker" ? moodFor(local ? pathR : pr, hour, info) : "busy";
@@ -305,7 +353,7 @@ export class Street {
       let along = (age / 1000) * speed;
       if (mood === "drunk") along -= Math.abs(Math.sin(age / 900)) * 1.5;   // stop and sway now and then
       const at = place(cached.path, along, metresPerUnit, mood === "drunk" ? Math.sin(age / 700) * 0.8 : 0);
-      out.push({ id, kind, x: at.x, y: at.y, heading: at.heading, alpha, mood, look, name, line });
+      out.push({ id, kind, x: at.x, y: at.y, heading: at.heading, alpha, mood, look, name, line, born });
     }
   }
 

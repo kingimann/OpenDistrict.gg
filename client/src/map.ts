@@ -222,6 +222,18 @@ export class GameMap {
     return p ? { lon: xToLon(p.x), lat: yToLat(p.y), person: p } : null;
   }
 
+  // Keeps a person on the street while the player deals with them, and 2 minutes after (street.ts).
+  pinPerson(id: string): void {
+    this.street.pinFor(id, Date.now());
+  }
+  // They stop while the player deals with them (the panel or a game is open), and walk on after.
+  holdPerson(id: string): void {
+    this.street.hold(id, Date.now());
+  }
+  releasePerson(id: string): void {
+    this.street.release(id, Date.now());
+  }
+
   // A tap on a person or a police patrol: who, and where they are (degrees).
   onPerson(f: (p: Person, lon: number, lat: number) => void): void {
     this.personListeners.push(f);

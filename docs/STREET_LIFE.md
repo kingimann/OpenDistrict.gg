@@ -114,6 +114,15 @@ or more time claimed than really passed, are refused and recorded as `BotTiming`
 Every chance, time, reward and cooldown is a `street.*` setting. Police on foot are not robbed in the page; the server
 cannot tell them from other people yet (phase 3 gives districts a police level and the server their numbers).
 
+## How long people stay (2026-12-12)
+
+A passer-by is out for 3 minutes (a new generation every 30 seconds, each a third as many, so as many are out as
+before). Someone the player deals with stops: while their panel or a game is open they stand still (`Street.hold`),
+then walk on from where they stopped (`release`), and they stay out at least 2 minutes after the last action whatever
+their age (`pin`); a local being dealt with is the only copy of them out. The server accepts a passer-by's id for
+`street.ped_max_age_s` (10 minutes, migration 026). If one is gone after all (a page left open for long), the panel
+says so and closes.
+
 ## Phases
 
 1. Pedestrians and police on the map (client, deterministic), talking. **Done** (`client/src/street.ts`, drawn on a
