@@ -10,7 +10,7 @@ const latToY = (lat) => { const c = lat * Math.PI / 180; return (1 - Math.log(Ma
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: W, height: H } });
   const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   p.on('dialog', d => { errs.push('browser dialog: ' + d.message()); d.dismiss().catch(() => {}); });
-  await p.goto('http://127.0.0.1:18080/'); await p.waitForSelector('#auth[open]');
+  await p.goto('http://127.0.0.1:18080/?street=off'); await p.waitForSelector('#auth[open]');
   await p.fill('#auth-user', 'mover' + Date.now() % 100000); await p.fill('#auth-pass', 'mover-password-1');
   await p.click('#auth-submit'); await p.waitForSelector('#stats:not([hidden])');
   await p.waitForSelector('#startpick:not([hidden])');

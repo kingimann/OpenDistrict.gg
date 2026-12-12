@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
   const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
-  await p.goto('http://127.0.0.1:18080/'); await p.waitForSelector('#auth[open]');
+  await p.goto('http://127.0.0.1:18080/?street=off'); await p.waitForSelector('#auth[open]');
   await p.click('#auth-guest'); await p.waitForSelector('#stats:not([hidden])');
   const toast = await p.textContent('#toasts'); console.log('guest:', toast.trim().slice(0, 70));
   const save = await p.isVisible('#btn-save'); console.log('save button shown:', save);

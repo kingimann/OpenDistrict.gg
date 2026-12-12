@@ -9,7 +9,7 @@ const { chromium } = require('playwright');
     const errs = [];
     p.on('pageerror', e => errs.push(e.message));
     p.on('console', m => { if (m.type() === 'error' || m.type()==='warning') errs.push(m.text()); });
-    await p.goto('http://127.0.0.1:18080/');
+    await p.goto('http://127.0.0.1:18080/?street=off');
     await p.waitForSelector('#auth[open]');
     await p.click('#auth-submit'); // validation blocks empty
     await p.fill('#auth-user', 'ui' + name + Date.now() % 100000);

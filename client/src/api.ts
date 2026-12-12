@@ -32,6 +32,16 @@ interface Rpc {
 let rpc: Rpc | null = null;
 export function setRpc(r: Rpc): void {
   rpc = r;
+  supa = r;
+}
+// The Supabase project's REST layer when the game API itself is elsewhere (the OkayScript server as an Edge
+// Function): config.json's "supabase" {url, key}. Map blocks (cacheable GETs) and the email link go through it.
+let supa: Rpc | null = null;
+export function setSupabase(projectUrl: string, key: string): void {
+  supa = { url: projectUrl.replace(/\/+$/, "") + "/rest/v1/rpc/openwar_api", key };
+}
+export function supabaseRpc(): Rpc | null {
+  return supa;
 }
 
 function readToken(): string {
@@ -67,15 +77,15 @@ export function setToken(t: string): void {
   for (const f of tokenListeners) f(t);
 }
 
-async function send(method: string, path: string, body: unknown, auth: boolean, bearer = ""): Promise<{ status: number; data: unknown }> {
-  if (rpc) {
-    const headers: Record<string, string> = { apikey: rpc.key, "Content-Type": "application/json" };
+async function send(method: string, path: string, body: unknown, auth: boolean, bearer = "", via: Rpc | null = rpc): Promise<{ status: number; data: unknown }> {
+  if (via) {
+    const headers: Record<string, string> = { apikey: via.key, "Content-Type": "application/json" };
     // a Supabase Auth user's access token (email sign-in): Supabase checks it and the game reads who it is
     if (bearer) headers.Authorization = "Bearer " + bearer;
     const at = path.indexOf("?");
     const query: Record<string, string> = {};
     if (at >= 0) new URLSearchParams(path.slice(at + 1)).forEach((v, k) => (query[k] = v));
-    const res = await fetch(rpc.url, {
+    const res = await fetch(via.url, {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -108,8 +118,8 @@ async function send(method: string, path: string, body: unknown, auth: boolean, 
   return { status: res.status, data };
 }
 
-async function call<T>(method: string, path: string, body?: unknown, auth = true, bearer = ""): Promise<T> {
-  const { status, data } = await send(method, path, body, auth, bearer);
+async function call<T>(method: string, path: string, body?: unknown, auth = true, bearer = "", via: Rpc | null = rpc): Promise<T> {
+  const { status, data } = await send(method, path, body, auth, bearer, via);
   if (status < 200 || status >= 300) {
     if (status === 401 && token && path !== "/api/login" && path !== "/api/auth/link") setToken("");
     const message = (data as ErrorReply | null)?.error ?? `request failed (${status})`;
@@ -133,16 +143,18 @@ export function post<T>(path: string, body: unknown = {}): Promise<T> {
 
 // POST /api/auth/link with a Supabase Auth user's access token (and the guest's session, to save it).
 export function linkAuth<T>(accessToken: string, body: unknown): Promise<T> {
-  return call<T>("POST", "/api/auth/link", body, true, accessToken);
+  // always through Supabase's REST layer, which checks the Auth token (the OkayScript server does not yet)
+  return call<T>("POST", "/api/auth/link", body, true, accessToken, supa ?? rpc);
 }
 
 // A block of map tiles (server migration 017): the same for everyone, so it is a plain GET the browser may cache. On
 // Supabase it is the public GET function openwar_tiles beside openwar_api; else the server's /api/map/block.
 export async function getBlock<T>(layer: string, z: number, bx: number, by: number, detail: number): Promise<T> {
   const q = `layer=${layer}&z=${z}&bx=${bx}&by=${by}&detail=${detail}`;
-  if (rpc) {
-    const url = rpc.url.replace(/openwar_api$/, "openwar_tiles") + "?" + q;
-    const res = await fetch(url, { headers: { apikey: rpc.key } });
+  const r = rpc ?? supa;
+  if (r) {
+    const url = r.url.replace(/openwar_api$/, "openwar_tiles") + "?" + q;
+    const res = await fetch(url, { headers: { apikey: r.key } });
     if (!res.ok) throw new ApiError(`map block failed (${res.status})`, res.status);
     return (await res.json()) as T;
   }

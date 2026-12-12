@@ -11,7 +11,7 @@ const PSQL = (sql) => execSync(`psql -qtA -h 127.0.0.1 -U openwar openwar_test -
   const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   p.on('dialog', d => { errs.push('browser dialog: ' + d.message()); d.dismiss().catch(() => {}); });
   const name = 'owner' + Date.now() % 100000;
-  await p.goto('http://127.0.0.1:18080/'); await p.waitForSelector('#auth[open]');
+  await p.goto('http://127.0.0.1:18080/?street=off'); await p.waitForSelector('#auth[open]');
   await p.fill('#auth-user', name); await p.fill('#auth-pass', 'owner-password-1'); await p.click('#auth-submit');
   await p.waitForSelector('#stats:not([hidden])');
   await p.fill('#search-input', 'P-2'); await p.waitForSelector('#search-results li[data-kind]'); await p.click('#search-results li[data-kind]');
