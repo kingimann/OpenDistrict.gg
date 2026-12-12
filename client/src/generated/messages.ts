@@ -624,3 +624,108 @@ export interface PhoneReply {
   places: PhoneItem[];
   phone: PhoneState;
 }
+export interface SocialPerson {
+  id: number;
+  name: string;
+  level: number;
+  online: boolean;
+  lastSeen: string;
+  area: string | null;
+}
+export interface Friend {
+  id: number;
+  name: string;
+  level: number;
+  online: boolean;
+  lastSeen: string;
+  area: string | null;
+  unread: number;
+}
+export interface FriendRequest {
+  id: number;
+  name: string;
+  level: number;
+  at: string;
+}
+export interface FriendsList {
+  friends: Friend[];
+  incoming: FriendRequest[];
+  outgoing: FriendRequest[];
+  blocked: FriendRequest[];
+  shareLocation: boolean;
+  unread: number;
+  line: string | null;
+}
+export interface FriendProfile {
+  id: number;
+  name: string;
+  level: number;
+  online: boolean;
+  lastSeen: string;
+  area: string | null;
+  properties: number;
+  notoriety: string;
+  mutual: number;
+  friend: boolean;
+  requested: boolean;
+  blocked: boolean;
+  guest: boolean;
+}
+export interface DirectMessage {
+  id: number;
+  mine: boolean;
+  body: string;
+  at: string;
+}
+export interface FriendThread {
+  friend: SocialPerson;
+  messages: DirectMessage[];
+  canSend: boolean;
+}
+export interface PartyMember {
+  id: number;
+  name: string;
+  level: number;
+  online: boolean;
+  lon: number | null;
+  lat: number | null;
+  leader: boolean;
+}
+export interface PartyWaypoint {
+  lon: number;
+  lat: number;
+  label: string | null;
+  by: string | null;
+}
+export interface PartyInvited {
+  id: number;
+  name: string;
+}
+export interface PartyChatLine {
+  id: number;
+  name: string;
+  mine: boolean;
+  body: string;
+  at: string;
+}
+export interface Party {
+  id: number;
+  leader: number;
+  max: number;
+  members: PartyMember[];
+  waypoint: PartyWaypoint | null;
+  invited: PartyInvited[];
+  chat: PartyChatLine[];
+}
+export interface PartyInvite {
+  party: number;
+  from: string;
+  members: number;
+  expiresAt: string;
+}
+export interface PartyStatus {
+  party: Party | null;
+  invites: PartyInvite[];
+  line: string | null;
+  cash: number;
+}

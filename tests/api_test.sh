@@ -646,6 +646,9 @@ ok "$(echo "$R" | jq -c "[.success, .score, .pay]")" "[true,0.5,$(python3 -c "pr
 ok "$(curl -s -XPOST $B/api/street/errand/start -H "$J" -H "Authorization: Bearer $(curl -s -XPOST $B/api/guest | jq -r .token)" -d '{}' | jq -r .error)" "you have no errand to finish" "no errand, no game"
 PSQL "UPDATE settings SET value = CASE key WHEN 'street.hire_share' THEN '0.2' ELSE '150' END WHERE key IN ('street.hire_share', 'street.task_min_m')" >/dev/null
 PSQL "UPDATE players SET loc = ST_SetSRID(ST_MakePoint(-79.3852, 43.6498), 4326) WHERE id = $SID" >/dev/null   # back by the street
+# the script-timing checks above raised streeter's OkayGuard risk on purpose; put it back so later sections are not
+# rate-limited by it (their own checks add evidence of their own)
+PSQL "UPDATE ac_risk SET risk = 0, action = 'None' WHERE player_id = $SID" >/dev/null
 
 echo "the phone (031_phone.sql, 033_phone_items.sql): models, a phone shop, battery and charging, apps by phone, lost and broken, an inventory item"
 # a phone shop (029's places) on the fixture's shop building, open all day for the test
@@ -761,6 +764,104 @@ ok "$(curl -s $B/api/me -H "$PA" | jq .cash)" "5000" "... and nothing paid"
 PSQL "DELETE FROM inv_items WHERE inventory_id = $INV AND kind = 'energy_bar'" >/dev/null
 ok "$(PSQL "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'openwar' AND c.relname LIKE 'phone%' AND c.relkind = 'r' AND NOT c.relrowsecurity")" "0" "phone tables have row level security"
 PSQL "DELETE FROM venues WHERE property_id = 4 AND tile = 'test'; UPDATE venue_kinds SET opens = 10, closes = 20 WHERE code = 'phone'" >/dev/null
+
+echo "friends and parties (035_friends.sql, 037_party.sql)"
+mk() { curl -s -XPOST $B/api/register -H "$J" -d "{\"username\":\"$1\",\"password\":\"$1-pass-1\"}" | jq -r .token; }
+TA1=$(mk amigo1); TA2=$(mk amigo2); TA3=$(mk amigo3)
+A1="Authorization: Bearer $TA1"; A2="Authorization: Bearer $TA2"; A3="Authorization: Bearer $TA3"
+I1=$(curl -s $B/api/me -H "$A1" | jq .id); I2=$(curl -s $B/api/me -H "$A2" | jq .id); I3=$(curl -s $B/api/me -H "$A3" | jq .id)
+fr() { curl -sS -XPOST "$B/api/friends/$2" -H "$J" -H "$1" -d "$3"; }
+pt() { curl -sS -XPOST "$B/api/party/$2" -H "$J" -H "$1" -d "$3"; }
+R=$(fr "$A1" request '{"name":"AMIGO2"}'); echo "$R" | keep FriendsList
+ok "$(echo "$R" | jq -c '[.line, [.outgoing[].name]]')" '["Friend request sent to amigo2.",["amigo2"]]' "a friend request by name (any case)"
+ok "$(fr "$A1" request '{"name":"amigo2"}' | jq -r .error)" "you already asked them" "asked once"
+ok "$(fr "$A1" request '{"name":"nobody-at-all"}' | jq -r .error)" "nobody by that name" "an unknown name"
+ok "$(fr "$A1" request '{"name":"amigo1"}' | jq -r .error)" "that is you" "not yourself"
+GT=$(curl -s -XPOST $B/api/guest | jq -r .token)
+ok "$(fr "Authorization: Bearer $GT" request '{"name":"amigo1"}' | jq -r .error)" "Create an account to add friends" "guests cannot use friends"
+GN=$(curl -s $B/api/me -H "Authorization: Bearer $GT" | jq -r .username)
+ok "$(fr "$A1" request "{\"name\":\"$GN\"}" | jq -r .error)" "$GN is a guest: they need an account first" "nor be asked"
+ok "$(curl -s $B/api/friends/list -H "$A2" | jq -c '[.incoming[].name]')" '["amigo1"]' "the other sees the request"
+R=$(fr "$A2" accept "{\"id\":$I1}"); ok "$(echo "$R" | jq -c '[.line, [.friends[].name], .friends[0].online]')" '["You and amigo1 are friends now.",["amigo1"],true]' "accepted: friends, online"
+fr "$A3" request '{"name":"amigo2"}' >/dev/null
+ok "$(fr "$A2" decline "{\"id\":$I3}" | jq -c '[.line, .incoming]')" '["Request declined.",[]]' "a request declined"
+R=$(fr "$A3" request '{"name":"amigo1"}'); R=$(fr "$A1" request '{"name":"amigo3"}')
+ok "$(echo "$R" | jq -c '[.line]')" '["You and amigo3 are friends now."]' "asking someone who asked you makes you friends"
+ok "$(curl -s $B/api/friends/list -H "$A1" | jq -c '[.friends[].area]')" '[null,null]' "where friends are: hidden unless they share it"
+PSQL "UPDATE players SET loc = ST_SetSRID(ST_MakePoint(-79.3852, 43.6498), 4326) WHERE id IN ($I1, $I2, $I3)" >/dev/null
+fr "$A2" privacy '{"shareLocation":true}' >/dev/null
+ok "$(curl -s $B/api/friends/list -H "$A1" | jq -r '.friends[] | select(.name == "amigo2") | .area')" "Toronto, Canada" "a friend who shares it: the city they are in"
+fr "$A3" request '{"name":"amigo2"}' >/dev/null
+R=$(fr "$A1" profile '{"name":"amigo2"}'); echo "$R" | keep FriendProfile
+ok "$(echo "$R" | jq -c '[.name, .friend, .mutual, .notoriety, .properties]')" '["amigo2",true,0,"unknown",0]' "a profile card"
+fr "$A2" accept "{\"id\":$I3}" >/dev/null
+ok "$(fr "$A1" profile '{"name":"amigo2"}' | jq .mutual)" "1" "mutual friends"
+# messages
+R=$(fr "$A1" send "{\"id\":$I2,\"text\":\"  meet at   the corner  \"}"); echo "$R" | keep FriendThread
+ok "$(echo "$R" | jq -c '[.messages[-1].body, .messages[-1].mine, .canSend]')" '["meet at the corner",true,true]' "a message to a friend"
+ok "$(fr "$A1" send "{\"id\":$I2,\"text\":\"meet at the corner\"}" | jq -r .error)" "you just said that" "the same twice"
+ok "$(fr "$A1" send "{\"id\":$I2,\"text\":\"see www.example.com\"}" | jq -r .error)" "no links, please" "no links"
+ok "$(fr "$A1" send "{\"id\":$I2,\"text\":\"what the fuck\"}" | jq -r '.messages[-1].body')" "what the ****" "rude words masked"
+ok "$(fr "$A1" send "{\"id\":$I2,\"text\":\"$(printf 'x%.0s' $(seq 301))\"}" | jq -r .error)" "at most 300 characters" "length-limited"
+ok "$(curl -s $B/api/friends/list -H "$A2" | jq -c '[.unread, (.friends[] | select(.name == "amigo1") | .unread)]')" '[2,2]' "unread for the other"
+ok "$(fr "$A2" messages "{\"id\":$I1}" | jq -c '[(.messages | length), .messages[0].mine]')" '[2,false]' "they read the thread ..."
+ok "$(curl -s $B/api/friends/list -H "$A2" | jq .unread)" "0" "... and it is read"
+PSQL "UPDATE settings SET value = '3' WHERE key = 'dm.per_minute'" >/dev/null
+fr "$A1" send "{\"id\":$I2,\"text\":\"one\"}" >/dev/null
+ok "$(fr "$A1" send "{\"id\":$I2,\"text\":\"two\"}" | jq -r .error)" "slow down a little" "rate-limited"
+PSQL "UPDATE settings SET value = '10' WHERE key = 'dm.per_minute'" >/dev/null
+ok "$(fr "$A1" send "{\"id\":\"$GN\",\"text\":\"hi\"}" | jq -r .error)" "who?" "a message needs a player"
+# parties
+R=$(pt "$A1" create '{}'); echo "$R" | keep PartyStatus
+ok "$(echo "$R" | jq -c '[(.party.leader == '"$I1"'), [.party.members[].name], .party.chat[0].body]')" '[true,["amigo1"],"amigo1 started the party."]' "a party: you lead it"
+ok "$(pt "$A1" invite '{"name":"caller"}' | jq -r .error)" "you can only invite your friends" "only friends are invited"
+R=$(pt "$A1" invite "{\"id\":$I2}"); ok "$(echo "$R" | jq -c '[.line, [.party.invited[].name]]')" '["Invited amigo2.",["amigo2"]]' "invite a friend"
+ok "$(curl -s $B/api/party/status -H "$A2" | jq -c '[.invites[0].from, .invites[0].members]')" '["amigo1",1]' "they see the invite"
+PID1=$(echo "$R" | jq .party.id)
+ok "$(pt "$A2" accept "{\"party\":$PID1}" | jq -c '[.party.members[].name]')" '["amigo1","amigo2"]' "accepted: in the party"
+ok "$(pt "$A2" invite "{\"id\":$I3}" | jq -r .error)" "only the leader invites" "only the leader invites"
+pt "$A1" invite "{\"id\":$I3}" >/dev/null
+ok "$(pt "$A3" decline "{\"party\":$PID1}" | jq -c '.party')" "null" "an invite declined"
+ok "$(curl -s $B/api/party/status -H "$A1" | jq -r '.party.chat[-1].body')" "amigo3 said no." "the party hears it"
+R=$(curl -s $B/api/party/status -H "$A2"); ok "$(echo "$R" | jq -c '[.party.members[] | [.name, (.lon != null)]]')" '[["amigo1",true],["amigo2",true]]' "members see where each other are"
+ok "$(pt "$A2" chat '{"text":"on my way"}' | jq -c '[.party.chat[-1].name, .party.chat[-1].body, .party.chat[-1].mine]')" '["amigo2","on my way",true]' "party chat"
+ok "$(pt "$A1" waypoint '{"lon":-79.384,"lat":43.6501,"label":"The <b>corner</b>"}' | jq -c '[.party.waypoint.label, .party.waypoint.by]')" '["The bcornerb","amigo1"]' "a shared meeting point"
+ok "$(curl -s $B/api/party/status -H "$A2" | jq -c '.party.waypoint.lon')" "-79.384" "the others see it"
+# giving, in person
+PSQL "UPDATE players SET cash = 1000 WHERE id IN ($I1, $I2); UPDATE players SET created_at = now() - interval '30 days' WHERE id IN ($I1, $I2)" >/dev/null
+R=$(pt "$A1" give "{\"to\":$I2,\"cash\":250}"); echo "$R" | keep PartyStatus
+ok "$(echo "$R" | jq -c '[.line, .cash]')" '["You gave amigo2 $250.",750]' "cash to a party member in person"
+ok "$(curl -s $B/api/me -H "$A2" | jq .cash)" "1250" "they have it"
+ok "$(PSQL "SELECT count(*) FROM party_gives WHERE from_id = $I1 AND to_id = $I2 AND cash = 250")" "1" "every gift is logged"
+ok "$(pt "$A1" give "{\"to\":$I2,\"cash\":5001}" | jq -r .error)" 'at most $5000 at a time' "capped per gift"
+ok "$(pt "$A1" give "{\"to\":$I2,\"cash\":800}" | jq -r .error)" "you do not have that much on you" "only what you have"
+PSQL "UPDATE players SET loc = ST_SetSRID(ST_MakePoint(-79.3830, 43.6498), 4326) WHERE id = $I2" >/dev/null
+ok "$(pt "$A1" give "{\"to\":$I2,\"cash\":10}" | jq -r .error)" "hand it over in person: you have to be within 15 m of them" "in person only"
+ok "$(pt "$A1" give "{\"to\":$I3,\"cash\":10}" | jq -r .error)" "they are not in your party" "party members only"
+PSQL "UPDATE players SET loc = ST_SetSRID(ST_MakePoint(-79.3852, 43.6498), 4326) WHERE id = $I2" >/dev/null
+INV1=$(PSQL "SELECT inv_player($I1)"); PSQL "INSERT INTO inv_items (inventory_id, slot, kind, qty) VALUES ($INV1, 0, 'watch', 1)" >/dev/null
+ok "$(pt "$A1" give "{\"to\":$I2,\"slot\":0}" | jq -r .line)" "You gave amigo2 Wristwatch." "a thing from your pockets"
+ok "$(PSQL "SELECT count(*) FROM inv_items i JOIN inventories v ON v.id = i.inventory_id WHERE v.player_id = $I2 AND i.kind = 'watch'")" "1" "now in theirs"
+PSQL "UPDATE settings SET value = '100' WHERE key = 'give.new_account_flag'; UPDATE players SET created_at = now() WHERE id = $I2" >/dev/null
+pt "$A2" give "{\"to\":$I1,\"cash\":150}" >/dev/null
+ok "$(PSQL "SELECT count(*) FROM ac_evidence WHERE player_id = $I2 AND kind = 'EconomyDelta' AND detail LIKE 'new account gave%'")" "1" "a new account handing out money: noted for anti-cheat"
+PSQL "UPDATE settings SET value = '2000' WHERE key = 'give.new_account_flag'; UPDATE settings SET value = '300' WHERE key = 'give.daily_cash'" >/dev/null
+ok "$(pt "$A1" give "{\"to\":$I2,\"cash\":100}" | jq -r .error)" 'you can give at most $300 a day' "a daily cap"
+PSQL "UPDATE settings SET value = '20000' WHERE key = 'give.daily_cash'" >/dev/null
+# leading, kicking, leaving
+ok "$(pt "$A1" lead "{\"id\":$I2}" | jq -c '[(.party.leader == '"$I2"')]')" '[true]' "the lead handed over"
+ok "$(pt "$A1" kick "{\"id\":$I2}" | jq -r .error)" "only the leader can do that" "only the leader kicks"
+ok "$(pt "$A2" kick "{\"id\":$I1}" | jq -c '[.party.members[].name]')" '["amigo2"]' "kicked"
+ok "$(pt "$A2" leave '{}' | jq -c .party)" "null" "the last to leave ends it"
+ok "$(PSQL "SELECT count(*) FROM parties WHERE id = $PID1")" "0" "and it is gone"
+# blocking
+fr "$A1" block '{"name":"amigo3"}' >/dev/null
+ok "$(fr "$A3" send "{\"id\":$I1,\"text\":\"hey\"}" | jq -r .error)" "you can only message your friends" "a block stops messages"
+ok "$(fr "$A3" request '{"name":"amigo1"}' | jq -r .error)" "you cannot add them" "and requests"
+ok "$(curl -s $B/api/friends/list -H "$A1" | jq -c '[[.friends[].name], [.blocked[].name]]')" '[["amigo2"],["amigo3"]]' "and the friendship"
+ok "$(fr "$A1" unblock '{"name":"amigo3"}' | jq -c '.blocked')" "[]" "unblocked"
+ok "$(fr "$A1" remove "{\"id\":$I2}" | jq -c '[.line, .friends]')" '["amigo2 is no longer your friend.",[]]' "a friend removed"
+ok "$(PSQL "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'openwar' AND c.relname IN ('friends','friend_requests','player_blocks','direct_messages','parties','party_members','party_invites','party_chat','party_gives') AND c.relrowsecurity")" "9" "row level security on the social tables"
 
 # the challenges: short for the test, no cooldown, no police unless asked
 PSQL "UPDATE settings SET value = CASE key WHEN 'street.crime_cooldown_s' THEN '0' WHEN 'street.pickpocket.taps' THEN '2' WHEN 'street.police_base' THEN '0' WHEN 'street.police_per_wanted' THEN '0' ELSE value END WHERE key LIKE 'street.%'" >/dev/null
