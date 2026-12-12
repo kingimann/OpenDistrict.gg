@@ -1703,6 +1703,27 @@ document.addEventListener("click", (e) => {
 // loader running for this area yet), it says so plainly after 12 s and then goes away, instead of spinning forever.
 let streamingSince = 0;
 let streamingTimer = 0;
+
+// The map loader on Supabase loads the tiles players are waiting for, one per call (claimed in the database, so many
+// players' pages can call it at once without loading anything twice). While this page waits for some, it keeps one
+// call going; each loaded tile reaches every open map as a map.tile event.
+let mapLoader = "";
+let loaderCalls = 0;   // calls in flight from this page (at most 2)
+let loaderGap = 0;
+async function pokeLoader(): Promise<void> {
+  if (!mapLoader || loaderCalls >= Math.min(2, map.waitingTiles()) || document.hidden || performance.now() < loaderGap) return;
+  loaderCalls++;
+  try {
+    const r = await fetch(mapLoader, { method: "POST" });
+    // busy (another load runs in that instance) or every map server busy: wait a little before the next call
+    loaderGap = performance.now() + (r.status === 202 ? 4000 : r.ok ? 500 : 15000);
+  } catch {
+    loaderGap = performance.now() + 15000;
+  } finally {
+    loaderCalls--;
+  }
+}
+window.setInterval(() => void pokeLoader(), 2000);
 map.onView((v) => {
   if (!splashDone && v.loading === 0 && performance.now() > 600) hideSplash();
   const hint = $("zoom-hint");
@@ -1710,7 +1731,14 @@ map.onView((v) => {
     const now = performance.now();
     if (!streamingSince) streamingSince = now;
     window.clearTimeout(streamingTimer);
-    if (now - streamingSince < 12000) {
+    if (mapLoader) {
+      // the loader is fetching it: say so for as long as it takes (a tile takes about half a minute to two)
+      hint.textContent = `Loading this area… (${v.streaming} ${v.streaming === 1 ? "part" : "parts"} to go)`;
+      hint.classList.add("loading");
+      hint.hidden = now - streamingSince < 1500;
+      streamingTimer = window.setTimeout(() => map.reportView(), 1600);
+      void pokeLoader();
+    } else if (now - streamingSince < 12000) {
       hint.hidden = true;   // the map shimmers over the areas still coming in
       streamingTimer = window.setTimeout(() => map.reportView(), 12100 - (now - streamingSince));
     } else if (now - streamingSince < 20000) {
@@ -1775,6 +1803,7 @@ interface PageConfig {
   api?: string;              // the game API's base URL; absent: the same site
   rpc?: { url: string; key: string }; // the game API as SQL behind Supabase's REST interface (wins over api)
   supabase?: { url: string; key: string }; // the project (map blocks, email sign-in) when the API is the Edge Function
+  mapLoader?: string;        // the map loader (Edge Function openwar-map): called while parts of the map are still coming
   realtime?: RealtimeConfig; // Supabase Realtime; absent: the native server's SSE stream
 }
 
@@ -1784,6 +1813,7 @@ async function start(): Promise<void> {
     if (res.ok) {
       const cfg = (await res.json()) as PageConfig;
       if (cfg.api) Api.setBase(cfg.api);
+      if (cfg.mapLoader) mapLoader = cfg.mapLoader;
       if (cfg.supabase) {
         Api.setSupabase(cfg.supabase.url, cfg.supabase.key);
         Email.configure(cfg.supabase.url, cfg.supabase.key);

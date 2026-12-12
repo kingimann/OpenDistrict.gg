@@ -91,3 +91,31 @@ project's database small: it went from 35 MB to 128 MB. The load ran through the
 
 Dhaka (the ninth biggest city) has no extract on BBBike or openstreetmap.fr, so Los Angeles, the next biggest, was
 loaded instead. Downtown Toronto was loaded earlier from Overpass and refreshed from BBBike.
+
+## The map loads around players (on Supabase, 2026-12-12)
+
+Outside the bulk-loaded centres, the map is loaded on demand, the way `openwar-mapper` did on a native host, now on
+Supabase itself:
+
+* **What is wanted:** the page asks the server for the zoom-14 tiles in view (from zoom 13) and, around the player's
+  character, the tile they are in and its 8 neighbours (about 1.5–2 km each way at these latitudes) plus tiles along the
+  rest of a journey under way and around its end (`client/src/map.ts`, `worldAround`). They go into `map_tiles` as
+  `wanted`.
+* **Who loads them:** the Edge Function `openwar-map` (`deploy/edge/openwar-map/index.ts`): `server/mapper.okay`
+  compiled to wasm32, one tile per call, newest wanted first, claimed in the database (`FOR UPDATE SKIP LOCKED`, so any
+  number of calls never load the same tile twice). Up to 3 loads at once per function instance.
+* **Who calls it:** the pages that are waiting (`mapLoader` in `deploy/pages-config.json`): while a page has wanted
+  tiles in view or around its player it keeps up to 2 calls going. No cron and no extra database extension. A tile
+  loaded once is there for every player.
+* **Overpass:** `overpass-api.de` first, then the public mirrors `overpass.kumi.systems` and `overpass.private.coffee`,
+  each tried when one is busy (429, 502, 503, 504, an error page, or a timeout); a tile that every server refused goes
+  back to `wanted` (up to 5 tries). The main server refuses this repository's development container, not Supabase.
+* **Loading is batched:** the tile's objects go through `import_add`/`import_flush` in a few round trips (they were one
+  statement each: about 100–125 s for a dense tile from the function, now about 40 s, most of it Overpass).
+* **The page:** "Loading this area… (n parts to go)" for as long as it takes; each tile appears as it lands (the
+  `map.tile` event, or the page's own check every 20 s, which also fetches the map blocks past the browser's cache).
+  Roads become walkable as soon as their tile is in.
+
+Measured on the project (Toronto, 2026-12-12): 19 tiles in an hour from two browsers, 89 s on average from wanted to
+done (Overpass's answer time varies most), 57,610 objects (about 3,000 per tile, 38,000 buildings in all); the database
+grew from 155 to 165 MB, about 0.5 MB per tile.

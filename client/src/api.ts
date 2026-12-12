@@ -149,12 +149,12 @@ export function linkAuth<T>(accessToken: string, body: unknown): Promise<T> {
 
 // A block of map tiles (server migration 017): the same for everyone, so it is a plain GET the browser may cache. On
 // Supabase it is the public GET function openwar_tiles beside openwar_api; else the server's /api/map/block.
-export async function getBlock<T>(layer: string, z: number, bx: number, by: number, detail: number): Promise<T> {
+export async function getBlock<T>(layer: string, z: number, bx: number, by: number, detail: number, fresh = false): Promise<T> {
   const q = `layer=${layer}&z=${z}&bx=${bx}&by=${by}&detail=${detail}`;
   const r = rpc ?? supa;
   if (r) {
     const url = r.url.replace(/openwar_api$/, "openwar_tiles") + "?" + q;
-    const res = await fetch(url, { headers: { apikey: r.key } });
+    const res = await fetch(url, { headers: { apikey: r.key }, cache: fresh ? "reload" : "default" });
     if (!res.ok) throw new ApiError(`map block failed (${res.status})`, res.status);
     return (await res.json()) as T;
   }

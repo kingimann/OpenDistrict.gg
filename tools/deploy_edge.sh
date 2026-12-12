@@ -18,4 +18,15 @@ curl -sS --fail-with-body -X POST "https://api.supabase.com/v1/projects/$REF/fun
   -F "file=@index.ts;filename=index.ts" -F "file=@openwar.js;filename=openwar.js" \
   -F "file=@openwar.wasm;filename=openwar.wasm;type=application/wasm"
 echo
+# the map loader (server/mapper.okay): loads waiting map tiles, a few per call (the page calls it)
+cd - >/dev/null
+(cd server && "$OKAYSCRIPT" build --target wasm32 --no-threads --no-jspi mapper.okay -o "$OUT/openwar-mapper.wasm")
+cp deploy/edge/openwar-map/index.ts "$OUT/map-index.ts"
+cd "$OUT"
+curl -sS --fail-with-body -X POST "https://api.supabase.com/v1/projects/$REF/functions/deploy?slug=openwar-map" \
+  -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN:-from-proxy}" \
+  -F 'metadata={"entrypoint_path":"index.ts","name":"openwar-map","verify_jwt":false,"static_patterns":["openwar-mapper.wasm"]};type=application/json' \
+  -F "file=@map-index.ts;filename=index.ts" -F "file=@openwar-mapper.js;filename=openwar-mapper.js" \
+  -F "file=@openwar-mapper.wasm;filename=openwar-mapper.wasm;type=application/wasm"
+echo
 echo "check: curl https://$REF.supabase.co/functions/v1/openwar/__edge?try=/healthz"
