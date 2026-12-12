@@ -23,6 +23,10 @@ PSQL "DROP SCHEMA IF EXISTS openwar CASCADE" 2>/dev/null
 [ -x build/openwar-mapper ] || { echo "build build/openwar-mapper first"; exit 1; }
 PUBLIC_BEFORE=$(PSQL "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public'")
 ./build/openwar-server migrate >/dev/null || { echo "migrate failed"; exit 1; }
+# The older economy checks below were written for the first economy ($250,000 to start, buying from level 1). Migration
+# 018 (the start: $5,000, renting first, buying unlocks later) is checked in its own section, which puts its values back.
+OLD_LEVELS="UPDATE categories SET min_level = CASE code WHEN 'house' THEN 1 WHEN 'retail' THEN 1 WHEN 'vacant' THEN 1 WHEN 'apartment' THEN 2 WHEN 'restaurant' THEN 2 WHEN 'office' THEN 3 WHEN 'warehouse' THEN 3 WHEN 'factory' THEN 4 WHEN 'hotel' THEN 5 WHEN 'nightclub' THEN 6 WHEN 'complex' THEN 7 WHEN 'casino' THEN 8 END"
+PSQL "UPDATE settings SET value = '250000' WHERE key = 'economy.starting_cash'; $OLD_LEVELS" >/dev/null
 OPENWAR_DB_PORT=5432 OPENWAR_DB_USER=openwar OPENWAR_DB_PASSWORD=$CHECK_PASSWORD ./build/openwar-import region test-city "Test City" CA -79.40 43.64 -79.37 43.66 >/dev/null
 OPENWAR_DB_PORT=5432 OPENWAR_DB_USER=openwar OPENWAR_DB_PASSWORD=$CHECK_PASSWORD ./build/openwar-import load test-city tests/fixtures/overpass_small.json >/dev/null
 PSQL "UPDATE settings SET value = '5' WHERE key = 'economy.tick_seconds'"
@@ -309,6 +313,75 @@ ok "$(PSQL "SELECT count(*) FROM ledger WHERE player_id = $WID AND kind = 'trave
 PSQL "UPDATE travel_modes SET enabled = false WHERE mode = 'taxi'"
 ok "$(code "$(post /api/travel '{"mode":"jet","points":[[-79.3840,43.6498],[-79.3810,43.6498]],"key":"jet-key-00001"}')")" "400" "modes that are not open are refused"
 ok "$(code "$(post /api/travel '{"mode":"walk","points":"nonsense","key":"bad-body-0001"}')")|$(code "$(post /api/travel 'not json')")" "400|400" "bad bodies are refused"
+
+echo "the start, homes, rent, odd jobs, the guest deadline (migration 018, docs/PROGRESSION.md)"
+PSQL "UPDATE settings SET value = '5000' WHERE key = 'economy.starting_cash';
+      UPDATE categories SET min_level = CASE code WHEN 'house' THEN 4 WHEN 'vacant' THEN 5 WHEN 'retail' THEN 5 WHEN 'apartment' THEN 6 WHEN 'restaurant' THEN 6 WHEN 'office' THEN 7 WHEN 'warehouse' THEN 7 WHEN 'factory' THEN 8 WHEN 'hotel' THEN 9 WHEN 'nightclub' THEN 10 WHEN 'complex' THEN 11 WHEN 'casino' THEN 12 END;
+      UPDATE settings SET value = '8000' WHERE key = 'start.radius_m';
+      UPDATE rent_tiers SET share = CASE tier WHEN 'rundown' THEN 100 ELSE 0 END;
+      UPDATE properties SET owner_player_id = NULL, acquired_at = NULL WHERE id = 2;
+      INSERT INTO properties (osm_type, osm_id, region_id, category, footprint, centroid, area_m2, levels, block_key, hood_key, district_key)
+      SELECT 'w', 999002, region_id, 'house', ST_Translate(footprint, 0.0004, 0), ST_Translate(centroid, 0.0004, 0), area_m2, 1, block_key, hood_key, district_key
+      FROM properties WHERE id = 2" >/dev/null
+P5=$(PSQL "SELECT id FROM properties WHERE osm_id = 999002")
+TS=$(curl -s -XPOST $B/api/register -H "$J" -d '{"username":"starter","password":"starter-password"}' | field '["token"]')
+SID=$(curl -s $B/api/me -H "Authorization: Bearer $TS" | field '["id"]')
+AS="Authorization: Bearer $TS"
+spost() { curl -s -w ' %{http_code}' -XPOST "$B$1" -H "$AS" -H "$J" -d "$2"; }
+ok "$(curl -s $B/api/me -H "$AS" | field '["cash"]')" "5000" "a new player starts with 5,000"
+ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/properties/2/buy -H "$AS")" "403" "and cannot buy a house yet (renting first)"
+CITIES=$(curl -s $B/api/travel/cities); echo "$CITIES" | keep "List<StartCity>"
+TOR=$(echo "$CITIES" | python3 -c "import sys,json; print([c['id'] for c in json.load(sys.stdin) if c['name']=='Toronto'][0])")
+ok "$(echo "$CITIES" | python3 -c "import sys,json; l=json.load(sys.stdin); print(len(l) >= 1, all(c['name']!='Paris' for c in l))")" "True True" "start cities are the ones with starter flats loaded"
+R=$(spost /api/travel/start "{\"city\":$TOR}")
+ok "$(code "$R")|$(body "$R" | python3 -c "import sys,json; s=json.load(sys.stdin); print(s['home']['id'] in (2, $P5), s['home']['rentPerHour'], s['loc'] is not None)")" "200|True 15 True" "starting in a city rents a run-down flat and puts you at its door"
+echo "$(body "$R")" | keep TravelState
+HOME=$(body "$R" | field '["home"]["id"]')
+ok "$(code "$(spost /api/travel/start "{\"city\":$TOR}")")" "409" "you start once"
+O=$(curl -s "$B/api/travel/offer?id=1" -H "$AS"); echo "$O" | keep PlaceOffer
+ok "$(echo "$O" | python3 -c "import sys,json; o=json.load(sys.stdin); print(o['rent'], o['job']['label'], o['job']['pay'], o['job']['blocked'])")" "None Wash dishes 110 you have to be there: walk to it first" "a restaurant offers odd work, in person only"
+PSQL "UPDATE players SET loc = door_of(1) WHERE id = $SID" >/dev/null
+R=$(spost /api/travel/job '{"property":1,"key":"job-key-00001"}')
+ok "$(code "$R")|$(body "$R" | python3 -c "
+import sys,json,datetime as d
+j=json.load(sys.stdin)['job']; f=lambda s: d.datetime.fromisoformat(s)
+print(j['label'], j['pay'], round((f(j['doneAt'])-f(j['startedAt'])).total_seconds()))")" "200|Wash dishes 110 25" "at the restaurant: a 25 s job for 110"
+ok "$(code "$(spost /api/travel '{"mode":"walk","points":[[-79.3848,43.6498],[-79.3840,43.6498]],"key":"walk-while-job"}')")" "409" "no walking away while working"
+spost /api/travel/job '{"property":1,"key":"job-key-00001"}' >/dev/null
+ok "$(PSQL "SELECT count(*) FROM jobs WHERE player_id = $SID")" "1" "the same request again starts no second job"
+PSQL "UPDATE jobs SET done_at = now() - interval '1 second' WHERE player_id = $SID" >/dev/null
+R=$(curl -s $B/api/travel -H "$AS")
+ok "$(echo "$R" | field '["job"]')|$(curl -s $B/api/me -H "$AS" | python3 -c "import sys,json; p=json.load(sys.stdin); print(p['cash'], p['xp'])")" "None|5110 25" "a finished job pays and gives XP"
+ok "$(curl -s "$B/api/travel/offer?id=1" -H "$AS" | field '["job"]["blocked"]')" "no more work here for 10 min" "the same place has work again only after 10 minutes"
+ok "$(code "$(spost /api/travel/job '{"property":2,"key":"job-key-00002"}')")" "409" "homes have no odd work"
+# going home: free and at once, then once every 30 minutes
+R=$(spost /api/travel/home '{}')
+ok "$(code "$R")|$(body "$R" | python3 -c "import sys,json; s=json.load(sys.stdin); print(s['home']['freeReturnAt'] is not None)")" "200|True" "back home for free, at once"
+R=$(spost /api/travel/home '{}')
+ok "$(code "$R")|$(body "$R" | field '["error"]')" "429|you can go home for free again in 30 min" "and again only after 30 minutes"
+# rent: charged by the minute job; a better flat needs the level
+PSQL "UPDATE rentals SET paid_until = now() - interval '2 hours' WHERE player_id = $SID" >/dev/null
+ok "$(PSQL "SELECT run_rent(100) > 0")|$(curl -s $B/api/me -H "$AS" | field '["cash"]')|$(PSQL "SELECT count(*) FROM ledger WHERE player_id = $SID AND kind = 'rent'")" "t|5080|1" "rent is charged: 2 hours at 15"
+PSQL "UPDATE rent_tiers SET share = CASE tier WHEN 'basic' THEN 100 ELSE 0 END" >/dev/null
+OTHER=$(( HOME == 2 ? P5 : 2 ))
+ok "$(curl -s "$B/api/travel/offer?id=$OTHER" -H "$AS" | python3 -c "import sys,json; r=json.load(sys.stdin)['rent']; print(r['label'], r['blocked'])")" "Basic unlocks at level 2" "a better flat is greyed out until level 2"
+ok "$(code "$(spost /api/travel/rent "{\"property\":$OTHER}")")" "403" "and cannot be rented before"
+PSQL "UPDATE players SET xp = 250, level = 2 WHERE id = $SID" >/dev/null
+R=$(spost /api/travel/rent "{\"property\":$OTHER}")
+ok "$(code "$R")|$(body "$R" | python3 -c "import sys,json; h=json.load(sys.stdin)['home']; print(h['id'], h['rentPerHour'])")|$(PSQL "SELECT count(*) FROM rentals WHERE player_id = $SID AND ended_at IS NULL")" "200|$OTHER 45|1" "at level 2 the player moves to a basic flat (one lease at a time)"
+PSQL "UPDATE players SET cash = 0 WHERE id = $SID; UPDATE rentals SET paid_until = now() - interval '1 hour', arrears_since = now() - interval '25 hours' WHERE player_id = $SID AND ended_at IS NULL" >/dev/null
+PSQL "SELECT run_rent(100)" >/dev/null
+ok "$(curl -s $B/api/travel -H "$AS" | field '["home"]')|$(PSQL "SELECT end_reason FROM rentals WHERE player_id = $SID ORDER BY id DESC LIMIT 1")|$(PSQL "SELECT count(*) FROM events WHERE player_id = $SID AND kind = 'home.evicted'")" "None|evicted|1" "a day of unpaid rent ends the lease"
+# the guest deadline
+G3=$(curl -s -XPOST $B/api/guest); G3ID=$(echo "$G3" | field '["player"]["id"]')
+ok "$(echo "$G3" | python3 -c "
+import sys,json,datetime as d
+p=json.load(sys.stdin)['player']; print(p['cash'], round((d.datetime.fromisoformat(p['guestExpiresAt'])-d.datetime.now(d.timezone.utc)).total_seconds()/3600))")" "5000 24" "a guest starts with 5,000 and has 24 hours to save"
+PSQL "UPDATE properties SET owner_player_id = $G3ID WHERE id = 3; INSERT INTO rentals (player_id, property_id, tier, rent_per_hour) VALUES ($G3ID, 2, 'rundown', 15)" >/dev/null
+ok "$(PSQL "SELECT expire_guests()")" "0" "nothing happens before the deadline"
+PSQL "UPDATE players SET created_at = now() - interval '25 hours' WHERE id = $G3ID" >/dev/null
+ok "$(PSQL "SELECT expire_guests()")|$(PSQL "SELECT count(*) FROM players WHERE id = $G3ID")|$(PSQL "SELECT owner_player_id IS NULL FROM properties WHERE id = 3")|$(PSQL "SELECT count(*) FROM rentals WHERE player_id = $G3ID")" "1|0|t|0" "after 24 hours an unsaved guest's property and flat go back on the market"
+PSQL "UPDATE rent_tiers SET share = CASE tier WHEN 'rundown' THEN 40 WHEN 'basic' THEN 30 WHEN 'good' THEN 20 ELSE 10 END; UPDATE settings SET value = '8000' WHERE key = 'start.radius_m'" >/dev/null
 
 echo "CORS (the page may be on GitHub Pages, the API on Supabase)"
 ok "$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS $B/api/me)" "204" "preflight answered"

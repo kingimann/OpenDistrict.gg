@@ -9,7 +9,7 @@ import { Updater, changelog, changelogHtml } from "./updater.js";
 import { ask, lockBrowserUi, fullscreenSupported, toggleFullscreen } from "./ui.js";
 import { findRoute, estimate, durationText, distanceText, metersBetween } from "./travel.js";
 import type {
-  ActionReply, Credentials, GameEvent, Inspection, TravelMode, TravelState, TileLoaded, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
+  ActionReply, Credentials, GameEvent, Inspection, PlaceOffer, StartCity, TravelMode, TravelState, TileLoaded, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
   Region, SearchHit, TokenReply,
 } from "./generated/messages.js";
 
@@ -75,6 +75,26 @@ async function guestGate(err: unknown): Promise<boolean> {
 
 // ---- cash feedback: the number counts to its new value, flashes, and the difference floats up from it
 
+let guestDeadline = 0;            // when an unsaved guest is removed (ms since 1970), 0: not a guest
+const guestWarned = new Set<number>();
+// The guest badge counts down; reminders with a one-tap save at 2 hours and 15 minutes left.
+function tickGuest(): void {
+  if (!guestDeadline) return;
+  const left = guestDeadline - Date.now();
+  const h = Math.floor(left / 3600000), m = Math.max(0, Math.ceil((left % 3600000) / 60000));
+  $("guest-badge").textContent = left <= 0 ? "Guest · time's up" : h > 0 ? `Guest · ${h} h left` : `Guest · ${m} min left`;
+  $("guest-badge").title = "Save your progress before then, or your flat and anything you own go back on the market";
+  for (const mark of [2 * 3600000, 15 * 60000]) {
+    if (left > 0 && left <= mark && !guestWarned.has(mark)) {
+      guestWarned.add(mark);
+      void ask(mark > 60 * 60000 ? "2 hours left to save" : "15 minutes left to save",
+        "Guests who don't save within 24 hours lose their flat and anything they own. Saving keeps everything.",
+        "Save my progress").then((yes) => { if (yes) openAuth(true, true); });
+    }
+  }
+}
+window.setInterval(tickGuest, 30000);
+
 let shownCash: number | null = null;
 let capTold = false;   // the guest was told their cash reached the cap
 let cashAnim = 0;
@@ -119,6 +139,8 @@ function showPlayer(p: Player | null): void {
   $("btn-signin").hidden = !!p;
   $("btn-save").hidden = !p || !p.guest;
   $("guest-badge").hidden = !p || !p.guest;
+  guestDeadline = p && p.guest && p.guestExpiresAt ? Date.parse(p.guestExpiresAt) : 0;
+  tickGuest();
   if (!p) {
     shownCash = null;
     applyTravel(null);
@@ -319,6 +341,7 @@ function propertyHtml(p: Property): string {
     </div>
     ${actions}
     ${travelSection(p)}
+    <div id="offers"></div>
     <div id="inspection"></div>
     <h3>Earnings</h3>
     <dl class="kv">
@@ -375,6 +398,7 @@ async function showProperty(id: number): Promise<void> {
     if (openProperty !== id) return;
     shownProperty = p;
     openPanel(propertyHtml(p));
+    void loadOffers(id);
     fillOutlineLater(id);
   } catch (e) {
     if (openProperty === id) closePanel();
@@ -402,6 +426,14 @@ $("panel-body").addEventListener("click", async (e) => {
     }
     if (act === "mode") {
       chooseMode(b.dataset.mode ?? "walk");
+      return;
+    }
+    if (act === "rent") {
+      void rentHere(b);
+      return;
+    }
+    if (act === "job") {
+      void startJob(b);
       return;
     }
     if (act === "inspect") {
@@ -482,9 +514,26 @@ function applyTravel(st: TravelState | null): void {
   map.setCharacter(st?.loc ? [st.loc[0]!, st.loc[1]!] : null, trip && st ? {
     route: trip.route, depart: perfOf(trip.departAt, st.now, received), arrive: perfOf(trip.arriveAt, st.now, received),
   } : null);
-  $("startpick").hidden = !me || !st || !!st.loc;
+  const job = st?.job ?? null;
+  $("startpick").hidden = true;
+  if (me && st && !st.loc) void openStart();
   $("btn-findme").hidden = !st || (!st.loc && !trip);
-  $("travelbar").hidden = !trip;
+  $("btn-home").hidden = !st?.home;
+  $("travelbar").hidden = !trip && !job;
+  $("travel-cancel").hidden = !trip;
+  if (job && st) {
+    $("travel-to").textContent = job.label;
+    const wait = perfOf(job.doneAt, st.now, received) - performance.now();
+    arrivalTimer = window.setTimeout(() => void loadTravel(), Math.max(200, wait + 300));
+    jobTimes = { start: perfOf(job.startedAt, st.now, received), end: perfOf(job.doneAt, st.now, received), pay: job.pay };
+    tickTravel();
+  } else {
+    if (jobTimes && before?.job && st) {
+      toast(`${before.job.label}: done. +${money(before.job.pay)}`, "good");
+      void loadMe();
+    }
+    jobTimes = null;
+  }
   if (trip && st) {
     $("travel-to").textContent = `Walking to ${trip.toLabel}`;
     const wait = perfOf(trip.arriveAt, st.now, received) - performance.now();
@@ -505,7 +554,15 @@ async function loadTravel(): Promise<void> {
   }
 }
 
+let jobTimes: { start: number; end: number; pay: number } | null = null;
+
 function tickTravel(): void {
+  if (jobTimes && !travel?.trip) {
+    const now = performance.now(), f = Math.max(0, Math.min(1, (now - jobTimes.start) / Math.max(1, jobTimes.end - jobTimes.start)));
+    $("travel-left").textContent = `${durationText(Math.max(0, (jobTimes.end - now) / 1000))} left · ${money(jobTimes.pay)} when done`;
+    $("travel-progress").style.width = `${(f * 100).toFixed(1)}%`;
+    return;
+  }
   const trip = travel?.trip;
   if (!trip) return;
   const f = map.journeyProgress() ?? 0;
@@ -521,12 +578,15 @@ function travelSection(p: Property): string {
   if (!me || !travel) return "";
   if (!travel.loc) return `<p class="lock">${icon("map")}Choose where you start: tap any street on the map.</p>`;
   if (travel.trip) return `<p class="lock">${icon("walk")}You are on your way to ${esc(travel.trip.toLabel)}.</p>`;
+  // The server decides who is there (distance to the building's outline); this is only a guess from its centre.
   const d = metersBetween([travel.loc[0]!, travel.loc[1]!], [p.lon, p.lat]);
-  if (d <= PRESENCE_M + Math.sqrt(p.areaM2)) {
+  const close = d <= PRESENCE_M + Math.sqrt(p.areaM2) / 2;
+  if (d <= 25) {
     return `<p class="here">${icon("check")}You are here.</p>
       <div class="actions"><button class="ghost" data-act="inspect">${icon("eye")} Inspect in person</button></div>`;
   }
-  return `<div class="actions"><button class="ghost" data-act="walk">${icon("walk")} Walk here · ${distanceText(d)} away</button></div>`;
+  return `<div class="actions"><button class="ghost" data-act="walk">${icon("walk")} Walk here · ${distanceText(d)}</button>
+    ${close ? `<button class="ghost" data-act="inspect">${icon("eye")} Inspect</button>` : ""}</div>`;
 }
 
 async function getModes(): Promise<TravelMode[]> {
@@ -667,6 +727,150 @@ $("travel-cancel").addEventListener("click", async () => {
   try {
     applyTravel(await Api.post<TravelState>("/api/travel/cancel"));
     toast("You stopped where you were.");
+  } catch (err) {
+    toast(message(err), true);
+  }
+});
+
+// ---- start, home, rent, odd jobs (docs/PROGRESSION.md)
+
+let cities: StartCity[] | null = null;
+
+// The player's own city, guessed from the browser (time zone city, language region); no permission prompt.
+function guessCity(list: StartCity[]): StartCity | null {
+  let tzCity = "", country = "";
+  try {
+    tzCity = (Intl.DateTimeFormat().resolvedOptions().timeZone.split("/").pop() ?? "").replace(/_/g, " ");
+    const region = (navigator.language.split("-")[1] ?? "").toUpperCase();
+    if (region) country = new Intl.DisplayNames(["en"], { type: "region" }).of(region) ?? "";
+  } catch {
+    // older browsers: no guess
+  }
+  return list.find((c) => c.name.toLowerCase() === tzCity.toLowerCase())
+    ?? list.find((c) => c.country === country) ?? null;
+}
+
+function cityRow(c: StartCity): string {
+  return `<li data-city="${c.id}"><b>${esc(c.name)}</b> <small>${esc([c.admin1, c.country].filter(Boolean).join(", "))}</small></li>`;
+}
+
+async function openStart(): Promise<void> {
+  const dlg = $<HTMLDialogElement>("start");
+  if (dlg.open) return;
+  try {
+    cities = await Api.get<StartCity[]>("/api/travel/cities");
+  } catch {
+    cities = [];
+  }
+  if (!cities.length) {
+    $("startpick").hidden = false;   // no city loaded: the older "tap a street" start
+    return;
+  }
+  const best = guessCity(cities);
+  $("start-suggest").innerHTML = best ? `<div class="sugg">${icon("map")}<div><b>${esc(best.name)}</b><small>Suggested: it looks like you are near here</small></div>
+    <button class="gold small" data-city="${best.id}">Start here</button></div>` : "";
+  const fill = (): void => {
+    const q = $<HTMLInputElement>("start-filter").value.trim().toLowerCase();
+    const list = cities!.filter((c) => !q || `${c.name} ${c.admin1 ?? ""} ${c.country}`.toLowerCase().includes(q));
+    $("start-list").innerHTML = list.length ? list.slice(0, 80).map(cityRow).join("")
+      : `<li class="muted">Not on the map yet. More cities are coming.</li>`;
+  };
+  $<HTMLInputElement>("start-filter").oninput = fill;
+  fill();
+  dlg.showModal();
+}
+
+async function startIn(cityId: number): Promise<void> {
+  try {
+    const st = await Api.post<TravelState>("/api/travel/start", { city: cityId });
+    $<HTMLDialogElement>("start").close();
+    applyTravel(st);
+    await loadMe();
+    if (st.home) {
+      map.flyTo(st.home.lon, st.home.lat, 17.5);
+      toast(`Welcome home: a run-down flat at ${st.home.label}, $${st.home.rentPerHour}/hour. Shops and restaurants nearby have odd jobs.`, "good");
+    }
+  } catch (err) {
+    toast(message(err), true);
+  }
+}
+
+for (const id of ["start-suggest", "start-list"]) {
+  $(id).addEventListener("click", (e) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-city]");
+    if (el) void startIn(Number(el.dataset.city));
+  });
+}
+$("start").addEventListener("cancel", (e) => e.preventDefault());   // a city must be picked
+$("start-locate").addEventListener("click", () => {
+  if (!navigator.geolocation || !cities?.length) return;
+  navigator.geolocation.getCurrentPosition((pos) => {
+    // used only here, to find the nearest city; never sent or stored
+    const here: [number, number] = [pos.coords.longitude, pos.coords.latitude];
+    const near = [...cities!].sort((a, b) => metersBetween(here, [a.lon, a.lat]) - metersBetween(here, [b.lon, b.lat]))[0];
+    if (near) $("start-suggest").innerHTML = `<div class="sugg">${icon("target")}<div><b>${esc(near.name)}</b><small>The nearest city on the map</small></div>
+      <button class="gold small" data-city="${near.id}">Start here</button></div>`;
+  }, () => toast("Your location is not available. Pick a city from the list.", true), { maximumAge: 600000, timeout: 10000 });
+});
+
+async function loadOffers(id: number): Promise<void> {
+  if (!me) return;
+  try {
+    const o = await Api.get<PlaceOffer>(`/api/travel/offer?id=${id}`);
+    const box = document.getElementById("offers");
+    if (!box || openProperty !== id) return;
+    let html = "";
+    if (o.rent) {
+      const r = o.rent;
+      html += `<div class="offer">${icon("home")}<div><b>${esc(r.label)} flat to rent</b><small>${money(r.rentPerHour)} an hour</small></div>
+        ${r.home ? `<span class="badge home">Your home</span>` : r.blocked ? `<small>${icon("lock")} ${esc(r.blocked)}</small>`
+          : `<button class="gold small" data-act="rent">Rent</button>`}</div>`;
+    }
+    if (o.job) {
+      const j = o.job;
+      html += `<div class="offer">${icon("work")}<div><b>${esc(j.label)}</b><small>${money(j.pay)} · ${j.seconds} s · +${j.xp} XP</small></div>
+        ${j.blocked ? `<small>${esc(j.blocked)}</small>` : `<button class="gold small" data-act="job">Work</button>`}</div>`;
+    }
+    box.innerHTML = html ? `<h3>Here for you</h3>${html}` : "";
+  } catch {
+    // the card works without offers
+  }
+}
+
+async function rentHere(b: HTMLButtonElement): Promise<void> {
+  if (!shownProperty) return;
+  const p = shownProperty;
+  if (!(await ask("Move here?", "Your old lease ends and this flat becomes your home. Rent is paid every minute from your cash.", "Rent it"))) return;
+  b.disabled = true;
+  try {
+    applyTravel(await Api.post<TravelState>("/api/travel/rent", { property: p.id }));
+    toast(`This is your home now: ${address(p) || p.categoryLabel}.`, "good");
+    void loadOffers(p.id);
+  } catch (err) {
+    if (!(await guestGate(err))) toast(message(err), true);
+    b.disabled = false;
+  }
+}
+
+async function startJob(b: HTMLButtonElement): Promise<void> {
+  if (!shownProperty) return;
+  b.disabled = true;
+  try {
+    const st = await Api.post<TravelState>("/api/travel/job", { property: shownProperty.id, key: newKey() });
+    applyTravel(st);
+    closePanel();
+  } catch (err) {
+    toast(message(err), true);
+    b.disabled = false;
+  }
+}
+
+$("btn-home").addEventListener("click", async () => {
+  try {
+    const st = await Api.post<TravelState>("/api/travel/home");
+    applyTravel(st);
+    if (st.home) map.flyTo(st.home.lon, st.home.lat, Math.max(map.currentZoom, 17));
+    toast("You are home.", "good");
   } catch (err) {
     toast(message(err), true);
   }
@@ -885,7 +1089,7 @@ function onGameEvent(ev: GameEvent): void {
     map.setOwner(change.id, change.owner);
     if (change.id === openProperty) void showProperty(openProperty);
     if (me && change.owner === me.id) void loadMe();
-  } else if (ev.kind === "travel.arrived") {
+  } else if (ev.kind === "travel.arrived" || ev.kind === "job.paid" || ev.kind === "home.evicted") {
     void loadTravel();
   } else if (ev.player !== null) {
     void loadMe();

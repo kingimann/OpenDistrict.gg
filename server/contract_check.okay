@@ -40,6 +40,13 @@ function CheckAs(string_view type, string_view text) -> string {
     if (type == "List<GameEvent>") { return Check<List<messages.GameEvent>>(text) }
     if (type == "OwnerChange") { return Check<messages.OwnerChange>(text) }
     if (type == "StreamHello") { return Check<messages.StreamHello>(text) }
+    if (type == "TravelHome") { return Check<messages.TravelHome>(text) }
+    if (type == "TravelJob") { return Check<messages.TravelJob>(text) }
+    if (type == "StartCity") { return Check<messages.StartCity>(text) }
+    if (type == "PlaceOffer") { return Check<messages.PlaceOffer>(text) }
+    if (type == "RentOffer") { return Check<messages.RentOffer>(text) }
+    if (type == "JobOffer") { return Check<messages.JobOffer>(text) }
+    if (type == "List<StartCity>") { return Check<List<messages.StartCity>>(text) }
     if (type == "MapBlock") { return Check<messages.MapBlock>(text) }
     if (type == "TravelState") { return Check<messages.TravelState>(text) }
     if (type == "Trip") { return Check<messages.Trip>(text) }
