@@ -180,6 +180,26 @@ function Route(app.App a, ref pg.Conn c, http.Request q) -> http.Response throws
         string text = web.QueryParam(query, "q") ?? string("")
         return web.Json(200, (try map.Search(ref c, text.AsStr())).AsStr())
     }
+    // Movement and travel (docs/MOVEMENT.md): the rules are in SQL (migration 016), shared with the SQL API.
+    if (path == "/api/travel" || path.StartsWith("/api/travel/")) {
+        long me = try MaybePlayer(ref c, q)
+        string queryJson = string("{")
+        string idText = web.QueryParam(query, "id") ?? string("")
+        if (idText.Length() > 0) {
+            queryJson.Append("\"id\":")
+            json.AppendQuoted(ref queryJson, idText.AsStr())
+        }
+        queryJson.Append("}")
+        pg.Params p = pg.Params()
+        p.Long(me)
+        p.Text(m)
+        p.Text(path)
+        p.Text(queryJson.AsStr())
+        p.Text(q.body.AsStr())
+        string answer = try app.SqlRule(ref c, """SELECT travel_request($1, $2, $3, $4::jsonb,
+            (CASE WHEN btrim($5) = '' THEN '{}' ELSE $5 END)::jsonb)::text""", p)
+        return web.Json(200, answer.AsStr())
+    }
     if (path == "/api/leaderboard" && m == "GET") {
         long limit = web.QueryLong(query, "limit", 50)
         if (limit < 1 || limit > 200) {

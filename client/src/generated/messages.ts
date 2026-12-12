@@ -183,3 +183,38 @@ export interface StreamHello {
   player: number;
   after: number;
 }
+export interface Trip {
+  id: number;
+  mode: string;
+  route: number[];
+  lengthM: number;
+  departAt: string;
+  arriveAt: string;
+  cost: number;
+  toLabel: string;
+  toProperty: number | null;
+}
+export interface TravelState {
+  loc: number[] | null;
+  trip: Trip | null;
+  now: string;
+}
+export interface TravelMode {
+  mode: string;
+  label: string;
+  speedMps: number;
+  minSeconds: number;
+  baseCost: number;
+  perKmCost: number;
+  maxKm: number;
+  available: boolean;
+  reason: string | null;
+}
+export interface Inspection {
+  id: number;
+  condition: number;
+  security: number;
+  storage: number;
+  upkeepPerHour: number;
+  notes: string[];
+}

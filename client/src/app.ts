@@ -7,8 +7,9 @@ import { LiveEvents } from "./live.js";
 import { RealtimeEvents, type RealtimeConfig } from "./realtime.js";
 import { Updater, changelog, changelogHtml } from "./updater.js";
 import { ask, lockBrowserUi, fullscreenSupported, toggleFullscreen } from "./ui.js";
+import { findRoute, estimate, durationText, distanceText, metersBetween } from "./travel.js";
 import type {
-  ActionReply, Credentials, GameEvent, TileLoaded, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
+  ActionReply, Credentials, GameEvent, Inspection, TravelMode, TravelState, TileLoaded, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
   Region, SearchHit, TokenReply,
 } from "./generated/messages.js";
 
@@ -120,6 +121,7 @@ function showPlayer(p: Player | null): void {
   $("guest-badge").hidden = !p || !p.guest;
   if (!p) {
     shownCash = null;
+    applyTravel(null);
     return;
   }
   showCash(p.cash);
@@ -137,7 +139,9 @@ async function loadMe(): Promise<void> {
     return;
   }
   try {
+    const first = !me;
     showPlayer(await Api.get<Player>("/api/me"));
+    if (first) await loadTravel();
   } catch {
     showPlayer(null);
   }
@@ -172,6 +176,7 @@ $("auth-guest").addEventListener("click", async () => {
     const r = await Api.post<TokenReply>("/api/guest");
     Api.setToken(r.token);
     showPlayer(r.player);
+    void loadTravel();
     $<HTMLDialogElement>("auth").close();
     toast(`You are playing as ${r.player.username} with ${money(r.player.cash)}. Save your progress any time.`, "good");
     if (openProperty) void showProperty(openProperty);
@@ -199,6 +204,7 @@ $("auth-form").addEventListener("submit", async (e) => {
     const r = await Api.post<TokenReply>(registering ? "/api/register" : "/api/login", body);
     Api.setToken(r.token);
     showPlayer(r.player);
+    void loadTravel();
     $<HTMLDialogElement>("auth").close();
     $<HTMLInputElement>("auth-pass").value = "";
     toast(registering ? `Welcome, ${r.player.username}. You start with ${money(r.player.cash)}.` : `Welcome back, ${r.player.username}.`, "good");
@@ -221,6 +227,8 @@ function closePanel(): void {
   $("panel").hidden = true;
   openProperty = 0;
   map.select(0);
+  sheet = null;
+  map.setPreview(null);
 }
 $("panel-close").addEventListener("click", closePanel);
 document.addEventListener("keydown", (e) => {
@@ -310,6 +318,8 @@ function propertyHtml(p: Property): string {
       <div class="net"><small>Net / hour</small><b class="${net >= 0 ? "pos" : "neg"}">${money(net)}</b></div>
     </div>
     ${actions}
+    ${travelSection(p)}
+    <div id="inspection"></div>
     <h3>Earnings</h3>
     <dl class="kv">
       ${row("Income / hour", `<span class="pos">${money(p.incomePerHour)}</span>`)}
@@ -363,6 +373,7 @@ async function showProperty(id: number): Promise<void> {
   try {
     const p = await Api.get<Property>(`/api/properties/${id}`);
     if (openProperty !== id) return;
+    shownProperty = p;
     openPanel(propertyHtml(p));
     fillOutlineLater(id);
   } catch (e) {
@@ -380,6 +391,27 @@ $("panel-body").addEventListener("click", async (e) => {
       openAuth(false);
       return;
     }
+    if (act === "walk") {
+      const p = shownProperty;
+      if (p) openTravelSheet({ lon: p.lon, lat: p.lat, property: p.id, label: address(p) || p.categoryLabel });
+      return;
+    }
+    if (act === "go") {
+      void startTravel(b);
+      return;
+    }
+    if (act === "mode") {
+      chooseMode(b.dataset.mode ?? "walk");
+      return;
+    }
+    if (act === "inspect") {
+      void inspect(b);
+      return;
+    }
+    if (act === "sheet-cancel") {
+      closePanel();
+      return;
+    }
     if (act === "claim") {
       openAuth(true, true);
       return;
@@ -394,6 +426,7 @@ $("panel-body").addEventListener("click", async (e) => {
     try {
       const r = await Api.post<ActionReply>(`/api/properties/${openProperty}/${act}`);
       showPlayer(r.player);
+      shownProperty = r.property;
       openPanel(propertyHtml(r.property));
       map.setOwner(r.property.id, r.property.owner ? r.property.owner.id : null);
       toast(act === "buy" ? `Bought for ${money(r.amount)}. It earns ${money(r.property.incomePerHour - r.property.expensesPerHour)} an hour.`
@@ -414,6 +447,227 @@ $("panel-body").addEventListener("click", async (e) => {
 map.onSelect((id) => {
   if (id) void showProperty(id);
   else closePanel();
+});
+
+// ---- movement (docs/MOVEMENT.md): where the player is, journeys, the travel sheet, in-person actions
+
+let travel: TravelState | null = null;
+let shownProperty: Property | null = null;
+let modes: TravelMode[] | null = null;
+let arrivalTimer = 0;
+let sheet: { dest: { lon: number; lat: number; property?: number; label: string }; points: number[]; meters: number;
+             mode: string } | null = null;
+const PRESENCE_M = 60;   // presence.metres on the server
+
+const newKey = (): string => {
+  try {
+    if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+  } catch {
+    // not a secure context
+  }
+  return Array.from({ length: 24 }, () => "abcdefghijklmnopqrstuvwxyz0123456789"[Math.floor(Math.random() * 36)]).join("");
+};
+
+// The browser clock (performance.now) for a server time, using the server's "now" in the same answer.
+function perfOf(iso: string, serverNow: string, received: number): number {
+  return received + (Date.parse(iso) - Date.parse(serverNow));
+}
+
+function applyTravel(st: TravelState | null): void {
+  const before = travel;
+  travel = st;
+  window.clearTimeout(arrivalTimer);
+  const received = performance.now();
+  const trip = st?.trip ?? null;
+  map.setCharacter(st?.loc ? [st.loc[0]!, st.loc[1]!] : null, trip && st ? {
+    route: trip.route, depart: perfOf(trip.departAt, st.now, received), arrive: perfOf(trip.arriveAt, st.now, received),
+  } : null);
+  $("startpick").hidden = !me || !st || !!st.loc;
+  $("btn-findme").hidden = !st || (!st.loc && !trip);
+  $("travelbar").hidden = !trip;
+  if (trip && st) {
+    $("travel-to").textContent = `Walking to ${trip.toLabel}`;
+    const wait = perfOf(trip.arriveAt, st.now, received) - performance.now();
+    arrivalTimer = window.setTimeout(() => void loadTravel(), Math.max(200, wait + 250));
+    tickTravel();
+  } else if (before?.trip && st && !trip) {
+    toast(`You arrived at ${before.trip.toLabel}.`, "good");
+    if (shownProperty && !$("panel").hidden && openProperty === shownProperty.id) openPanel(propertyHtml(shownProperty));
+  }
+}
+
+async function loadTravel(): Promise<void> {
+  if (!Api.signedIn()) return;
+  try {
+    applyTravel(await Api.get<TravelState>("/api/travel"));
+  } catch {
+    // shown next time
+  }
+}
+
+function tickTravel(): void {
+  const trip = travel?.trip;
+  if (!trip) return;
+  const f = map.journeyProgress() ?? 0;
+  const left = Math.max(0, trip.lengthM * (1 - f));
+  const secs = Math.max(0, (Date.parse(trip.arriveAt) - Date.parse(trip.departAt)) / 1000 * (1 - f));
+  $("travel-left").textContent = `${distanceText(left)} · ${durationText(secs)} left`;
+  $("travel-progress").style.width = `${(f * 100).toFixed(1)}%`;
+}
+window.setInterval(tickTravel, 250);
+
+// The travel part of the property card: where you are relative to it.
+function travelSection(p: Property): string {
+  if (!me || !travel) return "";
+  if (!travel.loc) return `<p class="lock">${icon("map")}Choose where you start: tap any street on the map.</p>`;
+  if (travel.trip) return `<p class="lock">${icon("walk")}You are on your way to ${esc(travel.trip.toLabel)}.</p>`;
+  const d = metersBetween([travel.loc[0]!, travel.loc[1]!], [p.lon, p.lat]);
+  if (d <= PRESENCE_M + Math.sqrt(p.areaM2)) {
+    return `<p class="here">${icon("check")}You are here.</p>
+      <div class="actions"><button class="ghost" data-act="inspect">${icon("eye")} Inspect in person</button></div>`;
+  }
+  return `<div class="actions"><button class="ghost" data-act="walk">${icon("walk")} Walk here · ${distanceText(d)} away</button></div>`;
+}
+
+async function getModes(): Promise<TravelMode[]> {
+  if (!modes) modes = await Api.get<TravelMode[]>("/api/travel/modes");
+  return modes;
+}
+
+function sheetHtml(): string {
+  if (!sheet || !modes) return skeleton;
+  const rows = modes.map((m) => {
+    const est = estimate(sheet!.meters, m);
+    const tooFar = sheet!.meters > m.maxKm * 1000;
+    const ok = m.available && !tooFar;
+    const why = !m.available ? (m.reason ?? "not open") : tooFar ? `at most ${m.maxKm} km` : "";
+    return `<li class="${ok ? (m.mode === sheet!.mode ? "on" : "") : "off"}">
+      <b>${esc(m.label)}<small>${ok ? durationText(est.seconds) : esc(why)}</small></b>
+      ${ok ? `<span class="num">${est.cost > 0 ? money(est.cost) : "Free"}</span>
+        <button class="${m.mode === sheet!.mode ? "gold" : "ghost"} small" data-act="mode" data-mode="${esc(m.mode)}">${m.mode === sheet!.mode ? "Chosen" : "Choose"}</button>`
+        : icon("lock")}</li>`;
+  }).join("");
+  const chosen = modes.find((m) => m.mode === sheet!.mode);
+  const est = chosen ? estimate(sheet.meters, chosen) : null;
+  return `<h2>${esc(sheet.dest.label)}</h2>
+    <p class="sub">${distanceText(sheet.meters)} by the streets${est ? " · arrive in " + durationText(est.seconds) : ""}</p>
+    <h3>How to get there</h3>
+    <ul class="modes">${rows}</ul>
+    <div class="actions">
+      <button class="gold big" data-act="go" ${chosen?.available ? "" : "disabled"}>Go${est ? " · " + (est.cost > 0 ? money(est.cost) : "free") : ""}</button>
+      <button class="ghost" data-act="sheet-cancel">Not now</button>
+    </div>`;
+}
+
+async function openTravelSheet(dest: { lon: number; lat: number; property?: number; label: string }): Promise<void> {
+  const from = map.characterAt();
+  if (!travel?.loc || !from) return;
+  if (travel.trip) {
+    toast("You are already on your way. Stop first to go somewhere else.", true);
+    return;
+  }
+  const plan = findRoute(map.roadLines(), from, [dest.lon, dest.lat], 8000);
+  if (!plan) {
+    toast("No street route from here: the streets in between may not be loaded. Zoom out a little and try again.", true);
+    return;
+  }
+  sheet = { dest, points: plan.points, meters: plan.meters, mode: "walk" };
+  map.setPreview(plan.points);
+  openProperty = 0;
+  map.select(dest.property ?? 0);
+  openPanel(skeleton);
+  try {
+    await getModes();
+  } catch (e) {
+    toast(message(e), true);
+  }
+  if (sheet) openPanel(sheetHtml());
+}
+
+function chooseMode(mode: string): void {
+  if (!sheet) return;
+  sheet.mode = mode;
+  openPanel(sheetHtml());
+}
+
+async function startTravel(b: HTMLButtonElement): Promise<void> {
+  if (!sheet) return;
+  b.disabled = true;
+  const s = sheet;
+  try {
+    const st = await Api.post<TravelState>("/api/travel", {
+      mode: s.mode, points: chunkPairs(s.points), key: newKey(),
+      to: s.dest.property ? { property: s.dest.property } : { lon: s.dest.lon, lat: s.dest.lat },
+    });
+    closePanel();
+    applyTravel(st);
+    if (st.trip) {
+      // keep the walk in view: centre on the middle of the route
+      const r = st.trip.route, mid = Math.floor(r.length / 4) * 2;
+      map.flyTo(r[mid]!, r[mid + 1]!, Math.max(map.currentZoom, 16));
+    }
+    if (st.trip) toast(`On your way to ${st.trip.toLabel}: ${durationText((Date.parse(st.trip.arriveAt) - Date.parse(st.trip.departAt)) / 1000)}.`);
+  } catch (err) {
+    if (!(await guestGate(err))) toast(message(err), true);
+    b.disabled = false;
+  }
+}
+
+const chunkPairs = (flat: number[]): number[][] => {
+  const out: number[][] = [];
+  for (let i = 0; i + 1 < flat.length; i += 2) out.push([flat[i]!, flat[i + 1]!]);
+  return out;
+};
+
+async function inspect(b: HTMLButtonElement): Promise<void> {
+  if (!shownProperty) return;
+  b.disabled = true;
+  try {
+    const i = await Api.get<Inspection>(`/api/travel/inspect?id=${shownProperty.id}`);
+    const box = document.getElementById("inspection");
+    if (box) box.innerHTML = `<h3>Up close</h3><ul class="notes">${i.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>
+      <dl class="kv">${row("Upkeep / hour", money(i.upkeepPerHour))}${row("Security", i.security)}${row("Storage", num(i.storage))}</dl>`;
+    b.closest(".actions")?.remove();
+  } catch (err) {
+    toast(message(err), true);
+    b.disabled = false;
+  }
+}
+
+map.onStreet(async (lon, lat) => {
+  if (!me || !travel) return;
+  if (!travel.loc) {
+    if (map.currentZoom < 15) {
+      toast("Zoom in until the streets show, then tap one.");
+      return;
+    }
+    if (await ask("Start here?", "This is where your character will stand. You can walk anywhere from here.", "Start here")) {
+      try {
+        applyTravel(await Api.post<TravelState>("/api/travel/place", { lon, lat }));
+        toast("This is where you start. Tap a building or a street to walk there.", "good");
+      } catch (err) {
+        toast(message(err), true);
+      }
+    }
+    return;
+  }
+  if (travel.trip || map.currentZoom < 15) return;
+  const from = map.characterAt();
+  if (from && metersBetween(from, [lon, lat]) < 15) return;
+  void openTravelSheet({ lon, lat, label: "This street" });
+});
+
+$("btn-findme").addEventListener("click", () => {
+  const at = map.characterAt();
+  if (at) map.flyTo(at[0], at[1], Math.max(map.currentZoom, 17));
+});
+$("travel-cancel").addEventListener("click", async () => {
+  try {
+    applyTravel(await Api.post<TravelState>("/api/travel/cancel"));
+    toast("You stopped where you were.");
+  } catch (err) {
+    toast(message(err), true);
+  }
 });
 
 // ---- menu views
@@ -610,6 +864,8 @@ function onGameEvent(ev: GameEvent): void {
     map.setOwner(change.id, change.owner);
     if (change.id === openProperty) void showProperty(openProperty);
     if (me && change.owner === me.id) void loadMe();
+  } else if (ev.kind === "travel.arrived") {
+    void loadTravel();
   } else if (ev.player !== null) {
     void loadMe();
   }

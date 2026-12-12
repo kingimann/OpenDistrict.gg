@@ -28,6 +28,10 @@ function main() -> int {
     typescript.Declare<messages.GameEvent>(ref c)
     typescript.Declare<messages.OwnerChange>(ref c)
     typescript.Declare<messages.StreamHello>(ref c)
+    typescript.Declare<messages.TravelState>(ref c)
+    typescript.Declare<messages.Trip>(ref c)
+    typescript.Declare<messages.TravelMode>(ref c)
+    typescript.Declare<messages.Inspection>(ref c)
     try {
         try fs.WriteAll(path.AsStr(), c.Text().AsStr())
     } catch (os.IoError e) {

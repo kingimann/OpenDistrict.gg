@@ -4,7 +4,7 @@
 // moves and old tiles are reused. Pan with a drag (with inertia), zoom with the wheel, a pinch, a double tap or +/-,
 // tap a building to select it.
 import { getPublic, post } from "./api.js";
-import { TILE, boundsOf, inRing, latToY, lonToX, project, tileBox, type Bounds } from "./geo.js";
+import { TILE, boundsOf, inRing, latToY, lonToX, project, tileBox, xToLon, yToLat, type Bounds } from "./geo.js";
 import type { MapAreas, MapBuildings, MapRoads, MapTiles } from "./generated/messages.js";
 
 const MIN_ZOOM = 2;
@@ -138,6 +138,11 @@ export class GameMap {
   // the world outline: land polygons and country borders, projected
   private outline: { land: Float64Array[]; borders: Float64Array[] } | null = null;
   private readonly selectListeners: Array<(id: number) => void> = [];
+  private readonly streetListeners: Array<(lon: number, lat: number) => void> = [];
+  // the player's character (docs/MOVEMENT.md): where they stand, or the journey they are on (positioned from the times)
+  private character: { x: number; y: number } | null = null;
+  private journey: { pts: Float64Array; cum: number[]; depart: number; arrive: number } | null = null;
+  private preview: Float64Array | null = null;
   private readonly viewListeners: Array<(v: ViewInfo) => void> = [];
 
   constructor(private readonly canvas: HTMLCanvasElement) {
@@ -168,6 +173,10 @@ export class GameMap {
   onSelect(f: (id: number) => void): void {
     this.selectListeners.push(f);
   }
+  // A tap on the map that hit no building (a street, a square): its place in degrees.
+  onStreet(f: (lon: number, lat: number) => void): void {
+    this.streetListeners.push(f);
+  }
   onView(f: (v: ViewInfo) => void): void {
     this.viewListeners.push(f);
   }
@@ -188,6 +197,74 @@ export class GameMap {
   select(id: number): void {
     this.selected = id;
     this.dirty = true;
+  }
+
+  // ---- the player's character
+
+  // Where the player stands (null: no place yet), and the journey under way: its route as flat lon, lat pairs and its
+  // departure and arrival in this browser's clock (performance.now() milliseconds).
+  setCharacter(at: [number, number] | null, journey: { route: number[]; depart: number; arrive: number } | null): void {
+    this.character = at ? { x: lonToX(at[0]), y: latToY(at[1]) } : null;
+    if (journey && journey.route.length >= 4) {
+      const pts = project(journey.route);
+      const cum = [0];
+      for (let i = 2; i + 1 < pts.length; i += 2) {
+        cum.push(cum[cum.length - 1]! + Math.hypot(pts[i]! - pts[i - 2]!, pts[i + 1]! - pts[i - 1]!));
+      }
+      this.journey = { pts, cum, depart: journey.depart, arrive: journey.arrive };
+    } else {
+      this.journey = null;
+    }
+    this.dirty = true;
+  }
+
+  // A planned route to show before the player confirms (flat lon, lat pairs), or null.
+  setPreview(route: number[] | null): void {
+    this.preview = route && route.length >= 4 ? project(route) : null;
+    this.dirty = true;
+  }
+
+  // The character's place now, in degrees (on a journey: along its route by the time), or null.
+  characterAt(now = performance.now()): [number, number] | null {
+    const p = this.characterWorld(now);
+    return p ? [xToLon(p.x), yToLat(p.y)] : null;
+  }
+
+  // How far along the journey (0..1), or null when not travelling.
+  journeyProgress(now = performance.now()): number | null {
+    const j = this.journey;
+    if (!j) return null;
+    return Math.max(0, Math.min(1, (now - j.depart) / Math.max(1, j.arrive - j.depart)));
+  }
+
+  private characterWorld(now: number): { x: number; y: number } | null {
+    const j = this.journey;
+    if (!j) return this.character;
+    const f = Math.max(0, Math.min(1, (now - j.depart) / Math.max(1, j.arrive - j.depart)));
+    const total = j.cum[j.cum.length - 1]!, want = f * total;
+    let k = 1;
+    while (k < j.cum.length - 1 && j.cum[k]! < want) k++;
+    const a = j.cum[k - 1]!, b = j.cum[k]!, t = b > a ? (want - a) / (b - a) : 1;
+    const i = (k - 1) * 2;
+    return { x: j.pts[i]! + (j.pts[i + 2]! - j.pts[i]!) * t, y: j.pts[i + 1]! + (j.pts[i + 3]! - j.pts[i + 1]!) * t };
+  }
+
+  // The loaded road polylines (world units), most detailed tiles first: what the route finder walks on.
+  roadLines(): Array<{ k: string; pts: Float64Array }> {
+    const out: Array<{ k: string; pts: Float64Array }> = [];
+    const seen = new Set<string>();
+    const tiles = [...this.tiles.values()].filter((t) => t.layer === "roads" && t.state === "ready").sort((a, b) => b.z - a.z);
+    const best = tiles.length ? tiles[0]!.z : 0;
+    for (const t of tiles) {
+      if (t.z !== best) continue;
+      for (const r of t.roads) {
+        const key = `${r.pts[0]},${r.pts[1]},${r.pts.length}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({ k: r.k, pts: r.pts });
+      }
+    }
+    return out;
   }
 
   // Ownership changed (an event, or our own purchase): recolour without reloading tiles.
@@ -560,6 +637,79 @@ export class GameMap {
     }
 
     if (this.zoom >= 16) this.drawRoadNames(roadTiles);
+    this.drawJourney();
+  }
+
+  private linePath(pts: Float64Array, from = 0): void {
+    const ctx = this.ctx;
+    const s = this.scale, ox = this.width / 2 - this.cx * s, oy = this.height / 2 - this.cy * s;
+    for (let i = from; i + 1 < pts.length; i += 2) {
+      const x = pts[i]! * s + ox, y = pts[i + 1]! * s + oy;
+      if (i === from) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+  }
+
+  // The planned route (dashed), the journey's route ahead (gold), and the character.
+  private drawJourney(): void {
+    const ctx = this.ctx;
+    const now = performance.now();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    if (this.preview && !this.journey) {
+      ctx.beginPath();
+      this.linePath(this.preview);
+      ctx.setLineDash([2, 9]);
+      ctx.strokeStyle = "rgba(230, 189, 90, 0.95)";
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    const at = this.characterWorld(now);
+    if (this.journey) {
+      ctx.beginPath();
+      this.linePath(this.journey.pts);
+      ctx.strokeStyle = "rgba(212, 168, 67, 0.35)";
+      ctx.lineWidth = 9;
+      ctx.stroke();
+      ctx.beginPath();
+      this.linePath(this.journey.pts);
+      ctx.strokeStyle = "#e6bd5a";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      const end = this.journey.pts;
+      const ex = this.sx(end[end.length - 2]!), ey = this.sy(end[end.length - 1]!);
+      ctx.beginPath();
+      ctx.arc(ex, ey, 6, 0, Math.PI * 2);
+      ctx.fillStyle = "#0d0f12";
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#e6bd5a";
+      ctx.stroke();
+    }
+    if (!at) return;
+    const x = this.sx(at.x), y = this.sy(at.y);
+    if (x < -40 || y < -40 || x > this.width + 40 || y > this.height + 40) return;
+    // a halo, then the marker: a gold disc with a dark ring and a figure
+    ctx.beginPath();
+    ctx.arc(x, y, 20, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(212, 168, 67, 0.18)";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x, y, 11, 0, Math.PI * 2);
+    ctx.fillStyle = "#d4a843";
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#0d0f12";
+    ctx.stroke();
+    ctx.fillStyle = "#1a1408";
+    ctx.beginPath();
+    ctx.arc(x, y - 4, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x - 4.5, y + 6);
+    ctx.quadraticCurveTo(x, y - 3, x + 4.5, y + 6);
+    ctx.fill();
   }
 
   // A road's name at the middle of its longest segment, turned along it; one label per name in each 200 px.
@@ -608,6 +758,7 @@ export class GameMap {
   // ---- animation
 
   private step(now: number): void {
+    if (this.journey) this.dirty = true;   // a moving character is redrawn every frame
     if (this.anim) {
       const a = this.anim;
       const k = a.ms <= 0 ? 1 : Math.min(1, (now - a.start) / a.ms);
@@ -733,7 +884,7 @@ export class GameMap {
       c.classList.remove("dragging");
       if (pointers.size < 2) pinch = null;
       if (pointers.size > 0) return;
-      if (!moved && e.type === "pointerup") {
+      if (!moved && e.type === "pointerup" && e.button === 0) {
         const now = performance.now();
         if (now - lastTap < 300) {
           this.zoomAround(e.clientX, e.clientY, Math.round(this.zoom) + 1);
@@ -743,6 +894,10 @@ export class GameMap {
           const id = this.buildingAt(e.clientX, e.clientY);
           this.select(id);
           for (const f of this.selectListeners) f(id);
+          if (id === 0) {
+            const lon = xToLon(this.wx(e.clientX)), lat = yToLat(this.wy(e.clientY));
+            for (const f of this.streetListeners) f(lon, lat);
+          }
         }
       } else if (moved && drag && trail.length >= 2) {
         const a = trail[0]!, b = trail[trail.length - 1]!;
