@@ -55,6 +55,8 @@ SELECT cron.schedule('openwar-income', '* * * * *',
     $job$SET search_path TO openwar, public, extensions; SELECT run_income(2000)$job$);
 SELECT cron.schedule('openwar-guest-cleanup', '41 3 * * *',
     $job$SET search_path TO openwar, public, extensions; SELECT cleanup_guests(30)$job$);   -- after migration 010
+SELECT cron.schedule('openwar-travel-settle', '* * * * *',
+    $job$SET search_path TO openwar, public, extensions; SELECT travel_settle_all()$job$);   -- after migration 016
 SELECT cron.schedule('openwar-events-cleanup', '17 4 * * *',
     $job$DELETE FROM openwar.events WHERE created_at < now() - interval '2 days'$job$);
 ```

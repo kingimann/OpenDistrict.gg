@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.7",
+    "date": "2026-12-12",
+    "title": "Walk the city",
+    "notes": [
+      "You now have a place on the map: tap any street to choose where you start.",
+      "Tap a building or a street to walk there. You see the route along the streets and how long it takes before you go.",
+      "Walking is free and quick: about 5 seconds to the next street. Your walk goes on even if you close the game.",
+      "Stand at a building to inspect it in person and see what it's really like.",
+      "Other ways to travel (bicycle, car, taxi, bus, subway, train, flights, private jet) are listed and coming soon."
+    ]
+  },
+  {
     "version": "0.6",
     "date": "2026-12-12",
     "title": "Accounts and guests",

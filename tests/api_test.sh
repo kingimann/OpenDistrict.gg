@@ -172,11 +172,6 @@ curl -s -m 1 "$B/api/stream" | grep -m1 '^data: {"player"' | cut -c7- | keep Str
 curl -s -XPOST $B/api/logout -H "Authorization: Bearer $(curl -s -XPOST $B/api/login -H "$J" -d '{"username":"racer1","password":"racer-password"}' | field '["token"]')" | keep OkReply
 curl -s "$B/api/properties/999999" | keep ErrorReply
 curl -s -XPOST $B/api/register -H "$J" -d 'nope' | keep ErrorReply
-for d in "$CT"/*/; do
-  t=$(basename "$d")
-  ok "$(./build/openwar-contract-check "$t" "$d"*.json && echo ok)" "ok" "$t ($(ls "$d" | wc -l) answers)"
-done
-rm -rf "$CT"
 
 echo "restart keeps data"
 owner=$(PSQL "SELECT owner_player_id FROM properties WHERE id = 2")
@@ -232,6 +227,70 @@ ok "$(PSQL "SELECT cleanup_guests(30)")" "1" "an idle guest is cleaned up after 
 ok "$(PSQL "SELECT count(*) FROM players WHERE id = $G2ID")|$(PSQL "SELECT owner_player_id IS NULL FROM properties WHERE id = 3")" "0|t" "and its property is back on the market"
 ok "$(PSQL "SELECT cleanup_guests(30)")" "0" "saved players are never cleaned up"
 
+echo "movement (docs/MOVEMENT.md, migration 016)"
+TW=$(curl -s -XPOST $B/api/register -H "$J" -d '{"username":"walker","password":"walker-password"}' | field '["token"]')
+WID=$(curl -s $B/api/me -H "Authorization: Bearer $TW" | field '["id"]')
+AW="Authorization: Bearer $TW"
+post() { curl -s -w ' %{http_code}' -XPOST "$B$1" -H "$AW" -H "$J" -d "$2"; }
+code() { echo "${1##* }"; }
+body() { echo "${1% *}"; }
+S0=$(curl -s $B/api/travel -H "$AW"); echo "$S0" | keep TravelState
+ok "$(echo "$S0" | field '["loc"]')|$(echo "$S0" | field '["trip"]')" "None|None" "a new player has no place yet"
+ok "$(curl -s -o /dev/null -w '%{http_code}' $B/api/travel)" "401" "travel needs a player"
+R=$(post /api/travel '{"mode":"walk","points":[[-79.385,43.6498],[-79.384,43.6498]],"key":"nowhere-0001"}')
+ok "$(code "$R")" "409" "no walking before having a place"
+ok "$(code "$(post /api/travel/place '{"lon":0.1,"lat":0.1}')")" "409" "a place needs streets nearby"
+R=$(post /api/travel/place '{"lon":-79.3855,"lat":43.6501}')
+ok "$(code "$R")|$(body "$R" | field '["loc"]')" "200|[-79.3855, 43.6498]" "the start is moved onto the street"
+ok "$(code "$(post /api/travel/place '{"lon":-79.381,"lat":43.6498}')")" "409" "the place is chosen once (no teleporting by placing again)"
+M=$(curl -s $B/api/travel/modes -H "$AW"); echo "$M" | keep "List<TravelMode>"
+ok "$(echo "$M" | python3 -c "import sys,json; m={x['mode']:x for x in json.load(sys.stdin)}; print(m['walk']['available'], m['walk']['baseCost'], m['jet']['available'])")" "True 0 False" "walking is open and free; jets are not open yet"
+R=$(post /api/travel '{"mode":"walk","points":[[-79.381,43.6498],[-79.3805,43.6498]],"to":{"lon":-79.3805,"lat":43.6498},"key":"teleport-0001"}')
+ok "$(code "$R")|$(body "$R" | field '["error"]')" "409|the route does not start where you are" "a route from somewhere else is refused (teleport)"
+R=$(post /api/travel '{"mode":"walk","points":[[-79.3855,43.6498],[-79.3855,43.6520]],"key":"offroad-0001"}')
+ok "$(code "$R")|$(body "$R" | field '["error"]')" "409|the route leaves the streets" "a route across the blocks is refused"
+R=$(post /api/travel '{"mode":"walk","points":[[-79.3855,43.6498],[-79.3830,43.6498]],"to":{"property":2},"key":"wrongend-001"}')
+ok "$(code "$R")" "409" "a route that stops short of the building is refused"
+FAR=$(python3 -c "import json; print(json.dumps({'mode':'walk','points':[[-79.3855,43.6498]]+[[-79.380 if i%2==0 else -79.3859,43.6498] for i in range(20)],'key':'toofar-00001'}))")
+R=$(post /api/travel "$FAR"); ok "$(code "$R")" "400" "walking is limited to 8 km"
+R=$(post /api/travel '{"mode":"walk","points":[[-79.3855,43.6498],[-79.3840,43.6498]],"to":{"property":2},"key":"walk-key-0001"}')
+echo "$(body "$R")" | keep TravelState
+T1=$(body "$R" | field '["trip"]["id"]')
+ok "$(code "$R")|$(body "$R" | python3 -c "
+import sys,json,datetime as d
+t=json.load(sys.stdin)['trip']; f=lambda s: d.datetime.fromisoformat(s)
+print(t['mode'], t['cost'], round(t['lengthM']), round((f(t['arriveAt'])-f(t['departAt'])).total_seconds(), 1))")" "200|walk 0 121 6.1" "a walk of 121 m: free, 6.1 s at walking speed (server-timed)"
+ok "$(code "$(post /api/travel '{"mode":"walk","points":[[-79.3855,43.6498],[-79.3850,43.6498]],"key":"second-trip-01"}')")" "409" "one journey at a time"
+R=$(post /api/travel '{"mode":"walk","points":[[-79.3855,43.6498],[-79.3840,43.6498]],"to":{"property":2},"key":"walk-key-0001"}')
+ok "$(code "$R")|$(body "$R" | field '["trip"]["id"]')|$(PSQL "SELECT count(*) FROM trips WHERE player_id = $WID")" "200|$T1|1" "the same request again returns the same journey (no second trip)"
+ok "$(curl -s -o /dev/null -w '%{http_code}' "$B/api/travel/inspect?id=2" -H "$AW")" "403" "no inspecting on the way"
+sleep 2
+R=$(post /api/travel/cancel '{}')
+ok "$(code "$R")|$(body "$R" | field '["trip"]')|$(body "$R" | python3 -c "import sys,json; l=json.load(sys.stdin)['loc'][0]; print(-79.3855 < l < -79.3840)")" "200|None|True" "cancelling stops part way along the route"
+ok "$(PSQL "SELECT status FROM trips WHERE id = $T1")" "cancelled" "and the journey is recorded as cancelled"
+HERE=$(curl -s $B/api/travel -H "$AW" | field '["loc"]' | tr -d ' ')
+R=$(post /api/travel "{\"mode\":\"walk\",\"points\":[$HERE,[-79.3840,43.6498]],\"to\":{\"property\":2},\"key\":\"walk-key-0002\"}")
+T2=$(body "$R" | field '["trip"]["id"]')
+PSQL "UPDATE trips SET depart_at = now() - interval '1 hour', arrive_at = now() - interval '59 minutes' WHERE id = $T2"
+ok "$(PSQL "SELECT travel_settle_all()")" "1" "the sweep settles journeys of players who are away"
+R=$(curl -s $B/api/travel -H "$AW")
+ok "$(echo "$R" | field '["trip"]')|$(echo "$R" | field '["loc"]')" "None|[-79.384, 43.6498]" "an offline player arrives at the end of the route"
+ok "$(PSQL "SELECT count(*) FROM events WHERE player_id = $WID AND kind = 'travel.arrived'")" "1" "with a private arrival event"
+I=$(curl -s "$B/api/travel/inspect?id=2" -H "$AW"); echo "$I" | keep Inspection
+ok "$(echo "$I" | python3 -c "import sys,json; i=json.load(sys.stdin); print(i['id'], len(i['notes']))")" "2 3" "in person, a property can be inspected"
+ok "$(curl -s -o /dev/null -w '%{http_code}' "$B/api/travel/inspect?id=3" -H "$AW")" "403" "but not one down the street"
+# a paid mode: the price is the server's, a repeated request is not charged twice, a cancel refunds the unused distance
+PSQL "UPDATE travel_modes SET enabled = true WHERE mode = 'taxi'"
+CASH0=$(PSQL "SELECT cash FROM players WHERE id = $WID")
+R=$(post /api/travel '{"mode":"taxi","points":[[-79.3840,43.6498],[-79.3810,43.6498]],"key":"taxi-key-0001"}')
+post /api/travel '{"mode":"taxi","points":[[-79.3840,43.6498],[-79.3810,43.6498]],"key":"taxi-key-0001"}' >/dev/null
+ok "$(code "$R")|$(body "$R" | field '["trip"]["cost"]')|$(( CASH0 - $(PSQL "SELECT cash FROM players WHERE id = $WID") ))|$(PSQL "SELECT count(*) FROM ledger WHERE player_id = $WID AND kind = 'travel'")" "200|16|16|1" "a taxi costs the server's fare (15 base + 4 per km × 0.24 km), charged once for a repeated request"
+R=$(post /api/travel/cancel '{}')
+ok "$(PSQL "SELECT count(*) FROM ledger WHERE player_id = $WID AND kind = 'travel_refund'")" "0" "a cancelled taxi keeps the base fare (the unused distance part, under one dollar, rounds to nothing)"
+PSQL "UPDATE travel_modes SET enabled = false WHERE mode = 'taxi'"
+ok "$(code "$(post /api/travel '{"mode":"jet","points":[[-79.3840,43.6498],[-79.3810,43.6498]],"key":"jet-key-00001"}')")" "400" "modes that are not open are refused"
+ok "$(code "$(post /api/travel '{"mode":"walk","points":"nonsense","key":"bad-body-0001"}')")|$(code "$(post /api/travel 'not json')")" "400|400" "bad bodies are refused"
+
 echo "CORS (the page may be on GitHub Pages, the API on Supabase)"
 ok "$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS $B/api/me)" "204" "preflight answered"
 ok "$(curl -s -D - -o /dev/null -X OPTIONS $B/api/me | grep -ci '^access-control-allow-headers: Authorization, Content-Type')" "1" "preflight allows the token header"
@@ -244,6 +303,13 @@ ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST http://127.0.0.1:18085/api/l
 ok "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18085/api/stream)" "501" "the event stream is left to Supabase Realtime"
 ok "$(grep -c 'on one thread' /tmp/openwar_single.log)" "1" "started without worker threads"
 kill $SINGLE
+
+echo "the message contract: every answer saved above read back into its type (server/game/messages.okay)"
+for d in "$CT"/*/; do
+  t=$(basename "$d")
+  ok "$(./build/openwar-contract-check "$t" "$d"*.json && echo ok)" "ok" "$t ($(ls "$d" | wc -l) answers)"
+done
+rm -rf "$CT"
 
 echo "$pass passed, $fail failed"
 [ $fail = 0 ]

@@ -120,6 +120,34 @@ public function Fail(int code, string_view message) -> ApiError {
     return ApiError.Status(code, string(message))
 }
 
+// Runs a call into the game rules written in SQL (migrations 015, 016: guest_can, travel_request) and returns the
+// first column of the first row. Their api_fail errors (SQLSTATE OWAPI, the status in DETAIL) become that status with
+// their message; a body that is not JSON (22P02) becomes a 400; anything else is a database error.
+public function SqlRule(ref pg.Conn c, string_view sql, pg.Params p) -> string throws ApiError {
+    try {
+        pg.Result r = try c.Query(sql, p)
+        return string(r.Get(0, 0))
+    } catch (pg.PgError e) {
+        match (e) {
+            Server(code, message, detail) => {
+                if (code.AsStr() == "OWAPI") {
+                    long status = 0
+                    if (!ParseI64(detail.AsStr(), ref status) || status < 400 || status > 599) {
+                        status = 400
+                    }
+                    throw Fail(status as int, message.AsStr())
+                }
+                if (code.AsStr() == "22P02") {
+                    throw Fail(400, "the body must be JSON")
+                }
+            }
+            _ => {}
+        }
+        throw ApiError.Db(e)
+    }
+    return string("")
+}
+
 // Password hashes computed at once at most (each PBKDF2 hash takes about a fifth of a second of CPU).
 public const long kHashers = 4
 

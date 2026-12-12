@@ -31,6 +31,9 @@
   <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.01"/></symbol>
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></symbol>
+  <symbol id="i-walk" viewBox="0 0 24 24"><circle cx="13" cy="4" r="2"/><path d="m9 21 2-6 3 3v3M7 11l3-3h4l2 4 3 1M11 15l-1-4"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l3 3v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM8 3v5h7V3M8 21v-7h8v7"/></symbol>
 </svg>
 <canvas id="map" aria-label="City map"></canvas>
@@ -74,6 +77,14 @@
 </div>
 
 <div id="zoom-hint" hidden>Zoom in to see buildings</div>
+<div id="startpick" hidden role="status"><svg class="i"><use href="#i-map"/></svg><span>Tap any street to choose where you start</span></div>
+<button id="btn-findme" class="ghost icon" hidden title="Find me" aria-label="Find me"><svg class="i"><use href="#i-target"/></svg></button>
+<div id="travelbar" hidden role="status">
+  <svg class="i"><use href="#i-walk"/></svg>
+  <div class="tb-main"><b id="travel-to">On your way</b><small id="travel-left" class="muted"></small>
+    <div class="bar"><i id="travel-progress"></i></div></div>
+  <button type="button" class="ghost small" id="travel-cancel">Stop</button>
+</div>
 <div id="toasts" aria-live="polite"></div>
 <div id="update" hidden role="status">
   <span>Update available</span>

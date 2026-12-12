@@ -274,6 +274,57 @@ public struct OwnerChange : json.Fields {
     @json(required) public long? owner
 }
 
+// GET /api/travel and the answer of every travel action: where the player is and the journey under way. loc: [lon,
+// lat], null until the player chooses where to start. now: the server's time, to place a moving player between
+// departAt and arriveAt.
+@json(strict)
+public struct TravelState : json.Fields {
+    @json(required) public List<double>? loc
+    @json(required) public Trip? trip
+    @json(required) public string now
+}
+
+// A journey under way (docs/MOVEMENT.md). route: the road route as flat lon, lat pairs; the player is at the point a
+// fraction (now - departAt) / (arriveAt - departAt) along it.
+@json(strict)
+public struct Trip : json.Fields {
+    @json(required) public long id
+    @json(required) public string mode
+    @json(required) public List<double> route
+    @json(required) public double lengthM
+    @json(required) public string departAt
+    @json(required) public string arriveAt
+    @json(required) public long cost
+    @json(required) public string toLabel
+    @json(required) public long? toProperty
+}
+
+// GET /api/travel/modes: one way of travelling with its speed and prices (travel_modes), and whether this player may
+// use it now (reason: why not).
+@json(strict)
+public struct TravelMode : json.Fields {
+    @json(required) public string mode
+    @json(required) public string label
+    @json(required) public double speedMps
+    @json(required) public double minSeconds
+    @json(required) public long baseCost
+    @json(required) public double perKmCost
+    @json(required) public double maxKm
+    @json(required) public bool available
+    @json(required) public string? reason
+}
+
+// GET /api/travel/inspect?id=: what a player standing at a property sees (only in person).
+@json(strict)
+public struct Inspection : json.Fields {
+    @json(required) public long id
+    @json(required) public long condition
+    @json(required) public long security
+    @json(required) public long storage
+    @json(required) public double upkeepPerHour
+    @json(required) public List<string> notes
+}
+
 // The first message on GET /api/stream (SSE event name "hello"): who the stream is for (0: signed out) and the event
 // id it starts after.
 @json(strict)
