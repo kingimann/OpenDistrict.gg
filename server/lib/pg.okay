@@ -99,6 +99,13 @@ public struct Config {
     public string sslmode = string("disable")
     // The host name the certificate must be for (`host` is an address after ResolveHost). Empty: `host`.
     public string serverName = string("")
+
+    public function Copy(this) -> Config {
+        return Config { host = string(host.AsStr()), port = port, user = string(user.AsStr()),
+            password = string(password.AsStr()), database = string(database.AsStr()),
+            application = string(application.AsStr()), timeoutMs = timeoutMs, searchPath = string(searchPath.AsStr()),
+            sslmode = string(sslmode.AsStr()), serverName = string(serverName.AsStr()) }
+    }
 }
 
 // Parameters for Query, in order ($1, $2, ...). Each is sent as text; the server reads it as the type the statement

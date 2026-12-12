@@ -50,6 +50,10 @@ function HandleRequest(app.App a, http.Request q, string_view ip) -> http.Respon
         }
     }
     pg.Conn c = a.Take()
+    if (!a.Reopen(ref c)) {
+        a.pool.Send(own c)   // back as it is (closed): Give would try to connect a second time
+        return web.Error(503, "the game's database is unavailable; try again shortly")
+    }
     http.Response r = Run(a, ref c, q, ip)
     a.Give(own c)
     return r

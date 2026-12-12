@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.12.1",
+    "date": "2026-12-12",
+    "title": "Steadier server",
+    "notes": [
+      "If the game's database has a hiccup, the game now says so and recovers on its own when it is back, instead of going offline until restarted."
+    ]
+  },
+  {
     "version": "0.12",
     "date": "2026-12-12",
     "title": "Bills, and buildings that fall apart",
