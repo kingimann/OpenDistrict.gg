@@ -553,3 +553,10 @@ body:has(#travelbar:not([hidden])) #toasts { bottom: 116px; }
   body:has(#hotbar:not([hidden])) #talk, body:has(#hotbar:not([hidden])) #placecard,
   body:has(#hotbar:not([hidden])) #stop { bottom: calc(110px + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* the people as figures (figures.ts): on the person card and the police stop, and small in the hover tooltip */
+.figbox { flex: none; width: 58px; height: 113px; border-radius: 10px; background: #e4e1da; overflow: hidden; display: flex; justify-content: center; align-items: flex-end; }
+.figbox svg { width: 58px; height: 113px; display: block; }
+#ptip .figbox { float: left; width: 26px; height: 50px; border-radius: 6px; margin: 0 8px 0 0; }
+#ptip .figbox svg { width: 26px; height: 50px; }
+@media (max-width: 640px) { .figbox { width: 46px; height: 90px; } .figbox svg { width: 46px; height: 90px; } }
