@@ -344,6 +344,8 @@ public struct Conn {
     internal bool broken
     internal unsigned char txStatus   // 'I' idle, 'T' in a transaction, 'E' in a failed transaction
     internal long backendPid
+    // when the program last gave this connection back to its pool (os.MonotonicNs() / 1000000; 0: never)
+    public long idleSinceMs
 
     public constructor() {
         stream = net.TcpStream()
@@ -352,6 +354,7 @@ public struct Conn {
         broken = true
         txStatus = 73
         backendPid = 0
+        idleSinceMs = 0
     }
 
     public function IsOpen(this) -> bool {

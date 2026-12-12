@@ -487,19 +487,36 @@ def pipe(a,b):
     for s in (a,b):
         try: s.close()
         except OSError: pass
+live=[]
+def watch():
+    import time
+    while True:
+        time.sleep(0.1)
+        if not os.path.exists("/tmp/openwar_db_up"):
+            for s in live:
+                try: s.shutdown(socket.SHUT_RDWR); s.close()
+                except OSError: pass
+            live.clear()
+threading.Thread(target=watch,daemon=True).start()
 while True:
     c,_=l.accept()
     if not os.path.exists("/tmp/openwar_db_up"): c.close(); continue
-    u=socket.create_connection(("127.0.0.1",5432))
+    u=socket.create_connection(("127.0.0.1",5432)); live.extend([c,u])
     threading.Thread(target=pipe,args=(c,u),daemon=True).start(); threading.Thread(target=pipe,args=(u,c),daemon=True).start()
 ' & FWD=$!
 rm -f /tmp/openwar_db_up
-OPENWAR_THREADS=0 OPENWAR_PORT=18086 OPENWAR_DB_PORT=15433 ./build/openwar-server > /tmp/openwar_single2.log 2>&1 & SINGLE=$!
+OPENWAR_THREADS=0 OPENWAR_PORT=18086 OPENWAR_DB_PORT=15433 OPENWAR_DB_CONNECTIONS=1 ./build/openwar-server > /tmp/openwar_single2.log 2>&1 & SINGLE=$!
 for i in $(seq 50); do curl -s -m1 http://127.0.0.1:18086/healthz >/dev/null && break; sleep 0.1; done
 ok "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18086/api/regions)" "503" "one thread, database down at start: 503, not an exit"
 ok "$(kill -0 $SINGLE 2>/dev/null && echo running)" "running" "and the program is still serving"
 touch /tmp/openwar_db_up
 ok "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18086/api/regions)" "200" "the database back: answers again"
+# connections dropped while idle (a database restart): the next request finds out before using them
+rm -f /tmp/openwar_db_up; sleep 6
+ok "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18086/api/regions)" "503" "pooled connections dropped while idle, database down: 503, not 500"
+touch /tmp/openwar_db_up; curl -s -o /dev/null http://127.0.0.1:18086/api/regions
+rm -f /tmp/openwar_db_up; sleep 0.5; touch /tmp/openwar_db_up; sleep 5.5
+ok "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18086/api/regions)" "200" "dropped while idle, database back: reconnects and answers 200"
 kill $SINGLE $FWD; rm -f /tmp/openwar_db_up
 
 echo "the message contract: every answer saved above read back into its type (server/game/messages.okay)"

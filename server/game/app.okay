@@ -150,6 +150,8 @@ public function SqlRule(ref pg.Conn c, string_view sql, pg.Params p) -> string t
 
 // Password hashes computed at once at most (each PBKDF2 hash takes about a fifth of a second of CPU).
 public const long kHashers = 4
+// A pooled connection idle this long is checked (SELECT 1) before a request uses it.
+public const long kIdleCheckMs = 5000
 
 public shareable class App {
     public sync.Shared<Config> cfg
@@ -214,6 +216,18 @@ public shareable class App {
     // database still cannot be reached. A host name is looked up here, so call it on the main thread (one-thread
     // mode) or with an address in the config.
     public function Reopen(ref pg.Conn c) -> bool {
+        // A connection that sat idle may have been dropped (the database restarted, a pooler timed it out) without
+        // the socket knowing yet, and the request's first write would fail with a 500. Check it with a round trip.
+        long now = os.MonotonicNs() / 1000000
+        if (c.IsOpen() && c.idleSinceMs > 0 && now - c.idleSinceMs > kIdleCheckMs) {
+            try {
+                try c.Exec("SELECT 1")
+            } catch (pg.PgError e) {
+                Warn($"database connection dropped while idle: {pg.ErrorText(e)}")
+                c.Close()
+            }
+        }
+        c.idleSinceMs = 0   // in use now; Give marks it idle again
         if (c.IsOpen()) {
             return true
         }
@@ -235,6 +249,7 @@ public shareable class App {
             c.Close()
         }
         Reopen(ref c)
+        c.idleSinceMs = os.MonotonicNs() / 1000000
         pool.Send(own c)
     }
 }
