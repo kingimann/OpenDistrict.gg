@@ -38,7 +38,7 @@ const PSQL = (q) => execFileSync('psql', ['-qtA', '-h', '127.0.0.1', '-U', 'open
       await p.screenshot({ path: `${out}/police-1-chase-${dev}.png` });
       // they reach the player: stopped
       PSQL(`UPDATE police_units SET from_pt = ST_SetSRID(ST_MakePoint(-79.3850, 43.6498), 4326), route = ST_MakeLine(ST_SetSRID(ST_MakePoint(-79.3851, 43.6498), 4326), ST_SetSRID(ST_MakePoint(-79.3850, 43.6498), 4326)),
-            depart_at = now() - interval '1 minute', arrive_at = now() - interval '1 second' WHERE player_id = ${id} AND state <> 'done'; UPDATE settings SET value = '0' WHERE key = 'police.bribe_refuse'`);
+            depart_at = now() - interval '1 minute', arrive_at = now() - interval '1 second' WHERE player_id = ${id} AND state <> 'done'; UPDATE settings SET value = '0' WHERE key IN ('police.bribe_refuse', 'police.bribe_refuse_per_notoriety', 'police.bribe_big_refuse')`);
       await p.waitForSelector('#stop:not([hidden])', { timeout: 15000 });
       console.log(dev, 'stopped:', (await p.textContent('#stop')).replace(/\s+/g, ' ').trim().slice(0, 140));
       await p.screenshot({ path: `${out}/police-2-stopped-${dev}.png` });
@@ -46,7 +46,7 @@ const PSQL = (q) => execFileSync('psql', ['-qtA', '-h', '127.0.0.1', '-U', 'open
       await p.waitForFunction(() => /looks the other way/.test(document.getElementById('toasts').textContent), null, { timeout: 10000 });
       await p.waitForSelector('#stop', { state: 'hidden' });
       console.log(dev, 'bribed:', PSQL(`SELECT wanted || ' stars, ' || (SELECT count(*) FROM police_units WHERE player_id = ${id} AND state <> 'done') || ' officers left' FROM players WHERE id = ${id}`));
-      PSQL(`UPDATE settings SET value = '0.12' WHERE key = 'police.bribe_refuse'`);
+      PSQL(`UPDATE settings SET value = '0.12' WHERE key = 'police.bribe_refuse'; UPDATE settings SET value = '0.004' WHERE key = 'police.bribe_refuse_per_notoriety'; UPDATE settings SET value = '0.2' WHERE key = 'police.bribe_big_refuse'`);
     } catch (e) { await p.screenshot({ path: `${out}/police-fail-${dev}.png` }); throw e; }
     console.log(dev, 'errors', JSON.stringify(errs));
     if (errs.length) throw new Error('page errors: ' + errs.join('; '));

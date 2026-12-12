@@ -190,7 +190,8 @@ function showPlayer(p: Player | null): void {
   me = p;
   if (channelChanged && realtime) realtime.open(p ? p.channel : "");
   map.setPlayer(p ? p.id : 0, p ? p.cash : 0, p ? p.level : 0);
-  $("legend").hidden = !p;
+  if (p) void inventory.peek();
+  else inventory.hide();
   $("stats").hidden = !p;
   $("btn-inv").hidden = !p;
   $("btn-signin").hidden = !!p;
@@ -2136,7 +2137,7 @@ async function loadPlaces(force = false): Promise<void> {
   if (map.currentZoom < 14) return;
   const c = map.centre;
   const key = `${Math.round(c[0] * 80)}/${Math.round(c[1] * 80)}`;
-  if (!force && key === placesKey && Date.now() - placesAt < 60000) return;
+  if (!force && key === placesKey && Date.now() - placesAt < 20000) return;   // often enough to pick up places made once buildings load
   placesKey = key;
   placesAt = Date.now();
   try {

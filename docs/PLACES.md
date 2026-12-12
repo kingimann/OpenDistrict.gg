@@ -23,7 +23,9 @@ The owner: "add a legend to the map, i want npc locations like stores, banks, et
 * **Where:** on real buildings from the map, of a kind that fits (OpenStreetMap's building type, as imported), at least
   40 m², not anyone's yet, chosen by hash, so the same for everyone and every time. A rarer kind goes to one zoom-15
   tile of each zoom-13 or zoom-14 tile, also chosen by hash. Places are made the first time someone looks at an area
-  (`places_make`); the table is `venues` (`places` is the search index).
+  (`places_make`), and made again (each kind topped up to its number) once more of the area's buildings have arrived:
+  the map loads on demand, and before migration 036 an area looked at before its buildings came stayed empty for
+  good (`venue_tiles.props` remembers how many there were). The table is `venues` (`places` is the search index).
 * **Names:** made up from our own word lists (`venue_words`: "Larkspur Trust", "Corner Grocer", "North Precinct");
   `tests/brand_check.py` checks every combination against the brand list.
 * **Hidden kinds:** chop shops and the black market show only to a player who has walked within
