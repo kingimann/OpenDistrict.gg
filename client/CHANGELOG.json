@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.13",
+    "date": "2026-12-12",
+    "title": "Life on the streets",
+    "notes": [
+      "Zoom in to street level and the city is alive: people walk the pavements, police patrol on foot and in cars.",
+      "Busy at lunchtime and in the evening, quiet at 4 a.m.; more people near shops and offices, fewer on run-down streets.",
+      "Everyone has a mood: happy, in a hurry, tired, angry, nervous, or drunk late at night. Walk up to someone and tap them to talk.",
+      "Every player sees the same people in the same places at the same time."
+    ]
+  },
+  {
     "version": "0.12.1",
     "date": "2026-12-12",
     "title": "Steadier server",
