@@ -15,6 +15,7 @@ export interface SocialHooks {
   view(): { lon: number; lat: number; zoom: number };     // the map's centre and zoom
   refresh(): void;                                        // cash changed
   me(): number;                                           // the signed-in player's id (0: none)
+  guest(): boolean;                                       // a guest (friends and parties are for accounts only)
 }
 
 type Tab = "friends" | "party";
@@ -71,7 +72,7 @@ export function initSocial(h: SocialHooks): void {
   document.body.appendChild(layer);
   const stats = document.getElementById("stats");
   const sync = (): void => {
-    btn.hidden = !stats || stats.hidden || !Api.signedIn();
+    btn.hidden = !stats || stats.hidden || !Api.signedIn() || hooks.guest();
     if (!btn.hidden) void poll();
   };
   if (stats) new MutationObserver(sync).observe(stats, { attributes: true, attributeFilter: ["hidden"] });
@@ -88,7 +89,8 @@ export function initSocial(h: SocialHooks): void {
 }
 
 async function poll(): Promise<void> {
-  if (!Api.signedIn() || el("btn-social").hidden) return;
+  el("btn-social").hidden = !Api.signedIn() || hooks.guest() || !!document.getElementById("stats")?.hidden;
+  if (el("btn-social").hidden) return;
   try {
     [friends, party] = await Promise.all([Api.get<FriendsList>("/api/friends/list"), Api.get<PartyStatus>("/api/party/status")]);
   } catch {
