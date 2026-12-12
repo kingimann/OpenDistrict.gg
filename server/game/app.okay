@@ -1,5 +1,6 @@
 module game.app
 import okay.os
+import okay.fs
 import okay.sync
 import okay.log
 import lib.pg
@@ -44,8 +45,40 @@ function EnvLong(string_view name, long fallback) -> long {
     return fallback
 }
 
-// Settings from OPENWAR_* environment variables (docs/OPERATIONS.md lists them).
+// Reads KEY=VALUE lines (# comments) from `path` into this program's environment, without overriding variables that
+// are already set. Missing file: nothing happens. Lets the programs start from a folder with an openwar.env in it
+// (the double-click launcher, OpenWar.exe) without the environment passing through a parent process.
+public function LoadEnvFile(string_view path) {
+    string text = string("")
+    try {
+        text = try fs.ReadAll(path)
+    } catch (os.IoError e) {
+        return
+    }
+    foreach (raw in text.AsStr().Split("\n")) {
+        string_view line = raw.Trim()
+        if (line.length == 0 || line[0] == 35) {
+            continue
+        }
+        long eq = line.Find("=")
+        if (eq <= 0) {
+            continue
+        }
+        string_view key = line[0..(eq as unsigned long)].Trim()
+        string have = string("")
+        if (os.Env(key, ref have)) {
+            continue
+        }
+        try {
+            try os.SetEnv(key, line[((eq + 1) as unsigned long)..line.length].Trim())
+        } catch (os.IoError e) {
+        }
+    }
+}
+
+// Settings from OPENWAR_* environment variables, after those of ./openwar.env when there is one.
 public function ConfigFromEnv() -> Config {
+    LoadEnvFile("openwar.env")
     Config c = Config()
     c.listenHost = EnvOr("OPENWAR_LISTEN", "127.0.0.1")
     c.port = EnvLong("OPENWAR_PORT", 8080) as unsigned short
