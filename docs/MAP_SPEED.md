@@ -80,28 +80,32 @@ found, worst first:
   the map is pixel for pixel the map drawn from scratch, an owner change recolours at once, a name moves off the
   marker, no frames at city zoom when nothing moves.
 
-**Measured** (2026-12-12, phone profile, 4× CPU, live downtown Toronto; before = 98641bb, after = this change; runs
-back to back, before and after alternating):
+* While a pinch or a fly moves the zoom (and until it has been still for 160 ms), the bitmaps are only scaled: none
+  is drawn afresh, and the people on the street stay where they are instead of the street being worked out again for
+  a view that changes every frame. Places not drawn yet show the background until the zoom settles.
+
+**Measured** (2026-12-12, phone profile, 4× CPU, live downtown Toronto; before = dfff998, the base with the hotbar;
+after = this change merged with it; runs back to back, before and after alternating):
 
 | | before, 4G | after, 4G | before, Fast 3G | after, Fast 3G |
 |---|---|---|---|---|
-| Walking at street zoom: frame median / p95 | 150 / 200 ms | **16.7 / 16.8 ms** | 117 / 167 ms | **16.7 / 16.8 ms** |
-| Walking: frames over 50 ms | 141 of 143 | **2 of 1176** | 168 of 170 | **2 of 1190** |
-| 5 km walk: frame median / p95 | 117 / 183 ms | **16.7 / 33 ms** | 100 / 167 ms | **16.7 / 33 ms** |
-| Panning: frame median / p95 | 33 / 183 ms | **16.7 / 33 ms** | 16.7 / 100 ms | **16.7 / 16.8 ms** |
-| Panning: long tasks | 106 (17.0 s) | **0** | 105 (9.3 s) | **0** |
-| Pinch zoom: frame median / p95 | 33 / 350 ms | 50 / **167 ms** | 33 / 217 ms | 33 / **133 ms** |
-| Pinch zoom: long tasks | 150 (33.6 s) | 168 (**18.2 s**) | 183 (27.2 s) | **130 (12.4 s)** |
-| Idle at street zoom: frame p95 | 50 ms | **16.8 ms** | 16.8 ms | 16.8 ms |
-| Main thread busy (idle + pan + zoom + walk) | 93.0 s | **55.6 s** | 76.1 s | **47.9 s** |
-| of which native canvas work | 80.0 s | **40.9 s** | 66.2 s | **37.5 s** |
-| of which map.js / street.js script | 4.9 / 3.1 s | 2.2 / 2.8 s | 3.8 / 2.1 s | 1.7 / 2.1 s |
-| Tile wanted to drawn, median / p95 | 2.27 / 3.65 s | 1.45 / 2.18 s | 3.27 / 6.28 s | 3.28 / 6.06 s |
-| Cold load: first map / map complete | 2.57 / 3.95 s | 2.54 / 3.63 s | 5.59 / 7.46 s | 5.86 / 7.69 s |
-| 5 km walk: JS heap | 7.7–40 MB | 9.3–37 MB | 9.6–41 MB | 7.6–36 MB |
+| Walking at street zoom: frame median / p95 | 133 / 167 ms | **16.7 / 33 ms** | 133 / 150 ms | **16.7 / 33 ms** |
+| Walking: frames over 50 ms | 159 of 161 | **2 of 1141** | 163 of 165 | **1 of 1117** |
+| 5 km walk: frame median / p95 | 100 / 183 ms | **16.7 / 33 ms** | 100 / 167 ms | **16.7 / 33 ms** |
+| Panning: frame median / p95 | 33 / 117 ms | **16.7 / 16.8 ms** | 16.8 / 117 ms | **16.7 / 16.8 ms** |
+| Panning: long tasks | 107 (11.2 s) | **1 (55 ms)** | 106 (10.9 s) | **1 (53 ms)** |
+| Pinch zoom: frame median / p95 | 33.3 / 233 ms | 33.4 / **100 ms** | 33.4 / 200 ms | 33.4 / **100 ms** |
+| Pinch zoom: frames over 50 ms / long tasks | 148 / 149 (24.7 s) | **121 / 120 (8.9 s)** | 180 / 181 (26.7 s) | **108 / 113 (8.5 s)** |
+| Idle at street zoom: frame p95 | 33 ms | **16.7 ms** | 33 ms | **16.7 ms** |
+| Main thread busy (idle + pan + zoom + walk) | 78.4 s | **48.6 s** | 77.9 s | **49.6 s** |
+| of which native canvas work | 67.1 s | **40.0 s** | 67.3 s | **41.8 s** |
+| of which script | 10.7 s | **8.1 s** | 10.2 s | **7.3 s** |
+| Tile wanted to drawn, median / p95 | 1.96 / 2.88 s | 1.18 / 2.35 s | 3.51 / 5.23 s | 3.15 / 5.08 s |
+| Cold load: first map / map complete | 8.07 / 9.32 s (an outlier) | 2.42 / 3.56 s | 6.08 / 8.05 s | 6.07 / 7.92 s |
+| Fly to street zoom, map complete | 3.32 s | 2.94 s | 5.45 s | 6.14 s |
+| 5 km walk: JS heap / cached bitmaps | 9–42 MB / – | 9–43 MB / 35 MB | 9–42 MB / – | 10–36 MB / 35 MB |
 
-Notes: zoom is better at the tail (p95 and long-task time about halved) but its median frame on 4G went from 33 to
-50 ms. In this headless browser, scaling bitmaps is software work on the main thread; on an iPhone it is the GPU's.
-The next change (smooth zoom) and the street work (spikes when the view grows) address zoom further. Cold load and
-tile times are network-bound and within run-to-run noise (Fast 3G cold load +0.3 s, map blocks took longer in that
-run). Cached bitmaps on a phone: about 40 × 1 MB, outside the JS heap.
+Notes: the zoom median is the same frame (two 60 Hz frames, 33.3 vs 33.4 ms: the timer's rounding). Times that wait on
+the network (cold load, the fly's tiles) vary run to run: the Fast 3G fly took 0.7 s longer in the after run, with its
+map blocks at 1.93 s median against 1.88 s. Cached bitmaps are about 35 MB on a phone (outside the JS heap), reused
+and shrunk when dropped (Safari keeps a dropped canvas's memory until it is collected otherwise).
