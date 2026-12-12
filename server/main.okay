@@ -3,6 +3,7 @@ import okay.net
 import okay.http
 import okay.os
 import okay.sync
+import okay.thread
 import lib.pg
 import lib.migrate
 import game.app
@@ -176,10 +177,13 @@ function main() -> int {
         return 1
     }
     var conns = sync.Shared<sync.Channel<net.TcpStream>>(sync.Channel<net.TcpStream>(1024))
+    // The handles are kept: a handle that ends waits for its thread (okay.thread), and these threads run until the
+    // program ends.
+    List<thread.Handle<thread.NoResult>> threads = List<thread.Handle<thread.NoResult>>()
     for (long i = 0; i < workers; i++) {
-        spawn Worker(conns.Clone(), a)
+        threads.Push(spawn Worker(conns.Clone(), a))
     }
-    spawn Jobs(a)
+    threads.Push(spawn Jobs(a))
     a.Info($"openwar-server listening on {listenHost.AsStr()}:{port} with {workers} workers")
     while (true) {
         try {

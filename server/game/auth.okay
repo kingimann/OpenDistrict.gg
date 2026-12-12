@@ -1,5 +1,4 @@
 module game.auth
-import okay.json
 import lib.pg
 import game.app
 
@@ -8,7 +7,7 @@ import game.app
 // gen_random_bytes (the OS's cryptographic random source); only their SHA-256 is stored, so a database leak does not
 // leak usable tokens.
 
-public struct Credentials : json.Fields {
+public struct Credentials {
     public string username = string("")
     public string password = string("")
 }

@@ -1,0 +1,32 @@
+module jsonbody_test
+import okay.test
+import lib.jsonbody
+
+@test
+function ReadsFlatObject() {
+    Map<string, string> m = Map<string, string>()
+    test.True(jsonbody.Read(" {\"username\": \"bob\", \"n\": -1.5e3, \"ok\": true, \"x\": null, \"s\": \"a\\\"b\\u00e9\\ud83d\\ude00\"} ", ref m))
+    test.Equal(jsonbody.Get(m, "username", "").AsStr(), "bob")
+    test.Equal(jsonbody.Get(m, "n", "").AsStr(), "-1.5e3")
+    test.Equal(jsonbody.Get(m, "ok", "").AsStr(), "true")
+    test.Equal(jsonbody.Get(m, "s", "").AsStr(), "a\"b\u{e9}\u{1F600}")
+    test.Equal(jsonbody.Get(m, "missing", "d").AsStr(), "d")
+}
+
+@test
+function RefusesBadInput() {
+    Map<string, string> m = Map<string, string>()
+    test.True(!jsonbody.Read("", ref m))
+    test.True(!jsonbody.Read("[1]", ref m))
+    test.True(!jsonbody.Read("{\"a\": {}}", ref m))
+    Map<string, string> m2 = Map<string, string>()
+    test.True(!jsonbody.Read("{\"a\": 1, \"a\": 2}", ref m2))
+    Map<string, string> m3 = Map<string, string>()
+    test.True(!jsonbody.Read("{\"a\": 01}", ref m3))
+    Map<string, string> m4 = Map<string, string>()
+    test.True(!jsonbody.Read("{\"a\": \"\\ud800\"}", ref m4))
+    Map<string, string> m5 = Map<string, string>()
+    test.True(!jsonbody.Read("{\"a\": 1} x", ref m5))
+    Map<string, string> m6 = Map<string, string>()
+    test.True(jsonbody.Read("{}", ref m6))
+}

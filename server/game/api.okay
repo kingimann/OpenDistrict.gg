@@ -6,6 +6,7 @@ import okay.os
 import okay.sync
 import lib.pg
 import lib.web
+import lib.jsonbody
 import game.app
 import game.auth
 import game.property
@@ -72,11 +73,11 @@ function Run(app.App a, ref pg.Conn c, http.Request q) -> http.Response {
 }
 
 function ReadCredentials(http.Request q) -> auth.Credentials throws app.ApiError {
-    try {
-        return try json.Read<auth.Credentials>(q.body.AsStr())
-    } catch (json.ReadError e) {
-        throw app.Fail(400, "the body must be JSON: {\"username\": ..., \"password\": ...}")
+    Map<string, string> m = Map<string, string>()
+    if (!jsonbody.Read(q.body.AsStr(), ref m)) {
+        throw app.Fail(400, "the body must be a JSON object: {\"username\": ..., \"password\": ...}")
     }
+    return auth.Credentials { username = jsonbody.Get(m, "username", ""), password = jsonbody.Get(m, "password", "") }
 }
 
 // The signed-in player, or a 401.
