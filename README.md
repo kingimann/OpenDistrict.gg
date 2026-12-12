@@ -6,22 +6,26 @@ executable. All ownership is virtual and fictional; it has no link to real prope
 
 ## Status (honest)
 
+Last checked 2026-12-12 in a cloud container: PostgreSQL 16.16 + PostGIS 3.4.2, the `okayscript` compiler built from
+engine branch `claude/okayscript-web` (commit 05efb80), Node 22, TypeScript 6.0.2, Playwright Chromium.
+
 | Part | State |
 |---|---|
-| PostgreSQL client in OkayScript (`server/lib/pg.okay`) | Working, 4 tests pass against PostgreSQL 16 |
+| PostgreSQL client in OkayScript (`server/lib/pg.okay`) | Working, 4 tests pass against PostgreSQL 16. Sends parameter type OIDs (int8, float8, bool) |
 | Migrations runner (`server/lib/migrate.okay`) | Working, tested (applies once, idempotent) |
 | Web helpers + rate limiter (`server/lib/web.okay`) | Working, 5 tests pass |
 | Territory cells, worldwide (`server/game/territory.okay`) | Working, 4 tests pass |
-| Schema: regions, properties, roads, players, sessions, ledger, events, settings, audit (`server/migrations`) | Written, applied in tests |
-| Economy SQL: valuation, income, upkeep job (`002_economy.sql`) | Written, not yet exercised by tests |
-| Accounts, buy/sell/upgrade, passive income, map data, search | Working: `tests/api_test.sh` 31 checks pass (incl. a 20-player purchase race and a server restart) |
-| OSM importer (`server/import.okay`) | Working on a hand-written test file; real Toronto data not downloaded yet (network) |
-| Leaderboard, long-poll events | Written, not yet tested |
-| Server program, worker threads, jobs thread (`server/main.okay`) | Builds with the stock compiler and runs; register, login, profile and ledger checked by hand with curl |
-| Browser client (`client/`): canvas map, sign-up/sign-in, property panel, buy/sell/upgrade, search, menus, live updates | Working: `tests/ui_test.sh` drives it in headless Chromium on desktop and phone sizes |
-| Playable? | **Locally, on the small test fixture only.** Real Toronto data is not imported yet (OpenStreetMap downloads are blocked from the build environment), and it is not deployed to Supabase yet |
-| Supabase database through `openwar-pgbridge` (Rust: TLS + SCRAM) | Working against a local PostgreSQL set up like Supabase (TLS + SCRAM); not yet run against a real Supabase project. Steps: `docs/DEPLOY_SUPABASE.md`. Tables use row level security so Supabase's Data API cannot read them |
-| WebSockets / HTTPS front | Missing (hosting platform terminates HTTPS for now) |
+| Schema: regions, properties, roads, places, areas, players, sessions, ledger, events, settings, audit (`server/migrations` 001–005) | Applied in tests; row level security on every table |
+| Accounts, sessions, buy/sell/upgrade, passive income, leaderboard | Working: `tests/api_test.sh` (61 checks, incl. a 20-player purchase race and a server restart) |
+| Map data: buildings, roads, areas (water, parks, land use incl. multipolygon relations with holes), search | Working on the test fixture: `tests/api_test.sh` |
+| Live events: Server-Sent Events (`GET /api/stream`, `server/game/stream.okay`, engine `okay.http.sse`) | Working: pushed as they happen, `Last-Event-ID` replays missed events (api_test, and the browser test sees another player's purchase in about 0.3 s). Each open stream holds a worker thread (no event loop yet) |
+| Message types defined once in OkayScript (`server/game/messages.okay`) | Working: `okay.json.typescript` writes `client/src/generated/messages.ts`; api_test reads every kind of server answer into the OkayScript types with okay.json (strict, all keys required) |
+| Browser client (`client/src`, TypeScript, HTML, CSS) | Working: own canvas map renderer (tiled loading with a cache, areas, roads, buildings coloured by owner, road names, pan/inertia/pinch/wheel/double tap/keys), sign-up/sign-in, property panel, buy/sell/upgrade, search, menus, live updates. `tests/ui_test.sh` drives it in headless Chromium on desktop and phone sizes |
+| OSM importer (`server/import.okay`) | Working on the hand-written test fixture (buildings, roads, places, a park, a lake relation with an island). Real Toronto data not imported (OSM download hosts unreachable from the build container) |
+| Playable? | **Locally, on the small test fixture only.** Not deployed |
+| Supabase database through `openwar-pgbridge` (Rust: TLS + SCRAM) | Stand-in until OkayScript has TLS and `okay.crypto`; worked against a local TLS + SCRAM PostgreSQL earlier; not re-run this session; never run against a real Supabase project |
+| WebSockets / HTTPS front | Not needed yet (SSE covers server push); TLS waits for the engine. No Rust gateway will be built (owner direction 2026-12-12) |
+| Password hashing / session tokens | Still pgcrypto in PostgreSQL (bcrypt, `gen_random_bytes`); moves to `okay.crypto` when it lands |
 | Families, territory control, combat, trading, missions, admin dashboard | Missing |
 
 ## Build and test
@@ -34,12 +38,22 @@ cd server && okayscript test
 ```
 
 ```bash
-bash tests/api_test.sh
-bash tests/ui_test.sh     # after api_test.sh; needs Node and Playwright with Chromium
+npm install                # the TypeScript compiler (pinned in package.json)
+bash tools/build_client.sh # OkayScript message types -> client/src/generated/messages.ts -> client/dist
+bash tests/api_test.sh     # builds nothing: run the server builds below first
+bash tests/ui_test.sh      # after api_test.sh; needs Node and Playwright with Chromium
 ```
 
 ```bash
-cd server && okayscript build main.okay -o ../build/openwar-server
+cd server && okayscript build main.okay -o ../build/openwar-server \
+  && okayscript build import.okay -o ../build/openwar-import \
+  && okayscript build contract_check.okay -o ../build/openwar-contract-check
 ```
+
+The test database: role `openwar` (password `openwar_dev`), database `openwar_test` with `CREATE EXTENSION postgis;
+CREATE EXTENSION pgcrypto;` run by a superuser, and password (not SCRAM) authentication on 127.0.0.1, because the
+OkayScript PostgreSQL client cannot do SCRAM until `okay.crypto` exists.
+
+Map data © OpenStreetMap contributors (ODbL 1.0); see `docs/MAP_DATA.md`.
 
 See `docs/OKAYSCRIPT_GAPS.md` for what OkayScript is missing and how each gap is handled.

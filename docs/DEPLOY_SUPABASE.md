@@ -11,7 +11,7 @@ browser ──HTTP──▶ openwar-server (OkayScript) ──plain PG, loopback
 ```
 
 * **Supabase** holds all game state: the PostgreSQL database with PostGIS and pgcrypto.
-* **openwar-server** is a long-running process (worker threads, an income job, long-polled events), so it needs a
+* **openwar-server** is a long-running process (worker threads, an income job, Server-Sent Event streams), so it needs a
   small Linux host or container (any VPS, Fly.io, Railway, a Docker host). Supabase Edge Functions cannot run it.
 * **openwar-pgbridge** runs next to the server. It handles the TLS and SCRAM authentication Supabase requires, which
   OkayScript's standard library does not provide yet (see `OKAYSCRIPT_GAPS.md`). When OkayScript gains TLS and SCRAM,
