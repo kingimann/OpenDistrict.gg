@@ -468,6 +468,34 @@ ok "$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS $B/api/me)" "204" "prefl
 ok "$(curl -s -D - -o /dev/null -X OPTIONS $B/api/me | grep -ci '^access-control-allow-headers: Authorization, Content-Type')" "1" "preflight allows the token header"
 ok "$(curl -s -D - -o /dev/null $B/api/regions | grep -ci '^access-control-allow-origin: \*')" "1" "answers allow any origin"
 
+echo "email sign-in through Supabase Auth (022_email_auth.sql; claims as Supabase's REST layer sets them after checking the token)"
+# On Supabase pgcrypto is in schema `extensions`, which the SQL API's search path names; a local PostgreSQL has it in
+# `public`. The same functions, in `extensions`, for this test database only.
+if [ "$(PSQL "SELECT count(*) FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'pgcrypto' AND n.nspname = 'extensions'")" = 0 ]; then
+  PSQL "CREATE SCHEMA IF NOT EXISTS extensions;
+    CREATE OR REPLACE FUNCTION extensions.gen_random_bytes(int) RETURNS bytea LANGUAGE sql AS 'SELECT public.gen_random_bytes(\$1)';
+    CREATE OR REPLACE FUNCTION extensions.digest(text, text) RETURNS bytea LANGUAGE sql AS 'SELECT public.digest(\$1, \$2)';
+    CREATE OR REPLACE FUNCTION extensions.digest(bytea, text) RETURNS bytea LANGUAGE sql AS 'SELECT public.digest(\$1, \$2)'" >/dev/null
+fi
+LINK() { PSQL "SELECT set_config('request.jwt.claims', '$1', false); SELECT api_call('POST', '/api/auth/link', '{}', '$2'::jsonb, '$3')" | tail -1; }
+UA=11111111-2222-3333-4444-555555555555; UB=22222222-2222-3333-4444-555555555555; UC=33333333-2222-3333-4444-555555555555
+AUTHED() { echo "{\"role\":\"authenticated\",\"sub\":\"$1\",\"email\":\"someone@example.test\"}"; }
+ok "$(LINK '' '{}' '' | jq -c '[.status, .body.error]')" '[401,"sign in with your email first"]' "no Auth token: refused"
+ok "$(LINK '{"role":"anon"}' '{}' '' | jq .status)" "401" "the publishable key alone: refused"
+ok "$(LINK "{\"role\":\"authenticated\",\"sub\":\"$UA\",\"is_anonymous\":true}" '{}' '' | jq .status)" "401" "an anonymous Auth user: refused"
+ok "$(LINK "$(AUTHED $UA)" '{}' '' | jq -c '[.status, .body.error]')" '[404,"choose a player name"]' "a new Auth user is asked for a player name"
+R=$(LINK "$(AUTHED $UA)" '{"username":"Mailer1"}' '')
+ok "$(echo "$R" | jq -c '[.status, .body.player.username, .body.player.guest, (.body.token | length)]')" '[200,"Mailer1",false,64]' "a new player made for the Auth user, with a game session"
+MID=$(echo "$R" | jq .body.player.id)
+ok "$(curl -s $B/api/me -H "Authorization: Bearer $(echo "$R" | jq -r .body.token)" | jq -r .username)" "Mailer1" "that session works on the game API"
+ok "$(LINK "$(AUTHED $UA)" '{}' '' | jq -c '[.status, .body.player.id]')" "[200,$MID]" "signing in again finds the same player, no name needed"
+GT=$(curl -s -XPOST $B/api/guest | jq -r .token); GID=$(curl -s $B/api/me -H "Authorization: Bearer $GT" | jq .id)
+ok "$(LINK "$(AUTHED $UB)" '{"username":"Saved1"}' "$GT" | jq -c '[.status, .body.player.id, .body.player.username, .body.player.guest]')" "[200,$GID,\"Saved1\",false]" "a guest saved with email keeps its player"
+ok "$(PSQL "SELECT auth_user FROM players WHERE id = $GID")" "$UB" "and is tied to the Auth user"
+ok "$(LINK "$(AUTHED $UC)" '{"username":"mailer1"}' '' | jq -c '[.status, .body.error]')" '[409,"that player name is taken"]' "a taken name is refused"
+ok "$(LINK "$(AUTHED $UC)" '{"username":"Guest-77"}' '' | jq .status)" "400" "guest names are kept for guests"
+ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/auth/link -H "$J" -d '{}')" "501" "the OkayScript server says email sign-in is on the hosted game"
+
 echo "one-thread mode (as on a Supabase Edge Function: OPENWAR_THREADS=0)"
 OPENWAR_THREADS=0 OPENWAR_PORT=18085 ./build/openwar-server > /tmp/openwar_single.log 2>&1 & SINGLE=$!
 for i in $(seq 50); do curl -s -m1 http://127.0.0.1:18085/healthz >/dev/null && break; sleep 0.1; done

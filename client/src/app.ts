@@ -2,6 +2,7 @@
 // updates from the event stream. All game rules run on the server; this file only shows its answers, typed with the
 // messages generated from the OkayScript server.
 import * as Api from "./api.js";
+import * as Email from "./emailauth.js";
 import { GameMap } from "./map.js";
 import { LiveEvents } from "./live.js";
 import { RealtimeEvents, type RealtimeConfig } from "./realtime.js";
@@ -81,7 +82,9 @@ let realtime: RealtimeEvents | null = null;
 let me: Player | null = null;   // the profile, or null when looking around
 let openProperty = 0;           // the property shown in the panel
 let registering = false;
-let claiming = false;       // the dialog saves a guest's progress (POST /api/claim)
+let claiming = false;
+let nameMode = false;        // the account form uses a player name and password, not email (always on the native server)
+let recoveryToken = "";      // a password-reset link brought the player here: the form sets a new password       // the dialog saves a guest's progress (POST /api/claim)
 
 // ---- toasts
 
@@ -208,53 +211,160 @@ async function loadMe(): Promise<void> {
   }
 }
 
+const emailMode = (): boolean => Email.available() && !nameMode;
+
+function authNote(text: string): void {
+  $("auth-note").textContent = text;
+  $("auth-note").hidden = text === "";
+}
+
 function openAuth(register: boolean, claim = false): void {
   hideSplash();
   registering = register;
   claiming = claim;
-  $("auth-title").textContent = claim ? "Save your progress" : register ? "Create an account" : "Welcome back";
-  $("auth-submit").textContent = claim ? "Save" : register ? "Create account" : "Sign in";
-  $("auth").classList.toggle("claim", claim);
-  $("auth-submit").className = claim ? "gold" : "ghost";
+  const em = emailMode(), reset = recoveryToken !== "";
+  $("auth-title").textContent = reset ? "Choose a new password" : claim ? "Save your progress" : register ? "Create an account" : "Welcome back";
+  $("auth-submit").textContent = reset ? "Save password" : claim ? "Save" : register ? "Create account" : "Sign in";
+  $("auth").classList.toggle("claim", claim || reset);
+  $("auth-submit").className = claim || reset ? "gold" : "ghost";
   $("auth-switch").textContent = register ? "I have an account" : "Create an account";
-  $("auth-switch").hidden = claim;
-  $("auth-guest").hidden = claim;
-  $<HTMLInputElement>("auth-pass").autocomplete = register ? "new-password" : "current-password";
+  $("auth-switch").hidden = claim || reset;
+  $("auth-guest").hidden = claim || reset;
+  // email: Email + Password (+ Player name for a new account); a player name: Username + Password
+  const email = $<HTMLInputElement>("auth-email"), user = $<HTMLInputElement>("auth-user");
+  $("auth-email-row").hidden = !em || reset;
+  email.required = em && !reset;
+  const needName = !reset && (!em || register || claim);
+  $("auth-user-row").hidden = !needName;
+  user.required = needName;
+  $("auth-user-label").textContent = em ? "Player name" : "Username";
+  user.setAttribute("autocomplete", em ? "nickname" : "username");
+  $("auth-alt").hidden = !Email.available() || reset;
+  $("auth-forgot").hidden = !em || register || claim;
+  $("auth-mode").textContent = em ? "Use a player name instead" : "Use email instead";
+  $<HTMLInputElement>("auth-pass").autocomplete = register || claim || reset ? "new-password" : "current-password";
   $("auth-error").hidden = true;
+  authNote("");
   const dlg = $<HTMLDialogElement>("auth");
   if (!dlg.open) dlg.showModal();
-  if (claim) $("auth-user").focus();
+  if (reset) $("auth-pass").focus();
+  else if (claim) (em ? email : user).focus();
   else $("auth-guest").focus();
+}
+
+function authFailed(err: unknown): void {
+  $("auth-error").textContent = message(err);
+  $("auth-error").hidden = false;
+}
+
+// Signed in to the game (any way): the session, the player, and a greeting.
+function signedIn(r: TokenReply, greeting: string): void {
+  Api.setToken(r.token);
+  showPlayer(r.player);
+  void loadTravel();
+  $<HTMLDialogElement>("auth").close();
+  $<HTMLInputElement>("auth-pass").value = "";
+  toast(greeting, "good");
+  if (openProperty) void showProperty(openProperty);
 }
 
 $("btn-signin").addEventListener("click", () => openAuth(false));
 $("auth-switch").addEventListener("click", () => openAuth(!registering));
-$("auth-cancel").addEventListener("click", () => $<HTMLDialogElement>("auth").close());
+$("auth-mode").addEventListener("click", () => {
+  nameMode = !nameMode;
+  openAuth(registering, claiming);
+});
+$("auth-forgot").addEventListener("click", async () => {
+  const email = $<HTMLInputElement>("auth-email").value.trim();
+  if (!email) {
+    authFailed(new Error("Type your email above, then tap Forgot password."));
+    return;
+  }
+  try {
+    await Email.sendReset(email);
+    $("auth-error").hidden = true;
+    authNote(`If ${email} has an account, a link to choose a new password is on its way.`);
+  } catch (err) {
+    authFailed(err);
+  }
+});
+$("auth-cancel").addEventListener("click", () => {
+  recoveryToken = "";
+  $<HTMLDialogElement>("auth").close();
+});
 $("btn-save").addEventListener("click", () => openAuth(true, true));
 $("auth-guest").addEventListener("click", async () => {
   const b = $<HTMLButtonElement>("auth-guest");
   b.disabled = true;
   try {
     const r = await Api.post<TokenReply>("/api/guest");
-    Api.setToken(r.token);
-    showPlayer(r.player);
-    void loadTravel();
-    $<HTMLDialogElement>("auth").close();
-    toast(`You are playing as ${r.player.username} with ${money(r.player.cash)}. Save your progress any time.`, "good");
-    if (openProperty) void showProperty(openProperty);
+    signedIn(r, `You are playing as ${r.player.username} with ${money(r.player.cash)}. Save your progress any time.`);
   } catch (err) {
-    $("auth-error").textContent = message(err);
-    $("auth-error").hidden = false;
+    authFailed(err);
   } finally {
     b.disabled = false;
   }
 });
+
+// Email: a new Auth user (or the existing one, if the email already has an account and the password matches), then
+// the game's player for it; a signed-in guest is saved under it.
+async function emailAccount(email: string, password: string, name: string): Promise<void> {
+  let access = "";
+  try {
+    access = await Email.signUp(email, password);
+    if (!access) {
+      // the project wants the email confirmed first: the link brings the player back here to finish
+      try {
+        localStorage.setItem("openwar.pendingName", name);
+      } catch {
+        // private window: they choose the name again after the link
+      }
+      authNote(`We sent a link to ${email}. Open it to finish.`);
+      return;
+    }
+  } catch (err) {
+    if (!(err instanceof Email.AuthError) || !/already has an account/.test(err.message)) throw err;
+    access = await Email.signIn(email, password);
+  }
+  const r = await Api.linkAuth<TokenReply>(access, { username: name });
+  signedIn(r, claiming ? `Saved. You are now ${r.player.username}; sign in with your email from any device.`
+    : `Welcome, ${r.player.username}. You start with ${money(r.player.cash)}.`);
+}
+
+async function emailSignIn(email: string, password: string): Promise<void> {
+  const access = await Email.signIn(email, password);
+  try {
+    const r = await Api.linkAuth<TokenReply>(access, {});
+    signedIn(r, `Welcome back, ${r.player.username}.`);
+  } catch (err) {
+    if (!(err instanceof Api.ApiError) || err.status !== 404) throw err;
+    // an Auth user with no player yet (signed up elsewhere on this project): choose a name to start
+    openAuth(true);
+    authNote("Choose a player name to start playing.");
+  }
+}
+
 $("auth-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const body: Credentials = { username: $<HTMLInputElement>("auth-user").value.trim(), password: $<HTMLInputElement>("auth-pass").value };
+  const name = $<HTMLInputElement>("auth-user").value.trim();
+  const password = $<HTMLInputElement>("auth-pass").value;
+  const email = $<HTMLInputElement>("auth-email").value.trim();
   const submit = $<HTMLButtonElement>("auth-submit");
   submit.disabled = true;
   try {
+    if (recoveryToken) {
+      await Email.setPassword(recoveryToken, password);
+      const r = await Api.linkAuth<TokenReply>(recoveryToken, {});
+      recoveryToken = "";
+      signedIn(r, `Password changed. Welcome back, ${r.player.username}.`);
+      return;
+    }
+    if (emailMode()) {
+      if (registering || claiming) await emailAccount(email, password, name);
+      else await emailSignIn(email, password);
+      return;
+    }
+    const body: Credentials = { username: name, password };
     if (claiming) {
       const p = await Api.post<Player>("/api/claim", body);
       showPlayer(p);
@@ -264,20 +374,43 @@ $("auth-form").addEventListener("submit", async (e) => {
       return;
     }
     const r = await Api.post<TokenReply>(registering ? "/api/register" : "/api/login", body);
-    Api.setToken(r.token);
-    showPlayer(r.player);
-    void loadTravel();
-    $<HTMLDialogElement>("auth").close();
-    $<HTMLInputElement>("auth-pass").value = "";
-    toast(registering ? `Welcome, ${r.player.username}. You start with ${money(r.player.cash)}.` : `Welcome back, ${r.player.username}.`, "good");
-    if (openProperty) void showProperty(openProperty);
+    signedIn(r, registering ? `Welcome, ${r.player.username}. You start with ${money(r.player.cash)}.` : `Welcome back, ${r.player.username}.`);
   } catch (err) {
-    $("auth-error").textContent = message(err);
-    $("auth-error").hidden = false;
+    authFailed(err);
   } finally {
     submit.disabled = false;
   }
 });
+
+// Back from one of Auth's emails: a password reset asks for the new password; a confirmed sign-up finishes it.
+async function authFromLink(): Promise<void> {
+  let link: { token: string; kind: string } | null = null;
+  try {
+    link = Email.fromLink();
+  } catch (err) {
+    toast(message(err), true);
+    return;
+  }
+  if (!link || !link.token) return;
+  if (link.kind === "recovery") {
+    recoveryToken = link.token;
+    openAuth(false);
+    return;
+  }
+  let name = "";
+  try {
+    name = localStorage.getItem("openwar.pendingName") ?? "";
+    localStorage.removeItem("openwar.pendingName");
+  } catch {
+    // no storage
+  }
+  try {
+    const r = await Api.linkAuth<TokenReply>(link.token, name ? { username: name } : {});
+    signedIn(r, `Email confirmed. Welcome, ${r.player.username}.`);
+  } catch (err) {
+    toast(message(err), true);
+  }
+}
 
 // ---- panel
 
@@ -1321,7 +1454,10 @@ async function start(): Promise<void> {
     if (res.ok) {
       const cfg = (await res.json()) as PageConfig;
       if (cfg.api) Api.setBase(cfg.api);
-      if (cfg.rpc) Api.setRpc(cfg.rpc);
+      if (cfg.rpc) {
+        Api.setRpc(cfg.rpc);
+        Email.configure(cfg.rpc.url, cfg.rpc.key);
+      }
       if (cfg.realtime) {
         realtime = new RealtimeEvents(cfg.realtime);
         live = realtime;
@@ -1347,6 +1483,7 @@ async function start(): Promise<void> {
   }
   splash(65, "Signing you in…");
   await loadMe();
+  await authFromLink();
   splash(85, "Drawing the streets…");
   openLive();
   void updater.start(async (version) => {
@@ -1361,7 +1498,7 @@ async function start(): Promise<void> {
   } catch {
     // storage blocked
   }
-  if (!me && !seen) openAuth(true);
+  if (!me && !seen && !recoveryToken) openAuth(true);
   window.setInterval(() => {
     if (me) void loadMe();
   }, 60000);
