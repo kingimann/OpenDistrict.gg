@@ -15,12 +15,13 @@ import game.osmload
 // Being a good citizen of the public Overpass servers (https://dev.overpass-api.de/overpass-doc/en/preface/commons.html):
 // one request at a time, at least OPENWAR_MAPPER_GAP_MS (default 3000) between requests, a User-Agent that names the
 // game, and a pause of a minute when a server says it is busy (429, 504). OPENWAR_OVERPASS_URL picks the server
-// (default https://overpass-api.de/api/interpreter). Large areas made of many ways (Lake Ontario, big parks) are
+// (default https://overpass-api.de/api/interpreter; several, comma-separated: a busy one passes to the next). Large areas made of many ways (Lake Ontario, big parks) are
 // relations: a tile's download lists only their ids, and the mapper fetches the full shape of each one not yet loaded,
 // once.
 //
 //   openwar-mapper              runs until stopped
 //   openwar-mapper once         loads the tiles that are wanted now, then ends (tests)
+// OPENWAR_PRELOAD=1 also loads the biggest cities' centres when idle (QueueNextCity).
 
 const string_view kAgent = "OpenWar/0.1 (browser game on OpenStreetMap data; https://github.com/kingimann/openwar)"
 
@@ -61,13 +62,15 @@ function FormEncode(string_view s) -> string {
     return out
 }
 
-// The next wanted tile (or one stuck loading for 10 minutes), marked loading, with its box in degrees.
+// The tile players asked for most recently (what someone is looking at now: open maps ask again every 20 seconds for
+// the tiles in view; one nobody asked for in 30 minutes waits until someone looks again), or one stuck loading for 10
+// minutes; marked loading, with its box in degrees.
 function Claim(ref pg.Conn c, ref Tile t) -> bool throws pg.PgError {
     pg.Result r = try c.Query0("""
         WITH w AS (SELECT z, x, y FROM map_tiles
-                   WHERE (state = 'wanted' AND requested_at <= now())
+                   WHERE (state = 'wanted' AND requested_at <= now() AND requested_at > now() - interval '30 minutes')
                       OR (state = 'loading' AND requested_at < now() - interval '10 minutes')
-                   ORDER BY requested_at LIMIT 1 FOR UPDATE SKIP LOCKED),
+                   ORDER BY requested_at DESC LIMIT 1 FOR UPDATE SKIP LOCKED),
              u AS (UPDATE map_tiles m SET state = 'loading', tries = tries + 1, requested_at = now()
                    FROM w WHERE m.z = w.z AND m.x = w.x AND m.y = w.y
                    RETURNING m.z, m.x, m.y, ST_Transform(ST_TileEnvelope(m.z, m.x, m.y), 4326) AS g)
@@ -122,6 +125,12 @@ function Overpass(string_view url, string_view query, ref bool busy, ref string 
             return string("")
         }
         string_view text = r.body.AsStr()
+        if (!text.Trim().StartsWith("{")) {
+            // some public servers answer an error page with status 200
+            busy = true
+            note = string("overpass answered something that is not JSON")
+            return string("")
+        }
         if (text.Find("\"remark\"") >= 0 && text.Find("runtime error") >= 0) {
             busy = true
             note = string("overpass ran out of time or memory")
@@ -187,10 +196,34 @@ function Finish(ref pg.Conn c, Tile t, string_view state, long elements, string_
 }
 
 // Loads one tile. Whether the Overpass server asked us to slow down.
-function LoadTile(ref pg.Conn c, long world, string_view url, Tile t) -> bool throws pg.PgError {
-    bool busy = false
-    string note = string("")
-    string text = Overpass(url, TileQuery(t).AsStr(), ref busy, ref note)
+// The Overpass servers to use, in order (OPENWAR_OVERPASS_URL, comma-separated); a busy one passes the turn to the next.
+struct Servers {
+    public List<string> urls = List<string>()
+    public unsigned long at = 0
+    public function Current(this) -> string_view {
+        return urls.Get(at % urls.Length()).AsStr()
+    }
+}
+
+function LoadTile(ref pg.Conn c, long world, ref Servers servers, Tile t) -> bool throws pg.PgError {
+    string url = string(servers.Current())
+    bool busy0 = false
+    string note0 = string("")
+    string first = Overpass(url.AsStr(), TileQuery(t).AsStr(), ref busy0, ref note0)
+    // a busy server: try each other one once before giving up on this round
+    for (unsigned long k = 1; first.Length() == 0 && busy0 && k < servers.urls.Length(); k++) {
+        print($"tile {t.z}/{t.x}/{t.y}: {url.AsStr()}: {note0.AsStr()}; trying the next server")
+        servers.at++
+        url = string(servers.Current())
+        first = Overpass(url.AsStr(), TileQuery(t).AsStr(), ref busy0, ref note0)
+    }
+    return try LoadWith(ref c, world, url.AsStr(), t, first, busy0, note0)
+}
+
+function LoadWith(ref pg.Conn c, long world, string_view url, Tile t, string text0, bool busy0, string note0) -> bool throws pg.PgError {
+    bool busy = busy0
+    string note = string(note0.AsStr())
+    string text = string(text0.AsStr())
     if (text.Length() == 0) {
         // a busy server: try again later (up to 5 tries); anything else: failed
         pg.Params p = pg.Params()
@@ -205,7 +238,10 @@ function LoadTile(ref pg.Conn c, long world, string_view url, Tile t) -> bool th
     }
     osmload.Counts n = osmload.Counts()
     string name = $"tile {t.z}/{t.x}/{t.y}"
-    try osmload.LoadText(ref c, world, name.AsStr(), text.AsStr(), ref n)
+    if (!(try osmload.LoadText(ref c, world, name.AsStr(), text.AsStr(), ref n))) {
+        try Finish(ref c, t, "wanted", 0, "the download was not Overpass JSON", true)
+        return true
+    }
     long elements = n.properties + n.roads + n.places + n.areas + n.skipped
     // the full shapes of relations not loaded yet, ten at a time, each group tried up to three times
     string missing = try MissingRelations(ref c, text.AsStr())
@@ -250,16 +286,39 @@ function LoadTile(ref pg.Conn c, long world, string_view url, Tile t) -> bool th
     return busy
 }
 
+// OPENWAR_PRELOAD=1: when no player is waiting for a tile, queue the centre tile of the most populous city in
+// world_places (Natural Earth) that has not been loaded yet, so big cities are there before anyone asks. One tile at a
+// time, at the same gap as players' tiles. Whether one was queued.
+function QueueNextCity(ref pg.Conn c) -> bool throws pg.PgError {
+    pg.Result r = try c.Query0("""
+        INSERT INTO map_tiles (z, x, y)
+        SELECT 14, t.x, t.y FROM (
+            SELECT floor((w.lon + 180) / 360 * 16384)::int AS x,
+                   floor((1 - ln(tan(radians(w.lat)) + 1 / cos(radians(w.lat))) / pi()) / 2 * 16384)::int AS y, w.pop
+            FROM world_places w WHERE abs(w.lat) < 85) t
+        WHERE NOT EXISTS (SELECT 1 FROM map_tiles m WHERE m.z = 14 AND m.x = t.x AND m.y = t.y)
+        ORDER BY t.pop DESC LIMIT 1
+        ON CONFLICT DO NOTHING RETURNING x, y""")
+    return r.Rows() > 0
+}
+
 function Run(bool once) -> int throws pg.PgError {
     app.Config cfg = app.ConfigFromEnv()
     cfg.db.host = try pg.ResolveHost(cfg.db.host.AsStr())
     cfg.db.application = string("openwar-mapper")
-    string url = EnvOr("OPENWAR_OVERPASS_URL", "https://overpass-api.de/api/interpreter")
+    string list = EnvOr("OPENWAR_OVERPASS_URL", "https://overpass-api.de/api/interpreter")
+    Servers servers = Servers()
+    foreach (u in list.AsStr().Split(",")) {
+        if (u.Trim().length > 0) {
+            servers.urls.Push(string(u.Trim()))
+        }
+    }
     long gap = 3000
     long g = 0
     if (ParseI64(EnvOr("OPENWAR_MAPPER_GAP_MS", "3000").AsStr(), ref g) && g >= 0) {
         gap = g
     }
+    bool preload = EnvOr("OPENWAR_PRELOAD", "0").AsStr() == "1"
     pg.Conn c = try pg.Connect(cfg.db)
     pg.Result w = try c.Query0("SELECT id FROM regions WHERE slug = 'world'")
     if (w.Rows() == 0) {
@@ -267,7 +326,7 @@ function Run(bool once) -> int throws pg.PgError {
         return 1
     }
     long world = w.Long(0, 0)
-    print($"openwar-mapper: loading wanted tiles from {url.AsStr()}")
+    print($"openwar-mapper: loading wanted tiles from {list.AsStr()}")
     while (true) {
         Tile t = Tile()
         if (!c.IsOpen()) {
@@ -277,10 +336,13 @@ function Run(bool once) -> int throws pg.PgError {
             if (once) {
                 return 0
             }
+            if (preload && (try QueueNextCity(ref c))) {
+                continue
+            }
             os.SleepMs(1000)
             continue
         }
-        bool busy = try LoadTile(ref c, world, url.AsStr(), t)
+        bool busy = try LoadTile(ref c, world, ref servers, t)
         os.SleepMs(if (busy) 60000 else gap)
     }
     return 0

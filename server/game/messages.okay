@@ -147,7 +147,8 @@ public struct Region : json.Fields {
     @json(required) public long properties
 }
 
-// GET /api/search?q=: a property, street or place. kind is "property", "street" or "place".
+// GET /api/search?q=: a property, street, place or city. kind is "property", "street", "place" (a loaded area's place)
+// or "city" (any city or town in the world, Natural Earth).
 @json(strict)
 public struct SearchHit : json.Fields {
     @json(required) public string kind
@@ -185,8 +186,8 @@ public struct BuildingShape : json.Fields {
 }
 
 // GET /api/map/buildings?bbox=w,s,e,n&z=[&enc=q]: the buildings in a box, largest first; truncated when capped. extent
-// 0: rings in degrees; extent 4096 (enc=q): each ring as whole-number steps on a 4096 x 4096 grid over the box (x from
-// the west edge, y from the north edge), each point the difference from the one before, the first from 0,0.
+// 0: rings in degrees; extent 4096 (enc=q): each ring as whole-number positions on a 4096 x 4096 grid over the box (x
+// from the west edge, y from the north edge).
 @json(strict)
 public struct MapBuildings : json.Fields {
     @json(required) public bool truncated

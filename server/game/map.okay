@@ -144,7 +144,8 @@ public function Areas(ref pg.Conn c, Box b, long zoom, bool enc) -> string throw
 }
 
 // The world is streamed in tiles of zoom 14 (migration 007, openwar-mapper). `list` is "14/x/y,14/x/y,...": unknown
-// tiles are queued for the mapper (a failed one again after an hour); the answer (messages.MapTiles) gives each
+// tiles are queued for the mapper (a failed one again after an hour); asking again for a wanted tile moves it to the
+// front (the mapper takes the most recently wanted first); the answer (messages.MapTiles) gives each
 // tile's state: wanted, loading, done or failed. At most 40 tiles a request; anything else in the list is ignored.
 public function WantTiles(ref pg.Conn c, string_view list) -> string throws app.ApiError {
     if (list.length > 1000) {
@@ -158,8 +159,10 @@ public function WantTiles(ref pg.Conn c, string_view list) -> string throws app.
                      FROM unnest(string_to_array($1, ',')) t WHERE t ~ '^14/[0-9]{1,5}/[0-9]{1,5}$'),
              ok AS (SELECT * FROM req WHERE x < 16384 AND y < 16384 LIMIT 40),
              ins AS (INSERT INTO map_tiles (z, x, y) SELECT z, x, y FROM ok
-                     ON CONFLICT (z, x, y) DO UPDATE SET state = 'wanted', tries = 0, requested_at = now(), note = NULL
-                         WHERE map_tiles.state = 'failed' AND map_tiles.requested_at < now() - interval '1 hour'
+                     ON CONFLICT (z, x, y) DO UPDATE SET state = 'wanted', requested_at = now(), note = NULL,
+                         tries = CASE WHEN map_tiles.state = 'failed' THEN 0 ELSE map_tiles.tries END
+                         WHERE map_tiles.state = 'wanted'
+                            OR (map_tiles.state = 'failed' AND map_tiles.requested_at < now() - interval '1 hour')
                      RETURNING z, x, y, state)
         SELECT json_build_object('tiles', coalesce(json_agg(json_build_object('z', ok.z, 'x', ok.x, 'y', ok.y,
             'state', coalesce(ins.state, m.state, 'wanted'))), '[]'))::text
@@ -176,7 +179,8 @@ public function Regions(ref pg.Conn c) -> string throws app.ApiError {
     return string(r.Get(0, 0))
 }
 
-// Search by property code ("P-123"), property name, street (with or without a house number) or place name.
+// Search by property code ("P-123"), property name, street (with or without a house number), place name, or any
+// city or town in the world (world_places, Natural Earth: the five most populous that match).
 public function Search(ref pg.Conn c, string_view text) -> string throws app.ApiError {
     string_view t = text.Trim()
     if (t.length < 2 || t.length > 100) {
@@ -197,6 +201,9 @@ public function Search(ref pg.Conn c, string_view text) -> string throws app.Api
             (SELECT 'property', p.id, concat_ws(' ', p.housenumber, p.street), ST_X(p.centroid), ST_Y(p.centroid)
              FROM properties p, q WHERE q.num IS NOT NULL AND p.housenumber = q.num AND lower(p.street) = q.street LIMIT 5)
             UNION ALL
+            (SELECT 'city', w.id, concat_ws(', ', w.name, nullif(w.admin1, w.name), w.country), w.lon, w.lat
+             FROM world_places w, q WHERE lower(w.name_ascii) LIKE q.l || '%' OR lower(w.name) LIKE q.l || '%'
+             ORDER BY w.pop DESC LIMIT 5)            UNION ALL
             (SELECT 'property', p.id, p.name, ST_X(p.centroid), ST_Y(p.centroid)
              FROM properties p, q WHERE lower(p.name) LIKE q.l || '%' ORDER BY p.area_m2 DESC LIMIT 8)
             UNION ALL

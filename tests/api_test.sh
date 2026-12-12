@@ -61,9 +61,9 @@ ok "$(curl -s "$B/api/map/roads?bbox=-79.39,43.645,-79.375,43.655&z=17" | field 
 ok "$(curl -s "$B/api/map/buildings?bbox=-79.39,43.645,-79.375,43.655&z=17&enc=q" | python3 -c "
 import sys,json
 d=json.load(sys.stdin); w,s,e,n=-79.39,43.645,-79.375,43.655; ext=d['extent']
-b=[x for x in d['buildings'] if x['n']=='Test Diner'][0]; r=b['rings'][0]; gx=gy=0; pts=[]
-for i in range(0,len(r),2): gx+=r[i]; gy+=r[i+1]; pts.append((w+gx*(e-w)/ext, n-gy*(n-s)/ext))
-print(ext, abs(pts[0][0]+79.385)<0.00001 and abs(pts[0][1]-43.65)<0.00001)")" "4096 True" "enc=q: grid steps decode to the footprint"
+b=[x for x in d['buildings'] if x['n']=='Test Diner'][0]; r=b['rings'][0]; pts=[]
+for i in range(0,len(r),2): pts.append((w+r[i]*(e-w)/ext, n-r[i+1]*(n-s)/ext))
+print(ext, abs(pts[0][0]+79.385)<0.00001 and abs(pts[0][1]-43.65)<0.00001)")" "4096 True" "enc=q: grid positions decode to the footprint"
 A=$(curl -s "$B/api/map/areas?bbox=-79.40,43.64,-79.38,43.65&z=16")
 ok "$(echo "$A" | field '["areas"]' | python3 -c 'import sys,ast; print([a["k"] for a in ast.literal_eval(sys.stdin.read())])')" "['water', 'park']" "lake (relation) and park (way), largest first"
 ok "$(echo "$A" | field '["areas"][0]["rings"].__len__()')" "2" "lake built from two outer ways, with the island as a hole"
@@ -73,6 +73,8 @@ ok "$(curl -s "$B/api/search?q=test%20d" | field '[0]["label"]')" "Test Diner" "
 ok "$(curl -s "$B/api/search?q=10%20Test%20Street" | field '[0]["id"]')" "1" "search by address"
 ok "$(curl -s "$B/api/search?q=P-3" | field '[0]["id"]')" "3" "search by property code"
 ok "$(curl -s "$B/api/search?q=Testv" | field '[0]["kind"]')" "place" "search by place"
+ok "$(curl -s "$B/api/search?q=barc" | python3 -c "import sys,json; c=[h for h in json.load(sys.stdin) if h['kind']=='city']; print(c[0]['label'])")" "Barcelona, Cataluña, Spain" "any city in the world, most populous first"
+ok "$(curl -s "$B/api/search?q=sao%20pa" | python3 -c "import sys,json; print([h['label'].split(',')[0] for h in json.load(sys.stdin) if h['kind']=='city'][0])")" "São Paulo" "found without accents"
 
 echo "buying, upgrading, selling"
 P2=$(curl -s $B/api/properties/2)
@@ -142,9 +144,16 @@ OPENWAR_DB_PORT=5432 OPENWAR_DB_HOST=127.0.0.1 OPENWAR_DB_TLS=disable OPENWAR_DB
   OPENWAR_OVERPASS_URL=http://127.0.0.1:18090/api/interpreter OPENWAR_MAPPER_GAP_MS=0 ./build/openwar-mapper once >/dev/null
 kill $FAKE
 ok "$(curl -s -XPOST "$B/api/map/want?tiles=14/$PX/$PY" | field '["tiles"][0]["state"]')" "done" "the mapper loaded it"
+PSQL "INSERT INTO map_tiles (z, x, y, requested_at) VALUES (14, 1, 1, now() - interval '5 minutes'), (14, 2, 2, now() - interval '4 minutes'), (14, 3, 3, now() - interval '2 hours')"
+curl -s -XPOST "$B/api/map/want?tiles=14/1/1" >/dev/null
+python3 tests/fake_overpass.py 18090 tests/fixtures/overpass_paris_tile.json & FAKE=$!
+OPENWAR_DB_PORT=5432 OPENWAR_DB_HOST=127.0.0.1 OPENWAR_DB_TLS=disable OPENWAR_DB_USER=openwar OPENWAR_DB_PASSWORD=$CHECK_PASSWORD \
+  OPENWAR_OVERPASS_URL=http://127.0.0.1:18090/api/interpreter OPENWAR_MAPPER_GAP_MS=0 ./build/openwar-mapper once >/dev/null
+kill $FAKE
+ok "$(PSQL "SELECT string_agg(x::text, ',' ORDER BY done_at) FROM map_tiles WHERE x IN (1, 2, 3) AND state = 'done'")" "1,2" "the tile asked for again goes first, a stale one waits"
 ok "$(curl -s "$B/api/map/buildings?bbox=2.351,48.856,2.354,48.857&z=17" | field '["buildings"][0]["n"]')" "Boulangerie Test" "its building is on the map"
 ok "$(PSQL "SELECT r.slug FROM properties p JOIN regions r ON r.id = p.region_id WHERE p.osm_id = 800001")" "world" "streamed buildings belong to the world region"
-ok "$(curl -s "$B/api/events?after=0" | python3 -c "import sys,json; e=[x for x in json.load(sys.stdin) if x['kind']=='map.tile']; print(e[-1]['payload'])")" "{'x': $PX, 'y': $PY, 'z': 14}" "a map.tile event tells open maps"
+ok "$(curl -s "$B/api/events?after=0" | python3 -c "import sys,json; e=[x['payload'] for x in json.load(sys.stdin) if x['kind']=='map.tile']; print({'x': $PX, 'y': $PY, 'z': 14} in e)")" "True" "a map.tile event tells open maps"
 curl -s "$B/api/events?after=0" | python3 -c "import sys,json; print(json.dumps([x for x in json.load(sys.stdin) if x['kind']=='map.tile'][-1]['payload']))" | keep TileLoaded
 
 echo "contract (answers read into the OkayScript message types, strict)"

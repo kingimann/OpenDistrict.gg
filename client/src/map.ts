@@ -383,7 +383,7 @@ export class GameMap {
     const box = tileBox(z, x, y);
     const bbox = box.map((v) => v.toFixed(6)).join(",");
     const url = `/api/map/${layer}?bbox=${bbox}&z=${detail}&enc=q`;
-    // enc=q: whole-number steps on a 4096 grid over the box (server migration 011); a server without it sends degrees
+    // enc=q: whole-number positions on a 4096 grid over the box (server migrations 011-012); a server without it sends degrees
     const fbox: [number, number, number, number] = [Number(box[0].toFixed(6)), Number(box[1].toFixed(6)),
       Number(box[2].toFixed(6)), Number(box[3].toFixed(6))];
     const read = (flat: number[], extent: number): Float64Array => (extent > 0 ? decodeGrid(flat, fbox, extent) : project(flat));
@@ -763,17 +763,14 @@ export class GameMap {
   }
 }
 
-// Points sent as steps on an `extent` grid over box [w, s, e, n] (x from the west edge, y from the north edge, each a
-// difference from the one before) back to world units.
+// Points sent as positions on an `extent` grid over box [w, s, e, n] (x from the west edge, y from the north edge)
+// back to world units.
 function decodeGrid(flat: number[], box: [number, number, number, number], extent: number): Float64Array {
   const [w, s, e, n] = box;
   const out = new Float64Array(flat.length);
-  let gx = 0, gy = 0;
   for (let i = 0; i + 1 < flat.length; i += 2) {
-    gx += flat[i]!;
-    gy += flat[i + 1]!;
-    out[i] = lonToX(w + (gx * (e - w)) / extent);
-    out[i + 1] = latToY(n - (gy * (n - s)) / extent);
+    out[i] = lonToX(w + (flat[i]! * (e - w)) / extent);
+    out[i + 1] = latToY(n - (flat[i + 1]! * (n - s)) / extent);
   }
   return out;
 }
