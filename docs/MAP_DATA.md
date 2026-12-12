@@ -28,3 +28,21 @@
   site (https://operations.osmfoundation.org/policies/nominatim/).
 * **World outline:** Natural Earth 1:110m land and land boundaries (public domain), `client/world/world110m.json`,
   drawn below zoom 11.
+
+## World places for search (2026-12-12)
+
+`server/migrations/013_world_places.sql` holds Natural Earth's 1:10m populated places, v5.1.2 (public domain,
+https://www.naturalearthdata.com/): 7,342 cities and towns with country, first-level region and population. Search
+answers from it as the player types, with no outside service.
+
+## Overpass servers (checked 2026-12-12 from the build container)
+
+| Server | State | Terms |
+|---|---|---|
+| https://overpass-api.de/api/interpreter | The main instance; refused by the cloud container's egress, fine elsewhere | https://dev.overpass-api.de/overpass-doc/en/preface/commons.html: under 10,000 requests and 1 GB a day per user |
+| https://maps.mail.ru/osm/tools/overpass/api/interpreter | Works; often answers 504 (busy) for dense city tiles | Public instance listed on the OSM wiki; no stated quota, be gentle |
+| https://overpass.private.coffee/api/interpreter | Answers an HTML error page with status 200 (its database was missing) | Listed on the OSM wiki |
+| https://overpass.kumi.systems/api/interpreter | Same error page | Listed on the OSM wiki |
+
+The mapper takes a comma-separated list in `OPENWAR_OVERPASS_URL` and passes a busy or broken answer to the next
+server. For real use with many players, run an own Overpass instance (or load regional extracts).

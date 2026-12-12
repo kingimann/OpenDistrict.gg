@@ -128,6 +128,7 @@ export interface BuildingShape {
 }
 export interface MapBuildings {
   truncated: boolean;
+  extent: number;
   buildings: BuildingShape[];
 }
 export interface RoadShape {
@@ -137,6 +138,7 @@ export interface RoadShape {
   line: number[];
 }
 export interface MapRoads {
+  extent: number;
   roads: RoadShape[];
 }
 export interface AreaShape {
@@ -146,6 +148,7 @@ export interface AreaShape {
   rings: number[][];
 }
 export interface MapAreas {
+  extent: number;
   areas: AreaShape[];
 }
 export interface TileState {

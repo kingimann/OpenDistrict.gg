@@ -37,6 +37,16 @@ interface Area {
 
 type Layer = "areas" | "roads" | "buildings";
 
+interface QueuedTile {
+  layer: Layer;
+  z: number;
+  x: number;
+  y: number;
+  detail: number;
+}
+
+const MAX_IN_FLIGHT = 6;
+
 interface Tile {
   key: string;
   layer: Layer;
@@ -121,6 +131,8 @@ export class GameMap {
   private anim: { from: [number, number, number]; to: [number, number, number]; start: number; ms: number } | null = null;
   private velocity: { vx: number; vy: number; t: number } | null = null;
   private fetchTimer = 0;
+  private queue: QueuedTile[] = [];
+  private inFlight = 0;
   // state of each streamed world tile we asked about ("14/x/y" -> wanted, loading, done, failed), and when we last asked
   private readonly world = new Map<string, { state: string; asked: number }>();
   // the world outline: land polygons and country borders, projected
@@ -251,12 +263,11 @@ export class GameMap {
     this.fetchTimer = window.setTimeout(() => this.loadView(), 120);
   }
 
-  // The tiles of `layer` covering the view (with a margin of half a screen), at the layer's data zoom.
-  private wanted(layer: Layer): { tiles: Array<[number, number, number]>; detail: number } {
+  // The tiles of `layer` covering the view plus a margin of `pad` screens, at the layer's data zoom.
+  private wanted(layer: Layer, pad = 0.25): { tiles: Array<[number, number, number]>; detail: number } {
     const d = dataZoom(layer, this.zoom);
     if (!d) return { tiles: [], detail: 0 };
     const n = 2 ** d.dz;
-    const pad = 0.5;
     const x0 = Math.max(0, Math.floor(this.wx(-this.width * pad) * n));
     const x1 = Math.min(n - 1, Math.floor(this.wx(this.width * (1 + pad)) * n));
     const y0 = Math.max(0, Math.floor(this.wy(-this.height * pad) * n));
@@ -269,26 +280,50 @@ export class GameMap {
     return { tiles, detail: d.detail };
   }
 
+  // Fetches what the view needs, most needed first: the visible tiles of every layer (nearest the centre first), then
+  // a margin of a quarter screen around them; at most MAX_IN_FLIGHT requests at once. A new view replaces the queue,
+  // so tiles that were only wanted for a view the player has left are never fetched.
   private loadView(): void {
     if (this.width === 0) return;
-    let loading = 0;
-    for (const layer of ["areas", "roads", "buildings"] as Layer[]) {
-      const { tiles, detail } = this.wanted(layer);
-      for (const [z, x, y] of tiles) {
-        const key = `${layer}/${z}/${x}/${y}`;
-        const t = this.tiles.get(key);
-        if (t) {
-          t.used = ++this.useClock;
-          if (t.state === "loading") loading++;
-          continue;
+    const queue: QueuedTile[] = [];
+    const seen = new Set<string>();
+    for (const pad of [0, 0.25]) {
+      const round: Array<QueuedTile & { d: number }> = [];
+      for (const layer of ["roads", "areas", "buildings"] as Layer[]) {
+        const { tiles, detail } = this.wanted(layer, pad);
+        const n = tiles.length > 0 ? 2 ** tiles[0]![0] : 1;
+        for (const [z, x, y] of tiles) {
+          const key = `${layer}/${z}/${x}/${y}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const t = this.tiles.get(key);
+          if (t) {
+            t.used = ++this.useClock;
+            continue;
+          }
+          round.push({ layer, z, x, y, detail, d: Math.hypot(x + 0.5 - this.cx * n, y + 0.5 - this.cy * n) / n });
         }
-        loading++;
-        this.fetchTile(layer, z, x, y, detail);
       }
+      round.sort((a, b) => a.d - b.d);
+      queue.push(...round);
     }
+    this.queue = queue;
+    this.pump();
     this.evict();
     void this.askWorld();
-    this.emitView(loading);
+    this.emitView(this.queue.length + this.inFlight);
+  }
+
+  private pump(): void {
+    while (this.inFlight < MAX_IN_FLIGHT && this.queue.length > 0) {
+      const q = this.queue.shift()!;
+      if (this.tiles.has(`${q.layer}/${q.z}/${q.x}/${q.y}`)) continue;
+      this.inFlight++;
+      void this.fetchTile(q.layer, q.z, q.x, q.y, q.detail).finally(() => {
+        this.inFlight--;
+        this.pump();
+      });
+    }
   }
 
   private emitView(loading: number): void {
@@ -345,22 +380,27 @@ export class GameMap {
     const key = `${layer}/${z}/${x}/${y}`;
     const t: Tile = { key, layer, z, x, y, state: "loading", used: ++this.useClock, buildings: [], roads: [], areas: [] };
     this.tiles.set(key, t);
-    const bbox = tileBox(z, x, y).map((v) => v.toFixed(6)).join(",");
-    const url = `/api/map/${layer}?bbox=${bbox}&z=${detail}`;
+    const box = tileBox(z, x, y);
+    const bbox = box.map((v) => v.toFixed(6)).join(",");
+    const url = `/api/map/${layer}?bbox=${bbox}&z=${detail}&enc=q`;
+    // enc=q: whole-number positions on a 4096 grid over the box (server migrations 011-012); a server without it sends degrees
+    const fbox: [number, number, number, number] = [Number(box[0].toFixed(6)), Number(box[1].toFixed(6)),
+      Number(box[2].toFixed(6)), Number(box[3].toFixed(6))];
+    const read = (flat: number[], extent: number): Float64Array => (extent > 0 ? decodeGrid(flat, fbox, extent) : project(flat));
     try {
       if (layer === "buildings") {
         const m = await getPublic<MapBuildings>(url);
         t.buildings = m.buildings.map((b) => {
-          const rings = b.rings.map(project);
+          const rings = b.rings.map((r) => read(r, m.extent ?? 0));
           return { id: b.id, c: b.c, o: b.o, n: b.n, v: b.v, l: b.l, rings, ...boundsOf(rings) };
         });
       } else if (layer === "roads") {
         const m = await getPublic<MapRoads>(url);
-        t.roads = m.roads.map((r) => ({ k: r.k, n: r.n, pts: project(r.line) }));
+        t.roads = m.roads.map((r) => ({ k: r.k, n: r.n, pts: read(r.line, m.extent ?? 0) }));
         t.roads.sort((a, b) => ROAD_ORDER.indexOf(a.k) - ROAD_ORDER.indexOf(b.k));
       } else {
         const m = await getPublic<MapAreas>(url);
-        t.areas = m.areas.map((a) => ({ k: a.k, rings: a.rings.map(project) }));
+        t.areas = m.areas.map((a) => ({ k: a.k, rings: a.rings.map((r) => read(r, m.extent ?? 0)) }));
       }
       t.state = "ready";
     } catch {
@@ -369,9 +409,7 @@ export class GameMap {
       window.setTimeout(() => this.tiles.get(key) === t && this.tiles.delete(key), 5000);
     }
     this.dirty = true;
-    let loading = 0;
-    for (const v of this.tiles.values()) if (v.state === "loading") loading++;
-    if (loading === 0) this.emitView(0);
+    if (this.queue.length === 0 && this.inFlight <= 1) this.emitView(0);
   }
 
   // Least recently used tiles go when the cache is full.
@@ -723,6 +761,18 @@ export class GameMap {
       this.changed();
     });
   }
+}
+
+// Points sent as positions on an `extent` grid over box [w, s, e, n] (x from the west edge, y from the north edge)
+// back to world units.
+function decodeGrid(flat: number[], box: [number, number, number, number], extent: number): Float64Array {
+  const [w, s, e, n] = box;
+  const out = new Float64Array(flat.length);
+  for (let i = 0; i + 1 < flat.length; i += 2) {
+    out[i] = lonToX(w + (flat[i]! * (e - w)) / extent);
+    out[i + 1] = latToY(n - (flat[i + 1]! * (n - s)) / extent);
+  }
+  return out;
 }
 
 function clampZoom(z: number): number {

@@ -360,7 +360,7 @@ async function runSearch(): Promise<void> {
   try {
     const list = await Api.get<SearchHit[]>(`/api/search?q=${encodeURIComponent(q)}`);
     if (seq !== searchSeq) return;
-    box.innerHTML = list.length === 0 ? `<li class="muted">No matches here: press Enter to search the whole world</li>` : list.map((r) =>
+    box.innerHTML = list.length === 0 ? `<li class="muted">No matches: press Enter to search every place in the world</li>` : list.map((r) =>
       `<li data-kind="${esc(r.kind)}" data-id="${r.id}" data-lon="${r.lon}" data-lat="${r.lat}"><small>${esc(r.kind)}</small> ${esc(r.label)}</li>`).join("");
     box.hidden = false;
   } catch (e) {
@@ -373,7 +373,9 @@ $("search-results").addEventListener("click", (e) => {
   if (!li) return;
   $("search-results").hidden = true;
   const isProperty = li.dataset.kind === "property";
-  map.flyTo(Number(li.dataset.lon), Number(li.dataset.lat), isProperty ? 18 : 16, isProperty ? sheetOffset() : 0);
+  // a city: straight to street level, where its buildings stream in (zoom 15 shows buildings)
+  const zoom = isProperty ? 18 : li.dataset.kind === "city" || li.dataset.kind === "world" ? 15 : 16;
+  map.flyTo(Number(li.dataset.lon), Number(li.dataset.lat), zoom, isProperty ? sheetOffset() : 0);
   if (isProperty) void showProperty(Number(li.dataset.id));
 });
 document.addEventListener("click", (e) => {
