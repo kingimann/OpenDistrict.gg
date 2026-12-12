@@ -314,6 +314,19 @@ function Route(app.App a, ref pg.Conn c, http.Request q) -> http.Response throws
             throw app.Fail(404, "no such property")
         }
         string_view action = web.Segment(path, 3)
+        if (action == "bills" || action == "pay" || action == "insure" || action == "repair" || action == "renovate") {
+            // owner actions written in SQL (migration 021), shared with the SQL API
+            long who = try MaybePlayer(ref c, q)
+            pg.Params p = pg.Params()
+            p.Long(who)
+            p.Long(id)
+            p.Text(m)
+            p.Text(action)
+            p.Text(q.body.AsStr())
+            string answer = try app.SqlRule(ref c, """SELECT property_request($1, $2, $3, $4,
+                (CASE WHEN btrim($5) = '' THEN '{}' ELSE $5 END)::jsonb)::text""", p)
+            return web.Json(200, answer.AsStr())
+        }
         if (action.length == 0 && m == "GET") {
             long viewer = try MaybePlayer(ref c, q)
             return web.Json(200, (try property.Get(ref c, id, viewer)).AsStr())

@@ -151,6 +151,7 @@ button.icon { padding: 8px; width: 40px; height: 40px; display: inline-flex; ali
 .you { background: var(--gold-soft); border-radius: 6px; padding-left: 8px !important; padding-right: 8px !important; }
 .actions { display: flex; gap: var(--s2); flex-wrap: wrap; margin-top: var(--s3); }
 .actions button { flex: 1; }
+.lock.bad { color: var(--red-text); }
 .lock { display: flex; gap: var(--s2); align-items: center; margin: var(--s2) 0 0; color: var(--muted); font-size: 14px; }
 .src { color: var(--faint); font-size: 12px; margin-top: var(--s4); }
 .list { list-style: none; padding: 0; margin: 0; }

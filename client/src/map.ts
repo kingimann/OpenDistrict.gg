@@ -23,6 +23,8 @@ interface Building extends Bounds {
   n: string | null;
   v: number;
   l: number;
+  k: number;          // condition 0-100 (bills, migration 021)
+  x: string | null;   // "off": utilities cut off, "lien": tax lien
   rings: Float64Array[];
 }
 interface Road {
@@ -516,7 +518,7 @@ export class GameMap {
       const m = data as MapBuildings;
       t.buildings = m.buildings.map((b) => {
         const rings = b.rings.map((r) => read(r, m.extent ?? 0));
-        return { id: b.id, c: b.c, o: b.o, n: null, v: b.v, l: b.l, rings, ...boundsOf(rings) };
+        return { id: b.id, c: b.c, o: b.o, n: null, v: b.v, l: b.l, k: b.k ?? 100, x: b.x ?? null, rings, ...boundsOf(rings) };
       });
     } else if (t.layer === "roads") {
       const m = data as MapRoads;
@@ -545,7 +547,7 @@ export class GameMap {
         const m = await getPublic<MapBuildings>(url);
         t.buildings = m.buildings.map((b) => {
           const rings = b.rings.map((r) => read(r, m.extent ?? 0));
-          return { id: b.id, c: b.c, o: b.o, n: b.n, v: b.v, l: b.l, rings, ...boundsOf(rings) };
+          return { id: b.id, c: b.c, o: b.o, n: b.n, v: b.v, l: b.l, k: b.k ?? 100, x: b.x ?? null, rings, ...boundsOf(rings) };
         });
       } else if (layer === "roads") {
         const m = await getPublic<MapRoads>(url);
@@ -682,6 +684,7 @@ export class GameMap {
     // buildings: one on a tile edge comes in both tiles (all its parts in each); draw it from the first only
     const drawn = new Set<number>();
     const selectedShape: Building[] = [];
+    const marks: Building[] = [];
     for (const t of this.drawable("buildings")) {
       const here = new Set<number>();
       for (const b of t.buildings) {
@@ -695,6 +698,12 @@ export class GameMap {
         const buyable = owner === null && this.me !== 0 && b.v <= this.cash && b.l <= this.level;
         ctx.fillStyle = mine ? "#d4a843" : owner !== null ? "#8f2a24" : buyable ? "#2c5a44" : "#2a2e36";
         ctx.fill("evenodd");
+        // run down (condition below 35): grimier; cut off or under a lien: a mark at its centre
+        if (b.k < 35) {
+          ctx.fillStyle = "rgba(20, 16, 10, 0.45)";
+          ctx.fill("evenodd");
+        }
+        if (b.x && this.zoom >= 16) marks.push(b);
         if (b.id === this.selected) selectedShape.push(b);
         else if (this.zoom >= 16) {
           ctx.strokeStyle = mine ? "#f0cf7d" : owner !== null ? "#c9463d" : buyable ? "#4f9a74" : "#3c414b";
@@ -703,6 +712,29 @@ export class GameMap {
         }
       }
       for (const id of here) drawn.add(id);
+    }
+    for (const b of marks) {
+      const cx = this.sx((b.minX + b.maxX) / 2), cy = this.sy((b.minY + b.maxY) / 2);
+      const r = Math.max(5, Math.min(12, (this.sx(b.maxX) - this.sx(b.minX)) / 5));
+      if (b.x === "lien") {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fillStyle = "#b3261e";
+        ctx.fill();
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(cx - 1, cy - r * 0.55, 2, r * 0.7);
+        ctx.fillRect(cx - 1, cy + r * 0.3, 2, 2);
+      } else {
+        // boarded up: two crossed planks
+        ctx.strokeStyle = "#8a6a3a";
+        ctx.lineWidth = Math.max(2, r / 3);
+        ctx.beginPath();
+        ctx.moveTo(cx - r, cy - r * 0.6);
+        ctx.lineTo(cx + r, cy + r * 0.6);
+        ctx.moveTo(cx - r, cy + r * 0.6);
+        ctx.lineTo(cx + r, cy - r * 0.6);
+        ctx.stroke();
+      }
     }
     for (const b of selectedShape) {
       ctx.beginPath();

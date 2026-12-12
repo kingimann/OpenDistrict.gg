@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.12",
+    "date": "2026-12-12",
+    "title": "Bills, and buildings that fall apart",
+    "notes": [
+      "Every property has bills now: property tax, utilities, maintenance, and building fees for units in tall buildings. Insurance is optional. They are paid from your cash automatically.",
+      "Leave bills unpaid and the building runs down: the utilities are cut off after 6 hours (no income), a tax lien comes after 2 days, and the city seizes it after 3.",
+      "You are warned at each step, with a Pay now button. Repair or renovate in person to bring a building back, or to flip a run-down one.",
+      "Property earns less than before: a building now pays for itself in about a week instead of two days."
+    ]
+  },
+  {
     "version": "0.11",
     "date": "2026-12-12",
     "title": "Fair play",

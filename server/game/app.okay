@@ -233,13 +233,27 @@ public function OpenPool(App app) throws pg.PgError {
     }
 }
 
-// Runs `sql` with `p` on `c`, turning a database error into ApiError.Db.
+// Runs `sql` with `p` on `c`, turning a database error into ApiError.Db, and a game rule's refusal (api_fail, SQLSTATE
+// OWAPI, e.g. from a trigger such as the tax lien's) into its status and message.
 public function Q(ref pg.Conn c, string_view sql, pg.Params p) -> pg.Result throws ApiError {
     try {
         return try c.Query(sql, p)
     } catch (pg.PgError e) {
+        match (e) {
+            Server(code, message, detail) => {
+                if (code.AsStr() == "OWAPI") {
+                    long status = 0
+                    if (!ParseI64(detail.AsStr(), ref status) || status < 400 || status > 599) {
+                        status = 400
+                    }
+                    throw Fail(status as int, message.AsStr())
+                }
+            }
+            _ => {}
+        }
         throw ApiError.Db(e)
     }
+    return pg.Result()   // not reached: the catch always throws
 }
 
 public function Exec(ref pg.Conn c, string_view sql) throws ApiError {

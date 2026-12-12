@@ -88,7 +88,7 @@ echo "$R" | keep ActionReply
 curl -s "$B/api/properties/2" -H "Authorization: Bearer $TA" | keep Property
 curl -s "$B/api/my/properties" -H "Authorization: Bearer $TA" | keep "List<OwnedProperty>"
 ok "$(echo "$R" | field '["amount"]')" "$V2" "paid the listed value"
-ok "$(echo "$R" | field '["property"]' | python3 -c "import sys,ast; p=ast.literal_eval(sys.stdin.read().replace('null','None').replace('true','True').replace('false','False')); print((p['incomePerHour']-p['expensesPerHour'])*72 >= p['value'])")" "True" "balance: a house pays back within three days"
+ok "$(echo "$R" | field '["property"]' | python3 -c "import sys,ast; p=ast.literal_eval(sys.stdin.read().replace('null','None').replace('true','True').replace('false','False')); print(3*24 <= p['value']/(p['incomePerHour']-p['expensesPerHour']) <= 9*24)")" "True" "balance: a house pays back in about a week of play (021; it was 2 days)"
 ok "$(echo "$R" | field '["player"]["cash"]')" "$((250000 - V2))" "cash went down by the price"
 ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/properties/2/buy -H "Authorization: Bearer $TA")" "409" "cannot buy twice"
 ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/properties/3/buy -H "Authorization: Bearer $TA")" "403" "warehouse locked below level 3"
@@ -340,6 +340,59 @@ ok "$(PSQL "INSERT INTO ac_incidents (subject, rule, category, severity, source,
 PSQL "INSERT INTO ledger (player_id, amount, balance, kind, ref_id) VALUES ($CID, 900000, 900000, 'income', 2)" >/dev/null
 ok "$(PSQL "SELECT ac_scan_economy() >= 1")|$(PSQL "SELECT count(*) FROM ac_evidence WHERE player_id = $CID AND kind = 'EconomyDelta'")" "t|1" "income far above what a player's properties pay is EconomyDelta evidence"
 ok "$(code "$(cpost /api/travel '{"mode":"walk","points":"x","key":"malformed-001"}')")|$(PSQL "SELECT count(*) FROM ac_evidence WHERE player_id = $CID AND kind = 'Malformed'")" "400|1" "malformed requests are refused and counted"
+
+echo "property bills and decline (migration 021, docs/PROGRESSION.md section 7)"
+TB=$(curl -s -XPOST $B/api/register -H "$J" -d '{"username":"landlord","password":"landlord-password"}' | field '["token"]')
+LID=$(curl -s $B/api/me -H "Authorization: Bearer $TB" | field '["id"]')
+AB="Authorization: Bearer $TB"
+bpost() { curl -s -w ' %{http_code}' -XPOST "$B$1" -H "$AB" -H "$J" -d "$2"; }
+bills() { curl -s "$B/api/properties/2/bills" -H "$AB"; }
+PSQL "UPDATE properties SET owner_player_id = NULL, acquired_at = NULL, condition = 100 WHERE id = 2; UPDATE players SET cash = 1000000 WHERE id = $LID" >/dev/null
+ok "$(code "$(bpost /api/properties/2/buy '{"key":"bills-buy-00001"}')")" "200" "the landlord buys the house"
+BL=$(bills); echo "$BL" | keep PropertyBills
+ok "$(echo "$BL" | python3 -c "import sys,json; b=json.load(sys.stdin); print(sorted(b['lines']), b['perHour'] > 0, b['owed'], b['overdueSince'])")" "['fees', 'insurance', 'maintenance', 'tax', 'utilities'] True 0 None" "a property has bills by kind, per hour"
+P=$(curl -s "$B/api/properties/2" -H "$AB")
+ok "$(echo "$P" | python3 -c "
+import sys,json; p=json.load(sys.stdin); net=p['incomePerHour']-p['expensesPerHour']-$(echo "$BL" | field '["perHour"]')
+print(4 <= p['value']/net/24 <= 9)")" "True" "rebalanced: a house pays for itself in about a week of play (was 2 days)"
+ok "$(code "$(curl -s -w ' %{http_code}' "$B/api/properties/2/bills" -H "$AC")")" "403" "only the owner sees the bills"
+PH=$(echo "$BL" | field '["perHour"]')
+PSQL "UPDATE properties SET bills_paid_until = now() - interval '2 hours' WHERE id = 2" >/dev/null
+CASH1=$(PSQL "SELECT cash FROM players WHERE id = $LID"); PSQL "SELECT run_bills(100)" >/dev/null; PSQL "SELECT run_bills(100)" >/dev/null
+ok "$(python3 -c "print(abs(($CASH1 - $(PSQL "SELECT cash FROM players WHERE id = $LID")) - 2 * $PH) <= 2)")|$(PSQL "SELECT count(*) FROM ledger WHERE player_id = $LID AND kind = 'bills'")" "True|1" "two hours of bills are paid from cash, once (a second run charges nothing)"
+PSQL "UPDATE players SET cash = 0 WHERE id = $LID; UPDATE properties SET bills_paid_until = now() - interval '3 hours' WHERE id = 2" >/dev/null
+PSQL "SELECT run_bills(100)" >/dev/null
+ok "$(PSQL "SELECT bills_owed > 0, overdue_since IS NOT NULL, condition FROM properties WHERE id = 2")|$(PSQL "SELECT count(*) FROM events WHERE player_id = $LID AND kind = 'bills.overdue'")" "t|t|94|1" "unpaid: the bill is owed, the condition falls (2 an hour) and the owner is warned"
+PSQL "UPDATE properties SET overdue_since = now() - interval '7 hours', bills_paid_until = now() - interval '2 minutes' WHERE id = 2" >/dev/null
+PSQL "SELECT run_bills(100)" >/dev/null
+ok "$(PSQL "SELECT utilities_off FROM properties WHERE id = 2")|$(curl -s "$B/api/properties/2" -H "$AB" | field '["incomePerHour"]')|$(PSQL "SELECT count(*) FROM events WHERE player_id = $LID AND kind = 'bills.cutoff'")" "t|0.0|1" "6 hours overdue: the utilities are cut off and it earns nothing"
+ok "$(curl -s "$B/api/map/block?layer=buildings&z=15&bx=$BBX&by=$BBY&detail=17" | python3 -c "import sys,json; b=json.load(sys.stdin); print([x['x'] for t in b['tiles'] for x in t['d']['buildings'] if x['id']==2][0])")" "off" "the map marks it as cut off"
+PSQL "UPDATE properties SET overdue_since = now() - interval '49 hours', bills_paid_until = now() - interval '2 minutes' WHERE id = 2" >/dev/null
+PSQL "SELECT run_bills(100)" >/dev/null
+PSQL "UPDATE players SET cash = 1000000 WHERE id = $LID" >/dev/null
+ok "$(PSQL "SELECT lien FROM properties WHERE id = 2")|$(code "$(bpost /api/properties/2/sell '{"key":"bills-sell-0001"}')")|$(code "$(bpost /api/properties/2/upgrade '{"key":"bills-upg-00001"}')")" "t|409|409" "48 hours overdue: a tax lien; it cannot be sold or upgraded"
+PSQL "UPDATE players SET cash = 1000000 WHERE id = $LID" >/dev/null
+R=$(bpost /api/properties/2/pay '{"key":"bills-pay-00001"}')
+ok "$(code "$R")|$(body "$R" | python3 -c "import sys,json; b=json.load(sys.stdin); print(b['owed'], b['lien'], b['utilitiesOff'])")" "200|0 False False" "paying what is owed lifts the lien and turns the utilities back on"
+PSQL "UPDATE players SET cash = 0 WHERE id = $LID; UPDATE properties SET bills_owed = 500, overdue_since = now() - interval '73 hours', bills_paid_until = now() - interval '2 minutes' WHERE id = 2" >/dev/null
+PSQL "SELECT run_bills(100)" >/dev/null
+ok "$(PSQL "SELECT owner_player_id IS NULL FROM properties WHERE id = 2")|$(PSQL "SELECT count(*) FROM property_seizures WHERE player_id = $LID")|$(PSQL "SELECT count(*) FROM events WHERE player_id = $LID AND kind = 'property.seized'")" "t|1|1" "72 hours overdue: the city seizes it"
+# repair and renovate: in person, cost money and time
+PSQL "UPDATE players SET cash = 1000000, loc = NULL WHERE id = $LID; UPDATE properties SET condition = 60 WHERE id = 2" >/dev/null
+bpost /api/properties/2/buy '{"key":"bills-buy-00002"}' >/dev/null
+ok "$(code "$(bpost /api/properties/2/repair '{}')")" "403" "repairs are done in person"
+PSQL "UPDATE players SET loc = door_of(2) WHERE id = $LID" >/dev/null
+R=$(bpost /api/properties/2/repair '{}')
+ok "$(code "$R")|$(body "$R" | python3 -c "import sys,json; b=json.load(sys.stdin); print(b['condition'], b['worksUntil'] is not None)")|$(curl -s "$B/api/properties/2" -H "$AB" | field '["incomePerHour"]')" "200|70 True|0.0" "a repair adds 10 condition; the building earns nothing while the works last"
+ok "$(code "$(bpost /api/properties/2/renovate '{}')")" "409" "one works at a time"
+PSQL "UPDATE properties SET works_until = now() - interval '1 second' WHERE id = 2" >/dev/null
+R=$(bpost /api/properties/2/renovate '{}')
+ok "$(code "$R")|$(body "$R" | field '["condition"]')" "200|90" "renovating brings it to 90"
+R=$(bpost /api/properties/2/insure '{"on":true}')
+ok "$(body "$R" | python3 -c "import sys,json; b=json.load(sys.stdin); print(b['insured'], b['lines']['insurance'] > 0)")" "True True" "insurance is a bill line when taken"
+PSQL "UPDATE properties SET works_until = NULL, bills_owed = 300 WHERE id = 2; UPDATE players SET cash = 1000 WHERE id = $LID" >/dev/null
+bpost /api/properties/2/sell '{"key":"bills-sell-0002"}' >/dev/null
+ok "$(PSQL "SELECT -amount FROM ledger WHERE player_id = $LID AND kind = 'bills' ORDER BY id DESC LIMIT 1")" "300" "selling first pays the bills still owed (no escaping them by selling)"
 
 echo "the start, homes, rent, odd jobs, the guest deadline (migration 018, docs/PROGRESSION.md)"
 PSQL "UPDATE settings SET value = '5000' WHERE key = 'economy.starting_cash';

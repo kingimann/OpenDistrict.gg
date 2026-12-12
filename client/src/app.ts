@@ -9,7 +9,7 @@ import { Updater, changelog, changelogHtml } from "./updater.js";
 import { ask, lockBrowserUi, fullscreenSupported, toggleFullscreen } from "./ui.js";
 import { findRoute, estimate, durationText, distanceText, metersBetween } from "./travel.js";
 import type {
-  ActionReply, Credentials, GameEvent, Inspection, PlaceOffer, StartCity, TravelMode, TravelState, TileLoaded, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
+  ActionReply, Credentials, GameEvent, Inspection, PlaceOffer, PropertyBills, StartCity, TravelMode, TravelState, TileLoaded, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
   Region, SearchHit, TokenReply,
 } from "./generated/messages.js";
 
@@ -381,6 +381,7 @@ function propertyHtml(p: Property): string {
     ${actions}
     ${travelSection(p)}
     <div id="offers"></div>
+    <div id="bills"></div>
     <div id="inspection"></div>
     <h3>Earnings</h3>
     <dl class="kv">
@@ -438,6 +439,7 @@ async function showProperty(id: number): Promise<void> {
     shownProperty = p;
     openPanel(propertyHtml(p));
     void loadOffers(id);
+    if (p.mine) void loadBills(id);
     fillOutlineLater(id);
   } catch (e) {
     if (openProperty === id) closePanel();
@@ -465,6 +467,10 @@ $("panel-body").addEventListener("click", async (e) => {
     }
     if (act === "mode") {
       chooseMode(b.dataset.mode ?? "walk");
+      return;
+    }
+    if (act === "pay" || act === "repair" || act === "renovate" || act === "insure") {
+      void billAction(act, b);
       return;
     }
     if (act === "rent") {
@@ -771,6 +777,87 @@ $("travel-cancel").addEventListener("click", async () => {
     toast(message(err), true);
   }
 });
+
+// ---- bills and decline (migration 021, docs/PROGRESSION.md section 7)
+
+const BILL_NAMES: Record<string, string> = { tax: "Property tax", utilities: "Utilities", maintenance: "Maintenance",
+  insurance: "Insurance", fees: "Building fees" };
+const when = (iso: string | null): string => (iso ? new Date(iso).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }) : "");
+
+function billsHtml(b: PropertyBills): string {
+  const lines = Object.entries(b.lines as Record<string, number>).filter(([, v]) => v > 0)
+    .map(([k, v]) => row(BILL_NAMES[k] ?? k, money(v) + "/h")).join("");
+  let warn = "";
+  if (b.lien) warn = `<p class="lock bad">${icon("alert")}Tax lien: it cannot be sold or upgraded. Seized ${esc(when(b.seizeAt))} unless you pay.</p>`;
+  else if (b.utilitiesOff) warn = `<p class="lock bad">${icon("alert")}Utilities cut off: it earns nothing. Tax lien ${esc(when(b.lienAt))}.</p>`;
+  else if (b.owed > 0) warn = `<p class="lock bad">${icon("alert")}Overdue: utilities are cut off ${esc(when(b.cutoffAt))} unless you pay.</p>`;
+  const works = b.worksUntil ? `<p class="lock">${icon("work")}Works under way until ${esc(when(b.worksUntil))}: no income meanwhile.</p>` : "";
+  return `<h3>Bills</h3>
+    ${warn}
+    <dl class="kv">${lines}${row("Total", `<b>${money(b.perHour)}/h</b>`)}${b.owed > 0 ? row("Owed", `<span class="neg">${money(b.owed)}</span>`) : ""}</dl>
+    <div class="actions">
+      ${b.owed > 0 ? `<button class="gold" data-act="pay">Pay now · ${money(b.owed)}</button>` : ""}
+      <button class="ghost small" data-act="insure">${b.insured ? "Cancel insurance" : "Insure it"}</button>
+    </div>
+    ${works}
+    <h3>Upkeep</h3>
+    <div class="actions">
+      <button class="ghost" data-act="repair" ${b.condition >= 100 || b.worksUntil ? "disabled" : ""}>Repair +10 · ${money(b.repairCost)}</button>
+      <button class="ghost" data-act="renovate" ${b.condition >= 90 || b.worksUntil ? "disabled" : ""}>Renovate · ${money(b.renovateCost)}</button>
+    </div>
+    <p class="src">Repairs are done in person. Bills are paid from your cash automatically when you have enough.</p>`;
+}
+
+async function loadBills(id: number): Promise<void> {
+  try {
+    const b = await Api.get<PropertyBills>(`/api/properties/${id}/bills`);
+    const box = document.getElementById("bills");
+    if (box && openProperty === id) box.innerHTML = billsHtml(b);
+  } catch {
+    // the card works without the bills
+  }
+}
+
+async function billAction(act: string, btn: HTMLButtonElement): Promise<void> {
+  if (!shownProperty) return;
+  const id = shownProperty.id;
+  if (act === "renovate" && !(await ask("Renovate?", "Works take 20 minutes, and it earns nothing meanwhile.", "Renovate"))) return;
+  btn.disabled = true;
+  try {
+    const body: Record<string, unknown> = { key: newKey() };
+    const b = await Api.post<PropertyBills>(`/api/properties/${id}/${act}`, body);
+    const box = document.getElementById("bills");
+    if (box && openProperty === id) box.innerHTML = billsHtml(b);
+    toast(act === "pay" ? "Paid. Everything is back on." : act === "insure" ? (b.insured ? "Insured." : "Insurance cancelled.")
+      : act === "repair" ? `Repaired: condition ${b.condition}.` : `Renovation started: condition ${b.condition} when done.`, "good");
+    void loadMe();
+  } catch (err) {
+    toast(message(err), true);
+    btn.disabled = false;
+  }
+}
+
+// Warnings from the server about a property's bills: in-game, with Pay now.
+async function billWarning(kind: string, payload: { property?: number; owed?: number }): Promise<void> {
+  const owed = payload.owed ? money(payload.owed) : "";
+  const text = kind === "property.seized" ? `The city seized one of your properties for ${owed} of unpaid bills.`
+    : kind === "bills.lien" ? `Tax lien: ${owed} unpaid. Pay within a day or the city seizes it.`
+    : kind === "bills.cutoff" ? `Utilities cut off: ${owed} unpaid, so it earns nothing.`
+    : `A bill is overdue: ${owed}. Pay before the utilities are cut off.`;
+  if (kind === "property.seized" || !payload.property) {
+    toast(text, true);
+    return;
+  }
+  if (await ask("Unpaid bills", text, "Pay now", true)) {
+    try {
+      await Api.post<PropertyBills>(`/api/properties/${payload.property}/pay`, { key: newKey() });
+      toast("Paid. Everything is back on.", "good");
+      void loadMe();
+    } catch (err) {
+      toast(message(err), true);
+    }
+  }
+}
 
 // ---- start, home, rent, odd jobs (docs/PROGRESSION.md)
 
@@ -1141,6 +1228,8 @@ function onGameEvent(ev: GameEvent): void {
     map.setOwner(change.id, change.owner);
     if (change.id === openProperty) void showProperty(openProperty);
     if (me && change.owner === me.id) void loadMe();
+  } else if (ev.kind.startsWith("bills.") || ev.kind === "property.seized") {
+    if (me && ev.player === me.id) void billWarning(ev.kind, ev.payload as { property?: number; owed?: number });
   } else if (ev.kind === "travel.arrived" || ev.kind === "job.paid" || ev.kind === "home.evicted") {
     void loadTravel();
   } else if (ev.player !== null) {

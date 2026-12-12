@@ -16,15 +16,18 @@ for i in $(seq 50); do curl -s -m1 http://127.0.0.1:18080/healthz >/dev/null && 
 OLD_ECONOMY="UPDATE settings SET value = '250000' WHERE key = 'economy.starting_cash'; UPDATE categories SET min_level = CASE code WHEN 'house' THEN 1 WHEN 'retail' THEN 1 WHEN 'vacant' THEN 1 WHEN 'apartment' THEN 2 WHEN 'restaurant' THEN 2 WHEN 'office' THEN 3 WHEN 'warehouse' THEN 3 WHEN 'factory' THEN 4 WHEN 'hotel' THEN 5 WHEN 'nightclub' THEN 6 WHEN 'complex' THEN 7 WHEN 'casino' THEN 8 END"
 NEW_ECONOMY="UPDATE settings SET value = '5000' WHERE key = 'economy.starting_cash'; UPDATE categories SET min_level = CASE code WHEN 'house' THEN 4 WHEN 'vacant' THEN 5 WHEN 'retail' THEN 5 WHEN 'apartment' THEN 6 WHEN 'restaurant' THEN 6 WHEN 'office' THEN 7 WHEN 'warehouse' THEN 7 WHEN 'factory' THEN 8 WHEN 'hotel' THEN 9 WHEN 'nightclub' THEN 10 WHEN 'complex' THEN 11 WHEN 'casino' THEN 12 END"
 PSQL "$OLD_ECONOMY; UPDATE settings SET value = '1' WHERE key = 'start.radius_m'" >/dev/null   # no start screen for the older tests
-PSQL "UPDATE properties SET owner_player_id = NULL, acquired_at = NULL WHERE id = 2"
+PSQL "UPDATE properties SET lien = false, bills_owed = 0 WHERE id = 2; UPDATE properties SET owner_player_id = NULL, acquired_at = NULL WHERE id = 2"
 node tests/browser/ui.js "$OUT"
-PSQL "UPDATE properties SET owner_player_id = NULL, acquired_at = NULL WHERE id = 2"
+PSQL "UPDATE properties SET lien = false, bills_owed = 0 WHERE id = 2; UPDATE properties SET owner_player_id = NULL, acquired_at = NULL WHERE id = 2"
 node tests/browser/live.js
-PSQL "UPDATE properties SET owner_player_id = NULL, acquired_at = NULL WHERE id = 2"
+PSQL "UPDATE properties SET lien = false, bills_owed = 0 WHERE id = 2; UPDATE properties SET owner_player_id = NULL, acquired_at = NULL WHERE id = 2"
 node tests/browser/guest.js
 node tests/browser/update.js
-PSQL "UPDATE properties SET owner_player_id = NULL, acquired_at = NULL WHERE id = 2"
+PSQL "UPDATE properties SET lien = false, bills_owed = 0 WHERE id = 2; UPDATE properties SET owner_player_id = NULL, acquired_at = NULL WHERE id = 2"
 node tests/browser/ingame.js
+PSQL "UPDATE properties SET lien = false, bills_owed = 0 WHERE id = 2; UPDATE properties SET owner_player_id = NULL, acquired_at = NULL, condition = 100 WHERE id = 2"
+node tests/browser/bills.js "$OUT"
+PSQL "UPDATE properties SET lien = false, bills_owed = 0 WHERE id = 2; UPDATE properties SET owner_player_id = NULL, acquired_at = NULL WHERE id = 2"
 PSQL "UPDATE settings SET value = '1' WHERE key = 'start.radius_m'" >/dev/null   # no start city: the "tap a street" start
 node tests/browser/move.js "$OUT"
 PSQL "$NEW_ECONOMY; UPDATE properties SET owner_player_id = NULL, acquired_at = NULL WHERE id IN (1, 2, 3); UPDATE settings SET value = '8000' WHERE key = 'start.radius_m'; UPDATE rent_tiers SET share = CASE tier WHEN 'rundown' THEN 100 ELSE 0 END; UPDATE job_kinds SET seconds = 3 WHERE category = 'restaurant'" >/dev/null

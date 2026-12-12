@@ -47,6 +47,7 @@ function CheckAs(string_view type, string_view text) -> string {
     if (type == "RentOffer") { return Check<messages.RentOffer>(text) }
     if (type == "JobOffer") { return Check<messages.JobOffer>(text) }
     if (type == "List<StartCity>") { return Check<List<messages.StartCity>>(text) }
+    if (type == "PropertyBills") { return Check<messages.PropertyBills>(text) }
     if (type == "MapBlock") { return Check<messages.MapBlock>(text) }
     if (type == "TravelState") { return Check<messages.TravelState>(text) }
     if (type == "Trip") { return Check<messages.Trip>(text) }
