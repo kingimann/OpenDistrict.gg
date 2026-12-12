@@ -319,7 +319,7 @@ END $$;
 
 CREATE FUNCTION loot_line(r jsonb) RETURNS text LANGUAGE sql IMMUTABLE AS $$
     SELECT CASE WHEN (r->>'cash')::int = 0 AND jsonb_array_length(r->'things') = 0 THEN 'Nothing worth taking.'
-        ELSE 'You find ' || array_to_string(ARRAY(SELECT x FROM jsonb_array_elements_text(r->'things') x)
+        ELSE 'You find: ' || array_to_string(ARRAY(SELECT x FROM jsonb_array_elements_text(r->'things') x)
             || CASE WHEN (r->>'cash')::int > 0 THEN ARRAY['$' || (r->>'cash')] ELSE ARRAY[]::text[] END, ', ') || '.' END
 $$;
 
@@ -516,13 +516,13 @@ BEGIN
             WHERE NOT EXISTS (SELECT 1 FROM inv_items i WHERE i.inventory_id = mine AND i.slot = g) ORDER BY g LIMIT 1;
             IF s IS NULL THEN
                 INSERT INTO loot_finds (player_id, label) VALUES (NEW.player_id,
-                    format('You saw %s on the ground, but your pockets are full.', lower((SELECT label FROM item_kinds WHERE code = r.item))));
+                    format('You saw a %s on the ground, but your pockets are full.', lower((SELECT label FROM item_kinds WHERE code = r.item))));
             ELSE
                 INSERT INTO inv_items (inventory_id, slot, kind, qty, meta) VALUES (mine, s, r.item, 1,
                     CASE r.item WHEN 'lost_wallet' THEN jsonb_build_object('cash', 15 + floor(random() * 90)::int, 'owner', loot_owner_name())
                                 WHEN 'lost_phone' THEN jsonb_build_object('owner', loot_owner_name()) ELSE '{}' END);
                 INSERT INTO loot_finds (player_id, label) VALUES (NEW.player_id,
-                    format('You found %s and picked it up.', lower((SELECT label FROM item_kinds WHERE code = r.item))));
+                    format('You found a %s and picked it up.', lower((SELECT label FROM item_kinds WHERE code = r.item))));
             END IF;
         END IF;
         got := got + 1;
