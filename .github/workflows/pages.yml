@@ -30,11 +30,25 @@ jobs:
       # so this build needs only the TypeScript compiler.
       - run: npx tsc -p tsconfig.json
       - name: Assemble the site
+        # Each build's code goes under v/<commit>/ and index.html points there, so a browser never mixes old and new
+        # files (GitHub Pages lets browsers cache for ten minutes). version.json names the newest build for the page's
+        # update banner (client/src/updater.ts).
         run: |
-          mkdir -p _site
-          cp client/index.html client/style.css _site/
-          cp -r client/dist client/world _site/
-          find _site/dist -name '*.map' -delete
+          SHA=${GITHUB_SHA::12}
+          VERSION=$(node -e 'console.log(require("./client/CHANGELOG.json")[0].version)')
+          TITLE=$(node -e 'console.log(JSON.stringify(require("./client/CHANGELOG.json")[0].title))')
+          mkdir -p _site/v/$SHA
+          cp -r client/dist _site/v/$SHA/dist
+          find _site/v/$SHA/dist -name '*.map' -delete
+          cp -r client/world _site/
+          cp client/style.css _site/style.css
+          cp client/CHANGELOG.json _site/CHANGELOG.json
+          sed -e "s#src=\"dist/app.js\"#src=\"v/$SHA/dist/app.js\"#" \
+              -e "s#href=\"style.css\"#href=\"style.css?v=$SHA\"#" \
+              -e "s#name=\"openwar-build\" content=\"dev\"#name=\"openwar-build\" content=\"$SHA\"#" \
+              client/index.html > _site/index.html
+          grep -q "v/$SHA/dist/app.js" _site/index.html && grep -q "content=\"$SHA\"" _site/index.html
+          printf '{"version": "%s", "sha": "%s", "built": "%s", "title": %s}\n' "$VERSION" "$SHA" "$(date -u +%FT%TZ)" "$TITLE" > _site/version.json
           cp deploy/pages-config.json _site/config.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

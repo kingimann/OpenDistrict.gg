@@ -5,6 +5,7 @@ import * as Api from "./api.js";
 import { GameMap } from "./map.js";
 import { LiveEvents } from "./live.js";
 import { RealtimeEvents, type RealtimeConfig } from "./realtime.js";
+import { Updater, changelog, changelogHtml } from "./updater.js";
 import type {
   ActionReply, Credentials, GameEvent, TileLoaded, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
   Region, SearchHit, TokenReply,
@@ -291,6 +292,11 @@ $("menu").addEventListener("click", async (e) => {
             ${row("Protected until", p.protectedUntil ? new Date(p.protectedUntil).toLocaleString() : "—")}</dl>`);
         break;
       }
+      case "news": {
+        const list = await changelog();
+        openPanel(`<h2>What's new</h2>` + (list ? changelogHtml(list, esc) : `<p class="muted">The update notes could not be loaded.</p>`));
+        break;
+      }
       case "signout":
         try {
           await Api.post<OkReply>("/api/logout");
@@ -419,6 +425,17 @@ function openLive(): void {
 }
 Api.onTokenChange(() => window.setTimeout(openLive, 0));
 
+// ---- updates of the page itself
+
+const updater = new Updater(() => {
+  $("update").hidden = false;
+});
+$("update-reload").addEventListener("click", () => updater.reload());
+$("update-notes").addEventListener("click", async () => {
+  const list = await changelog();
+  openPanel(`<h2>What's new</h2>` + (list ? changelogHtml(list, esc, updater.currentVersion) : `<p class="muted">The update notes could not be loaded.</p>`));
+});
+
 // ---- start
 
 interface PageConfig {
@@ -458,6 +475,11 @@ async function start(): Promise<void> {
   }
   await loadMe();
   openLive();
+  void updater.start(async (version) => {
+    const list = await changelog();
+    const entry = list?.find((e) => e.version === version);
+    toast(`Updated to version ${version}${entry ? ": " + entry.title : ""}. See "What's new" in the menu.`);
+  });
   let seen = false;
   try {
     seen = sessionStorage.getItem("openwar.seen") === "1";

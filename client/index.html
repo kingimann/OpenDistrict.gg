@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="openwar-build" content="dev">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>OpenWar</title>
 <link rel="stylesheet" href="style.css">
@@ -35,6 +36,7 @@
   <button data-view="ledger">Transactions</button>
   <button data-view="leaderboard">Leaderboard</button>
   <button data-view="profile">Profile</button>
+  <button data-view="news">What's new</button>
   <button data-view="signout">Sign out</button>
 </nav>
 
@@ -44,6 +46,11 @@
 
 <div id="zoom-hint" hidden>Zoom in to see buildings</div>
 <div id="toasts" aria-live="polite"></div>
+<div id="update" hidden role="status">
+  <span>Update available</span>
+  <button type="button" class="link" id="update-notes">What's new</button>
+  <button type="button" class="gold small" id="update-reload">Reload</button>
+</div>
 
 <dialog id="auth">
   <form id="auth-form" method="dialog">
