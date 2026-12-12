@@ -72,11 +72,11 @@ const CSS = `
 .eg-trays button { min-height: 58px; border-radius: 6px; border: 1px solid #4a3a28; background: linear-gradient(180deg, #3a2e22, #2a2118);
   color: var(--text); font-weight: 600; cursor: pointer; }
 /* ---- the phone (client/src/phone.ts): our own four phones */
-#btn-phone { position: fixed; right: var(--s4); bottom: 118px; z-index: 4; background: var(--surface); width: 44px; height: 44px; }
+#btn-phone { position: fixed; right: var(--s4); bottom: 372px; z-index: 4; background: var(--surface); width: 44px; height: 44px; }
 #btn-phone svg { width: 22px; height: 22px; color: var(--gold); }
 #btn-phone b { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
   background: var(--blood-hi); color: #fff; font-size: 11px; line-height: 18px; }
-@media (max-width: 640px), (pointer: coarse) { #btn-phone { right: 10px; bottom: 164px; } }
+@media (max-width: 640px), (pointer: coarse) { #btn-phone { right: 10px; bottom: 172px; } }
 body:has(#panel:not([hidden])) #btn-phone { display: none; }
 /* while the phone is open, messages show at the top, clear of the phone's own buttons */
 body:has(#phone:not([hidden])) #toasts { top: 12px; bottom: auto; z-index: 36; }
