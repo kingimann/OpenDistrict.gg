@@ -71,6 +71,7 @@ export interface TileInfo {
   busy: number;         // of which shops, offices, restaurants, bars, hotels, malls
   condition: number;    // average condition, 0-100 (bills, migration 021)
   area: string | null;  // land use at the tile's centre (residential, commercial, industrial, park, water ...)
+  ready?: boolean;      // its building outlines are loaded (false: nobody is put there yet)
 }
 
 // ---- deterministic randomness
@@ -141,7 +142,6 @@ const AREA_FACTOR: Record<string, number> = { commercial: 1.7, retail: 1.9, resi
   park: 0.8, grass: 0.6, wood: 0.25, cemetery: 0.25, sand: 0.4, railway: 0.2, water: 0 };
 // Where people can walk: not motorways, and not the ramps onto them.
 const NO_WALK = new Set(["motorway", "trunk", "motorway_link", "trunk_link"]);
-const NO_DRIVE = new Set(["pedestrian", "living_street"]);
 
 export function localHour(lon: number, nowMs: number): number {
   const h = (nowMs / 3600000 + lon / 15) % 24;
@@ -184,6 +184,10 @@ interface Path {
   pts: number[];        // flat x, y in world units
   cum: number[];        // metres from the start at each point
   sides: number[];      // per segment: the pavement offset in metres (+ right of the direction of travel)
+  kM: number[];         // metres and the "effort" to get there (turns cost more), for slowing round corners
+  kE: number[];
+  opts: number[];       // the line they actually follow: each point moved onto the pavement or into the lane, with
+                        // mitred corners, so the move from one street's side to the next is smooth
 }
 
 const keyOf = (x: number, y: number): string => `${Math.round(x * 134217728)}:${Math.round(y * 134217728)}`;
@@ -225,7 +229,7 @@ export class Street {
     this.lines = lines;
     this.nodes.clear();
     this.byTile.clear();
-    this.paths.clear();
+    // paths already walked stay as they are (more streets loading must not send anyone somewhere else mid-walk)
     const n = 2 ** STREET_Z;
     lines.forEach((l, li) => {
       for (let i = 0; i + 1 < l.pts.length; i += 2) {
@@ -249,6 +253,53 @@ export class Street {
     }
   }
 
+  // Building outlines (world units), so nobody walks through one: routes avoid paths that run through a building (a
+  // covered passage) and people keep to the edge of the street where buildings stand close.
+  private bGrid = new Map<number, Array<{ minX: number; minY: number; maxX: number; maxY: number; rings: Float64Array[] }>>();
+  private bSource: unknown = null;
+  private readonly blocked = new Map<string, boolean>();   // street stretches that run through a building
+  setBuildings(list: Array<{ minX: number; minY: number; maxX: number; maxY: number; rings: Float64Array[] }>): void {
+    if (list === this.bSource) return;
+    this.bSource = list;
+    this.bGrid.clear();
+    this.blocked.clear();
+    for (const b of list) {
+      for (let x = Math.floor(b.minX * B_CELL); x <= Math.floor(b.maxX * B_CELL); x++) {
+        for (let y = Math.floor(b.minY * B_CELL); y <= Math.floor(b.maxY * B_CELL); y++) {
+          const k = x * B_CELL + y;
+          let a = this.bGrid.get(k);
+          if (!a) this.bGrid.set(k, (a = []));
+          a.push(b);
+        }
+      }
+    }
+  }
+  inBuilding(x: number, y: number): boolean {
+    const list = this.bGrid.get(Math.floor(x * B_CELL) * B_CELL + Math.floor(y * B_CELL));
+    if (!list) return false;
+    for (const b of list) {
+      if (x < b.minX || x > b.maxX || y < b.minY || y > b.maxY) continue;
+      let inside = false;
+      for (const r of b.rings) {
+        for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+          const xi = r[i]!, yi = r[i + 1]!, xj = r[j]!, yj = r[j + 1]!;
+          if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+        }
+      }
+      if (inside) return true;
+    }
+    return false;
+  }
+  // Whether the stretch from a to b, moved `off` metres to its right, runs into a building.
+  private hits(ax: number, ay: number, bx: number, by: number, off: number, mpu: number): boolean {
+    if (this.bGrid.size === 0) return false;
+    const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy), l = len || 1e-12;
+    const ox = (-dy / l) * (off / mpu), oy = (dx / l) * (off / mpu);
+    const n = Math.max(1, Math.ceil((len * mpu) / 3));
+    for (let i = 0; i <= n; i++) if (this.inBuilding(ax + (dx * i) / n + ox, ay + (dy * i) / n + oy)) return true;
+    return false;
+  }
+
   get roadCount(): number {
     return this.lines.length;
   }
@@ -265,6 +316,7 @@ export class Street {
     tiles.sort((a, b) => Math.hypot(a[0] - cx, a[1] - cy) - Math.hypot(b[0] - cx, b[1] - cy));
     const out: Person[] = [];
     const w = Math.floor(now / WINDOW_MS);
+    this.driving = [];
     // a pin goes when it has run out, and (for someone who stood still a while) when they would have gone anyway
     for (const [k, v] of this.pins) {
       if (v.until < now && v.holdSince === null && now > v.born * WINDOW_MS + LIFE_MS + v.delay) this.pins.delete(k);
@@ -274,12 +326,14 @@ export class Street {
       const starts = this.byTile.get(`${tx}/${ty}`);
       if (!starts || starts.length === 0) continue;
       const ti = info(tx, ty);
+      if (ti.ready === false) continue;
       const borns = new Set<number>();
       for (let b = w - GENS + 1; b <= w; b++) borns.add(b);
       // older generations someone is still dealing with
       for (const [id, v] of this.pins) if (id.startsWith(`${tx}/${ty}/`)) borns.add(v.born);
       for (const born of borns) this.spawn(tx, ty, born, now, starts, ti, out, cap);
     }
+    this.follow(now);
     this.respond(now, out);
     this.flee(now, out);
     // forget paths not drawn for a while
@@ -317,6 +371,14 @@ export class Street {
   }
   pinFor(id: string, now: number): void {
     this.pin(id, now + PIN_MS);
+  }
+
+  // The line someone follows (world units, flat x, y), for the route overlay (?routes=1).
+  routeOf(p: Person): number[] | null {
+    for (const [k, v] of this.paths) if (k.startsWith(`${p.id}@`)) return v.path.opts;
+    if (p.responding) for (const [k, v] of this.paths) if (k.startsWith(`report:`) && k.endsWith(`:${p.kind === "car" ? 1 : 0}`)) return v.path.opts;
+    if (p.kind === "gang") return this.paths.get(p.id.slice(0, -1))?.path.opts ?? null;
+    return null;
   }
 
   drawn(): readonly Person[] {
@@ -399,7 +461,7 @@ export class Street {
       const pathKey = `${id}@${born}`;
       let cached = this.paths.get(pathKey);
       if (!cached) {
-        const path = this.walk(local ? pathR : pr, starts, speed * (LIFE_MS / 1000) + 5, kind, metresPerUnit);
+        const path = this.walk(local ? pathR : pr, starts, speed * (LIFE_MS / 1000) + 20, kind, metresPerUnit);
         if (!path) continue;
         cached = { path, seen: now };
         this.paths.set(pathKey, cached);
@@ -407,9 +469,69 @@ export class Street {
       cached.seen = now;
       let along = (age / 1000) * speed;
       if (mood === "drunk") along -= Math.abs(Math.sin(age / 900)) * 1.5;   // stop and sway now and then
+      // at the end of their way early (a dead end, the edge of the streets loaded): they go in, or park, and fade
+      const end = cached.path.kE[cached.path.kE.length - 1]!;
+      let shown = alpha;
+      if (!held && along > end) {
+        shown = Math.min(alpha, 1 - (along - end) / (speed * (FADE_MS / 1000)));
+        if (shown <= 0) continue;
+      }
       const at = place(cached.path, along, metresPerUnit, mood === "drunk" ? Math.sin(age / 700) * 0.8 : 0);
-      out.push({ id, kind, x: at.x, y: at.y, heading: at.heading, alpha, mood, look, name, line, born });
+      const person: Person = { id, kind, x: at.x, y: at.y, heading: at.heading, alpha: shown, mood, look, name, line, born };
+      out.push(person);
+      if (driving) this.driving.push({ p: person, path: cached.path, along, mpu: metresPerUnit });
     }
+  }
+
+  // Cars keep their distance: one closing on another in its lane falls back (smoothly: the gap it keeps grows and
+  // shrinks at walking pace), so they queue instead of driving through each other.
+  private driving: Array<{ p: Person; path: Path; along: number; mpu: number }> = [];
+  private readonly lag = new Map<string, { m: number; at: number }>();
+  private follow(now: number): void {
+    const cars = this.driving;
+    // where each is shown to start with: its gap from last time, shrinking gently as it moves off
+    const lag = new Map<Person, number>(), was = new Map<Person, number>();
+    for (const a of cars) {
+      const had = this.lag.get(a.p.id);
+      const dt = had ? Math.min(1, (now - had.at) / 1000) : 1;
+      const m = had ? Math.max(0, had.m - 3 * dt) : 0;
+      was.set(a.p, had ? had.m + 12 * dt : 12);   // the most it can fall back by now (braking)
+      lag.set(a.p, m);
+      if (m > 0.01) {
+        const at = place(a.path, Math.max(0, a.along - m), a.mpu, 0);
+        [a.p.x, a.p.y, a.p.heading] = [at.x, at.y, at.heading];
+      }
+    }
+    // then anyone too close behind another in its lane falls back; a few rounds, as one falling back can bring the
+    // next one up behind it
+    for (let round = 0; round < 8; round++) {
+      let changed = false;
+      for (const a of cars) {
+        const ca = Math.cos(a.p.heading), sa = Math.sin(a.p.heading);
+        let need = 0;
+        for (const b of cars) {
+          if (b === a || Math.cos(b.p.heading - a.p.heading) < 0.7) continue;
+          const dx = (b.p.x - a.p.x) * a.mpu, dy = (b.p.y - a.p.y) * a.mpu;
+          const ahead = dx * ca + dy * sa, across = Math.abs(-dx * sa + dy * ca);
+          if (ahead > 0 && ahead < FOLLOW_M && across < 1.8) need = Math.max(need, FOLLOW_M - ahead);
+        }
+        if (need > 0.01) {
+          const m = Math.min(lag.get(a.p)! + need, was.get(a.p)!, a.along);
+          if (m > lag.get(a.p)! + 0.01) {
+            lag.set(a.p, m);
+            changed = true;
+            const at = place(a.path, Math.max(0, a.along - m), a.mpu, 0);
+            [a.p.x, a.p.y, a.p.heading] = [at.x, at.y, at.heading];
+          }
+        }
+      }
+      if (!changed) break;
+    }
+    for (const a of cars) {
+      const m = lag.get(a.p)!;
+      if (m > 0.01 || this.lag.has(a.p.id)) this.lag.set(a.p.id, { m, at: now });
+    }
+    if (this.lag.size > 2000) for (const [k, v] of this.lag) if (now - v.at > 10000) this.lag.delete(k);
   }
 
   // A gang group: 2-4 members hanging around one spot of their turf, slowly moving along, in the gang's colour.
@@ -474,7 +596,7 @@ export class Street {
         this.paths.set(key, cached);
       }
       cached.seen = now;
-      const len = cached.path.cum[cached.path.cum.length - 1]!;
+      const len = cached.path.kE[cached.path.kE.length - 1]!;   // the effort to get there (turns slow them)
       const t = Math.min(1, Math.max(0, (now - rep.from) / Math.max(5000, rep.due - rep.from)));
       const at = place(cached.path, len * t + (t >= 1 ? Math.sin(now / 3000 + k) * 6 : 0), mpu, 0);
       const pr = rng(hash(key));
@@ -508,130 +630,358 @@ export class Street {
     }
   }
 
-  // A path from a seeded road point in the tile, `metres` long, turning at junctions by the seed. Cars keep to the way
-  // one-way roads go (and stop at the end of one rather than turn round); people walk either way.
+  // A route from a seeded road point in the tile, at least `metres` long: legs along the street graph, each the shortest
+  // way to a destination 120-450 m off (police on foot: a loop round their beat; a goal given: straight there). People
+  // keep to the pavement of the street they are on (further out on wider streets, on the path itself on footpaths) and
+  // cross at junctions; cars keep to their lane (the right, or the left where traffic drives on the left), keep to
+  // one-way streets and slow down for turns. Nobody turns back except at a dead end.
   private walk(r: () => number, starts: Array<[number, number]>, metres: number, kind: PersonKind, mpu: number,
     goal: { x: number; y: number } | null = null): Path | null {
     const driving = kind === "car" || kind === "traffic";
-    const ok = (k: string): boolean => (driving ? !NO_DRIVE.has(k) && k !== "service" : !NO_WALK.has(k));
+    const ok = (k: string): boolean => (driving ? DRIVE.has(k) : !NO_WALK.has(k) && k !== "construction");
     const count = (l: Line): number => l.pts.length / 2;
-    // the ways one may go from point v of line l: +1 (along its points) and/or -1
-    const ways = (l: Line, v: number): number[] => {
-      const out: number[] = [];
-      for (const d of [1, -1]) {
-        if (v + d < 0 || v + d >= count(l)) continue;
-        if (driving && l.o !== 0 && d !== l.o) continue;
-        out.push(d);
+    let start: [number, number] | null = null;
+    for (let tries = 0; tries < 8 && !start; tries++) {
+      const st = starts[Math.floor(r() * starts.length) % starts.length]!;
+      const l = this.lines[st[0]]!;
+      if (ok(l.k) && count(l) >= 2) start = st;
+    }
+    if (!start) return null;
+    const sl = this.lines[start[0]]!;
+    const sx = sl.pts[start[1] * 2]!, sy = sl.pts[start[1] * 2 + 1]!;
+    const lon = sx * 360 - 180, lat = (Math.atan(Math.sinh(Math.PI * (1 - 2 * sy))) * 180) / Math.PI;
+    const hand = driving && leftHand(lon, lat) ? -1 : 1;
+    const side = (r() < 0.5 ? -1 : 1);                  // which pavement a person keeps to (of the way they go)
+    const jitter = r() * 1.2;
+    const offset = (l: Line): number => driving ? (l.o !== 0 ? 0 : hand * LANE(l.k)) : side * (PAVEMENT(l.k) + (PAVEMENT(l.k) > 1 ? jitter : 0));
+    const pts: number[] = [sx, sy], cum = [0], sides: number[] = [];
+    let total = 0;
+    let here = keyOf(sx, sy), prev: string | null = null;
+    const beat: Array<{ x: number; y: number }> = [];
+    if (kind === "police" && !goal) {
+      for (let k = 0; k < 2; k++) {
+        const a = r() * Math.PI * 2, m = (120 + r() * 120) / mpu;
+        beat.push({ x: sx + Math.cos(a) * m, y: sy + Math.sin(a) * m });
+      }
+      beat.push({ x: sx, y: sy });
+    }
+    for (let leg = 0; leg < 14 && total < metres; leg++) {
+      const hp = this.point(here);
+      if (!hp) break;
+      const reach = goal ? 1500 : kind === "police" ? 300 : 120 + r() * 330;
+      const a = r() * Math.PI * 2;
+      const target = goal ?? (beat.length ? beat[leg % beat.length]! : { x: hp[0] + (Math.cos(a) * reach) / mpu, y: hp[1] + (Math.sin(a) * reach) / mpu });
+      const way = this.route(here, prev, target, reach, driving, ok, goal !== null || beat.length > 0, mpu);
+      if (!way || way.length < 2) break;
+      for (let i = 1; i < way.length; i++) {
+        const [k, li] = way[i]!;
+        const q = this.point(k)!;
+        const px = pts[pts.length - 2]!, py = pts[pts.length - 1]!;
+        const d = Math.hypot(q[0] - px, q[1] - py) * mpu;
+        if (d < 0.01) continue;
+        // closer in where buildings stand at the edge of the street
+        let off = offset(this.lines[li]!);
+        const prevKey = way[i - 1]![0];
+        for (const f of [1, 0.6, 0.3, 0]) {
+          if (f === 0) { off = 0; break; }
+          const ck = `${prevKey}|${k}|${(off * f).toFixed(1)}`;
+          let hit = this.blocked.get(ck);
+          if (hit === undefined) this.blocked.set(ck, (hit = this.hits(px, py, q[0], q[1], off * f, mpu)));
+          if (!hit) { off *= f; break; }
+        }
+        pts.push(q[0], q[1]);
+        total += d;
+        cum.push(total);
+        sides.push(off);
+      }
+      prev = way[way.length - 2]![0];
+      here = way[way.length - 1]![0];
+      if (goal) break;   // police at the report: they stop there
+    }
+    if (cum.length < 2) return null;
+    // the pavement side changes gradually (at most half a metre sideways per metre walked), never in a jump
+    const lens = sides.map((_, j) => cum[j + 1]! - cum[j]!);
+    for (let pass = 0; pass < 2; pass++) {
+      for (let j = 1; j < sides.length; j++) {
+        const lim = Math.abs(sides[j - 1]!) + 0.5 * lens[j]!;
+        if (Math.abs(sides[j]!) > lim) sides[j] = Math.sign(sides[j]!) * lim;
+      }
+      for (let j = sides.length - 2; j >= 0; j--) {
+        const lim = Math.abs(sides[j + 1]!) + 0.5 * lens[j]!;
+        if (Math.abs(sides[j]!) > lim) sides[j] = Math.sign(sides[j]!) * lim;
+      }
+    }
+    // the line walked, pulled in wherever it would clip a building
+    let opts = offsetLine(pts, sides, mpu);
+    for (let round = 0; round < 3 && !driving && this.bGrid.size; round++) {
+      let moved = false;
+      for (let j = 0; j < sides.length; j++) {
+        if (sides[j] === 0) continue;
+        if (this.hits(opts[j * 2]!, opts[j * 2 + 1]!, opts[j * 2 + 2]!, opts[j * 2 + 3]!, 0, mpu)) {
+          sides[j] = Math.abs(sides[j]!) < 0.5 ? 0 : sides[j]! * 0.4;
+          moved = true;
+        }
+      }
+      if (!moved) break;
+      opts = offsetLine(pts, sides, mpu);
+    }
+    // distances along the line actually walked (round the outside of a corner is further than round the inside)
+    const wc = [0];
+    for (let j = 1; j < cum.length; j++) wc.push(wc[j - 1]! + Math.hypot(opts[j * 2]! - opts[j * 2 - 2]!, opts[j * 2 + 1]! - opts[j * 2 - 1]!) * mpu);
+    const walked = wc[wc.length - 1]!;
+    // slower round corners: each turn costs extra "effort" spread over the 10 m either side of it
+    const kM: number[] = [0], kE: number[] = [0];
+    let effort = 0, at = 0;
+    const push = (m: number, e: number): void => {
+      if (m <= kM[kM.length - 1]!) { kE[kE.length - 1] = Math.max(kE[kE.length - 1]!, e); return; }
+      kM.push(m);
+      kE.push(e);
+    };
+    for (let i = 1; i < cum.length - 1; i++) {
+      const ax = pts[i * 2]! - pts[i * 2 - 2]!, ay = pts[i * 2 + 1]! - pts[i * 2 - 1]!;
+      const bx = pts[i * 2 + 2]! - pts[i * 2]!, by = pts[i * 2 + 3]! - pts[i * 2 + 1]!;
+      const turn = Math.abs(Math.atan2(ax * by - ay * bx, ax * bx + ay * by));   // 0 straight on, pi right back
+      if (turn < 0.35) continue;
+      const pen = (driving ? 14 : 1.2) * (turn / (Math.PI / 2));
+      const rr = Math.min(10, (wc[i]! - wc[i - 1]!) / 2, (wc[i + 1]! - wc[i]!) / 2);
+      if (rr < 0.5) continue;
+      effort += wc[i]! - rr - at;
+      push(wc[i]! - rr, effort);
+      effort += 2 * rr + pen;
+      push(wc[i]! + rr, effort);
+      at = wc[i]! + rr;
+    }
+    effort += walked - at;
+    push(walked, effort);
+    return { pts, cum: wc, sides, kM, kE, opts };
+  }
+
+  private point(key: string): [number, number] | null {
+    const at = this.nodes.get(key);
+    if (!at || !at.length) return null;
+    const l = this.lines[at[0]![0]]!;
+    return [l.pts[at[0]![1] * 2]!, l.pts[at[0]![1] * 2 + 1]!];
+  }
+
+  // The shortest way along the streets from road point `from` (not straight back to `back` unless there is no other
+  // way: a dead end) to the reachable point within `reach` metres that is nearest `target` (at least 60% of the way out,
+  // unless `exact`). As [point key, line it was reached along], from `from` on.
+  private route(from: string, back: string | null, target: { x: number; y: number }, reach: number, driving: boolean,
+    ok: (k: string) => boolean, exact: boolean, mpu: number): Array<[string, number]> | null {
+    const dist = new Map<string, number>([[from, 0]]);
+    const via = new Map<string, [string, number]>();
+    const heap = new Heap();
+    heap.push(0, from);
+    const neighbours = (k: string): Array<[string, number, number]> => {
+      const out: Array<[string, number, number]> = [];
+      for (const [li, vi] of this.nodes.get(k) ?? []) {
+        const l = this.lines[li]!;
+        if (!ok(l.k)) continue;
+        for (const d of [1, -1]) {
+          const v2 = vi + d;
+          if (v2 < 0 || v2 >= l.pts.length / 2) continue;
+          if (driving && l.o !== 0 && d !== l.o) continue;
+          const x = l.pts[v2 * 2]!, y = l.pts[v2 * 2 + 1]!;
+          out.push([keyOf(x, y), li, Math.hypot(x - l.pts[vi * 2]!, y - l.pts[vi * 2 + 1]!) * mpu]);
+        }
       }
       return out;
     };
-    let start: [number, number] | null = null;
-    for (let tries = 0; tries < 6 && !start; tries++) {
-      const s = starts[Math.floor(r() * starts.length) % starts.length]!;
-      const l = this.lines[s[0]]!;
-      if (ok(l.k) && l.pts.length >= 4 && ways(l, s[1]).length > 0) start = s;
-    }
-    if (!start) return null;
-    let [li, vi] = start;
-    let line = this.lines[li]!;
-    const first = ways(line, vi);
-    let dir = first[Math.floor(r() * first.length) % first.length]!;
-    // on the pavement either side for people; cars on the right of a two-way road, in the middle of a one-way one
-    const side = driving ? (line.o !== 0 ? 0 : 2.2) : (r() < 0.5 ? -1 : 1) * (3 + r() * 2.5);
-    const pts = [line.pts[vi * 2]!, line.pts[vi * 2 + 1]!];
-    const cum = [0];
-    const sides: number[] = [];
-    let total = 0;
-    // Where they are going: the goal given (police heading to a report), or somewhere 150-400 m off in a direction of
-    // their own, then the next such place once there. At junctions they take the way that gets them closer (mostly),
-    // so they walk to places instead of wandering, and never turn back except at a dead end.
-    const sx0 = line.pts[vi * 2]!, sy0 = line.pts[vi * 2 + 1]!;
-    const pickGoal = (fx: number, fy: number): { x: number; y: number } => {
-      const a = r() * Math.PI * 2, m = (150 + r() * 250) / mpu;
-      return { x: fx + Math.cos(a) * m, y: fy + Math.sin(a) * m };
-    };
-    let target = goal ?? pickGoal(sx0, sy0);
-    const far = (l: Line, v: number, d: number): number => {
-      const k = Math.min(count(l) - 1, Math.max(0, v + d));
-      return Math.hypot(l.pts[k * 2]! - target.x, l.pts[k * 2 + 1]! - target.y);
-    };
-    // carry on from point vi of the current line into another line meeting there: the way closer to the goal (most
-    // of the time; a person sometimes takes another way), if one may be taken. `stay`: also consider going straight on.
-    const turn = (stay = false): boolean => {
-      const here = this.nodes.get(keyOf(line.pts[vi * 2]!, line.pts[vi * 2 + 1]!)) ?? [];
-      const options: Array<[number, number, number, number]> = [];
-      for (const [l2, v2] of here) {
-        const l = this.lines[l2]!;
-        if (l2 === li || !ok(l.k) || count(l) < 2) continue;
-        for (const d of ways(l, v2)) options.push([l2, v2, d, far(l, v2, d)]);
+    const firstOut = neighbours(from).filter((n) => n[0] !== back);
+    const deadEnd = firstOut.length === 0;
+    let best: string | null = null, bestScore = Infinity, far: string | null = null, farD = 0;
+    let explored = 0;
+    while (heap.size && explored < 4000) {
+      const [d, k] = heap.pop()!;
+      if (d > (dist.get(k) ?? Infinity)) continue;
+      explored++;
+      if (k !== from) {
+        const q = this.point(k)!;
+        const score = Math.hypot(q[0] - target.x, q[1] - target.y);
+        if ((exact || d >= reach * 0.6) && score < bestScore) { bestScore = score; best = k; }
+        if (d > farD) { farD = d; far = k; }
       }
-      if (options.length === 0) return false;
-      options.sort((a, b) => a[3] - b[3]);
-      const pick = r() < 0.8 ? options[0]! : options[Math.floor(r() * options.length) % options.length]!;
-      if (stay && pick[3] >= far(line, vi, dir)) return false;   // straight on is as good
-      [li, vi, dir] = [pick[0], pick[1], pick[2]];
-      line = this.lines[li]!;
-      return true;
-    };
-    for (let steps = 0; steps < 400 && total < metres; steps++) {
-      let next = vi + dir;
-      if (next < 0 || next >= count(line)) {
-        // the end of this line: carry on along another line from the same point, or turn round at a dead end
-        if (!turn()) {
-          if (driving && line.o !== 0) break;   // the end of a one-way road with nowhere to go: the car stops
-          dir = -dir;
+      for (const [k2, li, w] of neighbours(k)) {
+        if (k === from && k2 === back && !deadEnd) continue;
+        if (!driving && this.bGrid.size) {
+          // not through a building (a covered passage, a path drawn across a roof); known once per stretch
+          const ek = k < k2 ? `${k}|${k2}` : `${k2}|${k}`;
+          let blocked = this.blocked.get(ek);
+          if (blocked === undefined) {
+            const a = this.point(k)!, b = this.point(k2)!;
+            blocked = this.hits(a[0], a[1], b[0], b[1], 0, mpu);
+            this.blocked.set(ek, blocked);
+          }
+          if (blocked) continue;
         }
-        next = vi + dir;
-        if (next < 0 || next >= count(line)) break;
-      } else if (steps > 0) {
-        // a junction in the middle of a line: turn into the crossing street if it leads closer to the goal
-        const here = this.nodes.get(keyOf(line.pts[vi * 2]!, line.pts[vi * 2 + 1]!));
-        if (here && here.length > 1 && turn(true)) next = vi + dir;
-      }
-      const x = line.pts[next * 2]!, y = line.pts[next * 2 + 1]!;
-      const px = pts[pts.length - 2]!, py = pts[pts.length - 1]!;
-      const d = Math.hypot(x - px, y - py) * mpu;
-      vi = next;
-      if (d < 0.01) continue;
-      pts.push(x, y);
-      total += d;
-      cum.push(total);
-      sides.push(driving ? (line.o !== 0 ? 0 : 2.2) : side);
-      if (Math.hypot(x - target.x, y - target.y) * mpu < 30) {
-        if (goal) break;                  // police at the report: they stop there
-        target = pickGoal(x, y);          // there: on to the next place
+        const nd = d + w;
+        if (nd > reach * 1.4 || nd >= (dist.get(k2) ?? Infinity)) continue;
+        dist.set(k2, nd);
+        via.set(k2, [k, li]);
+        heap.push(nd, k2);
       }
     }
-    return cum.length >= 2 ? { pts, cum, sides } : null;
+    const end = best ?? far;
+    if (!end) return null;
+    const out: Array<[string, number]> = [];
+    for (let k: string | undefined = end; k !== undefined && k !== from; k = via.get(k)?.[0]) out.push([k, via.get(k)![1]]);
+    out.push([from, -1]);
+    return out.reverse();
   }
 }
 
-// The point `along` metres down a path, moved sideways onto the pavement (plus `sway` metres).
+// A small binary heap of [priority, key].
+class Heap {
+  private a: Array<[number, string]> = [];
+  get size(): number {
+    return this.a.length;
+  }
+  push(p: number, k: string): void {
+    const a = this.a;
+    a.push([p, k]);
+    for (let i = a.length - 1; i > 0;) {
+      const j = (i - 1) >> 1;
+      if (a[j]![0] <= a[i]![0]) break;
+      [a[i], a[j]] = [a[j]!, a[i]!];
+      i = j;
+    }
+  }
+  pop(): [number, string] | undefined {
+    const a = this.a;
+    const top = a[0];
+    const last = a.pop();
+    if (a.length && last) {
+      a[0] = last;
+      for (let i = 0; ;) {
+        const l = i * 2 + 1, r = l + 1;
+        let m = i;
+        if (l < a.length && a[l]![0] < a[m]![0]) m = l;
+        if (r < a.length && a[r]![0] < a[m]![0]) m = r;
+        if (m === i) break;
+        [a[i], a[m]] = [a[m]!, a[i]!];
+        i = m;
+      }
+    }
+    return top;
+  }
+}
+
+// How far from the middle of a street people walk (metres): on the pavement, further out on wider streets; on the path
+// itself on footpaths and squares.
+const PAVEMENT = (k: string): number =>
+  /^(footway|path|pedestrian|steps|cycleway|track|bridleway|corridor)$/.test(k) ? 0.6
+    : /^(service|living_street)$/.test(k) ? 0.8
+      : /^(primary|primary_link|trunk|trunk_link)$/.test(k) ? 8.5
+        : /^(secondary|secondary_link)$/.test(k) ? 7 : /^(tertiary|tertiary_link)$/.test(k) ? 5.5 : 4.2;
+// How far from the middle of a two-way street a car drives (metres): the middle of its lane.
+const LANE = (k: string): number => (/^(primary|secondary|trunk|motorway)/.test(k) ? 3 : /^tertiary/.test(k) ? 2.2 : 1.7);
+const FOLLOW_M = 9;       // a car keeps this far behind the one ahead in its lane (metres, front to front)
+const B_CELL = 2 ** 20;   // building lookup cells: about 38 m at the equator
+const DRIVE = new Set(["motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link", "secondary",
+  "secondary_link", "tertiary", "tertiary_link", "unclassified", "residential", "road"]);
+
+// Where traffic drives on the left (roughly, by country boxes): the UK and Ireland, Japan, South Asia, much of
+// South-East Asia, Australia and New Zealand, southern and eastern Africa, Hong Kong.
+const LEFT: Array<[number, number, number, number]> = [[-11, 49.8, 2, 61], [128, 24, 146, 46], [60.8, 5, 92.7, 30],
+  [73, 30, 89, 36.5], [95, -11, 141, 7], [97.3, 5.5, 105.7, 20.5], [112, -44, 154, -10], [166, -47.5, 179, -34],
+  [16, -35, 33, -17], [29, -12, 42, 5], [113.8, 22.1, 114.5, 22.6]];
+export function leftHand(lon: number, lat: number): boolean {
+  return LEFT.some(([w, s, e, n]) => lon >= w && lon <= e && lat >= s && lat <= n);
+}
+
+// The point `along` (effort: metres, plus extra round turns) down a path, moved sideways onto the pavement or into the
+// lane (plus `sway` metres). The side and the heading ease from one street's to the next over a few metres either
+// side of a corner, so nobody jumps across it or spins.
 function place(p: Path, along: number, mpu: number, sway: number): { x: number; y: number; heading: number } {
+  // effort to metres
+  let want = along;
+  if (p.kE.length > 1) {
+    const e = Math.max(0, Math.min(p.kE[p.kE.length - 1]!, along));
+    let j = 1;
+    while (j < p.kE.length - 1 && p.kE[j]! < e) j++;
+    const e0 = p.kE[j - 1]!, e1 = p.kE[j]!;
+    want = p.kM[j - 1]! + (e1 > e0 ? ((e - e0) / (e1 - e0)) * (p.kM[j]! - p.kM[j - 1]!) : 0);
+  }
   const total = p.cum[p.cum.length - 1]!;
-  const want = Math.max(0, Math.min(total, along));
+  want = Math.max(0, Math.min(total, want));
   let k = 1;
   while (k < p.cum.length - 1 && p.cum[k]! < want) k++;
   const a = p.cum[k - 1]!, b = p.cum[k]!, t = b > a ? (want - a) / (b - a) : 1;
-  const i = (k - 1) * 2;
-  const x0 = p.pts[i]!, y0 = p.pts[i + 1]!, x1 = p.pts[i + 2]!, y1 = p.pts[i + 3]!;
-  const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1;
-  // right of the direction of travel, with y down: (-dy, dx); round a corner the side eases from one street's to the
-  // next over the last and first 3 m, so nobody jumps across it
-  const side = (j: number): [number, number] => {
-    const ax = p.pts[j * 2]!, ay = p.pts[j * 2 + 1]!, ex = p.pts[j * 2 + 2]! - ax, ey = p.pts[j * 2 + 3]! - ay;
-    const l = Math.hypot(ex, ey) || 1, o = ((p.sides[j] ?? 0) + sway) / mpu;
-    return [(-ey / l) * o, (ex / l) * o];
+  const i = (k - 1) * 2, o = p.opts;
+  const x0 = o[i]!, y0 = o[i + 1]!, x1 = o[i + 2]!, y1 = o[i + 3]!;
+  // the way a stretch goes (the street's own way where the moved stretch has shrunk to nothing)
+  const dirOf = (j: number): number => {
+    const dx = o[j * 2 + 2]! - o[j * 2]!, dy = o[j * 2 + 3]! - o[j * 2 + 1]!;
+    if (Math.hypot(dx, dy) * mpu < 0.05) return Math.atan2(p.pts[j * 2 + 3]! - p.pts[j * 2 + 1]!, p.pts[j * 2 + 2]! - p.pts[j * 2]!);
+    return Math.atan2(dy, dx);
   };
-  let [ox, oy] = side(k - 1);
-  const EASE = 3;
+  // the heading turns with the street over the 2 m either side of a corner
+  let heading = dirOf(k - 1);
+  const EASE = 2;
   const other = b - want < EASE && k < p.cum.length - 1 ? [k, b - want] : want - a < EASE && k > 1 ? [k - 2, want - a] : null;
   if (other) {
-    const w = 0.5 * (1 - other[1]! / EASE), [px, py] = side(other[0]!);
-    ox = ox * (1 - w) + px * w;
-    oy = oy * (1 - w) + py * w;
+    const w = 0.5 * (1 - other[1]! / EASE);
+    let dh = dirOf(other[0]!) - heading;
+    while (dh > Math.PI) dh -= 2 * Math.PI;
+    while (dh < -Math.PI) dh += 2 * Math.PI;
+    heading += dh * w;
   }
-  return { x: x0 + dx * t + ox, y: y0 + dy * t + oy, heading: Math.atan2(dy, dx) };
+  let x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
+  if (sway) {
+    x += (-Math.sin(heading) * sway) / mpu;
+    y += (Math.cos(heading) * sway) / mpu;
+  }
+  return { x, y, heading };
+}
+
+// The path's points moved `sides` metres to the right of the way it goes (left when negative): where two stretches
+// meet, the point where their moved lines cross (a mitre), or halfway between when they run (almost) the same way or
+// right back, or the corner would be far out.
+function offsetLine(pts: number[], sides: number[], mpu: number): number[] {
+  const n = pts.length / 2, out: number[] = [];
+  const norm = (j: number): [number, number, number, number] => {
+    const dx = pts[j * 2 + 2]! - pts[j * 2]!, dy = pts[j * 2 + 3]! - pts[j * 2 + 1]!, l = Math.hypot(dx, dy) || 1e-12;
+    return [dx / l, dy / l, -dy / l, dx / l];   // direction, then right (y down)
+  };
+  for (let v = 0; v < n; v++) {
+    const px = pts[v * 2]!, py = pts[v * 2 + 1]!;
+    if (v === 0 || v === n - 1) {
+      const j = v === 0 ? 0 : n - 2, [, , rx, ry] = norm(j), o = (sides[j] ?? 0) / mpu;
+      out.push(px + rx * o, py + ry * o);
+      continue;
+    }
+    const [ax, ay, rax, ray] = norm(v - 1), [bx, by, rbx, rby] = norm(v);
+    const oa = (sides[v - 1] ?? 0) / mpu, ob = (sides[v] ?? 0) / mpu;
+    const pax = px + rax * oa, pay = py + ray * oa, pbx = px + rbx * ob, pby = py + rby * ob;
+    const cross = ax * by - ay * bx;
+    let mx = (pax + pbx) / 2, my = (pay + pby) / 2;
+    if (Math.abs(cross) > 0.2) {
+      // pa + s*a = pb + u*b
+      const s = ((pbx - pax) * by - (pby - pay) * bx) / cross;
+      const cx = pax + ax * s, cy = pay + ay * s;
+      if (Math.hypot(cx - px, cy - py) <= 1.6 * Math.max(Math.abs(oa), Math.abs(ob), 1 / mpu)) {
+        mx = cx;
+        my = cy;
+      }
+    }
+    out.push(mx, my);
+  }
+  // no folds: a moved stretch that would run backwards (a tight inner corner) shrinks to a point
+  for (let pass = 0; pass < 6; pass++) {
+    let folded = false;
+    for (let j = 0; j + 1 < n; j++) {
+      const cx = pts[j * 2 + 2]! - pts[j * 2]!, cy = pts[j * 2 + 3]! - pts[j * 2 + 1]!;
+      const ox = out[j * 2 + 2]! - out[j * 2]!, oy = out[j * 2 + 3]! - out[j * 2 + 1]!;
+      if (ox * cx + oy * cy < 0) {
+        const mx = (out[j * 2]! + out[j * 2 + 2]!) / 2, my = (out[j * 2 + 1]! + out[j * 2 + 3]!) / 2;
+        out[j * 2] = out[j * 2 + 2] = mx;
+        out[j * 2 + 1] = out[j * 2 + 3] = my;
+        folded = true;
+      }
+    }
+    if (!folded) break;
+  }
+  return out;
 }
 
 // ---- drawing (top-down, our own simple shapes)

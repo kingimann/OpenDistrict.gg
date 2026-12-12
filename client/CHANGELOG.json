@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.22",
+    "date": "2026-12-12",
+    "title": "People and cars move properly",
+    "notes": [
+      "Everyone on the street has somewhere to go and follows the streets all the way there: no more turning round in the middle of a block.",
+      "People walk on the pavement and cross at junctions, never through buildings; on footpaths and lanes they walk down the middle.",
+      "Cars keep to their lane (on the left where traffic drives on the left), follow one-way streets, slow down for turns and keep their distance from the car ahead.",
+      "Police on foot walk a beat, and police answering a call take the streets to get there.",
+      "Big cities load much faster the first time you visit them."
+    ]
+  },
+  {
     "version": "0.21",
     "date": "2026-12-12",
     "title": "A smarter street",

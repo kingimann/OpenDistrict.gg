@@ -160,6 +160,45 @@ they would react, whether they recognise you, and the risk and reward of a crime
 with, from the street drawn round them, whether they are alone, how many are watching and how far the nearest police
 are. A mouse over someone shows a tooltip. The top bar shows notoriety, the wanted stars and the report countdown.
 
+## How people and cars move (2026-12-12, after the owner: "how they move doesn't make sense")
+
+**Routes.** Everyone has a destination and the whole way there, found on the street graph (Dijkstra over the road
+points, `Street.route`): a place 120-450 m off for people and cars, a loop of two points round their beat for police on
+foot, the reported place for police answering a call. They follow it to the end, then plan the next leg from there,
+never straight back the way they came unless it is a dead end. Cars use only streets cars may use (not footways,
+cycleways, steps, service lanes or pedestrian streets) and only the way one-way streets go. Routes avoid stretches
+that run through a building's outline (covered passages); nobody is put on a part of the street before its buildings
+are loaded.
+
+**Where on the street.** People keep to the pavement of the street they are on: 4.2 m from the middle of a
+residential street, 5.5 m on tertiary, 7 m on secondary and 8.5 m on primary roads, down the middle of footpaths and
+laneways. Where a building stands close they keep in further. They change sides at junctions only. Cars drive in the
+middle of their lane: the right, or the left where traffic drives on the left (`leftHand`: the UK, Japan, South Asia,
+and others). They drive down the middle of a one-way street.
+
+**Smooth.** The line followed is the route moved sideways, with mitred corners and no folds; the offset changes by at
+most half a metre per metre walked. Speed is measured along that line, so nobody speeds round the outside of a
+corner. Cars slow down for turns: a 90-degree turn costs about 14 m of extra "effort" over the 20 m around it. The
+heading turns with the street. Cars keep 9 m from the one ahead in their lane: they brake quickly and move off
+gently, never in a jump. Someone whose way ends early (a dead end, the edge of what is loaded) goes in or parks, and
+fades out. Routes already walked are kept when more streets load, so nobody is sent somewhere else mid-walk.
+
+**Checked.** `tests/street_sim.mjs` runs 10 minutes on real streets and buildings near Kensington Market, Toronto
+(`tests/fixtures/street_toronto.json`). It watches everyone each second (271 people, 199 cars) and counts:
+
+| | before (as in 0.21) | after |
+|---|---|---|
+| U-turns not at a dead end | 200 | 0 |
+| steps off the streets | 10,725 | 0 |
+| people inside a building | 4,810 | 0 |
+| cars on the wrong side of a two-way street | 1,983 | 0 |
+| cars against a one-way street | 1,933 | 0 |
+| jumps (faster than they could go) | 182 | 0 |
+| cars closer than 4 m behind another | not measured | 0 |
+
+Watched live on the map with `?routes=1`, which draws everyone's planned route: over 2 minutes in Kensington Market
+(143 people), 0 U-turns, 0 inside buildings, 0 jumps.
+
 ## Phases
 
 1. Pedestrians and police on the map (client, deterministic), talking. **Done** (`client/src/street.ts`, drawn on a

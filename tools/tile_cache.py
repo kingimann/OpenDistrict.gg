@@ -65,6 +65,13 @@ def build(pbf, out, radius_km, centre):
         return math.hypot(dx, dy) <= radius_km
 
     tiles = {}
+    # the area kept: the radius's box (anything outside it is skipped as it is read, so a whole state's extract fits)
+    kx = radius_km / (111.32 * math.cos(math.radians(centre[1]))) * 1.05
+    ky = radius_km / 110.57 * 1.05
+    keep = (centre[0] - kx, centre[1] - ky, centre[0] + kx, centre[1] + ky)
+
+    def kept(lon, lat):
+        return keep[0] <= lon <= keep[2] and keep[1] <= lat <= keep[3]
 
     def add(key, el):
         tiles.setdefault(key, []).append(el)
@@ -90,7 +97,7 @@ def build(pbf, out, radius_km, centre):
     # pass 2: ways and places, with node places
     class Ways(osmium.SimpleHandler):
         def node(self, n):
-            if "place" in n.tags and "name" in n.tags and n.location.valid():
+            if "place" in n.tags and "name" in n.tags and n.location.valid() and kept(n.location.lon, n.location.lat):
                 k = tile_of(n.location.lon, n.location.lat)
                 add(k, {"type": "node", "id": n.id, "lat": round(n.location.lat, 7), "lon": round(n.location.lon, 7),
                         "tags": tags_of({t.k: t.v for t in n.tags})})
@@ -100,7 +107,7 @@ def build(pbf, out, radius_km, centre):
             if not want and w.id not in members:
                 return
             pts = [(round(p.lon, 7), round(p.lat, 7)) for p in w.nodes if p.location.valid()]
-            if len(pts) < 2:
+            if len(pts) < 2 or not any(kept(lo, la) for lo, la in pts):
                 return
             if w.id in members:
                 geoms[w.id] = pts
@@ -118,7 +125,12 @@ def build(pbf, out, radius_km, centre):
                             seen.add((x, y))
                             add((x, y), el)
 
-    Ways().apply_file(pbf, locations=True)
+    # node places: in memory for a city's extract, in a file beside the output for a bigger one
+    idx = f"sparse_file_array,{os.path.join(out, 'nodes.idx')}" if os.path.getsize(pbf) > 150e6 else "flex_mem"
+    os.makedirs(out, exist_ok=True)
+    Ways().apply_file(pbf, locations=True, idx=idx)
+    if idx != "flex_mem":
+        os.remove(os.path.join(out, "nodes.idx"))
 
     os.makedirs(os.path.join(out, "z16"), exist_ok=True)
     os.makedirs(os.path.join(out, "rel"), exist_ok=True)

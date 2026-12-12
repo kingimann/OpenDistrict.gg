@@ -74,6 +74,8 @@ function hideSplash(): void {
   window.setTimeout(hideSplash, 8000);   // never in the way for long
 }
 const map = new GameMap($<HTMLCanvasElement>("map"));
+// ?routes=1 (watching how people move): the map is reachable from the browser's console and the browser tests
+if (new URLSearchParams(location.search).get("routes") === "1") (window as unknown as { openwarMap: GameMap }).openwarMap = map;
 // Live events: Supabase Realtime when the page is configured for it (config.json, written when OpenWar is deployed on
 // Supabase), else the native server's SSE stream.
 let live: LiveEvents | RealtimeEvents = new LiveEvents();
