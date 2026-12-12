@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.20",
+    "date": "2026-12-12",
+    "title": "Smaller map pieces",
+    "notes": [
+      "The map now loads in small pieces around you as you walk, and lets go of what is far behind you, so it stays light on long walks."
+    ]
+  },
+  {
     "version": "0.19.1",
     "date": "2026-12-12",
     "title": "People stay while you deal with them",

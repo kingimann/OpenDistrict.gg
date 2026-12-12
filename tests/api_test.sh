@@ -160,6 +160,16 @@ OPENWAR_DB_PORT=5432 OPENWAR_DB_HOST=127.0.0.1 OPENWAR_DB_TLS=disable OPENWAR_DB
   OPENWAR_OVERPASS_URL=http://127.0.0.1:18090/api/interpreter OPENWAR_MAPPER_GAP_MS=0 ./build/openwar-mapper once >/dev/null
 kill $FAKE
 ok "$(PSQL "SELECT string_agg(x::text, ',' ORDER BY done_at) FROM map_tiles WHERE x IN (1, 2, 3) AND state = 'done'")" "1,2" "the tile asked for again goes first, a stale one waits"
+# small pieces (027): zoom 16, about 500 m; inside a loaded zoom-14 tile they are done already
+P16X=$((PX * 4 + 1)); P16Y=$((PY * 4 + 2))
+ok "$(curl -s -XPOST "$B/api/map/want?tiles=16/$P16X/$P16Y" | jq -r '.tiles[0].state')" "done" "a zoom-16 piece inside a loaded zoom-14 tile is there already"
+ok "$(curl -s -XPOST "$B/api/map/want?tiles=16/41/43,16/99999999/1,15/3/3" | jq -c '[.tiles[] | [.z, .x, .y, .state]]')" '[[16,41,43,"wanted"]]' "a new zoom-16 piece is wanted; other zooms and impossible tiles are not"
+python3 tests/fake_overpass.py 18090 tests/fixtures/overpass_paris_tile.json & FAKE=$!
+for i in $(seq 50); do (exec 3<>/dev/tcp/127.0.0.1/18090) 2>/dev/null && break; sleep 0.1; done
+OPENWAR_DB_PORT=5432 OPENWAR_DB_HOST=127.0.0.1 OPENWAR_DB_TLS=disable OPENWAR_DB_USER=openwar OPENWAR_DB_PASSWORD=$CHECK_PASSWORD \
+  OPENWAR_OVERPASS_URL=http://127.0.0.1:18090/api/interpreter OPENWAR_MAPPER_GAP_MS=0 OPENWAR_MAPPER_MAX=1 ./build/openwar-mapper once >/dev/null
+kill $FAKE
+ok "$(PSQL "SELECT state FROM map_tiles WHERE z = 16 AND x = 41 AND y = 43")" "done" "the mapper loads a zoom-16 piece (one per run with OPENWAR_MAPPER_MAX=1)"
 ok "$(curl -s "$B/api/map/buildings?bbox=2.351,48.856,2.354,48.857&z=17" | python3 -c "import sys,json; print(len(json.load(sys.stdin)['buildings']) > 0)")" "True" "its building is on the map"
 ok "$(PSQL "SELECT r.slug FROM properties p JOIN regions r ON r.id = p.region_id WHERE p.osm_id = 800001")" "world" "streamed buildings belong to the world region"
 ok "$(curl -s "$B/api/events?after=0" | python3 -c "import sys,json; e=[x['payload'] for x in json.load(sys.stdin) if x['kind']=='map.tile']; print({'x': $PX, 'y': $PY, 'z': 14} in e)")" "True" "a map.tile event tells open maps"

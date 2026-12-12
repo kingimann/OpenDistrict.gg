@@ -116,9 +116,10 @@ export interface ViewInfo {
   streaming: number;
 }
 
-// The world is streamed in tiles of this zoom (server migration 007, openwar-mapper).
-const WORLD_Z = 14;
-const WANT_FROM = 13;
+// The world is streamed in small pieces of this zoom, about 500 m (server migrations 007 and 027, openwar-mapper), and
+// only from WANT_FROM: zoomed out further, the map shows what is there without asking for more (no whole city at once).
+const WORLD_Z = 16;
+const WANT_FROM = 15;
 
 export class GameMap {
   private readonly ctx: CanvasRenderingContext2D;
@@ -674,10 +675,30 @@ export class GameMap {
   }
 
   // Least recently used tiles go when the cache is full.
+  // Unloads the map behind the player: tiles further from the view than twice its half-diagonal go (their buildings,
+  // roads and areas, and the people walking on them with the roads), and the oldest beyond MAX_TILES. Walking back
+  // a little does not reload, and a long walk keeps memory flat. The server keeps its copy for everyone.
   private evict(): void {
+    const s = this.scale;
+    if (s > 0) {
+      const half = Math.hypot(this.width, this.height) / 2 / s;
+      const keep = Math.max(half * 2, 1 / 2 ** 15);
+      for (const [key, t] of this.tiles) {
+        if (t.state === "loading") continue;
+        const n = 2 ** t.z;
+        const dx = Math.max(t.x / n - this.cx, 0, this.cx - (t.x + 1) / n);
+        const dy = Math.max(t.y / n - this.cy, 0, this.cy - (t.y + 1) / n);
+        if (Math.hypot(dx, dy) > keep) this.tiles.delete(key);
+      }
+    }
     if (this.tiles.size <= MAX_TILES) return;
     const list = [...this.tiles.values()].filter((t) => t.state !== "loading").sort((a, b) => a.used - b.used);
     for (let i = 0; i < list.length && this.tiles.size > MAX_TILES; i++) this.tiles.delete(list[i]!.key);
+  }
+
+  // For measuring: how many map tiles (of all layers) the page holds now.
+  get tileCount(): number {
+    return this.tiles.size;
   }
 
   // The ready tiles of `layer` to draw: the wanted ones, and while some are missing, cached tiles of other zooms that
@@ -1124,6 +1145,7 @@ export class GameMap {
     // for the browser tests: how many are out, and where one of each kind is on screen
     const ds = this.overlay.dataset;
     ds.count = String(people.length);
+    ds.tiles = String(this.tiles.size);
     ds.people = JSON.stringify(people.filter((x) => x.kind === "walker" && x.alpha > 0.9).slice(0, 12)
       .map((x) => ({ id: x.id, sx: Math.round(this.sx(x.x)), sy: Math.round(this.sy(x.y)), lon: xToLon(x.x), lat: yToLat(x.y) })));
     for (const k of ["walker", "police", "car", "traffic"]) {

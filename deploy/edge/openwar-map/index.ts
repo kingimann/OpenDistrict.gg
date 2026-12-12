@@ -13,6 +13,9 @@ const ca = env.OPENWAR_DB_CA ?? "";
 const module = await WebAssembly.compile(await Deno.readFile(new URL("./openwar-mapper.wasm", import.meta.url)));
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type" };
+const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter"];
+const shuffled = <T>(a: T[]): T[] => a.map((x) => [Math.random(), x] as const).sort((p, q) => p[0] - q[0]).map((p) => p[1]);
 let running = 0;
 const MAX_RUNNING = 3;   // loads at once in one instance (each its own program; they wait on the network, not the CPU)
 
@@ -39,7 +42,8 @@ Deno.serve(async (req: Request) => {
       args: ["openwar-mapper", "once"],
       env: {
         OPENWAR_MAPPER_MAX: "1", OPENWAR_MAPPER_GAP_MS: "0",
-        OPENWAR_OVERPASS_URL: "https://overpass-api.de/api/interpreter,https://overpass.kumi.systems/api/interpreter,https://overpass.private.coffee/api/interpreter",
+        // the servers in a different order each call, so the load (and any server's limits) is spread
+        OPENWAR_OVERPASS_URL: shuffled(OVERPASS).join(","),
         ...env,
       },
       net,
