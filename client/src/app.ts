@@ -1000,7 +1000,9 @@ $("talk-close").addEventListener("click", hideTalk);
 async function lookAt(p: Person): Promise<void> {
   const info = $("talk-info");
   info.hidden = true;
-  if (!me || (p.kind !== "walker" && p.kind !== "gang")) return;
+  if (!me || !travel?.loc || (p.kind !== "walker" && p.kind !== "gang")) return;   // in person only
+  const from = map.characterAt();
+  if (!from || metersBetween(from, [talkWith?.lon ?? 0, talkWith?.lat ?? 0]) > TALK_M) return;
   const body = streetBody({});
   if (!body) return;
   let l: StreetLook;
