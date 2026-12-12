@@ -47,6 +47,10 @@ node tests/browser/street2.js "$OUT" mug
 PSQL "DELETE FROM venue_found; DELETE FROM venues; DELETE FROM venue_tiles; UPDATE venue_kinds SET opens = 0, closes = 24, per_tile = abs(per_tile); UPDATE settings SET value = '80' WHERE key = 'places.reach_m';
   INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'bank', 2, 'Larkspur Trust', centroid, 'test' FROM properties WHERE id = 2" >/dev/null
 node tests/browser/places.js "$OUT"
+# the inventory (032): a store beside the restaurant; drag things for real (mouse, then touch)
+PSQL "DELETE FROM inventories WHERE kind <> 'player'; DELETE FROM venues WHERE property_id = 2; INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'shop', 2, 'Thimble Store', centroid, 'test' FROM properties WHERE id = 2" >/dev/null
+node tests/browser/inventory.js "$OUT"
+node tests/browser/taps.js "$OUT"   # taps on a phone select people, cars and houses; they stay selected
 PSQL "UPDATE settings SET value = '40' WHERE key = 'places.reach_m'" >/dev/null
 PSQL "UPDATE settings SET value = '120' WHERE key = 'street.crime_cooldown_s'" >/dev/null
 node tests/browser/email.js "$OUT"

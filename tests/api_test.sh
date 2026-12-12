@@ -708,6 +708,60 @@ R=$(pl nearest '{"kind":"food"}'); echo "$R" | keep PlaceNearest
 ok "$(echo "$R" | jq -c "[.id, (.metres < 100)]")" "[$FOOD,true]" "the nearest food place, and how far"
 ok "$(pl nearest '{"kind":"hospital"}' | jq -r .error)" "none near here" "none of a kind near: said so"
 
+echo "the inventory (032): pockets, clothes and bags, weight, buying and selling, dropping and taking"
+iv() { curl -sS -XPOST "$B/api/inv/$1" -H "$J" -H "$SA" -d "$2"; }
+PSQL "UPDATE settings SET value = '300' WHERE key = 'places.reach_m'; UPDATE venue_kinds SET opens = 0, closes = 24; UPDATE venues SET kind = 'shop' WHERE id = $BANK" >/dev/null
+R=$(iv kinds '{}'); echo "$R" | keep ItemKinds
+ok "$(echo "$R" | jq -c '[(.kinds | length > 20), ([.kinds[] | select(.equip == "back") | .code] | join(","))]')" '[true,"small_backpack,large_backpack"]' "our own kinds of things, bags worn on the back"
+R=$(iv me '{}'); echo "$R" | keep InvView
+ok "$(echo "$R" | jq -c '[.me.slots, .me.carryG, .me.speed, ([.me.items[] | .kind] | join(","))]')" '[8,12000,1,"sneakers,jeans,hoodie"]' "you start in a hoodie, jeans and sneakers: 4 pockets plus 2 and 2"
+R=$(iv open "{\"venue\":$BANK}")
+SHOP=$(echo "$R" | jq .other.id)
+ok "$(echo "$R" | jq -c '[.other.kind, (.other.items | length > 5), ([.other.items[] | select(.kind == "small_backpack") | .price] | first)]')" '["shop",true,40]' "a store's shelves, with prices"
+BAGSLOT=$(echo "$R" | jq '[.other.items[] | select(.kind == "small_backpack") | .slot] | first')
+WATERSLOT=$(echo "$R" | jq '[.other.items[] | select(.kind == "water") | .slot] | first')
+C0=$(curl -s $B/api/me -H "$SA" | jq .cash)
+R=$(iv move "{\"from\":{\"inv\":$SHOP,\"slot\":$BAGSLOT},\"to\":{\"inv\":\"me\",\"slot\":0},\"qty\":1}")
+ok "$(echo "$R" | jq -c "[.cash == $C0 - 40, .line, (.me.items[] | select(.slot == 0) | .kind)]")" '[true,"Bought Small backpack for $40.","small_backpack"]' "drag it off the shelf: bought"
+ok "$(iv move '{"from":{"inv":"me","slot":0},"to":{"inv":"me","slot":-1}}' | jq -r .error)" "that is not worn there" "a bag is not a hat"
+R=$(iv move '{"from":{"inv":"me","slot":0},"to":{"inv":"me","slot":-5}}')
+ok "$(echo "$R" | jq -c '[.me.slots, .me.carryG]')" '[14,18000]' "wear the bag: six more slots, six more kilos"
+R=$(iv move "{\"from\":{\"inv\":$SHOP,\"slot\":$WATERSLOT},\"to\":{\"inv\":\"me\",\"slot\":1},\"qty\":3}")
+ok "$(echo "$R" | jq -c '[.me.items[] | select(.slot == 1) | .qty]')" '[3]' "three bottles in one slot"
+ok "$(iv move '{"from":{"inv":"me","slot":1},"to":{"inv":"me","slot":2},"qty":1}' | jq -c '[.me.items[] | select(.slot == 1 or .slot == 2) | .qty]')" '[2,1]' "split a stack"
+ok "$(iv move '{"from":{"inv":"me","slot":2},"to":{"inv":"me","slot":1}}' | jq -c '[.me.items[] | select(.slot >= 0) | [.slot, .qty]]')" '[[1,3]]' "and put it back together"
+PSQL "UPDATE settings SET value = '100' WHERE key = 'inv.base_carry_g'" >/dev/null
+ok "$(iv move "{\"from\":{\"inv\":$SHOP,\"slot\":$WATERSLOT},\"to\":{\"inv\":\"me\",\"slot\":3},\"qty\":6}" | jq -r .error)" "too heavy: you cannot carry that much" "not more than you can carry"
+ok "$(curl -s $B/api/me -H "$SA" | jq ".cash == $C0 - 46")" "true" "and not charged for it"
+PSQL "UPDATE settings SET value = '1000' WHERE key = 'inv.base_carry_g'" >/dev/null
+ok "$(iv me '{}' | jq '.me.speed < 1 and .me.speed >= 0.6')" "true" "carrying near the limit slows you down"
+# and the server's walking time stretches to match (the same route, light and loaded)
+HERE=$(curl -s $B/api/travel -H "$SA" | jq -c .loc)
+walk() { curl -s -XPOST $B/api/travel -H "$J" -H "$SA" -d "{\"mode\":\"walk\",\"points\":[$HERE,[-79.3810,43.6498]],\"key\":\"$1\"}" >/dev/null; PSQL "SELECT round(extract(epoch FROM arrive_at - depart_at)::numeric, 2) FROM trips WHERE player_id = $SID ORDER BY id DESC LIMIT 1"; curl -s -XPOST $B/api/travel/cancel -H "$J" -H "$SA" -d '{}' >/dev/null; }
+PSQL "UPDATE settings SET value = '-1500' WHERE key = 'inv.base_carry_g'" >/dev/null   # with the bag's 6 kg: 4.5 kg to carry
+SPEED=$(iv me '{}' | jq .me.speed)
+LOADED=$(walk "heavy-$RANDOM-1")
+PSQL "UPDATE settings SET value = '12000' WHERE key = 'inv.base_carry_g'" >/dev/null
+LIGHT=$(walk "light-$RANDOM-1")
+ok "$(python3 -c "print(abs($LOADED * $SPEED - $LIGHT) <= 0.3 and $LOADED > $LIGHT)")" "True" "a loaded walk takes longer, by the speed shown ($LIGHT s light, $LOADED s at $SPEED)"
+iv move '{"from":{"inv":"me","slot":1},"to":{"inv":"me","slot":10}}' >/dev/null
+ok "$(iv move '{"from":{"inv":"me","slot":-5},"to":{"inv":"me","slot":0}}' | jq -r .error)" "empty the bag first: there are things in it" "a bag with things in it stays on"
+ok "$(iv move "{\"from\":{\"inv\":\"me\",\"slot\":10},\"to\":{\"inv\":$SHOP,\"slot\":15}}" | jq -r .error)" "they do not buy things here: try a pawn shop" "a store does not buy"
+PSQL "UPDATE venues SET kind = 'pawn' WHERE id = $BANK; INSERT INTO inv_items (inventory_id, slot, kind, qty) SELECT id, 5, 'watch', 1 FROM inventories WHERE player_id = $SID" >/dev/null
+C0=$(curl -s $B/api/me -H "$SA" | jq .cash)
+R=$(iv move "{\"from\":{\"inv\":\"me\",\"slot\":5},\"to\":{\"inv\":$SHOP,\"slot\":15}}")
+ok "$(echo "$R" | jq -c "[.cash == $C0 + 48, .line]")" '[true,"Sold Wristwatch for $48."]' "a pawn shop pays 40% of what it is worth"
+# the ground: dropped things stay a while; anyone near can take them
+R=$(iv drop '{"slot":10,"qty":2}')
+ok "$(echo "$R" | jq -c '[.other.kind, (.other.items[0].qty), ([.me.items[] | select(.slot == 10) | .qty] | first)]')" '["ground",2,1]' "drop two bottles on the ground"
+R=$(iv near '{}'); echo "$R" | keep InvNear
+GROUND=$(echo "$R" | jq '[.containers[] | select(.kind == "ground") | .id] | first')
+ok "$(iv take "{\"inv\":$GROUND}" | jq -c '[(.other.items | length), ([.me.items[] | select(.kind == "water") | .qty] | add)]')" '[0,3]' "take all: back in your pockets"
+PSQL "UPDATE settings SET value = '1' WHERE key = 'places.reach_m'; UPDATE settings SET value = '1' WHERE key = 'inv.reach_m'" >/dev/null
+ok "$(iv open "{\"venue\":$BANK}" | jq -r .error)" "walk closer first" "only within reach"
+PSQL "UPDATE settings SET value = '40' WHERE key = 'places.reach_m'; UPDATE settings SET value = '15' WHERE key = 'inv.reach_m'" >/dev/null
+ok "$(curl -sS -XPOST $B/api/inv/me -H "$J" -d '{}' | jq -r .error)" "sign in first" "signed in only"
+
 echo "email sign-in through Supabase Auth (022_email_auth.sql; claims as Supabase's REST layer sets them after checking the token)"
 # On Supabase pgcrypto is in schema `extensions`, which the SQL API's search path names; a local PostgreSQL has it in
 # `public`. The same functions, in `extensions`, for this test database only.

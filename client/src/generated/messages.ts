@@ -288,6 +288,7 @@ export interface StreetOutcome {
   jailedUntil: string | null;
   cash: number;
   skill: number;
+  container: number | null;
 }
 export interface StreetReport {
   id: number;
@@ -376,6 +377,53 @@ export interface PlaceUse {
   cash: number;
   bank: number;
   task: StreetTask | null;
+}
+export interface ItemKind {
+  code: string;
+  label: string;
+  icon: string;
+  weightG: number;
+  stackMax: number;
+  equip: string | null;
+  pockets: number;
+  carryG: number;
+  price: number;
+}
+export interface ItemKinds {
+  kinds: ItemKind[];
+}
+export interface InvItem {
+  slot: number;
+  kind: string;
+  qty: number;
+  price: number | null;
+}
+export interface Inventory {
+  id: number;
+  kind: string;
+  label: string;
+  slots: number;
+  carryG: number | null;
+  weightG: number;
+  speed: number | null;
+  items: InvItem[];
+}
+export interface InvView {
+  me: Inventory;
+  other: Inventory | null;
+  line: string | null;
+  cash: number;
+}
+export interface InvContainer {
+  id: number;
+  kind: string;
+  label: string;
+  lon: number;
+  lat: number;
+  expiresAt: string;
+}
+export interface InvNear {
+  containers: InvContainer[];
 }
 export interface PropertyBills {
   id: number;

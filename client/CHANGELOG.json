@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.24",
+    "date": "2026-12-12",
+    "title": "Your inventory",
+    "notes": [
+      "A new bag button (or the I key) opens your inventory: drag things between slots, onto what you wear, out of stores and off the ground.",
+      "What you wear decides how much you can carry: pockets in your clothes, and more with a backpack or a duffel bag.",
+      "Carry too much and you walk slower.",
+      "Shop at food stores, general stores and pawn shops, sell your finds at a pawn shop, and empty the pockets of whoever you rob.",
+      "Drop things on the ground and come back for them, or leave them for someone else."
+    ]
+  },
+  {
     "version": "0.23",
     "date": "2026-12-12",
     "title": "Places to visit",
