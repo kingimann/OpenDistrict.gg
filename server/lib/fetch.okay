@@ -79,6 +79,12 @@ function Tunnel(http.Url pu, string_view host, unsigned short port, long ms, ref
 // (at most `maxBody` bytes). `ms` limits each wait.
 public function Send(string_view method, string_view url, string_view contentType, string_view body, string_view userAgent,
                      long ms, unsigned long maxBody) -> Reply throws http.HttpError {
+    return try SendKey(method, url, contentType, body, userAgent, "", ms, maxBody)
+}
+
+// Send with an API key (Supabase: the `apikey` header and `Authorization: Bearer`), when `key` is not "".
+public function SendKey(string_view method, string_view url, string_view contentType, string_view body,
+                        string_view userAgent, string_view key, long ms, unsigned long maxBody) -> Reply throws http.HttpError {
     bool secure = url.StartsWith("https://")
     http.Url u = if (secure) try https.ParseUrl(url) else try http.ParseUrl(url)
     http.Request r = http.NewRequest(method, "/")
@@ -87,6 +93,12 @@ public function Send(string_view method, string_view url, string_view contentTyp
     }
     r.headers.Add("User-Agent", userAgent)
     r.headers.Add("Accept-Encoding", "identity")
+    if (key.length > 0) {
+        r.headers.Add("apikey", key)
+        string bearer = string("Bearer ")
+        bearer.Append(key)
+        r.headers.Add("Authorization", bearer.AsStr())
+    }
     r.body = string(body)
     http.PrepareRequest(ref r, u)
     net.TcpStream s = net.TcpStream()

@@ -1,0 +1,613 @@
+module lib.pbf
+import okay.fs
+import okay.os
+import okay.compress
+
+// OpenStreetMap PBF files (https://wiki.openstreetmap.org/wiki/PBF_Format): the file is a run of blobs, each a 4-byte
+// big-endian length, a BlobHeader and a Blob (raw or zlib). Next reads one blob and decompresses it; Parse reads an
+// OSMData blob (a PrimitiveBlock) into flat lists: nodes (plain and dense), ways with their node references, relations
+// with their members, and every object's tags as pairs of string-table indexes. Coordinates are kept in units of 1e-7
+// degrees (what OSM stores). Written in OpenWar for the bulk loader (tools/openwar-pbf); a candidate for okay.osm.
+// Map data (c) OpenStreetMap contributors, ODbL 1.0.
+
+public enum PbfError {
+    Io,
+    Truncated,
+    BadHeader,
+    Compression,      // lzma, lz4, zstd or bzip2 blobs: not read (writers use zlib)
+    Inflate,
+    Unsupported       // a required feature this reader does not have
+}
+
+public function Describe(PbfError e) -> string_view {
+    if (e == PbfError.Io) {
+        return "cannot read the file"
+    }
+    if (e == PbfError.Truncated) {
+        return "the file or a block ends early"
+    }
+    if (e == PbfError.BadHeader) {
+        return "not a PBF blob header"
+    }
+    if (e == PbfError.Compression) {
+        return "a blob compressed with something other than zlib"
+    }
+    if (e == PbfError.Inflate) {
+        return "a zlib blob does not decompress"
+    }
+    return "the file needs a feature this reader does not have"
+}
+
+// ---- protobuf wire format -------------------------------------------------------------------------------------------
+
+public function Varint(string_view b, ref unsigned long pos) -> unsigned long throws PbfError {
+    unsigned long v = 0
+    unsigned long shift = 0
+    while (true) {
+        if (pos >= b.length || shift > 63) {
+            throw PbfError.Truncated
+        }
+        unsigned long c = b[pos] as unsigned long
+        pos++
+        v = v | ((c & 127) << shift)
+        if (c < 128) {
+            return v
+        }
+        shift = shift + 7
+    }
+    return v
+}
+
+public function ZigZag(unsigned long v) -> long {
+    long half = (v >> 1) as long
+    if ((v & 1) == 0) {
+        return half
+    }
+    return -half - 1
+}
+
+// A length-delimited field's start; `pos` moves past it, `end` is its end.
+function Bytes(string_view b, ref unsigned long pos, ref unsigned long end) -> unsigned long throws PbfError {
+    unsigned long n = try Varint(b, ref pos)
+    if (n > b.length - pos) {
+        throw PbfError.Truncated
+    }
+    unsigned long start = pos
+    pos = pos + n
+    end = pos
+    return start
+}
+
+function Skip(string_view b, ref unsigned long pos, unsigned long wire) throws PbfError {
+    if (wire == 0) {
+        try Varint(b, ref pos)
+    } else if (wire == 1) {
+        pos = pos + 8
+    } else if (wire == 2) {
+        unsigned long e = 0
+        try Bytes(b, ref pos, ref e)
+    } else if (wire == 5) {
+        pos = pos + 4
+    } else {
+        throw PbfError.Truncated
+    }
+    if (pos > b.length) {
+        throw PbfError.Truncated
+    }
+}
+
+// Packed unsigned values (wire type 2), or one value (wire type 0), appended to `out`.
+function Unsigned(string_view b, ref unsigned long pos, unsigned long wire, ref List<long> out) throws PbfError {
+    if (wire == 0) {
+        out.Push((try Varint(b, ref pos)) as long)
+        return
+    }
+    unsigned long e = 0
+    unsigned long p = try Bytes(b, ref pos, ref e)
+    while (p < e) {
+        out.Push((try Varint(b, ref p)) as long)
+    }
+}
+
+// Packed zigzag values, delta-coded (each the previous plus the stored one), appended to `out`.
+function Deltas(string_view b, ref unsigned long pos, unsigned long wire, ref List<long> out) throws PbfError {
+    long last = 0
+    if (wire == 0) {
+        out.Push(ZigZag(try Varint(b, ref pos)))
+        return
+    }
+    unsigned long e = 0
+    unsigned long p = try Bytes(b, ref pos, ref e)
+    while (p < e) {
+        last = last + ZigZag(try Varint(b, ref p))
+        out.Push(last)
+    }
+}
+
+// ---- blobs ----------------------------------------------------------------------------------------------------------
+
+public struct Reader {
+    internal fs.File f
+    public string kind = string("")     // "OSMHeader" or "OSMData"
+    public string data = string("")     // the blob's bytes, decompressed
+    public unsigned long offset = 0     // where the next blob starts in the file
+    public unsigned long size = 0       // the file's size
+
+    public constructor(own fs.File file, unsigned long length) {
+        f = file
+        kind = string("")
+        data = string("")
+        offset = 0
+        size = length
+    }
+}
+
+public function Open(string_view path) -> Reader throws PbfError {
+    try {
+        fs.Info info = try fs.Stat(path)
+        return Reader(try fs.Open(path), info.size as unsigned long)
+    } catch (os.IoError e) {
+        throw PbfError.Io
+    }
+    throw PbfError.Io
+}
+
+public function Close(ref Reader r) {
+    try {
+        try r.f.Close()
+    } catch (os.IoError e) {
+    }
+}
+
+// Exactly n bytes into `out`; false when the file ends first.
+function ReadExact(ref fs.File f, ref string out, unsigned long n) -> bool throws PbfError {
+    out.Clear()
+    try {
+        while (out.Length() < n) {
+            unsigned long got = try f.Read(ref out, n - out.Length())
+            if (got == 0) {
+                return false
+            }
+        }
+    } catch (os.IoError e) {
+        throw PbfError.Io
+    }
+    return true
+}
+
+// The next blob, decompressed into r.data (its type in r.kind); false at the end of the file.
+public function Next(ref Reader r) -> bool throws PbfError {
+    if (r.offset >= r.size) {
+        return false
+    }
+    string head = string("")
+    if (!(try ReadExact(ref r.f, ref head, 4))) {
+        throw PbfError.Truncated
+    }
+    string_view l = head.AsStr()
+    unsigned long hlen = ((l[0] as unsigned long) << 24) | ((l[1] as unsigned long) << 16)
+        | ((l[2] as unsigned long) << 8) | (l[3] as unsigned long)
+    if (hlen == 0 || hlen > 65536) {
+        throw PbfError.BadHeader
+    }
+    string hb = string("")
+    if (!(try ReadExact(ref r.f, ref hb, hlen))) {
+        throw PbfError.Truncated
+    }
+    string_view h = hb.AsStr()
+    unsigned long pos = 0
+    unsigned long dataSize = 0
+    r.kind.Clear()
+    while (pos < h.length) {
+        unsigned long key = try Varint(h, ref pos)
+        unsigned long field = key >> 3
+        unsigned long wire = key & 7
+        if (field == 1 && wire == 2) {
+            unsigned long e = 0
+            unsigned long s = try Bytes(h, ref pos, ref e)
+            r.kind.Append(h.ByteRange(s, e))
+        } else if (field == 3 && wire == 0) {
+            dataSize = try Varint(h, ref pos)
+        } else {
+            try Skip(h, ref pos, wire)
+        }
+    }
+    if (dataSize == 0 || dataSize > 64 * 1024 * 1024) {
+        throw PbfError.BadHeader
+    }
+    string blob = string("")
+    if (!(try ReadExact(ref r.f, ref blob, dataSize))) {
+        throw PbfError.Truncated
+    }
+    r.offset = r.offset + 4 + hlen + dataSize
+    string_view b = blob.AsStr()
+    pos = 0
+    unsigned long rawSize = 0
+    r.data.Clear()
+    bool found = false
+    while (pos < b.length) {
+        unsigned long key = try Varint(b, ref pos)
+        unsigned long field = key >> 3
+        unsigned long wire = key & 7
+        if (field == 1 && wire == 2) {
+            unsigned long e = 0
+            unsigned long s = try Bytes(b, ref pos, ref e)
+            r.data.Append(b.ByteRange(s, e))
+            found = true
+        } else if (field == 2 && wire == 0) {
+            rawSize = try Varint(b, ref pos)
+        } else if (field == 3 && wire == 2) {
+            unsigned long e = 0
+            unsigned long s = try Bytes(b, ref pos, ref e)
+            try {
+                r.data = try compress.DecompressZlib(b.ByteRange(s, e), if (rawSize > 0) rawSize else 64 * 1024 * 1024)
+            } catch (compress.DecompressError ce) {
+                throw PbfError.Inflate
+            }
+            found = true
+        } else if (field >= 4 && field <= 7) {
+            throw PbfError.Compression
+        } else {
+            try Skip(b, ref pos, wire)
+        }
+    }
+    if (!found) {
+        throw PbfError.BadHeader
+    }
+    return true
+}
+
+// ---- header ---------------------------------------------------------------------------------------------------------
+
+public struct Header {
+    public bool hasBox = false
+    public long left = 0      // 1e-7 degrees
+    public long right = 0
+    public long top = 0
+    public long bottom = 0
+    public List<string> required = List<string>()
+}
+
+public function ParseHeader(string_view d) -> Header throws PbfError {
+    Header h = Header()
+    unsigned long pos = 0
+    while (pos < d.length) {
+        unsigned long key = try Varint(d, ref pos)
+        unsigned long field = key >> 3
+        unsigned long wire = key & 7
+        if (field == 1 && wire == 2) {
+            unsigned long e = 0
+            unsigned long p = try Bytes(d, ref pos, ref e)
+            h.hasBox = true
+            while (p < e) {
+                unsigned long k = try Varint(d, ref p)
+                long v = ZigZag(try Varint(d, ref p)) / 100
+                unsigned long f = k >> 3
+                if (f == 1) {
+                    h.left = v
+                } else if (f == 2) {
+                    h.right = v
+                } else if (f == 3) {
+                    h.top = v
+                } else if (f == 4) {
+                    h.bottom = v
+                }
+            }
+        } else if (field == 4 && wire == 2) {
+            unsigned long e = 0
+            unsigned long s = try Bytes(d, ref pos, ref e)
+            h.required.Push(string(d.ByteRange(s, e)))
+        } else {
+            try Skip(d, ref pos, wire)
+        }
+    }
+    foreach (f in h.required) {
+        if (f.AsStr() != "OsmSchema-V0.6" && f.AsStr() != "DenseNodes") {
+            throw PbfError.Unsupported
+        }
+    }
+    return h
+}
+
+// ---- data blocks ----------------------------------------------------------------------------------------------------
+
+// One PrimitiveBlock. Object i's tags are kv[tagStart[i] .. tagStart[i+1]) as key, value string indexes; the lists
+// for nodes, ways and relations each have one more start than objects. Strings are offsets into the blob (Str).
+public struct Block {
+    public List<long> strStart = List<long>()
+    public List<long> strEnd = List<long>()
+    public long granularity = 100
+    public long latOffset = 0
+    public long lonOffset = 0
+
+    public List<long> nodeId = List<long>()
+    public List<long> nodeLat = List<long>()     // 1e-7 degrees
+    public List<long> nodeLon = List<long>()
+    public List<long> nodeTag = List<long>()
+    public List<long> nodeKv = List<long>()
+
+    public List<long> wayId = List<long>()
+    public List<long> wayRef = List<long>()      // where each way's node ids start in refs
+    public List<long> refs = List<long>()
+    public List<long> wayTag = List<long>()
+    public List<long> wayKv = List<long>()
+
+    public List<long> relId = List<long>()
+    public List<long> relMem = List<long>()      // where each relation's members start
+    public List<long> memId = List<long>()
+    public List<long> memType = List<long>()     // 0 node, 1 way, 2 relation
+    public List<long> memRole = List<long>()     // string index
+    public List<long> relTag = List<long>()
+    public List<long> relKv = List<long>()
+}
+
+function Reset(ref Block b) {
+    b.strStart.Clear()
+    b.strEnd.Clear()
+    b.granularity = 100
+    b.latOffset = 0
+    b.lonOffset = 0
+    b.nodeId.Clear()
+    b.nodeLat.Clear()
+    b.nodeLon.Clear()
+    b.nodeTag.Clear()
+    b.nodeKv.Clear()
+    b.wayId.Clear()
+    b.wayRef.Clear()
+    b.refs.Clear()
+    b.wayTag.Clear()
+    b.wayKv.Clear()
+    b.relId.Clear()
+    b.relMem.Clear()
+    b.memId.Clear()
+    b.memType.Clear()
+    b.memRole.Clear()
+    b.relTag.Clear()
+    b.relKv.Clear()
+    b.nodeTag.Push(0)
+    b.wayRef.Push(0)
+    b.wayTag.Push(0)
+    b.relMem.Push(0)
+    b.relTag.Push(0)
+}
+
+public function Str(string_view d, Block b, long i) -> string_view {
+    if (i < 0 || (i as unsigned long) >= b.strStart.Length()) {
+        return ""
+    }
+    return d.ByteRange(b.strStart[i as unsigned long] as unsigned long, b.strEnd[i as unsigned long] as unsigned long)
+}
+
+// The value of tag `key` among kv[from .. to), or "".
+public function Tag(string_view d, Block b, List<long> kv, long from, long to, string_view key) -> string_view {
+    long i = from
+    while (i + 1 < to) {
+        if (Str(d, b, kv[i as unsigned long]) == key) {
+            return Str(d, b, kv[(i + 1) as unsigned long])
+        }
+        i = i + 2
+    }
+    return ""
+}
+
+// Coordinates in 1e-7 degrees from a stored value: (offset + granularity * v) nanodegrees.
+function Deg7(long offset, long granularity, long v) -> long {
+    return (offset + granularity * v) / 100
+}
+
+// Pairs of keys and values (two packed lists) appended to kv.
+function KeysVals(ref List<long> keys, ref List<long> vals, ref List<long> kv) {
+    unsigned long n = if (keys.Length() < vals.Length()) keys.Length() else vals.Length()
+    for (unsigned long i = 0; i < n; i++) {
+        kv.Push(keys[i])
+        kv.Push(vals[i])
+    }
+    keys.Clear()
+    vals.Clear()
+}
+
+function ParseNode(string_view d, unsigned long start, unsigned long e, ref Block b, ref List<long> keys, ref List<long> vals) throws PbfError {
+    unsigned long p = start
+    long id = 0
+    long lat = 0
+    long lon = 0
+    while (p < e) {
+        unsigned long key = try Varint(d, ref p)
+        unsigned long field = key >> 3
+        unsigned long wire = key & 7
+        if (field == 1 && wire == 0) {
+            id = ZigZag(try Varint(d, ref p))
+        } else if (field == 2) {
+            try Unsigned(d, ref p, wire, ref keys)
+        } else if (field == 3) {
+            try Unsigned(d, ref p, wire, ref vals)
+        } else if (field == 8 && wire == 0) {
+            lat = ZigZag(try Varint(d, ref p))
+        } else if (field == 9 && wire == 0) {
+            lon = ZigZag(try Varint(d, ref p))
+        } else {
+            try Skip(d, ref p, wire)
+        }
+    }
+    b.nodeId.Push(id)
+    b.nodeLat.Push(lat)
+    b.nodeLon.Push(lon)
+    KeysVals(ref keys, ref vals, ref b.nodeKv)
+    b.nodeTag.Push(b.nodeKv.Length() as long)
+}
+
+function ParseDense(string_view d, unsigned long start, unsigned long e, ref Block b) throws PbfError {
+    unsigned long p = start
+    unsigned long first = b.nodeId.Length()
+    unsigned long kvStart = 0
+    unsigned long kvEnd = 0
+    bool hasKv = false
+    while (p < e) {
+        unsigned long key = try Varint(d, ref p)
+        unsigned long field = key >> 3
+        unsigned long wire = key & 7
+        if (field == 1) {
+            try Deltas(d, ref p, wire, ref b.nodeId)
+        } else if (field == 8) {
+            try Deltas(d, ref p, wire, ref b.nodeLat)
+        } else if (field == 9) {
+            try Deltas(d, ref p, wire, ref b.nodeLon)
+        } else if (field == 10 && wire == 2) {
+            kvStart = try Bytes(d, ref p, ref kvEnd)
+            hasKv = true
+        } else {
+            try Skip(d, ref p, wire)
+        }
+    }
+    unsigned long n = b.nodeId.Length()
+    if (b.nodeLat.Length() != n || b.nodeLon.Length() != n) {
+        throw PbfError.Truncated
+    }
+    // keys_vals: for each node its key, value string indexes, then a 0.
+    unsigned long q = kvStart
+    for (unsigned long i = first; i < n; i++) {
+        if (hasKv) {
+            while (q < kvEnd) {
+                long k = (try Varint(d, ref q)) as long
+                if (k == 0) {
+                    break
+                }
+                long v = (try Varint(d, ref q)) as long
+                b.nodeKv.Push(k)
+                b.nodeKv.Push(v)
+            }
+        }
+        b.nodeTag.Push(b.nodeKv.Length() as long)
+    }
+}
+
+function ParseWay(string_view d, unsigned long start, unsigned long e, ref Block b, ref List<long> keys, ref List<long> vals) throws PbfError {
+    unsigned long p = start
+    long id = 0
+    while (p < e) {
+        unsigned long key = try Varint(d, ref p)
+        unsigned long field = key >> 3
+        unsigned long wire = key & 7
+        if (field == 1 && wire == 0) {
+            id = (try Varint(d, ref p)) as long
+        } else if (field == 2) {
+            try Unsigned(d, ref p, wire, ref keys)
+        } else if (field == 3) {
+            try Unsigned(d, ref p, wire, ref vals)
+        } else if (field == 8) {
+            try Deltas(d, ref p, wire, ref b.refs)
+        } else {
+            try Skip(d, ref p, wire)
+        }
+    }
+    b.wayId.Push(id)
+    b.wayRef.Push(b.refs.Length() as long)
+    KeysVals(ref keys, ref vals, ref b.wayKv)
+    b.wayTag.Push(b.wayKv.Length() as long)
+}
+
+function ParseRelation(string_view d, unsigned long start, unsigned long e, ref Block b, ref List<long> keys, ref List<long> vals) throws PbfError {
+    unsigned long p = start
+    long id = 0
+    while (p < e) {
+        unsigned long key = try Varint(d, ref p)
+        unsigned long field = key >> 3
+        unsigned long wire = key & 7
+        if (field == 1 && wire == 0) {
+            id = (try Varint(d, ref p)) as long
+        } else if (field == 2) {
+            try Unsigned(d, ref p, wire, ref keys)
+        } else if (field == 3) {
+            try Unsigned(d, ref p, wire, ref vals)
+        } else if (field == 8) {
+            try Unsigned(d, ref p, wire, ref b.memRole)
+        } else if (field == 9) {
+            try Deltas(d, ref p, wire, ref b.memId)
+        } else if (field == 10) {
+            try Unsigned(d, ref p, wire, ref b.memType)
+        } else {
+            try Skip(d, ref p, wire)
+        }
+    }
+    unsigned long n = b.memId.Length()
+    if (b.memType.Length() != n || b.memRole.Length() != n) {
+        throw PbfError.Truncated
+    }
+    b.relId.Push(id)
+    b.relMem.Push(n as long)
+    KeysVals(ref keys, ref vals, ref b.relKv)
+    b.relTag.Push(b.relKv.Length() as long)
+}
+
+// Reads an OSMData blob into `b` (cleared first).
+public function Parse(string_view d, ref Block b) throws PbfError {
+    Reset(ref b)
+    List<unsigned long> groupStart = List<unsigned long>()
+    List<unsigned long> groupEnd = List<unsigned long>()
+    unsigned long pos = 0
+    while (pos < d.length) {
+        unsigned long key = try Varint(d, ref pos)
+        unsigned long field = key >> 3
+        unsigned long wire = key & 7
+        if (field == 1 && wire == 2) {
+            unsigned long e = 0
+            unsigned long p = try Bytes(d, ref pos, ref e)
+            while (p < e) {
+                unsigned long k = try Varint(d, ref p)
+                if ((k >> 3) == 1 && (k & 7) == 2) {
+                    unsigned long se = 0
+                    unsigned long s = try Bytes(d, ref p, ref se)
+                    b.strStart.Push(s as long)
+                    b.strEnd.Push(se as long)
+                } else {
+                    try Skip(d, ref p, k & 7)
+                }
+            }
+        } else if (field == 2 && wire == 2) {
+            unsigned long e = 0
+            unsigned long s = try Bytes(d, ref pos, ref e)
+            groupStart.Push(s)
+            groupEnd.Push(e)
+        } else if (field == 17 && wire == 0) {
+            b.granularity = (try Varint(d, ref pos)) as long
+        } else if (field == 19 && wire == 0) {
+            b.latOffset = (try Varint(d, ref pos)) as long
+        } else if (field == 20 && wire == 0) {
+            b.lonOffset = (try Varint(d, ref pos)) as long
+        } else {
+            try Skip(d, ref pos, wire)
+        }
+    }
+    // Groups after the header fields: granularity and offsets may come after the groups in the file.
+    List<long> keys = List<long>()
+    List<long> vals = List<long>()
+    for (unsigned long g = 0; g < groupStart.Length(); g++) {
+        unsigned long p = groupStart[g]
+        unsigned long e = groupEnd[g]
+        while (p < e) {
+            unsigned long k = try Varint(d, ref p)
+            unsigned long field = k >> 3
+            unsigned long wire = k & 7
+            if (wire != 2) {
+                try Skip(d, ref p, wire)
+                continue
+            }
+            unsigned long oe = 0
+            unsigned long os = try Bytes(d, ref p, ref oe)
+            if (field == 1) {
+                try ParseNode(d, os, oe, ref b, ref keys, ref vals)
+            } else if (field == 2) {
+                try ParseDense(d, os, oe, ref b)
+            } else if (field == 3) {
+                try ParseWay(d, os, oe, ref b, ref keys, ref vals)
+            } else if (field == 4) {
+                try ParseRelation(d, os, oe, ref b, ref keys, ref vals)
+            }
+        }
+    }
+    // Raw coordinates to 1e-7 degrees.
+    for (unsigned long i = 0; i < b.nodeLat.Length(); i++) {
+        b.nodeLat[i] = Deg7(b.latOffset, b.granularity, b.nodeLat[i])
+        b.nodeLon[i] = Deg7(b.lonOffset, b.granularity, b.nodeLon[i])
+    }
+}

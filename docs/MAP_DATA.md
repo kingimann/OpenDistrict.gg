@@ -46,3 +46,26 @@ answers from it as the player types, with no outside service.
 
 The mapper takes a comma-separated list in `OPENWAR_OVERPASS_URL` and passes a busy or broken answer to the next
 server. For real use with many players, run an own Overpass instance (or load regional extracts).
+
+## Bulk loading whole cities (2026-12-12)
+
+Big cities are loaded ahead of players from OpenStreetMap PBF extracts instead of tile by tile from Overpass:
+`build/openwar-pbf <file.osm.pbf> [--bbox minlon,minlat,maxlon,maxlat] --source "<where it came from>"`.
+`server/lib/pbf.okay` reads the PBF format in OkayScript (zlib blobs through okay.compress); `server/pbfload.okay`
+applies the same rules as the tile loader (game/osmload.okay) and sends rows in JSON batches to `import_add()`
+(migration 014), then `import_flush()` moves them into place and `import_mark_tiles()` marks the covered zoom-14 tiles
+loaded. On Supabase it goes through the REST interface (`OPENWAR_IMPORT_REST=https://<ref>.supabase.co`) with the
+service-role key, which only the three functions in deploy/supabase_import.sql accept.
+
+Sources (all OpenStreetMap data, © OpenStreetMap contributors, ODbL 1.0; the page's attribution line covers them):
+
+| Source | Licence | Used for |
+|---|---|---|
+| BBBike city extracts, https://download.bbbike.org/osm/bbbike/ | ODbL 1.0 (OSM data) | cities BBBike has (e.g. Toronto) |
+| openstreetmap.fr extracts, https://download.openstreetmap.fr/extracts/ | ODbL 1.0 (OSM data) | the other cities, cut to the city with --bbox |
+
+Each load records its source in `map_tiles.note` ("pbf: <source>"). Measured 2026-12-12 on BBBike Toronto
+(102 MB, 10.8M nodes): reading and filtering 11 s, 1.0M rows (721k buildings, 225k roads, 61k areas), 311 MB of
+JSON; into a local PostgreSQL in 52 s. Of 24,848 Toronto buildings also loaded from Overpass, all but 9 came out
+identical (the rest changed in OSM between the two downloads). Object counts match pyosmium exactly.
+Needs the okay.compress module (engine branch claude/okayscript-stdlib, PR #1750) until it merges.

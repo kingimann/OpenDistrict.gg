@@ -14,6 +14,12 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
+/* in-game UI only: no selection, callouts, tap flashes, double-tap zoom or pull-to-refresh (src/ui.ts does the rest) */
+html { touch-action: manipulation; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none; }
+input, textarea, select { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
+img, a, canvas { -webkit-user-drag: none; user-drag: none; }
 button, input { font: inherit; color: inherit; }
 #map { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; display: block; }
 #map.dragging { cursor: grabbing; }
@@ -147,3 +153,7 @@ button.small { padding: 6px 10px; font-size: 13px; align-self: center; }
   color: #e8e2d4; font-size: 14px; box-shadow: 0 6px 24px rgba(0,0,0,0.5); max-width: calc(100vw - 24px); }
 #update[hidden] { display: none; }
 .news h3 { margin: 14px 0 4px; } .news ul { margin: 4px 0 0 18px; padding: 0; } .news li { margin: 3px 0; }
+
+/* our own confirm dialog (src/ui.ts ask) */
+dialog.ask { width: min(380px, calc(100vw - 28px)); }
+dialog.ask p { margin: 6px 0 4px; }
