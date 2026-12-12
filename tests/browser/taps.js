@@ -40,7 +40,8 @@ const NOON = new Date('2026-06-10T16:30:00Z');
     await p.clock.runFor(30000); await p.waitForTimeout(500);
     if (await p.$eval('#talk', (e) => e.hidden)) throw new Error('the person card closed by itself');
     console.log('30 s later: still selected');
-    // a car
+    // a car (the person's card first closed: on a phone it covers most of the map)
+    await p.click('#talk-close');
     let car = '';
     for (let i = 0; i < 40 && !car; i++) {
       await p.clock.runFor(5000); await p.waitForTimeout(200);
