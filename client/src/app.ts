@@ -96,7 +96,13 @@ let recoveryToken = "";      // a password-reset link brought the player here: t
 const icon = (name: string): string => `<svg class="i"><use href="#i-${name}"/></svg>`;
 
 // A message at the bottom of the screen: `tone` true or "bad" for a problem, "good" for a success.
+const toastShown = new Map<string, number>();
 function toast(text: string, tone: boolean | "good" | "bad" = false): void {
+  // the same message again within a few seconds (two taps, a repeated failure): shown once
+  const now = Date.now();
+  if ((toastShown.get(text) ?? 0) > now - 4000) return;
+  toastShown.set(text, now);
+  if (toastShown.size > 50) toastShown.clear();
   const kind = tone === true || tone === "bad" ? "bad" : tone === "good" ? "good" : "";
   const t = document.createElement("div");
   t.className = "toast" + (kind ? " " + kind : "");
@@ -684,6 +690,7 @@ $("panel-body").addEventListener("click", async (e) => {
 });
 
 map.onSelect((id) => {
+  if (id && !$("talk").hidden) hideTalk();   // another thing tapped: that one is selected instead
   if (id) void showProperty(id);
   else closePanel();
 });
@@ -833,9 +840,20 @@ async function openTravelSheet(dest: { lon: number; lat: number; property?: numb
     toast("You are already on your way. Stop first to go somewhere else.", true);
     return;
   }
-  const plan = findRoute(map.roadLines(), from, [dest.lon, dest.lat], 8000);
+  let plan = findRoute(map.roadLines(), from, [dest.lon, dest.lat], 8000);
+  // the streets in between may still be loading: show the sheet waiting and try again as they arrive
+  for (let tries = 0; !plan && tries < 10; tries++) {
+    if (tries === 0) {
+      openProperty = 0;
+      openPanel(`<h2>${esc(dest.label)}</h2><p class="sub">Finding the way there: loading the streets in between…</p>`);
+    }
+    await new Promise((r) => window.setTimeout(r, 1500));
+    if (travel?.trip) return;
+    plan = findRoute(map.roadLines(), from, [dest.lon, dest.lat], 8000);
+  }
   if (!plan) {
-    toast("No street route from here: the streets in between may not be loaded. Zoom out a little and try again.", true);
+    closePanel();
+    toast("No way there by the streets that are loaded. Try somewhere closer.", true);
     return;
   }
   sheet = { dest, points: plan.points, meters: plan.meters, mode: "walk" };
@@ -935,6 +953,7 @@ const REL_TEXT = (r: number): string => (r >= 6 ? "a friend" : r >= 3 ? "knows y
 
 function hideTalk(): void {
   $("talk").hidden = true;
+  map.selectPerson(null);
   $("talk-info").hidden = true;
   if (talkWith) map.releasePerson(talkWith.p.id);   // they walk on
   talkWith = null;
@@ -947,8 +966,8 @@ function talkHead(): void {
   const dot = $("talk-dot");
   dot.className = `pdot ${p.kind === "police" ? "police" : ""}`;
   dot.style.background = p.kind === "police" ? "" : p.gang ? p.gang.colour : MOOD_COLOUR[mood as keyof typeof MOOD_COLOUR] ?? "#888";
-  $("talk-name").textContent = p.kind === "car" ? "Police patrol" : p.kind === "police" ? `Officer ${p.name.split(" ")[1]}` : contact?.name ?? p.name;
-  $("talk-mood").textContent = p.gang ? p.gang.name : p.kind === "walker" ? MOOD_TEXT[mood as keyof typeof MOOD_TEXT] ?? mood
+  $("talk-name").textContent = p.kind === "traffic" ? "A car" : p.kind === "car" ? "Police patrol" : p.kind === "police" ? `Officer ${p.name.split(" ")[1]}` : contact?.name ?? p.name;
+  $("talk-mood").textContent = p.kind === "traffic" ? "Driving by" : p.gang ? p.gang.name : p.kind === "walker" ? MOOD_TEXT[mood as keyof typeof MOOD_TEXT] ?? mood
     : p.responding ? "Answering a call" : "On patrol";
   $("talk-mood").dataset.mood = p.kind === "walker" || p.kind === "gang" ? mood : "police";
   $("talk-rel").textContent = contact ? [REL_TEXT(contact.rel), contact.recruited ? "with you" : ""].filter(Boolean).join(" · ") : "";
@@ -963,8 +982,8 @@ function talkActs(): void {
   let html = "";
   if (!me || !travel?.loc) {
     $("talk-line").textContent = "Choose where you start first, then walk up to people.";
-  } else if (p.kind === "car") {
-    $("talk-line").textContent = "The patrol car rolls on by.";
+  } else if (p.kind === "car" || p.kind === "traffic") {
+    $("talk-line").textContent = p.kind === "car" ? "The patrol car rolls on by." : "Someone on their way somewhere. (Cars you can take come later.)";
   } else if (far === null || far > TALK_M) {
     $("talk-line").textContent = `Too far away${far !== null ? ` (${distanceText(far)})` : ""}. Walk within ${TALK_M} m to talk.`;
     if (!travel.trip) html += b("walkover", "Walk over", "gold");
@@ -983,11 +1002,12 @@ function talkActs(): void {
 }
 
 map.onPerson((p: Person, lon, lat) => {
-  if (p.kind === "traffic") return;
   window.clearInterval(followTimer);
+  $("placecard").hidden = true;
   if (talkWith && talkWith.p.id !== p.id) map.releasePerson(talkWith.p.id);
   talkWith = { p, lon, lat, contact: null };
-  map.holdPerson(p.id);   // they stop and stay while you deal with them
+  if (p.kind !== "traffic") map.holdPerson(p.id);   // they stop and stay while you deal with them
+  map.selectPerson(p.id);
   $("talk-line").textContent = "";
   $("talk-extra").innerHTML = "";
   $("ptip").hidden = true;
@@ -1153,7 +1173,11 @@ $("talk").addEventListener("click", async (e) => {
   }
   await streetAct(act);
 });
-map.onStreet(() => window.clearInterval(followTimer));
+// a tap on the empty map: whoever was selected is let go (a tap on someone else selects them instead)
+map.onStreet(() => {
+  window.clearInterval(followTimer);
+  if (!$("talk").hidden) hideTalk();
+});
 
 // ---- wanted stars, jail and the errand under way
 

@@ -1193,10 +1193,19 @@ export class GameMap {
   }
 
   // The person drawn under the screen point, if any (a generous radius: they are small and moving).
-  private personAt(sx: number, sy: number): Person | null {
+  // Someone (or a car) under the screen point. A finger needs room: about 44 px across on a touch screen.
+  private personAt(sx: number, sy: number, tap = false): Person | null {
     if (!this.streetShown) return null;
-    const r = Math.max(12, this.personSize() * 2) / this.scale;
-    return this.street.personAt(this.wx(sx), this.wy(sy), r);
+    const r = Math.max(tap && this.coarse ? 22 : 12, this.personSize() * 2) / this.scale;
+    return this.street.personAt(this.wx(sx), this.wy(sy), r, tap);
+  }
+  private readonly coarse = typeof window !== "undefined" && (window.matchMedia?.("(pointer: coarse)").matches ?? false);
+
+  // The person or car selected (their card is open): a ring round them that follows them as they move.
+  private selectedPerson: string | null = null;
+  selectPerson(id: string | null): void {
+    this.selectedPerson = id;
+    this.streetDrawn = 0;
   }
 
   // How busy a tile of zoom STREET_Z is, from the buildings and land use loaded for it.
@@ -1288,6 +1297,16 @@ export class GameMap {
       }
     }
     for (const p of people) drawPerson(ctx, p, this.sx(p.x), this.sy(p.y), size);
+    if (this.selectedPerson) {
+      const sel = people.find((p) => p.id === this.selectedPerson);
+      if (sel) {
+        ctx.beginPath();
+        ctx.arc(this.sx(sel.x), this.sy(sel.y), Math.max(9, size * 1.4), 0, Math.PI * 2);
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = "#e6bd5a";
+        ctx.stroke();
+      }
+    }
     // for the browser tests: how many are out, and where one of each kind is on screen
     const ds = this.overlay.dataset;
     ds.count = String(people.length);
@@ -1366,6 +1385,23 @@ export class GameMap {
   }
 
   // The smallest building containing the screen point (a shop drawn inside a mall wins).
+  // The building nearest the screen point within `px` pixels of its outline's box (for a finger just off it).
+  private buildingNear(sx: number, sy: number, px: number): number {
+    const x = this.wx(sx), y = this.wy(sy), m = px / this.scale;
+    let hit = 0, best = Infinity;
+    for (const t of this.drawable("buildings")) {
+      for (const b of t.buildings) {
+        if (x < b.minX - m || x > b.maxX + m || y < b.minY - m || y > b.maxY + m) continue;
+        const dx = Math.max(b.minX - x, 0, x - b.maxX), dy = Math.max(b.minY - y, 0, y - b.maxY), d = Math.hypot(dx, dy);
+        if (d < best) {
+          best = d;
+          hit = b.id;
+        }
+      }
+    }
+    return hit;
+  }
+
   buildingAt(sx: number, sy: number): number {
     const x = this.wx(sx), y = this.wy(sy);
     let hit = 0, hitArea = Infinity;
@@ -1484,9 +1520,9 @@ export class GameMap {
             return;
           }
           // a person under the finger; inside a building's outline only one drawn right there (they walk outside)
-          let who = this.personAt(e.clientX, e.clientY);
+          let who = this.personAt(e.clientX, e.clientY, true);
           if (who && this.buildingAt(e.clientX, e.clientY) !== 0 &&
-            Math.hypot(this.sx(who.x) - e.clientX, this.sy(who.y) - e.clientY) > this.personSize() * 1.5) who = null;
+            Math.hypot(this.sx(who.x) - e.clientX, this.sy(who.y) - e.clientY) > Math.max(this.personSize() * 1.5, this.coarse ? 14 : 0)) who = null;
           if (who) {
             this.canvas.dataset.tap = "person";
             for (const f of this.personListeners) f(who, xToLon(who.x), yToLat(who.y));
@@ -1494,7 +1530,8 @@ export class GameMap {
             this.changed();
             return;
           }
-          const id = this.buildingAt(e.clientX, e.clientY);
+          // a building under the finger, or (on a touch screen) one just beside it
+          const id = this.buildingAt(e.clientX, e.clientY) || (this.coarse ? this.buildingNear(e.clientX, e.clientY, 14) : 0);
           this.canvas.dataset.tap = id ? `building ${id}` : "street";
           this.select(id);
           for (const f of this.selectListeners) f(id);
