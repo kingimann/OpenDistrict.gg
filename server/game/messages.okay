@@ -541,7 +541,7 @@ public struct StreetStatus : json.Fields {
     @json(required) public PoliceStop? stopped
 }
 
-// An officer after the player (migration 033): on foot or in a car, their route (flat lon, lat pairs) and its times
+// An officer after the player (migration 034): on foot or in a car, their route (flat lon, lat pairs) and its times
 // (they are a fraction (now - departAt) / (arriveAt - departAt) of the way along it), and what they are doing:
 // responding, searching, chasing or stopped.
 @json(strict)

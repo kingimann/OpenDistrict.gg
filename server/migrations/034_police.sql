@@ -402,7 +402,7 @@ BEGIN
 END $$;
 
 -- /api/street/police and /api/street/tick (the game server's routes: POST {routes: [{id, pts}]}) join 028's routes.
-ALTER FUNCTION street_request(bigint, text, text, jsonb) RENAME TO street_request_028;
+ALTER FUNCTION street_request(bigint, text, text, jsonb) RENAME TO street_request_pre_police;
 CREATE FUNCTION street_request(player bigint, method text, path text, body jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -412,7 +412,7 @@ BEGIN
         END IF;
         RETURN police_answer(player, body);
     END IF;
-    RETURN street_request_028(player, method, path, body);
+    RETURN street_request_pre_police(player, method, path, body);
 END $$;
 
 DO $$

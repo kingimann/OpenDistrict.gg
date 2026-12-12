@@ -1,4 +1,4 @@
-// Browser test of the police (server migration 033): a witness's call sends officers, drawn on the map along the
+// Browser test of the police (server migration 034): a witness's call sends officers, drawn on the map along the
 // server's routes; in a chase their car's lights flash and the top chip says so; when they reach the player a dialog
 // offers a bribe, coming quietly or running; a bribe sends them away. The test moves the officers in the database
 // (as time would). Screenshots to the folder given as the first argument. Fails on any page error or browser dialog.

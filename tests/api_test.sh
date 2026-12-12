@@ -638,7 +638,7 @@ R=$(st act "{\"ped\":\"$KNOWN\",\"at\":[-79.3850,43.6498],\"name\":\"Ari Fenby\"
 ok "$(echo "$R" | jq -r .line)" "I know who you are. Stay away from me. (they are calling the police)" "someone who recognises you will not talk, and calls the police"
 R=$(curl -s $B/api/street/status -H "$SA")
 ok "$(echo "$R" | jq -c '[.report.reason, (.report.dueAt != null)]')" '["recognised",true]' "a police report at the place, with the time they arrive"
-# the police (033): real officers come, see, chase and stop; you can lose them, pay them off, or go quietly
+# the police (034): real officers come, see, chase and stop; you can lose them, pay them off, or go quietly
 PSQL "UPDATE police_units SET state = 'done' WHERE player_id = $SID AND report_id IS DISTINCT FROM (SELECT max(id) FROM police_reports WHERE player_id = $SID)" >/dev/null
 R=$(curl -s $B/api/street/status -H "$SA"); echo "$R" | keep StreetStatus
 ok "$(echo "$R" | jq -c '[(.units | length), (.units[0].state), (.units[0].route | length > 2)]')" '[1,"responding",true]' "a witness's call sends an officer, on a route along the streets"

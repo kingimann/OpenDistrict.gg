@@ -5,7 +5,7 @@ import okay.collections
 import lib.pg
 import game.app
 
-// Routes for the police (migration 033): after each street request, police_tick decides what every officer after the
+// Routes for the police (migration 034): after each street request, police_tick decides what every officer after the
 // player does and lists the routes it wants; this works them out (the shortest way along the roads in the box round
 // both ends: Dijkstra over the road points, a car on roads cars use, an officer on foot on any but motorways; in a
 // chase they ignore one-way streets) and stores them with police_route_set, which times them.

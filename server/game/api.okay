@@ -322,7 +322,7 @@ function Route(app.App a, ref pg.Conn c, http.Request q) -> http.Response throws
     if (path.StartsWith("/api/street/")) {
         // street life (migration 025): people, errands and the pickpocket and mugging challenges, written in SQL
         long me = try MaybePlayer(ref c, q)
-        // the police after the player first (migration 033): what they see and do now, their routes worked out here
+        // the police after the player first (migration 034): what they see and do now, their routes worked out here
         try police.Tick(ref c, me)
         pg.Params p = pg.Params()
         p.Long(me)
