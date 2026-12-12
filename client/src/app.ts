@@ -156,6 +156,12 @@ window.setInterval(tickGuest, 30000);
 let shownCash: number | null = null;
 let capTold = false;   // the guest was told their cash reached the cap
 let cashAnim = 0;
+// What a big price can be paid from: cash on hand first, then the bank (migration 040: a property is paid partly by
+// transfer). Dirty cash does not count.
+function spendable(p: Player): number {
+  return p.cash + (p.bank ?? 0);
+}
+
 // Dirty money on you (crime pays it; migration 040): a second, red figure under the cash, when there is any.
 function showDirty(d: number | undefined): void {
   const el = $("stat-dirty");
@@ -197,7 +203,7 @@ function showPlayer(p: Player | null): void {
   const channelChanged = (me ? me.channel : "") !== (p ? p.channel : "");
   me = p;
   if (channelChanged && realtime) realtime.open(p ? p.channel : "");
-  map.setPlayer(p ? p.id : 0, p ? p.cash : 0, p ? p.level : 0);
+  map.setPlayer(p ? p.id : 0, p ? spendable(p) : 0, p ? p.level : 0);   // what you could buy: cash and the bank (040)
   if (p) void inventory.peek();
   else inventory.hide();
   $("stats").hidden = !p;
@@ -519,7 +525,7 @@ function propertyHtml(p: Property): string {
     actions = `<div class="actions"><button class="gold big" data-act="signin">Play to buy this</button></div>`;
   } else if (p.mine) {
     actions = `<div class="actions">` + (p.upgradeCost != null
-      ? `<button class="gold" data-act="upgrade" ${me.cash < p.upgradeCost ? "disabled" : ""}>Upgrade · ${money(p.upgradeCost)}</button>` : "")
+      ? `<button class="gold" data-act="upgrade" ${spendable(me) < p.upgradeCost ? "disabled" : ""}>Upgrade · ${money(p.upgradeCost)}</button>` : "")
       + (nameable ? `<button class="ghost" data-act="rename">${icon("edit")}Name it</button>` : "")
       + `<button class="danger" data-act="sell">Sell</button></div>`;
   } else if (!p.owner && me.guest) {
@@ -527,10 +533,10 @@ function propertyHtml(p: Property): string {
       <p class="lock">${icon("lock")}Guests can look around but not buy. Your progress is kept.</p>`;
   } else if (!p.owner) {
     const locked = me.level < p.minLevel;
-    const poor = me.cash < p.value;
+    const poor = spendable(me) < p.value;
     actions = `<div class="actions"><button class="gold big" data-act="buy" ${locked || poor ? "disabled" : ""}>Buy · ${money(p.value)}</button></div>`
       + (locked ? `<p class="lock">${icon("lock")}Unlocks at level ${p.minLevel}. You are level ${me.level}.</p>`
-        : poor ? `<p class="lock">${icon("lock")}You need ${money(p.value - me.cash)} more.</p>` : "");
+        : poor ? `<p class="lock">${icon("lock")}You need ${money(p.value - spendable(me))} more.</p>` : "");
   }
   const owner = p.owner
     ? row("Owner", esc(p.owner.username) + (p.acquiredAt ? `<br><small class="muted">since ${esc(since(p.acquiredAt))}</small>` : ""))
