@@ -15,6 +15,20 @@ const edge = {
   v8: Deno.version?.v8 ?? "",
 };
 
+// the program's last lines of output, shown by /__edge (also in the function's log)
+const recent: string[] = [];
+const keep = (t: string): void => {
+  recent.push(t.replace(/\n$/, ""));
+  if (recent.length > 40) recent.shift();
+};
+
+// errors the loader reports itself (an exception in the program ends it with 134)
+const consoleError = console.error.bind(console);
+console.error = (...a: unknown[]): void => {
+  keep(a.map((x) => (x instanceof Error ? `${x.name}: ${x.message} ${x.stack ?? ""}` : String(x))).join(" ").slice(0, 2000));
+  consoleError(...a);
+};
+
 let handler: ((r: Request) => Response | Promise<Response>) | null = null;
 let failed = "";
 const ready = (async () => {
@@ -23,6 +37,8 @@ const ready = (async () => {
     handler = await serveOkayScript(wasm, {
       env: { OPENWAR_THREADS: "0", OPENWAR_LISTEN: "0.0.0.0", ...env },
       tls: ca ? { caCerts: [ca] } : {},
+      stdout: (t: string) => { keep(t); console.log(t.replace(/\n$/, "")); },
+      stderr: (t: string) => console.error(t.replace(/\n$/, "")),
       onExit: (code: number) => console.error(`the OpenWar server ended (exit code ${code})`),
     });
   } catch (err) {
@@ -36,7 +52,18 @@ Deno.serve(async (req: Request) => {
   url.pathname = url.pathname.replace(/^\/openwar(?=\/|$)/, "") || "/";
   if (url.pathname === "/__edge") {
     await ready;
-    return Response.json({ ...edge, started: handler !== null, failed });
+    // ?try=/healthz: send that request into the server here, in this isolate, and report how it went
+    const path = url.searchParams.get("try");
+    let tried: unknown = null;
+    if (path && handler) {
+      try {
+        const r = await handler(new Request(new URL(path, url)));
+        tried = { status: r.status, body: (await r.text()).slice(0, 500) };
+      } catch (err) {
+        tried = { thrown: String(err) };
+      }
+    }
+    return Response.json({ ...edge, started: handler !== null, failed, tried, output: recent });
   }
   await ready;
   if (!handler) return Response.json({ error: "the game server did not start" }, { status: 503 });

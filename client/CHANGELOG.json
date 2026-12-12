@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.15",
+    "date": "2026-12-12",
+    "title": "The game's own server, on Supabase",
+    "notes": [
+      "The game now runs on its own server program everywhere: written in OkayScript, it runs on Supabase alongside the database.",
+      "Nothing changes in how you play. If something feels off, tell us.",
+      "Tapping a building right after tapping somewhere else no longer zooms the map by mistake."
+    ]
+  },
+  {
     "version": "0.14",
     "date": "2026-12-12",
     "title": "Sign up with email",

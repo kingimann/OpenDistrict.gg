@@ -8,7 +8,7 @@ const out = process.argv[2] || '.';
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
   const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !m.text().includes('429')) errs.push(m.text()); });   // 429: the second free trip home, refused on purpose
   p.on('dialog', d => { errs.push('browser dialog: ' + d.message()); d.dismiss().catch(() => {}); });
-  await p.goto('http://127.0.0.1:18080/'); await p.waitForSelector('#auth[open]');
+  await p.goto('http://127.0.0.1:18080/?street=off'); await p.waitForSelector('#auth[open]');
   await p.fill('#auth-user', 'newbie' + Date.now() % 100000); await p.fill('#auth-pass', 'newbie-password-1');
   await p.click('#auth-submit'); await p.waitForSelector('#start[open]');
   console.log('start screen:', (await p.textContent('#start h2')).trim(), '| cities:', await p.$$eval('#start-list li[data-city]', (l) => l.map((x) => x.querySelector('b').textContent).join(', ')));

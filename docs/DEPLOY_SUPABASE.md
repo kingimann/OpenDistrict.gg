@@ -97,32 +97,28 @@ Same variables plus `OPENWAR_LISTEN=0.0.0.0 OPENWAR_PORT=8080 OPENWAR_STATIC=cli
 behind a host that terminates HTTPS. `./build/openwar-server` needs a long-running Linux host (worker threads, the
 income job, event streams); Supabase Edge Functions cannot run it.
 
-### As an Edge Function (wasm32): deployed 2026-12-12, does not run there yet
+### As an Edge Function (wasm32): live since 2026-12-12
 
-Tried on the project with engine main (5700196): `deploy/edge/openwar/index.ts`, `openwar.wasm` (728 KB) and the
-loader, deployed through the Management API (`functions/deploy?slug=openwar`, `verify_jwt` false, the wasm as a static
-file), with the `OPENWAR_*` settings as function secrets (the `openwar` role's password was reset to a new random value
-kept only there). `GET /functions/v1/openwar/__edge` answers what the runtime offers:
+The game's API is the OkayScript server itself, compiled to wasm32 and running as the Edge Function `openwar`
+(`https://<ref>.supabase.co/functions/v1/openwar/api/...`). `deploy/pages-config.json` points the page at it (`api`);
+map blocks (cacheable GETs) and the email link (which needs Supabase's check of the Auth token) still go through
+Supabase's REST layer (`supabase`). To go back to the SQL API, put `"rpc": {"url": ".../rest/v1/rpc/openwar_api", "key":
+...}` back in the page config: it wins over `api`.
 
-    {"suspending":"undefined","promising":"undefined","deno":"supabase-edge-runtime-1.79.1 (compatible with Deno v2.1.4)",
-     "v8":"11.6.189.12","started":false,"failed":"TypeError: Creating a shared memory is not supported"}
-
-So two things stop it: the module asks for shared memory (the server is built with threads), and the runtime has no
-JSPI (`WebAssembly.Suspending`), which the loader needs for every call that waits (sockets, TLS, DNS, crypto). Until
-the engine has a build without shared memory and a way to wait without JSPI (or Supabase's runtime gets JSPI), the
-game stays on the SQL API; the function answers 503 meanwhile. The loader's `serveOkayScript` also passed no TLS to the
-program (its `net` had no `startTls`); the deployed copy adds `startTls` from Deno (with `OPENWAR_DB_CA` as an extra
-trusted CA if set). Reported to the engine's wasm session.
-
-
-Built with `okayscript build --target wasm32 server/main.okay -o openwar.wasm` (writes `openwar.wasm` and the loader
-`openwar.js`; needs a compiler with the engine's wasm server work and `okay.http.sse`). Set `OPENWAR_THREADS=0`:
-requests are served one at a time, pg_cron does the timed work and Supabase Realtime carries events. In that mode the
-database is connected on first use and again after any failure, so a database that is down at start or goes away later
-gives `503` answers instead of ending the program (an ended `main` would end the function's server until a cold start).
-Still to check on a real deploy: that the Edge Runtime has JSPI (`typeof WebAssembly.Suspending` is not
-`"undefined"`), and how the `.wasm` is bundled with the function (`static_files` in `supabase/config.toml`, per
-Supabase's docs). Deploy with `--no-verify-jwt`; `OPENWAR_DB_PASSWORD` goes in as a function secret.
+* **Deploy:** `OKAYSCRIPT=<compiler> tools/deploy_edge.sh` builds with `--target wasm32 --no-threads --no-jspi` (engine
+  PR #1776: Supabase's Edge Runtime 1.79.1, Deno 2.1.4, V8 11.6, has neither JSPI nor shared WebAssembly memory) and
+  deploys through the Management API with the JWT check off. `deploy/edge/openwar/index.ts` takes `/openwar` off the
+  path and answers `GET /openwar/__edge?try=/healthz` with what the runtime offers and the server's recent output.
+* **Settings** are function secrets: `OPENWAR_DB_HOST` (the session pooler), `OPENWAR_DB_PORT` 5432,
+  `OPENWAR_DB_USER` `openwar.<ref>`, `OPENWAR_DB_NAME` postgres, `OPENWAR_DB_TLS` require, `OPENWAR_THREADS` 0,
+  `OPENWAR_DB_CONNECTIONS` 1, `OPENWAR_TRUST_FORWARDED` 1, and `OPENWAR_DB_PASSWORD` (the `openwar` role's password,
+  reset to a new random value on 2026-12-12 and kept only there). TLS to the pooler is Deno's (`Deno.startTls`); no
+  extra CA was needed (`OPENWAR_DB_CA` adds one if ever).
+* **Loader fix** applied by the deploy script until the engine has it: the runtime has no `performance.timeOrigin`, so
+  Unix time was NaN and the first answer aborted the program.
+* **Checked live** (2026-12-12, desktop and phone): guest, start screen, rented home, a walk with the route and arrival,
+  street life, buying a house (a repeated request answered once), bills, insurance, the owner's property card. 0.3 to
+  0.5 s a request; one database connection per isolate, opened on first use and checked after 5 s idle.
 
 ## Data API
 

@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
   const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   const dialogs = []; p.on('dialog', d => { dialogs.push(d.type() + ': ' + d.message()); d.dismiss().catch(() => {}); });
-  await p.goto('http://127.0.0.1:18080/'); await p.waitForSelector('#auth[open]');
+  await p.goto('http://127.0.0.1:18080/?street=off'); await p.waitForSelector('#auth[open]');
   await p.fill('#auth-user', 'ingame' + Date.now() % 100000); await p.fill('#auth-pass', 'ingame-password-1');
   await p.click('#auth-submit'); await p.waitForSelector('#stats:not([hidden])');
   await p.fill('#search-input', 'P-2'); await p.waitForSelector('#search-results li[data-kind]'); await p.click('#search-results li[data-kind]');

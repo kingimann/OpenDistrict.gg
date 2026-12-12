@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage();
-  await p.goto('http://127.0.0.1:18080/'); await p.waitForSelector('#auth[open]'); await p.click('#auth-cancel');
+  await p.goto('http://127.0.0.1:18080/?street=off'); await p.waitForSelector('#auth[open]'); await p.click('#auth-cancel');
   await p.fill('#search-input', 'P-2'); await p.waitForSelector('#search-results li[data-kind]'); await p.click('#search-results li[data-kind]');
   await p.waitForSelector('#panel .badge'); console.log('before:', await p.textContent('#panel .badge'));
   await p.waitForTimeout(1500);

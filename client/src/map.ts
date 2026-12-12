@@ -163,6 +163,15 @@ export class GameMap {
   private readonly tileInfos = new Map<string, TileInfo>();
   private buildingsVersion = 0;
   private readonly personListeners: Array<(p: Person, lon: number, lat: number) => void> = [];
+  // street life can be turned off (?street=off, or the setting kept in this browser): slow devices, and the older
+  // browser tests, which tap streets where people may be walking
+  private readonly streetOff = ((): boolean => {
+    try {
+      return new URLSearchParams(location.search).get("street") === "off" || localStorage.getItem("openwar.street") === "off";
+    } catch {
+      return false;
+    }
+  })();
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext("2d");
@@ -974,7 +983,7 @@ export class GameMap {
 
   // People on their own canvas, up to 30 times a second, at zoom 16 and closer.
   private drawStreet(t: number): void {
-    const show = this.zoom >= 16 && !this.anim;
+    const show = this.zoom >= 16 && !this.anim && !this.streetOff;
     if (!show) {
       if (this.streetShown) {
         this.octx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1098,6 +1107,7 @@ export class GameMap {
     let pinch: { d: number; zoom: number; mx: number; my: number } | null = null;
     let moved = false;
     let lastTap = 0;
+    let lastTapAt = { x: 0, y: 0 };   // a double tap is two taps close together in place as well as in time
     const trail: Array<{ x: number; y: number; t: number }> = [];
 
     c.addEventListener("wheel", (e) => {
@@ -1148,24 +1158,30 @@ export class GameMap {
       c.classList.remove("dragging");
       if (pointers.size < 2) pinch = null;
       if (pointers.size > 0) return;
+      // what the last tap did, for the browser tests
+      this.canvas.dataset.tap = moved ? "drag" : e.type !== "pointerup" ? e.type : e.button !== 0 ? "button" : "";
       if (!moved && e.type === "pointerup" && e.button === 0) {
         const now = performance.now();
-        if (now - lastTap < 300) {
+        if (now - lastTap < 300 && Math.hypot(e.clientX - lastTapAt.x, e.clientY - lastTapAt.y) < 30) {
           this.zoomAround(e.clientX, e.clientY, Math.round(this.zoom) + 1);
           lastTap = 0;
+          this.canvas.dataset.tap = "zoom";
         } else {
           lastTap = now;
+          lastTapAt = { x: e.clientX, y: e.clientY };
           // a person under the finger; inside a building's outline only one drawn right there (they walk outside)
           let who = this.personAt(e.clientX, e.clientY);
           if (who && this.buildingAt(e.clientX, e.clientY) !== 0 &&
             Math.hypot(this.sx(who.x) - e.clientX, this.sy(who.y) - e.clientY) > this.personSize() * 1.5) who = null;
           if (who) {
+            this.canvas.dataset.tap = "person";
             for (const f of this.personListeners) f(who, xToLon(who.x), yToLat(who.y));
             drag = null;
             this.changed();
             return;
           }
           const id = this.buildingAt(e.clientX, e.clientY);
+          this.canvas.dataset.tap = id ? `building ${id}` : "street";
           this.select(id);
           for (const f of this.selectListeners) f(id);
           if (id === 0) {

@@ -5,7 +5,7 @@ set -eu
 bash tools/build_client.sh >/dev/null
 cd "$(dirname "$0")/.."
 export OPENWAR_DB_PASSWORD=${OPENWAR_DB_PASSWORD:-openwar_dev} OPENWAR_DB_NAME=openwar_test OPENWAR_PORT=18080 \
-       OPENWAR_AUTH_BURST=100 OPENWAR_STATIC=client OPENWAR_MIGRATIONS=server/migrations
+       OPENWAR_AUTH_BURST=100 OPENWAR_STATIC=client OPENWAR_MIGRATIONS=server/migrations OPENWAR_WORKERS=96   # many pages, each holding a live stream
 OUT=${UI_TEST_OUT:-$(mktemp -d)}
 PSQL() { PGOPTIONS="-c search_path=openwar,public" PGPASSWORD=${CHECK_PASSWORD:-openwar_dev} psql -qtA -h 127.0.0.1 -U openwar openwar_test -c "$1"; }
 ./build/openwar-server > "$OUT/server.log" 2>&1 & SERVER=$!

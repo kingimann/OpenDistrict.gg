@@ -1445,6 +1445,7 @@ $("update-notes").addEventListener("click", async () => {
 interface PageConfig {
   api?: string;              // the game API's base URL; absent: the same site
   rpc?: { url: string; key: string }; // the game API as SQL behind Supabase's REST interface (wins over api)
+  supabase?: { url: string; key: string }; // the project (map blocks, email sign-in) when the API is the Edge Function
   realtime?: RealtimeConfig; // Supabase Realtime; absent: the native server's SSE stream
 }
 
@@ -1454,6 +1455,10 @@ async function start(): Promise<void> {
     if (res.ok) {
       const cfg = (await res.json()) as PageConfig;
       if (cfg.api) Api.setBase(cfg.api);
+      if (cfg.supabase) {
+        Api.setSupabase(cfg.supabase.url, cfg.supabase.key);
+        Email.configure(cfg.supabase.url, cfg.supabase.key);
+      }
       if (cfg.rpc) {
         Api.setRpc(cfg.rpc);
         Email.configure(cfg.rpc.url, cfg.rpc.key);
