@@ -62,6 +62,13 @@ function CheckAs(string_view type, string_view text) -> string {
     if (type == "PlaceKind") { return Check<messages.PlaceKind>(text) }
     if (type == "PlaceKinds") { return Check<messages.PlaceKinds>(text) }
     if (type == "PlaceUse") { return Check<messages.PlaceUse>(text) }
+    if (type == "ItemKind") { return Check<messages.ItemKind>(text) }
+    if (type == "ItemKinds") { return Check<messages.ItemKinds>(text) }
+    if (type == "InvItem") { return Check<messages.InvItem>(text) }
+    if (type == "Inventory") { return Check<messages.Inventory>(text) }
+    if (type == "InvView") { return Check<messages.InvView>(text) }
+    if (type == "InvContainer") { return Check<messages.InvContainer>(text) }
+    if (type == "InvNear") { return Check<messages.InvNear>(text) }
     if (type == "RentOffer") { return Check<messages.RentOffer>(text) }
     if (type == "JobOffer") { return Check<messages.JobOffer>(text) }
     if (type == "List<StartCity>") { return Check<List<messages.StartCity>>(text) }
