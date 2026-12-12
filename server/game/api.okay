@@ -11,6 +11,7 @@ import game.app
 import game.auth
 import game.property
 import game.map
+import game.police
 import game.economy
 
 // The HTTP API. Every request: rate limit by client address, then static files (no database) or a JSON endpoint run
@@ -321,6 +322,8 @@ function Route(app.App a, ref pg.Conn c, http.Request q) -> http.Response throws
     if (path.StartsWith("/api/street/")) {
         // street life (migration 025): people, errands and the pickpocket and mugging challenges, written in SQL
         long me = try MaybePlayer(ref c, q)
+        // the police after the player first (migration 033): what they see and do now, their routes worked out here
+        try police.Tick(ref c, me)
         pg.Params p = pg.Params()
         p.Long(me)
         p.Text(m)

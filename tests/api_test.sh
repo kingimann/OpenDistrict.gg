@@ -638,13 +638,47 @@ R=$(st act "{\"ped\":\"$KNOWN\",\"at\":[-79.3850,43.6498],\"name\":\"Ari Fenby\"
 ok "$(echo "$R" | jq -r .line)" "I know who you are. Stay away from me. (they are calling the police)" "someone who recognises you will not talk, and calls the police"
 R=$(curl -s $B/api/street/status -H "$SA")
 ok "$(echo "$R" | jq -c '[.report.reason, (.report.dueAt != null)]')" '["recognised",true]' "a police report at the place, with the time they arrive"
-PSQL "UPDATE police_reports SET due_at = now() - interval '1 second' WHERE player_id = $SID; UPDATE settings SET value = '1' WHERE key = 'street.police_catch_base'" >/dev/null
-C0=$(curl -s $B/api/me -H "$SA" | jq .cash)
+# the police (033): real officers come, see, chase and stop; you can lose them, pay them off, or go quietly
+PSQL "UPDATE police_units SET state = 'done' WHERE player_id = $SID AND report_id IS DISTINCT FROM (SELECT max(id) FROM police_reports WHERE player_id = $SID)" >/dev/null
+R=$(curl -s $B/api/street/status -H "$SA"); echo "$R" | keep StreetStatus
+ok "$(echo "$R" | jq -c '[(.units | length), (.units[0].state), (.units[0].route | length > 2)]')" '[1,"responding",true]' "a witness's call sends an officer, on a route along the streets"
+ok "$(PSQL "SELECT abs(extract(epoch FROM u.arrive_at - r.due_at)) < 2 FROM police_units u JOIN police_reports r ON r.id = u.report_id WHERE u.player_id = $SID")" "t" "timed to arrive when the report says"
+PSQL "UPDATE police_units SET state = 'done' WHERE player_id = $SID; UPDATE police_reports SET settled_at = now() WHERE player_id = $SID; UPDATE players SET wanted = 1, wanted_at = now() WHERE id = $SID" >/dev/null
+PSQL "SELECT street_report($SID, 'x', ST_SetSRID(ST_MakePoint(-79.3850, 43.6498), 4326), 'mug')" >/dev/null
 R=$(curl -s $B/api/street/status -H "$SA")
-ok "$(echo "$R" | jq -r '.police' | cut -c1-25)" "The police found you: a \$" "still there when they arrive: caught (a fine)"
-ok "$(( C0 > $(curl -s $B/api/me -H "$SA" | jq .cash) ))" "1" "the fine is paid"
-PSQL "INSERT INTO police_reports (player_id, ped, place, reason, due_at) VALUES ($SID, 'x', ST_SetSRID(ST_MakePoint(-79.30, 43.70), 4326), 'mug', now() - interval '1 second')" >/dev/null
-ok "$(curl -s $B/api/street/status -H "$SA" | jq -r .police)" "The police came, but you were long gone." "gone before they arrive: away with it"
+ok "$(echo "$R" | jq -c '[.units[].kind]')" '["foot","car"]' "a wanted player gets more: an officer on foot and a car"
+# they get there, the player is in plain sight: stopped
+PSQL "UPDATE police_units SET depart_at = now() - interval '1 minute', arrive_at = now() - interval '1 second', from_pt = target, route = ST_MakeLine(target, target) WHERE player_id = $SID AND state <> 'done'" >/dev/null
+R=$(curl -s $B/api/street/status -H "$SA")
+ok "$(echo "$R" | jq -c '[(.stopped.officer | startswith("Officer ")), (.stopped.bribe > 0)]')" '[true,true]' "they see you and stop you, with the price of looking the other way"
+PSQL "UPDATE settings SET value = '0' WHERE key = 'police.bribe_refuse'" >/dev/null
+C0=$(curl -s $B/api/me -H "$SA" | jq .cash); PRICE=$(echo "$R" | jq .stopped.bribe)
+R=$(curl -s -XPOST $B/api/street/police -H "$J" -H "$SA" -d '{"action":"bribe"}'); echo "$R" | keep PoliceAnswer
+ok "$(echo "$R" | jq -c "[(.line | test(\"looks the other way\")), .wanted, .cash == $C0 - $PRICE]")" '[true,0,true]' "a bribe: paid, the wanted level cleared"
+ok "$(curl -s $B/api/street/status -H "$SA" | jq -c '[(.units | length), .stopped]')" '[0,null]' "and the police go"
+# an honest officer: the bribe is refused, a crime of its own
+PSQL "UPDATE players SET wanted = 1, wanted_at = now() WHERE id = $SID; SELECT street_report($SID, 'x', ST_SetSRID(ST_MakePoint(-79.3850, 43.6498), 4326), 'mug')" >/dev/null
+curl -s $B/api/street/status -H "$SA" >/dev/null
+PSQL "UPDATE police_units SET depart_at = now() - interval '1 minute', arrive_at = now() - interval '1 second', from_pt = target, route = ST_MakeLine(target, target) WHERE player_id = $SID AND state <> 'done'; UPDATE settings SET value = '1' WHERE key = 'police.bribe_refuse'" >/dev/null
+curl -s $B/api/street/status -H "$SA" >/dev/null
+R=$(curl -s -XPOST $B/api/street/police -H "$J" -H "$SA" -d '{"action":"bribe"}')
+ok "$(echo "$R" | jq -c '[(.line | test("will not take your money")), (.line | test("fine|Jail"))]')" '[true,true]' "refused: another star, and you are taken in"
+ok "$(PSQL "SELECT outcome FROM police_reports WHERE player_id = $SID ORDER BY id DESC LIMIT 1")" "arrested" "the report closes with an arrest"
+PSQL "UPDATE players SET jailed_until = NULL, wanted = 0 WHERE id = $SID; UPDATE settings SET value = '0.12' WHERE key = 'police.bribe_refuse'" >/dev/null
+# line of sight: a building between them hides you
+ok "$(PSQL "SELECT police_sees(ST_SetSRID(ST_MakePoint(-79.38485, 43.6507), 4326), ST_SetSRID(ST_MakePoint(-79.38485, 43.6498), 4326), 200)")" "f" "a building in between: not seen"
+ok "$(PSQL "SELECT police_sees(ST_SetSRID(ST_MakePoint(-79.3842, 43.6498), 4326), ST_SetSRID(ST_MakePoint(-79.3850, 43.6498), 4326), 200)")" "t" "an open street: seen"
+# losing them: they lost sight of you, look round where they last saw you, and give up
+PSQL "UPDATE players SET wanted = 1, wanted_at = now() WHERE id = $SID; SELECT street_report($SID, 'x', ST_SetSRID(ST_MakePoint(-79.3850, 43.6498), 4326), 'mug')" >/dev/null
+curl -s $B/api/street/status -H "$SA" >/dev/null
+PSQL "UPDATE police_units SET state = 'chasing', last_seen = ST_SetSRID(ST_MakePoint(-79.3815, 43.6498), 4326), target = ST_SetSRID(ST_MakePoint(-79.3815, 43.6498), 4326),
+      from_pt = ST_SetSRID(ST_MakePoint(-79.3815, 43.6498), 4326), route = ST_MakeLine(ST_SetSRID(ST_MakePoint(-79.3815, 43.6498), 4326), ST_SetSRID(ST_MakePoint(-79.3815, 43.6498), 4326)),
+      route_wanted = false, depart_at = now() - interval '1 minute', arrive_at = now() - interval '1 second' WHERE player_id = $SID AND state <> 'done'" >/dev/null
+ok "$(curl -s $B/api/street/status -H "$SA" | jq -c '[.units[].state] | unique')" '["searching"]' "out of sight where they last saw you: they search there"
+PSQL "UPDATE police_units SET search_until = now() - interval '1 second', route_wanted = false, arrive_at = now() - interval '1 second' WHERE player_id = $SID AND state <> 'done'" >/dev/null
+R=$(curl -s $B/api/street/status -H "$SA")
+ok "$(echo "$R" | jq -c '[(.units | length), .police]')" '[0,"The police gave up looking for you."]' "and give up: you lost them"
+ok "$(PSQL "SELECT outcome FROM police_reports WHERE player_id = $SID ORDER BY id DESC LIMIT 1")" "gone" "the report is settled"
 PSQL "UPDATE settings SET value = CASE key WHEN 'street.recognised_call' THEN '0.35' WHEN 'street.police_catch_base' THEN '0.35' ELSE '4' END WHERE key IN ('street.recognised_call', 'street.police_catch_base', 'street.ped_cooldown_s'); UPDATE players SET notoriety = 0 WHERE id = $SID" >/dev/null
 # gangs: our own names and colours, turf in 2 km tiles, members known by their ids
 R=$(st gangs '{"lon":-79.3850,"lat":43.6498}'); echo "$R" | keep StreetGangs
