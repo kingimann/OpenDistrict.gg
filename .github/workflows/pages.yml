@@ -1,0 +1,51 @@
+# Publishes the browser client to GitHub Pages (owner's choice, 2026-12-12: the page on GitHub Pages, everything else
+# on Supabase). The page talks to the game API on Supabase (Edge Function "openwar") and to Supabase Realtime, as set in
+# deploy/pages-config.json, which holds only public values (the project URL and its publishable key).
+name: Pages
+
+on:
+  push:
+    branches: [main, claude/lucid-feynman-6ffbql]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      # client/src/generated/messages.ts is generated from the OkayScript types (tools/build_client.sh) and committed,
+      # so this build needs only the TypeScript compiler.
+      - run: npx tsc -p tsconfig.json
+      - name: Assemble the site
+        run: |
+          mkdir -p _site
+          cp client/index.html client/style.css _site/
+          cp -r client/dist client/world _site/
+          find _site/dist -name '*.map' -delete
+          cp deploy/pages-config.json _site/config.json
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

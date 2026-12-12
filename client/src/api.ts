@@ -12,6 +12,16 @@ export class ApiError extends Error {
 
 let token = readToken();
 
+// Where the game API is: "" (the same site, the native server) or a full URL such as
+// https://<project>.supabase.co/functions/v1/openwar (the page on GitHub Pages, the API on Supabase), from config.json.
+let base = "";
+export function setBase(url: string): void {
+  base = url.replace(/\/+$/, "");
+}
+export function apiUrl(path: string): string {
+  return base + path;
+}
+
 function readToken(): string {
   try {
     return localStorage.getItem(KEY) ?? "";
@@ -49,7 +59,7 @@ async function call<T>(method: string, path: string, body?: unknown, auth = true
   const headers: Record<string, string> = {};
   if (auth && token) headers.Authorization = "Bearer " + token;
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const res = await fetch(path, { method, headers, body: body === undefined ? null : JSON.stringify(body) });
+  const res = await fetch(base + path, { method, headers, body: body === undefined ? null : JSON.stringify(body) });
   let data: unknown = null;
   try {
     data = await res.json();

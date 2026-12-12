@@ -13,6 +13,8 @@ public struct Config {
     public string listenHost = string("127.0.0.1")
     public unsigned short port = 8080
     public long workers = 32
+    public long threads = 1                    // OPENWAR_THREADS=0: serve on the main thread only (as on wasm32)
+    public bool migrateOnStart = false         // OPENWAR_MIGRATE=1: apply migrations at start in one-thread mode
     public long dbConnections = 8
     public string staticDir = string("client")
     public string migrationsDir = string("server/migrations")
@@ -83,7 +85,10 @@ public function ConfigFromEnv() -> Config {
     c.listenHost = EnvOr("OPENWAR_LISTEN", "127.0.0.1")
     c.port = EnvLong("OPENWAR_PORT", 8080) as unsigned short
     c.workers = EnvLong("OPENWAR_WORKERS", 32)
-    c.dbConnections = EnvLong("OPENWAR_DB_CONNECTIONS", 8)
+    c.threads = EnvLong("OPENWAR_THREADS", 1)
+    c.migrateOnStart = EnvOr("OPENWAR_MIGRATE", "0").AsStr() == "1"
+
+    c.dbConnections = EnvLong("OPENWAR_DB_CONNECTIONS", if (c.threads == 0) 1 else 8)
     c.staticDir = EnvOr("OPENWAR_STATIC", "client")
     c.migrationsDir = EnvOr("OPENWAR_MIGRATIONS", "server/migrations")
     c.internalKey = EnvOr("OPENWAR_INTERNAL_KEY", "")
@@ -115,7 +120,7 @@ public function Fail(int code, string_view message) -> ApiError {
     return ApiError.Status(code, string(message))
 }
 
-// Password hashes computed at once at most (each Argon2id takes 64 MB).
+// Password hashes computed at once at most (each PBKDF2 hash takes about a fifth of a second of CPU).
 public const long kHashers = 4
 
 public shareable class App {
@@ -128,7 +133,7 @@ public shareable class App {
     public web.Limiter perIp
     public web.Limiter authPerIp
     public sync.Mutex<log.Logger> logger
-    public sync.Channel<bool> hashers         // slots for password hashing (Argon2id uses 64 MB each)
+    public sync.Channel<bool> hashers         // slots for password hashing (CPU-heavy by design)
 
     public constructor(own Config c) {
         long n = c.dbConnections

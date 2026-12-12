@@ -41,11 +41,11 @@ ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/register -H "$J" -d '
 ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/login -H "$J" -d '{"username":"alice","password":"nope-nope"}')" "401" "wrong password refused"
 ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/register -H "$J" -d 'not json')" "400" "bad body refused"
 ok "$(curl -s -o /dev/null -w '%{http_code}' $B/api/me -H "Authorization: Bearer 0000")" "401" "bad token refused"
-ok "$(PSQL "SELECT left(password_hash, 10) FROM players WHERE username = 'alice'")" '$argon2id$' "new passwords hashed with Argon2id (okay.crypto)"
+ok "$(PSQL "SELECT split_part(password_hash, '$', 2) || '/' || split_part(password_hash, '$', 3) FROM players WHERE username = 'alice'")" "pbkdf2-sha256/600000" "new passwords hashed with PBKDF2-SHA256, 600,000 rounds (okay.crypto)"
 ok "$(PSQL "SELECT count(*) FROM sessions WHERE length(token_hash) = 32")" "1" "only the SHA-256 of the token is stored"
 PSQL "INSERT INTO players (username, password_hash) VALUES ('oldtimer', crypt('old-password', gen_salt('bf', 10)))"
 ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/login -H "$J" -d '{"username":"oldtimer","password":"old-password"}')" "200" "an account with a bcrypt hash still signs in"
-ok "$(PSQL "SELECT left(password_hash, 10) FROM players WHERE username = 'oldtimer'")" '$argon2id$' "and its hash is replaced by Argon2id"
+ok "$(PSQL "SELECT split_part(password_hash, '$', 2) FROM players WHERE username = 'oldtimer'")" "pbkdf2-sha256" "and its hash is replaced by PBKDF2"
 ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/login -H "$J" -d '{"username":"oldtimer","password":"old-password"}')" "200" "and signs in again with the new hash"
 ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/login -H "$J" -d '{"username":"nobody-here","password":"whatever-pw"}')" "401" "unknown user refused"
 
@@ -169,6 +169,19 @@ kill $SERVER; wait $SERVER 2>/dev/null
 start
 ok "$(curl -s $B/api/properties/2 | field '["owner"]["id"]')" "$owner" "owner survives restart"
 ok "$(curl -s -o /dev/null -w '%{http_code}' $B/api/me -H "Authorization: Bearer $TA")" "200" "session survives restart"
+
+echo "CORS (the page may be on GitHub Pages, the API on Supabase)"
+ok "$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS $B/api/me)" "204" "preflight answered"
+ok "$(curl -s -D - -o /dev/null -X OPTIONS $B/api/me | grep -ci '^access-control-allow-headers: Authorization, Content-Type')" "1" "preflight allows the token header"
+ok "$(curl -s -D - -o /dev/null $B/api/regions | grep -ci '^access-control-allow-origin: \*')" "1" "answers allow any origin"
+
+echo "one-thread mode (as on a Supabase Edge Function: OPENWAR_THREADS=0)"
+OPENWAR_THREADS=0 OPENWAR_PORT=18085 ./build/openwar-server > /tmp/openwar_single.log 2>&1 & SINGLE=$!
+for i in $(seq 50); do curl -s -m1 http://127.0.0.1:18085/healthz >/dev/null && break; sleep 0.1; done
+ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST http://127.0.0.1:18085/api/login -H "$J" -d '{"username":"alice","password":"alice-password"}')" "200" "sign-in works on one thread"
+ok "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18085/api/stream)" "501" "the event stream is left to Supabase Realtime"
+ok "$(grep -c 'on one thread' /tmp/openwar_single.log)" "1" "started without worker threads"
+kill $SINGLE
 
 echo "$pass passed, $fail failed"
 [ $fail = 0 ]

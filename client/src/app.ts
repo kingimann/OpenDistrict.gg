@@ -388,7 +388,26 @@ Api.onTokenChange(() => window.setTimeout(openLive, 0));
 
 // ---- start
 
+interface PageConfig {
+  api?: string;              // the game API's base URL; absent: the same site
+  realtime?: RealtimeConfig; // Supabase Realtime; absent: the native server's SSE stream
+}
+
 async function start(): Promise<void> {
+  try {
+    const res = await fetch("config.json");
+    if (res.ok) {
+      const cfg = (await res.json()) as PageConfig;
+      if (cfg.api) Api.setBase(cfg.api);
+      if (cfg.realtime) {
+        realtime = new RealtimeEvents(cfg.realtime);
+        live = realtime;
+        bindLive(realtime);
+      }
+    }
+  } catch {
+    // no config: everything from this site
+  }
   map.start();
   try {
     const regions = await Api.get<Region[]>("/api/regions");
@@ -401,19 +420,6 @@ async function start(): Promise<void> {
     }
   } catch (e) {
     toast("The server is not reachable: " + message(e), true);
-  }
-  try {
-    const res = await fetch("/config.json");
-    if (res.ok) {
-      const cfg = (await res.json()) as { realtime?: RealtimeConfig };
-      if (cfg.realtime) {
-        realtime = new RealtimeEvents(cfg.realtime);
-        live = realtime;
-        bindLive(realtime);
-      }
-    }
-  } catch {
-    // no config: the native server's event stream
   }
   await loadMe();
   openLive();

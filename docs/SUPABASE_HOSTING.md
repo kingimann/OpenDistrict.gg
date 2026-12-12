@@ -19,7 +19,9 @@ pg_cron ──▶ run_income() every minute (SQL)            pg_cron + pg_net �
 | Income job: `pg_cron` job `openwar-income`, every minute, `run_income(2000)`; `openwar-events-cleanup` daily | **Done**, runs succeed every minute |
 | Game API as an Edge Function (OkayScript → wasm32, Deno host) | **Waiting for the engine** (wasm session). OpenWar's needs were sent to it: request/response bridge, outbound TCP + TLS to the pooler, sync crypto (SHA-256, HMAC, PBKDF2, Argon2id in libsodium's format), env, clock |
 | Map streaming on Supabase | Planned: an Edge Function fetches the Overpass tile; PostgreSQL parses and loads it (keeps Edge CPU low) |
-| **Serving the web page** | **Blocked by Supabase policy**, see below |
+| **Serving the web page** | **GitHub Pages** (owner's choice, 2026-12-12): `.github/workflows/pages.yml` builds `client/` and publishes it with `deploy/pages-config.json` (Supabase URL and publishable key only). Simulated locally under `/OpenWar/`: loads, draws the world, joins Realtime; game calls fail until the Edge Function exists |
+| One-thread server for Edge (`OPENWAR_THREADS=0`) | **Done and tested** (api_test): serves on the main thread, no migrations, no jobs thread, `/api/stream` answers 501 (Realtime instead), CORS for the Pages origin |
+| Password hashing that Edge can do | **Done:** PBKDF2-SHA256, 600,000 rounds (WebCrypto has it; Argon2id is not available there). Older Argon2id and bcrypt hashes are replaced at the next sign-in |
 
 ## Serving the web page
 
@@ -33,3 +35,17 @@ pg_cron ──▶ run_income() every minute (SQL)            pg_cron + pg_net �
 
 So "only Supabase" needs the **Custom Domain add-on** (owner's decision: cost and a domain). Without it, the one HTML
 file has to come from somewhere else (any static host), while everything else stays on Supabase.
+
+## What the owner must do once
+
+1. **Turn on Pages:** GitHub, repository kingimann/OpenWar, Settings, Pages, "Build and deployment", Source:
+   **GitHub Actions**. (The repository is public, so Pages is free.)
+2. **Merge PR #1** into the default branch: the workflow publishes on pushes to it (GitHub only lets the default branch
+   deploy to the github-pages environment). The page is then at https://kingimann.github.io/OpenWar/.
+
+## What the page can do before the Edge Function exists
+
+It loads, shows the world map outline and the sign-up form, and is connected to Supabase Realtime. Everything that
+needs the game API (signing in, the city map, buying) fails with "server not reachable" until the OkayScript server
+runs as the Edge Function "openwar" (deployed with `--no-verify-jwt`, since players send OpenWar session tokens, not
+Supabase JWTs).

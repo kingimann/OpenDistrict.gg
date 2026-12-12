@@ -18,8 +18,24 @@ import game.economy
 // app.ApiError; Status errors are sent to the client as {"error": ...}, database errors are logged and sent as 500
 // (503 for a serialization conflict the client may retry).
 
-// The response for a request from `ip`.
+// The response for a request from `ip`, with CORS headers: the browser page may be on another site (GitHub Pages)
+// than the API (a Supabase Edge Function). Any origin may call the API: it uses bearer tokens, never cookies, so a
+// foreign page cannot act for a player without their token. A preflight (OPTIONS) is answered here.
 public function Handle(app.App a, http.Request q, string_view ip) -> http.Response {
+    http.Response r = http.Response()
+    if (q.method.AsStr() == "OPTIONS") {
+        r = http.NewResponse(204, "")
+        r.headers.Add("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        r.headers.Add("Access-Control-Allow-Headers", "Authorization, Content-Type")
+        r.headers.Add("Access-Control-Max-Age", "86400")
+    } else {
+        r = HandleRequest(a, q, ip)
+    }
+    r.headers.Add("Access-Control-Allow-Origin", "*")
+    return r
+}
+
+function HandleRequest(app.App a, http.Request q, string_view ip) -> http.Response {
     a.requests.Add(1, sync.Order.Relaxed)
     string_view path = q.Path()
     if (!a.perIp.Allow(ip)) {

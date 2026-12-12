@@ -4,6 +4,7 @@ import okay.text
 import okay.tls
 import okay.crypto
 import lib.num
+import lib.b64
 
 // lib.pg: a PostgreSQL client written in OkayScript, speaking the PostgreSQL frontend/backend protocol version 3.0
 // over okay.net's TCP. General-purpose (nothing in it knows about the game), so it can move into the OkayScript
@@ -283,99 +284,6 @@ function GetCStr(string_view b, ref unsigned long at) -> string {
     return o
 }
 
-// Standard base64 (RFC 4648 section 4, padded) without tables: okay.base64's decoding tables are module arrays that a
-// spawned thread may not use (OS2084; docs/OKAYSCRIPT_GAPS.md), and connections are opened on worker threads.
-function B64Char(unsigned long v) -> unsigned char {
-    if (v < 26) {
-        return (65 + v) as unsigned char
-    }
-    if (v < 52) {
-        return (97 + v - 26) as unsigned char
-    }
-    if (v < 62) {
-        return (48 + v - 52) as unsigned char
-    }
-    return if (v == 62) 43 as unsigned char else 47 as unsigned char
-}
-
-function B64Value(unsigned char c) -> long {
-    if (c >= 65 && c <= 90) {
-        return (c as long) - 65
-    }
-    if (c >= 97 && c <= 122) {
-        return (c as long) - 71
-    }
-    if (c >= 48 && c <= 57) {
-        return (c as long) + 4
-    }
-    if (c == 43) {
-        return 62
-    }
-    if (c == 47) {
-        return 63
-    }
-    return -1
-}
-
-function B64Encode(string_view b) -> string {
-    string out = string("")
-    unsigned long i = 0
-    while (i < b.length) {
-        unsigned long n = (b[i] as unsigned long) << 16
-        unsigned long have = 1
-        if (i + 1 < b.length) {
-            n = n | ((b[i + 1] as unsigned long) << 8)
-            have++
-        }
-        if (i + 2 < b.length) {
-            n = n | (b[i + 2] as unsigned long)
-            have++
-        }
-        out.PushByte(B64Char((n >> 18) & 63))
-        out.PushByte(B64Char((n >> 12) & 63))
-        out.PushByte(if (have > 1) B64Char((n >> 6) & 63) else 61 as unsigned char)
-        out.PushByte(if (have > 2) B64Char(n & 63) else 61 as unsigned char)
-        i = i + 3
-    }
-    return out
-}
-
-function B64Decode(string_view t, ref string out) -> bool {
-    if (t.length % 4 != 0) {
-        return false
-    }
-    unsigned long i = 0
-    while (i < t.length) {
-        unsigned long n = 0
-        long pads = 0
-        for (unsigned long k = 0; k < 4; k++) {
-            unsigned char c = t[i + k]
-            long v = 0
-            if (c == 61 && i + 4 == t.length && k >= 2) {
-                pads++
-            } else {
-                if (pads > 0) {
-                    return false
-                }
-                v = B64Value(c)
-                if (v < 0) {
-                    return false
-                }
-            }
-            n = (n << 6) | (v as unsigned long)
-        }
-        out.PushByte(((n >> 16) & 255) as unsigned char)
-        if (pads < 2) {
-            out.PushByte(((n >> 8) & 255) as unsigned char)
-        }
-        if (pads < 1) {
-            out.PushByte((n & 255) as unsigned char)
-        }
-        i = i + 4
-    }
-    return true
-}
-
 // okay.crypto's primitives with their errors as PgError.Auth.
 function Random(unsigned long n) -> string throws PgError {
     try {
@@ -576,7 +484,7 @@ public struct Conn {
     // from okay.crypto (libsodium/libcrypto); this is only the message exchange. The password is used as given
     // (SASLprep is not applied: ASCII passwords are unaffected).
     internal function Scram(ref this, Config cfg) throws PgError {
-        string nonce = B64Encode((try Random(18)).AsStr())
+        string nonce = b64.Encode((try Random(18)).AsStr())
         string firstBare = string("n=,r=")
         firstBare.Append(nonce.AsStr())
         string first = string("n,,")
@@ -600,7 +508,7 @@ public struct Conn {
             throw PgError.Auth(string("SCRAM: the server's first message is not valid"))
         }
         string salt = string("")
-        if (!B64Decode(salt64.AsStr(), ref salt)) {
+        if (!b64.Decode(salt64.AsStr(), ref salt)) {
             broken = true
             throw PgError.Auth(string("SCRAM: the salt is not base64"))
         }
@@ -621,7 +529,7 @@ public struct Conn {
         }
         string final = string(finalBare.AsStr())
         final.Append(",p=")
-        final.Append(B64Encode(proof.AsStr()).AsStr())
+        final.Append(b64.Encode(proof.AsStr()).AsStr())
         string f = string("p")
         PutI32(ref f, 0)
         f.Append(final.AsStr())
@@ -631,7 +539,7 @@ public struct Conn {
         string serverFinal = try SaslReply(12)
         string serverKey = try Hmac(salted.AsStr(), "Server Key")
         crypto.Wipe(ref salted)
-        string expected = B64Encode((try Hmac(serverKey.AsStr(), auth.AsStr())).AsStr())
+        string expected = b64.Encode((try Hmac(serverKey.AsStr(), auth.AsStr())).AsStr())
         bool same = false
         try {
             same = try crypto.Equal(ScramField(serverFinal.AsStr(), "v").AsStr(), expected.AsStr())

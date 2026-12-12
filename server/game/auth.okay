@@ -1,13 +1,16 @@
 module game.auth
 import okay.crypto
 import lib.pg
+import lib.b64
 import game.app
 
-// Accounts and sessions, with okay.crypto (libsodium): passwords hashed with Argon2id (crypto.PasswordHash, libsodium's
-// "interactive" cost, 64 MB each, so at most app.kHashers run at once); session tokens are 32 bytes from the OS's
-// cryptographic random source, sent as hex, and only their SHA-256 is stored, so a database leak does not leak usable
-// tokens. Accounts made before the switch have pgcrypto bcrypt hashes ("$2..."): they are checked once with crypt()
-// in PostgreSQL and replaced by an Argon2id hash at that sign-in.
+// Accounts and sessions, with okay.crypto. Passwords are hashed with PBKDF2-HMAC-SHA256, 600,000 iterations (OWASP's
+// figure), a 16-byte random salt, stored as "$pbkdf2-sha256$600000$<salt b64>$<hash b64>": the one password hash that
+// every place OpenWar runs can compute, including a Supabase Edge Function (WebCrypto has PBKDF2, not Argon2). At most
+// app.kHashers hashes run at once. Older hashes still sign in and are replaced by a PBKDF2 hash at that sign-in:
+// Argon2id ("$argon2id$", libsodium, where okay.crypto has it) and pgcrypto bcrypt ("$2", checked in PostgreSQL).
+// Session tokens are 32 bytes from the OS's cryptographic random source, sent as hex; only their SHA-256 is stored,
+// so a database leak does not leak usable tokens.
 
 public struct Credentials {
     public string username = string("")
@@ -60,29 +63,77 @@ function TokenHash(string_view token) -> string throws app.ApiError {
     return string("")
 }
 
-// Argon2id hash of a password; waits for one of the app's hashing slots.
-function HashPassword(app.App a, string_view password) -> string throws app.ApiError {
-    a.HashSlot()
+public const long kPbkdf2Iterations = 600000
+
+function Pbkdf2(string_view password, string_view salt, long iterations) -> string throws app.ApiError {
     try {
-        string h = try crypto.PasswordHash(password)
-        a.HashDone()
-        return h
+        return try crypto.Pbkdf2Sha256(password, salt, iterations as unsigned int, 32)
     } catch (crypto.CryptoError e) {
-        a.HashDone()
         throw Fail500(e)
     }
     return string("")
 }
 
-function VerifyPassword(app.App a, string_view stored, string_view password) -> bool throws app.ApiError {
-    a.HashSlot()
+// A new PBKDF2 hash of a password; waits for one of the app's hashing slots.
+function HashPassword(app.App a, string_view password) -> string throws app.ApiError {
+    string salt = string("")
     try {
-        bool ok = try crypto.PasswordVerify(stored, password)
-        a.HashDone()
-        return ok
+        salt = try crypto.RandomBytes(16)
     } catch (crypto.CryptoError e) {
-        a.HashDone()
         throw Fail500(e)
+    }
+    a.HashSlot()
+    string h = string("")
+    try {
+        h = try Pbkdf2(password, salt.AsStr(), kPbkdf2Iterations)
+    } catch (app.ApiError e) {
+        a.HashDone()
+        throw e
+    }
+    a.HashDone()
+    return $"$pbkdf2-sha256${kPbkdf2Iterations}${b64.Encode(salt.AsStr()).AsStr()}${b64.Encode(h.AsStr()).AsStr()}"
+}
+
+// Whether `password` matches a stored "$pbkdf2-sha256$..." or "$argon2id$..." hash (anything else: false).
+function VerifyPassword(app.App a, string_view stored, string_view password) -> bool throws app.ApiError {
+    if (stored.StartsWith("$pbkdf2-sha256$")) {
+        List<string> parts = List<string>()
+        foreach (p in stored.Split("$")) {
+            parts.Push(string(p))
+        }
+        long iterations = 0
+        string salt = string("")
+        string want = string("")
+        if (parts.Length() != 5 || !ParseI64(parts.Get(2).AsStr(), ref iterations) || iterations < 1000
+            || iterations > 10000000 || !b64.Decode(parts.Get(3).AsStr(), ref salt)
+            || !b64.Decode(parts.Get(4).AsStr(), ref want)) {
+            return false
+        }
+        a.HashSlot()
+        string got = string("")
+        try {
+            got = try Pbkdf2(password, salt.AsStr(), iterations)
+        } catch (app.ApiError e) {
+            a.HashDone()
+            throw e
+        }
+        a.HashDone()
+        try {
+            return try crypto.Equal(got.AsStr(), want.AsStr())
+        } catch (crypto.CryptoError e) {
+            throw Fail500(e)
+        }
+    }
+    if (stored.StartsWith("$argon2id$")) {
+        a.HashSlot()
+        try {
+            bool ok = try crypto.PasswordVerify(stored, password)
+            a.HashDone()
+            return ok
+        } catch (crypto.CryptoError e) {
+            a.HashDone()
+            throw Fail500(e)
+        }
     }
     return false
 }
@@ -136,9 +187,9 @@ public function Register(app.App a, ref pg.Conn c, Credentials cr) -> string thr
     }
 }
 
-// A valid Argon2id string for a password nobody has, so a sign-in for a missing user costs one Argon2id check too
-// and the time taken does not tell whether a username exists.
-const string_view kDummyHash = "$argon2id$v=19$m=65536,t=2,p=1$c29tZXNhbHRzb21lc2FsdA$7wzWrnT8Wi1rU3wXyQ6l0pXlE7VdA0x1P5bQe6p8bKk"
+// A valid hash of a password nobody has, so a sign-in for a missing user costs one hash too and the time taken does
+// not tell whether a username exists.
+const string_view kDummyHash = "$pbkdf2-sha256$600000$c29tZXNhbHRzb21lc2FsdA==$7wzWrnT8Wi1rU3wXyQ6l0pXlE7VdA0x1P5bQe6p8bKk="
 
 // The session token for a correct username and password.
 public function Login(app.App a, ref pg.Conn c, Credentials cr) -> string throws app.ApiError {
@@ -167,6 +218,12 @@ public function Login(app.App a, ref pg.Conn c, Credentials cr) -> string throws
         try app.Q(ref c, "UPDATE players SET password_hash = $2 WHERE id = $1", u)
     } else if (!(try VerifyPassword(a, stored.AsStr(), cr.password.AsStr()))) {
         throw app.Fail(401, "wrong username or password")
+    } else if (!stored.AsStr().StartsWith("$pbkdf2-sha256$")) {
+        // an Argon2id hash from before: replaced by a PBKDF2 hash, which every target can check
+        pg.Params u = pg.Params()
+        u.Long(id)
+        u.Text((try HashPassword(a, cr.password.AsStr())).AsStr())
+        try app.Q(ref c, "UPDATE players SET password_hash = $2 WHERE id = $1", u)
     }
     if (r.Bool(0, 2)) {
         throw app.Fail(403, $"this account is suspended: {r.Get(0, 3)}")

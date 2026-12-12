@@ -1,7 +1,7 @@
 // Live game events over Server-Sent Events (GET /api/stream): the browser's EventSource keeps the stream open and
 // reconnects by itself, sending the last event id it saw so nothing is missed. Signing in or out reopens the stream
 // (the token decides whether the player's private events come too).
-import { getToken } from "./api.js";
+import { apiUrl, getToken } from "./api.js";
 import type { GameEvent, StreamHello } from "./generated/messages.js";
 
 export class LiveEvents {
@@ -25,7 +25,7 @@ export class LiveEvents {
     if (token) params.set("token", token);
     if (this.lastId) params.set("after", this.lastId);
     const q = params.toString();
-    const es = new EventSource("/api/stream" + (q ? "?" + q : ""));
+    const es = new EventSource(apiUrl("/api/stream") + (q ? "?" + q : ""));
     this.source = es;
     es.addEventListener("hello", (m) => {
       const hello = JSON.parse((m as MessageEvent<string>).data) as StreamHello;

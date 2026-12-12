@@ -138,7 +138,7 @@ export class GameMap {
 
   start(): void {
     this.resize();
-    void fetch("/world/world110m.json")
+    void fetch("world/world110m.json")
       .then((r) => r.json() as Promise<{ land: number[][]; borders: number[][] }>)
       .then((w) => {
         this.outline = { land: w.land.map(project), borders: w.borders.map(project) };
