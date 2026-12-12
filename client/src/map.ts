@@ -6,6 +6,21 @@
 import { getBlock, getPublic, post } from "./api.js";
 import { TILE, boundsOf, inRing, latToY, lonToX, project, tileBox, xToLon, yToLat, type Bounds } from "./geo.js";
 import { STREET_Z, Street, drawPerson, type Person, type TileInfo } from "./street.js";
+import { drawCluster, drawPlace } from "./places.js";
+
+// A place on the map (server migration 029), in world units.
+export interface MapPlace {
+  id: number;
+  kind: string;
+  name: string;
+  lon: number;
+  lat: number;
+  open: boolean;
+  opens: number;
+  closes: number;
+  x: number;
+  y: number;
+}
 import type { MapAreas, MapBlock, MapBuildings, MapRoads, MapTiles } from "./generated/messages.js";
 
 const MIN_ZOOM = 2;
@@ -909,7 +924,76 @@ export class GameMap {
     if (this.zoom >= 16) this.drawOneWay(roadTiles);
     if (this.zoom >= 16) this.drawRoadNames(roadTiles);
     this.drawLoading();
+    this.drawPlaces();
     this.drawJourney();
+  }
+
+  // ---- places players can visit (server migration 029)
+
+  private places: MapPlace[] = [];
+  private placeColour = new Map<string, string>();
+  private placeHidden = new Set<string>();
+  private placeDrawn: Array<{ x: number; y: number; r: number; place: MapPlace; group: boolean }> = [];
+  private readonly placeListeners: Array<(p: MapPlace) => void> = [];
+  setPlaces(list: Array<Omit<MapPlace, "x" | "y">>): void {
+    this.places = list.map((p) => ({ ...p, x: lonToX(p.lon), y: latToY(p.lat) }));
+    this.dirty = true;
+  }
+  setPlaceKinds(colours: Map<string, string>, hidden: Set<string>): void {
+    this.placeColour = colours;
+    this.placeHidden = hidden;
+    this.dirty = true;
+  }
+  onPlace(f: (p: MapPlace) => void): void {
+    this.placeListeners.push(f);
+  }
+  // Places from zoom 14; close in, each its own marker; further out, ones that would overlap gather into a group.
+  private drawPlaces(): void {
+    this.placeDrawn = [];
+    if (this.zoom < 14 || this.places.length === 0) return;
+    const ctx = this.ctx;
+    const shown = this.places.filter((p) => !this.placeHidden.has(p.kind));
+    const colour = (k: string): string => this.placeColour.get(k) ?? "#c9c2b0";
+    const r = this.zoom >= 17 ? 12 : 10;
+    const cell = this.zoom >= 16.5 ? 0 : 46;
+    const groups = new Map<string, MapPlace[]>();
+    for (const p of shown) {
+      const sx = this.sx(p.x), sy = this.sy(p.y);
+      if (sx < -30 || sy < -30 || sx > this.width + 30 || sy > this.height + 30) continue;
+      const k = cell ? `${Math.floor(sx / cell)}/${Math.floor(sy / cell)}` : String(p.id);
+      let g = groups.get(k);
+      if (!g) groups.set(k, (g = []));
+      g.push(p);
+    }
+    for (const g of groups.values()) {
+      if (g.length === 1) {
+        const p = g[0]!, x = this.sx(p.x), y = this.sy(p.y);
+        drawPlace(ctx, p.kind, colour(p.kind), x, y, r, p.open);
+        this.placeDrawn.push({ x, y, r, place: p, group: false });
+        continue;
+      }
+      const x = g.reduce((a, p) => a + this.sx(p.x), 0) / g.length, y = g.reduce((a, p) => a + this.sy(p.y), 0) / g.length;
+      const count = new Map<string, number>();
+      for (const p of g) count.set(p.kind, (count.get(p.kind) ?? 0) + 1);
+      const top = [...count].sort((a, b) => b[1] - a[1])[0]![0];
+      drawCluster(ctx, colour(top), x, y, g.length);
+      this.placeDrawn.push({ x, y, r: 16, place: g[0]!, group: true });
+    }
+    // for the browser tests: one marker of each kind on screen, and the groups
+    const ds = this.canvas.dataset;
+    ds.places = JSON.stringify(this.placeDrawn.filter((d) => d.x > 40 && d.x < this.width - 40 && d.y > 90 && d.y < this.height - 120)
+      .slice(0, 40).map((d) => ({ id: d.place.id, kind: d.group ? "group" : d.place.kind, x: Math.round(d.x), y: Math.round(d.y) })));
+  }
+  private placeAt(sx: number, sy: number): { place: MapPlace; group: boolean } | null {
+    let best: { place: MapPlace; group: boolean } | null = null, bd = Infinity;
+    for (const d of this.placeDrawn) {
+      const dist = Math.hypot(d.x - sx, d.y - sy);
+      if (dist <= d.r + 6 && dist < bd) {
+        bd = dist;
+        best = { place: d.place, group: d.group };
+      }
+    }
+    return best;
   }
 
   // A soft light sweeping over the tiles still loading (instead of a "loading" message); static with reduced motion.
@@ -1381,6 +1465,20 @@ export class GameMap {
         } else {
           lastTap = now;
           lastTapAt = { x: e.clientX, y: e.clientY };
+          // a place's marker under the finger (or a group of them: zoom in on it)
+          const pl = this.placeAt(e.clientX, e.clientY);
+          if (pl) {
+            drag = null;
+            if (pl.group) {
+              this.canvas.dataset.tap = "places";
+              this.zoomAround(e.clientX, e.clientY, Math.max(Math.round(this.zoom) + 1, 17));
+            } else {
+              this.canvas.dataset.tap = `place ${pl.place.id}`;
+              for (const f of this.placeListeners) f(pl.place);
+            }
+            this.changed();
+            return;
+          }
           // a person under the finger; inside a building's outline only one drawn right there (they walk outside)
           let who = this.personAt(e.clientX, e.clientY);
           if (who && this.buildingAt(e.clientX, e.clientY) !== 0 &&

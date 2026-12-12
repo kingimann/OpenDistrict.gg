@@ -9,10 +9,12 @@ import { RealtimeEvents, type RealtimeConfig } from "./realtime.js";
 import { Updater, changelog, changelogHtml } from "./updater.js";
 import { ask, askText, lockBrowserUi, fullscreenSupported, toggleFullscreen } from "./ui.js";
 import { MOOD_COLOUR, MOOD_TEXT, type Person } from "./street.js";
+import { PLACE_KINDS, placeSvg, type PlaceKindInfo } from "./places.js";
+import type { MapPlace } from "./map.js";
 import { findRoute, estimate, durationText, distanceText, metersBetween } from "./travel.js";
 import type {
   ActionReply, Credentials, GameEvent, Inspection, PlaceOffer, PropertyBills, StartCity, TravelMode, TravelState, TileLoaded, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
-  Region, SearchHit, TokenReply, StreetChallenge, StreetContact, StreetGangs, StreetLook, StreetOutcome, StreetPlace, StreetReply, StreetStatus,
+  Region, SearchHit, TokenReply, StreetChallenge, StreetContact, StreetGangs, StreetLook, StreetOutcome, PlaceKinds, PlaceNearest, PlaceUse, Places, StreetPlace, StreetReply, StreetStatus,
 } from "./generated/messages.js";
 
 function $<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -1981,3 +1983,178 @@ async function start(): Promise<void> {
 }
 
 void start();
+
+// ---- places players can visit (docs/PLACES.md, server migration 029): on the map from zoom 14, a legend to show or
+// hide each kind and find the nearest, and a card to go in. The server decides: in person, open, what each offers.
+
+let placeKinds: PlaceKindInfo[] = PLACE_KINDS;
+const placeOff = new Set<string>((() => {
+  try {
+    return JSON.parse(localStorage.getItem("openwar.places.off") ?? "[]") as string[];
+  } catch {
+    return [];
+  }
+})());
+let placesNow: MapPlace[] = [];
+const kindOf = (code: string): PlaceKindInfo => placeKinds.find((k) => k.code === code) ?? { code, label: code, colour: "#c9c2b0", opens: 0, closes: 24, hidden: false };
+const openingHours = (k: { opens: number; closes: number }): string =>
+  k.opens === 0 && k.closes === 24 ? "Open day and night" : `${String(k.opens).padStart(2, "0")}:00 to ${String(k.closes % 24).padStart(2, "0")}:00`;
+
+function applyPlaceKinds(): void {
+  map.setPlaceKinds(new Map(placeKinds.map((k) => [k.code, k.colour])), placeOff);
+  try {
+    localStorage.setItem("openwar.places.off", JSON.stringify([...placeOff]));
+  } catch {
+    // private mode: the choice lasts this visit
+  }
+  renderLegend();
+}
+
+function renderLegend(): void {
+  const found = new Set(placesNow.map((p) => p.kind));
+  $("legend-list").innerHTML = placeKinds.map((k) => {
+    const secret = k.hidden && !found.has(k.code);
+    return `<li class="${placeOff.has(k.code) ? "off" : ""}"><label><input type="checkbox" data-kind="${k.code}" ${placeOff.has(k.code) ? "" : "checked"}>${placeSvg(k.code, k.colour)}<span>${esc(k.label)}<small>${secret ? "Find one first" : esc(openingHours(k))}</small></span></label>
+      <span></span><button type="button" class="ghost small" data-nearest="${k.code}" ${secret ? "disabled" : ""}>Nearest</button></li>`;
+  }).join("");
+}
+
+$("btn-legend").addEventListener("click", () => {
+  const box = $("placelegend");
+  box.hidden = !box.hidden;
+  $("btn-legend").setAttribute("aria-expanded", String(!box.hidden));
+  if (!box.hidden) renderLegend();
+});
+$("legend-close").addEventListener("click", () => {
+  $("placelegend").hidden = true;
+  $("btn-legend").setAttribute("aria-expanded", "false");
+});
+$("placelegend").addEventListener("change", (e) => {
+  const t = e.target as HTMLInputElement;
+  if (!t.dataset.kind) return;
+  if (t.checked) placeOff.delete(t.dataset.kind);
+  else placeOff.add(t.dataset.kind);
+  applyPlaceKinds();
+});
+$("placelegend").addEventListener("click", async (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>("[data-nearest]");
+  if (!b) return;
+  if (!me || !travel?.loc) {
+    toast("Choose where you start first, then find places near you.");
+    return;
+  }
+  try {
+    const p = await Api.post<PlaceNearest>("/api/places/nearest", { kind: b.dataset.nearest });
+    $("placelegend").hidden = true;
+    $("btn-legend").setAttribute("aria-expanded", "false");
+    void openTravelSheet({ lon: p.lon, lat: p.lat, label: p.name });
+  } catch (err) {
+    toast(message(err), true);
+  }
+});
+
+// The places round where the map looks, asked again when the view moves on a kilometre or so, and each minute (they
+// open and close).
+let placesKey = "", placesAt = 0;
+async function loadPlaces(force = false): Promise<void> {
+  if (map.currentZoom < 14) return;
+  const c = map.centre;
+  const key = `${Math.round(c[0] * 80)}/${Math.round(c[1] * 80)}`;
+  if (!force && key === placesKey && Date.now() - placesAt < 60000) return;
+  placesKey = key;
+  placesAt = Date.now();
+  try {
+    const r = await Api.post<Places>("/api/places/near", { lon: c[0], lat: c[1] });
+    const keep = new Map(placesNow.map((p) => [p.id, p]));
+    for (const p of r.places) keep.set(p.id, { ...p, x: 0, y: 0 });
+    placesNow = [...keep.values()].filter((p) => Math.abs(p.lon - c[0]) < 0.08 && Math.abs(p.lat - c[1]) < 0.06);
+    map.setPlaces(placesNow);
+    if (!$("placelegend").hidden) renderLegend();
+  } catch {
+    placesKey = "";   // an older server, or offline: try again later
+  }
+}
+void (async () => {
+  try {
+    placeKinds = (await Api.post<PlaceKinds>("/api/places/kinds", {})).kinds;
+  } catch {
+    // an older server: the built-in list
+  }
+  applyPlaceKinds();
+})();
+window.setInterval(() => void loadPlaces(), 1500);
+
+// A place's card: what it is, whether it is open, and what you can do there.
+let placeOpen: MapPlace | null = null;
+function placeActs(): void {
+  const p = placeOpen;
+  if (!p) return;
+  const b = (act: string, label: string, cls = "ghost"): string => `<button type="button" class="${cls}" data-place="${act}">${label}</button>`;
+  const from = map.characterAt();
+  const far = from ? metersBetween(from, [p.lon, p.lat]) : null;
+  let html = "";
+  if (!me || !travel?.loc) {
+    $("pc-line").textContent = "Choose where you start first, then walk in.";
+  } else if (far === null || far > 40) {
+    $("pc-line").textContent = `${far !== null ? distanceText(far) + " away. " : ""}Walk there to go in.`;
+    html += b("walk", "Walk there", "gold");
+  } else if (!p.open) {
+    $("pc-line").textContent = `Closed. ${openingHours(p)}.`;
+  } else {
+    if (p.kind === "bank") html += b("balance", "Balance") + b("deposit", "Deposit") + b("withdraw", "Withdraw");
+    if (p.kind === "police") html += b("pay", "Pay off wanted level");
+    if (p.kind === "jobs") html += b("errand", "Take an errand", "gold");
+    html += b("look", "Look around");
+  }
+  $("pc-acts").innerHTML = html;
+}
+map.onPlace((p) => {
+  placeOpen = p;
+  const k = kindOf(p.kind);
+  $("pc-icon").innerHTML = placeSvg(p.kind, k.colour, 34);
+  $("pc-name").textContent = p.name;
+  $("pc-kind").textContent = k.label;
+  const hours = $("pc-hours");
+  hours.textContent = `${p.open ? "Open now" : "Closed now"} · ${openingHours(p)}`;
+  hours.className = p.open ? "open" : "";
+  $("pc-line").textContent = "";
+  placeActs();
+  $("placecard").hidden = false;
+  $("talk").hidden = true;
+});
+$("pc-close").addEventListener("click", () => {
+  $("placecard").hidden = true;
+  placeOpen = null;
+});
+map.onStreet(() => {
+  $("placecard").hidden = true;
+  placeOpen = null;
+});
+$("placecard").addEventListener("click", async (e) => {
+  const t = (e.target as HTMLElement).closest<HTMLElement>("[data-place]");
+  const p = placeOpen;
+  if (!t || !p) return;
+  const act = t.dataset.place!;
+  if (act === "walk") {
+    $("placecard").hidden = true;
+    void openTravelSheet({ lon: p.lon, lat: p.lat, label: p.name });
+    return;
+  }
+  let amount: number | undefined;
+  if (act === "deposit" || act === "withdraw") {
+    const v = await askText(act === "deposit" ? "Deposit" : "Withdraw", act === "deposit" ? "How much do you want to put in the bank? Money in the bank cannot be stolen on the street." : "How much do you want to take out?", act === "deposit" ? "Deposit" : "Withdraw", "", 12);
+    if (v === null) return;
+    amount = Math.floor(Number(v.replace(/[^0-9]/g, "")));
+    if (!amount) return;
+  }
+  try {
+    const r = await Api.post<PlaceUse>("/api/places/use", { place: p.id, action: act === "pay" ? "pay" : act, amount, key: newKey() });
+    $("pc-line").textContent = r.line;
+    if (me) showPlayer({ ...me, cash: r.cash });
+    if (act === "errand" && r.task) showStreet(0, null, r.task);
+    if (act === "pay") void loadStreet();
+  } catch (err) {
+    if (await guestGate(err)) return;
+    $("pc-line").textContent = message(err);
+  }
+});

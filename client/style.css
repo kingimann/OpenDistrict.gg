@@ -298,6 +298,34 @@ dialog.start input { display: block; width: 100%; margin: var(--s3) 0 var(--s2);
   border: 1px solid var(--gold); background: var(--gold-soft); margin-top: var(--s3); }
 #start-suggest .sugg div { flex: 1; } #start-suggest .sugg small { color: var(--muted); display: block; }
 .small-print { font-size: 12px; margin: var(--s2) 0 0; }
+#btn-legend { position: fixed; right: var(--s4); bottom: 118px; z-index: 4; background: var(--surface); width: 44px; height: 44px; }
+#btn-legend svg.i { color: var(--gold); }
+#btn-legend[aria-expanded="true"] { border-color: var(--gold); }
+#placelegend { position: fixed; right: calc(var(--s4) + 56px); bottom: 64px; z-index: 21; width: min(320px, calc(100vw - 88px));
+  max-height: calc(100vh - 200px); overflow: auto; padding: var(--s3); border-radius: var(--r3); background: var(--surface);
+  border: 1px solid var(--line); box-shadow: var(--shadow); }
+#placelegend .lg-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--s2); }
+#placelegend ul { list-style: none; margin: 0; padding: 0; }
+#placelegend li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; padding: 5px 2px;
+  border-top: 1px solid var(--line); }
+#placelegend li label { display: flex; align-items: center; gap: 8px; cursor: pointer; min-width: 0; }
+#placelegend li label input { accent-color: var(--gold); }
+#placelegend li small { display: block; color: var(--muted); font-size: 11px; }
+#placelegend li.off label { opacity: 0.45; }
+#placelegend .lg-note { font-size: 12px; margin: var(--s2) 0 0; }
+.picon { flex: none; display: block; }
+#placecard { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 22; width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 180px); overflow: auto; padding: var(--s3) var(--s4) var(--s4); border-radius: var(--r3);
+  background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); animation: talkIn 0.25s ease-out; }
+#placecard .talk-head { display: flex; gap: var(--s3); align-items: center; }
+#placecard .talk-main { flex: 1; min-width: 0; }
+#placecard .talk-main small { margin-left: 6px; color: var(--muted); }
+#pc-hours { display: block; font-size: 12px; color: var(--muted); }
+#pc-hours.open { color: #9fe0b0; }
+#pc-line { margin: var(--s3) 0 0; font-size: 15px; }
+#pc-line:empty { display: none; }
+#placecard .acts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: var(--s3); }
+#placecard .acts button { padding: 8px 6px; font-size: 13px; }
 #btn-home { position: fixed; right: var(--s4); bottom: 172px; z-index: 4; background: var(--surface); width: 44px; height: 44px; }
 #btn-home svg.i, #travelbar .tb-job { color: var(--gold); }
 .offer { display: flex; align-items: center; gap: var(--s3); padding: 10px 12px; border-radius: var(--r1);
