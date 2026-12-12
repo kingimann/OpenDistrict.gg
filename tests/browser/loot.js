@@ -38,7 +38,7 @@ const PSQL = (q) => execFileSync('psql', ['-qtA', '-h', '127.0.0.1', '-U', 'open
   await p.waitForSelector(`.lt-spot[data-spot="${bin}"]`, { timeout: 15000 });
   console.log('spots on the map:', await p.$$eval('.lt-spot', (l) => [...new Set(l.map((x) => x.className.split(' ')[1]))].join(', ')));
   await p.screenshot({ path: `${out}/loot-1-spots-${size}.png` });
-  await p.click(`.lt-spot[data-spot="${bin}"]`, { force: true });
+  await p.waitForSelector(`#loot-near [data-spot="${bin}"]`, { timeout: 8000 }); await p.click(`#loot-near [data-spot="${bin}"]`);
   await p.waitForSelector('.lt-spot i', { timeout: 5000 });
   await p.screenshot({ path: `${out}/loot-2-searching-${size}.png` });
   await p.waitForFunction(() => /You find|Nothing worth/.test(document.getElementById('toasts').textContent), null, { timeout: 10000 });
@@ -50,8 +50,10 @@ const PSQL = (q) => execFileSync('psql', ['-qtA', '-h', '127.0.0.1', '-U', 'open
     // a parked car: break in with the lockpick (played for real), then take what is inside
     const car = PSQL(`SELECT id FROM loot_spots WHERE kind = 'car' AND NOT EXISTS (SELECT 1 FROM loot_searches s WHERE s.spot_id = loot_spots.id AND s.player_id = ${me.id}) ORDER BY id LIMIT 1`);
     PSQL(`UPDATE players SET loc = (SELECT place FROM loot_spots WHERE id = ${car}) WHERE id = ${me.id}`);
-    await p.waitForTimeout(3500);
-    await p.click(`.lt-spot[data-spot="${car}"]`, { force: true });
+    await p.reload(); await p.waitForSelector('#btn-findme:not([hidden])', { timeout: 15000 });
+    await p.evaluate(() => document.getElementById('btn-findme')?.click()); await p.waitForTimeout(1500);
+    for (let i = 0; i < 2; i++) { await p.evaluate(() => document.getElementById('btn-zoomin')?.click()); await p.waitForTimeout(300); }
+    await p.waitForSelector(`#loot-near [data-spot="${car}"]`, { timeout: 10000 }); await p.click(`#loot-near [data-spot="${car}"]`);
     await p.waitForSelector('#ask[open]'); await p.click('#ask-ok');
     await p.waitForSelector('#game:not([hidden]) #eg-go');
     let k = 0;

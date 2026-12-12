@@ -13,6 +13,7 @@ export interface LootHooks {
   toast(text: string, tone?: boolean | "good" | "bad"): void;
   key(): string;
   view(): { lon: number; lat: number; zoom: number };
+  here(): [number, number] | null;                       // where the player is (the map's character)
   openInv(inv: number): void;
   ask(title: string, text: string, confirm: string, danger?: boolean): Promise<boolean>;
   refresh(): void;
@@ -34,18 +35,25 @@ function el<T extends HTMLElement = HTMLElement>(id: string): T {
 export function initLoot(h: LootHooks): void {
   hooks = h;
   injectGameStyles();
+  // the spots are drawn only (taps on the map stay the map's: people walk past bins); the ones in reach are listed
+  // in a chip to search or break into
   const layer = document.createElement("div");
   layer.id = "loot-layer";
   document.body.appendChild(layer);
-  layer.addEventListener("click", (e) => {
+  const near = document.createElement("div");
+  near.id = "loot-near";
+  near.hidden = true;
+  near.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-spot]");
     if (b) void tap(Number(b.dataset.spot));
   });
+  document.body.appendChild(near);
   const chip = document.createElement("div");
   chip.id = "lostfound";
   chip.hidden = true;
   document.body.appendChild(chip);
   window.setInterval(() => void refresh(false), 3000);
+  window.setInterval(showNear, 1000);
   requestAnimationFrame(draw);
 }
 
@@ -68,6 +76,31 @@ async function refresh(force: boolean): Promise<void> {
     if (r.finds.length) await lostAndFound();
   } catch {
     // a guest or an older server: no loot layer
+  }
+}
+
+// The spots within reach of the player (as the server measures: loot.reach_m, 15 m), nearest first.
+const REACH_M = 15;
+function showNear(): void {
+  const chip = el("loot-near");
+  const at = hooks.here();
+  const v = hooks.view();
+  if (!at || v.zoom < MIN_ZOOM - 1.5 || busy) {
+    chip.hidden = true;
+    return;
+  }
+  const k = Math.cos((at[1] * Math.PI) / 180);
+  const dist = (s: LootSpot): number => Math.hypot((s.lon - at[0]) * 111320 * k, (s.lat - at[1]) * 110540);
+  const list = spots.filter((s) => dist(s) <= REACH_M).sort((a, b) => dist(a) - dist(b)).slice(0, 3);
+  chip.hidden = list.length === 0;
+  const html = list.map((s) => {
+    const cool = !!s.again && Date.parse(s.again) > Date.now();
+    return `<button type="button" class="${s.kind === "car" ? "ghost bad" : "gold"} small" data-spot="${s.id}" ${cool ? "disabled" : ""}>
+      <i class="lt-ico ${s.kind}"></i>${s.kind === "car" ? "Break into the car" : `Search the ${LABEL[s.kind]!.toLowerCase()}`}${cool ? " (searched)" : ""}</button>`;
+  }).join("");
+  if (chip.dataset.html !== html) {
+    chip.innerHTML = html;
+    chip.dataset.html = html;
   }
 }
 
@@ -177,9 +210,8 @@ function draw(): void {
     if (x < -30 || y < -30 || x > w + 30 || y > h + 30) continue;
     const cool = !!s.again && Date.parse(s.again) > now;
     const prog = searching?.id === s.id ? Math.min(1, 1 - (searching.until - t) / searching.ms) : -1;
-    parts.push(`<button type="button" class="lt-spot ${s.kind}${cool ? " cool" : ""}" data-spot="${s.id}" title="${LABEL[s.kind]}"
-      style="transform:translate(${x.toFixed(1)}px,${y.toFixed(1)}px)${prog >= 0 ? `;--p:${(prog * 100).toFixed(0)}%` : ""}"
-      aria-label="${LABEL[s.kind]}">${prog >= 0 ? "<i></i>" : ""}</button>`);
+    parts.push(`<b class="lt-spot ${s.kind}${cool ? " cool" : ""}" data-spot="${s.id}"
+      style="transform:translate(${x.toFixed(1)}px,${y.toFixed(1)}px)${prog >= 0 ? `;--p:${(prog * 100).toFixed(0)}%` : ""}">${prog >= 0 ? "<i></i>" : ""}</b>`);
   }
   const key = parts.join("");
   if (key !== lastKey) {

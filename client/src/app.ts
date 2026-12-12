@@ -1262,6 +1262,7 @@ initSocial({ toast, key: newKey, route: (d) => void openTravelSheet(d), refresh:
 initTraining({ toast, key: newKey, refresh: () => void loadMe(), name: () => me?.username ?? "" });
 // loot spots and finds (client/src/loot.ts): a layer over the map; what is found opens in the inventory
 initLoot({ toast, key: newKey, refresh: () => void loadMe(), ask, openInv: (inv) => void inventory.open({ inv }),
+  here: () => map.characterAt(),
   view: () => ({ lon: map.centre[0], lat: map.centre[1], zoom: map.currentZoom }) });
 // at the place: the errand's mini-game (client/src/errands.ts), checked and paid by the server
 $("errand-done").addEventListener("click", () => void runErrand({ toast, key: newKey, done: () => {

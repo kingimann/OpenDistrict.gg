@@ -323,16 +323,20 @@ body:has(#panel:not([hidden])) #btn-train { display: none; }
 .tr-owner input { width: 80px; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface-2); }
 /* ---- loot spots (client/src/loot.ts) */
 #loot-layer { position: fixed; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
-.lt-spot { pointer-events: auto; position: absolute; left: 0; top: 0; width: 22px; height: 22px; margin: -11px 0 0 -11px; padding: 0;
-  border-radius: 6px; border: 2px solid rgba(10,12,15,.85); cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+.lt-spot { pointer-events: none; position: absolute; display: block; left: 0; top: 0; width: 16px; height: 16px; margin: -8px 0 0 -8px; padding: 0;
+  border-radius: 5px; border: 2px solid rgba(10,12,15,.85); box-shadow: 0 1px 4px rgba(0,0,0,.5); }
 .lt-spot.bin { background: #4d7a57; border-radius: 4px 4px 7px 7px; }
-.lt-spot.dumpster { width: 28px; margin-left: -14px; background: #3c6a8c; border-radius: 3px; }
-.lt-spot.bench { width: 26px; height: 12px; margin: -6px 0 0 -13px; background: #9a6b3c; border-radius: 3px; }
-.lt-spot.car { width: 16px; height: 28px; margin: -14px 0 0 -8px; background: #8c8f96; border-radius: 6px;
+.lt-spot.dumpster { width: 22px; margin-left: -11px; background: #3c6a8c; border-radius: 3px; }
+.lt-spot.bench { width: 20px; height: 9px; margin: -5px 0 0 -10px; background: #9a6b3c; border-radius: 3px; }
+.lt-spot.car { width: 12px; height: 22px; margin: -11px 0 0 -6px; background: #8c8f96; border-radius: 6px;
   background-image: linear-gradient(180deg, transparent 22%, rgba(30,40,55,.9) 22% 40%, transparent 40% 64%, rgba(30,40,55,.9) 64% 76%, transparent 76%); }
 .lt-spot.cool { opacity: .35; filter: grayscale(1); }
 .lt-spot i { position: absolute; inset: -7px; border-radius: 50%; background: conic-gradient(var(--gold) var(--p), rgba(0,0,0,.35) var(--p));
   -webkit-mask: radial-gradient(circle, transparent 55%, #000 56%); mask: radial-gradient(circle, transparent 55%, #000 56%); }
+#loot-near { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); z-index: 18; display: flex; flex-wrap: wrap; gap: 6px;
+  justify-content: center; max-width: calc(100vw - 24px); }
+#loot-near button { display: inline-flex; align-items: center; gap: 6px; box-shadow: var(--shadow); }
+.lt-ico { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: currentColor; }
 #lostfound { position: fixed; left: 50%; top: 76px; transform: translateX(-50%); z-index: 18; display: flex; flex-wrap: wrap; align-items: center;
   justify-content: center; gap: 8px; padding: 8px 12px; border-radius: var(--r2); background: var(--surface); border: 1px solid var(--gold-dark);
   font-size: 13px; max-width: calc(100vw - 24px); }
