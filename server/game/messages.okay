@@ -690,7 +690,7 @@ public struct PlaceUse : json.Fields {
 // ---- the inventory (migration 032)
 
 // A kind of thing: weight in grams, how many stack in a slot, where it is worn (if it is), the pockets and carrying it
-// adds when worn, and what a store asks.
+// adds when worn, what a store asks, and what using it does (eat or drink, and the energy it gives back; migration 036).
 @json(strict)
 public struct ItemKind : json.Fields {
     @json(required) public string code
@@ -702,6 +702,8 @@ public struct ItemKind : json.Fields {
     @json(required) public long pockets
     @json(required) public long carryG
     @json(required) public long price
+    @json(required) public string? use
+    @json(required) public long restore
 }
 
 // POST /api/inv/kinds: every kind of thing.
@@ -732,13 +734,17 @@ public struct Inventory : json.Fields {
     @json(required) public List<InvItem> items
 }
 
-// The answer to every inventory request: the player's, the container beside it (if any), what happened, cash.
+// The answer to every inventory request: the player's, the container beside it (if any), what happened, cash, and
+// energy (0-100, migration 036) with how fast it lets the player walk (1: no slower).
+// POST /api/inv/use {slot}: eat or drink what is there, put it on, or take it off.
 @json(strict)
 public struct InvView : json.Fields {
     @json(required) public Inventory me
     @json(required) public Inventory? other
     @json(required) public string? line
     @json(required) public long cash
+    @json(required) public long energy
+    @json(required) public double energySpeed
 }
 
 // A container on the street near the player (things on the ground, a robbed person's pockets).

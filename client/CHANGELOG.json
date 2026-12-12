@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.26",
+    "date": "2026-12-12",
+    "title": "A hotbar, energy, and livelier streets",
+    "notes": [
+      "A hotbar along the bottom of the map, like in block-building games: your first 9 pockets (6 on a phone). Press 1-9, scroll over it or tap to pick a slot; pick it again to use what is in it.",
+      "Eat and drink to keep your energy up. It runs down through the day, and when it gets low you walk slower.",
+      "Tap a cap, a jacket or a backpack on the hotbar to put it on. Drag things between the hotbar and your inventory.",
+      "More people out on residential streets, not just the busy shopping ones.",
+      "Stores, banks and other places now appear in every part of the map you load, not only where someone looked first.",
+      "The building colours (yours, for sale, rival) moved into the map key, and street names no longer hide under your marker."
+    ]
+  },
+  {
     "version": "0.25",
     "date": "2026-12-12",
     "title": "The police come for you",

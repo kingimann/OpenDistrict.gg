@@ -41,6 +41,27 @@ inventory is based on what they're wearing, if they have a bag, etc. More weight
   container. Things on the ground near you show under **Nearby**.
 * A store's card has **Shop** (or **Buy and sell** at a pawn shop).
 
+## The hotbar and energy (migration 036)
+
+The first slots of what you carry sit along the bottom middle of the map: 9 on a desktop, 6 on a phone (slots you
+have no pocket for yet are shown hatched). It is the same inventory, so things drag between the hotbar and the open
+inventory both ways.
+
+* **Pick** a slot: number keys **1-9**, the mouse wheel over the bar (over the map the wheel still zooms), or a tap.
+  The picked thing's name shows above the bar for a moment.
+* **Use** it: pick the picked slot again (the same key, or a second tap). Food and drink are eaten (energy back, one
+  fewer); clothes and bags are put on (what was worn there swaps into the slot); a worn thing taken off goes to the
+  first free slot. Tools do nothing on their own yet. `POST /api/inv/use {slot}`, checked on the server: your own
+  slot, not in jail, not faster than `energy.use_gap_ms`.
+* **Energy** (0-100, the thin bar above the slots) runs down by `energy.drain_per_hour` (6: about 16 hours from full
+  to empty). Below `energy.low` (25) you walk slower, down to `energy.empty_speed` (0.7) at 0; the server's walking
+  time stretches to match, as it does for a heavy load. What each food gives back is `item_kinds.restore` (water 20,
+  soda 12, sandwich 35, chips 10, energy bar 18). Every inventory answer carries `energy` and `energySpeed`.
+
+On a phone the bar sits left of the right-hand buttons and above the attribution; toasts, the travel bar and the
+person, place and police cards move up above it, and it hides while a property sheet is open. The building colour key
+that used to run along the bottom of the map is now in the map key panel (the pin button).
+
 ## API
 
 `POST /api/inv/kinds` → `ItemKinds`; `/api/inv/me`, `/open {inv | venue}`, `/move {from: {inv, slot}, to: {inv, slot},

@@ -204,12 +204,38 @@ button.icon { padding: 8px; width: 40px; height: 40px; display: inline-flex; ali
 @keyframes in { from { opacity: 0; transform: translateY(6px); } }
 @keyframes out { to { opacity: 0; transform: translateY(6px); } }
 
-#legend { position: fixed; right: var(--s3); bottom: 32px; display: flex; flex-wrap: wrap; gap: 4px var(--s3); max-width: calc(100vw - 24px);
-  padding: 6px 10px; border-radius: var(--r1); background: rgba(13, 15, 18, 0.85); color: #b9b3a6; font-size: 12px;
-  pointer-events: none; z-index: 3; }
+/* the building colours: inside the map key panel (they used to sit along the bottom of the map) */
+#legend { display: flex; flex-wrap: wrap; gap: 4px var(--s3); margin: 0 0 var(--s3); color: var(--muted); font-size: 12px; }
 #legend .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
 #legend .sw.mine { background: #d4a843; } #legend .sw.buy { background: #2c5a44; border: 1px solid #4f9a74; }
 #legend .sw.free { background: #2a2e36; border: 1px solid #3c414b; } #legend .sw.rival { background: #8f2a24; }
+#placelegend .lg-sub { display: block; font-size: 13px; margin-bottom: 4px; }
+
+/* the hotbar: bottom middle, above the attribution line (and the iPhone's home bar) */
+#hotbar { position: fixed; left: 50%; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 5;
+  padding: 5px 6px 6px; border-radius: var(--r2); background: rgba(13, 15, 18, 0.88); border: 1px solid var(--line);
+  box-shadow: var(--shadow); touch-action: none; user-select: none; -webkit-user-select: none; }
+#hotbar .hb-slots { display: flex; gap: 4px; }
+#hotbar .slot { position: relative; width: 48px; height: 48px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--line);
+  display: flex; align-items: center; justify-content: center; cursor: pointer; }
+#hotbar .slot.picked { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold) inset; background: var(--surface-3); }
+#hotbar .slot.locked { opacity: 0.35; background: repeating-linear-gradient(135deg, transparent 0 5px, rgba(255, 255, 255, 0.05) 5px 6px); cursor: default; }
+#hotbar .slot.over { border-color: var(--gold-hi); }
+#hotbar .slot > u { position: absolute; left: 4px; top: 1px; font-size: 10px; text-decoration: none; color: var(--faint); pointer-events: none; }
+#hotbar .thing { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; cursor: grab; }
+#hotbar .thing svg { width: 60%; height: 60%; fill: none; stroke: var(--text); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+#hotbar .thing b { position: absolute; right: 4px; bottom: 2px; font-size: 11px; color: var(--gold-hi); }
+#hotbar .thing.lifted { opacity: 0.3; }
+#hotbar .hb-energy { height: 4px; border-radius: 2px; background: var(--surface-3); margin: 0 1px 5px; overflow: hidden; }
+#hotbar .hb-energy i { display: block; height: 100%; background: #6fbf73; }
+#hotbar .hb-energy i.low { background: #d6743b; }
+#hotbar .hb-name { position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); white-space: nowrap; padding: 3px 9px;
+  border-radius: 99px; background: rgba(13, 15, 18, 0.9); font-size: 13px; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+#hotbar .hb-name.on { opacity: 1; }
+/* panels that cover the bottom of the map hide it; things above it make room */
+body:has(#panel:not([hidden])) #hotbar { display: none; }
+body:has(#hotbar:not([hidden])) #toasts { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+body:has(#hotbar:not([hidden])) #travelbar { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 #attribution {
   position: fixed; right: 0; bottom: 0; padding: 3px 8px; font-size: 11px; background: rgba(8, 9, 11, 0.78);
   color: var(--muted); z-index: 3; border-top-left-radius: 6px;
@@ -495,14 +521,13 @@ body:has(#stop:not([hidden])) #toasts { visibility: hidden; }
   #btn-home { bottom: 112px; right: 10px; }
   body:has(#panel:not([hidden])) #travelbar, body:has(#panel:not([hidden])) #btn-findme,
   body:has(#panel:not([hidden])) #btn-home { display: none; }
-  #legend { bottom: 26px; right: 6px; left: 6px; justify-content: center; font-size: 11px; }
   #auth .perks { margin: var(--s3) 0; }
   dialog { padding: var(--s5) var(--s4) var(--s4); }
 }
 /* the bottom sheet covers the bottom of the screen: hide what would show through it */
 body:has(#panel:not([hidden])) #zoom-hint { display: none; }
 @media (max-width: 640px) {
-  body:has(#panel:not([hidden])) #legend, body:has(#panel:not([hidden])) #attribution { display: none; }
+  body:has(#panel:not([hidden])) #attribution { display: none; }
   body:has(#panel:not([hidden])) #toasts { bottom: calc(64vh + 8px); }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -512,5 +537,18 @@ body:has(#travelbar:not([hidden])) #zoom-hint { display: none; }
 body:has(#travelbar:not([hidden])) #toasts { bottom: 116px; }
 @media (max-width: 640px) {
   body:has(#travelbar:not([hidden])) #toasts { bottom: 104px; }
-  body:has(#travelbar:not([hidden])) #legend { display: none; }
+}
+
+/* the hotbar on a phone: 6 slots, left of the right-hand buttons, above the two-line attribution */
+@media (max-width: 640px) {
+  #hotbar { left: 10px; right: 62px; transform: none; display: flex; flex-direction: column; align-items: center; padding: 4px 5px 5px;
+    bottom: calc(44px + env(safe-area-inset-bottom, 0px)); background: none; border: 0; box-shadow: none; }
+  #hotbar[hidden] { display: none; }
+  #hotbar .hb-slots { padding: 4px; border-radius: var(--r2); background: rgba(13, 15, 18, 0.88); border: 1px solid var(--line); }
+  #hotbar .hb-energy { width: 100%; max-width: 280px; }
+  #hotbar .slot { width: 42px; height: 42px; }
+  body:has(#hotbar:not([hidden])) #toasts { bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
+  body:has(#hotbar:not([hidden])) #travelbar { bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
+  body:has(#hotbar:not([hidden])) #talk, body:has(#hotbar:not([hidden])) #placecard,
+  body:has(#hotbar:not([hidden])) #stop { bottom: calc(110px + env(safe-area-inset-bottom, 0px)); }
 }

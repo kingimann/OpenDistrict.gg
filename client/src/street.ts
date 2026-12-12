@@ -167,7 +167,9 @@ const POLICE_LINES = ["Keep it moving.", "Evening. Everything all right here?", 
 // Busy hours by local time (0-23), as a share of the busiest.
 const HOURLY = [0.16, 0.1, 0.07, 0.05, 0.05, 0.1, 0.25, 0.5, 0.8, 0.8, 0.75, 0.85, 1.0, 0.95, 0.85, 0.8, 0.85, 0.95,
   1.0, 0.9, 0.7, 0.5, 0.35, 0.25];
-const AREA_FACTOR: Record<string, number> = { commercial: 1.7, retail: 1.9, residential: 1, industrial: 0.4,
+// (residential was 1: the owner found streets of houses too empty next to Kensington, 2026-12-12; homes are where
+// people come and go from, a little under the shopping streets)
+const AREA_FACTOR: Record<string, number> = { commercial: 1.7, retail: 1.9, residential: 1.7, industrial: 0.4,
   park: 0.8, grass: 0.6, wood: 0.25, cemetery: 0.25, sand: 0.4, railway: 0.2, water: 0 };
 // Where people can walk: not motorways, and not the ramps onto them.
 const NO_WALK = new Set(["motorway", "trunk", "motorway_link", "trunk_link"]);
@@ -271,6 +273,22 @@ export class Street {
         let t = this.byTile.get(tk);
         if (!t) this.byTile.set(tk, (t = []));
         t.push([li, i / 2]);
+        // a long straight street (few points: a quiet residential one) also starts people in every tile it crosses,
+        // from its point before the crossing; before this, tiles of houses with no road point in them stayed empty
+        if (i + 3 < l.pts.length) {
+          const x2 = l.pts[i + 2]!, y2 = l.pts[i + 3]!;
+          const steps = Math.ceil((Math.hypot(x2 - x, y2 - y) * n) / 0.25);
+          let last = tk;
+          for (let s = 1; s < steps; s++) {
+            const f = s / steps, k2 = `${Math.floor((x + (x2 - x) * f) * n)}/${Math.floor((y + (y2 - y) * f) * n)}`;
+            if (k2 === last) continue;
+            last = k2;
+            if (k2 === `${Math.floor(x2 * n)}/${Math.floor(y2 * n)}`) continue;   // that tile gets the next point itself
+            let t2 = this.byTile.get(k2);
+            if (!t2) this.byTile.set(k2, (t2 = []));
+            t2.push([li, i / 2]);
+          }
+        }
       }
     });
     // the same order for everyone whatever order the tiles arrived in
@@ -441,7 +459,7 @@ export class Street {
     const metresPerUnit = EARTH * Math.cos((lat * Math.PI) / 180);
     const hour = localHour(lon, born * WINDOW_MS);
     const r = rng(hash(`${tx}/${ty}/${born}`));
-    const area = info.area ? AREA_FACTOR[info.area] ?? 1 : 1;
+    const area = info.area ? AREA_FACTOR[info.area] ?? 1 : 1.3;   // no land use mapped: most often streets of homes
     const crowd = Math.min(1.6, 0.35 + info.buildings / 18 + info.busy / 10);
     const cond = info.condition < 35 ? 0.5 : info.condition < 55 ? 0.8 : 1;
     const want = PER_TILE * HOURLY[Math.floor(hour) % 24]! * area * crowd * cond;

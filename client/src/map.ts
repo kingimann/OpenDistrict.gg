@@ -1166,6 +1166,15 @@ export class GameMap {
     ctx.textBaseline = "middle";
     const placed: Array<{ n: string; x: number; y: number }> = [];
     const s = this.scale;
+    // the player's marker (a 20 px halo) never sits on a name: the name moves along its street, or waits until the
+    // player has walked on (owner, 2026-12-12: the marker hid the street's name)
+    const me = this.characterWorld(performance.now());
+    const meX = me ? this.sx(me.x) : -1e9, meY = me ? this.sy(me.y) : -1e9, R = 22;
+    const onMe = (cx: number, cy: number, a: number, w: number): boolean => {
+      const dx = meX - cx, dy = meY - cy;
+      const along = dx * Math.cos(a) + dy * Math.sin(a), across = -dx * Math.sin(a) + dy * Math.cos(a);
+      return Math.abs(along) < w / 2 + R && Math.abs(across) < 7 + R;
+    };
     for (const t of tiles) {
       for (const r of t.roads) {
         if (!r.n || r.pts.length < 4) continue;
@@ -1181,13 +1190,21 @@ export class GameMap {
         if (best < 0 || bestLen < textW + 12) continue;
         const x1 = this.sx(r.pts[best]!), y1 = this.sy(r.pts[best + 1]!);
         const x2 = this.sx(r.pts[best + 2]!), y2 = this.sy(r.pts[best + 3]!);
-        const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-        if (mx < 0 || my < 0 || mx > this.width || my > this.height) continue;
-        if (placed.some((p) => p.n === r.n && Math.hypot(p.x - mx, p.y - my) < 200)) continue;
-        placed.push({ n: r.n, x: mx, y: my });
         let a = Math.atan2(y2 - y1, x2 - x1);
         if (a > Math.PI / 2) a -= Math.PI;
         else if (a < -Math.PI / 2) a += Math.PI;
+        // the middle of the stretch, or further along it if the player stands there
+        let mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+        if (onMe(mx, my, a, textW)) {
+          const room = (textW / 2 + 6) / bestLen;
+          const f = [0.3, 0.7, 0.15, 0.85].find((q) => q >= room && 1 - q >= room && !onMe(x1 + (x2 - x1) * q, y1 + (y2 - y1) * q, a, textW));
+          if (f === undefined) continue;
+          mx = x1 + (x2 - x1) * f;
+          my = y1 + (y2 - y1) * f;
+        }
+        if (mx < 0 || my < 0 || mx > this.width || my > this.height) continue;
+        if (placed.some((p) => p.n === r.n && Math.hypot(p.x - mx, p.y - my) < 200)) continue;
+        placed.push({ n: r.n, x: mx, y: my });
         ctx.save();
         ctx.translate(mx, my);
         ctx.rotate(a);
@@ -1288,7 +1305,7 @@ export class GameMap {
     const pad = 40 / this.scale;
     const box: [number, number, number, number] = [this.wx(0) - pad, this.wy(0) - pad, this.wx(this.width) + pad, this.wy(this.height) + pad];
     const phone = this.width < 700 || (window.matchMedia?.("(pointer: coarse)").matches ?? false);
-    const people = this.street.people(box, Date.now(), phone ? 60 : 150, (x, y) => this.tileInfo(x, y));
+    const people = this.street.people(box, Date.now(), phone ? 80 : 150, (x, y) => this.tileInfo(x, y));
     const size = this.personSize();
     // cars under people
     const onFoot = (x: Person): number => (x.kind === "car" || x.kind === "traffic" ? 0 : 1);
