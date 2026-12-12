@@ -109,3 +109,24 @@ Notes: the zoom median is the same frame (two 60 Hz frames, 33.3 vs 33.4 ms: the
 the network (cold load, the fly's tiles) vary run to run: the Fast 3G fly took 0.7 s longer in the after run, with its
 map blocks at 1.93 s median against 1.88 s. Cached bitmaps are about 35 MB on a phone (outside the JS heap), reused
 and shrunk when dropped (Safari keeps a dropped canvas's memory until it is collected otherwise).
+
+### 2. Map blocks without a CORS preflight (`client/src/api.ts`)
+
+The publishable key goes in the block GET's query (`&apikey=`) instead of an `apikey` header: a GET with no custom
+header is a "simple" request, so the browser no longer sends an OPTIONS round trip before every block (preflights are
+cached per URL, and every block is a new URL). Supabase's gateway reads the key from either place.
+
+**Measured** (before = the base after #36 and #37, after = this change; phone profile, 4× CPU; one full run each, and
+for the network-bound fly to street zoom 6 runs each, alternating):
+
+| | before, 4G | after, 4G | before, Fast 3G | after, Fast 3G |
+|---|---|---|---|---|
+| Requests / of which CORS preflights | 189 / 75 | **127 / 8** | 181 / 69 | **113 / 8** |
+| Map block request, median / p95 | 728 / 1753 ms | **566 / 1489 ms** | 1886 / 3658 ms | **1794 / 3465 ms** |
+| Tile wanted to drawn, median / p95 | 1.37 / 2.19 s | **1.30 / 2.01 s** | 3.26 / 6.02 s | **3.15 / 4.23 s** |
+| Fly to street zoom, map complete (median of 6) | 3.09 s | **3.00 s** | 5.19 s | **4.84 s** |
+| Cold load: first map (median of 6) | 2.58 s | 2.44 s | 6.38 s | 6.19 s |
+| Frames (idle, pan, zoom, walk) | unchanged (client drawing untouched) | | | |
+
+The 6 Fast 3G fly runs of the base before #36 had a median of 5.34 s, and after #36 5.19 s: the 6.14 s in #36's single
+run was network noise, not a regression. The remaining 8 preflights are the game API's own POSTs (JSON bodies).
