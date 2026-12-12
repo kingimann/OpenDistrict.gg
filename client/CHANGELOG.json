@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.19.1",
+    "date": "2026-12-12",
+    "title": "People stay while you deal with them",
+    "notes": [
+      "Someone you are talking to, robbing or following stops and stays for as long as it takes, and walks on afterwards.",
+      "People on the street stay out longer (about three minutes) before they go."
+    ]
+  },
+  {
     "version": "0.19",
     "date": "2026-12-12",
     "title": "The map grows as you explore",

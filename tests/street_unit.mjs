@@ -36,4 +36,29 @@ const a = new Street(), b = new Street(); a.setRoads(lines); b.setRoads(lines);
 const pa = a.people([x0, y - step, x0 + 20 * step, y + step], noon, 500, info).map((p) => [p.id, p.x.toFixed(12)]);
 const pb = b.people([x0, y - step, x0 + 20 * step, y + step], noon, 500, info).map((p) => [p.id, p.x.toFixed(12)]);
 ok(pa, pb, "the same tile and time give the same people in the same places");
+// people last longer, and someone you deal with does not disappear
+{
+  const s = new Street(); s.setRoads([{ k: "residential", o: 0, pts }]);
+  const box = [x0, y - step, x0 + 20 * step, y + step];
+  const first = s.people(box, noon, 500, info).filter((p) => p.kind === "walker" && !/\/L\d$/.test(p.id));
+  const keep = first[0];
+  s.pin(keep.id, noon + 400000);
+  const later = s.people(box, noon + 300000, 500, info);   // 5 minutes on: past 3 minutes of life and a window
+  const again = later.find((p) => p.id === keep.id);
+  ok([!!again, again?.alpha], [true, 1], "someone pinned (talking, robbing, following) is still there 5 minutes on, fully drawn");
+  ok(later.some((p) => p.id === first[1]?.id), false, "and the others of their time have gone");
+  // someone held (their panel open) stands still, then walks on from where they stopped
+  const t0 = noon + 10000;
+  const who = s.people(box, t0, 500, info).find((p) => p.kind === "walker");
+  s.hold(who.id, t0);
+  const held = s.people(box, t0 + 200000, 500, info).find((p) => p.id === who.id);
+  ok([!!held, held && Math.abs(held.x - who.x) < 1e-12, held && Math.abs(held.y - who.y) < 1e-12], [true, true, true], "someone you are talking to stands still for as long as it takes");
+  s.release(who.id, t0 + 200000);
+  const after = s.people(box, t0 + 203000, 500, info).find((p) => p.id === who.id);
+  const metres = after ? Math.hypot(after.x - who.x, after.y - who.y) * 40075016.686 * Math.cos(43.65 * Math.PI / 180) : -1;
+  ok([!!after, metres > 1 && metres < 10], [true, true], `then walks on from there, no jump (${metres.toFixed(1)} m in 3 s)`);
+  const born = Math.floor(noon / 30000);
+  const mid = s.people(box, noon + 150000, 500, info);
+  ok(mid.some((p) => p.id.split("/")[2] === String(born)), true, "a passer-by is still out after 2.5 minutes (they last 3)");
+}
 if (fail) process.exit(1);

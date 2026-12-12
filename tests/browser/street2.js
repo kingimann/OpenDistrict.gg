@@ -40,6 +40,13 @@ const NOON = new Date('2026-06-10T16:30:00Z');
   await p.click('#talk-acts [data-street=talk]'); await p.waitForFunction(() => document.getElementById('talk-line').textContent.length > 3);
   console.log('talk:', (await p.textContent('#talk-line')).trim(), '|', (await p.textContent('#talk-rel')).trim());
   await p.screenshot({ path: `${out}/street2-1-talk.png` });
+  // the old lifetime was a minute: 4 minutes on, the person you are talking to is still there and still answers
+  await p.clock.fastForward(240000); await p.waitForTimeout(800);
+  const still = JSON.parse(await p.$eval('#street', c => c.dataset.people)).some((x) => x.id === someone.id) || !!(await p.evaluate(() => !document.getElementById('talk').hidden));
+  console.log('4 minutes later, still there:', still, '| panel open:', !(await p.$eval('#talk', (e) => e.hidden)));
+  if (!still) throw new Error('the person disappeared while you were dealing with them');
+  await p.click('#talk-acts [data-street=compliment]'); await p.waitForFunction(() => /thanks|Huh/.test(document.getElementById('talk-line').textContent), null, { timeout: 10000 });
+  console.log('and answers:', (await p.textContent('#talk-line')).trim());
   await p.waitForTimeout(4200);
   await p.click('#talk-acts [data-street=directions]'); await p.click('#talk-extra [data-to=food]');
   await p.waitForSelector('#panel .modes', { timeout: 10000 });

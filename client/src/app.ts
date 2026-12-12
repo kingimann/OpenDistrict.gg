@@ -929,6 +929,7 @@ const REL_TEXT = (r: number): string => (r >= 6 ? "a friend" : r >= 3 ? "knows y
 
 function hideTalk(): void {
   $("talk").hidden = true;
+  if (talkWith) map.releasePerson(talkWith.p.id);   // they walk on
   talkWith = null;
 }
 
@@ -973,7 +974,9 @@ function talkActs(): void {
 map.onPerson((p: Person, lon, lat) => {
   if (p.kind === "traffic") return;
   window.clearInterval(followTimer);
+  if (talkWith && talkWith.p.id !== p.id) map.releasePerson(talkWith.p.id);
   talkWith = { p, lon, lat, contact: null };
+  map.holdPerson(p.id);   // they stop and stay while you deal with them
   $("talk-line").textContent = "";
   $("talk-extra").innerHTML = "";
   talkHead();
@@ -989,6 +992,7 @@ $("talk-close").addEventListener("click", hideTalk);
 // The person's place now (they keep walking): what the server checks against where you are.
 function streetBody(extra: Record<string, unknown>): Record<string, unknown> | null {
   if (!talkWith) return null;
+  map.pinPerson(talkWith.p.id);
   const now = map.personPlace(talkWith.p.id);
   if (now) {
     talkWith.lon = now.lon;
@@ -1019,7 +1023,10 @@ async function streetAct(action: string, extra: Record<string, unknown> = {}): P
     if (me && r.cash !== me.cash) showPlayer({ ...me, cash: r.cash, reputation: r.reputation });
     showStreet(r.wanted, null, r.task);
   } catch (err) {
-    if (!(await guestGate(err))) $("talk-line").textContent = message(err);
+    if (await guestGate(err)) return;
+    $("talk-line").textContent = message(err);
+    // gone after all (a page left open for a long time): say so, then close
+    if (err instanceof Api.ApiError && err.status === 410) window.setTimeout(hideTalk, 2500);
   }
 }
 
@@ -1037,6 +1044,7 @@ $("talk").addEventListener("click", async (e) => {
     window.clearInterval(followTimer);
     let n = 0;
     followTimer = window.setInterval(() => {
+      map.pinPerson(id);
       const at = map.personPlace(id);
       if (!at || ++n > 40) {
         window.clearInterval(followTimer);
