@@ -1,6 +1,7 @@
 module lib.pg
 import okay.net
 import okay.text
+import lib.num
 
 // lib.pg: a PostgreSQL client written in OkayScript, speaking the PostgreSQL frontend/backend protocol version 3.0
 // over okay.net's TCP. General-purpose (nothing in it knows about the game), so it can move into the OkayScript
@@ -114,7 +115,7 @@ public struct Params {
     }
     public function Double(ref this, double v) {
         string s = string("")
-        s.AppendF64(v)
+        num.AppendFixed(ref s, v, 9)
         values.Push(s)
         nulls.Push(false)
     }
@@ -178,7 +179,7 @@ public struct Result {
     }
     public function Double(this, unsigned long row, unsigned long col) -> double {
         double v = 0.0
-        if (!ParseF64(Get(row, col), ref v)) {
+        if (!num.Parse(Get(row, col), ref v)) {
             return 0.0
         }
         return v
@@ -564,13 +565,38 @@ public struct Conn {
 public function Connect(Config cfg) -> Conn throws PgError {
     Conn c = Conn()
     try {
-        c.stream = try net.ConnectHost(cfg.host.AsStr(), cfg.port, cfg.timeoutMs)
+        // An address is connected to directly; only a name goes through DNS (okay.net's lookup cannot run on a
+        // spawned thread on the current compiler, docs/OKAYSCRIPT_GAPS.md).
+        // cfg.host must be an address; ResolveHost turns a name into one (call it on the main thread).
+        net.Address at = try net.ParseHost(cfg.host.AsStr(), cfg.port)
+        c.stream = try net.ConnectTimeout(at, cfg.timeoutMs)
     } catch (net.NetError e) {
         throw PgError.Net(e)
     }
     c.stream.SetTimeout(cfg.timeoutMs)
     try c.Startup(cfg)
     return c
+}
+
+// The first address of host `name` as text ("10.0.0.5"); an address is given back as it is. Connect takes only
+// addresses, because okay.net's name lookup cannot run on a spawned thread on the current compiler: resolve once on
+// the main thread, before starting threads.
+public function ResolveHost(string_view name) -> string throws PgError {
+    try {
+        net.Address a = try net.ParseHost(name, 0)
+        return a.HostText()
+    } catch (net.NetError e) {
+    }
+    List<net.Address> all = List<net.Address>()
+    try {
+        all = try net.Lookup(name)
+    } catch (net.NetError e) {
+        throw PgError.Net(e)
+    }
+    if (all.Length() == 0) {
+        throw PgError.Net(net.NetError.NotFound)
+    }
+    return all.Get(0).HostText()
 }
 
 // `s` as an SQL string literal ('it''s'), for the rare place a parameter cannot go (DDL). Prefer Params.

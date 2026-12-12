@@ -3,6 +3,7 @@ import okay.http
 import okay.json
 import okay.sync
 import okay.os
+import lib.num
 
 // lib.web: small helpers for JSON web APIs on top of okay.http. General-purpose (no game knowledge): percent-decoding
 // (RFC 3986 2.1), query parameters (application/x-www-form-urlencoded, WHATWG URL "urlencoded parsing"), bearer
@@ -79,7 +80,7 @@ public function QueryDouble(string_view query, string_view name, double fallback
     string? v = QueryParam(query, name)
     if (v is Has(s)) {
         double n = 0.0
-        if (ParseF64(s.AsStr(), ref n)) {
+        if (num.Parse(s.AsStr(), ref n)) {
             return n
         }
     }

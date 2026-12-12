@@ -15,7 +15,8 @@ executable. All ownership is virtual and fictional; it has no link to real prope
 | Schema: regions, properties, roads, players, sessions, ledger, events, settings, audit (`server/migrations`) | Written, applied in tests |
 | Economy SQL: valuation, income, upkeep job (`002_economy.sql`) | Written, not yet exercised by tests |
 | Accounts, sessions, buy/sell/upgrade, map, search, leaderboard, long-poll events (`server/game/*.okay`) | Written, type-checks; not yet run end to end |
-| Server program, worker threads, jobs thread (`server/main.okay`) | Type-checks; needs the OkayScript fixes on branch `claude/okayscript-const-array-threads` |
+| Server program, worker threads, jobs thread (`server/main.okay`) | Does not compile yet on the stock compiler: thread-safety workarounds in progress (`lib/num.okay` done, `lib/jsonbody.okay` written, not wired in) |
+| Playable? | **No.** The server has not run yet; no map data; no browser client |
 | OSM importer | Missing (network access to OSM hosts pending) |
 | Browser client, map renderer | Missing |
 | Rust gateway (TLS, WebSockets) | Missing (planned) |

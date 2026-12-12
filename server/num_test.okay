@@ -1,0 +1,52 @@
+module num_test
+import okay.test
+import lib.num
+
+function P(string_view s) -> double {
+    double v = -1.0
+    test.True(num.Parse(s, ref v))
+    return v
+}
+
+@test
+function ParsesCommonForms() {
+    test.Equal(P("0"), 0.0)
+    test.Equal(P("-79.3841"), -79.3841)
+    test.Equal(P("43.6534"), 43.6534)
+    test.Equal(P("2.5e1"), 25.0)
+    test.Equal(P("+1E-3"), 0.001)
+    test.Equal(P(".5"), 0.5)
+    test.Equal(P("250000"), 250000.0)
+}
+
+@test
+function RefusesJunk() {
+    double v = 0.0
+    test.True(!num.Parse("", ref v))
+    test.True(!num.Parse("-", ref v))
+    test.True(!num.Parse("1.2.3", ref v))
+    test.True(!num.Parse("1e", ref v))
+    test.True(!num.Parse("abc", ref v))
+    test.True(!num.Parse("1 ", ref v))
+}
+
+function F(double v, long d) -> string {
+    string s = string("")
+    num.AppendFixed(ref s, v, d)
+    return s
+}
+
+@test
+function FormatsFixed() {
+    test.Equal(F(-79.38410001, 6).AsStr(), "-79.384100")
+    test.Equal(F(0.5, 0).AsStr(), "1")
+    test.Equal(F(1.005, 1).AsStr(), "1.0")
+    test.Equal(F(-0.0000001, 3).AsStr(), "0.000")
+    test.Equal(F(1234.5678, 2).AsStr(), "1234.57")
+}
+
+@test
+function RoundTripsCoordinates() {
+    test.Equal(P(F(43.653412, 6).AsStr()), 43.653412)
+    test.Equal(P(F(-179.999999, 6).AsStr()), -179.999999)
+}

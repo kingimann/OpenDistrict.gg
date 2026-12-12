@@ -1,0 +1,250 @@
+module lib.jsonbody
+
+// lib.jsonbody: reads a request body that is one flat JSON object (RFC 8259) into a map from key to value text.
+// Strings are decoded (all escapes, \u with surrogate pairs); numbers, true, false and null are kept as their text
+// (a number is checked against RFC 8259's grammar but not converted). Nested objects and arrays are refused.
+// Why it exists: okay.json's reader converts numbers with ParseF64, which cannot run on a spawned thread on the
+// current OkayScript compiler (docs/OKAYSCRIPT_GAPS.md). Replace with okay.json once that is fixed.
+
+public const unsigned long kMaxKeys = 64
+
+struct Cursor {
+    public string_view s
+    public unsigned long i
+}
+
+function SkipSpace(ref Cursor c) {
+    while (c.i < c.s.length && (c.s[c.i] == 32 || c.s[c.i] == 9 || c.s[c.i] == 10 || c.s[c.i] == 13)) {
+        c.i++
+    }
+}
+
+function Hex4(ref Cursor c, ref long out) -> bool {
+    if (c.i + 4 > c.s.length) {
+        return false
+    }
+    long v = 0
+    for (unsigned long k = 0; k < 4; k++) {
+        unsigned char h = c.s[c.i + k]
+        long d = if (h >= 48 && h <= 57) (h as long) - 48 else if (h >= 97 && h <= 102) (h as long) - 87
+                 else if (h >= 65 && h <= 70) (h as long) - 55 else -1
+        if (d < 0) {
+            return false
+        }
+        v = v * 16 + d
+    }
+    c.i = c.i + 4
+    out = v
+    return true
+}
+
+function PushCode(ref string out, long cp) {
+    if (cp < 128) {
+        out.PushByte(cp as unsigned char)
+    } else if (cp < 2048) {
+        out.PushByte((192 | (cp >> 6)) as unsigned char)
+        out.PushByte((128 | (cp & 63)) as unsigned char)
+    } else if (cp < 65536) {
+        out.PushByte((224 | (cp >> 12)) as unsigned char)
+        out.PushByte((128 | ((cp >> 6) & 63)) as unsigned char)
+        out.PushByte((128 | (cp & 63)) as unsigned char)
+    } else {
+        out.PushByte((240 | (cp >> 18)) as unsigned char)
+        out.PushByte((128 | ((cp >> 12) & 63)) as unsigned char)
+        out.PushByte((128 | ((cp >> 6) & 63)) as unsigned char)
+        out.PushByte((128 | (cp & 63)) as unsigned char)
+    }
+}
+
+// A string starting at its opening quote.
+function ReadString(ref Cursor c, ref string out) -> bool {
+    if (c.i >= c.s.length || c.s[c.i] != 34) {
+        return false
+    }
+    c.i++
+    while (c.i < c.s.length) {
+        unsigned char ch = c.s[c.i]
+        if (ch == 34) {
+            c.i++
+            return true
+        }
+        if (ch < 32) {
+            return false
+        }
+        if (ch != 92) {
+            out.PushByte(ch)
+            c.i++
+            continue
+        }
+        c.i++
+        if (c.i >= c.s.length) {
+            return false
+        }
+        unsigned char e = c.s[c.i]
+        c.i++
+        if (e == 34 || e == 92 || e == 47) {
+            out.PushByte(e)
+        } else if (e == 98) {
+            out.PushByte(8)
+        } else if (e == 102) {
+            out.PushByte(12)
+        } else if (e == 110) {
+            out.PushByte(10)
+        } else if (e == 114) {
+            out.PushByte(13)
+        } else if (e == 116) {
+            out.PushByte(9)
+        } else if (e == 117) {
+            long cp = 0
+            if (!Hex4(ref c, ref cp)) {
+                return false
+            }
+            if (cp >= 55296 && cp <= 56319) {          // a high surrogate: a low one must follow
+                long lo = 0
+                if (c.i + 2 > c.s.length || c.s[c.i] != 92 || c.s[c.i + 1] != 117) {
+                    return false
+                }
+                c.i = c.i + 2
+                if (!Hex4(ref c, ref lo) || lo < 56320 || lo > 57343) {
+                    return false
+                }
+                cp = 65536 + ((cp - 55296) << 10) + (lo - 56320)
+            } else if (cp >= 56320 && cp <= 57343) {
+                return false
+            }
+            PushCode(ref out, cp)
+        } else {
+            return false
+        }
+    }
+    return false
+}
+
+function IsDigit(Cursor c) -> bool {
+    return c.i < c.s.length && c.s[c.i] >= 48 && c.s[c.i] <= 57
+}
+
+// A number's text (RFC 8259 section 6 grammar).
+function ReadNumber(ref Cursor c, ref string out) -> bool {
+    unsigned long start = c.i
+    if (c.i < c.s.length && c.s[c.i] == 45) {
+        c.i++
+    }
+    if (!IsDigit(c)) {
+        return false
+    }
+    if (c.s[c.i] == 48) {
+        c.i++
+    } else {
+        while (IsDigit(c)) {
+            c.i++
+        }
+    }
+    if (c.i < c.s.length && c.s[c.i] == 46) {
+        c.i++
+        if (!IsDigit(c)) {
+            return false
+        }
+        while (IsDigit(c)) {
+            c.i++
+        }
+    }
+    if (c.i < c.s.length && (c.s[c.i] == 101 || c.s[c.i] == 69)) {
+        c.i++
+        if (c.i < c.s.length && (c.s[c.i] == 43 || c.s[c.i] == 45)) {
+            c.i++
+        }
+        if (!IsDigit(c)) {
+            return false
+        }
+        while (IsDigit(c)) {
+            c.i++
+        }
+    }
+    out.Append(c.s[start..c.i])
+    return true
+}
+
+function Word(ref Cursor c, string_view w, ref string out) -> bool {
+    if (c.i + w.length <= c.s.length && c.s[c.i..(c.i + w.length)] == w) {
+        c.i = c.i + w.length
+        out.Append(w)
+        return true
+    }
+    return false
+}
+
+// The object's keys and values; false when `body` is not one flat JSON object (or has more than kMaxKeys keys, or a
+// key twice).
+public function Read(string_view body, ref Map<string, string> out) -> bool {
+    Cursor c = Cursor { s = body, i = 0 }
+    SkipSpace(ref c)
+    if (c.i >= c.s.length || c.s[c.i] != 123) {
+        return false
+    }
+    c.i++
+    SkipSpace(ref c)
+    if (c.i < c.s.length && c.s[c.i] == 125) {
+        c.i++
+        SkipSpace(ref c)
+        return c.i == c.s.length
+    }
+    while (true) {
+        SkipSpace(ref c)
+        string key = string("")
+        if (!ReadString(ref c, ref key)) {
+            return false
+        }
+        SkipSpace(ref c)
+        if (c.i >= c.s.length || c.s[c.i] != 58) {
+            return false
+        }
+        c.i++
+        SkipSpace(ref c)
+        if (c.i >= c.s.length) {
+            return false
+        }
+        string value = string("")
+        unsigned char first = c.s[c.i]
+        bool ok = false
+        if (first == 34) {
+            ok = ReadString(ref c, ref value)
+        } else if (first == 116) {
+            ok = Word(ref c, "true", ref value)
+        } else if (first == 102) {
+            ok = Word(ref c, "false", ref value)
+        } else if (first == 110) {
+            ok = Word(ref c, "null", ref value)
+        } else {
+            ok = ReadNumber(ref c, ref value)
+        }
+        if (!ok || out.Has(key) || out.Length() >= kMaxKeys) {
+            return false
+        }
+        out.Set(own key, own value)
+        SkipSpace(ref c)
+        if (c.i >= c.s.length) {
+            return false
+        }
+        if (c.s[c.i] == 44) {
+            c.i++
+            continue
+        }
+        if (c.s[c.i] == 125) {
+            c.i++
+            SkipSpace(ref c)
+            return c.i == c.s.length
+        }
+        return false
+    }
+    return false
+}
+
+// The value of `key` or `fallback`.
+public function Get(Map<string, string> m, string_view key, string_view fallback) -> string {
+    string k = string(key)
+    if (m.Has(k)) {
+        return string(m.Get(k).AsStr())
+    }
+    return string(fallback)
+}

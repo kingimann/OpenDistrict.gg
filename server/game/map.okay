@@ -1,6 +1,7 @@
 module game.map
 import lib.pg
 import game.app
+import lib.num
 
 // The map's data: building footprints and roads inside a box, regions, and search. The JSON is built by PostgreSQL
 // (PostGIS's ST_AsGeoJSON) in the same query that finds the rows, so a map request is one round trip. Footprints are
@@ -26,7 +27,7 @@ public function ParseBox(string_view text) -> Box throws app.ApiError {
             throw app.Fail(400, "bbox has more than 4 numbers")
         }
         double d = 0.0
-        if (!ParseF64(part.Trim(), ref d)) {
+        if (!num.Parse(part.Trim(), ref d)) {
             throw app.Fail(400, "bbox must be west,south,east,north")
         }
         v[n] = d

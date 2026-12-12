@@ -1,0 +1,137 @@
+module lib.num
+
+// lib.num: decimal text to double and back, with no module-level tables, so it can run on any thread.
+// Why it exists: on the current OkayScript compiler, ParseF64 and AppendF64 read module arrays that the race check
+// refuses on spawned threads (docs/OKAYSCRIPT_GAPS.md). Remove this module and use the standard functions once that is
+// fixed in the language.
+//
+// Parse is correctly rounded while the digits fit in 15 significant figures and the exponent is within 22 (the
+// mantissa and the power of ten are then both exact doubles, so one division or multiplication rounds once), which
+// covers coordinates, prices and settings. Longer inputs are close but not always the nearest double.
+
+function Pow10(long k) -> double {
+    double p = 1.0
+    for (long i = 0; i < k; i++) {
+        p = p * 10.0
+    }
+    return p
+}
+
+// Parses "[-+]digits[.digits][e[-+]digits]". False for anything else (also empty text, "inf", "nan").
+public function Parse(string_view s, ref double out) -> bool {
+    unsigned long i = 0
+    bool neg = false
+    if (i < s.length && (s[i] == 45 || s[i] == 43)) {
+        neg = s[i] == 45
+        i++
+    }
+    long mant = 0
+    long digits = 0
+    long scale = 0          // the value is mant * 10^scale
+    bool any = false
+    while (i < s.length && s[i] >= 48 && s[i] <= 57) {
+        any = true
+        if (digits < 18) {
+            mant = mant * 10 + ((s[i] as long) - 48)
+            if (mant != 0) {
+                digits++
+            }
+        } else {
+            scale++
+        }
+        i++
+    }
+    if (i < s.length && s[i] == 46) {
+        i++
+        while (i < s.length && s[i] >= 48 && s[i] <= 57) {
+            any = true
+            if (digits < 18) {
+                mant = mant * 10 + ((s[i] as long) - 48)
+                if (mant != 0) {
+                    digits++
+                }
+                scale--
+            }
+            i++
+        }
+    }
+    if (!any) {
+        return false
+    }
+    if (i < s.length && (s[i] == 101 || s[i] == 69)) {
+        i++
+        bool eneg = false
+        if (i < s.length && (s[i] == 45 || s[i] == 43)) {
+            eneg = s[i] == 45
+            i++
+        }
+        long e = 0
+        bool edig = false
+        while (i < s.length && s[i] >= 48 && s[i] <= 57) {
+            edig = true
+            if (e < 10000) {
+                e = e * 10 + ((s[i] as long) - 48)
+            }
+            i++
+        }
+        if (!edig) {
+            return false
+        }
+        scale = if (eneg) scale - e else scale + e
+    }
+    if (i != s.length) {
+        return false
+    }
+    double v = mant as double
+    if (scale > 0) {
+        if (scale > 308) {
+            return false
+        }
+        v = v * Pow10(scale)
+    } else if (scale < 0) {
+        long k = -scale
+        while (k > 22) {
+            v = v / 10000000000000000000000.0
+            k = k - 22
+        }
+        v = v / Pow10(k)
+    }
+    out = if (neg) -v else v
+    return true
+}
+
+// Appends `v` with exactly `decimals` digits after the point (rounded half away from zero). |v| must be below 9e18
+// divided by 10^decimals; larger values are written as their whole part only.
+public function AppendFixed(ref string out, double v, long decimals) {
+    long d = if (decimals < 0) 0 else if (decimals > 12) 12 else decimals
+    double x = if (v < 0.0) -v else v
+    double scaled = x * Pow10(d) + 0.5
+    if (v != v) {
+        out.Append("0")
+        return
+    }
+    if (scaled >= 9000000000000000000.0) {
+        if (v < 0.0) {
+            out.Append("-")
+        }
+        out.AppendI64(x as long)
+        return
+    }
+    long n = scaled as long
+    long p = Pow10(d) as long
+    long whole = n / p
+    long frac = n % p
+    if (v < 0.0 && n != 0) {
+        out.Append("-")
+    }
+    out.AppendI64(whole)
+    if (d > 0) {
+        out.Append(".")
+        string f = string("")
+        f.AppendI64(frac)
+        for (long z = f.Length() as long; z < d; z++) {
+            out.Append("0")
+        }
+        out.Append(f.AsStr())
+    }
+}
