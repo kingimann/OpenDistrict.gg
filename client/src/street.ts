@@ -815,7 +815,8 @@ export class Street {
           if (blocked) continue;
         }
         const nd = d + w;
-        if (nd > reach * 1.4 || nd >= (dist.get(k2) ?? Infinity)) continue;
+        // (the first stretch out is always allowed, however long: a street drawn with no points between its ends)
+        if ((nd > reach * 1.4 && k !== from) || nd >= (dist.get(k2) ?? Infinity)) continue;
         dist.set(k2, nd);
         via.set(k2, [k, li]);
         heap.push(nd, k2);
