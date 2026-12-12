@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.31",
+    "date": "2026-12-12",
+    "title": "Cash you carry",
+    "notes": [
+      "Your cash is now real banknotes in your pockets: stacks of up to $25,000 a slot. Big sums take room and weigh a little.",
+      "Money from crime is dirty cash, kept apart (in red). The bank won't take it, and if the police arrest you, they take all of it.",
+      "Drop cash on the ground, pick it up, keep it in your bag. More than you can carry goes to your bank.",
+      "Rent from your properties now goes to your bank. Buying a property takes the cash you carry first, then the bank."
+    ]
+  },
+  {
     "version": "0.30",
     "date": "2026-12-12",
     "title": "Train your character",

@@ -17,7 +17,7 @@ interface Deps {
   post: Post;
   toast: (text: string, tone?: boolean | "good" | "bad") => void;
   message: (e: unknown) => string;
-  onCash: (cash: number) => void;
+  onCash: (cash: number, dirtyCash: number) => void;
 }
 
 const EQUIP: Array<[number, string, string]> = [[-1, "head", "Head"], [-2, "body", "Body"], [-3, "legs", "Legs"],
@@ -47,6 +47,9 @@ const ICON: Record<string, string> = {
   screwdriver: "M14 3l7 7-3 1-5-5zM13 6l-9 9 2 3 3 2 9-9",
   lockpick: "M4 20l9-9M13 11l2-5 3 1-1 3 3 1-2 4zM4 20l2-1",
   torch: "M8 3h8l-1 6H9zM9 9h6v12H9zM12 13v3",
+  // money (migration 040): a stack of banknotes; dirty cash a rolled wad with a band
+  cash: "M3 7h18v10H3zM6 10h1M17 14h1M12 12m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0",
+  dirty: "M4 9a8 4 0 0 1 16 0v6a8 4 0 0 1 -16 0zM4 9a8 4 0 0 0 16 0M10 7v10M14 7v10",
   // phones (session 2's migration 033_phone_items: phone_1 .. phone_4)
   phone1: "M8 2h8v9H8zM7 12h10v10H7zM10 4h4v5h-4zM9 15h6M9 18h6",
   phone2: "M7 2h10v20H7zM9 4h6v6H9zM9 13h2M13 13h2M9 16h2M13 16h2M9 19h2M13 19h2",
@@ -55,6 +58,9 @@ const ICON: Record<string, string> = {
 };
 const icon = (code: string): string =>
   `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[code] ?? "M5 5h14v14H5z"}"/></svg>`;
+// a stack of money shows its amount ($25k), not a count
+const isMoney = (kind: string): boolean => kind === "cash" || kind === "dirty_cash";
+const amount = (n: number): string => (n >= 10000 ? `$${Math.round(n / 1000)}k` : n >= 1000 ? `$${(n / 1000).toFixed(1).replace(/\.0$/, "")}k` : `$${n}`);
 const kg = (g: number): string => (g / 1000).toFixed(g < 10000 ? 1 : 0).replace(/\.0$/, "") + " kg";
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -87,9 +93,10 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
   function cell(inv: Inventory, slot: number, label = "", extra = ""): string {
     const it = inv.items.find((i) => i.slot === slot);
     const k = it ? kinds.get(it.kind) : undefined;
-    const tip = k ? `${k.label}${it!.qty > 1 ? ` × ${it!.qty}` : ""} · ${kg(k.weightG * it!.qty)}${it!.price != null ? ` · $${it!.price}` : ""}` : label;
+    const money = !!it && isMoney(it.kind);
+    const tip = k ? (money ? `${k.label}: $${it!.qty.toLocaleString("en-US")}` : `${k.label}${it!.qty > 1 ? ` × ${it!.qty}` : ""} · ${kg(k.weightG * it!.qty)}${it!.price != null ? ` · $${it!.price}` : ""}`) : label;
     return `<div class="slot${slot < 0 ? " eq" : ""}${extra}" data-inv="${inv.kind === "player" ? "me" : inv.id}" data-slot="${slot}" title="${esc(tip)}">
-      ${it && k ? `<div class="thing" data-kind="${it.kind}">${icon(k.icon)}${it.qty > 1 ? `<b>${it.qty}</b>` : ""}${it.price != null ? `<i>$${it.price}</i>` : ""}</div>`
+      ${it && k ? `<div class="thing${money ? " money" : ""}" data-kind="${it.kind}">${icon(k.icon)}${money ? `<b>${amount(it.qty)}</b>` : it.qty > 1 ? `<b>${it.qty}</b>` : ""}${it.price != null ? `<i>$${it.price}</i>` : ""}</div>`
         : label && !extra ? `<span>${label}</span>` : ""}${extra ? `<u>${slot + 1}</u>` : ""}</div>`;
   }
 
@@ -178,7 +185,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
         r.other = view.other.id === r.me.id ? null : (await deps.post<InvView>("/api/inv/open", { inv: view.other.id }).catch(() => ({ other: null } as unknown as InvView))).other;
       }
       view = r;
-      deps.onCash(r.cash);
+      deps.onCash(r.cash, r.dirtyCash);
       render();
       if (r.line) deps.toast(r.line, "good");
     } catch (err) {
@@ -395,7 +402,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
       deps.toast(deps.message(err), true);
       return;
     }
-    deps.onCash(view.cash);
+    deps.onCash(view.cash, view.dirtyCash);
     render();
     root.hidden = false;
   }

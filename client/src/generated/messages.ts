@@ -10,6 +10,8 @@ export interface Player {
   id: number;
   username: string;
   cash: number;
+  dirtyCash: number;
+  bank: number;
   level: number;
   xp: number;
   reputation: number;
@@ -280,6 +282,7 @@ export interface StreetChallenge {
   contact: StreetContact;
 }
 export interface StreetOutcome {
+  dirtyCash: number;
   success: boolean;
   kind: string;
   loot: number;
@@ -435,6 +438,7 @@ export interface InvView {
   other: Inventory | null;
   line: string | null;
   cash: number;
+  dirtyCash: number;
   energy: number;
   energySpeed: number;
 }

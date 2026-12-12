@@ -156,6 +156,12 @@ window.setInterval(tickGuest, 30000);
 let shownCash: number | null = null;
 let capTold = false;   // the guest was told their cash reached the cap
 let cashAnim = 0;
+// Dirty money on you (crime pays it; migration 040): a second, red figure under the cash, when there is any.
+function showDirty(d: number | undefined): void {
+  const el = $("stat-dirty");
+  el.hidden = !d;
+  el.textContent = d ? `+${chipMoney(d)} dirty` : "";
+}
 function showCash(cash: number): void {
   const el = $("stat-cash");
   const from = shownCash;
@@ -207,6 +213,7 @@ function showPlayer(p: Player | null): void {
     return;
   }
   showCash(p.cash);
+  showDirty(p.dirtyCash);
   if (p.guest && p.cashCap != null && p.cash >= p.cashCap && p.incomePerHour > 0 && !capTold) {
     capTold = true;
     toast(`Guests stop at ${money(p.cashCap)}. Save your progress to keep growing.`);
@@ -2284,8 +2291,8 @@ const inventory = setupInventory({
   post: Api.post,
   toast,
   message,
-  onCash: (cash) => {
-    if (me && me.cash !== cash) showPlayer({ ...me, cash });
+  onCash: (cash, dirtyCash) => {
+    if (me && (me.cash !== cash || me.dirtyCash !== dirtyCash)) showPlayer({ ...me, cash, dirtyCash });
   },
 });
 $("btn-inv").addEventListener("click", () => {

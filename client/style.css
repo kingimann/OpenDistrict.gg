@@ -560,3 +560,10 @@ body:has(#travelbar:not([hidden])) #toasts { bottom: 116px; }
 #ptip .figbox { float: left; width: 26px; height: 50px; border-radius: 6px; margin: 0 8px 0 0; }
 #ptip .figbox svg { width: 26px; height: 50px; }
 @media (max-width: 640px) { .figbox { width: 46px; height: 90px; } .figbox svg { width: 46px; height: 90px; } }
+
+/* money (migration 040): green notes, dirty cash in red; the amount in place of a count */
+#inv .thing[data-kind="cash"] svg, #hotbar .thing[data-kind="cash"] svg { stroke: #7fc58a; }
+#inv .thing[data-kind="dirty_cash"] svg, #hotbar .thing[data-kind="dirty_cash"] svg { stroke: #e07a6a; }
+.thing.money b { font-size: 10.5px; }
+#stat-dirty { display: block; font-style: normal; font-size: 11px; line-height: 1; color: #e07a6a; margin-top: 1px; }
+#stat-dirty[hidden] { display: none; }

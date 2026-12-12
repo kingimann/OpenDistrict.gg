@@ -32,7 +32,9 @@ public struct Credentials : json.Fields {
 public struct Player : json.Fields {
     @json(required) public long id
     @json(required) public string username
-    @json(required) public long cash
+    @json(required) public long cash          // clean cash on hand: banknotes in the pockets (migration 040)
+    @json(required) public long dirtyCash     // crime money on hand
+    @json(required) public long bank
     @json(required) public long level
     @json(required) public long xp
     @json(required) public long reputation
@@ -515,6 +517,7 @@ public struct StreetChallenge : json.Fields {
 // POST /api/street/resolve: how it went.
 @json(strict)
 public struct StreetOutcome : json.Fields {
+    @json(required) public long dirtyCash     // crime money on hand after it (migration 040: a robbery pays dirty cash)
     @json(required) public bool success
     @json(required) public string kind
     @json(required) public long loot
@@ -747,6 +750,7 @@ public struct InvView : json.Fields {
     @json(required) public Inventory? other
     @json(required) public string? line
     @json(required) public long cash
+    @json(required) public long dirtyCash
     @json(required) public long energy
     @json(required) public double energySpeed
 }

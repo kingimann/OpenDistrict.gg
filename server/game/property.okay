@@ -38,36 +38,28 @@ public function Get(ref pg.Conn c, long id, long viewer) -> string throws app.Ap
     return string(r.Get(0, 0))
 }
 
-// Takes `amount` from the player's cash (the row must already be the next lock in order) and records it.
+// Takes `amount` from the player: cash on hand first, then the bank (migration 040: cash is banknotes in the pockets,
+// so a house is paid partly by transfer). The row must already be the next lock in order. money_pay records it.
 function Debit(ref pg.Conn c, long player, long amount, string_view kind, long ref_id) throws app.ApiError {
     pg.Params p = pg.Params()
     p.Long(player)
     p.Long(amount)
-    pg.Result r = try app.Q(ref c, "UPDATE players SET cash = cash - $2 WHERE id = $1 AND cash >= $2 RETURNING cash", p)
-    if (r.Rows() == 0) {
+    p.Text(kind)
+    p.Long(ref_id)
+    pg.Result r = try app.Q(ref c, "SELECT money_pay($1, $2, $3, $4)", p)
+    if (r.Rows() == 0 || r.IsNull(0, 0)) {
         throw app.Fail(402, "not enough cash")
     }
-    pg.Params l = pg.Params()
-    l.Long(player)
-    l.Long(-amount)
-    l.Long(r.Long(0, 0))
-    l.Text(kind)
-    l.Long(ref_id)
-    try app.Q(ref c, "INSERT INTO ledger (player_id, amount, balance, kind, ref_id) VALUES ($1, $2, $3, $4, $5)", l)
 }
 
+// Pays `amount` to the player by transfer: into the bank (migration 040). money_to_bank records it.
 function Credit(ref pg.Conn c, long player, long amount, string_view kind, long ref_id) throws app.ApiError {
     pg.Params p = pg.Params()
     p.Long(player)
     p.Long(amount)
-    pg.Result r = try app.Q(ref c, "UPDATE players SET cash = cash + $2 WHERE id = $1 RETURNING cash", p)
-    pg.Params l = pg.Params()
-    l.Long(player)
-    l.Long(amount)
-    l.Long(r.Long(0, 0))
-    l.Text(kind)
-    l.Long(ref_id)
-    try app.Q(ref c, "INSERT INTO ledger (player_id, amount, balance, kind, ref_id) VALUES ($1, $2, $3, $4, $5)", l)
+    p.Text(kind)
+    p.Long(ref_id)
+    try app.Q(ref c, "SELECT money_to_bank($1, $2, $3, $4)", p)
 }
 
 function AddXp(ref pg.Conn c, long player, long xp) throws app.ApiError {
