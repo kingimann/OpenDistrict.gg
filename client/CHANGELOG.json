@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.13.1",
+    "date": "2026-12-12",
+    "title": "Steadier server",
+    "notes": [
+      "After the game's database restarts, the first request no longer fails: the server checks a connection that sat idle before using it."
+    ]
+  },
+  {
     "version": "0.13",
     "date": "2026-12-12",
     "title": "Life on the streets",
