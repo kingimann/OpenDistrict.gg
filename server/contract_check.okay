@@ -94,6 +94,11 @@ function CheckAs(string_view type, string_view text) -> string {
     if (type == "FriendThread") { return Check<messages_games.FriendThread>(text) }
     if (type == "PartyStatus") { return Check<messages_games.PartyStatus>(text) }
     if (type == "TrainingStatus") { return Check<messages_games.TrainingStatus>(text) }
+    if (type == "LootNear") { return Check<messages_games.LootNear>(text) }
+    if (type == "LootSearch") { return Check<messages_games.LootSearch>(text) }
+    if (type == "LootOpened") { return Check<messages_games.LootOpened>(text) }
+    if (type == "LootBreakin") { return Check<messages_games.LootBreakin>(text) }
+    if (type == "LootPicked") { return Check<messages_games.LootPicked>(text) }
     return string($"no message type {type}")
 }
 

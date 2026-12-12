@@ -106,6 +106,12 @@ function main() -> int {
     typescript.Declare<messages_games.TrainingPlace>(ref c)
     typescript.Declare<messages_games.TrainingHome>(ref c)
     typescript.Declare<messages_games.TrainingStatus>(ref c)
+    typescript.Declare<messages_games.LootSpot>(ref c)
+    typescript.Declare<messages_games.LootNear>(ref c)
+    typescript.Declare<messages_games.LootSearch>(ref c)
+    typescript.Declare<messages_games.LootOpened>(ref c)
+    typescript.Declare<messages_games.LootBreakin>(ref c)
+    typescript.Declare<messages_games.LootPicked>(ref c)
     try {
         try fs.WriteAll(path.AsStr(), c.Text().AsStr())
     } catch (os.IoError e) {

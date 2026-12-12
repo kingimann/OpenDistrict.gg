@@ -937,6 +937,83 @@ PSQL "UPDATE player_stats SET xp = 999999999 WHERE player_id = $TI AND stat = 's
 ok "$(PSQL "SELECT stat_level($TI, 'strength') || ' ' || (stat_bonus($TI, 'strength') <= 0.5)")" "100 true" "a stat stops at level 100, its effect below its cap"
 PSQL "DELETE FROM venues WHERE tile = 'test' AND kind = 'gym'; UPDATE properties SET owner_player_id = NULL WHERE id IN (3); UPDATE venue_kinds SET opens = 6, closes = 23 WHERE code = 'gym'" >/dev/null
 
+echo "loot spots and finds (041_loot.sql)"
+TL=$(mk looter1); LA="Authorization: Bearer $TL"; LI=$(curl -s $B/api/me -H "$LA" | jq .id)
+lt() { curl -sS -XPOST "$B/api/loot/$1" -H "$J" -H "$LA" -d "$2"; }
+PSQL "UPDATE players SET loc = ST_SetSRID(ST_MakePoint(-79.3852, 43.6498), 4326), created_at = now() - interval '30 days' WHERE id = $LI;
+      UPDATE settings SET value = '300' WHERE key = 'loot.search_ms'; UPDATE settings SET value = '0' WHERE key = 'loot.car.seen'" >/dev/null
+R=$(lt near '{"lon":-79.3852,"lat":43.6498}'); echo "$R" | keep LootNear
+ok "$(echo "$R" | jq -c '[(.spots | length > 0), ([.spots[].kind] | unique | map(select(. == "bin" or . == "car")) | length > 0), .finds]')" '[true,true,[]]' "spots by the streets, made by the server"
+ok "$(lt near '{"lon":-79.3852,"lat":43.6498}' | jq -c '[.spots[].id]')" "$(echo "$R" | jq -c '[.spots[].id]')" "the same spots every time"
+BIN=$(echo "$R" | jq '[.spots[] | select(.kind == "bin")][0].id'); CAR=$(echo "$R" | jq '[.spots[] | select(.kind == "car")][0].id')
+PSQL "UPDATE players SET loc = ST_Translate((SELECT place FROM loot_spots WHERE id = $BIN), 0.001, 0) WHERE id = $LI" >/dev/null
+ok "$(lt search "{\"spot\":$BIN}" | jq -r .error)" "walk closer: you have to be within 15 m" "searching in person"
+PSQL "UPDATE players SET loc = (SELECT place FROM loot_spots WHERE id = $BIN) WHERE id = $LI; UPDATE loot_table SET chance = 1 WHERE spot = 'bin' AND item = 'empty_bottle'" >/dev/null
+R=$(lt search "{\"spot\":$BIN}"); echo "$R" | keep LootSearch
+ok "$(echo "$R" | jq -c "[.spot == $BIN, .ms]")" '[true,300]' "a search takes time (the server's clock)"
+ok "$(lt open "{\"spot\":$BIN}" | jq -r .error)" "still looking" "not before the time is up"
+sleep 0.4
+R=$(lt open "{\"spot\":$BIN}"); echo "$R" | keep LootOpened
+ok "$(echo "$R" | jq -c '[(.container != null), (.things | index("Empty bottle") != null), (.line | startswith("You find"))]')" '[true,true,true]' "found: a container to take from"
+CB=$(echo "$R" | jq .container)
+ok "$(curl -s -XPOST $B/api/inv/take -H "$J" -H "$LA" -d "{\"inv\":$CB}" | jq -c '[.me.items[] | select(.kind == "empty_bottle") | .kind] | length > 0')" "true" "dragged into your pockets (the inventory)"
+ok "$(lt search "{\"spot\":$BIN}" | jq -r .error)" "you looked there already: nothing new yet" "a spot once in a while"
+ok "$(lt open "{\"spot\":$BIN}" | jq -r .error)" "search it first" "and opened once"
+PSQL "UPDATE loot_table SET chance = 0.45 WHERE spot = 'bin' AND item = 'empty_bottle'; UPDATE players SET loc = (SELECT place FROM loot_spots WHERE id = $CAR) WHERE id = $LI" >/dev/null
+ok "$(lt search "{\"spot\":$CAR}" | jq -r .error)" "that is a parked car: break in, or leave it" "a parked car is not searched"
+GL=$(curl -s -XPOST $B/api/guest | jq -r .token); curl -s -o /dev/null -XPOST $B/api/travel/place -H "$J" -H "Authorization: Bearer $GL" -d '{"lon":-79.3852,"lat":43.6498}'
+PSQL "UPDATE players SET loc = (SELECT place FROM loot_spots WHERE id = $CAR) WHERE id = (SELECT player_id FROM sessions ORDER BY created_at DESC LIMIT 1)" >/dev/null
+ok "$(curl -s -XPOST $B/api/loot/breakin -H "$J" -H "Authorization: Bearer $GL" -d "{\"spot\":$CAR}" | jq -r .error)" "Create an account to pickpocket or mug" "not for guests"
+PSQL "UPDATE settings SET value = '0' WHERE key = 'street.crime_cooldown_s'; UPDATE loot_table SET chance = 1 WHERE spot = 'car' AND item = 'headphones'" >/dev/null
+R=$(lt breakin "{\"spot\":$CAR}"); echo "$R" | keep LootBreakin
+ok "$(echo "$R" | jq -c '[(.rounds | length >= 3), .firstMs]')" '[true,600]' "breaking in: the lockpick game"
+G=$(echo "$R" | jq -c '{game: "timing", elapsedMs: 0, id, timing: {rounds, periodMs, gapMs, firstMs}}')
+S=$(echo "$G" | python3 tests/errand_solve.py good); sleep "$(python3 -c "print(max(0, ($(echo "$S" | jq .lastMs) - 1000) / 1000))")"
+W0=$(PSQL "SELECT notoriety FROM players WHERE id = $LI")
+R=$(lt pick "$(echo "$S" | jq -c --arg id "$(echo "$G" | jq -r .id)" '.answer + {id: $id}')"); echo "$R" | keep LootPicked
+ok "$(echo "$R" | jq -c '[.success, (.container != null), (.line | startswith("The lock gives."))]')" '[true,true,true]' "picked: the car is open"
+ok "$(PSQL "SELECT notoriety > coalesce(${W0:-0}, 0) FROM players WHERE id = $LI")" "t" "a crime even when nobody sees (notoriety)"
+ok "$(lt breakin "{\"spot\":$CAR}" | jq -r .error)" "you have been at that car already" "the same car once in a while"
+CAR2=$(PSQL "SELECT id FROM loot_spots WHERE kind = 'car' AND id <> $CAR ORDER BY id LIMIT 1")
+PSQL "UPDATE players SET loc = (SELECT place FROM loot_spots WHERE id = $CAR2), wanted = 0 WHERE id = $LI" >/dev/null
+R=$(lt breakin "{\"spot\":$CAR2}"); sleep 1
+R=$(lt pick "{\"id\":$(echo "$R" | jq .id),\"taps\":[700]}")
+ok "$(echo "$R" | jq -c '[.success, .line, .wanted]')" '[false,"The alarm goes off! Someone is calling the police.",1]' "a miss: the alarm, a wanted star ..."
+ok "$(PSQL "SELECT reason FROM police_reports WHERE player_id = $LI ORDER BY id DESC LIMIT 1")" "car alarm" "... and the police are called"
+CAR3=$(PSQL "SELECT id FROM loot_spots WHERE kind = 'car' AND id NOT IN ($CAR, $CAR2) ORDER BY id LIMIT 1")
+if [ -n "$CAR3" ]; then
+  PSQL "UPDATE players SET loc = (SELECT place FROM loot_spots WHERE id = $CAR3) WHERE id = $LI" >/dev/null
+  R=$(lt breakin "{\"spot\":$CAR3}")
+  ok "$(lt pick "{\"id\":$(echo "$R" | jq .id),\"taps\":[605,1210,1815]}" | jq -r .line)" "That was not a real try." "taps a few ms after each cue: refused (BotTiming)"
+else
+  ok "skipped" "skipped" "(the fixture has two parked cars: the script check needs a third)"
+fi
+PSQL "UPDATE settings SET value = '120' WHERE key = 'street.crime_cooldown_s'; UPDATE loot_table SET chance = 0.2 WHERE spot = 'car' AND item = 'headphones'" >/dev/null
+# finds while walking: chances per 100 m of a checked walk, capped an hour
+PSQL "UPDATE settings SET value = '1' WHERE key = 'loot.find_per_100m'" >/dev/null
+PSQL "INSERT INTO trips (player_id, mode, route, length_m, from_pt, to_pt, to_label, depart_at, arrive_at, idem_key)
+      SELECT $LI, 'walk', ST_MakeLine(loc, loc), 950, loc, loc, 'x', now() - interval '2 minutes', now() - interval '1 second', 'loot-walk' FROM players WHERE id = $LI;
+      SELECT travel_settle($LI)" >/dev/null
+R=$(lt near '{"lon":-79.3852,"lat":43.6498}')
+ok "$(echo "$R" | jq '.finds | length')" "6" "a 950 m walk: finds, at most 6 an hour"
+ok "$(lt near '{"lon":-79.3852,"lat":43.6498}' | jq -c .finds)" "[]" "each shown once"
+PSQL "UPDATE settings SET value = '0.05' WHERE key = 'loot.find_per_100m'" >/dev/null
+# lost wallets: keep (dirty, a crime) or hand in at a police station (a reward, reputation)
+INVL=$(PSQL "SELECT inv_player($LI)"); PSQL "DELETE FROM inv_items WHERE inventory_id = $INVL AND slot >= 0;
+  INSERT INTO inv_items (inventory_id, slot, kind, qty, meta) VALUES ($INVL, 0, 'lost_wallet', 1, '{\"cash\": 80, \"owner\": \"Ada Branby\"}'), ($INVL, 1, 'lost_wallet', 1, '{\"cash\": 40, \"owner\": \"Bo Calder\"}')" >/dev/null
+C0=$(curl -s $B/api/me -H "$LA" | jq .cash)
+ok "$(lt keep '{"slot":0}' | jq -r .line)" "You keep the \$80 that was in Ada Branby's wallet." "keep a lost wallet's cash"
+ok "$(curl -s $B/api/me -H "$LA" | jq .cash)" "$((C0 + 80))" "it is yours ..."
+ok "$(PSQL "SELECT kind FROM ledger WHERE player_id = $LI ORDER BY id DESC LIMIT 1")" "kept_wallet_dirty" "... and dirty"
+ok "$(lt return '{"slot":1}' | jq -r .error)" "hand it in at a police station" "handing in: at a police station"
+PSQL "INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'police', 9, 'Test Precinct', centroid, 'test' FROM properties WHERE id = 9 ON CONFLICT (property_id) DO UPDATE SET kind = 'police';
+      UPDATE players SET loc = (SELECT centroid FROM properties WHERE id = 9) WHERE id = $LI" >/dev/null
+R0=$(PSQL "SELECT reputation FROM players WHERE id = $LI")
+ok "$(lt return '{"slot":1}' | jq -r .line)" 'Bo Calder gets it back. The officer hands you a $20 reward (+1 reputation).' "handed in: a clean reward"
+ok "$(PSQL "SELECT reputation - $R0 FROM players WHERE id = $LI")" "1" "and reputation"
+PSQL "DELETE FROM venues WHERE property_id = 9 AND tile = 'test' AND kind = 'police'; UPDATE settings SET value = '3000' WHERE key = 'loot.search_ms'; UPDATE settings SET value = '0.2' WHERE key = 'loot.car.seen'" >/dev/null
+ok "$(PSQL "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'openwar' AND c.relname LIKE 'loot%' AND c.relkind = 'r' AND NOT c.relrowsecurity")" "0" "row level security on the loot tables"
+
 # the challenges: short for the test, no cooldown, no police unless asked
 PSQL "UPDATE settings SET value = CASE key WHEN 'street.crime_cooldown_s' THEN '0' WHEN 'street.pickpocket.taps' THEN '2' WHEN 'street.police_base' THEN '0' WHEN 'street.police_per_wanted' THEN '0' ELSE value END WHERE key LIKE 'street.%'" >/dev/null
 GUEST=$(curl -s -XPOST $B/api/guest | jq -r .token)

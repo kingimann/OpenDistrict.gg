@@ -397,3 +397,63 @@ public struct TrainingStatus : json.Fields {
     @json(required) public TrainingHome? home
     @json(required) public string? line
 }
+
+// ---- loot spots and finds (041_loot.sql)
+
+// A spot near the player: bin, dumpster, bench or car (a parked car: a break-in). again: when this player can search
+// it again (null: now).
+@json(strict)
+public struct LootSpot : json.Fields {
+    @json(required) public long id
+    @json(required) public string kind
+    @json(required) public double lon
+    @json(required) public double lat
+    @json(required) public string? again
+}
+
+// POST /api/loot/near: the spots round a point, and what the player found while walking since (shown once).
+@json(strict)
+public struct LootNear : json.Fields {
+    @json(required) public List<LootSpot> spots
+    @json(required) public List<string> finds
+}
+
+// POST /api/loot/search: looking; POST /api/loot/open once readyAt has passed (the server's clock).
+@json(strict)
+public struct LootSearch : json.Fields {
+    @json(required) public long spot
+    @json(required) public string readyAt
+    @json(required) public long ms
+}
+
+// POST /api/loot/open: what was found: a container to open in the inventory (null: nothing to carry), cash paid.
+@json(strict)
+public struct LootOpened : json.Fields {
+    @json(required) public long? container
+    @json(required) public long cash
+    @json(required) public long found
+    @json(required) public List<string> things
+    @json(required) public string line
+}
+
+// POST /api/loot/breakin: the lockpick game (030's timing game: one tap a pin, while the pick is in the zone).
+@json(strict)
+public struct LootBreakin : json.Fields {
+    @json(required) public string id
+    @json(required) public double difficulty
+    @json(required) public long timeMs
+    @json(required) public List<ErrandZone> rounds
+    @json(required) public long periodMs
+    @json(required) public long gapMs
+    @json(required) public long firstMs
+}
+
+// POST /api/loot/pick: how the break-in went.
+@json(strict)
+public struct LootPicked : json.Fields {
+    @json(required) public bool success
+    @json(required) public string line
+    @json(required) public long? container
+    @json(required) public long cash
+    @json(required) public long wanted
+}

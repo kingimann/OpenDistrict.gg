@@ -796,3 +796,42 @@ export interface TrainingStatus {
   home: TrainingHome | null;
   line: string | null;
 }
+export interface LootSpot {
+  id: number;
+  kind: string;
+  lon: number;
+  lat: number;
+  again: string | null;
+}
+export interface LootNear {
+  spots: LootSpot[];
+  finds: string[];
+}
+export interface LootSearch {
+  spot: number;
+  readyAt: string;
+  ms: number;
+}
+export interface LootOpened {
+  container: number | null;
+  cash: number;
+  found: number;
+  things: string[];
+  line: string;
+}
+export interface LootBreakin {
+  id: string;
+  difficulty: number;
+  timeMs: number;
+  rounds: ErrandZone[];
+  periodMs: number;
+  gapMs: number;
+  firstMs: number;
+}
+export interface LootPicked {
+  success: boolean;
+  line: string;
+  container: number | null;
+  cash: number;
+  wanted: number;
+}
