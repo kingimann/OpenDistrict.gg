@@ -1,0 +1,162 @@
+// Generated from OkayScript types by okay.json.typescript. Do not edit; change the OkayScript types.
+export interface ErrorReply {
+  error: string;
+}
+export interface Credentials {
+  username: string;
+  password: string;
+}
+export interface Player {
+  id: number;
+  username: string;
+  cash: number;
+  level: number;
+  xp: number;
+  reputation: number;
+  isAdmin: boolean;
+  protectedUntil: string | null;
+  homeRegion: number | null;
+  properties: number;
+  incomePerHour: number;
+  netWorth: number;
+}
+export interface TokenReply {
+  token: string;
+  player: Player;
+}
+export interface OkReply {
+  ok: boolean;
+}
+export interface PersonRef {
+  id: number;
+  username: string;
+}
+export interface Property {
+  id: number;
+  code: string;
+  osm: string;
+  region: number;
+  category: string;
+  categoryLabel: string;
+  name: string | null;
+  street: string | null;
+  housenumber: string | null;
+  areaM2: number;
+  levels: number;
+  lon: number;
+  lat: number;
+  block: string;
+  neighbourhood: string;
+  district: string;
+  owner: PersonRef | null;
+  mine: boolean;
+  security: number;
+  condition: number;
+  upgradeLevel: number;
+  maxUpgrade: number;
+  minLevel: number;
+  value: number;
+  incomePerHour: number;
+  expensesPerHour: number;
+  storage: number;
+  influence: number;
+  upgradeCost: number | null;
+  acquiredAt: string | null;
+  lastPrice: number | null;
+}
+export interface ActionReply {
+  ok: boolean;
+  amount: number;
+  property: Property;
+  player: Player;
+}
+export interface OwnedProperty {
+  id: number;
+  name: string | null;
+  street: string | null;
+  housenumber: string | null;
+  category: string;
+  value: number;
+  netPerHour: number;
+  upgradeLevel: number;
+  condition: number;
+  lon: number;
+  lat: number;
+}
+export interface LedgerEntry {
+  id: number;
+  amount: number;
+  balance: number;
+  kind: string;
+  ref: number | null;
+  at: string;
+}
+export interface Region {
+  id: number;
+  slug: string;
+  name: string;
+  country: string;
+  bbox: number[];
+  properties: number;
+}
+export interface SearchHit {
+  kind: string;
+  id: number;
+  label: string | null;
+  lon: number;
+  lat: number;
+}
+export interface LeaderRow {
+  id: number;
+  username: string;
+  level: number;
+  cash: number;
+  netWorth: number;
+  properties: number;
+}
+export interface BuildingShape {
+  id: number;
+  c: string;
+  o: number | null;
+  m: boolean;
+  n: string | null;
+  rings: number[][];
+}
+export interface MapBuildings {
+  truncated: boolean;
+  buildings: BuildingShape[];
+}
+export interface RoadShape {
+  id: number;
+  k: string;
+  n: string | null;
+  line: number[];
+}
+export interface MapRoads {
+  roads: RoadShape[];
+}
+export interface AreaShape {
+  id: number;
+  k: string;
+  n: string | null;
+  rings: number[][];
+}
+export interface MapAreas {
+  areas: AreaShape[];
+}
+export interface GameEvent {
+  id: number;
+  kind: string;
+  region: number | null;
+  player: number | null;
+  payload: unknown;
+  at: string;
+}
+export interface OwnerChange {
+  id: number;
+  owner: number | null;
+}
+export interface StreamHello {
+  player: number;
+  after: number;
+}

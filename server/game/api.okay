@@ -136,6 +136,11 @@ function Route(app.App a, ref pg.Conn c, http.Request q) -> http.Response throws
         map.Box b = try map.ParseBox(bbox.AsStr())
         return web.Json(200, (try map.Roads(ref c, b, web.QueryLong(query, "z", 16))).AsStr())
     }
+    if (path == "/api/map/areas" && m == "GET") {
+        string bbox = web.QueryParam(query, "bbox") ?? string("")
+        map.Box b = try map.ParseBox(bbox.AsStr())
+        return web.Json(200, (try map.Areas(ref c, b, web.QueryLong(query, "z", 16))).AsStr())
+    }
     if (path == "/api/search" && m == "GET") {
         string text = web.QueryParam(query, "q") ?? string("")
         return web.Json(200, (try map.Search(ref c, text.AsStr())).AsStr())

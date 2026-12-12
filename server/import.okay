@@ -14,7 +14,8 @@ import game.territory
 //       adds a playable region (or updates its name and bounds)
 //   openwar-import load <slug> <overpass.json>...
 //       loads Overpass API JSON ("out tags geom") files: buildings and vacant land become properties, roads and
-//       places are kept for the map and search. Run it again with newer data at any time: each OSM object keeps its
+//       places are kept for the map and search; water, parks and land use (closed ways and multipolygon relations)
+//       become map areas. Run it again with newer data at any time: each OSM object keeps its
 //       property ID (upsert on osm type and id), and owned properties keep their owner, category and upgrades.
 //
 // Database settings come from the same OPENWAR_DB_* variables as the server. Map data (c) OpenStreetMap
@@ -25,6 +26,71 @@ struct Counts {
     public long skipped = 0
     public long roads = 0
     public long places = 0
+    public long areas = 0
+}
+
+// Stores a map area. `wkt` is a POLYGON (a closed way) or a MULTILINESTRING of a relation's member ways (`build`:
+// PostGIS merges them and builds the polygons, holes included, with ST_BuildArea). Whether it was stored.
+function InsertArea(ref pg.Conn c, string_view osmType, long id, long region, string_view kind, string_view name,
+                    string_view wkt, bool build) -> bool throws pg.PgError {
+    pg.Params p = pg.Params()
+    p.Text(osmType)
+    p.Long(id)
+    p.Long(region)
+    p.Text(kind)
+    OptText(ref p, name)
+    p.Text(wkt)
+    p.Bool(build)
+    pg.Result r = try c.Query("""
+        INSERT INTO areas (osm_type, osm_id, region_id, kind, name, geom, area_m2)
+        SELECT $1, $2, $3, $4, $5, g, ST_Area(g::geography)
+        FROM (SELECT ST_Multi(ST_CollectionExtract(ST_MakeValid(
+                CASE WHEN $7 THEN ST_BuildArea(ST_LineMerge(ST_GeomFromText($6, 4326)))
+                     ELSE ST_GeomFromText($6, 4326) END), 3)) AS g) x
+        WHERE g IS NOT NULL AND NOT ST_IsEmpty(g)
+        ON CONFLICT (osm_type, osm_id) DO UPDATE SET kind = EXCLUDED.kind, name = EXCLUDED.name,
+            geom = EXCLUDED.geom, area_m2 = EXCLUDED.area_m2""", p)
+    return r.Affected() > 0
+}
+
+// The member ways of a multipolygon relation (Overpass "out geom": each member with its own geometry) as one
+// MULTILINESTRING, or "" when no member has at least two points.
+function MemberLines(dynamic el) -> string {
+    if (!el.Has("members")) {
+        return string("")
+    }
+    ref dynamic members = el.GetKey("members")
+    string wkt = string("MULTILINESTRING(")
+    long lines = 0
+    for (unsigned long i = 0; i < members.Count(); i++) {
+        ref dynamic m = members.Get(i as long)
+        if (!m.IsMap() || !m.Has("geometry") || !m.Has("type") || m.GetKey("type").AsString() != "way") {
+            continue
+        }
+        ref dynamic g = m.GetKey("geometry")
+        if (g.Count() < 2) {
+            continue
+        }
+        if (lines > 0) {
+            wkt.Append(",")
+        }
+        wkt.Append("(")
+        long pts = 0
+        for (unsigned long k = 0; k < g.Count(); k++) {
+            ref dynamic pt = g.Get(k as long)
+            if (pt.IsMap() && pt.Has("lon") && pt.Has("lat")) {
+                if (pts > 0) {
+                    wkt.Append(",")
+                }
+                AppendPoint(ref wkt, pt.GetKey("lon").AsDouble(), pt.GetKey("lat").AsDouble())
+                pts++
+            }
+        }
+        wkt.Append(")")
+        lines++
+    }
+    wkt.Append(")")
+    return if (lines == 0) string("") else wkt
 }
 
 function Text(dynamic tags, string_view key) -> string {
@@ -48,6 +114,10 @@ function TagsOf(dynamic el) -> osm.Tags {
     t.landuse = Text(tags, "landuse")
     t.highway = Text(tags, "highway")
     t.place = Text(tags, "place")
+    t.natural = Text(tags, "natural")
+    t.leisure = Text(tags, "leisure")
+    t.waterway = Text(tags, "waterway")
+    t.type = Text(tags, "type")
     t.name = Text(tags, "name")
     t.street = Text(tags, "addr:street")
     t.housenumber = Text(tags, "addr:housenumber")
@@ -114,6 +184,19 @@ function LoadFile(ref pg.Conn c, long region, string_view path, ref Counts n) th
             }
             continue
         }
+        if (kind == "relation") {
+            string_view areaKind = osm.AreaKind(t)
+            if (t.type.AsStr() == "multipolygon" && areaKind.length > 0) {
+                string lines = MemberLines(el)
+                if (lines.Length() > 0 && (try InsertArea(ref c, "r", id, region, areaKind, t.name.AsStr(), lines.AsStr(), true))) {
+                    n.areas++
+                } else {
+                    n.skipped++
+                }
+                inBatch++
+            }
+            continue
+        }
         if (kind != "way" || !el.Has("geometry")) {
             continue
         }
@@ -162,10 +245,6 @@ function LoadFile(ref pg.Conn c, long region, string_view path, ref Counts n) th
             }
             double area = osm.RingAreaM2(lons, lats)
             string_view category = osm.Category(t, area)
-            if (category.length == 0 || area < 15.0 || area > 500000.0) {
-                n.skipped++
-                continue
-            }
             double cx = 0.0
             double cy = 0.0
             string wkt = string("POLYGON((")
@@ -180,6 +259,20 @@ function LoadFile(ref pg.Conn c, long region, string_view path, ref Counts n) th
                 }
             }
             wkt.Append("))")
+            if (category.length == 0) {
+                string_view areaKind = osm.AreaKind(t)
+                if (areaKind.length > 0 && (try InsertArea(ref c, "w", id, region, areaKind, t.name.AsStr(), wkt.AsStr(), false))) {
+                    n.areas++
+                } else {
+                    n.skipped++
+                }
+                inBatch++
+                continue
+            }
+            if (area < 15.0 || area > 500000.0) {
+                n.skipped++
+                continue
+            }
             cx = cx / (last as double)
             cy = cy / (last as double)
             pg.Params p = pg.Params()
@@ -276,9 +369,9 @@ function Run(List<string> args) -> int throws pg.PgError {
         Counts n = Counts()
         for (unsigned long i = 3; i < args.Length(); i++) {
             try LoadFile(ref c, region, args.Get(i).AsStr(), ref n)
-            print($"{args.Get(i).AsStr()}: {n.properties} properties, {n.roads} roads, {n.places} places so far ({n.skipped} skipped)")
+            print($"{args.Get(i).AsStr()}: {n.properties} properties, {n.roads} roads, {n.places} places, {n.areas} areas so far ({n.skipped} skipped)")
         }
-        try c.Exec("ANALYZE properties; ANALYZE roads; ANALYZE places")
+        try c.Exec("ANALYZE properties; ANALYZE roads; ANALYZE places; ANALYZE areas")
         return 0
     }
     return Usage()

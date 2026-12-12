@@ -22,7 +22,7 @@ public function Get(ref pg.Conn c, long id, long viewer) -> string throws app.Ap
             'lon', ST_X(p.centroid), 'lat', ST_Y(p.centroid),
             'block', p.block_key, 'neighbourhood', p.hood_key, 'district', p.district_key,
             'owner', CASE WHEN o.id IS NULL THEN NULL ELSE json_build_object('id', o.id, 'username', o.username) END,
-            'mine', p.owner_player_id = $2,
+            'mine', coalesce(p.owner_player_id = $2, false),
             'security', p.security, 'condition', p.condition, 'upgradeLevel', p.upgrade_level,
             'maxUpgrade', 5, 'minLevel', c.min_level,
             'value', property_value(p), 'incomePerHour', round(property_income(p)::numeric, 2),

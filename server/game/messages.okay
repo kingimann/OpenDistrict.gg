@@ -1,0 +1,244 @@
+module game.messages
+import okay.json
+
+// The messages between the server and the browser, defined once, here. `server/contract.okay` writes them as
+// TypeScript declarations (okay.json.typescript) to client/src/generated/messages.ts, which the browser client is
+// compiled against; `tests/contract_test.sh` reads the server's real answers into these types with okay.json
+// (@json(strict): no unknown keys; @json(required): no missing keys), so the server cannot drift from them.
+//
+// The server still builds most JSON in PostgreSQL (json_build_object) in the query that reads the rows: okay.json's
+// number printing is not yet usable from worker threads on the engine branch used (docs/OKAYSCRIPT_GAPS.md).
+// Generated from a compact list; edit by hand freely.
+
+
+// An error answer (any status from 400 up).
+@json(strict)
+public struct ErrorReply : json.Fields {
+    @json(required) public string error
+}
+
+// POST /api/register and /api/login. The browser sends this.
+@json(strict)
+public struct Credentials : json.Fields {
+    @json(required) public string username
+    @json(required) public string password
+}
+
+// The signed-in player's profile (GET /api/me, and inside other replies).
+@json(strict)
+public struct Player : json.Fields {
+    @json(required) public long id
+    @json(required) public string username
+    @json(required) public long cash
+    @json(required) public long level
+    @json(required) public long xp
+    @json(required) public long reputation
+    @json(required) public bool isAdmin
+    @json(required) public string? protectedUntil
+    @json(required) public long? homeRegion
+    @json(required) public long properties
+    @json(required) public double incomePerHour
+    @json(required) public long netWorth
+}
+
+// POST /api/register and /api/login: the session token and the profile.
+@json(strict)
+public struct TokenReply : json.Fields {
+    @json(required) public string token
+    @json(required) public Player player
+}
+
+// A request that only succeeded or failed (POST /api/logout).
+@json(strict)
+public struct OkReply : json.Fields {
+    @json(required) public bool ok
+}
+
+// Another player, as shown on a property.
+@json(strict)
+public struct PersonRef : json.Fields {
+    @json(required) public long id
+    @json(required) public string username
+}
+
+// GET /api/properties/{id}: one property with its current price, income and expenses.
+@json(strict)
+public struct Property : json.Fields {
+    @json(required) public long id
+    @json(required) public string code
+    @json(required) public string osm
+    @json(required) public long region
+    @json(required) public string category
+    @json(required) public string categoryLabel
+    @json(required) public string? name
+    @json(required) public string? street
+    @json(required) public string? housenumber
+    @json(required) public double areaM2
+    @json(required) public long levels
+    @json(required) public double lon
+    @json(required) public double lat
+    @json(required) public string block
+    @json(required) public string neighbourhood
+    @json(required) public string district
+    @json(required) public PersonRef? owner
+    @json(required) public bool mine
+    @json(required) public long security
+    @json(required) public long condition
+    @json(required) public long upgradeLevel
+    @json(required) public long maxUpgrade
+    @json(required) public long minLevel
+    @json(required) public long value
+    @json(required) public double incomePerHour
+    @json(required) public double expensesPerHour
+    @json(required) public double storage
+    @json(required) public double influence
+    @json(required) public long? upgradeCost
+    @json(required) public string? acquiredAt
+    @json(required) public long? lastPrice
+}
+
+// POST /api/properties/{id}/buy, /sell and /upgrade: what was paid or received, and the new state.
+@json(strict)
+public struct ActionReply : json.Fields {
+    @json(required) public bool ok
+    @json(required) public long amount
+    @json(required) public Property property
+    @json(required) public Player player
+}
+
+// GET /api/my/properties: one of the player's properties.
+@json(strict)
+public struct OwnedProperty : json.Fields {
+    @json(required) public long id
+    @json(required) public string? name
+    @json(required) public string? street
+    @json(required) public string? housenumber
+    @json(required) public string category
+    @json(required) public long value
+    @json(required) public double netPerHour
+    @json(required) public long upgradeLevel
+    @json(required) public long condition
+    @json(required) public double lon
+    @json(required) public double lat
+}
+
+// GET /api/my/ledger: one change of the player's cash.
+@json(strict)
+public struct LedgerEntry : json.Fields {
+    @json(required) public long id
+    @json(required) public long amount
+    @json(required) public long balance
+    @json(required) public string kind
+    @json(required) public long? ref
+    @json(required) public string at
+}
+
+// GET /api/regions: a playable city. bbox is [west, south, east, north].
+@json(strict)
+public struct Region : json.Fields {
+    @json(required) public long id
+    @json(required) public string slug
+    @json(required) public string name
+    @json(required) public string country
+    @json(required) public List<double> bbox
+    @json(required) public long properties
+}
+
+// GET /api/search?q=: a property, street or place. kind is "property", "street" or "place".
+@json(strict)
+public struct SearchHit : json.Fields {
+    @json(required) public string kind
+    @json(required) public long id
+    @json(required) public string? label
+    @json(required) public double lon
+    @json(required) public double lat
+}
+
+// GET /api/leaderboard: one player by net worth.
+@json(strict)
+public struct LeaderRow : json.Fields {
+    @json(required) public long id
+    @json(required) public string username
+    @json(required) public long level
+    @json(required) public long cash
+    @json(required) public long netWorth
+    @json(required) public long properties
+}
+
+// A building footprint on the map. rings: each ring is [lon, lat, lon, lat, ...]; the first ring is the outline, the
+// others holes. c category, o owner's player id (null: for sale), m owned by the viewer, n name. A building of several
+// parts comes as several shapes with the same id.
+@json(strict)
+public struct BuildingShape : json.Fields {
+    @json(required) public long id
+    @json(required) public string c
+    @json(required) public long? o
+    @json(required) public bool m
+    @json(required) public string? n
+    @json(required) public List<List<double>> rings
+}
+
+// GET /api/map/buildings?bbox=w,s,e,n&z=: the buildings in a box, largest first; truncated when capped.
+@json(strict)
+public struct MapBuildings : json.Fields {
+    @json(required) public bool truncated
+    @json(required) public List<BuildingShape> buildings
+}
+
+// A road on the map. line is [lon, lat, lon, lat, ...]; k kind (OpenStreetMap highway value), n name.
+@json(strict)
+public struct RoadShape : json.Fields {
+    @json(required) public long id
+    @json(required) public string k
+    @json(required) public string? n
+    @json(required) public List<double> line
+}
+
+// GET /api/map/roads?bbox=w,s,e,n&z=: the roads in a box (minor roads only from zoom 15).
+@json(strict)
+public struct MapRoads : json.Fields {
+    @json(required) public List<RoadShape> roads
+}
+
+// A land-use or water area on the map. k kind (water, park, wood, grass, residential, commercial, industrial, ...);
+// rings as BuildingShape.
+@json(strict)
+public struct AreaShape : json.Fields {
+    @json(required) public long id
+    @json(required) public string k
+    @json(required) public string? n
+    @json(required) public List<List<double>> rings
+}
+
+// GET /api/map/areas?bbox=w,s,e,n&z=: water, parks and land use in a box.
+@json(strict)
+public struct MapAreas : json.Fields {
+    @json(required) public List<AreaShape> areas
+}
+
+// One event on GET /api/stream (the SSE data) or GET /api/events. player null: public. payload depends on kind
+// (OwnerChange for "property.owner").
+@json(strict)
+public struct GameEvent : json.Fields {
+    @json(required) public long id
+    @json(required) public string kind
+    @json(required) public long? region
+    @json(required) public long? player
+    @json(required) public dynamic payload
+    @json(required) public string at
+}
+
+// The payload of a "property.owner" event: the property and its new owner (null: back on the market).
+@json(strict)
+public struct OwnerChange : json.Fields {
+    @json(required) public long id
+    @json(required) public long? owner
+}
+
+// The first message on GET /api/stream (SSE event name "hello"): who the stream is for (0: signed out) and the event
+// id it starts after.
+@json(strict)
+public struct StreamHello : json.Fields {
+    @json(required) public long player
+    @json(required) public long after
+}

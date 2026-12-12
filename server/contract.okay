@@ -1,0 +1,37 @@
+module main
+import okay.json.typescript
+import okay.fs
+import okay.os
+import game.messages
+
+// openwar-contract: writes the TypeScript declarations of the browser messages (game/messages.okay) to the file
+// given (default: ../client/src/generated/messages.ts). Run by tools/build_client.sh before the TypeScript compiler.
+function main() -> int {
+    List<string> args = os.Args()
+    string path = string(if (args.Length() > 1) args.Get(1).AsStr() else "../client/src/generated/messages.ts")
+    typescript.Contract c = typescript.Contract()
+    typescript.Declare<messages.ErrorReply>(ref c)
+    typescript.Declare<messages.Credentials>(ref c)
+    typescript.Declare<messages.TokenReply>(ref c)
+    typescript.Declare<messages.OkReply>(ref c)
+    typescript.Declare<messages.ActionReply>(ref c)
+    typescript.Declare<messages.OwnedProperty>(ref c)
+    typescript.Declare<messages.LedgerEntry>(ref c)
+    typescript.Declare<messages.Region>(ref c)
+    typescript.Declare<messages.SearchHit>(ref c)
+    typescript.Declare<messages.LeaderRow>(ref c)
+    typescript.Declare<messages.MapBuildings>(ref c)
+    typescript.Declare<messages.MapRoads>(ref c)
+    typescript.Declare<messages.MapAreas>(ref c)
+    typescript.Declare<messages.GameEvent>(ref c)
+    typescript.Declare<messages.OwnerChange>(ref c)
+    typescript.Declare<messages.StreamHello>(ref c)
+    try {
+        try fs.WriteAll(path.AsStr(), c.Text().AsStr())
+    } catch (os.IoError e) {
+        print($"cannot write {path.AsStr()}")
+        return 1
+    }
+    print($"wrote {c.Count()} types to {path.AsStr()}")
+    return 0
+}
