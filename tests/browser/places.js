@@ -31,7 +31,7 @@ const NOON = new Date('2026-06-10T16:30:00Z');
     await p.click('#btn-legend'); await p.waitForSelector('#placelegend:not([hidden])', { timeout: 5000 }).catch(async () => { await p.screenshot({ path: out + '/places-fail.png' }); throw new Error('legend did not open; errors: ' + errs.join('; ') + ' at ' + await p.evaluate(() => { const r = document.getElementById('btn-legend').getBoundingClientRect(); return JSON.stringify([r.x, r.y, r.width, document.elementFromPoint(r.x + 20, r.y + 20)?.id]); })); });
     const rows = await p.$$eval('#placelegend li', (l) => l.map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
     console.log(dev, 'legend:', rows.length, 'kinds |', rows.slice(0, 3).join(' | '));
-    if (rows.length !== 13) throw new Error('the legend should list 13 kinds');
+    if (rows.length !== 19) throw new Error('the legend should list 19 kinds (13, and six training places from 039)');
     await p.screenshot({ path: `${out}/places-1-legend-${dev}.png` });
     await p.click('#placelegend input[data-kind=food]');
     await p.waitForFunction(() => !JSON.parse(document.getElementById('map').dataset.places || '[]').some((m) => m.kind === 'food'));
