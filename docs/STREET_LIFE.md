@@ -123,6 +123,43 @@ their age (`pin`); a local being dealt with is the only copy of them out. The se
 `street.ped_max_age_s` (10 minutes, migration 026). If one is gone after all (a page left open for long), the panel
 says so and closes.
 
+## A smarter street (migration 028, 2026-12-12)
+
+**Where people go.** Everyone walks to somewhere: a place 150-400 m off in a direction of their own, then the next.
+At a junction they take the street that gets them closer (four times in five; otherwise another way), and they only
+ever turn back at a dead end, never in the middle of a block. Cars do the same and keep to one-way streets. Round a
+corner the pavement side eases over 3 m, so nobody jumps. `tests/street_unit.mjs` checks on a grid of streets that
+everyone watched keeps their id in view for 2 minutes, every step is on a street, nobody jumps and nobody turns back
+mid-block.
+
+**Memory.** The server remembers the player two ways: *notoriety* (0-100, per player, halving every
+`street.notoriety_halflife_days`, 3) and *area heat* (per zoom-15 area, halving every `street.heat_halflife_hours`,
+24). Crimes add to both (`street.infamy_*` settings: 2 for a pickpocketing, 5 for a mugging, 3 and 6 when it goes
+wrong, times 1.5 when seen and when the mark is a gang's). A person *recognises* the player with a chance from both
+(`street.recognise_*`, at most 0.85); someone who recognises you will not help you, may refuse to deal at all, and
+calls the police with `street.recognised_call` (0.35).
+
+**Witnesses and the police.** A crime someone saw, or a recognising caller, files a *report* (`police_reports`): the
+place, the reason, and when the police get there (`street.police_delay_s`, 25 s). The page shows a phone over the
+caller and a chip with the countdown, and an officer on foot and a patrol car (red-rimmed) set out a few streets away
+and arrive at the place when due, look round for 45 s and go. When the report falls due the server settles it: still
+within `street.police_catch_m` (80 m) of the place, the player is caught with `street.police_catch_base` (0.35) plus
+`street.police_catch_per_star` (0.12) per wanted star (a fine, or jail at 3 stars and up); otherwise the police
+searched and found no one. Leaving is the way out. People near a crime run from it (in the page, 90 m).
+
+**Gangs.** Each area (zoom-11 tile, about 20 km) has three gangs with made-up names (our own two word lists:
+"The Salt Herons") and colours; `street.gang_turf_share` (0.3) of its zoom-14 tiles are some gang's turf
+(`POST /api/street/gangs {lon, lat}`). Members hang around their turf in groups of 2-4, drawn as diamonds in the gang's
+colour, more of them at night, when ordinary people keep off turf (45% as many out). Dealing with them is riskier:
+an insult or a failed robbery gets you beaten and robbed of `street.gang_beating_pct` (12%) of your cash, and robbing
+them adds more notoriety.
+
+**What you can see of someone** (`POST /api/street/look`, in the panel; the hidden numbers stay on the server):
+occupation, age range, what they are doing, how they are dressed, what they carry, how much attention they pay, how
+they would react, whether they recognise you, and the risk and reward of a crime against them (low, medium, high);
+with, from the street drawn round them, whether they are alone, how many are watching and how far the nearest police
+are. A mouse over someone shows a tooltip. The top bar shows notoriety, the wanted stars and the report countdown.
+
 ## Phases
 
 1. Pedestrians and police on the map (client, deterministic), talking. **Done** (`client/src/street.ts`, drawn on a

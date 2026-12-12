@@ -289,12 +289,52 @@ export interface StreetOutcome {
   cash: number;
   skill: number;
 }
+export interface StreetReport {
+  id: number;
+  ped: string | null;
+  lon: number;
+  lat: number;
+  reason: string;
+  dueAt: string;
+}
 export interface StreetStatus {
   wanted: number;
   jailedUntil: string | null;
   skill: number;
   task: StreetTask | null;
   contacts: StreetContact[];
+  notoriety: number;
+  report: StreetReport | null;
+  police: string | null;
+}
+export interface StreetGang {
+  id: string;
+  name: string;
+  colour: string;
+}
+export interface StreetGangTurf {
+  id: string;
+  name: string;
+  colour: string;
+  turf: number[][];
+}
+export interface StreetGangs {
+  area: string;
+  gangs: StreetGangTurf[];
+}
+export interface StreetLook {
+  occupation: string;
+  ageRange: string;
+  doing: string;
+  wealth: string;
+  carrying: string[];
+  alertness: string;
+  reaction: string;
+  gang: StreetGang | null;
+  risk: string;
+  reward: string;
+  recognises: boolean;
+  contact: StreetContact;
 }
 export interface PropertyBills {
   id: number;

@@ -1,0 +1,188 @@
+# Real brands that must never appear in a name or item the game makes up (owner, 2026-12-12: "no real brands"), one per
+# line, matched as whole words, case-insensitive. Add to it freely; tests/brand_check.py checks every generated name.
+# vehicles
+Toyota
+Honda
+Ford
+Chevrolet
+Chevy
+BMW
+Mercedes
+Mercedes-Benz
+Audi
+Volkswagen
+VW
+Nissan
+Hyundai
+Kia
+Tesla
+Mazda
+Subaru
+Lexus
+Jeep
+Dodge
+Cadillac
+Buick
+GMC
+Chrysler
+Porsche
+Ferrari
+Lamborghini
+Jaguar
+Volvo
+Fiat
+Peugeot
+Renault
+Citroen
+Skoda
+Mitsubishi
+Suzuki
+Acura
+Infiniti
+Bentley
+Rolls-Royce
+Maserati
+Alfa Romeo
+Land Rover
+Range Rover
+Opel
+Vauxhall
+Dacia
+Lada
+Harley-Davidson
+Yamaha
+Kawasaki
+Ducati
+# fuel
+Shell
+Exxon
+ExxonMobil
+Mobil
+Chevron
+Texaco
+Esso
+Sunoco
+Petro-Canada
+Valero
+Citgo
+Circle K
+7-Eleven
+# food and drink
+McDonald's
+McDonalds
+Burger King
+KFC
+Wendy's
+Subway
+Starbucks
+Tim Hortons
+Domino's
+Pizza Hut
+Taco Bell
+Chipotle
+Dunkin
+Coca-Cola
+Pepsi
+Sprite
+Fanta
+Red Bull
+Nestle
+Kraft
+Heinz
+Kellogg's
+Doritos
+Pringles
+Oreo
+Snickers
+Twix
+KitKat
+Hershey
+Cadbury
+Nutella
+Heineken
+Budweiser
+Guinness
+Carlsberg
+Keystone
+Silver Spoon
+Golden Spoon
+Golden Corral
+Olive Garden
+Red Lobster
+Applebee's
+Denny's
+# shops and goods
+Walmart
+Target
+Costco
+Amazon
+IKEA
+Zara
+Uniqlo
+Nike
+Adidas
+Reebok
+Gucci
+Prada
+Louis Vuitton
+Chanel
+Apple
+iPhone
+Samsung
+Sony
+Nokia
+Motorola
+Huawei
+Xiaomi
+Google
+Microsoft
+Tesco
+Sainsbury's
+Aldi
+Lidl
+Carrefour
+Home Depot
+Best Buy
+Walgreens
+Shoppers Drug Mart
+Loblaws
+Family Mart
+FamilyMart
+Lawson
+# hotels and casinos
+Hilton
+Marriott
+Hyatt
+Sheraton
+Holiday Inn
+Ritz
+Ritz-Carlton
+Four Seasons
+Westin
+Radisson
+Ibis
+Novotel
+Fairmont
+Best Western
+Crown Casino
+Caesars
+Bellagio
+Wynn
+Golden Nugget
+# weapons
+Glock
+Colt
+Beretta
+Smith & Wesson
+Remington
+Winchester
+Sig Sauer
+Kalashnikov
+# real gangs (no real gang names either)
+Crips
+Bloods
+Latin Kings
+Hells Angels
+MS-13
+Yakuza
+Triad

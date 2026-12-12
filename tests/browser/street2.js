@@ -35,7 +35,14 @@ const NOON = new Date('2026-06-10T16:30:00Z');
     return list.find((x) => x.id === someone.id) || list[0];
   };
   const tap = async () => { const x = await near(); await p.mouse.click(x.sx, x.sy); await p.waitForSelector('#talk:not([hidden])'); };
+  // the mouse over someone: a tooltip with who they are
+  { const x = await near(); await p.mouse.move(x.sx, x.sy); await p.waitForSelector('#ptip:not([hidden])', { timeout: 5000 });
+    console.log('tooltip:', (await p.textContent('#ptip')).trim()); }
   await tap();
+  // what you can see of them: occupation, age, what they carry, risk and reward
+  await p.waitForSelector('#talk-info:not([hidden]) .odds', { timeout: 10000 });
+  console.log('details:', (await p.$$eval('#talk-info dt', (l) => l.map((x) => x.textContent + ': ' + x.nextElementSibling.textContent).join(' | '))));
+  console.log('odds:', (await p.textContent('#talk-info .odds')).trim());
   console.log('panel:', (await p.textContent('#talk-name')).trim(), '|', await p.$$eval('#talk-acts button', l => l.map(x => x.textContent.trim()).join(', ')));
   await p.click('#talk-acts [data-street=talk]'); await p.waitForFunction(() => document.getElementById('talk-line').textContent.length > 3);
   console.log('talk:', (await p.textContent('#talk-line')).trim(), '|', (await p.textContent('#talk-rel')).trim());
@@ -87,6 +94,9 @@ const NOON = new Date('2026-06-10T16:30:00Z');
     await p.waitForTimeout(500);
     await p.screenshot({ path: `${out}/street2-5-after-mug.png` });
   }
+  // after a crime: notoriety shows, and a witness may have called the police (a countdown until they come)
+  await p.waitForSelector('#notoriety:not([hidden])', { timeout: 10000 });
+  console.log('HUD:', (await p.textContent('#notoriety')).trim(), '|', await p.$eval('#report', (e) => e.hidden ? 'no report' : e.textContent));
   console.log('errors', JSON.stringify(errs));
   if (errs.length) throw new Error('page errors: ' + errs.join('; '));
   await b.close();

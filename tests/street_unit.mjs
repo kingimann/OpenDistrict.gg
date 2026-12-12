@@ -61,4 +61,63 @@ ok(pa, pb, "the same tile and time give the same people in the same places");
   const mid = s.people(box, noon + 150000, 500, info);
   ok(mid.some((p) => p.id.split("/")[2] === String(born)), true, "a passer-by is still out after 2.5 minutes (they last 3)");
 }
+// a grid of streets (5 x 5, crossing at shared points) over a 3 x 3 block of tiles: people walk to places along it
+{
+  const g = 1 / n / 4, gx = (tx - 1) / n, gy = (ty - 1) / n, N = 13;
+  const grid = [];
+  for (let i = 0; i < N; i++) {
+    const h = new Float64Array(N * 2), v = new Float64Array(N * 2);
+    for (let j = 0; j < N; j++) { h[j * 2] = gx + j * g; h[j * 2 + 1] = gy + i * g; v[j * 2] = gx + i * g; v[j * 2 + 1] = gy + j * g; }
+    grid.push({ k: "residential", o: 0, pts: h }, { k: "residential", o: 0, pts: v });
+  }
+  const mpu = 40075016.686 * Math.cos(43.65 * Math.PI / 180);
+  const box = [tx / n, ty / n, (tx + 1) / n, (ty + 1) / n];
+  const s = new Street(); s.setRoads(grid);
+  const onGraph = (p) => {   // metres from the nearest street of the grid
+    const fx = (p.x - gx) / g, fy = (p.y - gy) / g;
+    return Math.min(Math.abs(fx - Math.round(fx)), Math.abs(fy - Math.round(fy))) * g * mpu;
+  };
+  const atNode = (p) => Math.hypot((p.x - gx) / g - Math.round((p.x - gx) / g), (p.y - gy) / g - Math.round((p.y - gy) / g)) * g * mpu;
+  const t0 = noon + 27000;
+  // everyone out with at least 2.5 minutes to go (born in the last window or this one), and the locals
+  const watch = s.people(box, t0, 500, info).filter((p) => p.kind === "walker" && p.mood !== "drunk" && p.born >= Math.floor(t0 / 30000) - 1 && p.alpha === 1);
+  let off = 0, uturns = 0, jumps = 0, kept = 0;
+  const last = new Map(watch.map((p) => [p.id, p]));
+  for (let t = 1; t <= 120; t++) {
+    const now = s.people(box, t0 + t * 1000, 500, info);
+    for (const [id, before] of last) {
+      const p = now.find((q) => q.id === id);
+      if (!p) continue;
+      if (t === 120) kept++;
+      if (onGraph(p) > 6) off++;   // they keep to the pavement, 3-5.5 m off the middle
+      if (Math.hypot(p.x - before.x, p.y - before.y) * mpu > 6) jumps++;
+      // turning right back only where streets meet (a dead end or a junction), never in the middle of a block
+      if (Math.cos(p.heading - before.heading) < -0.9 && atNode(p) > 8 && atNode(before) > 8) uturns++;
+      last.set(id, p);
+    }
+  }
+  ok(watch.length > 2, true, `people to watch on the grid (${watch.length})`);
+  ok(kept, watch.length, "everyone watched keeps the same id in view for 2 minutes");
+  ok(off, 0, "every step is on a street");
+  ok(jumps, 0, "nobody jumps");
+  ok(uturns, 0, "nobody turns back in the middle of a block");
+  // gang turf: members in the gang's colour hang around there
+  const s2 = new Street(); s2.setRoads(grid);
+  s2.addTurf([{ id: "a:0", name: "The Salt Herons", colour: "#3fc1c9", turf: [[Math.floor(tx / 8), Math.floor(ty / 8)]] }]);
+  let gang = 0, colour = true;
+  for (let k = 0; k < 20; k++) for (const p of s2.people(box, noon + k * 30000, 500, info)) if (p.kind === "gang") { gang++; colour &&= p.look.top === "#3fc1c9" && p.gang?.name === "The Salt Herons"; }
+  ok([gang > 0, colour], [true, true], `gang members on their turf, in their colour (${gang} seen)`);
+  // a police report: the caller has a phone over them and officers arrive at the place when due
+  const s3 = new Street(); s3.setRoads(grid);
+  const caller = s3.people(box, noon, 500, info).find((p) => p.kind === "walker");
+  const at = { x: gx + 6 * g, y: gy + 6 * g };
+  s3.setReport({ id: 7, x: at.x, y: at.y, ped: caller.id, from: noon, due: noon + 25000 });
+  const early = s3.people(box.map((v, i) => v + (i < 2 ? -1 : 1) / n), noon + 2000, 500, info);
+  ok(early.find((p) => p.id === caller.id)?.calling, true, "the caller shows a phone");
+  const cops = (t) => s3.people(box.map((v, i) => v + (i < 2 ? -1 : 1) / n), t, 500, info).filter((p) => p.responding);
+  const far0 = Math.min(...cops(noon + 2000).map((p) => Math.hypot(p.x - at.x, p.y - at.y) * mpu));
+  const far1 = Math.max(...cops(noon + 26000).map((p) => Math.hypot(p.x - at.x, p.y - at.y) * mpu));
+  ok([cops(noon + 26000).length, far0 > 100, far1 < 40], [2, true, true], `police come to the reported place (${far0.toFixed(0)} m away, then ${far1.toFixed(0)} m)`);
+  ok(cops(noon + 25000 + 60000).length, 0, "and go after searching a while");
+}
 if (fail) process.exit(1);

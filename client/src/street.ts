@@ -16,9 +16,29 @@ const POLICE_PER_TILE = 0.07;   // police on foot per tile per window (later: th
 const CARS_PER_TILE = 0.025;    // police cars per tile per window
 const TRAFFIC_PER_TILE = 0.9;   // ordinary cars per tile per window at the busiest hour
 const LOCALS = 2;               // the first walkers of a tile are its locals: the same people (id, name) all day
+const GANG_PER_TILE = 0.2;      // gang groups per turf tile per window (night: 1.8 times); about one group out per 2-3 turf tiles by day
+const TURF_NIGHT_WALKERS = 0.45;   // at night ordinary people keep off gang turf: this share of them are out there
+const SCARE_M = 90;             // people this near a crime run from it
+const RESPONSE_STAY_MS = 45000; // police search the reported place this long after they arrive
+
+// A gang (server: street_gangs): its turf is zoom-14 tiles; its members hang around there in groups, in its colour.
+export interface Gang {
+  id: string;
+  name: string;
+  colour: string;
+}
+// A police report the player has open (server: police_reports): officers head to (x, y) to be there at `due`.
+export interface Report {
+  id: number;
+  x: number;
+  y: number;
+  ped: string | null;     // who called it in (a phone shows over them)
+  from: number;           // ms since 1970: when the page learnt of it
+  due: number;
+}
 
 export type Mood = "happy" | "busy" | "tired" | "angry" | "scared" | "drunk";
-export type PersonKind = "walker" | "police" | "car" | "traffic";   // car: a police car; traffic: anyone's car
+export type PersonKind = "walker" | "police" | "car" | "traffic" | "gang";   // car: a police car; traffic: anyone's car
 
 export interface Look {
   skin: string;
@@ -40,6 +60,9 @@ export interface Person {
   name: string;
   line: string;
   born: number;         // the 30-second window they set out in
+  gang?: Gang;          // a gang member's gang
+  calling?: boolean;    // on the phone to the police about the player
+  responding?: boolean; // police on their way to a report
 }
 
 // What the map knows about a tile of zoom STREET_Z, for how many people are out there.
@@ -106,6 +129,8 @@ const LINES: Record<Mood, string[]> = {
   drunk: ["Best night ever! Where's the party?", "I love this city. I love you. Who are you?",
     "Which way's home? Any way's fine.", "One more round. Just one."],
 };
+const GANG_LINES = ["This is {gang} ground. You lost?", "Keep walking.", "You buying or just looking?",
+  "Nobody comes through here without us knowing.", "Got a problem?"];
 const POLICE_LINES = ["Keep it moving.", "Evening. Everything all right here?", "Stay out of trouble.",
   "We're keeping an eye on this block.", "Seen anything suspicious, you let us know."];
 
@@ -171,6 +196,27 @@ export class Street {
   private byTile = new Map<string, Array<[number, number]>>();
   private readonly paths = new Map<string, { path: Path; seen: number }>();
   private last: Person[] = [];
+  private readonly turf = new Map<string, Gang>();          // zoom-14 tile "x/y" -> its gang
+  private report: Report | null = null;
+  private scares: Array<{ x: number; y: number; at: number }> = [];
+
+  // Gang turf as the server gave it (zoom-14 tiles); kept, so turf further away stays known.
+  addTurf(gangs: Array<Gang & { turf: number[][] }>): void {
+    for (const g of gangs) for (const t of g.turf) this.turf.set(`${t[0]}/${t[1]}`, { id: g.id, name: g.name, colour: g.colour });
+    if (this.turf.size > 4000) this.turf.clear();
+  }
+  turfAt(x: number, y: number): Gang | null {
+    return this.turf.get(`${Math.floor(x * 16384)}/${Math.floor(y * 16384)}`) ?? null;
+  }
+  setReport(r: Report | null): void {
+    if (r && this.report && this.report.id === r.id) return;
+    this.report = r;
+  }
+  // A crime at (x, y): people nearby run from it.
+  scare(x: number, y: number, now: number): void {
+    this.scares = this.scares.filter((s) => now - s.at < LIFE_MS).slice(-4);
+    this.scares.push({ x, y, at: now });
+  }
 
   // The road lines to walk on (GameMap.roadLines()); rebuilt only when they change.
   setRoads(lines: Line[]): void {
@@ -234,6 +280,8 @@ export class Street {
       for (const [id, v] of this.pins) if (id.startsWith(`${tx}/${ty}/`)) borns.add(v.born);
       for (const born of borns) this.spawn(tx, ty, born, now, starts, ti, out, cap);
     }
+    this.respond(now, out);
+    this.flee(now, out);
     // forget paths not drawn for a while
     if (this.paths.size > 600) {
       for (const [k, v] of this.paths) if (now - v.seen > 5000) this.paths.delete(k);
@@ -271,6 +319,10 @@ export class Street {
     this.pin(id, now + PIN_MS);
   }
 
+  drawn(): readonly Person[] {
+    return this.last;
+  }
+
   // A person drawn now, by id (to follow them), or null.
   find(id: string): Person | null {
     return this.last.find((p) => p.id === id) ?? null;
@@ -302,7 +354,9 @@ export class Street {
     const cond = info.condition < 35 ? 0.5 : info.condition < 55 ? 0.8 : 1;
     const want = PER_TILE * HOURLY[Math.floor(hour) % 24]! * area * crowd * cond;
     const share = 2 / GENS;   // each generation brings its part of the people out on the street
-    const walkers = Math.floor(want * share + r());
+    const gang = this.turf.get(`${Math.floor(tx / 8)}/${Math.floor(ty / 8)}`) ?? null;
+    const night = hour >= 21 || hour < 5;
+    const walkers = Math.floor(want * share * (gang && night ? TURF_NIGHT_WALKERS : 1) + r());
     const police = r() < POLICE_PER_TILE * share * (0.6 + 0.4 * crowd) ? 1 : 0;
     const cars = r() < CARS_PER_TILE * share ? 1 : 0;
     const traffic = Math.floor(TRAFFIC_PER_TILE * share * HOURLY[Math.floor(hour) % 24]! * Math.min(1.4, area) * Math.min(1.3, crowd) + r());
@@ -313,6 +367,7 @@ export class Street {
     for (let i = 0; i < police; i++) kinds.push("police");
     for (let i = 0; i < cars; i++) kinds.push("car");
     for (let i = 0; i < traffic; i++) kinds.push("traffic");
+    if (gang && r() < GANG_PER_TILE * share * (night ? 1.8 : 1)) this.spawnGang(tx, ty, born, now, starts, gang, metresPerUnit, out, cap);
     for (let i = 0; i < kinds.length; i++) {
       if (out.length >= cap) return;
       const kind = kinds[i]!;
@@ -357,9 +412,106 @@ export class Street {
     }
   }
 
+  // A gang group: 2-4 members hanging around one spot of their turf, slowly moving along, in the gang's colour.
+  private spawnGang(tx: number, ty: number, born: number, now: number, starts: Array<[number, number]>, gang: Gang,
+    mpu: number, out: Person[], cap: number): void {
+    const gid = `${tx}/${ty}/${born}/g`;
+    const gr = rng(hash(gid));
+    const members = 2 + Math.floor(gr() * 3);
+    let cached = this.paths.get(gid);
+    if (!cached) {
+      const path = this.walk(gr, starts, 70, "walker", mpu);
+      if (!path) return;
+      cached = { path, seen: now };
+      this.paths.set(gid, cached);
+    }
+    cached.seen = now;
+    for (let j = 0; j < members && out.length < cap; j++) {
+      const id = `${gid}${j}`;
+      const pinned = this.pins.get(id);
+      const held = pinned !== undefined && (pinned.until >= now || pinned.holdSince !== null);
+      const age = pinned ? (pinned.holdSince ?? now) - born * WINDOW_MS - pinned.delay : now - born * WINDOW_MS;
+      if (age < 0 || (age > LIFE_MS && !held)) continue;
+      const alpha = held ? 1 : Math.min(1, age / FADE_MS, (LIFE_MS - age) / FADE_MS);
+      const pr = rng(hash(id));
+      const at = place(cached.path, (age / 1000) * 0.3 + Math.sin(age / 4000 + j) * 1.2, mpu, 0);
+      const a = (j / members) * Math.PI * 2 + gr();
+      const name = `${pick(pr, FIRST)} ${pick(pr, SUR_A)}${pick(pr, SUR_B)}`;
+      out.push({ id, kind: "gang", x: at.x + (Math.cos(a) * 3) / mpu, y: at.y + (Math.sin(a) * 3) / mpu, heading: at.heading + a,
+        alpha, mood: pr() < 0.5 ? "angry" : "busy", look: { skin: pick(pr, SKIN), hair: pick(pr, HAIR), top: gang.colour, hat: null, bag: false },
+        name, line: pick(pr, GANG_LINES).replace("{gang}", gang.name), born, gang });
+    }
+  }
+
+  // Police answering the player's open report: an officer on foot and a patrol car, from a few streets away, timed to
+  // arrive at the reported place when the server says; they look round there a while, then go.
+  private respond(now: number, out: Person[]): void {
+    const rep = this.report;
+    if (!rep) return;
+    if (rep.ped) {
+      const c = out.find((p) => p.id === rep.ped);
+      if (c) c.calling = now < rep.due;
+    }
+    if (now > rep.due + RESPONSE_STAY_MS) return;
+    const n = 2 ** STREET_Z;
+    const rtx = Math.floor(rep.x * n), rty = Math.floor(rep.y * n);
+    const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (rty + 0.5)) / n))) * 180) / Math.PI;
+    const mpu = EARTH * Math.cos((lat * Math.PI) / 180);
+    const kinds: PersonKind[] = ["police", "car"];
+    for (let k = 0; k < kinds.length; k++) {
+      const key = `report:${rep.id}:${k}`;
+      let cached = this.paths.get(key);
+      if (!cached) {
+        const r = rng(hash(key));
+        let path: Path | null = null;
+        for (let tries = 0; tries < 8 && !path; tries++) {
+          const a = r() * Math.PI * 2, d = 2 + Math.floor(r() * 2);
+          const starts = this.byTile.get(`${rtx + Math.round(Math.cos(a) * d)}/${rty + Math.round(Math.sin(a) * d)}`);
+          if (starts && starts.length) path = this.walk(r, starts, 1500, kinds[k]!, mpu, { x: rep.x, y: rep.y });
+        }
+        if (!path) continue;
+        cached = { path, seen: now };
+        this.paths.set(key, cached);
+      }
+      cached.seen = now;
+      const len = cached.path.cum[cached.path.cum.length - 1]!;
+      const t = Math.min(1, Math.max(0, (now - rep.from) / Math.max(5000, rep.due - rep.from)));
+      const at = place(cached.path, len * t + (t >= 1 ? Math.sin(now / 3000 + k) * 6 : 0), mpu, 0);
+      const pr = rng(hash(key));
+      const ttx = Math.floor(at.x * n), tty = Math.floor(at.y * n);
+      const alpha = Math.min(1, (now - rep.from) / FADE_MS, (rep.due + RESPONSE_STAY_MS - now) / FADE_MS);
+      out.push({ id: `${ttx}/${tty}/${Math.floor(rep.from / WINDOW_MS)}/${90 + k}`, kind: kinds[k]!, x: at.x, y: at.y,
+        heading: at.heading, alpha, mood: "busy",
+        look: { skin: pick(pr, SKIN), hair: pick(pr, HAIR), top: k ? "#e9edf2" : "#1d2f5c", hat: k ? null : "#111a33", bag: false },
+        name: k ? "Police patrol" : `Officer ${pick(pr, SUR_A)}${pick(pr, SUR_B)}`,
+        line: t < 1 ? "We had a call about this street." : "We're looking for someone. Seen anything?", born: Math.floor(rep.from / WINDOW_MS),
+        responding: true });
+    }
+  }
+
+  // People near a recent crime run from it (and look scared); gang members and police do not.
+  private flee(now: number, out: Person[]): void {
+    for (const sc of this.scares) {
+      const since = now - sc.at;
+      if (since < 0 || since > LIFE_MS) continue;
+      const mpu = EARTH * Math.cos(Math.atan(Math.sinh(Math.PI * (1 - 2 * sc.y))));
+      for (const p of out) {
+        if (p.kind !== "walker" || p.born * WINDOW_MS > sc.at || this.pins.get(p.id)?.holdSince != null) continue;
+        const dx = p.x - sc.x, dy = p.y - sc.y, d = Math.hypot(dx, dy) * mpu;
+        if (d > SCARE_M || d < 0.01) continue;
+        const run = Math.min(45, (since / 1000) * 3.5) / mpu;
+        p.x += (dx / (d / mpu)) * run;
+        p.y += (dy / (d / mpu)) * run;
+        p.heading = Math.atan2(dy, dx);
+        p.mood = "scared";
+      }
+    }
+  }
+
   // A path from a seeded road point in the tile, `metres` long, turning at junctions by the seed. Cars keep to the way
   // one-way roads go (and stop at the end of one rather than turn round); people walk either way.
-  private walk(r: () => number, starts: Array<[number, number]>, metres: number, kind: PersonKind, mpu: number): Path | null {
+  private walk(r: () => number, starts: Array<[number, number]>, metres: number, kind: PersonKind, mpu: number,
+    goal: { x: number; y: number } | null = null): Path | null {
     const driving = kind === "car" || kind === "traffic";
     const ok = (k: string): boolean => (driving ? !NO_DRIVE.has(k) && k !== "service" : !NO_WALK.has(k));
     const count = (l: Line): number => l.pts.length / 2;
@@ -390,21 +542,35 @@ export class Street {
     const cum = [0];
     const sides: number[] = [];
     let total = 0;
-    // carry on from point vi of the current line into another line meeting there, if one may be taken
-    const turn = (): boolean => {
+    // Where they are going: the goal given (police heading to a report), or somewhere 150-400 m off in a direction of
+    // their own, then the next such place once there. At junctions they take the way that gets them closer (mostly),
+    // so they walk to places instead of wandering, and never turn back except at a dead end.
+    const sx0 = line.pts[vi * 2]!, sy0 = line.pts[vi * 2 + 1]!;
+    const pickGoal = (fx: number, fy: number): { x: number; y: number } => {
+      const a = r() * Math.PI * 2, m = (150 + r() * 250) / mpu;
+      return { x: fx + Math.cos(a) * m, y: fy + Math.sin(a) * m };
+    };
+    let target = goal ?? pickGoal(sx0, sy0);
+    const far = (l: Line, v: number, d: number): number => {
+      const k = Math.min(count(l) - 1, Math.max(0, v + d));
+      return Math.hypot(l.pts[k * 2]! - target.x, l.pts[k * 2 + 1]! - target.y);
+    };
+    // carry on from point vi of the current line into another line meeting there: the way closer to the goal (most
+    // of the time; a person sometimes takes another way), if one may be taken. `stay`: also consider going straight on.
+    const turn = (stay = false): boolean => {
       const here = this.nodes.get(keyOf(line.pts[vi * 2]!, line.pts[vi * 2 + 1]!)) ?? [];
-      const options: Array<[number, number, number]> = [];
+      const options: Array<[number, number, number, number]> = [];
       for (const [l2, v2] of here) {
         const l = this.lines[l2]!;
         if (l2 === li || !ok(l.k) || count(l) < 2) continue;
-        for (const d of ways(l, v2)) options.push([l2, v2, d]);
+        for (const d of ways(l, v2)) options.push([l2, v2, d, far(l, v2, d)]);
       }
       if (options.length === 0) return false;
-      const [l2, v2, d] = options[Math.floor(r() * options.length) % options.length]!;
-      li = l2;
-      vi = v2;
+      options.sort((a, b) => a[3] - b[3]);
+      const pick = r() < 0.8 ? options[0]! : options[Math.floor(r() * options.length) % options.length]!;
+      if (stay && pick[3] >= far(line, vi, dir)) return false;   // straight on is as good
+      [li, vi, dir] = [pick[0], pick[1], pick[2]];
       line = this.lines[li]!;
-      dir = d;
       return true;
     };
     for (let steps = 0; steps < 400 && total < metres; steps++) {
@@ -418,9 +584,9 @@ export class Street {
         next = vi + dir;
         if (next < 0 || next >= count(line)) break;
       } else if (steps > 0) {
-        // a junction in the middle of a line: sometimes turn into the crossing street
+        // a junction in the middle of a line: turn into the crossing street if it leads closer to the goal
         const here = this.nodes.get(keyOf(line.pts[vi * 2]!, line.pts[vi * 2 + 1]!));
-        if (here && here.length > 1 && r() < 0.4 && turn()) next = vi + dir;
+        if (here && here.length > 1 && turn(true)) next = vi + dir;
       }
       const x = line.pts[next * 2]!, y = line.pts[next * 2 + 1]!;
       const px = pts[pts.length - 2]!, py = pts[pts.length - 1]!;
@@ -431,6 +597,10 @@ export class Street {
       total += d;
       cum.push(total);
       sides.push(driving ? (line.o !== 0 ? 0 : 2.2) : side);
+      if (Math.hypot(x - target.x, y - target.y) * mpu < 30) {
+        if (goal) break;                  // police at the report: they stop there
+        target = pickGoal(x, y);          // there: on to the next place
+      }
     }
     return cum.length >= 2 ? { pts, cum, sides } : null;
   }
@@ -446,9 +616,22 @@ function place(p: Path, along: number, mpu: number, sway: number): { x: number; 
   const i = (k - 1) * 2;
   const x0 = p.pts[i]!, y0 = p.pts[i + 1]!, x1 = p.pts[i + 2]!, y1 = p.pts[i + 3]!;
   const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1;
-  const off = ((p.sides[k - 1] ?? 0) + sway) / mpu;
-  // right of the direction of travel, with y down: (-dy, dx)
-  return { x: x0 + dx * t + (-dy / len) * off, y: y0 + dy * t + (dx / len) * off, heading: Math.atan2(dy, dx) };
+  // right of the direction of travel, with y down: (-dy, dx); round a corner the side eases from one street's to the
+  // next over the last and first 3 m, so nobody jumps across it
+  const side = (j: number): [number, number] => {
+    const ax = p.pts[j * 2]!, ay = p.pts[j * 2 + 1]!, ex = p.pts[j * 2 + 2]! - ax, ey = p.pts[j * 2 + 3]! - ay;
+    const l = Math.hypot(ex, ey) || 1, o = ((p.sides[j] ?? 0) + sway) / mpu;
+    return [(-ey / l) * o, (ex / l) * o];
+  };
+  let [ox, oy] = side(k - 1);
+  const EASE = 3;
+  const other = b - want < EASE && k < p.cum.length - 1 ? [k, b - want] : want - a < EASE && k > 1 ? [k - 2, want - a] : null;
+  if (other) {
+    const w = 0.5 * (1 - other[1]! / EASE), [px, py] = side(other[0]!);
+    ox = ox * (1 - w) + px * w;
+    oy = oy * (1 - w) + py * w;
+  }
+  return { x: x0 + dx * t + ox, y: y0 + dy * t + oy, heading: Math.atan2(dy, dx) };
 }
 
 // ---- drawing (top-down, our own simple shapes)
@@ -463,15 +646,23 @@ const CAR_PAINT = ["#b8423a", "#3e6fb0", "#d9d4c8", "#2f3338", "#5f7d4a", "#c9a2
 export function drawPerson(ctx: CanvasRenderingContext2D, p: Person, sx: number, sy: number, size: number): void {
   ctx.save();
   ctx.globalAlpha = p.alpha;
-  if (p.kind === "walker" || p.kind === "police") {
+  if (p.kind === "walker" || p.kind === "police" || p.kind === "gang") {
     const r = Math.max(2.2, size * 0.5);
     ctx.beginPath();
-    ctx.arc(sx, sy, r, 0, Math.PI * 2);
-    ctx.fillStyle = p.kind === "police" ? "#3b6bd6" : MOOD_COLOUR[p.mood];
+    if (p.kind === "gang") {
+      // a gang member: a small diamond in the gang's colour
+      ctx.moveTo(sx, sy - r * 1.2);
+      ctx.lineTo(sx + r * 1.2, sy);
+      ctx.lineTo(sx, sy + r * 1.2);
+      ctx.lineTo(sx - r * 1.2, sy);
+      ctx.closePath();
+    } else ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    ctx.fillStyle = p.kind === "police" ? "#3b6bd6" : p.kind === "gang" ? p.look.top : MOOD_COLOUR[p.mood];
     ctx.fill();
     ctx.lineWidth = Math.max(1, r * 0.35);
-    ctx.strokeStyle = p.kind === "police" ? "#e9edf2" : "rgba(10, 12, 15, 0.8)";
+    ctx.strokeStyle = p.kind === "police" ? (p.responding ? "#d63b3b" : "#e9edf2") : "rgba(10, 12, 15, 0.8)";
     ctx.stroke();
+    if (p.calling) drawPhone(ctx, sx, sy - r - Math.max(7, size * 0.9), Math.max(6, size * 0.75));
     ctx.restore();
     return;
   }
@@ -496,6 +687,23 @@ export function drawPerson(ctx: CanvasRenderingContext2D, p: Person, sx: number,
     ctx.fillRect(-l * 0.06, w * 0.02, l * 0.1, w * 0.4);
   }
   ctx.restore();
+}
+
+// A small phone over someone calling the police: a dark rounded handset on a white bubble.
+function drawPhone(ctx: CanvasRenderingContext2D, x: number, y: number, s: number): void {
+  ctx.globalAlpha = 1;
+  ctx.beginPath();
+  ctx.arc(x, y, s, 0, Math.PI * 2);
+  ctx.fillStyle = "#f4f1ea";
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = "#d63b3b";
+  ctx.stroke();
+  ctx.fillStyle = "#20242b";
+  roundRect(ctx, x - s * 0.35, y - s * 0.6, s * 0.7, s * 1.2, s * 0.15);
+  ctx.fill();
+  ctx.fillStyle = "#7fb0ff";
+  ctx.fillRect(x - s * 0.25, y - s * 0.45, s * 0.5, s * 0.7);
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {

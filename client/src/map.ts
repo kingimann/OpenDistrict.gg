@@ -235,6 +235,35 @@ export class GameMap {
     this.street.release(id, Date.now());
   }
 
+  // The mouse over a person (or over no one: null), with the screen point, for a tooltip.
+  private readonly hoverListeners: Array<(p: Person | null, x: number, y: number) => void> = [];
+  onHover(f: (p: Person | null, x: number, y: number) => void): void {
+    this.hoverListeners.push(f);
+  }
+  // Gang turf from the server (POST /api/street/gangs), the player's open police report, a crime just done here.
+  addTurf(gangs: Array<{ id: string; name: string; colour: string; turf: number[][] }>): void {
+    this.street.addTurf(gangs);
+    this.dirty = true;
+  }
+  setReport(r: { id: number; lon: number; lat: number; ped: string | null; dueAt: string } | null): void {
+    this.street.setReport(r ? { id: r.id, x: lonToX(r.lon), y: latToY(r.lat), ped: r.ped, from: Date.now(), due: Date.parse(r.dueAt) } : null);
+  }
+  scareAt(lon: number, lat: number): void {
+    this.street.scare(lonToX(lon), latToY(lat), Date.now());
+  }
+  // The people drawn now within `metres` of a place (witnesses), and the nearest police (metres; Infinity if none).
+  around(lon: number, lat: number, metres: number): { people: number; police: number } {
+    const x = lonToX(lon), y = latToY(lat);
+    const mpu = 40075016.686 * Math.cos((lat * Math.PI) / 180);
+    let people = 0, police = Infinity;
+    for (const p of this.street.drawn()) {
+      const d = Math.hypot(p.x - x, p.y - y) * mpu;
+      if ((p.kind === "walker" || p.kind === "gang") && d <= metres && d > 0.5) people++;
+      if (p.kind === "police" || p.kind === "car") police = Math.min(police, d);
+    }
+    return { people, police };
+  }
+
   // A tap on a person or a police patrol: who, and where they are (degrees).
   onPerson(f: (p: Person, lon: number, lat: number) => void): void {
     this.personListeners.push(f);
@@ -243,6 +272,10 @@ export class GameMap {
     this.viewListeners.push(f);
   }
 
+  // The middle of the view (degrees).
+  get centre(): [number, number] {
+    return [xToLon(this.cx), yToLat(this.cy)];
+  }
   get currentZoom(): number {
     return this.zoom;
   }
@@ -1148,7 +1181,7 @@ export class GameMap {
     ds.tiles = String(this.tiles.size);
     ds.people = JSON.stringify(people.filter((x) => x.kind === "walker" && x.alpha > 0.9).slice(0, 12)
       .map((x) => ({ id: x.id, sx: Math.round(this.sx(x.x)), sy: Math.round(this.sy(x.y)), lon: xToLon(x.x), lat: yToLat(x.y) })));
-    for (const k of ["walker", "police", "car", "traffic"]) {
+    for (const k of ["walker", "police", "car", "traffic", "gang"]) {
       const q = people.find((x) => x.kind === k && x.alpha > 0.9 && this.sx(x.x) > 40 && this.sx(x.x) < this.width - 40 && this.sy(x.y) > 80 && this.sy(x.y) < this.height - 120);
       ds[k] = q ? `${Math.round(this.sx(q.x))},${Math.round(this.sy(q.y))}` : "";
     }
@@ -1268,7 +1301,14 @@ export class GameMap {
     });
 
     c.addEventListener("pointermove", (e) => {
-      if (!pointers.has(e.pointerId)) return;
+      if (!pointers.has(e.pointerId)) {
+        // a mouse over someone: who it is (the page shows a tooltip)
+        if (e.pointerType === "mouse" && this.hoverListeners.length) {
+          const who = this.personAt(e.clientX, e.clientY);
+          for (const f of this.hoverListeners) f(who, e.clientX, e.clientY);
+        }
+        return;
+      }
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pinch && pointers.size === 2) {
         const [a, b] = [...pointers.values()] as [{ x: number; y: number }, { x: number; y: number }];

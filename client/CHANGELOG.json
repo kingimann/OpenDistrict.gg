@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.21",
+    "date": "2026-12-12",
+    "title": "A smarter street",
+    "notes": [
+      "People walk to places instead of wandering, and never turn round in the middle of a block.",
+      "The street remembers you: your notoriety grows with every crime and fades over days, and people who recognise you won't help you and may call the police.",
+      "A witness phones the police: a phone shows over them, a countdown shows when the police will arrive, and officers head for the place. Leave before they get there.",
+      "Gangs: every part of town has its own gangs, with their colours and turf. They hang around in groups, more at night, and they fight back.",
+      "Tap someone to see who they look like, what they carry, how alert they are and the risk and reward of robbing them; hover over people for their name."
+    ]
+  },
+  {
     "version": "0.20",
     "date": "2026-12-12",
     "title": "Smaller map pieces",

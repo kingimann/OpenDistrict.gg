@@ -523,7 +523,8 @@ public struct StreetOutcome : json.Fields {
     @json(required) public long skill
 }
 
-// GET /api/street/status.
+// GET /api/street/status: also notoriety (0..100, fading over days), the open police report (the police arrive at
+// its place at dueAt) and what the police did since the last time (migration 028).
 @json(strict)
 public struct StreetStatus : json.Fields {
     @json(required) public long wanted
@@ -531,4 +532,59 @@ public struct StreetStatus : json.Fields {
     @json(required) public long skill
     @json(required) public StreetTask? task
     @json(required) public List<StreetContact> contacts
+    @json(required) public double notoriety
+    @json(required) public StreetReport? report
+    @json(required) public string? police
+}
+
+// A police report: someone (ped) called it in; officers arrive at (lon, lat) at dueAt.
+@json(strict)
+public struct StreetReport : json.Fields {
+    @json(required) public long id
+    @json(required) public string? ped
+    @json(required) public double lon
+    @json(required) public double lat
+    @json(required) public string reason
+    @json(required) public string dueAt
+}
+
+// A gang: our own name and colour.
+@json(strict)
+public struct StreetGang : json.Fields {
+    @json(required) public string id
+    @json(required) public string name
+    @json(required) public string colour
+}
+
+// A gang with its turf: zoom-14 tiles [x, y] near the point asked about.
+@json(strict)
+public struct StreetGangTurf : json.Fields {
+    @json(required) public string id
+    @json(required) public string name
+    @json(required) public string colour
+    @json(required) public List<List<long>> turf
+}
+
+// POST /api/street/gangs {lon, lat}: the gangs of the area (about 20 km) and their turf nearby.
+@json(strict)
+public struct StreetGangs : json.Fields {
+    @json(required) public string area
+    @json(required) public List<StreetGangTurf> gangs
+}
+
+// POST /api/street/look: what the player can see of someone (risk and reward: low, medium or high).
+@json(strict)
+public struct StreetLook : json.Fields {
+    @json(required) public string occupation
+    @json(required) public string ageRange
+    @json(required) public string doing
+    @json(required) public string wealth
+    @json(required) public List<string> carrying
+    @json(required) public string alertness
+    @json(required) public string reaction
+    @json(required) public StreetGang? gang
+    @json(required) public string risk
+    @json(required) public string reward
+    @json(required) public bool recognises
+    @json(required) public StreetContact contact
 }
