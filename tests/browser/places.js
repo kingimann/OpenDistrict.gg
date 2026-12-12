@@ -48,7 +48,6 @@ const NOON = new Date('2026-06-10T16:30:00Z');
     await p.fill('#search-input', 'P-2'); await p.waitForSelector('#search-results li[data-kind]'); await p.click('#search-results li[data-kind]');
     await p.waitForSelector('#panel .prop-head'); await p.click('#panel-close');
     await p.waitForFunction(() => JSON.parse(document.getElementById('map').dataset.places || '[]').some((m) => m.kind === 'bank'), null, { timeout: 10000 });
-<<<<<<< HEAD
     // (the map may still be moving there: read the marker again before each try)
     for (let tries = 0; tries < 4; tries++) {
       await p.waitForTimeout(700);
@@ -58,12 +57,6 @@ const NOON = new Date('2026-06-10T16:30:00Z');
       if (await p.waitForSelector('#placecard:not([hidden])', { timeout: 3000 }).then(() => true, () => false)) break;
       if (tries === 3) throw new Error('the bank card did not open');
     }
-=======
-    const bank = JSON.parse(await p.$eval('#map', (c) => c.dataset.places)).find((m) => m.kind === 'bank');
-    if (!bank) throw new Error('no bank marker on screen');
-    if (dev === 'phone') await p.touchscreen.tap(bank.x, bank.y); else await p.mouse.click(bank.x, bank.y);
-    await p.waitForSelector('#placecard:not([hidden])');
->>>>>>> 9c555de16e86e410d9657cc908de1c763dbc4c90
     console.log(dev, 'card:', (await p.textContent('#placecard .talk-main')).replace(/\s+/g, ' ').trim(), '|', await p.$$eval('#pc-acts button', (l) => l.map((x) => x.textContent).join(', ')));
     await p.click('#pc-acts [data-place=deposit]');
     await p.waitForSelector('#ask[open] #ask-input:not([hidden])'); await p.fill('#ask-input', '50'); await p.click('#ask-ok');

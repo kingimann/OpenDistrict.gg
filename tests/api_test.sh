@@ -708,7 +708,6 @@ R=$(pl nearest '{"kind":"food"}'); echo "$R" | keep PlaceNearest
 ok "$(echo "$R" | jq -c "[.id, (.metres < 100)]")" "[$FOOD,true]" "the nearest food place, and how far"
 ok "$(pl nearest '{"kind":"hospital"}' | jq -r .error)" "none near here" "none of a kind near: said so"
 
-<<<<<<< HEAD
 echo "the inventory (032): pockets, clothes and bags, weight, buying and selling, dropping and taking"
 iv() { curl -sS -XPOST "$B/api/inv/$1" -H "$J" -H "$SA" -d "$2"; }
 PSQL "UPDATE settings SET value = '300' WHERE key = 'places.reach_m'; UPDATE venue_kinds SET opens = 0, closes = 24; UPDATE venues SET kind = 'shop' WHERE id = $BANK" >/dev/null
@@ -763,8 +762,6 @@ ok "$(iv open "{\"venue\":$BANK}" | jq -r .error)" "walk closer first" "only wit
 PSQL "UPDATE settings SET value = '40' WHERE key = 'places.reach_m'; UPDATE settings SET value = '15' WHERE key = 'inv.reach_m'" >/dev/null
 ok "$(curl -sS -XPOST $B/api/inv/me -H "$J" -d '{}' | jq -r .error)" "sign in first" "signed in only"
 
-=======
->>>>>>> 9c555de16e86e410d9657cc908de1c763dbc4c90
 echo "email sign-in through Supabase Auth (022_email_auth.sql; claims as Supabase's REST layer sets them after checking the token)"
 # On Supabase pgcrypto is in schema `extensions`, which the SQL API's search path names; a local PostgreSQL has it in
 # `public`. The same functions, in `extensions`, for this test database only.
