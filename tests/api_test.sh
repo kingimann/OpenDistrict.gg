@@ -58,6 +58,12 @@ M=$(curl -s "$B/api/map/buildings?bbox=-79.39,43.645,-79.375,43.655&z=17")
 ok "$(echo "$M" | field '["buildings"].__len__()')" "3" "three buildings in the box"
 ok "$(echo "$M" | field '["buildings"][0]["rings"][0].__len__()')" "10" "footprint ring as flat lon,lat pairs"
 ok "$(curl -s "$B/api/map/roads?bbox=-79.39,43.645,-79.375,43.655&z=17" | field '["roads"][0]["n"]')" "Test Street" "road with its name"
+ok "$(curl -s "$B/api/map/buildings?bbox=-79.39,43.645,-79.375,43.655&z=17&enc=q" | python3 -c "
+import sys,json
+d=json.load(sys.stdin); w,s,e,n=-79.39,43.645,-79.375,43.655; ext=d['extent']
+b=[x for x in d['buildings'] if x['n']=='Test Diner'][0]; r=b['rings'][0]; gx=gy=0; pts=[]
+for i in range(0,len(r),2): gx+=r[i]; gy+=r[i+1]; pts.append((w+gx*(e-w)/ext, n-gy*(n-s)/ext))
+print(ext, abs(pts[0][0]+79.385)<0.00001 and abs(pts[0][1]-43.65)<0.00001)")" "4096 True" "enc=q: grid steps decode to the footprint"
 A=$(curl -s "$B/api/map/areas?bbox=-79.40,43.64,-79.38,43.65&z=16")
 ok "$(echo "$A" | field '["areas"]' | python3 -c 'import sys,ast; print([a["k"] for a in ast.literal_eval(sys.stdin.read())])')" "['water', 'park']" "lake (relation) and park (way), largest first"
 ok "$(echo "$A" | field '["areas"][0]["rings"].__len__()')" "2" "lake built from two outer ways, with the island as a hole"

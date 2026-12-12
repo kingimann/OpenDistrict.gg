@@ -76,22 +76,25 @@ function Rings(string_view geom) -> string {
 }
 
 // Buildings in the box (messages.MapBuildings): largest first, at most kMaxFeatures, each polygon part a shape.
-public function Buildings(ref pg.Conn c, Box b, long zoom, long viewer) -> string throws app.ApiError {
+public function Buildings(ref pg.Conn c, Box b, long zoom, long viewer, bool enc) -> string throws app.ApiError {
     pg.Params p = BoxParams(b)
     p.Double(Tolerance(zoom))
     p.Long(kMaxFeatures)
     p.Long(viewer)
     string sql = string("""
         WITH q AS (SELECT p.id, p.footprint, p.category, p.owner_player_id, p.name, p.area_m2,
-                          property_value(p) AS value, c.min_level
+                          property_list_value(p) AS value, c.min_level
                    FROM properties p JOIN categories c ON c.code = p.category
                    WHERE p.footprint && ST_MakeEnvelope($1, $2, $3, $4, 4326)
                    ORDER BY p.area_m2 DESC LIMIT $6)
-        SELECT json_build_object('truncated', (SELECT count(*) FROM q) >= $6,
+        SELECT json_build_object('truncated', (SELECT count(*) FROM q) >= $6, 'extent', """)
+    sql.Append(if (enc) "4096" else "0")
+    sql.Append(""",
             'buildings', coalesce(json_agg(json_build_object('id', s.id, 'c', s.category, 'o', s.owner_player_id,
                 'm', coalesce(s.owner_player_id = $7, false), 'n', s.name, 'v', s.value, 'l', s.min_level,
                 'rings', """)
-    sql.Append(Rings("s.geom").AsStr())
+    string degrees = Rings("s.geom")
+    sql.Append(if (enc) "map_rings(s.geom, $1, $2, $3, $4)" else degrees.AsStr())
     sql.Append(""") ORDER BY s.area_m2 DESC), '[]'))::text
         FROM (SELECT q.*, d.geom FROM q, ST_Dump(ST_SimplifyPreserveTopology(q.footprint, $5)) d) s""")
     pg.Result r = try app.Q(ref c, sql.AsStr(), p)
@@ -99,13 +102,16 @@ public function Buildings(ref pg.Conn c, Box b, long zoom, long viewer) -> strin
 }
 
 // Roads in the box (messages.MapRoads). Minor roads only when zoomed in (15 and closer).
-public function Roads(ref pg.Conn c, Box b, long zoom) -> string throws app.ApiError {
+public function Roads(ref pg.Conn c, Box b, long zoom, bool enc) -> string throws app.ApiError {
     pg.Params p = BoxParams(b)
     p.Double(Tolerance(zoom))
     p.Long(zoom)
+    p.Bool(enc)
     pg.Result r = try app.Q(ref c, """
-        SELECT json_build_object('roads', coalesce(json_agg(json_build_object('id', q.id, 'k', q.kind, 'n', q.name,
-                'line', jsonb_path_query_array(ST_AsGeoJSON(q.g, 6)::jsonb -> 'coordinates', '$[*][*]'))), '[]'))::text
+        SELECT json_build_object('extent', CASE WHEN $7 THEN 4096 ELSE 0 END,
+            'roads', coalesce(json_agg(json_build_object('id', q.id, 'k', q.kind, 'n', q.name,
+                'line', CASE WHEN $7 THEN map_line(q.g, $1, $2, $3, $4)
+                        ELSE jsonb_path_query_array(ST_AsGeoJSON(q.g, 6)::jsonb -> 'coordinates', '$[*][*]') END)), '[]'))::text
         FROM (SELECT id, kind, name, ST_Simplify(geom, $5) AS g FROM roads
               WHERE geom && ST_MakeEnvelope($1, $2, $3, $4, 4326)
                 AND ($6 >= 15 OR kind IN ('motorway', 'trunk', 'primary', 'secondary', 'tertiary',
@@ -116,13 +122,15 @@ public function Roads(ref pg.Conn c, Box b, long zoom) -> string throws app.ApiE
 
 // Water, parks and land use in the box (messages.MapAreas), clipped to the box (a lake can be far larger than the
 // screen) and simplified for the zoom; areas smaller than about a pixel are left out.
-public function Areas(ref pg.Conn c, Box b, long zoom) -> string throws app.ApiError {
+public function Areas(ref pg.Conn c, Box b, long zoom, bool enc) -> string throws app.ApiError {
     pg.Params p = BoxParams(b)
     p.Double(Tolerance(zoom))
-    string sql = string("""
-        SELECT json_build_object('areas', coalesce(json_agg(json_build_object('id', s.id, 'k', s.kind, 'n', s.name,
+    string sql = string("SELECT json_build_object('extent', ")
+    sql.Append(if (enc) "4096" else "0")
+    sql.Append(""", 'areas', coalesce(json_agg(json_build_object('id', s.id, 'k', s.kind, 'n', s.name,
                 'rings', """)
-    sql.Append(Rings("s.geom").AsStr())
+    string degrees = Rings("s.geom")
+    sql.Append(if (enc) "map_rings(s.geom, $1, $2, $3, $4)" else degrees.AsStr())
     sql.Append(""") ORDER BY s.area_m2 DESC), '[]'))::text
         FROM (SELECT a.id, a.kind, a.name, a.area_m2, d.geom
               FROM areas a, ST_Dump(ST_SimplifyPreserveTopology(

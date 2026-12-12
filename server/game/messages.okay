@@ -184,10 +184,13 @@ public struct BuildingShape : json.Fields {
     @json(required) public List<List<double>> rings
 }
 
-// GET /api/map/buildings?bbox=w,s,e,n&z=: the buildings in a box, largest first; truncated when capped.
+// GET /api/map/buildings?bbox=w,s,e,n&z=[&enc=q]: the buildings in a box, largest first; truncated when capped. extent
+// 0: rings in degrees; extent 4096 (enc=q): each ring as whole-number steps on a 4096 x 4096 grid over the box (x from
+// the west edge, y from the north edge), each point the difference from the one before, the first from 0,0.
 @json(strict)
 public struct MapBuildings : json.Fields {
     @json(required) public bool truncated
+    @json(required) public long extent
     @json(required) public List<BuildingShape> buildings
 }
 
@@ -200,9 +203,11 @@ public struct RoadShape : json.Fields {
     @json(required) public List<double> line
 }
 
-// GET /api/map/roads?bbox=w,s,e,n&z=: the roads in a box (minor roads only from zoom 15).
+// GET /api/map/roads?bbox=w,s,e,n&z=[&enc=q]: the roads in a box (minor roads only from zoom 15); extent and line as
+// MapBuildings' rings.
 @json(strict)
 public struct MapRoads : json.Fields {
+    @json(required) public long extent
     @json(required) public List<RoadShape> roads
 }
 
@@ -216,9 +221,10 @@ public struct AreaShape : json.Fields {
     @json(required) public List<List<double>> rings
 }
 
-// GET /api/map/areas?bbox=w,s,e,n&z=: water, parks and land use in a box.
+// GET /api/map/areas?bbox=w,s,e,n&z=[&enc=q]: water, parks and land use in a box; extent and rings as MapBuildings.
 @json(strict)
 public struct MapAreas : json.Fields {
+    @json(required) public long extent
     @json(required) public List<AreaShape> areas
 }
 
