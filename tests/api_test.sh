@@ -651,7 +651,7 @@ ok "$(echo "$R" | jq -c '[.units[].kind]')" '["foot","car"]' "a wanted player ge
 PSQL "UPDATE police_units SET depart_at = now() - interval '1 minute', arrive_at = now() - interval '1 second', from_pt = target, route = ST_MakeLine(target, target) WHERE player_id = $SID AND state <> 'done'" >/dev/null
 R=$(curl -s $B/api/street/status -H "$SA")
 ok "$(echo "$R" | jq -c '[(.stopped.officer | startswith("Officer ")), (.stopped.bribe > 0)]')" '[true,true]' "they see you and stop you, with the price of looking the other way"
-PSQL "UPDATE settings SET value = '0' WHERE key = 'police.bribe_refuse'" >/dev/null
+PSQL "UPDATE settings SET value = '0' WHERE key IN ('police.bribe_refuse', 'police.bribe_refuse_per_notoriety', 'police.bribe_big_refuse')" >/dev/null   # no chance of a refusal: deterministic
 C0=$(curl -s $B/api/me -H "$SA" | jq .cash); PRICE=$(echo "$R" | jq .stopped.bribe)
 R=$(curl -s -XPOST $B/api/street/police -H "$J" -H "$SA" -d '{"action":"bribe"}'); echo "$R" | keep PoliceAnswer
 ok "$(echo "$R" | jq -c "[(.line | test(\"looks the other way\")), .wanted, .cash == $C0 - $PRICE]")" '[true,0,true]' "a bribe: paid, the wanted level cleared"
@@ -664,7 +664,7 @@ curl -s $B/api/street/status -H "$SA" >/dev/null
 R=$(curl -s -XPOST $B/api/street/police -H "$J" -H "$SA" -d '{"action":"bribe"}')
 ok "$(echo "$R" | jq -c '[(.line | test("will not take your money")), (.line | test("fine|Jail"))]')" '[true,true]' "refused: another star, and you are taken in"
 ok "$(PSQL "SELECT outcome FROM police_reports WHERE player_id = $SID ORDER BY id DESC LIMIT 1")" "arrested" "the report closes with an arrest"
-PSQL "UPDATE players SET jailed_until = NULL, wanted = 0 WHERE id = $SID; UPDATE settings SET value = '0.12' WHERE key = 'police.bribe_refuse'" >/dev/null
+PSQL "UPDATE players SET jailed_until = NULL, wanted = 0 WHERE id = $SID; UPDATE settings SET value = '0.12' WHERE key = 'police.bribe_refuse'; UPDATE settings SET value = '0.004' WHERE key = 'police.bribe_refuse_per_notoriety'; UPDATE settings SET value = '0.2' WHERE key = 'police.bribe_big_refuse'" >/dev/null
 # line of sight: a building between them hides you
 ok "$(PSQL "SELECT police_sees(ST_SetSRID(ST_MakePoint(-79.38485, 43.6507), 4326), ST_SetSRID(ST_MakePoint(-79.38485, 43.6498), 4326), 200)")" "f" "a building in between: not seen"
 ok "$(PSQL "SELECT police_sees(ST_SetSRID(ST_MakePoint(-79.3842, 43.6498), 4326), ST_SetSRID(ST_MakePoint(-79.3850, 43.6498), 4326), 200)")" "t" "an open street: seen"
