@@ -2,6 +2,7 @@ module main
 import okay.os
 import okay.http
 import okay.dynamic
+import okay.compress
 import lib.pg
 import lib.fetch
 import game.app
@@ -22,6 +23,11 @@ import game.osmload
 //   openwar-mapper              runs until stopped
 //   openwar-mapper once         loads the tiles that are wanted now, then ends (tests)
 // OPENWAR_PRELOAD=1 also loads the biggest cities' centres when idle (QueueNextCity).
+//
+// The tile cache (tools/tile_cache.py, docs/MAP_DATA.md): OPENWAR_TILE_CACHE is the base URL of a private Storage
+// bucket holding zoom-16 tiles as z16/<x>/<y>.json.z and large shapes as rel/<id>.json.z (zlib-compressed Overpass
+// JSON, cut from city extracts), read with OPENWAR_TILE_CACHE_KEY. A tile found there loads in a second, without
+// Overpass; one not there (outside the cached cities) comes from Overpass as before.
 
 const string_view kAgent = "OpenWar/0.1 (browser game on OpenStreetMap data; https://github.com/kingimann/openwar)"
 
@@ -200,12 +206,49 @@ function Finish(ref pg.Conn c, Tile t, string_view state, long elements, string_
 struct Servers {
     public List<string> urls = List<string>()
     public unsigned long at = 0
+    public string cache = string("")      // OPENWAR_TILE_CACHE, or "" for none
+    public string cacheKey = string("")
     public function Current(this) -> string_view {
         return urls.Get(at % urls.Length()).AsStr()
     }
 }
 
+// A file from the tile cache, decompressed: the Overpass JSON text, or "" when it is not there (or no cache is set).
+function CacheGet(ref Servers servers, string_view name) -> string {
+    if (servers.cache.Length() == 0) {
+        return string("")
+    }
+    string u = string(servers.cache.AsStr())
+    u.Append("/")
+    u.Append(name)
+    try {
+        fetch.Reply r = try fetch.SendKey("GET", u.AsStr(), "", "", kAgent, servers.cacheKey.AsStr(), 30000, 64000000)
+        if (r.status != 200) {
+            return string("")
+        }
+        try {
+            string text = try compress.DecompressZlib(r.body.AsStr(), 256000000)
+            if (text.AsStr().Trim().StartsWith("{")) {
+                return text
+            }
+        } catch (compress.DecompressError e) {
+            print($"cache {name}: does not decompress")
+        }
+    } catch (http.HttpError e) {
+        print($"cache {name}: {http.ErrorText(e).AsStr()}")
+    }
+    return string("")
+}
+
 function LoadTile(ref pg.Conn c, long world, ref Servers servers, Tile t) -> bool throws pg.PgError {
+    if (t.z == 16) {
+        string hit = CacheGet(ref servers, $"z16/{t.x}/{t.y}.json.z".AsStr())
+        if (hit.Length() > 0) {
+            print($"tile {t.z}/{t.x}/{t.y}: from the tile cache")
+            string url0 = string(servers.Current())
+            return try LoadWith(ref c, world, ref servers, url0.AsStr(), t, hit, false, string(""))
+        }
+    }
     string url = string(servers.Current())
     bool busy0 = false
     string note0 = string("")
@@ -217,10 +260,11 @@ function LoadTile(ref pg.Conn c, long world, ref Servers servers, Tile t) -> boo
         url = string(servers.Current())
         first = Overpass(url.AsStr(), TileQuery(t).AsStr(), ref busy0, ref note0)
     }
-    return try LoadWith(ref c, world, url.AsStr(), t, first, busy0, note0)
+    return try LoadWith(ref c, world, ref servers, url.AsStr(), t, first, busy0, note0)
 }
 
-function LoadWith(ref pg.Conn c, long world, string_view url, Tile t, string text0, bool busy0, string note0) -> bool throws pg.PgError {
+function LoadWith(ref pg.Conn c, long world, ref Servers servers, string_view url, Tile t, string text0, bool busy0,
+                  string note0) -> bool throws pg.PgError {
     bool busy = busy0
     string note = string(note0.AsStr())
     string text = string(text0.AsStr())
@@ -253,6 +297,14 @@ function LoadWith(ref pg.Conn c, long world, string_view url, Tile t, string tex
     long inGroup = 0
     foreach (id in missing.AsStr().Split(",")) {
         if (id.length == 0) {
+            continue
+        }
+        // a large shape cut from a city extract: no need to ask Overpass
+        string cachedRel = CacheGet(ref servers, $"rel/{id}.json.z".AsStr())
+        if (cachedRel.Length() > 0) {
+            osmload.Stage st3 = osmload.Stage()
+            st3.on = true
+            try osmload.LoadTextTo(ref c, world, name.AsStr(), cachedRel.AsStr(), ref n, ref st3)
             continue
         }
         if (inGroup > 0) {
@@ -313,6 +365,8 @@ function Run(bool once) -> int throws pg.PgError {
     cfg.db.application = string("openwar-mapper")
     string list = EnvOr("OPENWAR_OVERPASS_URL", "https://overpass-api.de/api/interpreter")
     Servers servers = Servers()
+    servers.cache = EnvOr("OPENWAR_TILE_CACHE", "")
+    servers.cacheKey = EnvOr("OPENWAR_TILE_CACHE_KEY", "")
     foreach (u in list.AsStr().Split(",")) {
         if (u.Trim().length > 0) {
             servers.urls.Push(string(u.Trim()))

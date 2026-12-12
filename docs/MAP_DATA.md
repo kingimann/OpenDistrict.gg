@@ -10,6 +10,8 @@
   `areas`), fetched in slippy-map tiles and cached in the browser. So OSM's Tile Usage Policy does not apply to
   normal play; if raster OSM tiles are ever added, that policy (a valid User-Agent/Referer, no bulk downloading,
   caching, visible attribution) must be followed, or a commercial tile provider used.
+* **Tile cache:** big cities are cut from OpenStreetMap extracts into the game's own private Storage bucket (see
+  "The tile cache" below, with each extract's source and date). Same licence, same attribution.
 * **Downloading data:** use extracts (e.g. Geofabrik) or the Overpass API within their usage rules (small boxes,
   no parallel bulk requests). The importer reads Overpass JSON (`out tags geom;`, relations with member geometry).
 * **Derived database:** the game database is a Derivative Database under the ODbL. If it is ever offered publicly,
@@ -135,3 +137,28 @@ grew from 155 to 165 MB, about 0.5 MB per tile.
   about 370 objects (roughly 0.1 MB in the database) and took 38 to 53 s from wanted to done, nearly all of it waiting
   for Overpass, whose main server often answers 502 from Supabase and whose mirrors fail often. Next: our own cache of
   the cities' extracts cut into these pieces, with Overpass only as the fallback.
+
+## The tile cache (Supabase Storage, 2026-12-12)
+
+A first visit to a part of a city used to wait on Overpass: 38-53 s per zoom-16 piece. The game now keeps its own
+copy of the big cities, cut from OpenStreetMap extracts, in a private Storage bucket, and the map loader reads a piece
+from there before asking Overpass.
+
+* **What is stored:** `z16/<x>/<y>.json.z` per zoom-16 piece (about 600 m), in the shape of the Overpass answer the
+  loader asks for (ways of buildings, roads, land use, leisure and nature with their geometry; named places; the ids of
+  multipolygon relations), with only the tags the importer reads, zlib-compressed. Large shapes (multipolygon
+  relations of water, parks and land use) are `rel/<id>.json.z`, as Overpass's `out tags geom` gives them. Only pieces
+  wholly inside the extract and within the radius are written, empty ones too; anything else comes from Overpass.
+* **How it is built:** `tools/tile_cache.py build EXTRACT.osm.pbf OUTDIR --radius-km 15 --centre lon,lat` (pyosmium;
+  about 100 s for Toronto), then `tools/tile_cache.py upload OUTDIR`. The upload refuses to go over
+  `OPENWAR_CACHE_CAP_MB` (1000) in the bucket.
+* **Who can read it:** the bucket `openwar-osm` is private. Only the `openwar-map` Edge Function reads it, with the
+  service key the runtime provides (`OPENWAR_TILE_CACHE`, `OPENWAR_TILE_CACHE_KEY`, set in
+  `deploy/edge/openwar-map/index.ts`); the page never sees it and still gets its map through the API, as before.
+* **Measured on Supabase:** a Toronto piece from the cache loads in 1.0-1.9 s in all (three pieces: 109, 18 and 252
+  buildings), against 38-53 s from Overpass.
+* **Tests:** `tests/api_test.sh` cuts a small made-up extract (`tests/fixtures/cache_city.osm`), serves the pieces
+  and checks that the mapper loads them, the large shape too, with no Overpass server answering.
+
+| City | Extract (source, OSM data as of) | Radius | Pieces | Size |
+|---|---|---|---|---|

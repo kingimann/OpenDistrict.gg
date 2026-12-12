@@ -171,6 +171,20 @@ OPENWAR_DB_PORT=5432 OPENWAR_DB_HOST=127.0.0.1 OPENWAR_DB_TLS=disable OPENWAR_DB
 kill $FAKE
 ok "$(PSQL "SELECT state FROM map_tiles WHERE z = 16 AND x = 41 AND y = 43")" "done" "the mapper loads a zoom-16 piece (one per run with OPENWAR_MAPPER_MAX=1)"
 ok "$(curl -s "$B/api/map/buildings?bbox=2.351,48.856,2.354,48.857&z=17" | python3 -c "import sys,json; print(len(json.load(sys.stdin)['buildings']) > 0)")" "True" "its building is on the map"
+# the tile cache (tools/tile_cache.py): pieces cut from a city extract, read before Overpass (here: none answering)
+CACHE=$(mktemp -d)
+python3 tools/tile_cache.py build tests/fixtures/cache_city.osm "$CACHE" --radius-km 0.5 --centre 4.835,45.760 >/dev/null
+ok "$(jq -c '[.tiles, .relations]' "$CACHE/source.json")" "[4,1]" "a city extract is cut into zoom-16 pieces and large shapes"
+(cd "$CACHE" && exec python3 -m http.server 18091 --bind 127.0.0.1 >/dev/null 2>&1) & CACHED=$!
+for i in $(seq 50); do (exec 3<>/dev/tcp/127.0.0.1/18091) 2>/dev/null && break; sleep 0.1; done
+curl -s -XPOST "$B/api/map/want?tiles=16/33648/23377,16/33647/23377" >/dev/null
+OUTM=$(OPENWAR_DB_PORT=5432 OPENWAR_DB_HOST=127.0.0.1 OPENWAR_DB_TLS=disable OPENWAR_DB_USER=openwar OPENWAR_DB_PASSWORD=$CHECK_PASSWORD \
+  OPENWAR_TILE_CACHE=http://127.0.0.1:18091 OPENWAR_OVERPASS_URL=http://127.0.0.1:9/api/interpreter OPENWAR_MAPPER_GAP_MS=0 OPENWAR_MAPPER_MAX=2 ./build/openwar-mapper once 2>&1)
+kill $CACHED
+ok "$(echo "$OUTM" | grep -c 'from the tile cache')" "2" "the mapper takes cached pieces from the cache"
+ok "$(PSQL "SELECT string_agg(state, ',' ORDER BY x) FROM map_tiles WHERE z = 16 AND y = 23377 AND x IN (33647, 33648)")" "done,done" "without Overpass (none answering), both pieces are done, the empty one too"
+ok "$(PSQL "SELECT count(*) FROM properties WHERE osm_id = 910001")" "1" "the cached building is loaded"
+ok "$(PSQL "SELECT count(*) FROM areas WHERE osm_id = 920001")" "1" "and the park's shape, from the cache's large shapes"
 ok "$(PSQL "SELECT r.slug FROM properties p JOIN regions r ON r.id = p.region_id WHERE p.osm_id = 800001")" "world" "streamed buildings belong to the world region"
 ok "$(curl -s "$B/api/events?after=0" | python3 -c "import sys,json; e=[x['payload'] for x in json.load(sys.stdin) if x['kind']=='map.tile']; print({'x': $PX, 'y': $PY, 'z': 14} in e)")" "True" "a map.tile event tells open maps"
 curl -s "$B/api/events?after=0" | python3 -c "import sys,json; print(json.dumps([x for x in json.load(sys.stdin) if x['kind']=='map.tile'][-1]['payload']))" | keep TileLoaded

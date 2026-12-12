@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A made-up scrap of a city (Lyon, around 4.835 45.760) for the tile cache test (tools/tile_cache.py). -->
+<osm version="0.6" generator="openwar test">
+  <bounds minlat="45.7500" minlon="4.8200" maxlat="45.7700" maxlon="4.8500"/>
+  <node id="900001" lat="45.76000" lon="4.83500" version="1"/>
+  <node id="900002" lat="45.76000" lon="4.83530" version="1"/>
+  <node id="900003" lat="45.76020" lon="4.83530" version="1"/>
+  <node id="900004" lat="45.76020" lon="4.83500" version="1"/>
+  <node id="900011" lat="45.75980" lon="4.83400" version="1"/>
+  <node id="900012" lat="45.75980" lon="4.83700" version="1"/>
+  <node id="900021" lat="45.76050" lon="4.83420" version="1"/>
+  <node id="900022" lat="45.76050" lon="4.83480" version="1"/>
+  <node id="900023" lat="45.76090" lon="4.83480" version="1"/>
+  <node id="900024" lat="45.76090" lon="4.83420" version="1"/>
+  <node id="900031" lat="45.76010" lon="4.83450" version="1">
+    <tag k="place" v="neighbourhood"/><tag k="name" v="Test Quarter"/>
+  </node>
+  <way id="910001" version="1">
+    <nd ref="900001"/><nd ref="900002"/><nd ref="900003"/><nd ref="900004"/><nd ref="900001"/>
+    <tag k="building" v="yes"/><tag k="addr:housenumber" v="12"/><tag k="addr:street" v="Rue Test"/><tag k="name" v="Some Shop"/>
+  </way>
+  <way id="910002" version="1">
+    <nd ref="900011"/><nd ref="900012"/>
+    <tag k="highway" v="residential"/><tag k="name" v="Rue Test"/><tag k="oneway" v="yes"/>
+  </way>
+  <way id="910003" version="1">
+    <nd ref="900021"/><nd ref="900022"/><nd ref="900023"/><nd ref="900024"/><nd ref="900021"/>
+  </way>
+  <relation id="920001" version="1">
+    <member type="way" ref="910003" role="outer"/>
+    <tag k="type" v="multipolygon"/><tag k="leisure" v="park"/><tag k="name" v="Test Park"/>
+  </relation>
+</osm>
