@@ -22,6 +22,18 @@ export function apiUrl(path: string): string {
   return base + path;
 }
 
+// The game API as one SQL function behind Supabase's REST interface (server/migrations/009_sql_api.sql), used while
+// the OkayScript server cannot run on Supabase yet: config.json's "rpc" {url, key}. Every call is then a POST of
+// {method, path, query, body, token} that answers {status, body}, the same status and JSON as the server's.
+interface Rpc {
+  url: string;
+  key: string;
+}
+let rpc: Rpc | null = null;
+export function setRpc(r: Rpc): void {
+  rpc = r;
+}
+
 function readToken(): string {
   try {
     return localStorage.getItem(KEY) ?? "";
@@ -55,7 +67,31 @@ export function setToken(t: string): void {
   for (const f of tokenListeners) f(t);
 }
 
-async function call<T>(method: string, path: string, body?: unknown, auth = true): Promise<T> {
+async function send(method: string, path: string, body: unknown, auth: boolean): Promise<{ status: number; data: unknown }> {
+  if (rpc) {
+    const at = path.indexOf("?");
+    const query: Record<string, string> = {};
+    if (at >= 0) new URLSearchParams(path.slice(at + 1)).forEach((v, k) => (query[k] = v));
+    const res = await fetch(rpc.url, {
+      method: "POST",
+      headers: { apikey: rpc.key, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        method,
+        path: at >= 0 ? path.slice(0, at) : path,
+        query,
+        body: body ?? {},
+        token: auth ? token : "",
+      }),
+    });
+    let reply: { status?: number; body?: unknown } | null = null;
+    try {
+      reply = await res.json();
+    } catch {
+      // not JSON
+    }
+    if (!res.ok || typeof reply?.status !== "number") return { status: res.ok ? 500 : res.status, data: null };
+    return { status: reply.status, data: reply.body ?? null };
+  }
   const headers: Record<string, string> = {};
   if (auth && token) headers.Authorization = "Bearer " + token;
   if (body !== undefined) headers["Content-Type"] = "application/json";
@@ -66,10 +102,15 @@ async function call<T>(method: string, path: string, body?: unknown, auth = true
   } catch {
     // not JSON
   }
-  if (!res.ok) {
-    if (res.status === 401 && token && path !== "/api/login") setToken("");
-    const message = (data as ErrorReply | null)?.error ?? `request failed (${res.status})`;
-    throw new ApiError(message, res.status);
+  return { status: res.status, data };
+}
+
+async function call<T>(method: string, path: string, body?: unknown, auth = true): Promise<T> {
+  const { status, data } = await send(method, path, body, auth);
+  if (status < 200 || status >= 300) {
+    if (status === 401 && token && path !== "/api/login") setToken("");
+    const message = (data as ErrorReply | null)?.error ?? `request failed (${status})`;
+    throw new ApiError(message, status);
   }
   return data as T;
 }
