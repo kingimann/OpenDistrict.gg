@@ -121,3 +121,7 @@ dialog .row { display: flex; gap: 8px; margin-top: 16px; }
   .stat small { font-size: 10px; }
   #panel { top: auto; bottom: 0; right: 0; left: 0; width: 100%; max-height: 62vh; border-radius: 16px 16px 0 0; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
 }
+
+/* live updates: a dot in the attribution line, grey while the event stream is reconnecting */
+#live-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #4caf50; margin-right: 6px; vertical-align: middle; }
+body.offline #live-dot { background: #777; }

@@ -1,0 +1,372 @@
+// OpenWar's browser client: sign-in, the HUD, the property panel and its actions, search, menu views, and live
+// updates from the event stream. All game rules run on the server; this file only shows its answers, typed with the
+// messages generated from the OkayScript server.
+import * as Api from "./api.js";
+import { GameMap } from "./map.js";
+import { LiveEvents } from "./live.js";
+import type {
+  ActionReply, Credentials, GameEvent, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
+  Region, SearchHit, TokenReply,
+} from "./generated/messages.js";
+
+function $<T extends HTMLElement = HTMLElement>(id: string): T {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`#${id} is missing`);
+  return el as T;
+}
+const money = (n: number): string => (n < 0 ? "-$" : "$") + Math.round(Math.abs(Number(n) || 0)).toLocaleString("en-US");
+const sheetOffset = (): number => (window.innerWidth < 640 ? window.innerHeight * 0.25 : 0);
+const esc = (s: unknown): string =>
+  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+const map = new GameMap($<HTMLCanvasElement>("map"));
+const live = new LiveEvents();
+
+let me: Player | null = null;   // the profile, or null when looking around
+let openProperty = 0;           // the property shown in the panel
+let registering = false;
+
+// ---- toasts
+
+function toast(text: string, bad = false): void {
+  const t = document.createElement("div");
+  t.className = "toast" + (bad ? " bad" : "");
+  t.textContent = text;
+  $("toasts").appendChild(t);
+  window.setTimeout(() => t.remove(), 4200);
+}
+
+// ---- account
+
+function showPlayer(p: Player | null): void {
+  me = p;
+  map.setPlayer(p ? p.id : 0);
+  $("stats").hidden = !p;
+  $("btn-signin").hidden = !!p;
+  if (!p) return;
+  $("stat-cash").textContent = money(p.cash);
+  $("stat-income").textContent = money(p.incomePerHour);
+  $("stat-level").textContent = String(p.level);
+}
+
+async function loadMe(): Promise<void> {
+  if (!Api.signedIn()) {
+    showPlayer(null);
+    return;
+  }
+  try {
+    showPlayer(await Api.get<Player>("/api/me"));
+  } catch {
+    showPlayer(null);
+  }
+}
+
+function openAuth(register: boolean): void {
+  registering = register;
+  $("auth-title").textContent = register ? "Join the family business" : "Welcome back";
+  $("auth-submit").textContent = register ? "Create account" : "Sign in";
+  $("auth-switch").textContent = register ? "I have an account" : "Create an account";
+  $<HTMLInputElement>("auth-pass").autocomplete = register ? "new-password" : "current-password";
+  $("auth-error").hidden = true;
+  const dlg = $<HTMLDialogElement>("auth");
+  if (!dlg.open) dlg.showModal();
+  $("auth-user").focus();
+}
+
+$("btn-signin").addEventListener("click", () => openAuth(false));
+$("auth-switch").addEventListener("click", () => openAuth(!registering));
+$("auth-cancel").addEventListener("click", () => $<HTMLDialogElement>("auth").close());
+$("auth-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const body: Credentials = { username: $<HTMLInputElement>("auth-user").value.trim(), password: $<HTMLInputElement>("auth-pass").value };
+  const submit = $<HTMLButtonElement>("auth-submit");
+  submit.disabled = true;
+  try {
+    const r = await Api.post<TokenReply>(registering ? "/api/register" : "/api/login", body);
+    Api.setToken(r.token);
+    showPlayer(r.player);
+    $<HTMLDialogElement>("auth").close();
+    $<HTMLInputElement>("auth-pass").value = "";
+    toast(registering ? `Welcome, ${r.player.username}. You start with ${money(r.player.cash)}.` : `Welcome back, ${r.player.username}.`);
+    if (openProperty) void showProperty(openProperty);
+  } catch (err) {
+    $("auth-error").textContent = message(err);
+    $("auth-error").hidden = false;
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+// ---- panel
+
+function openPanel(html: string): void {
+  $("panel-body").innerHTML = html;
+  $("panel").hidden = false;
+}
+function closePanel(): void {
+  $("panel").hidden = true;
+  openProperty = 0;
+  map.select(0);
+}
+$("panel-close").addEventListener("click", closePanel);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$<HTMLDialogElement>("auth").open) closePanel();
+});
+
+const row = (label: string, value: string | number): string => `<dt>${esc(label)}</dt><dd>${value}</dd>`;
+
+function propertyHtml(p: Property): string {
+  const title = p.name || [p.housenumber, p.street].filter(Boolean).join(" ") || p.categoryLabel;
+  const where = p.name ? [p.housenumber, p.street].filter(Boolean).join(" ") : "";
+  const badge = p.mine ? `<span class="badge mine">Yours</span>`
+    : p.owner ? `<span class="badge taken">Owned by ${esc(p.owner.username)}</span>`
+    : `<span class="badge free">For sale</span>`;
+  const net = p.incomePerHour - p.expensesPerHour;
+  let actions = "";
+  if (!me) {
+    actions = `<button class="gold" data-act="signin">Sign in to buy</button>`;
+  } else if (p.mine) {
+    actions = (p.upgradeCost != null ? `<button class="gold" data-act="upgrade">Upgrade · ${money(p.upgradeCost)}</button>` : "")
+      + `<button class="danger" data-act="sell">Sell</button>`;
+  } else if (!p.owner) {
+    const locked = me.level < p.minLevel;
+    const poor = me.cash < p.value;
+    actions = `<button class="gold" data-act="buy" ${locked || poor ? "disabled" : ""}>Buy · ${money(p.value)}</button>`
+      + (locked ? `<p class="muted">Unlocks at level ${p.minLevel}.</p>` : poor ? `<p class="muted">Not enough cash.</p>` : "");
+  }
+  return `<h2>${esc(title)}</h2>
+    <p class="sub">${esc(p.categoryLabel)} · ${esc(p.code)}${where ? " · " + esc(where) : ""}</p>
+    ${badge}
+    <dl class="kv">
+      ${row("Value", money(p.value))}
+      ${row("Income / hour", money(p.incomePerHour))}
+      ${row("Expenses / hour", money(p.expensesPerHour))}
+      ${row("Net / hour", `<span class="${net >= 0 ? "pos" : "neg"}">${money(net)}</span>`)}
+      ${row("Floor area", Math.round(p.areaM2 * (p.levels || 1)).toLocaleString("en-US") + " m²")}
+      ${row("Upgrade level", `${p.upgradeLevel} / ${p.maxUpgrade}`)}
+      ${row("Condition", p.condition + "%")}
+      ${row("Security", p.security)}
+      ${row("Storage", Number(p.storage).toLocaleString("en-US"))}
+      ${row("Required level", p.minLevel)}
+    </dl>
+    <div class="actions">${actions}</div>`;
+}
+
+async function showProperty(id: number): Promise<void> {
+  openProperty = id;
+  map.select(id);
+  try {
+    const p = await Api.get<Property>(`/api/properties/${id}`);
+    if (openProperty !== id) return;
+    openPanel(propertyHtml(p));
+  } catch (e) {
+    toast(message(e), true);
+  }
+}
+
+$("panel-body").addEventListener("click", async (e) => {
+  const target = e.target as HTMLElement;
+  const b = target.closest<HTMLButtonElement>("button[data-act]");
+  if (b) {
+    const act = b.dataset.act;
+    if (act === "signin") {
+      openAuth(true);
+      return;
+    }
+    if (act === "sell" && !confirm("Sell this property? You get back part of its value plus any unpaid income.")) return;
+    b.disabled = true;
+    try {
+      const r = await Api.post<ActionReply>(`/api/properties/${openProperty}/${act}`);
+      showPlayer(r.player);
+      openPanel(propertyHtml(r.property));
+      map.setOwner(r.property.id, r.property.owner ? r.property.owner.id : null);
+      toast(act === "buy" ? `Bought for ${money(r.amount)}.` : act === "sell" ? `Sold for ${money(r.amount)}.` : `Upgraded for ${money(r.amount)}.`);
+    } catch (err) {
+      toast(message(err), true);
+      void showProperty(openProperty);
+    }
+    return;
+  }
+  const li = target.closest<HTMLElement>("li[data-id]");
+  if (li) {
+    map.flyTo(Number(li.dataset.lon), Number(li.dataset.lat), 18, sheetOffset());
+    void showProperty(Number(li.dataset.id));
+  }
+});
+
+map.onSelect((id) => {
+  if (id) void showProperty(id);
+  else closePanel();
+});
+
+// ---- menu views
+
+$("btn-menu").addEventListener("click", (e) => {
+  e.stopPropagation();
+  $("menu").hidden = !$("menu").hidden;
+});
+document.addEventListener("click", (e) => {
+  if (!$("menu").contains(e.target as Node)) $("menu").hidden = true;
+});
+
+const placeName = (p: { name: string | null; housenumber: string | null; street: string | null; id: number }): string =>
+  p.name || [p.housenumber, p.street].filter(Boolean).join(" ") || "P-" + p.id;
+
+$("menu").addEventListener("click", async (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-view]");
+  if (!b) return;
+  $("menu").hidden = true;
+  openProperty = 0;
+  map.select(0);
+  try {
+    switch (b.dataset.view) {
+      case "properties": {
+        const list = await Api.get<OwnedProperty[]>("/api/my/properties");
+        openPanel(`<h2>My properties</h2><p class="sub">${list.length} owned</p>` + (list.length === 0
+          ? `<p class="muted">Nothing yet. Zoom into the map and tap a building that is for sale.</p>`
+          : `<ul class="list">${list.map((p) => `<li class="clickable" data-id="${p.id}" data-lon="${p.lon}" data-lat="${p.lat}">
+              <span>${esc(placeName(p))}<br><small class="muted">${esc(p.category)} · level ${p.upgradeLevel}</small></span>
+              <span class="num ${p.netPerHour >= 0 ? "pos" : "neg"}">${money(p.netPerHour)}/h</span></li>`).join("")}</ul>`));
+        break;
+      }
+      case "ledger": {
+        const list = await Api.get<LedgerEntry[]>("/api/my/ledger");
+        openPanel(`<h2>Transactions</h2><ul class="list">${list.map((l) => `<li>
+            <span>${esc(l.kind.replace(/_/g, " "))}<br><small class="muted">${new Date(l.at).toLocaleString()}</small></span>
+            <span class="num ${l.amount >= 0 ? "pos" : "neg"}">${money(l.amount)}<br><small class="muted">${money(l.balance)}</small></span></li>`).join("")}</ul>`);
+        break;
+      }
+      case "leaderboard": {
+        const list = await Api.get<LeaderRow[]>("/api/leaderboard");
+        openPanel(`<h2>Leaderboard</h2><p class="sub">By net worth</p><ul class="list">${list.map((p, i) => `<li>
+            <span>${i + 1}. ${esc(p.username)}<br><small class="muted">level ${p.level} · ${p.properties} properties</small></span>
+            <span class="num">${money(p.netWorth)}</span></li>`).join("")}</ul>`);
+        break;
+      }
+      case "profile": {
+        const p = await Api.get<Player>("/api/me");
+        showPlayer(p);
+        openPanel(`<h2>${esc(p.username)}</h2><p class="sub">Level ${p.level}</p><dl class="kv">
+            ${row("Cash", money(p.cash))}${row("Net worth", money(p.netWorth))}${row("Income / hour", money(p.incomePerHour))}
+            ${row("Properties", p.properties)}${row("XP", p.xp)}${row("Reputation", p.reputation)}
+            ${row("Protected until", p.protectedUntil ? new Date(p.protectedUntil).toLocaleString() : "—")}</dl>`);
+        break;
+      }
+      case "signout":
+        try {
+          await Api.post<OkReply>("/api/logout");
+        } catch {
+          // the token is dropped either way
+        }
+        Api.setToken("");
+        showPlayer(null);
+        closePanel();
+        toast("Signed out.");
+        break;
+    }
+  } catch (err) {
+    toast(message(err), true);
+  }
+});
+
+// ---- search
+
+let searchTimer = 0;
+let searchSeq = 0;
+const searchInput = $<HTMLInputElement>("search-input");
+searchInput.addEventListener("input", () => {
+  window.clearTimeout(searchTimer);
+  searchTimer = window.setTimeout(runSearch, 250);
+});
+$("search").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const first = $("search-results").querySelector<HTMLElement>("li[data-kind]");
+  if (first) first.click();
+  else void runSearch();
+});
+
+async function runSearch(): Promise<void> {
+  const q = searchInput.value.trim();
+  const box = $("search-results");
+  if (q.length < 2) {
+    box.hidden = true;
+    return;
+  }
+  const seq = ++searchSeq;
+  try {
+    const list = await Api.get<SearchHit[]>(`/api/search?q=${encodeURIComponent(q)}`);
+    if (seq !== searchSeq) return;
+    box.innerHTML = list.length === 0 ? `<li class="muted">No matches</li>` : list.map((r) =>
+      `<li data-kind="${esc(r.kind)}" data-id="${r.id}" data-lon="${r.lon}" data-lat="${r.lat}"><small>${esc(r.kind)}</small> ${esc(r.label)}</li>`).join("");
+    box.hidden = false;
+  } catch (e) {
+    toast(message(e), true);
+  }
+}
+
+$("search-results").addEventListener("click", (e) => {
+  const li = (e.target as HTMLElement).closest<HTMLElement>("li[data-kind]");
+  if (!li) return;
+  $("search-results").hidden = true;
+  const isProperty = li.dataset.kind === "property";
+  map.flyTo(Number(li.dataset.lon), Number(li.dataset.lat), isProperty ? 18 : 16, isProperty ? sheetOffset() : 0);
+  if (isProperty) void showProperty(Number(li.dataset.id));
+});
+document.addEventListener("click", (e) => {
+  if (!$("search").contains(e.target as Node)) $("search-results").hidden = true;
+});
+
+// ---- map state and live updates
+
+map.onView((v) => {
+  $("zoom-hint").hidden = v.buildingsShown;
+});
+
+live.onEvent((ev: GameEvent) => {
+  if (ev.kind === "property.owner") {
+    const change = ev.payload as OwnerChange;
+    map.setOwner(change.id, change.owner);
+    if (change.id === openProperty) void showProperty(openProperty);
+    if (me && change.owner === me.id) void loadMe();
+  } else if (ev.player !== null) {
+    void loadMe();
+  }
+});
+live.onState((connected) => {
+  document.body.classList.toggle("offline", !connected);
+});
+Api.onTokenChange(() => live.open());
+
+// ---- start
+
+async function start(): Promise<void> {
+  map.start();
+  try {
+    const regions = await Api.get<Region[]>("/api/regions");
+    const home = regions.find((r) => r.properties > 0) ?? regions[0];
+    if (home) {
+      const [w, s, e, n] = home.bbox as [number, number, number, number];
+      map.fitBox(w, s, e, n);
+    } else {
+      toast("No region has been imported yet.", true);
+    }
+  } catch (e) {
+    toast("The server is not reachable: " + message(e), true);
+  }
+  await loadMe();
+  live.open();
+  let seen = false;
+  try {
+    seen = sessionStorage.getItem("openwar.seen") === "1";
+    sessionStorage.setItem("openwar.seen", "1");
+  } catch {
+    // storage blocked
+  }
+  if (!me && !seen) openAuth(true);
+  window.setInterval(() => {
+    if (me) void loadMe();
+  }, 60000);
+}
+
+void start();

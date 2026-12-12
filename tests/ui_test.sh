@@ -2,6 +2,7 @@
 # Browser tests in headless Chromium (Playwright). Run tests/api_test.sh first: it leaves the openwar_test database
 # loaded with the fixture. This frees the fixture's house (P-2), starts the server and drives the client.
 set -eu
+bash tools/build_client.sh >/dev/null
 cd "$(dirname "$0")/.."
 export OPENWAR_DB_PASSWORD=${OPENWAR_DB_PASSWORD:-openwar_dev} OPENWAR_DB_NAME=openwar_test OPENWAR_PORT=18080 \
        OPENWAR_AUTH_BURST=100 OPENWAR_STATIC=client OPENWAR_MIGRATIONS=server/migrations
