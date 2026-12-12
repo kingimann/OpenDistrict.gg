@@ -34,7 +34,7 @@ public function RunAll(ref pg.Conn c, long batch) -> RunResult throws app.ApiErr
     return total
 }
 
-// Top players by net worth (cash plus property values) as JSON. `region` 0: worldwide.
+// Top players by net worth (cash plus property values) as JSON, guests left out (015_guest_rules). `region` 0: worldwide.
 public function Leaderboard(ref pg.Conn c, long region, long limit) -> string throws app.ApiError {
     pg.Params p = pg.Params()
     p.Long(region)
@@ -44,7 +44,7 @@ public function Leaderboard(ref pg.Conn c, long region, long limit) -> string th
             SELECT pl.id, pl.username, pl.level, pl.cash,
                    pl.cash + coalesce(sum(property_value(p)), 0) AS "netWorth", count(p.id) AS properties
             FROM players pl LEFT JOIN properties p ON p.owner_player_id = pl.id AND ($1 = 0 OR p.region_id = $1)
-            WHERE pl.banned_until IS NULL OR pl.banned_until < now()
+            WHERE (pl.banned_until IS NULL OR pl.banned_until < now()) AND NOT pl.is_guest
             GROUP BY pl.id ORDER BY "netWorth" DESC LIMIT $2) x""", p)
     return string(r.Get(0, 0))
 }

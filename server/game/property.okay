@@ -80,7 +80,19 @@ function AddXp(ref pg.Conn c, long player, long xp) throws app.ApiError {
 }
 
 // Buys an unowned property from the market at its current value. The price paid.
+// Refuses an action a guest may not take (guest_rules, migration 015) with its "Create an account to ..." message.
+public function GuestCheck(ref pg.Conn c, long player, string_view action) throws app.ApiError {
+    pg.Params p = pg.Params()
+    p.Long(player)
+    p.Text(action)
+    pg.Result r = try app.Q(ref c, "SELECT guest_can($1, $2), guest_message($2)", p)
+    if (r.Rows() > 0 && !r.Bool(0, 0)) {
+        throw app.Fail(403, r.Get(0, 1))
+    }
+}
+
 public function Buy(ref pg.Conn c, long id, long player) -> long throws app.ApiError {
+    try GuestCheck(ref c, player, "buy_property")
     try app.Exec(ref c, "BEGIN")
     try {
         pg.Params p = pg.Params()

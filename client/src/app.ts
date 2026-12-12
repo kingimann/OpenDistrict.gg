@@ -62,9 +62,20 @@ function toast(text: string, tone: boolean | "good" | "bad" = false): void {
   }, 4200);
 }
 
+// A refusal for guests ("Create an account to ..."): offer to save progress in the game's own dialog. Whether it was one.
+async function guestGate(err: unknown): Promise<boolean> {
+  const text = message(err);
+  if (!me || !me.guest || !text.startsWith("Create an account")) return false;
+  if (await ask(text, "Guests can explore, but this needs an account. Saving keeps everything you have.", "Create account")) {
+    openAuth(true, true);
+  }
+  return true;
+}
+
 // ---- cash feedback: the number counts to its new value, flashes, and the difference floats up from it
 
 let shownCash: number | null = null;
+let capTold = false;   // the guest was told their cash reached the cap
 let cashAnim = 0;
 function showCash(cash: number): void {
   const el = $("stat-cash");
@@ -106,11 +117,16 @@ function showPlayer(p: Player | null): void {
   $("stats").hidden = !p;
   $("btn-signin").hidden = !!p;
   $("btn-save").hidden = !p || !p.guest;
+  $("guest-badge").hidden = !p || !p.guest;
   if (!p) {
     shownCash = null;
     return;
   }
   showCash(p.cash);
+  if (p.guest && p.cashCap != null && p.cash >= p.cashCap && p.incomePerHour > 0 && !capTold) {
+    capTold = true;
+    toast(`Guests stop at ${money(p.cashCap)}. Save your progress to keep growing.`);
+  }
   $("stat-income").textContent = chipMoney(p.incomePerHour);
   $("stat-level").textContent = String(p.level);
 }
@@ -271,6 +287,9 @@ function propertyHtml(p: Property): string {
     actions = `<div class="actions">` + (p.upgradeCost != null
       ? `<button class="gold" data-act="upgrade" ${me.cash < p.upgradeCost ? "disabled" : ""}>Upgrade · ${money(p.upgradeCost)}</button>` : "")
       + `<button class="danger" data-act="sell">Sell</button></div>`;
+  } else if (!p.owner && me.guest) {
+    actions = `<div class="actions"><button class="gold big" data-act="claim">Create an account to buy</button></div>
+      <p class="lock">${icon("lock")}Guests can look around but not buy. Your progress is kept.</p>`;
   } else if (!p.owner) {
     const locked = me.level < p.minLevel;
     const poor = me.cash < p.value;
@@ -361,6 +380,10 @@ $("panel-body").addEventListener("click", async (e) => {
       openAuth(false);
       return;
     }
+    if (act === "claim") {
+      openAuth(true, true);
+      return;
+    }
     if (act === "explore") {
       closePanel();
       searchInput.focus();
@@ -376,7 +399,7 @@ $("panel-body").addEventListener("click", async (e) => {
       toast(act === "buy" ? `Bought for ${money(r.amount)}. It earns ${money(r.property.incomePerHour - r.property.expensesPerHour)} an hour.`
         : act === "sell" ? `Sold for ${money(r.amount)}.` : `Upgraded for ${money(r.amount)}.`, "good");
     } catch (err) {
-      toast(message(err), true);
+      if (!(await guestGate(err))) toast(message(err), true);
       void showProperty(openProperty);
     }
     return;
@@ -442,9 +465,19 @@ $("menu").addEventListener("click", async (e) => {
       }
       case "leaderboard": {
         const list = await Api.get<LeaderRow[]>("/api/leaderboard");
-        openPanel(`<h2>Leaderboard</h2><p class="sub">By net worth</p><ul class="list">${list.map((p, i) => `<li>
+        let mine = "";
+        if (me && me.guest) {
+          const above = list.filter((p) => p.netWorth > me!.netWorth).length;
+          const rank = above < list.length ? String(above + 1) : `${list.length}+`;
+          mine = `<li class="you"><span>${rank}. Your rank<br><small class="muted">guest: create an account to appear</small></span>
+            <span class="num">${money(me.netWorth)}</span></li>`;
+        }
+        const rows = list.map((p, i) => `<li${me && p.id === me.id ? ' class="you"' : ""}>
             <span>${i + 1}. ${esc(p.username)}<br><small class="muted">level ${p.level} · ${p.properties} properties</small></span>
-            <span class="num">${money(p.netWorth)}</span></li>`).join("")}</ul>`);
+            <span class="num">${money(p.netWorth)}</span></li>`).join("");
+        openPanel(`<h2>Leaderboard</h2><p class="sub">By net worth · players with an account</p>`
+          + (list.length === 0 && !mine ? emptyState("trophy", "Nobody on the board yet.") : `<ul class="list">${mine}${rows}</ul>`)
+          + (me && me.guest ? `<div class="cap">${icon("trophy")}<span>Create an account to appear here.</span><button class="gold small" data-act="claim">Create account</button></div>` : ""));
         break;
       }
       case "profile": {

@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.6",
+    "date": "2026-12-12",
+    "title": "Accounts and guests",
+    "notes": [
+      "Leaderboards now show only players with an account. Guests see where they would rank.",
+      "Guests can explore and look at every property. To buy, create an account in one tap: everything you have is kept.",
+      "Guests' cash stops at $25,000 and their level at 5 until they save their progress."
+    ]
+  },
+  {
     "version": "0.5",
     "date": "2026-12-12",
     "title": "A new look, and it feels like a game",
