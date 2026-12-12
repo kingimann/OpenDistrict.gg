@@ -156,7 +156,7 @@ BEGIN
         WHERE p.centroid && box AND p.category = ANY (k.buildings) AND p.owner_player_id IS NULL AND p.area_m2 >= 40
           AND NOT EXISTS (SELECT 1 FROM venues q WHERE q.property_id = p.id)
         ORDER BY street_hash01(k.code || ':' || p.id)
-        LIMIT k.per_tile
+        LIMIT greatest(k.per_tile, 0)
         ON CONFLICT (property_id) DO NOTHING;
     END LOOP;
 END $$;
