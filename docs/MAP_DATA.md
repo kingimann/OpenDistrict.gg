@@ -119,3 +119,19 @@ Supabase itself:
 Measured on the project (Toronto, 2026-12-12): 19 tiles in an hour from two browsers, 89 s on average from wanted to
 done (Overpass's answer time varies most), 57,610 objects (about 3,000 per tile, 38,000 buildings in all); the database
 grew from 155 to 165 MB, about 0.5 MB per tile.
+
+### Small pieces, a ring around the player, and unloading behind (migration 027)
+
+* Pages want **zoom-16 pieces** (about 500 m) instead of zoom-14 ones, and only from zoom 15 (zoomed out further the
+  map shows what is there, so zooming out never asks for a whole city). A zoom-16 piece inside a zoom-14 tile already
+  loaded is done (`api_want_tiles`, both servers).
+* Around the player: their piece and the 8 around it (about 1.5 km square), plus points along the rest of a journey
+  and around its end. The page keeps up to 2 loader calls going; the loader tries the Overpass servers in a different
+  order each call.
+* The page **unloads the map behind the player**: tiles further from the view than twice its half-diagonal are dropped
+  (with them their roads, so the people on them), and the oldest beyond 300.
+* Measured live (Toronto, a scripted 5 km walk north-west at street zoom, 2026-12-12): the page held 33 to 67 tiles and
+  4 to 15 MB of JavaScript heap from start to end (flat); no frame over 16.8 ms while pieces arrived. A piece holds
+  about 370 objects (roughly 0.1 MB in the database) and took 38 to 53 s from wanted to done, nearly all of it waiting
+  for Overpass, whose main server often answers 502 from Supabase and whose mirrors fail often. Next: our own cache of
+  the cities' extracts cut into these pieces, with Overpass only as the fallback.
