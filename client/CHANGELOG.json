@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.27",
+    "date": "2026-12-12",
+    "title": "Friends and parties",
+    "notes": [
+      "A new people button: add friends by their name, see who is online and when the others were last on, and open anyone's card (level, properties, how well known they are on the street, friends in common).",
+      "Send your friends messages. Block anyone you don't want to hear from.",
+      "Choose whether friends can see which city you are in.",
+      "Start a party with up to five friends: you see each other on the map, chat, set a meeting point, and get a route to meet up.",
+      "Hand cash or something from your pockets to a party member, in person."
+    ]
+  },
+  {
     "version": "0.26",
     "date": "2026-12-12",
     "title": "Errands are mini-games, and a phone",
