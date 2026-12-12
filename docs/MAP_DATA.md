@@ -10,6 +10,8 @@
   `areas`), fetched in slippy-map tiles and cached in the browser. So OSM's Tile Usage Policy does not apply to
   normal play; if raster OSM tiles are ever added, that policy (a valid User-Agent/Referer, no bulk downloading,
   caching, visible attribution) must be followed, or a commercial tile provider used.
+* **Tile cache:** big cities are cut from OpenStreetMap extracts into the game's own private Storage bucket (see
+  "The tile cache" below, with each extract's source and date). Same licence, same attribution.
 * **Downloading data:** use extracts (e.g. Geofabrik) or the Overpass API within their usage rules (small boxes,
   no parallel bulk requests). The importer reads Overpass JSON (`out tags geom;`, relations with member geometry).
 * **Derived database:** the game database is a Derivative Database under the ODbL. If it is ever offered publicly,
@@ -62,7 +64,7 @@ Sources (all OpenStreetMap data, © OpenStreetMap contributors, ODbL 1.0; the pa
 | Source | Licence | Used for |
 |---|---|---|
 | BBBike city extracts, https://download.bbbike.org/osm/bbbike/ | ODbL 1.0 (OSM data) | cities BBBike has (e.g. Toronto) |
-| openstreetmap.fr extracts, https://download.openstreetmap.fr/extracts/ | ODbL 1.0 (OSM data) | the other cities, cut to the city with --bbox |
+| openstreetmap.fr extract extracts (download.openstreetmap.fr), https://download.openstreetmap.fr/extracts/ | ODbL 1.0 (OSM data) | the other cities, cut to the city with --bbox |
 
 Each load records its source in `map_tiles.note` ("pbf: <source>"). Measured 2026-12-12 on BBBike Toronto
 (102 MB, 10.8M nodes): reading and filtering 11 s, 1.0M rows (721k buildings, 225k roads, 61k areas), 311 MB of
@@ -135,3 +137,45 @@ grew from 155 to 165 MB, about 0.5 MB per tile.
   about 370 objects (roughly 0.1 MB in the database) and took 38 to 53 s from wanted to done, nearly all of it waiting
   for Overpass, whose main server often answers 502 from Supabase and whose mirrors fail often. Next: our own cache of
   the cities' extracts cut into these pieces, with Overpass only as the fallback.
+
+## The tile cache (Supabase Storage, 2026-12-12)
+
+A first visit to a part of a city used to wait on Overpass: 38-53 s per zoom-16 piece. The game now keeps its own
+copy of the big cities, cut from OpenStreetMap extracts, in a private Storage bucket, and the map loader reads a piece
+from there before asking Overpass.
+
+* **What is stored:** `z16/<x>/<y>.json.z` per zoom-16 piece (about 600 m), in the shape of the Overpass answer the
+  loader asks for (ways of buildings, roads, land use, leisure and nature with their geometry; named places; the ids of
+  multipolygon relations), with only the tags the importer reads, zlib-compressed. Large shapes (multipolygon
+  relations of water, parks and land use) are `rel/<id>.json.z`, as Overpass's `out tags geom` gives them. Only pieces
+  wholly inside the extract and within the radius are written, empty ones too; anything else comes from Overpass.
+* **How it is built:** `tools/tile_cache.py build EXTRACT.osm.pbf OUTDIR --radius-km 15 --centre lon,lat` (pyosmium;
+  about 100 s for Toronto), then `tools/tile_cache.py upload OUTDIR`. The upload refuses to go over
+  `OPENWAR_CACHE_CAP_MB` (1000) in the bucket.
+* **Who can read it:** the bucket `openwar-osm` is private. Only the `openwar-map` Edge Function reads it, with the
+  service key the runtime provides (`OPENWAR_TILE_CACHE`, `OPENWAR_TILE_CACHE_KEY`, set in
+  `deploy/edge/openwar-map/index.ts`); the page never sees it and still gets its map through the API, as before.
+* **Measured on Supabase:** a Toronto piece from the cache loads in 1.0-1.9 s in all (three pieces: 109, 18 and 252
+  buildings), against 38-53 s from Overpass.
+* **Tests:** `tests/api_test.sh` cuts a small made-up extract (`tests/fixtures/cache_city.osm`), serves the pieces
+  and checks that the mapper loads them, the large shape too, with no Overpass server answering.
+
+| City | Extract (source, OSM data as of) | Radius | Pieces | Size |
+|---|---|---|---|---|
+| Toronto | BBBike city extract Toronto (download.bbbike.org), OSM data as of 2026-12-05 | 18 km | 5,235 | 50.9 MB |
+| Buenos Aires | BBBike city extract BuenosAires (download.bbbike.org), OSM data as of 2026-12-05 | 15 km | 2,808 | 12.7 MB |
+| Mexico City | BBBike city extract MexicoCity (download.bbbike.org), OSM data as of 2026-12-05 | 15 km | 1,834 | 17.1 MB |
+| Delhi and New Delhi | BBBike city extract NewDelhi (download.bbbike.org), OSM data as of 2026-12-05 | 15 km | 2,226 | 20.3 MB |
+| Tokyo | BBBike city extract Tokyo (download.bbbike.org), OSM data as of 2026-12-05 | 15 km | 2,400 | 87.5 MB |
+| New York | BBBike city extract NewYork (download.bbbike.org), OSM data as of 2026-12-05 | 15 km | 3,310 | 63.8 MB |
+| Los Angeles | BBBike city extract LosAngeles (download.bbbike.org), OSM data as of 2026-12-05 | 15 km | 2,765 | 79.6 MB |
+| Kolkata and Haora | openstreetmap.fr extract asia/india/west_bengal (download.openstreetmap.fr), OSM data as of 2026-12-09 | 15 km | 2,237 | 29.2 MB |
+| Mumbai | openstreetmap.fr extract asia/india/maharashtra (download.openstreetmap.fr), OSM data as of 2026-12-09 | 15 km | 2,133 | 16.4 MB |
+| Shanghai | openstreetmap.fr extract asia/china/shanghai (download.openstreetmap.fr), OSM data as of 2026-12-09 | 15 km | 2,600 | 14.4 MB |
+| São Paulo | openstreetmap.fr extract south-america/brazil/southeast/sao-paulo (download.openstreetmap.fr), OSM data as of 2026-12-11 | 15 km | 2,265 | 91.5 MB |
+| **All** | | | **29,813** | **483 MB** of the 1,000 MB cap |
+
+The extracts are © OpenStreetMap contributors under the ODbL 1.0, cut by BBBike (weekly city extracts) and
+openstreetmap.fr (daily regional extracts). Pieces are only written wholly inside an extract's box, so a city whose
+extract is smaller than the radius (Mexico City) has fewer; anything not cached still comes from Overpass. To
+refresh a city: download its extract again, `build`, `upload` (same names: pieces are replaced).

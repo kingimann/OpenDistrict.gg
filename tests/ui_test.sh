@@ -35,6 +35,7 @@ PSQL "UPDATE properties SET lien = false, bills_owed = 0 WHERE id = 2; UPDATE pr
 PSQL "UPDATE settings SET value = '1' WHERE key = 'start.radius_m'" >/dev/null   # no start city: the "tap a street" start
 node tests/browser/move.js "$OUT"
 node --no-warnings tests/street_unit.mjs
+node --no-warnings tests/street_sim.mjs   # ten minutes on real streets: no U-turns, nobody in a building, cars in lane
 node tests/browser/street.js "$OUT"
 PSQL "DELETE FROM street_peds; UPDATE settings SET value = '0' WHERE key = 'street.crime_cooldown_s'" >/dev/null
 node tests/browser/street2.js "$OUT"

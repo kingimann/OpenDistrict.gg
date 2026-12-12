@@ -50,6 +50,8 @@ interface QueuedTile {
 }
 
 const MAX_IN_FLIGHT = 4;
+// ?routes=1: draw everyone's planned route over the street (to watch how they move)
+const ROUTES = typeof location !== "undefined" && new URLSearchParams(location.search).get("routes") === "1";
 // building kinds that bring people out (street life)
 const BUSY = new Set(["retail", "office", "restaurant", "nightclub", "hotel", "complex", "casino"]);
 // Tiles are fetched in fixed blocks (server migration 017): 2 x 2 tiles of buildings, 4 x 4 of roads and areas, so a
@@ -1132,6 +1134,13 @@ export class GameMap {
     }
     let area: string | null = null;
     const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+    // whether this part's building outlines are in yet (nobody is put on the street before: they would walk through them)
+    let ready = false;
+    for (const t of this.tiles.values()) {
+      if (t.layer !== "buildings" || t.state !== "ready") continue;
+      const m = 2 ** t.z;
+      if (mx >= t.x / m && mx < (t.x + 1) / m && my >= t.y / m && my < (t.y + 1) / m) { ready = true; break; }
+    }
     for (const t of this.tiles.values()) {
       if (t.layer !== "areas" || t.state !== "ready") continue;
       for (const a of t.areas) {
@@ -1141,7 +1150,7 @@ export class GameMap {
         if (inside && (area === null || a.k === "water" || (a.k in { park: 1, wood: 1, grass: 1 } && area !== "water"))) area = a.k;
       }
     }
-    const info: TileInfo = { buildings, busy, condition: buildings ? cond / buildings : 70, area };
+    const info: TileInfo = { buildings, busy, condition: buildings ? cond / buildings : 70, area, ready };
     this.tileInfos.set(key, info);
     return info;
   }
@@ -1161,6 +1170,7 @@ export class GameMap {
     if (t - this.streetDrawn < 33) return;
     this.streetDrawn = t;
     this.street.setRoads(this.roadLinesCached());
+    this.street.setBuildings(this.buildingsCached());
     const ctx = this.octx;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.width, this.height);
@@ -1174,6 +1184,21 @@ export class GameMap {
     // cars under people
     const onFoot = (x: Person): number => (x.kind === "car" || x.kind === "traffic" ? 0 : 1);
     people.sort((a, b) => onFoot(a) - onFoot(b));
+    if (ROUTES) {
+      // the route overlay: everyone's planned way, faintly, with where it ends
+      ctx.lineWidth = 1.5;
+      for (const p of people) {
+        const r = this.street.routeOf(p);
+        if (!r || r.length < 4) continue;
+        ctx.strokeStyle = p.kind === "traffic" || p.kind === "car" ? "rgba(120, 180, 255, 0.45)" : p.kind === "police" ? "rgba(90, 120, 255, 0.6)" : "rgba(255, 220, 120, 0.4)";
+        ctx.beginPath();
+        ctx.moveTo(this.sx(r[0]!), this.sy(r[1]!));
+        for (let i = 2; i < r.length; i += 2) ctx.lineTo(this.sx(r[i]!), this.sy(r[i + 1]!));
+        ctx.stroke();
+        ctx.fillStyle = ctx.strokeStyle;
+        ctx.fillRect(this.sx(r[r.length - 2]!) - 2, this.sy(r[r.length - 1]!) - 2, 4, 4);
+      }
+    }
     for (const p of people) drawPerson(ctx, p, this.sx(p.x), this.sy(p.y), size);
     // for the browser tests: how many are out, and where one of each kind is on screen
     const ds = this.overlay.dataset;
@@ -1189,6 +1214,17 @@ export class GameMap {
 
   // roadLines() makes a new array each call; the street keeps its graph while the road tiles stay the same.
   private roadCache: { sig: string; lines: Array<{ k: string; o: number; pts: Float64Array }> } | null = null;
+  // The building outlines loaded (for the street: nobody walks through one), the same array while the tiles stay.
+  private buildingCache: { sig: string; list: Array<{ minX: number; minY: number; maxX: number; maxY: number; rings: Float64Array[] }> } | null = null;
+  private buildingsCached(): Array<{ minX: number; minY: number; maxX: number; maxY: number; rings: Float64Array[] }> {
+    let sig = "";
+    const ready = [...this.tiles.values()].filter((t) => t.layer === "buildings" && t.state === "ready" && t.buildings);
+    for (const t of ready) sig += `${t.key};`;
+    if (this.buildingCache && this.buildingCache.sig === sig) return this.buildingCache.list;
+    this.buildingCache = { sig, list: ready.flatMap((t) => t.buildings!) };
+    return this.buildingCache.list;
+  }
+
   private roadLinesCached(): Array<{ k: string; o: number; pts: Float64Array }> {
     let sig = "";
     for (const t of this.tiles.values()) if (t.layer === "roads" && t.state === "ready") sig += `${t.key};`;

@@ -5,6 +5,7 @@
 // secrets (OPENWAR_DB_*, as the game server) plus:
 //   OPENWAR_OVERPASS_URL    comma-separated Overpass servers, tried in turn when one is busy or fails
 //   OPENWAR_MAPPER_MAX      tiles per call (default 1 here)
+// and the tile cache (Storage bucket openwar-osm, tools/tile_cache.py), read with the runtime's service key.
 // GET /openwar-map/__edge reports what the runtime offers.
 import { loadOkayScript } from "./openwar-mapper.js";
 
@@ -42,6 +43,12 @@ Deno.serve(async (req: Request) => {
       args: ["openwar-mapper", "once"],
       env: {
         OPENWAR_MAPPER_MAX: "1", OPENWAR_MAPPER_GAP_MS: "0",
+        // the tile cache: city extracts cut into zoom-16 pieces in the project's private Storage bucket, read with the
+        // service key the runtime provides (never sent to the page); a piece found there skips Overpass
+        ...(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY ? {
+          OPENWAR_TILE_CACHE: `${env.SUPABASE_URL}/storage/v1/object/openwar-osm`,
+          OPENWAR_TILE_CACHE_KEY: env.SUPABASE_SERVICE_ROLE_KEY,
+        } : {}),
         // the servers in a different order each call, so the load (and any server's limits) is spread
         OPENWAR_OVERPASS_URL: shuffled(OVERPASS).join(","),
         ...env,
