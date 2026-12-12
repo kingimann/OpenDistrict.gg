@@ -33,6 +33,44 @@ const esc = (s: unknown): string =>
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 lockBrowserUi();
+
+// ---- the first-load screen (index.html #splash): real steps, tips, then a fade into the map
+
+const TIPS = [
+  "Every building on the map is real. Every business in it is ours.",
+  "Walk to a shop or a restaurant to find odd jobs.",
+  "Better flats unlock as you level up.",
+  "Your property earns money while you are away.",
+  "Going home is free once every 30 minutes.",
+  "Guests have 24 hours to save their progress.",
+];
+let splashDone = false;
+function splash(pct: number, step: string): void {
+  if (splashDone) return;
+  const bar = document.getElementById("splash-bar");
+  if (bar) bar.style.width = `${pct}%`;
+  const el = document.getElementById("splash-step");
+  if (el) el.textContent = step;
+}
+function hideSplash(): void {
+  if (splashDone) return;
+  splashDone = true;
+  const el = document.getElementById("splash");
+  if (!el) return;
+  (document.getElementById("splash-bar") as HTMLElement | null)?.style.setProperty("width", "100%");
+  el.classList.add("gone");
+  window.setTimeout(() => el.remove(), 600);
+}
+{
+  let tip = 0;
+  const timer = window.setInterval(() => {
+    const el = document.getElementById("splash-tip");
+    if (!el || splashDone) return window.clearInterval(timer);
+    el.textContent = TIPS[++tip % TIPS.length]!;
+  }, 2600);
+  splash(25, "Opening the map…");
+  window.setTimeout(hideSplash, 8000);   // never in the way for long
+}
 const map = new GameMap($<HTMLCanvasElement>("map"));
 // Live events: Supabase Realtime when the page is configured for it (config.json, written when OpenWar is deployed on
 // Supabase), else the native server's SSE stream.
@@ -170,6 +208,7 @@ async function loadMe(): Promise<void> {
 }
 
 function openAuth(register: boolean, claim = false): void {
+  hideSplash();
   registering = register;
   claiming = claim;
   $("auth-title").textContent = claim ? "Save your progress" : register ? "Create an account" : "Welcome back";
@@ -757,6 +796,7 @@ function cityRow(c: StartCity): string {
 async function openStart(): Promise<void> {
   const dlg = $<HTMLDialogElement>("start");
   if (dlg.open) return;
+  hideSplash();
   try {
     cities = await Api.get<StartCity[]>("/api/travel/cities");
   } catch {
@@ -787,6 +827,7 @@ async function startIn(cityId: number): Promise<void> {
     applyTravel(st);
     await loadMe();
     if (st.home) {
+      cityCard(cities?.find((c) => c.id === cityId)?.name ?? "your new home");
       map.flyTo(st.home.lon, st.home.lat, 17.5);
       toast(`Welcome home: a run-down flat at ${st.home.label}, $${st.home.rentPerHour}/hour. Shops and restaurants nearby have odd jobs.`, "good");
     }
@@ -1032,9 +1073,20 @@ async function runSearch(): Promise<void> {
   }
 }
 
+// A short "Travelling to …" card while a far-away city streams in.
+function cityCard(name: string): void {
+  const card = $("citycard");
+  $("citycard-name").textContent = name;
+  card.classList.remove("out");
+  card.hidden = false;
+  window.setTimeout(() => card.classList.add("out"), 1400);
+  window.setTimeout(() => (card.hidden = true), 1950);
+}
+
 $("search-results").addEventListener("click", (e) => {
   const li = (e.target as HTMLElement).closest<HTMLElement>("li[data-kind]");
   if (!li) return;
+  if (li.dataset.kind === "city" || li.dataset.kind === "world") cityCard((li.textContent ?? "").replace(/^\s*(city|world)\s*/, "").split(",")[0]!.trim());
   $("search-results").hidden = true;
   const isProperty = li.dataset.kind === "property";
   // a city: straight to street level, where its buildings stream in (zoom 15 shows buildings)
@@ -1053,15 +1105,14 @@ document.addEventListener("click", (e) => {
 let streamingSince = 0;
 let streamingTimer = 0;
 map.onView((v) => {
+  if (!splashDone && v.loading === 0 && performance.now() > 600) hideSplash();
   const hint = $("zoom-hint");
   if (v.streaming > 0) {
     const now = performance.now();
     if (!streamingSince) streamingSince = now;
     window.clearTimeout(streamingTimer);
     if (now - streamingSince < 12000) {
-      hint.textContent = "Loading this part of the world…";
-      hint.classList.add("loading");
-      hint.hidden = false;
+      hint.hidden = true;   // the map shimmers over the areas still coming in
       streamingTimer = window.setTimeout(() => map.reportView(), 12100 - (now - streamingSince));
     } else if (now - streamingSince < 20000) {
       hint.textContent = "Part of this area is not on the map yet";
@@ -1142,6 +1193,7 @@ async function start(): Promise<void> {
     // no config: everything from this site
   }
   map.start();
+  splash(45, "Finding your city…");
   try {
     const regions = await Api.get<Region[]>("/api/regions");
     const home = regions.find((r) => r.properties > 0) ?? regions[0];
@@ -1154,7 +1206,9 @@ async function start(): Promise<void> {
   } catch (e) {
     toast("The server is not reachable: " + message(e), true);
   }
+  splash(65, "Signing you in…");
   await loadMe();
+  splash(85, "Drawing the streets…");
   openLive();
   void updater.start(async (version) => {
     const list = await changelog();

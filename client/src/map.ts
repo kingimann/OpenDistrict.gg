@@ -713,7 +713,35 @@ export class GameMap {
     }
 
     if (this.zoom >= 16) this.drawRoadNames(roadTiles);
+    this.drawLoading();
     this.drawJourney();
+  }
+
+  // A soft light sweeping over the tiles still loading (instead of a "loading" message); static with reduced motion.
+  private drawLoading(): void {
+    const loading = [...this.tiles.values()].filter((t) => t.state === "loading" && (t.layer === "buildings" || t.layer === "roads"));
+    if (loading.length === 0) return;
+    const ctx = this.ctx;
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    const now = performance.now();
+    const seen = new Set<string>();
+    for (const t of loading) {
+      const k = `${t.z}/${t.x}/${t.y}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const n = 2 ** t.z;
+      const x0 = this.sx(t.x / n), y0 = this.sy(t.y / n), x1 = this.sx((t.x + 1) / n), y1 = this.sy((t.y + 1) / n);
+      if (x1 < 0 || y1 < 0 || x0 > this.width || y0 > this.height) continue;
+      const w = x1 - x0;
+      const p = still ? 0.5 : ((now / 1400) % 1);
+      const g = ctx.createLinearGradient(x0 - w + p * 3 * w, y0, x0 + p * 3 * w, y1);
+      g.addColorStop(0, "rgba(212, 168, 67, 0)");
+      g.addColorStop(0.5, "rgba(212, 168, 67, 0.07)");
+      g.addColorStop(1, "rgba(212, 168, 67, 0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(x0, y0, w, y1 - y0);
+    }
+    if (!still) this.dirty = true;   // keep sweeping while anything loads
   }
 
   private linePath(pts: Float64Array, from = 0): void {
