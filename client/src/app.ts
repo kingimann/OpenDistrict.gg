@@ -5,7 +5,7 @@ import * as Api from "./api.js";
 import { GameMap } from "./map.js";
 import { LiveEvents } from "./live.js";
 import type {
-  ActionReply, Credentials, GameEvent, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
+  ActionReply, Credentials, GameEvent, TileLoaded, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
   Region, SearchHit, TokenReply,
 } from "./generated/messages.js";
 
@@ -284,8 +284,33 @@ $("search").addEventListener("submit", (e) => {
   e.preventDefault();
   const first = $("search-results").querySelector<HTMLElement>("li[data-kind]");
   if (first) first.click();
-  else void runSearch();
+  else void searchWorld();
 });
+
+// Places anywhere in the world, from OpenStreetMap's Nominatim geocoder: only when the player presses Enter and the
+// game's own search found nothing (Nominatim's usage policy: no search-as-you-type, at most one request a second).
+let lastWorldSearch = 0;
+interface NominatimPlace {
+  display_name: string;
+  lat: string;
+  lon: string;
+}
+async function searchWorld(): Promise<void> {
+  const q = searchInput.value.trim();
+  if (q.length < 2 || performance.now() - lastWorldSearch < 1100) return;
+  lastWorldSearch = performance.now();
+  const box = $("search-results");
+  box.innerHTML = `<li class="muted">Searching the world…</li>`;
+  box.hidden = false;
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&q=${encodeURIComponent(q)}`);
+    const list = (await res.json()) as NominatimPlace[];
+    box.innerHTML = list.length === 0 ? `<li class="muted">No place found</li>` : list.map((p) =>
+      `<li data-kind="world" data-id="0" data-lon="${esc(p.lon)}" data-lat="${esc(p.lat)}"><small>world</small> ${esc(p.display_name)}</li>`).join("");
+  } catch {
+    box.innerHTML = `<li class="muted">World search is not reachable</li>`;
+  }
+}
 
 async function runSearch(): Promise<void> {
   const q = searchInput.value.trim();
@@ -298,7 +323,7 @@ async function runSearch(): Promise<void> {
   try {
     const list = await Api.get<SearchHit[]>(`/api/search?q=${encodeURIComponent(q)}`);
     if (seq !== searchSeq) return;
-    box.innerHTML = list.length === 0 ? `<li class="muted">No matches</li>` : list.map((r) =>
+    box.innerHTML = list.length === 0 ? `<li class="muted">No matches here: press Enter to search the whole world</li>` : list.map((r) =>
       `<li data-kind="${esc(r.kind)}" data-id="${r.id}" data-lon="${r.lon}" data-lat="${r.lat}"><small>${esc(r.kind)}</small> ${esc(r.label)}</li>`).join("");
     box.hidden = false;
   } catch (e) {
@@ -321,11 +346,21 @@ document.addEventListener("click", (e) => {
 // ---- map state and live updates
 
 map.onView((v) => {
-  $("zoom-hint").hidden = v.buildingsShown;
+  const hint = $("zoom-hint");
+  if (v.streaming > 0) {
+    hint.textContent = "Loading this part of the world from OpenStreetMap…";
+    hint.hidden = false;
+  } else {
+    hint.textContent = v.zoom < 11 ? "Search a city, or zoom in anywhere" : "Zoom in to see buildings";
+    hint.hidden = v.buildingsShown;
+  }
 });
 
 live.onEvent((ev: GameEvent) => {
-  if (ev.kind === "property.owner") {
+  if (ev.kind === "map.tile") {
+    const t = ev.payload as TileLoaded;
+    map.worldTileLoaded(t.z, t.x, t.y);
+  } else if (ev.kind === "property.owner") {
     const change = ev.payload as OwnerChange;
     map.setOwner(change.id, change.owner);
     if (change.id === openProperty) void showProperty(openProperty);

@@ -15,3 +15,16 @@
 * **Derived database:** the game database is a Derivative Database under the ODbL. If it is ever offered publicly,
   the ODbL's share-alike terms apply to it. Game state (owners, money) is not OSM data.
 * **Fictional:** ownership in the game is fictional and has no link to real property or real people.
+
+## Streaming the world (2026-12-12)
+
+* **Overpass:** `openwar-mapper` downloads one zoom-14 tile (about 2 km) at a time when a player first looks at it, at
+  most one request every 3 seconds, backing off a minute when the server is busy, with a User-Agent naming the game.
+  Tiles are kept, so each is downloaded once. Use a server whose rules allow this volume
+  (https://wiki.openstreetmap.org/wiki/Overpass_API#Public_Overpass_API_instances); for many players, run an own
+  Overpass instance or load regional extracts instead.
+* **Nominatim:** the browser asks https://nominatim.openstreetmap.org only when the player presses Enter and the game's
+  own search found nothing: no search-as-you-type, at most one request a second, the browser's Referer identifies the
+  site (https://operations.osmfoundation.org/policies/nominatim/).
+* **World outline:** Natural Earth 1:110m land and land boundaries (public domain), `client/world/world110m.json`,
+  drawn below zoom 11.

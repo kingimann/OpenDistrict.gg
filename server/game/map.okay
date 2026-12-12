@@ -135,6 +135,30 @@ public function Areas(ref pg.Conn c, Box b, long zoom) -> string throws app.ApiE
     return string(r.Get(0, 0))
 }
 
+// The world is streamed in tiles of zoom 14 (migration 007, openwar-mapper). `list` is "14/x/y,14/x/y,...": unknown
+// tiles are queued for the mapper (a failed one again after an hour); the answer (messages.MapTiles) gives each
+// tile's state: wanted, loading, done or failed. At most 40 tiles a request; anything else in the list is ignored.
+public function WantTiles(ref pg.Conn c, string_view list) -> string throws app.ApiError {
+    if (list.length > 1000) {
+        throw app.Fail(400, "too many tiles")
+    }
+    pg.Params p = pg.Params()
+    p.Text(list)
+    pg.Result r = try app.Q(ref c, """
+        WITH req AS (SELECT DISTINCT split_part(t, '/', 1)::int AS z, split_part(t, '/', 2)::int AS x,
+                            split_part(t, '/', 3)::int AS y
+                     FROM unnest(string_to_array($1, ',')) t WHERE t ~ '^14/[0-9]{1,5}/[0-9]{1,5}$'),
+             ok AS (SELECT * FROM req WHERE x < 16384 AND y < 16384 LIMIT 40),
+             ins AS (INSERT INTO map_tiles (z, x, y) SELECT z, x, y FROM ok
+                     ON CONFLICT (z, x, y) DO UPDATE SET state = 'wanted', tries = 0, requested_at = now(), note = NULL
+                         WHERE map_tiles.state = 'failed' AND map_tiles.requested_at < now() - interval '1 hour'
+                     RETURNING z, x, y, state)
+        SELECT json_build_object('tiles', coalesce(json_agg(json_build_object('z', ok.z, 'x', ok.x, 'y', ok.y,
+            'state', coalesce(ins.state, m.state, 'wanted'))), '[]'))::text
+        FROM ok LEFT JOIN ins USING (z, x, y) LEFT JOIN map_tiles m USING (z, x, y)""", p)
+    return string(r.Get(0, 0))
+}
+
 public function Regions(ref pg.Conn c) -> string throws app.ApiError {
     pg.Result r = try app.Q(ref c, """
         SELECT coalesce(json_agg(json_build_object('id', g.id, 'slug', g.slug, 'name', g.name, 'country', g.country,

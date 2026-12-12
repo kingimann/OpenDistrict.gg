@@ -1,0 +1,298 @@
+module main
+import okay.os
+import okay.http
+import okay.dynamic
+import lib.pg
+import lib.fetch
+import game.app
+import game.osmload
+
+// openwar-mapper: streams the world in as players explore. It runs beside openwar-server with the same OPENWAR_DB_*
+// settings: it takes the oldest tile players asked for (map_tiles, state 'wanted', zoom 14), downloads that one tile
+// from the Overpass API, loads it with game/osmload.okay into the region 'world', marks it done and records a
+// "map.tile" event, which the server pushes to every open map (they then reload that part of the map).
+//
+// Being a good citizen of the public Overpass servers (https://dev.overpass-api.de/overpass-doc/en/preface/commons.html):
+// one request at a time, at least OPENWAR_MAPPER_GAP_MS (default 3000) between requests, a User-Agent that names the
+// game, and a pause of a minute when a server says it is busy (429, 504). OPENWAR_OVERPASS_URL picks the server
+// (default https://overpass-api.de/api/interpreter). Large areas made of many ways (Lake Ontario, big parks) are
+// relations: a tile's download lists only their ids, and the mapper fetches the full shape of each one not yet loaded,
+// once.
+//
+//   openwar-mapper              runs until stopped
+//   openwar-mapper once         loads the tiles that are wanted now, then ends (tests)
+
+const string_view kAgent = "OpenWar/0.1 (browser game on OpenStreetMap data; https://github.com/kingimann/openwar)"
+
+struct Tile {
+    public long z = 0
+    public long x = 0
+    public long y = 0
+    public double south = 0.0
+    public double west = 0.0
+    public double north = 0.0
+    public double east = 0.0
+}
+
+function EnvOr(string_view name, string_view fallback) -> string {
+    string v = string("")
+    if (os.Env(name, ref v) && v.Length() > 0) {
+        return v
+    }
+    return string(fallback)
+}
+
+// application/x-www-form-urlencoded value (RFC 3986 unreserved characters kept, the rest %XX).
+function FormEncode(string_view s) -> string {
+    string_view hex = "0123456789ABCDEF"
+    string out = string("")
+    for (unsigned long i = 0; i < s.length; i++) {
+        unsigned char c = s[i]
+        bool keep = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 45 || c == 46
+            || c == 95 || c == 126
+        if (keep) {
+            out.PushByte(c)
+        } else {
+            out.PushByte(37)
+            out.PushByte(hex[(c >> 4) as unsigned long])
+            out.PushByte(hex[(c & 15) as unsigned long])
+        }
+    }
+    return out
+}
+
+// The next wanted tile (or one stuck loading for 10 minutes), marked loading, with its box in degrees.
+function Claim(ref pg.Conn c, ref Tile t) -> bool throws pg.PgError {
+    pg.Result r = try c.Query0("""
+        WITH w AS (SELECT z, x, y FROM map_tiles
+                   WHERE (state = 'wanted' AND requested_at <= now())
+                      OR (state = 'loading' AND requested_at < now() - interval '10 minutes')
+                   ORDER BY requested_at LIMIT 1 FOR UPDATE SKIP LOCKED),
+             u AS (UPDATE map_tiles m SET state = 'loading', tries = tries + 1, requested_at = now()
+                   FROM w WHERE m.z = w.z AND m.x = w.x AND m.y = w.y
+                   RETURNING m.z, m.x, m.y, ST_Transform(ST_TileEnvelope(m.z, m.x, m.y), 4326) AS g)
+        SELECT z, x, y, ST_YMin(g), ST_XMin(g), ST_YMax(g), ST_XMax(g) FROM u""")
+    if (r.Rows() == 0) {
+        return false
+    }
+    t.z = r.Long(0, 0)
+    t.x = r.Long(0, 1)
+    t.y = r.Long(0, 2)
+    t.south = r.Double(0, 3)
+    t.west = r.Double(0, 4)
+    t.north = r.Double(0, 5)
+    t.east = r.Double(0, 6)
+    return true
+}
+
+function Box(Tile t) -> string {
+    return $"{t.south},{t.west},{t.north},{t.east}"
+}
+
+// The Overpass query for a tile: ways and place nodes with their geometry; multipolygon relations by id only.
+function TileQuery(Tile t) -> string {
+    string b = Box(t)
+    string bs = string(b.AsStr())
+    string q = string("[out:json][timeout:120];(")
+    foreach (k in ["building", "highway", "landuse", "leisure", "natural"]) {
+        q.Append($"way[\"{k}\"]({bs.AsStr()});")
+    }
+    q.Append($"node[\"place\"]({bs.AsStr()}););out tags geom;")
+    q.Append($"(relation[\"type\"=\"multipolygon\"][\"natural\"=\"water\"]({bs.AsStr()});")
+    q.Append($"relation[\"type\"=\"multipolygon\"][\"leisure\"]({bs.AsStr()});")
+    q.Append($"relation[\"type\"=\"multipolygon\"][\"landuse\"]({bs.AsStr()}););out ids;")
+    return q
+}
+
+// Sends an Overpass query; the JSON text, or "" after a failure (`busy` set when the server asked to wait).
+function Overpass(string_view url, string_view query, ref bool busy, ref string note) -> string {
+    busy = false
+    string body = string("data=")
+    body.Append(FormEncode(query).AsStr())
+    try {
+        fetch.Reply r = try fetch.Send("POST", url, "application/x-www-form-urlencoded", body.AsStr(), kAgent, 180000,
+            200000000)
+        if (r.status == 429 || r.status == 503 || r.status == 504) {
+            busy = true
+            note = $"overpass busy ({r.status})"
+            return string("")
+        }
+        if (r.status != 200) {
+            note = $"overpass answered {r.status}"
+            return string("")
+        }
+        string_view text = r.body.AsStr()
+        if (text.Find("\"remark\"") >= 0 && text.Find("runtime error") >= 0) {
+            busy = true
+            note = string("overpass ran out of time or memory")
+            return string("")
+        }
+        return string(text)
+    } catch (http.HttpError e) {
+        busy = true
+        note = $"download failed: {http.ErrorText(e).AsStr()}"
+    }
+    return string("")
+}
+
+// The ids of the relations listed in an Overpass answer ("out ids") that are not in areas yet, as "1,2,3".
+function MissingRelations(ref pg.Conn c, string_view text) -> string throws pg.PgError {
+    string ids = string("")
+    try {
+        dynamic doc = try dynamic.ParseJson(text)
+        if (!doc.IsMap() || !doc.Has("elements")) {
+            return ids
+        }
+        ref dynamic els = doc.GetKey("elements")
+        for (unsigned long i = 0; i < els.Count(); i++) {
+            ref dynamic el = els.Get(i as long)
+            if (el.Has("type") && el.GetKey("type").AsString() == "relation" && !el.Has("members")) {
+                if (ids.Length() > 0) {
+                    ids.Append(",")
+                }
+                ids.AppendI64(el.GetKey("id").AsLong())
+            }
+        }
+    } catch (dynamic.JsonError e) {
+        return string("")
+    }
+    if (ids.Length() == 0) {
+        return ids
+    }
+    pg.Params p = pg.Params()
+    p.Text($"{{{ids.AsStr()}}}")
+    pg.Result r = try c.Query("""SELECT coalesce(string_agg(id::text, ','), '') FROM unnest($1::bigint[]) id
+        WHERE NOT EXISTS (SELECT 1 FROM areas a WHERE a.osm_type = 'r' AND a.osm_id = id)""", p)
+    return string(r.Get(0, 0))
+}
+
+function Finish(ref pg.Conn c, Tile t, string_view state, long elements, string_view note, bool retryLater) throws pg.PgError {
+    pg.Params p = pg.Params()
+    p.Long(t.z)
+    p.Long(t.x)
+    p.Long(t.y)
+    p.Text(state)
+    p.Long(elements)
+    p.Text(note)
+    p.Bool(retryLater)
+    try c.Query("""UPDATE map_tiles SET state = $4, elements = $5, note = nullif($6, ''),
+        done_at = CASE WHEN $4 = 'done' THEN now() END,
+        requested_at = CASE WHEN $7 THEN now() + interval '1 minute' ELSE requested_at END
+        WHERE z = $1 AND x = $2 AND y = $3""", p)
+    if (state == "done") {
+        pg.Params e = pg.Params()
+        e.Text($"{{\"z\":{t.z},\"x\":{t.x},\"y\":{t.y}}}")
+        try c.Query("INSERT INTO events (region_id, player_id, kind, payload) VALUES (NULL, NULL, 'map.tile', $1::jsonb)", e)
+    }
+}
+
+// Loads one tile. Whether the Overpass server asked us to slow down.
+function LoadTile(ref pg.Conn c, long world, string_view url, Tile t) -> bool throws pg.PgError {
+    bool busy = false
+    string note = string("")
+    string text = Overpass(url, TileQuery(t).AsStr(), ref busy, ref note)
+    if (text.Length() == 0) {
+        // a busy server: try again later (up to 5 tries); anything else: failed
+        pg.Params p = pg.Params()
+        p.Long(t.z)
+        p.Long(t.x)
+        p.Long(t.y)
+        pg.Result tries = try c.Query("SELECT tries FROM map_tiles WHERE z = $1 AND x = $2 AND y = $3", p)
+        bool again = busy && tries.Rows() > 0 && tries.Long(0, 0) < 5
+        try Finish(ref c, t, if (again) "wanted" else "failed", 0, note.AsStr(), again)
+        print($"tile {t.z}/{t.x}/{t.y}: {note.AsStr()}")
+        return busy
+    }
+    osmload.Counts n = osmload.Counts()
+    string name = $"tile {t.z}/{t.x}/{t.y}"
+    try osmload.LoadText(ref c, world, name.AsStr(), text.AsStr(), ref n)
+    long elements = n.properties + n.roads + n.places + n.areas + n.skipped
+    // the full shapes of relations not loaded yet, ten at a time, each group tried up to three times
+    string missing = try MissingRelations(ref c, text.AsStr())
+    List<string> groups = List<string>()
+    string group = string("")
+    long inGroup = 0
+    foreach (id in missing.AsStr().Split(",")) {
+        if (id.length == 0) {
+            continue
+        }
+        if (inGroup > 0) {
+            group.Append(",")
+        }
+        group.Append(id)
+        inGroup++
+        if (inGroup == 10) {
+            groups.Push(group)
+            group = string("")
+            inGroup = 0
+        }
+    }
+    if (inGroup > 0) {
+        groups.Push(group)
+    }
+    for (unsigned long gi = 0; gi < groups.Length(); gi++) {
+        string q = $"[out:json][timeout:120];relation(id:{groups.Get(gi).AsStr()});out tags geom;"
+        for (long attempt = 0; attempt < 3; attempt++) {
+            string rel = Overpass(url, q.AsStr(), ref busy, ref note)
+            if (rel.Length() > 0) {
+                try osmload.LoadText(ref c, world, name.AsStr(), rel.AsStr(), ref n)
+                break
+            }
+            print($"{name.AsStr()}: relations {groups.Get(gi).AsStr()}: {note.AsStr()}")
+            if (!busy) {
+                break
+            }
+            os.SleepMs(20000)
+        }
+    }
+    try Finish(ref c, t, "done", elements, "", false)
+    print($"{name.AsStr()}: {n.properties} properties, {n.roads} roads, {n.areas} areas, {n.places} places")
+    return busy
+}
+
+function Run(bool once) -> int throws pg.PgError {
+    app.Config cfg = app.ConfigFromEnv()
+    cfg.db.host = try pg.ResolveHost(cfg.db.host.AsStr())
+    cfg.db.application = string("openwar-mapper")
+    string url = EnvOr("OPENWAR_OVERPASS_URL", "https://overpass-api.de/api/interpreter")
+    long gap = 3000
+    long g = 0
+    if (ParseI64(EnvOr("OPENWAR_MAPPER_GAP_MS", "3000").AsStr(), ref g) && g >= 0) {
+        gap = g
+    }
+    pg.Conn c = try pg.Connect(cfg.db)
+    pg.Result w = try c.Query0("SELECT id FROM regions WHERE slug = 'world'")
+    if (w.Rows() == 0) {
+        print("no region 'world': run `openwar-server migrate` first")
+        return 1
+    }
+    long world = w.Long(0, 0)
+    print($"openwar-mapper: loading wanted tiles from {url.AsStr()}")
+    while (true) {
+        Tile t = Tile()
+        if (!c.IsOpen()) {
+            c = try pg.Connect(cfg.db)
+        }
+        if (!(try Claim(ref c, ref t))) {
+            if (once) {
+                return 0
+            }
+            os.SleepMs(1000)
+            continue
+        }
+        bool busy = try LoadTile(ref c, world, url.AsStr(), t)
+        os.SleepMs(if (busy) 60000 else gap)
+    }
+    return 0
+}
+
+function main() -> int {
+    List<string> args = os.Args()
+    bool once = args.Length() > 1 && args.Get(1).AsStr() == "once"
+    try {
+        return try Run(once)
+    } catch (pg.PgError e) {
+        print($"database: {pg.ErrorText(e).AsStr()}")
+    }
+    return 1
+}

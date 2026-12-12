@@ -3,11 +3,13 @@
 // from the game server in tiles (the slippy-map grid), each tile one request, cached, so the map loads as the player
 // moves and old tiles are reused. Pan with a drag (with inertia), zoom with the wheel, a pinch, a double tap or +/-,
 // tap a building to select it.
-import { getPublic } from "./api.js";
+import { getPublic, post } from "./api.js";
 import { TILE, boundsOf, inRing, latToY, lonToX, project, tileBox, type Bounds } from "./geo.js";
-import type { MapAreas, MapBuildings, MapRoads } from "./generated/messages.js";
+import type { MapAreas, MapBuildings, MapRoads, MapTiles } from "./generated/messages.js";
 
-const MIN_ZOOM = 3;
+const MIN_ZOOM = 2;
+// Below this zoom the world outline (Natural Earth, public domain) is drawn instead of streamed map data.
+const OUTLINE_BELOW = 11;
 const MAX_ZOOM = 20;
 export const BUILDINGS_FROM = 15;
 const ROADS_FROM = 12;
@@ -90,7 +92,13 @@ export interface ViewInfo {
   zoom: number;
   buildingsShown: boolean;
   loading: number;
+  // tiles of the world in view that the server is still fetching from OpenStreetMap
+  streaming: number;
 }
+
+// The world is streamed in tiles of this zoom (server migration 007, openwar-mapper).
+const WORLD_Z = 14;
+const WANT_FROM = 13;
 
 export class GameMap {
   private readonly ctx: CanvasRenderingContext2D;
@@ -113,6 +121,10 @@ export class GameMap {
   private anim: { from: [number, number, number]; to: [number, number, number]; start: number; ms: number } | null = null;
   private velocity: { vx: number; vy: number; t: number } | null = null;
   private fetchTimer = 0;
+  // state of each streamed world tile we asked about ("14/x/y" -> wanted, loading, done, failed), and when we last asked
+  private readonly world = new Map<string, { state: string; asked: number }>();
+  // the world outline: land polygons and country borders, projected
+  private outline: { land: Float64Array[]; borders: Float64Array[] } | null = null;
   private readonly selectListeners: Array<(id: number) => void> = [];
   private readonly viewListeners: Array<(v: ViewInfo) => void> = [];
 
@@ -126,6 +138,13 @@ export class GameMap {
 
   start(): void {
     this.resize();
+    void fetch("/world/world110m.json")
+      .then((r) => r.json() as Promise<{ land: number[][]; borders: number[][] }>)
+      .then((w) => {
+        this.outline = { land: w.land.map(project), borders: w.borders.map(project) };
+        this.dirty = true;
+      })
+      .catch(() => undefined);
     const frame = (t: number): void => {
       this.step(t);
       if (this.dirty) this.draw();
@@ -268,9 +287,58 @@ export class GameMap {
       }
     }
     this.evict();
+    void this.askWorld();
+    this.emitView(loading);
+  }
+
+  private emitView(loading: number): void {
+    const streaming = this.worldInView().filter((k) => this.world.get(k)?.state !== "done").length;
     for (const f of this.viewListeners) {
-      f({ zoom: this.zoom, buildingsShown: this.zoom >= BUILDINGS_FROM, loading });
+      f({ zoom: this.zoom, buildingsShown: this.zoom >= BUILDINGS_FROM, loading, streaming });
     }
+  }
+
+  // The streamed world tiles ("14/x/y") covering the view, when zoomed in enough to want them.
+  private worldInView(): string[] {
+    if (this.zoom < WANT_FROM || this.width === 0) return [];
+    const n = 2 ** WORLD_Z;
+    const x0 = Math.max(0, Math.floor(this.wx(0) * n)), x1 = Math.min(n - 1, Math.floor(this.wx(this.width) * n));
+    const y0 = Math.max(0, Math.floor(this.wy(0) * n)), y1 = Math.min(n - 1, Math.floor(this.wy(this.height) * n));
+    const out: string[] = [];
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) out.push(`${WORLD_Z}/${x}/${y}`);
+    return out.slice(0, 40);
+  }
+
+  // Tells the server which world tiles are in view (it fetches the missing ones from OpenStreetMap); asks again about
+  // a tile that is not done at most every 20 seconds.
+  private async askWorld(): Promise<void> {
+    const now = performance.now();
+    const ask = this.worldInView().filter((k) => {
+      const w = this.world.get(k);
+      return !w || (w.state !== "done" && now - w.asked > 20000);
+    });
+    if (ask.length === 0) return;
+    for (const k of ask) this.world.set(k, { state: this.world.get(k)?.state ?? "wanted", asked: now });
+    try {
+      const r = await post<MapTiles>(`/api/map/want?tiles=${ask.join(",")}`);
+      for (const t of r.tiles) this.world.set(`${t.z}/${t.x}/${t.y}`, { state: t.state, asked: now });
+    } catch {
+      // asked again on a later view change
+    }
+    this.emitView(0);
+  }
+
+  // A world tile has been loaded (a "map.tile" event): cached map data over it is fetched again.
+  worldTileLoaded(z: number, x: number, y: number): void {
+    this.world.set(`${z}/${x}/${y}`, { state: "done", asked: performance.now() });
+    const n = 2 ** z;
+    const ax0 = x / n, ax1 = (x + 1) / n, ay0 = y / n, ay1 = (y + 1) / n;
+    for (const [key, t] of this.tiles) {
+      const m = 2 ** t.z;
+      if ((t.x + 1) / m <= ax0 || t.x / m >= ax1 || (t.y + 1) / m <= ay0 || t.y / m >= ay1) continue;
+      if (t.state !== "loading") this.tiles.delete(key);
+    }
+    this.changed();
   }
 
   private async fetchTile(layer: Layer, z: number, x: number, y: number, detail: number): Promise<void> {
@@ -303,9 +371,7 @@ export class GameMap {
     this.dirty = true;
     let loading = 0;
     for (const v of this.tiles.values()) if (v.state === "loading") loading++;
-    if (loading === 0) {
-      for (const f of this.viewListeners) f({ zoom: this.zoom, buildingsShown: this.zoom >= BUILDINGS_FROM, loading });
-    }
+    if (loading === 0) this.emitView(0);
   }
 
   // Least recently used tiles go when the cache is full.
@@ -362,8 +428,32 @@ export class GameMap {
     this.dirty = false;
     const ctx = this.ctx;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    ctx.fillStyle = "#0d0f12";
-    ctx.fillRect(0, 0, this.width, this.height);
+    if (this.zoom < OUTLINE_BELOW) {
+      // the whole world: sea, land and borders from the outline
+      ctx.fillStyle = "#101b27";
+      ctx.fillRect(0, 0, this.width, this.height);
+      if (this.outline) {
+        ctx.beginPath();
+        this.ringPath(this.outline.land);
+        ctx.fillStyle = "#16181d";
+        ctx.fill("evenodd");
+        ctx.strokeStyle = "#2c3038";
+        ctx.lineWidth = 0.8;
+        const s0 = this.scale, ox0 = this.width / 2 - this.cx * s0, oy0 = this.height / 2 - this.cy * s0;
+        ctx.beginPath();
+        for (const b of this.outline.borders) {
+          for (let i = 0; i + 1 < b.length; i += 2) {
+            const x = b[i]! * s0 + ox0, y = b[i + 1]! * s0 + oy0;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+        }
+        ctx.stroke();
+      }
+    } else {
+      ctx.fillStyle = "#0d0f12";
+      ctx.fillRect(0, 0, this.width, this.height);
+    }
 
     // areas: land use first, then green, then water on top
     const areas: Area[] = [];

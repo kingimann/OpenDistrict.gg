@@ -146,6 +146,20 @@ export interface AreaShape {
 export interface MapAreas {
   areas: AreaShape[];
 }
+export interface TileState {
+  z: number;
+  x: number;
+  y: number;
+  state: string;
+}
+export interface MapTiles {
+  tiles: TileState[];
+}
+export interface TileLoaded {
+  z: number;
+  x: number;
+  y: number;
+}
 export interface GameEvent {
   id: number;
   kind: string;

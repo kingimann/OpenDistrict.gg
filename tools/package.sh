@@ -6,13 +6,15 @@
 set -eu
 cd "$(dirname "$0")/.."
 bash tools/build_client.sh >/dev/null
-(cd server && okayscript build main.okay -o ../build/openwar-server && okayscript build import.okay -o ../build/openwar-import)
+(cd server && okayscript build main.okay -o ../build/openwar-server && okayscript build import.okay -o ../build/openwar-import \
+  && okayscript build mapper.okay -o ../build/openwar-mapper)
 NAME=openwar-$(date -u +%Y%m%d)-linux-x64
 OUT=release/$NAME
 rm -rf "$OUT"; mkdir -p "$OUT/bin" "$OUT/client" "$OUT/tools"
-cp build/openwar-server build/openwar-import "$OUT/bin/"
+cp build/openwar-server build/openwar-import build/openwar-mapper "$OUT/bin/"
 # Not stripped: a stripped OkayScript executable crashes at start (segfault; reported to the engine, docs/OKAYSCRIPT_GAPS.md).
 cp client/index.html client/style.css "$OUT/client/"
+cp -r client/world "$OUT/client/world"
 cp -r client/dist "$OUT/client/dist"
 find "$OUT/client/dist" -name '*.map' -delete
 cp -r server/migrations "$OUT/migrations"

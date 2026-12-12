@@ -20,7 +20,7 @@ browser ──HTTP(S)──▶ openwar-server (OkayScript) ──PostgreSQL over
 `pgcrypto` 1.3 and `postgis` 3.3.7 are installed in the `extensions` schema. pgcrypto is still used for one thing:
 checking bcrypt hashes of accounts made before the switch to Argon2id (each is replaced at its next sign-in).
 
-## 2. A role for the game (owner to run, not yet done)
+## 2. A role for the game (done on 2026-12-12 through the Management API)
 
 OpenWar should not log in as the project's `postgres` user. In the SQL editor (choose a long random password and
 keep it in a secret store):
@@ -33,7 +33,12 @@ REVOKE ALL ON SCHEMA openwar FROM PUBLIC;
 GRANT USAGE ON SCHEMA extensions TO openwar;
 ```
 
-The role owns its schema and nothing else; it cannot read or change OkayEngine's tables in `public`.
+The role owns its schema and nothing else; it cannot read or change OkayEngine's tables in `public`. (Creating the
+schema with `AUTHORIZATION openwar` needs the admin to be a member of the role on PostgreSQL 16+: `GRANT openwar TO
+current_user` first.) The password set on 2026-12-12 was random and kept only in the build container, which is
+temporary: **set a new one** (`ALTER ROLE openwar PASSWORD '...'` in the SQL editor) and put it in `openwar.env`.
+
+Migrations 001–007 were applied and downtown Toronto loaded on 2026-12-12; `./run.sh migrate` finds nothing to do.
 
 ## 3. Build
 

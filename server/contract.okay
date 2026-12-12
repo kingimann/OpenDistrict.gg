@@ -23,6 +23,8 @@ function main() -> int {
     typescript.Declare<messages.MapBuildings>(ref c)
     typescript.Declare<messages.MapRoads>(ref c)
     typescript.Declare<messages.MapAreas>(ref c)
+    typescript.Declare<messages.MapTiles>(ref c)
+    typescript.Declare<messages.TileLoaded>(ref c)
     typescript.Declare<messages.GameEvent>(ref c)
     typescript.Declare<messages.OwnerChange>(ref c)
     typescript.Declare<messages.StreamHello>(ref c)

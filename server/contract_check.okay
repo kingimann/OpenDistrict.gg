@@ -34,6 +34,8 @@ function CheckAs(string_view type, string_view text) -> string {
     if (type == "MapBuildings") { return Check<messages.MapBuildings>(text) }
     if (type == "MapRoads") { return Check<messages.MapRoads>(text) }
     if (type == "MapAreas") { return Check<messages.MapAreas>(text) }
+    if (type == "MapTiles") { return Check<messages.MapTiles>(text) }
+    if (type == "TileLoaded") { return Check<messages.TileLoaded>(text) }
     if (type == "GameEvent") { return Check<messages.GameEvent>(text) }
     if (type == "List<GameEvent>") { return Check<List<messages.GameEvent>>(text) }
     if (type == "OwnerChange") { return Check<messages.OwnerChange>(text) }

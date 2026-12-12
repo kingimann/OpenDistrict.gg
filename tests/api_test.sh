@@ -20,6 +20,7 @@ field() { python3 -c "import sys,json; d=json.load(sys.stdin); print(eval('d'+sy
 
 # OpenWar lives in its own schema (the Supabase project is shared with OkayEngine, which owns `public`).
 PSQL "DROP SCHEMA IF EXISTS openwar CASCADE" 2>/dev/null
+[ -x build/openwar-mapper ] || { echo "build build/openwar-mapper first"; exit 1; }
 PUBLIC_BEFORE=$(PSQL "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public'")
 ./build/openwar-server migrate >/dev/null || { echo "migrate failed"; exit 1; }
 OPENWAR_DB_PORT=5432 OPENWAR_DB_USER=openwar OPENWAR_DB_PASSWORD=$CHECK_PASSWORD ./build/openwar-import region test-city "Test City" CA -79.40 43.64 -79.37 43.66 >/dev/null
@@ -124,6 +125,22 @@ ok "$(echo "$codes" | grep -c '^409$')" "19" "the other 19 are told it is owned"
 ok "$(PSQL "SELECT count(*) FROM ledger WHERE kind = 'purchase' AND ref_id = 2 AND player_id <> 1")" "1" "one purchase in the ledger"
 ok "$(PSQL "SELECT count(*) FROM players WHERE cash <> (SELECT sum(amount) FROM ledger l WHERE l.player_id = players.id)")" "0" "every player's ledger adds up"
 
+echo "streaming the world (a Paris tile through a fake Overpass server and openwar-mapper)"
+PX=8299; PY=5636
+python3 tests/fake_overpass.py 18090 tests/fixtures/overpass_paris_tile.json & FAKE=$!
+W=$(curl -s -XPOST "$B/api/map/want?tiles=14/$PX/$PY,99/1/1,14/$PX/$PY")
+echo "$W" | keep MapTiles
+ok "$(echo "$W" | field '["tiles"].__len__()')" "1" "only valid tiles are taken, once each"
+ok "$(echo "$W" | field '["tiles"][0]["state"]')" "wanted" "an unknown tile is wanted"
+OPENWAR_DB_PORT=5432 OPENWAR_DB_HOST=127.0.0.1 OPENWAR_DB_TLS=disable OPENWAR_DB_USER=openwar OPENWAR_DB_PASSWORD=$CHECK_PASSWORD \
+  OPENWAR_OVERPASS_URL=http://127.0.0.1:18090/api/interpreter OPENWAR_MAPPER_GAP_MS=0 ./build/openwar-mapper once >/dev/null
+kill $FAKE
+ok "$(curl -s -XPOST "$B/api/map/want?tiles=14/$PX/$PY" | field '["tiles"][0]["state"]')" "done" "the mapper loaded it"
+ok "$(curl -s "$B/api/map/buildings?bbox=2.351,48.856,2.354,48.857&z=17" | field '["buildings"][0]["n"]')" "Boulangerie Test" "its building is on the map"
+ok "$(PSQL "SELECT r.slug FROM properties p JOIN regions r ON r.id = p.region_id WHERE p.osm_id = 800001")" "world" "streamed buildings belong to the world region"
+ok "$(curl -s "$B/api/events?after=0" | python3 -c "import sys,json; e=[x for x in json.load(sys.stdin) if x['kind']=='map.tile']; print(e[-1]['payload'])")" "{'x': $PX, 'y': $PY, 'z': 14}" "a map.tile event tells open maps"
+curl -s "$B/api/events?after=0" | python3 -c "import sys,json; print(json.dumps([x for x in json.load(sys.stdin) if x['kind']=='map.tile'][-1]['payload']))" | keep TileLoaded
+
 echo "contract (answers read into the OkayScript message types, strict)"
 curl -s "$B/api/me" -H "Authorization: Bearer $TA" | keep Player
 curl -s "$B/api/my/ledger" -H "Authorization: Bearer $TA" | keep "List<LedgerEntry>"
@@ -135,7 +152,7 @@ curl -s "$B/api/map/areas?bbox=-79.40,43.64,-79.38,43.65&z=16" | keep MapAreas
 for q in "test%20d" "10%20Test%20Street" "P-3" "Testv"; do curl -s "$B/api/search?q=$q" | keep "List<SearchHit>"; done
 curl -s "$B/api/leaderboard" | keep "List<LeaderRow>"
 curl -s "$B/api/events?after=0" | keep "List<GameEvent>"
-curl -s "$B/api/events?after=0" | python3 -c "import sys,json; print(json.dumps(json.load(sys.stdin)[-1]['payload']))" | keep OwnerChange
+curl -s "$B/api/events?after=0" | python3 -c "import sys,json; print(json.dumps([x for x in json.load(sys.stdin) if x['kind']=='property.owner'][-1]['payload']))" | keep OwnerChange
 curl -s -m 1 "$B/api/stream" | grep -m1 '^data: {"player"' | cut -c7- | keep StreamHello
 curl -s -XPOST $B/api/logout -H "Authorization: Bearer $(curl -s -XPOST $B/api/login -H "$J" -d '{"username":"racer1","password":"racer-password"}' | field '["token"]')" | keep OkReply
 curl -s "$B/api/properties/999999" | keep ErrorReply

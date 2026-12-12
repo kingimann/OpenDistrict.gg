@@ -219,6 +219,29 @@ public struct MapAreas : json.Fields {
     @json(required) public List<AreaShape> areas
 }
 
+// A tile of the streamed world (zoom 14, slippy-map numbering) and its state: wanted, loading, done or failed.
+@json(strict)
+public struct TileState : json.Fields {
+    @json(required) public long z
+    @json(required) public long x
+    @json(required) public long y
+    @json(required) public string state
+}
+
+// POST /api/map/want?tiles=14/x/y,...: the state of each tile asked for (unknown ones are now wanted).
+@json(strict)
+public struct MapTiles : json.Fields {
+    @json(required) public List<TileState> tiles
+}
+
+// The payload of a "map.tile" event: this tile of the world has just been loaded; maps showing it reload it.
+@json(strict)
+public struct TileLoaded : json.Fields {
+    @json(required) public long z
+    @json(required) public long x
+    @json(required) public long y
+}
+
 // One event on GET /api/stream (the SSE data) or GET /api/events. player null: public. payload depends on kind
 // (OwnerChange for "property.owner").
 @json(strict)
