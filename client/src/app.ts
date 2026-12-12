@@ -6,6 +6,7 @@ import { GameMap } from "./map.js";
 import { LiveEvents } from "./live.js";
 import { RealtimeEvents, type RealtimeConfig } from "./realtime.js";
 import { Updater, changelog, changelogHtml } from "./updater.js";
+import { ask, lockBrowserUi, fullscreenSupported, toggleFullscreen } from "./ui.js";
 import type {
   ActionReply, Credentials, GameEvent, TileLoaded, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
   Region, SearchHit, TokenReply,
@@ -22,6 +23,7 @@ const esc = (s: unknown): string =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
+lockBrowserUi();
 const map = new GameMap($<HTMLCanvasElement>("map"));
 // Live events: Supabase Realtime when the page is configured for it (config.json, written when OpenWar is deployed on
 // Supabase), else the native server's SSE stream.
@@ -150,7 +152,7 @@ function closePanel(): void {
 }
 $("panel-close").addEventListener("click", closePanel);
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !$<HTMLDialogElement>("auth").open) closePanel();
+  if (e.key === "Escape" && !$<HTMLDialogElement>("auth").open && !$<HTMLDialogElement>("ask").open) closePanel();
 });
 
 const row = (label: string, value: string | number): string => `<dt>${esc(label)}</dt><dd>${value}</dd>`;
@@ -213,7 +215,7 @@ $("panel-body").addEventListener("click", async (e) => {
       openAuth(true);
       return;
     }
-    if (act === "sell" && !confirm("Sell this property? You get back part of its value plus any unpaid income.")) return;
+    if (act === "sell" && !(await ask("Sell this property?", "You get back part of its value plus any unpaid income.", "Sell", true))) return;
     b.disabled = true;
     try {
       const r = await Api.post<ActionReply>(`/api/properties/${openProperty}/${act}`);
@@ -241,6 +243,10 @@ map.onSelect((id) => {
 
 // ---- menu views
 
+$("menu-fullscreen").hidden = !fullscreenSupported();
+document.addEventListener("fullscreenchange", () => {
+  $("menu-fullscreen").textContent = document.fullscreenElement ? "Exit full screen" : "Full screen";
+});
 $("btn-menu").addEventListener("click", (e) => {
   e.stopPropagation();
   $("menu").hidden = !$("menu").hidden;
@@ -256,6 +262,10 @@ $("menu").addEventListener("click", async (e) => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-view]");
   if (!b) return;
   $("menu").hidden = true;
+  if (b.dataset.view === "fullscreen") {
+    toggleFullscreen().catch(() => toast("Full screen is not available here.", true));
+    return;
+  }
   openProperty = 0;
   map.select(0);
   try {

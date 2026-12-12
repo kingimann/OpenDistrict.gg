@@ -18,4 +18,6 @@ node tests/browser/live.js
 PSQL "UPDATE properties SET owner_player_id = NULL, acquired_at = NULL WHERE id = 2"
 node tests/browser/guest.js
 node tests/browser/update.js
+PSQL "UPDATE properties SET owner_player_id = NULL, acquired_at = NULL WHERE id = 2"
+node tests/browser/ingame.js
 echo "screenshots in $OUT"
