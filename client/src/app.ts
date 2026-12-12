@@ -15,7 +15,7 @@ import type { MapPlace } from "./map.js";
 import { findRoute, estimate, durationText, distanceText, metersBetween } from "./travel.js";
 import type {
   ActionReply, Credentials, GameEvent, Inspection, PlaceOffer, PropertyBills, StartCity, TravelMode, TravelState, TileLoaded, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
-  Region, SearchHit, TokenReply, StreetChallenge, StreetContact, StreetGangs, StreetLook, StreetOutcome, PlaceKinds, PlaceNearest, PlaceUse, Places, StreetPlace, StreetReply, StreetStatus,
+  Region, SearchHit, TokenReply, StreetChallenge, StreetContact, StreetGangs, StreetLook, StreetOutcome, PoliceAnswer, PlaceKinds, PlaceNearest, PlaceUse, Places, StreetPlace, StreetReply, StreetStatus,
 } from "./generated/messages.js";
 
 function $<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -982,6 +982,8 @@ function talkActs(): void {
   let html = "";
   if (!me || !travel?.loc) {
     $("talk-line").textContent = "Choose where you start first, then walk up to people.";
+  } else if (p.unit) {
+    $("talk-line").textContent = `“${p.line}”`;
   } else if (p.kind === "car" || p.kind === "traffic") {
     $("talk-line").textContent = p.kind === "car" ? "The patrol car rolls on by." : "Someone on their way somewhere. (Cars you can take come later.)";
   } else if (far === null || far > TALK_M) {
@@ -1238,25 +1240,66 @@ function showHeat(s: StreetStatus): void {
   window.clearInterval(reportTimer);
   const r = s.report, chip = $("report");
   map.setReport(r);
-  if (s.police) toast(s.police, s.police.includes("arrest") || s.police.includes("caught") ? true : "good");
-  if (!r) {
+  map.setUnits(s.units ?? [], s.now ?? new Date().toISOString());
+  if (s.police) toast(s.police, /arrest|fine|Jail|seen you|ran from/.test(s.police) ? true : "good");
+  const chasing = (s.units ?? []).some((u) => u.state === "chasing"), searching = (s.units ?? []).some((u) => u.state === "searching");
+  if (!r && !(s.units ?? []).length) {
     chip.hidden = true;
   } else {
     const tick = (): void => {
-      const left = (Date.parse(r.dueAt) - Date.now()) / 1000;
-      chip.textContent = left > 0 ? `📞 ${r.reason} · police in ${Math.ceil(left)} s` : "Police are searching the area";
+      const left = r ? (Date.parse(r.dueAt) - Date.now()) / 1000 : 0;
+      chip.textContent = chasing ? "🚨 The police are after you: get out of sight" : left > 0 ? `📞 ${r!.reason} · police in ${Math.ceil(left)} s`
+        : searching ? "Police are searching the area" : "Police on the way";
+      chip.classList.toggle("chase", chasing);
     };
     tick();
     chip.hidden = false;
     reportTimer = window.setInterval(tick, 1000);
   }
-  // while the police are coming or looking for you, check again (what they did comes back as `police`)
+  showStop(s.stopped ?? null);
+  // while the police are out, check often (they move, see and stop on the server); otherwise now and then
   window.clearTimeout(streetPoll);
-  if (r || s.wanted > 0) {
-    const wait = r ? Math.max(3000, Math.min(15000, Date.parse(r.dueAt) - Date.now() + 1500)) : 30000;
-    streetPoll = window.setTimeout(() => void loadStreet(), wait);
+  if ((s.units ?? []).length) streetPoll = window.setTimeout(() => void loadStreet(), 2000);
+  else if (r || s.wanted > 0) streetPoll = window.setTimeout(() => void loadStreet(), r ? Math.max(3000, Math.min(15000, Date.parse(r.dueAt) - Date.now() + 1500)) : 30000);
+}
+// Stopped by an officer: pay them off, go quietly, or walk away (they chase you).
+let stopTimer = 0;
+function showStop(st: StreetStatus["stopped"] | null): void {
+  const box = $("stop");
+  window.clearInterval(stopTimer);
+  if (!st) {
+    box.hidden = true;
+    return;
+  }
+  $("stop-who").textContent = st.officer;
+  $("stop-bribe").textContent = `Offer ${money(st.bribe)}`;
+  const tick = (): void => {
+    const left = Math.max(0, Math.ceil((Date.parse(st.until) - Date.now()) / 1000));
+    $("stop-line").textContent = `"Hold it right there." They will take you in ${left > 0 ? `in ${left} s` : "now"} unless you deal with it. Walk away to run: they will chase you.`;
+  };
+  tick();
+  stopTimer = window.setInterval(tick, 1000);
+  box.hidden = false;
+}
+async function answerStop(action: "bribe" | "surrender"): Promise<void> {
+  try {
+    const r = await Api.post<PoliceAnswer>("/api/street/police", { action, key: newKey() });
+    $("stop").hidden = true;
+    toast(r.line, /looks the other way/.test(r.line) ? "good" : true);
+    if (me) showPlayer({ ...me, cash: r.cash });
+    showStreet(r.wanted, r.jailedUntil, undefined);
+    void loadStreet();
+  } catch (err) {
+    toast(message(err), true);
   }
 }
+$("stop-bribe").addEventListener("click", () => void answerStop("bribe"));
+$("stop-quiet").addEventListener("click", () => void answerStop("surrender"));
+$("stop-run").addEventListener("click", () => {
+  $("stop").hidden = true;
+  toast("Run: walk away, out of their sight. They will come after you.", true);
+});
+
 async function loadStreet(): Promise<void> {
   if (!me) return;
   try {
@@ -1973,6 +2016,7 @@ async function start(): Promise<void> {
   } catch {
     // no config: everything from this site
   }
+  void loadPlaceKinds();
   map.start();
   splash(45, "Finding your city…");
   try {
@@ -2102,14 +2146,15 @@ async function loadPlaces(force = false): Promise<void> {
     placesKey = "";   // an older server, or offline: try again later
   }
 }
-void (async () => {
+// Called from start(), once config.json has said where the API is (on GitHub Pages it is not this page's host).
+async function loadPlaceKinds(): Promise<void> {
   try {
     placeKinds = (await Api.post<PlaceKinds>("/api/places/kinds", {})).kinds;
   } catch {
     // an older server: the built-in list
   }
   applyPlaceKinds();
-})();
+}
 window.setInterval(() => void loadPlaces(), 1500);
 
 // A place's card: what it is, whether it is open, and what you can do there.

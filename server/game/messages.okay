@@ -536,6 +536,41 @@ public struct StreetStatus : json.Fields {
     @json(required) public double notoriety
     @json(required) public StreetReport? report
     @json(required) public string? police
+    @json(required) public List<PoliceUnit> units
+    @json(required) public string now
+    @json(required) public PoliceStop? stopped
+}
+
+// An officer after the player (migration 034): on foot or in a car, their route (flat lon, lat pairs) and its times
+// (they are a fraction (now - departAt) / (arriveAt - departAt) of the way along it), and what they are doing:
+// responding, searching, chasing or stopped.
+@json(strict)
+public struct PoliceUnit : json.Fields {
+    @json(required) public long id
+    @json(required) public string kind
+    @json(required) public string name
+    @json(required) public string state
+    @json(required) public List<double> route
+    @json(required) public string departAt
+    @json(required) public string arriveAt
+}
+
+// The player has been stopped: by whom, what a bribe would cost, and until when they wait before taking the player in.
+@json(strict)
+public struct PoliceStop : json.Fields {
+    @json(required) public long unit
+    @json(required) public string officer
+    @json(required) public long bribe
+    @json(required) public string until
+}
+
+// POST /api/street/police {action: bribe | surrender}: what happened.
+@json(strict)
+public struct PoliceAnswer : json.Fields {
+    @json(required) public string line
+    @json(required) public long cash
+    @json(required) public long wanted
+    @json(required) public string? jailedUntil
 }
 
 // A police report: someone (ped) called it in; officers arrive at (lon, lat) at dueAt.

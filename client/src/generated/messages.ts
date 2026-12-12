@@ -298,6 +298,21 @@ export interface StreetReport {
   reason: string;
   dueAt: string;
 }
+export interface PoliceUnit {
+  id: number;
+  kind: string;
+  name: string;
+  state: string;
+  route: number[];
+  departAt: string;
+  arriveAt: string;
+}
+export interface PoliceStop {
+  unit: number;
+  officer: string;
+  bribe: number;
+  until: string;
+}
 export interface StreetStatus {
   wanted: number;
   jailedUntil: string | null;
@@ -307,6 +322,9 @@ export interface StreetStatus {
   notoriety: number;
   report: StreetReport | null;
   police: string | null;
+  units: PoliceUnit[];
+  now: string;
+  stopped: PoliceStop | null;
 }
 export interface StreetGang {
   id: string;
@@ -424,6 +442,12 @@ export interface InvContainer {
 }
 export interface InvNear {
   containers: InvContainer[];
+}
+export interface PoliceAnswer {
+  line: string;
+  cash: number;
+  wanted: number;
+  jailedUntil: string | null;
 }
 export interface PropertyBills {
   id: number;

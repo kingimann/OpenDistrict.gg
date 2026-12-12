@@ -114,10 +114,12 @@ ok(pa, pb, "the same tile and time give the same people in the same places");
   s3.setReport({ id: 7, x: at.x, y: at.y, ped: caller.id, from: noon, due: noon + 25000 });
   const early = s3.people(box.map((v, i) => v + (i < 2 ? -1 : 1) / n), noon + 2000, 500, info);
   ok(early.find((p) => p.id === caller.id)?.calling, true, "the caller shows a phone");
-  const cops = (t) => s3.people(box.map((v, i) => v + (i < 2 ? -1 : 1) / n), t, 500, info).filter((p) => p.responding);
-  const far0 = Math.min(...cops(noon + 2000).map((p) => Math.hypot(p.x - at.x, p.y - at.y) * mpu));
-  const far1 = Math.max(...cops(noon + 26000).map((p) => Math.hypot(p.x - at.x, p.y - at.y) * mpu));
-  ok([cops(noon + 26000).length, far0 > 100, far1 < 40], [2, true, true], `police come to the reported place (${far0.toFixed(0)} m away, then ${far1.toFixed(0)} m)`);
-  ok(cops(noon + 25000 + 60000).length, 0, "and go after searching a while");
+  // the server's officers (033): drawn along the route it gave, by its times
+  s3.setUnits([{ id: 1, kind: "car", name: "Officer Quill", state: "responding", pts: [gx, gy + 6 * g, at.x, at.y], depart: noon, arrive: noon + 25000 }]);
+  const unit = (t) => s3.people(box.map((v, i) => v + (i < 2 ? -1 : 1) / n), t, 500, info).find((p) => p.id === "unit:1");
+  const far0 = Math.hypot(unit(noon + 1000).x - at.x, unit(noon + 1000).y - at.y) * mpu, far1 = Math.hypot(unit(noon + 26000).x - at.x, unit(noon + 26000).y - at.y) * mpu;
+  ok([unit(noon + 26000).kind, far0 > 100, far1 < 1], ["car", true, true], `police come along the server's route to the reported place (${far0.toFixed(0)} m away, then ${far1.toFixed(1)} m)`);
+  s3.setUnits([]);
+  ok(unit(noon + 30000), undefined, "and are gone when the server says so");
 }
 if (fail) process.exit(1);
