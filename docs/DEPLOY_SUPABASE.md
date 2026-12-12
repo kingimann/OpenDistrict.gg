@@ -114,8 +114,8 @@ Supabase's REST layer (`supabase`). To go back to the SQL API, put `"rpc": {"url
   `OPENWAR_DB_CONNECTIONS` 1, `OPENWAR_TRUST_FORWARDED` 1, and `OPENWAR_DB_PASSWORD` (the `openwar` role's password,
   reset to a new random value on 2026-12-12 and kept only there). TLS to the pooler is Deno's (`Deno.startTls`); no
   extra CA was needed (`OPENWAR_DB_CA` adds one if ever).
-* **Loader fix** applied by the deploy script until the engine has it: the runtime has no `performance.timeOrigin`, so
-  Unix time was NaN and the first answer aborted the program.
+* **Clock:** the runtime has no `performance.timeOrigin`; the engine's loader falls back to `Date.now()` (engine
+  #1776; before it, Unix time was NaN and the first answer aborted the program).
 * **Checked live** (2026-12-12, desktop and phone): guest, start screen, rented home, a walk with the route and arrival,
   street life, buying a house (a repeated request answered once), bills, insurance, the owner's property card. 0.3 to
   0.5 s a request; one database connection per isolate, opened on first use and checked after 5 s idle.
