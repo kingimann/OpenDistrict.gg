@@ -9,6 +9,28 @@ function el<T extends HTMLElement>(id: string): T {
 }
 
 // Asks in the game's own dialog; resolves true for the confirm button, false for cancel, Escape or a click outside.
+// The same dialog with a text field: the text typed (trimmed), or null when cancelled.
+export async function askText(title: string, text: string, confirmLabel: string, value = "", maxLength = 32): Promise<string | null> {
+  const input = el<HTMLInputElement>("ask-input");
+  input.hidden = false;
+  input.value = value;
+  input.maxLength = maxLength;
+  const enter = (e: KeyboardEvent): void => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      el<HTMLButtonElement>("ask-ok").click();
+    }
+  };
+  input.addEventListener("keydown", enter);
+  const shown = ask(title, text, confirmLabel);
+  input.focus();
+  input.select();
+  const ok = await shown;
+  input.removeEventListener("keydown", enter);
+  input.hidden = true;
+  return ok ? input.value.trim() : null;
+}
+
 export function ask(title: string, text: string, confirmLabel: string, danger = false): Promise<boolean> {
   const dlg = el<HTMLDialogElement>("ask");
   el("ask-title").textContent = title;
@@ -30,7 +52,7 @@ export function ask(title: string, text: string, confirmLabel: string, danger = 
     el("ask-cancel").addEventListener("click", no);
     dlg.addEventListener("close", no);
     dlg.showModal();
-    ok.focus();
+    if (el("ask-input").hidden) ok.focus();
   });
 }
 

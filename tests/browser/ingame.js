@@ -11,7 +11,7 @@ const { chromium } = require('playwright');
   await p.click('#auth-submit'); await p.waitForSelector('#stats:not([hidden])');
   await p.fill('#search-input', 'P-2'); await p.waitForSelector('#search-results li[data-kind]'); await p.click('#search-results li[data-kind]');
   await p.waitForSelector('#panel button[data-act]');
-  if (await p.$('#panel button[data-act=buy]:not([disabled])')) { await p.click('#panel button[data-act=buy]'); await p.waitForSelector('#panel .badge.mine'); }
+  if (await p.$('#panel button[data-act=buy]:not([disabled])')) { await p.click('#panel button[data-act=buy]'); await p.waitForSelector('#panel .badge.mine'); await p.waitForSelector('#bills h3'); }
   // selling asks in the game's own dialog: cancel keeps it, confirm sells
   await p.click('#panel button[data-act=sell]'); await p.waitForSelector('#ask[open]');
   console.log('own dialog:', (await p.textContent('#ask-title')).trim());

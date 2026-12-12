@@ -17,7 +17,7 @@ const { chromium } = require('playwright');
     await p.click('#auth-submit');
     await p.waitForSelector('#stats:not([hidden])');
     console.log(name, 'cash', await p.textContent('#stat-cash'));
-    await p.fill('#search-input', 'Test D');
+    await p.fill('#search-input', 'Silver Ladle');   // P-1's made-up name (migration 023)
     await p.waitForSelector('#search-results li[data-kind]');
     await p.click('#search-results li[data-kind]');
     await p.waitForSelector('#panel:not([hidden]) h2');

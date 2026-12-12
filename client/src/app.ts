@@ -7,7 +7,7 @@ import { GameMap } from "./map.js";
 import { LiveEvents } from "./live.js";
 import { RealtimeEvents, type RealtimeConfig } from "./realtime.js";
 import { Updater, changelog, changelogHtml } from "./updater.js";
-import { ask, lockBrowserUi, fullscreenSupported, toggleFullscreen } from "./ui.js";
+import { ask, askText, lockBrowserUi, fullscreenSupported, toggleFullscreen } from "./ui.js";
 import { MOOD_TEXT, type Person } from "./street.js";
 import { findRoute, estimate, durationText, distanceText, metersBetween } from "./travel.js";
 import type {
@@ -478,7 +478,10 @@ function meter(label: string, value: string, fraction: number, tone = ""): strin
 // Real building and business names are not shown (owner, 2026-12-12): the title is the address or the kind of building.
 function propertyHtml(p: Property): string {
   const addr = address(p);
-  const title = addr || p.categoryLabel;
+  // a business's name is made up (or chosen by its owner), never the real one (migration 023); homes go by address
+  const title = p.name || addr || p.categoryLabel;
+  const sub = [p.categoryLabel, p.name ? addr : "", p.code].filter(Boolean).join(" · ");
+  const nameable = p.mine && p.category !== "house" && p.category !== "vacant";
   const badge = p.mine ? `<span class="badge mine">${icon("check")}Yours</span>`
     : p.owner ? `<span class="badge taken">Owned by ${esc(p.owner.username)}</span>`
     : `<span class="badge free">For sale</span>`;
@@ -489,6 +492,7 @@ function propertyHtml(p: Property): string {
   } else if (p.mine) {
     actions = `<div class="actions">` + (p.upgradeCost != null
       ? `<button class="gold" data-act="upgrade" ${me.cash < p.upgradeCost ? "disabled" : ""}>Upgrade · ${money(p.upgradeCost)}</button>` : "")
+      + (nameable ? `<button class="ghost" data-act="rename">${icon("edit")}Name it</button>` : "")
       + `<button class="danger" data-act="sell">Sell</button></div>`;
   } else if (!p.owner && me.guest) {
     actions = `<div class="actions"><button class="gold big" data-act="claim">Create an account to buy</button></div>
@@ -506,7 +510,7 @@ function propertyHtml(p: Property): string {
   const floors = p.levels || 1;
   return `<div class="prop-head">${outlineSvg(p.id)}<div>
       <h2>${esc(title)}</h2>
-      <p class="sub">${esc(p.categoryLabel)} · ${esc(p.code)}</p>
+      <p class="sub">${esc(sub)}</p>
       ${badge}</div></div>
     <div class="price">
       <div><small>Value</small><b>${money(p.value)}</b></div>
@@ -630,6 +634,20 @@ $("panel-body").addEventListener("click", async (e) => {
     if (act === "explore") {
       closePanel();
       searchInput.focus();
+      return;
+    }
+    if (act === "rename") {
+      const name = await askText("Name your business", "Everyone sees this name on the map card and in search. Letters, digits, spaces and & ' . , - only. Leave it empty to go back to the old name.",
+        "Save name", shownProperty?.name ?? "");
+      if (name === null) return;
+      try {
+        await Api.post(`/api/properties/${openProperty}/name`, { name, key: newKey() });
+        toast(name ? `It is called ${name} now.` : "Back to its old name.", "good");
+      } catch (err) {
+        toast(message(err), true);
+      }
+      await showProperty(openProperty);
+      $("panel").scrollTop = 0;   // the new name is at the top of the card
       return;
     }
     if (act === "sell" && !(await ask("Sell this property?", "You get back part of its value plus any unpaid income.", "Sell", true))) return;
