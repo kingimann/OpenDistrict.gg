@@ -115,7 +115,7 @@ function Overpass(string_view url, string_view query, ref bool busy, ref string 
     try {
         fetch.Reply r = try fetch.Send("POST", url, "application/x-www-form-urlencoded", body.AsStr(), kAgent, 180000,
             200000000)
-        if (r.status == 429 || r.status == 503 || r.status == 504) {
+        if (r.status == 429 || r.status == 502 || r.status == 503 || r.status == 504) {
             busy = true
             note = $"overpass busy ({r.status})"
             return string("")
@@ -238,7 +238,10 @@ function LoadWith(ref pg.Conn c, long world, string_view url, Tile t, string tex
     }
     osmload.Counts n = osmload.Counts()
     string name = $"tile {t.z}/{t.x}/{t.y}"
-    if (!(try osmload.LoadText(ref c, world, name.AsStr(), text.AsStr(), ref n))) {
+    // staged: a tile in a few round trips (import_add/import_flush), not one statement per object
+    osmload.Stage st = osmload.Stage()
+    st.on = true
+    if (!(try osmload.LoadTextTo(ref c, world, name.AsStr(), text.AsStr(), ref n, ref st))) {
         try Finish(ref c, t, "wanted", 0, "the download was not Overpass JSON", true)
         return true
     }
@@ -271,7 +274,9 @@ function LoadWith(ref pg.Conn c, long world, string_view url, Tile t, string tex
         for (long attempt = 0; attempt < 3; attempt++) {
             string rel = Overpass(url, q.AsStr(), ref busy, ref note)
             if (rel.Length() > 0) {
-                try osmload.LoadText(ref c, world, name.AsStr(), rel.AsStr(), ref n)
+                osmload.Stage st2 = osmload.Stage()
+                st2.on = true
+                try osmload.LoadTextTo(ref c, world, name.AsStr(), rel.AsStr(), ref n, ref st2)
                 break
             }
             print($"{name.AsStr()}: relations {groups.Get(gi).AsStr()}: {note.AsStr()}")
@@ -319,6 +324,13 @@ function Run(bool once) -> int throws pg.PgError {
         gap = g
     }
     bool preload = EnvOr("OPENWAR_PRELOAD", "0").AsStr() == "1"
+    // at most this many tiles in a `once` run (0: all that are wanted): the Edge Function loads a few per call
+    long max = 0
+    long mx = 0
+    if (ParseI64(EnvOr("OPENWAR_MAPPER_MAX", "0").AsStr(), ref mx) && mx > 0) {
+        max = mx
+    }
+    long loaded = 0
     pg.Conn c = try pg.Connect(cfg.db)
     pg.Result w = try c.Query0("SELECT id FROM regions WHERE slug = 'world'")
     if (w.Rows() == 0) {
@@ -343,6 +355,13 @@ function Run(bool once) -> int throws pg.PgError {
             continue
         }
         bool busy = try LoadTile(ref c, world, ref servers, t)
+        loaded++
+        if (once && max > 0 && loaded >= max) {
+            return 0
+        }
+        if (once && busy) {
+            return 0   // every server is busy: let the next call try
+        }
         os.SleepMs(if (busy) 60000 else gap)
     }
     return 0

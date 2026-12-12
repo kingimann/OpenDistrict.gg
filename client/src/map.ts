@@ -145,6 +145,8 @@ export class GameMap {
   private inFlight = 0;
   // state of each streamed world tile we asked about ("14/x/y" -> wanted, loading, done, failed), and when we last asked
   private readonly world = new Map<string, { state: string; asked: number }>();
+  // after a world tile loads, map blocks are fetched past the browser's cache (an empty block may be cached there)
+  private freshUntil = 0;
   // the world outline: land polygons and country borders, projected
   private outline: { land: Float64Array[]; borders: Float64Array[] } | null = null;
   private readonly selectListeners: Array<(id: number) => void> = [];
@@ -269,6 +271,7 @@ export class GameMap {
       this.journey = null;
     }
     this.dirty = true;
+    void this.askWorld();   // the map around the player and ahead of them
   }
 
   // A planned route to show before the player confirms (flat lon, lat pairs), or null.
@@ -483,11 +486,48 @@ export class GameMap {
     return out.slice(0, 40);
   }
 
-  // Tells the server which world tiles are in view (it fetches the missing ones from OpenStreetMap); asks again about
-  // a tile that is not done at most every 20 seconds.
+  // The streamed world tiles around the player's character (the tile they are in and its neighbours) and ahead of
+  // them (along the journey under way, to its end), so the map is there before they arrive.
+  private worldAround(): string[] {
+    const n = 2 ** WORLD_Z;
+    const out = new Set<string>();
+    const add = (wx: number, wy: number, r: number): void => {
+      const tx = Math.floor(wx * n), ty = Math.floor(wy * n);
+      for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) {
+        const x = tx + dx, y = ty + dy;
+        if (x >= 0 && y >= 0 && x < n && y < n) out.add(`${WORLD_Z}/${x}/${y}`);
+      }
+    };
+    const at = this.characterWorld(performance.now());
+    if (at) add(at.x, at.y, 1);
+    const j = this.journey;
+    if (j) {
+      // a few points along the rest of the route and its end
+      for (let f = 0.25; f <= 1.0001; f += 0.25) {
+        const k = Math.min(j.pts.length - 2, Math.floor((j.pts.length / 2 - 1) * f) * 2);
+        add(j.pts[k]!, j.pts[k + 1]!, 0);
+      }
+      add(j.pts[j.pts.length - 2]!, j.pts[j.pts.length - 1]!, 1);
+    }
+    return [...out].slice(0, 30);
+  }
+
+  // World tiles in view or around the player that the server does not have yet: what the map loader should fetch.
+  waitingTiles(): number {
+    const keys = new Set([...this.worldInView(), ...this.worldAround()]);
+    let n = 0;
+    for (const k of keys) {
+      const st = this.world.get(k)?.state;
+      if (st === "wanted" || st === "loading") n++;
+    }
+    return n;
+  }
+
+  // Tells the server which world tiles are in view or around the player (it fetches the missing ones from
+  // OpenStreetMap); asks again about a tile that is not done at most every 20 seconds.
   private async askWorld(): Promise<void> {
     const now = performance.now();
-    const ask = this.worldInView().filter((k) => {
+    const ask = [...new Set([...this.worldInView(), ...this.worldAround()])].filter((k) => {
       const w = this.world.get(k);
       return !w || (w.state !== "done" && now - w.asked > 20000);
     });
@@ -495,7 +535,13 @@ export class GameMap {
     for (const k of ask) this.world.set(k, { state: this.world.get(k)?.state ?? "wanted", asked: now });
     try {
       const r = await post<MapTiles>(`/api/map/want?tiles=${ask.join(",")}`);
-      for (const t of r.tiles) this.world.set(`${t.z}/${t.x}/${t.y}`, { state: t.state, asked: now });
+      for (const t of r.tiles) {
+        const k = `${t.z}/${t.x}/${t.y}`;
+        const was = this.world.get(k)?.state;
+        this.world.set(k, { state: t.state, asked: now });
+        // loaded since we last asked (the live event may not have reached this page): draw it
+        if (t.state === "done" && was && was !== "done") this.worldTileLoaded(t.z, t.x, t.y);
+      }
     } catch {
       // asked again on a later view change
     }
@@ -512,6 +558,7 @@ export class GameMap {
       if ((t.x + 1) / m <= ax0 || t.x / m >= ax1 || (t.y + 1) / m <= ay0 || t.y / m >= ay1) continue;
       if (t.state !== "loading") this.tiles.delete(key);
     }
+    this.freshUntil = performance.now() + 120000;   // blocks fetched from now on skip the browser's cache for a while
     this.changed();
   }
 
@@ -531,7 +578,7 @@ export class GameMap {
     }
     if (mine.length === 0) return;
     try {
-      const block = await getBlock<MapBlock>(layer, z, bx, by, detail);
+      const block = await getBlock<MapBlock>(layer, z, bx, by, detail, performance.now() < this.freshUntil);
       for (const bt of block.tiles) {
         const t = this.tiles.get(`${layer}/${bt.t}`);
         if (!t || t.state !== "loading" || !mine.includes(t)) continue;

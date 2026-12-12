@@ -1,0 +1,56 @@
+// The map loader (server/mapper.okay, compiled to wasm32) as a Supabase Edge Function: each POST loads the next few
+// map tiles players are waiting for (openwar.map_tiles, newest wanted first) from OpenStreetMap's Overpass servers
+// into the database, then ends. The page calls it while it shows parts of the map still loading, so the map fills in
+// around players as they walk, and each tile is loaded once for everyone. Settings come from the project's function
+// secrets (OPENWAR_DB_*, as the game server) plus:
+//   OPENWAR_OVERPASS_URL    comma-separated Overpass servers, tried in turn when one is busy or fails
+//   OPENWAR_MAPPER_MAX      tiles per call (default 1 here)
+// GET /openwar-map/__edge reports what the runtime offers.
+import { loadOkayScript } from "./openwar-mapper.js";
+
+const env = Deno.env.toObject();
+const ca = env.OPENWAR_DB_CA ?? "";
+const module = await WebAssembly.compile(await Deno.readFile(new URL("./openwar-mapper.wasm", import.meta.url)));
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type" };
+let running = 0;
+const MAX_RUNNING = 3;   // loads at once in one instance (each its own program; they wait on the network, not the CPU)
+
+const net = {
+  connect: (a: Deno.ConnectOptions) => Deno.connect(a),
+  resolveDns: (name: string, kind: Deno.RecordType) => Deno.resolveDns(name, kind),
+  startTls: (c: Deno.TcpConn, o: Deno.StartTlsOptions) => Deno.startTls(c, { ...o, ...(ca ? { caCerts: [ca] } : {}) }),
+};
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  const url = new URL(req.url);
+  if (url.pathname.endsWith("/__edge")) {
+    return Response.json({ deno: Deno.version?.deno ?? "", running }, { headers: CORS });
+  }
+  if (req.method !== "POST") return Response.json({ error: "POST to load waiting map tiles" }, { status: 405, headers: CORS });
+  // a few runs at a time per instance (each claims its own tile in the database, so they never clash)
+  if (running >= MAX_RUNNING) return Response.json({ busy: true }, { status: 202, headers: CORS });
+  running++;
+  const lines: string[] = [];
+  const started = Date.now();
+  try {
+    const prog = await loadOkayScript(module, {
+      args: ["openwar-mapper", "once"],
+      env: {
+        OPENWAR_MAPPER_MAX: "1", OPENWAR_MAPPER_GAP_MS: "0",
+        OPENWAR_OVERPASS_URL: "https://overpass-api.de/api/interpreter,https://overpass.kumi.systems/api/interpreter,https://overpass.private.coffee/api/interpreter",
+        ...env,
+      },
+      net,
+      stdout: (t: string) => { lines.push(t.replace(/\n$/, "")); },
+      stderr: (t: string) => { lines.push(t.replace(/\n$/, "")); },
+    });
+    const code = await prog.run();
+    return Response.json({ exit: code, ms: Date.now() - started, output: lines.slice(-20) }, { headers: CORS });
+  } catch (err) {
+    return Response.json({ error: String(err), ms: Date.now() - started, output: lines.slice(-20) }, { status: 500, headers: CORS });
+  } finally {
+    running--;
+  }
+});

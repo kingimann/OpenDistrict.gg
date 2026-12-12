@@ -143,6 +143,7 @@ ok "$(PSQL "SELECT count(*) FROM players WHERE cash <> (SELECT sum(amount) FROM 
 echo "streaming the world (a Paris tile through a fake Overpass server and openwar-mapper)"
 PX=8299; PY=5636
 python3 tests/fake_overpass.py 18090 tests/fixtures/overpass_paris_tile.json & FAKE=$!
+for i in $(seq 50); do (exec 3<>/dev/tcp/127.0.0.1/18090) 2>/dev/null && break; sleep 0.1; done   # the fake Overpass is listening
 W=$(curl -s -XPOST "$B/api/map/want?tiles=14/$PX/$PY,99/1/1,14/$PX/$PY")
 echo "$W" | keep MapTiles
 ok "$(echo "$W" | field '["tiles"].__len__()')" "1" "only valid tiles are taken, once each"
@@ -154,6 +155,7 @@ ok "$(curl -s -XPOST "$B/api/map/want?tiles=14/$PX/$PY" | field '["tiles"][0]["s
 PSQL "INSERT INTO map_tiles (z, x, y, requested_at) VALUES (14, 1, 1, now() - interval '5 minutes'), (14, 2, 2, now() - interval '4 minutes'), (14, 3, 3, now() - interval '2 hours')"
 curl -s -XPOST "$B/api/map/want?tiles=14/1/1" >/dev/null
 python3 tests/fake_overpass.py 18090 tests/fixtures/overpass_paris_tile.json & FAKE=$!
+for i in $(seq 50); do (exec 3<>/dev/tcp/127.0.0.1/18090) 2>/dev/null && break; sleep 0.1; done   # the fake Overpass is listening
 OPENWAR_DB_PORT=5432 OPENWAR_DB_HOST=127.0.0.1 OPENWAR_DB_TLS=disable OPENWAR_DB_USER=openwar OPENWAR_DB_PASSWORD=$CHECK_PASSWORD \
   OPENWAR_OVERPASS_URL=http://127.0.0.1:18090/api/interpreter OPENWAR_MAPPER_GAP_MS=0 ./build/openwar-mapper once >/dev/null
 kill $FAKE

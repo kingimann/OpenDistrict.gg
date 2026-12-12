@@ -7,5 +7,6 @@
   "realtime": {
     "url": "wss://tgthoueacrlanpojxoen.supabase.co/realtime/v1/websocket",
     "key": "sb_publishable_VYrh0rGNcTNTJRe1CovsoA_sP9ia4yn"
-  }
+  },
+  "mapLoader": "https://tgthoueacrlanpojxoen.supabase.co/functions/v1/openwar-map"
 }

@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.19",
+    "date": "2026-12-12",
+    "title": "The map grows as you explore",
+    "notes": [
+      "Walk or look beyond the edge of the map and it loads around you: \"Loading this area…\" shows how much is left, and streets appear as they arrive.",
+      "The area around you and ahead of you on a walk is loaded first, so the map is there when you get there.",
+      "Every area loaded once is there for everyone."
+    ]
+  },
+  {
     "version": "0.18",
     "date": "2026-12-12",
     "title": "People you can deal with",

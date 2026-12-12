@@ -1,5 +1,6 @@
 module game.osmload
 import okay.dynamic
+import okay.json
 import lib.pg
 import lib.num
 import game.osm
@@ -130,10 +131,67 @@ function OptText(ref pg.Params p, string_view s) {
     }
 }
 
+// Rows for the database's import stage (migration 014's import_add/import_flush), as openwar-pbf sends them: a whole
+// tile in a few round trips instead of one statement per object (the map loader on Supabase, far from the database).
+public struct Stage {
+    public bool on = false
+    public string rows = string("")
+    public long count = 0
+}
+
+function StageRow(ref Stage st, string_view k, string_view t, long id) {
+    st.rows.Append(if (st.count == 0) "[" else ",")
+    st.rows.Append($"{{\"k\":\"{k}\",\"t\":\"{t}\",\"id\":{id}")
+    st.count++
+}
+
+function StageField(ref Stage st, string_view name, string_view value) {
+    if (value.length == 0) {
+        return
+    }
+    st.rows.Append($",\"{name}\":")
+    json.AppendQuoted(ref st.rows, value)
+}
+
+function StageEnd(ref Stage st, string_view wkt, bool build) {
+    st.rows.Append(",\"g\":")
+    json.AppendQuoted(ref st.rows, wkt)
+    if (build) {
+        st.rows.Append(",\"b\":true")
+    }
+    st.rows.Append("}")
+}
+
+// Sends the staged rows (import_add), and with `all` moves everything staged into the game's tables (import_flush).
+function StageSend(ref pg.Conn c, ref Stage st, bool all) throws pg.PgError {
+    if (st.count > 0) {
+        st.rows.Append("]")
+        pg.Params p = pg.Params()
+        p.Text(st.rows.AsStr())
+        try c.Query("SELECT import_add($1::jsonb)", p)
+        st.rows = string("")
+        st.count = 0
+    }
+    if (all) {
+        while (true) {
+            pg.Result r = try c.Query0("SELECT import_flush(20000)")
+            if (r.Long(0, 0) == 0) {
+                break
+            }
+        }
+    }
+}
+
 // Loads Overpass JSON text ("out tags geom") into `region`: buildings and vacant land become properties, roads and
 // places are kept for the map and search, water, parks and land use become areas. Commits every 1000 objects. `name`
 // is used in messages. Whether the text was Overpass JSON.
 public function LoadText(ref pg.Conn c, long region, string_view name, string_view text, ref Counts n) -> bool throws pg.PgError {
+    Stage st = Stage()
+    return try LoadTextTo(ref c, region, name, text, ref n, ref st)
+}
+
+// LoadText, staged when st.on (region 'world' only: import_flush puts everything there).
+public function LoadTextTo(ref pg.Conn c, long region, string_view name, string_view text, ref Counts n, ref Stage st) -> bool throws pg.PgError {
     dynamic doc = dynamic.DynamicMap()
     try {
         doc = try dynamic.ParseJson(text)
@@ -149,12 +207,24 @@ public function LoadText(ref pg.Conn c, long region, string_view name, string_vi
     long inBatch = 0
     try c.Exec("BEGIN")
     for (unsigned long i = 0; i < els.Count(); i++) {
+        if (st.on && st.count >= 1500) {
+            try StageSend(ref c, ref st, false)
+        }
         ref dynamic el = els.Get(i as long)
         string_view kind = el.GetKey("type").AsString()
         long id = el.GetKey("id").AsLong()
         osm.Tags t = TagsOf(el)
         if (kind == "node") {
-            if (osm.IsMappedPlace(t.place.AsStr()) && t.name.Length() > 0 && el.Has("lat")) {
+            if (osm.IsMappedPlace(t.place.AsStr()) && t.name.Length() > 0 && el.Has("lat") && st.on) {
+                StageRow(ref st, "l", "n", id)
+                StageField(ref st, "name", t.name.AsStr())
+                StageField(ref st, "cat", t.place.AsStr())
+                string pt = string("POINT(")
+                AppendPoint(ref pt, el.GetKey("lon").AsDouble(), el.GetKey("lat").AsDouble())
+                pt.Append(")")
+                StageEnd(ref st, pt.AsStr(), false)
+                n.places++
+            } else if (osm.IsMappedPlace(t.place.AsStr()) && t.name.Length() > 0 && el.Has("lat")) {
                 pg.Params p = pg.Params()
                 p.Long(id)
                 p.Long(region)
@@ -175,7 +245,13 @@ public function LoadText(ref pg.Conn c, long region, string_view name, string_vi
             string_view areaKind = osm.AreaKind(t)
             if (t.type.AsStr() == "multipolygon" && areaKind.length > 0) {
                 string lines = MemberLines(el)
-                if (lines.Length() > 0 && (try InsertArea(ref c, "r", id, region, areaKind, t.name.AsStr(), lines.AsStr(), true))) {
+                if (st.on && lines.Length() > 0) {
+                    StageRow(ref st, "a", "r", id)
+                    StageField(ref st, "name", t.name.AsStr())
+                    StageField(ref st, "cat", areaKind)
+                    StageEnd(ref st, lines.AsStr(), true)
+                    n.areas++
+                } else if (lines.Length() > 0 && (try InsertArea(ref c, "r", id, region, areaKind, t.name.AsStr(), lines.AsStr(), true))) {
                     n.areas++
                 } else {
                     n.skipped++
@@ -212,6 +288,15 @@ public function LoadText(ref pg.Conn c, long region, string_view name, string_vi
                 AppendPoint(ref wkt, lons.Get(k), lats.Get(k))
             }
             wkt.Append(")")
+            if (st.on) {
+                StageRow(ref st, "r", "w", id)
+                StageField(ref st, "name", t.name.AsStr())
+                StageField(ref st, "cat", t.highway.AsStr())
+                st.rows.Append($",\"lv\":{osm.Oneway(t)}")
+                StageEnd(ref st, wkt.AsStr(), false)
+                n.roads++
+                continue
+            }
             pg.Params p = pg.Params()
             p.Long(id)
             p.Long(region)
@@ -250,7 +335,13 @@ public function LoadText(ref pg.Conn c, long region, string_view name, string_vi
             wkt.Append("))")
             if (category.length == 0) {
                 string_view areaKind = osm.AreaKind(t)
-                if (areaKind.length > 0 && (try InsertArea(ref c, "w", id, region, areaKind, t.name.AsStr(), wkt.AsStr(), false))) {
+                if (st.on && areaKind.length > 0) {
+                    StageRow(ref st, "a", "w", id)
+                    StageField(ref st, "name", t.name.AsStr())
+                    StageField(ref st, "cat", areaKind)
+                    StageEnd(ref st, wkt.AsStr(), false)
+                    n.areas++
+                } else if (areaKind.length > 0 && (try InsertArea(ref c, "w", id, region, areaKind, t.name.AsStr(), wkt.AsStr(), false))) {
                     n.areas++
                 } else {
                     n.skipped++
@@ -264,6 +355,22 @@ public function LoadText(ref pg.Conn c, long region, string_view name, string_vi
             }
             cx = cx / (last as double)
             cy = cy / (last as double)
+            if (st.on) {
+                StageRow(ref st, "p", "w", id)
+                StageField(ref st, "cat", category)
+                StageField(ref st, "st", t.street.AsStr())
+                StageField(ref st, "hn", t.housenumber.AsStr())
+                st.rows.Append($",\"lv\":{if (t.levels > 0) t.levels else 1}")
+                StageField(ref st, "bk", territory.BlockKey(cx, cy).AsStr())
+                StageField(ref st, "hk", territory.HoodKey(cx, cy).AsStr())
+                StageField(ref st, "dk", territory.DistrictKey(cx, cy).AsStr())
+                StageEnd(ref st, wkt.AsStr(), false)
+                n.properties++
+                if (st.count >= 1500) {
+                    try StageSend(ref c, ref st, false)
+                }
+                continue
+            }
             pg.Params p = pg.Params()
             p.Long(id)
             p.Long(region)
@@ -300,6 +407,9 @@ public function LoadText(ref pg.Conn c, long region, string_view name, string_vi
             try c.Exec("COMMIT; BEGIN")
             inBatch = 0
         }
+    }
+    if (st.on) {
+        try StageSend(ref c, ref st, true)
     }
     try c.Exec("COMMIT")
     return true
