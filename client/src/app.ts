@@ -11,6 +11,7 @@ import { ask, askText, lockBrowserUi, fullscreenSupported, toggleFullscreen } fr
 import { MOOD_COLOUR, MOOD_TEXT, type Person } from "./street.js";
 import { PLACE_KINDS, placeSvg, type PlaceKindInfo } from "./places.js";
 import { setupInventory } from "./inventory.js";
+import { show as showFigure, whoOf } from "./figures.js";
 import type { MapPlace } from "./map.js";
 import { findRoute, estimate, durationText, distanceText, metersBetween } from "./travel.js";
 import { errandText, runErrand } from "./errands.js";
@@ -951,7 +952,7 @@ map.onStreet(async (lon, lat) => {
 // server sets and checks.
 
 const TALK_M = 30;
-let talkWith: { p: Person; lon: number; lat: number; contact: StreetContact | null } | null = null;
+let talkWith: { p: Person; lon: number; lat: number; contact: StreetContact | null; occupation?: string; ageRange?: string } | null = null;
 let followTimer = 0;
 const REL_TEXT = (r: number): string => (r >= 6 ? "a friend" : r >= 3 ? "knows you" : r > 0 ? "met you" : r < -2 ? "dislikes you" : "");
 
@@ -975,6 +976,23 @@ function talkHead(): void {
     : p.responding ? "Answering a call" : "On patrol";
   $("talk-mood").dataset.mood = p.kind === "walker" || p.kind === "gang" ? mood : "police";
   $("talk-rel").textContent = contact ? [REL_TEXT(contact.rel), contact.recruited ? "with you" : ""].filter(Boolean).join(" · ") : "";
+  // their figure, doing what they are doing: on the phone, chasing, coming to a call, or talking with you
+  const fig = $("talk-fig");
+  if (p.kind === "walker" || p.kind === "police" || p.kind === "gang") {
+    const posed = p.calling ? "call" : p.unit && p.chase ? "run" : p.unit && p.responding ? "walk" : p.unit ? "radio" : p.kind === "police" ? "idle" : "talk";
+    const key = `${p.id}|${posed}|${mood}|${talkWith.occupation ?? ""}|${talkWith.ageRange ?? ""}`;
+    if (fig.dataset.key !== key) {
+      fig.dataset.key = key;
+      showFigure(fig, whoOf({ ...p, mood }, posed, talkWith.occupation, talkWith.ageRange), window.innerWidth <= 640 ? 90 : 113);
+    }
+    fig.hidden = false;
+    dot.hidden = true;
+  } else {
+    fig.hidden = true;
+    fig.innerHTML = "";
+    fig.dataset.key = "";
+    dot.hidden = false;
+  }
 }
 
 function talkActs(): void {
@@ -1046,6 +1064,8 @@ async function lookAt(p: Person): Promise<void> {
   }
   if (!talkWith || talkWith.p.id !== p.id) return;
   talkWith.contact = l.contact;
+  talkWith.occupation = l.occupation;   // their figure dresses for it
+  talkWith.ageRange = l.ageRange;
   talkHead();
   const near = map.around(talkWith.lon, talkWith.lat, 40);
   const row = (k: string, v: string): string => `<dt>${k}</dt><dd>${esc(v)}</dd>`;
@@ -1069,6 +1089,13 @@ map.onHover((p, x, y) => {
   const what = p.gang ? p.gang.name : p.kind === "car" ? "Police patrol" : p.kind === "police" ? (p.responding ? "Answering a call" : "On patrol")
     : MOOD_TEXT[p.mood];
   tip.innerHTML = `<b>${esc(p.kind === "car" ? "Police patrol" : p.name)}</b>${esc(what)}${p.calling ? " · on the phone to the police" : ""}`;
+  if (p.kind !== "car") {
+    // a small still figure of them (the same person as on their card)
+    const box = document.createElement("div");
+    box.className = "figbox";
+    tip.prepend(box);
+    showFigure(box, whoOf(p, p.calling ? "call" : "idle"), 50, true);
+  }
   tip.style.left = `${Math.min(x + 14, window.innerWidth - 250)}px`;
   tip.style.top = `${y + 14}px`;
   tip.hidden = false;
@@ -1277,6 +1304,11 @@ function showStop(st: StreetStatus["stopped"] | null): void {
     return;
   }
   $("stop-who").textContent = st.officer;
+  const fig = $("stop-fig");
+  if (fig.dataset.unit !== String(st.unit)) {
+    fig.dataset.unit = String(st.unit);
+    showFigure(fig, { id: `unit:${st.unit}`, role: "police", mood: "angry", pose: "idle" }, window.innerWidth <= 640 ? 90 : 113);
+  }
   $("stop-bribe").textContent = `Offer ${money(st.bribe)}`;
   const tick = (): void => {
     const left = Math.max(0, Math.ceil((Date.parse(st.until) - Date.now()) / 1000));

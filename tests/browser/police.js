@@ -40,6 +40,7 @@ const PSQL = (q) => execFileSync('psql', ['-qtA', '-h', '127.0.0.1', '-U', 'open
       PSQL(`UPDATE police_units SET from_pt = ST_SetSRID(ST_MakePoint(-79.3850, 43.6498), 4326), route = ST_MakeLine(ST_SetSRID(ST_MakePoint(-79.3851, 43.6498), 4326), ST_SetSRID(ST_MakePoint(-79.3850, 43.6498), 4326)),
             depart_at = now() - interval '1 minute', arrive_at = now() - interval '1 second' WHERE player_id = ${id} AND state <> 'done'; UPDATE settings SET value = '0' WHERE key IN ('police.bribe_refuse', 'police.bribe_refuse_per_notoriety', 'police.bribe_big_refuse')`);
       await p.waitForSelector('#stop:not([hidden])', { timeout: 15000 });
+      if (!(await p.$('#stop-fig svg.rig'))) throw new Error('no officer figure on the stop');
       console.log(dev, 'stopped:', (await p.textContent('#stop')).replace(/\s+/g, ' ').trim().slice(0, 140));
       await p.screenshot({ path: `${out}/police-2-stopped-${dev}.png` });
       await p.click('#stop-bribe');

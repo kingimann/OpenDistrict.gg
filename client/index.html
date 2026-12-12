@@ -116,7 +116,7 @@
 <div id="zoom-hint" hidden>Zoom in to see buildings</div>
 <div id="citycard" hidden aria-live="polite"><small>Travelling to</small><b id="citycard-name"></b></div>
 <div id="talk" hidden role="dialog" aria-label="Someone on the street">
-  <div class="talk-head"><i id="talk-dot" class="pdot"></i>
+  <div class="talk-head"><i id="talk-dot" class="pdot"></i><div id="talk-fig" class="figbox" hidden aria-hidden="true"></div>
     <div class="talk-main"><b id="talk-name"></b><small id="talk-mood"></small><span id="talk-rel"></span></div>
     <button type="button" class="ghost icon small" id="talk-close" aria-label="Close" title="Close">×</button></div>
   <div id="talk-info" hidden></div>
@@ -139,7 +139,7 @@
 </div>
 <div id="ptip" hidden role="tooltip"></div>
 <div id="stop" hidden role="alertdialog" aria-label="Stopped by the police">
-  <div class="talk-head"><i class="pdot police"></i><div class="talk-main"><b id="stop-who"></b><small>Police</small></div></div>
+  <div class="talk-head"><div id="stop-fig" class="figbox" aria-hidden="true"></div><div class="talk-main"><b id="stop-who"></b><small>Police</small></div></div>
   <p id="stop-line"></p>
   <div class="acts"><button type="button" class="gold" id="stop-bribe">Offer</button><button type="button" class="ghost" id="stop-quiet">Come quietly</button><button type="button" class="ghost crime" id="stop-run">Run</button></div>
 </div>
