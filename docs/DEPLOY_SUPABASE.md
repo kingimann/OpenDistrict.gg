@@ -40,6 +40,28 @@ temporary: **set a new one** (`ALTER ROLE openwar PASSWORD '...'` in the SQL edi
 
 Migrations 001–007 were applied and downtown Toronto loaded on 2026-12-12; `./run.sh migrate` finds nothing to do.
 
+## 2b. Realtime and scheduled jobs (done on 2026-12-12)
+
+Run once by an admin (the SQL editor or the Management API), after migration 008:
+
+```sql
+GRANT USAGE ON SCHEMA realtime TO openwar;
+GRANT EXECUTE ON FUNCTION realtime.send(jsonb, text, text, boolean) TO openwar;
+GRANT INSERT ON realtime.messages TO openwar;      -- realtime.send runs with the caller's rights
+CREATE POLICY openwar_broadcast ON realtime.messages FOR INSERT TO openwar
+    WITH CHECK (extension = 'broadcast' AND private = false AND (topic = 'openwar' OR topic LIKE 'openwar:%'));
+CREATE EXTENSION IF NOT EXISTS pg_cron;
+SELECT cron.schedule('openwar-income', '* * * * *',
+    $job$SET search_path TO openwar, public, extensions; SELECT run_income(2000)$job$);
+SELECT cron.schedule('openwar-events-cleanup', '17 4 * * *',
+    $job$DELETE FROM openwar.events WHERE created_at < now() - interval '2 days'$job$);
+```
+
+The browser then needs `client/config.json`: `{"realtime": {"url": "wss://<ref>.supabase.co/realtime/v1/websocket",
+"key": "<publishable key>"}}` (the publishable key is public by design). Without it the client uses the native
+server's SSE stream. With the pg_cron income job, a native server's own income runs are harmless (each property is
+paid for the time since it was last paid).
+
 ## 3. Build
 
 ```bash

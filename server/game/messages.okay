@@ -24,7 +24,8 @@ public struct Credentials : json.Fields {
     @json(required) public string password
 }
 
-// The signed-in player's profile (GET /api/me, and inside other replies).
+// The signed-in player's profile (GET /api/me, and inside other replies). channel: the Supabase Realtime topic of the
+// player's own events (keep it private).
 @json(strict)
 public struct Player : json.Fields {
     @json(required) public long id
@@ -39,6 +40,7 @@ public struct Player : json.Fields {
     @json(required) public long properties
     @json(required) public double incomePerHour
     @json(required) public long netWorth
+    @json(required) public string channel
 }
 
 // POST /api/register and /api/login: the session token and the profile.

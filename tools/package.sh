@@ -13,7 +13,7 @@ OUT=release/$NAME
 rm -rf "$OUT"; mkdir -p "$OUT/bin" "$OUT/client" "$OUT/tools"
 cp build/openwar-server build/openwar-import build/openwar-mapper "$OUT/bin/"
 # Not stripped: a stripped OkayScript executable crashes at start (segfault; reported to the engine, docs/OKAYSCRIPT_GAPS.md).
-cp client/index.html client/style.css "$OUT/client/"
+cp client/index.html client/style.css client/config.json "$OUT/client/"
 cp -r client/world "$OUT/client/world"
 cp -r client/dist "$OUT/client/dist"
 find "$OUT/client/dist" -name '*.map' -delete

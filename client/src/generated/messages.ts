@@ -19,6 +19,7 @@ export interface Player {
   properties: number;
   incomePerHour: number;
   netWorth: number;
+  channel: string;
 }
 export interface TokenReply {
   token: string;

@@ -4,6 +4,7 @@
 import * as Api from "./api.js";
 import { GameMap } from "./map.js";
 import { LiveEvents } from "./live.js";
+import { RealtimeEvents, type RealtimeConfig } from "./realtime.js";
 import type {
   ActionReply, Credentials, GameEvent, TileLoaded, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
   Region, SearchHit, TokenReply,
@@ -21,7 +22,10 @@ const esc = (s: unknown): string =>
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 const map = new GameMap($<HTMLCanvasElement>("map"));
-const live = new LiveEvents();
+// Live events: Supabase Realtime when the page is configured for it (config.json, written when OpenWar is deployed on
+// Supabase), else the native server's SSE stream.
+let live: LiveEvents | RealtimeEvents = new LiveEvents();
+let realtime: RealtimeEvents | null = null;
 
 let me: Player | null = null;   // the profile, or null when looking around
 let openProperty = 0;           // the property shown in the panel
@@ -40,7 +44,9 @@ function toast(text: string, bad = false): void {
 // ---- account
 
 function showPlayer(p: Player | null): void {
+  const channelChanged = (me ? me.channel : "") !== (p ? p.channel : "");
   me = p;
+  if (channelChanged && realtime) realtime.open(p ? p.channel : "");
   map.setPlayer(p ? p.id : 0, p ? p.cash : 0, p ? p.level : 0);
   $("legend").hidden = !p;
   $("stats").hidden = !p;
@@ -356,7 +362,7 @@ map.onView((v) => {
   }
 });
 
-live.onEvent((ev: GameEvent) => {
+function onGameEvent(ev: GameEvent): void {
   if (ev.kind === "map.tile") {
     const t = ev.payload as TileLoaded;
     map.worldTileLoaded(t.z, t.x, t.y);
@@ -368,11 +374,17 @@ live.onEvent((ev: GameEvent) => {
   } else if (ev.player !== null) {
     void loadMe();
   }
-});
-live.onState((connected) => {
-  document.body.classList.toggle("offline", !connected);
-});
-Api.onTokenChange(() => live.open());
+}
+function bindLive(l: LiveEvents | RealtimeEvents): void {
+  l.onEvent(onGameEvent);
+  l.onState((connected) => document.body.classList.toggle("offline", !connected));
+}
+bindLive(live);
+function openLive(): void {
+  if (realtime) realtime.open(me ? me.channel : "");
+  else (live as LiveEvents).open();
+}
+Api.onTokenChange(() => window.setTimeout(openLive, 0));
 
 // ---- start
 
@@ -390,8 +402,21 @@ async function start(): Promise<void> {
   } catch (e) {
     toast("The server is not reachable: " + message(e), true);
   }
+  try {
+    const res = await fetch("/config.json");
+    if (res.ok) {
+      const cfg = (await res.json()) as { realtime?: RealtimeConfig };
+      if (cfg.realtime) {
+        realtime = new RealtimeEvents(cfg.realtime);
+        live = realtime;
+        bindLive(realtime);
+      }
+    }
+  } catch {
+    // no config: the native server's event stream
+  }
   await loadMe();
-  live.open();
+  openLive();
   let seen = false;
   try {
     seen = sessionStorage.getItem("openwar.seen") === "1";
