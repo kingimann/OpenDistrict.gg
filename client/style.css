@@ -302,6 +302,15 @@ dialog.start input { display: block; width: 100%; margin: var(--s3) 0 var(--s2);
 .offer div { flex: 1; } .offer small { color: var(--muted); display: block; }
 .badge.home { border-color: var(--gold); color: var(--gold); }
 
+/* a city change: a short card while the new area streams in */
+#citycard { position: fixed; left: 50%; top: 38%; transform: translate(-50%, -50%); z-index: 20; text-align: center;
+  padding: 18px 30px; border-radius: var(--r3); background: rgba(13, 15, 18, 0.88); border: 1px solid var(--gold-dark);
+  box-shadow: var(--shadow); pointer-events: none; animation: cityIn 0.35s ease-out; }
+#citycard small { display: block; color: var(--muted); text-transform: uppercase; letter-spacing: 0.14em; font-size: 11px; }
+#citycard b { font-family: var(--serif); font-size: 28px; color: var(--gold); }
+#citycard.out { animation: out 0.5s ease-in forwards; }
+@keyframes cityIn { from { opacity: 0; transform: translate(-50%, -40%); } }
+
 /* ---- update banner and the news list ------------------------------------------------------------------------------ */
 #update { position: fixed; top: 72px; left: 50%; transform: translateX(-50%); z-index: 30; display: flex; gap: var(--s3);
   align-items: center; padding: 8px 14px; border-radius: var(--r2); background: var(--surface); border: 1px solid var(--gold);

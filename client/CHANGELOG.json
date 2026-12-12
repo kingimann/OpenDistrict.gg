@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.10",
+    "date": "2026-12-12",
+    "title": "A proper welcome, and ten more cities",
+    "notes": [
+      "A new loading screen with our own city skyline, real progress and tips; it never makes the game wait.",
+      "Jumping to another city shows where you are going, and areas still loading shimmer instead of a message.",
+      "The centres of Tokyo, New York, Mexico City, Mumbai, São Paulo, Delhi, Shanghai, Kolkata, Buenos Aires and Los Angeles are now on the map, ready to play."
+    ]
+  },
+  {
     "version": "0.9",
     "date": "2026-12-12",
     "title": "A new start: your own flat",

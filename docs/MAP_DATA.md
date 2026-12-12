@@ -69,3 +69,25 @@ Each load records its source in `map_tiles.note` ("pbf: <source>"). Measured 202
 JSON; into a local PostgreSQL in 52 s. Of 24,848 Toronto buildings also loaded from Overpass, all but 9 came out
 identical (the rest changed in OSM between the two downloads). Object counts match pyosmium exactly.
 Needs the okay.compress module (engine branch claude/okayscript-stdlib, PR #1750) until it merges.
+
+### City centres loaded on Supabase (2026-12-12, `tools/load_city_centres.sh`)
+
+The owner chose city centres first (a box of about 4 × 4 km around each city's Natural Earth point), to keep the shared
+project's database small: it went from 35 MB to 128 MB. The load ran through the Management API's SQL endpoint, at
+4.7 GB of JSON an hour overall: 177,192 rows, 52 MB, 39 s of sending. Each loaded city became a start city.
+
+| city | source (OSM, ODbL 1.0) | buildings | roads | areas |
+|---|---|---:|---:|---:|
+| Tokyo | BBBike Tokyo | 19,141 | 4,510 | 902 |
+| New York | BBBike NewYork | 11,881 | 3,647 | 1,433 |
+| Mexico City | BBBike MexicoCity | 13,145 | 2,440 | 1,874 |
+| Mumbai | BBBike Bombay | 4,745 | 3,008 | 260 |
+| São Paulo | openstreetmap.fr south-america/brazil/southeast/sao-paulo | 31,436 | 3,747 | 567 |
+| Delhi | BBBike NewDelhi | 2,080 | 1,418 | 148 |
+| Shanghai | openstreetmap.fr asia/china/shanghai | 8,142 | 1,574 | 502 |
+| Kolkata | openstreetmap.fr asia/india/west_bengal | 29,789 | 3,043 | 182 |
+| Buenos Aires | BBBike BuenosAires | 6,487 | 2,245 | 528 |
+| Los Angeles | BBBike LosAngeles | 15,042 | 2,774 | 151 |
+
+Dhaka (the ninth biggest city) has no extract on BBBike or openstreetmap.fr, so Los Angeles, the next biggest, was
+loaded instead. Downtown Toronto was loaded earlier from Overpass and refreshed from BBBike.

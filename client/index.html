@@ -14,8 +14,43 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="stylesheet" href="style.css">
+<style>
+/* the first-load screen: inline so it paints before the stylesheet and the app arrive (it never delays the game) */
+#splash { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 22px; background: #0d0f12; color: #ece7dc; font-family: system-ui, sans-serif;
+  transition: opacity .5s ease; }
+#splash.gone { opacity: 0; pointer-events: none; }
+#splash .logo { font: 700 30px "Iowan Old Style", Palatino, Georgia, serif; letter-spacing: .24em; }
+#splash .logo span { color: #d4a843; }
+#splash svg { width: min(340px, 80vw); height: auto; }
+#splash .sky path { fill: none; stroke: #d4a843; stroke-width: 2; stroke-linejoin: round; stroke-dasharray: 900;
+  stroke-dashoffset: 900; animation: draw 2.4s ease-out forwards; }
+#splash .sky .w { fill: #d4a843; opacity: 0; animation: lit 2.4s ease-out forwards; }
+#splash .sky .ground { stroke: #3b3f48; stroke-dasharray: none; stroke-dashoffset: 0; animation: none; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes lit { 70% { opacity: 0; } to { opacity: .85; } }
+#splash .bar { width: min(280px, 70vw); height: 4px; border-radius: 2px; background: #252931; overflow: hidden; }
+#splash .bar i { display: block; height: 100%; width: 6%; background: #d4a843; transition: width .35s ease; }
+#splash .step { font-size: 13px; color: #9a968d; min-height: 18px; }
+#splash .tip { font-size: 14px; color: #ece7dc; max-width: min(420px, 86vw); text-align: center; min-height: 40px; opacity: .9; }
+@media (prefers-reduced-motion: reduce) { #splash .sky path { animation: none; stroke-dashoffset: 0; } #splash .sky .w { animation: none; opacity: .85; } }
+</style>
 </head>
 <body>
+<div id="splash" role="status" aria-live="polite">
+  <div class="logo">OPEN<span>WAR</span></div>
+  <svg class="sky" viewBox="0 0 340 120" aria-hidden="true">
+    <path d="M10 110 V70 H34 V50 H58 V110 M64 110 V30 H96 V110 M102 110 V58 L118 44 L134 58 V110 M140 110 V14 H160 V6 H176 V14 H196 V110 M202 110 V48 H232 V110 M238 110 V36 L262 24 L286 36 V110 M292 110 V64 H330 V110"/>
+    <rect class="w" x="72" y="40" width="6" height="8"/><rect class="w" x="84" y="56" width="6" height="8"/>
+    <rect class="w" x="150" y="26" width="6" height="8"/><rect class="w" x="170" y="44" width="6" height="8"/>
+    <rect class="w" x="182" y="70" width="6" height="8"/><rect class="w" x="212" y="60" width="6" height="8"/>
+    <rect class="w" x="250" y="48" width="6" height="8"/><rect class="w" x="268" y="72" width="6" height="8"/>
+    <path class="ground" d="M0 112 H340"/>
+  </svg>
+  <div class="bar"><i id="splash-bar"></i></div>
+  <div class="step" id="splash-step">Loading the game…</div>
+  <div class="tip" id="splash-tip">Every building on the map is real. Every business in it is ours.</div>
+</div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
   <symbol id="i-building" viewBox="0 0 24 24"><path d="M4 21V5l8-3v19M12 9l8 3v9M2 21h20M7 8h2M7 12h2M7 16h2M15 14h2M15 18h2"/></symbol>
@@ -79,6 +114,7 @@
 </div>
 
 <div id="zoom-hint" hidden>Zoom in to see buildings</div>
+<div id="citycard" hidden aria-live="polite"><small>Travelling to</small><b id="citycard-name"></b></div>
 <div id="startpick" hidden role="status"><svg class="i"><use href="#i-map"/></svg><span>Tap any street to choose where you start</span></div>
 <button id="btn-home" class="ghost icon" hidden title="Go home" aria-label="Go home"><svg class="i"><use href="#i-home"/></svg></button>
 <button id="btn-findme" class="ghost icon" hidden title="Find me" aria-label="Find me"><svg class="i"><use href="#i-target"/></svg></button>
