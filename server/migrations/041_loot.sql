@@ -125,6 +125,13 @@ BEGIN
     IF amount <= 0 THEN
         RETURN (SELECT cash FROM players WHERE id = player);
     END IF;
+    -- dirty money as marked bills once physical cash (session 1's migration 040) is there: what cannot be carried is lost
+    IF dirty AND to_regprocedure('cash_dirty_add(bigint,bigint)') IS NOT NULL THEN
+        EXECUTE 'SELECT cash_dirty_add($1, $2)' USING player, amount;
+        SELECT cash INTO bal FROM players WHERE id = player;
+        INSERT INTO ledger (player_id, amount, balance, kind) VALUES (player, 0, bal, kind || '_dirty');
+        RETURN bal;
+    END IF;
     UPDATE players SET cash = cash + amount WHERE id = player RETURNING cash INTO bal;
     INSERT INTO ledger (player_id, amount, balance, kind) VALUES (player, amount, bal, kind || CASE WHEN dirty THEN '_dirty' ELSE '' END);
     RETURN bal;
