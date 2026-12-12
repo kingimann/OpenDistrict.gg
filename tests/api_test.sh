@@ -73,7 +73,8 @@ ok "$(echo "$A" | field '["areas"]' | python3 -c 'import sys,ast; print([a["k"] 
 ok "$(echo "$A" | field '["areas"][0]["rings"].__len__()')" "2" "lake built from two outer ways, with the island as a hole"
 ok "$(curl -s "$B/api/map/areas?bbox=-79.40,43.64,-79.392,43.6425&z=17" | python3 -c "import sys,json; r=json.load(sys.stdin)['areas'][0]['rings'][0]; print(max(r[0::2]) <= -79.392 + 0.001)")" "True" "large areas clipped to the box"
 ok "$(curl -s -o /dev/null -w '%{http_code}' "$B/api/map/buildings?bbox=-80,43,-79,44")" "400" "too large a box refused"
-ok "$(curl -s "$B/api/search?q=test%20d" | field '[0]["label"]')" "Test Diner" "search by name"
+ok "$(curl -s "$B/api/search?q=silver%20l" | field '[0]["label"]')" "Silver Ladle Diner" "search by a business's made-up name (023)"
+ok "$(curl -s "$B/api/search?q=test%20d" | field '.__len__()')" "0" "OpenStreetMap's real name is not kept or found"
 ok "$(curl -s "$B/api/search?q=10%20Test%20Street" | field '[0]["id"]')" "1" "search by address"
 ok "$(curl -s "$B/api/search?q=P-3" | field '[0]["id"]')" "3" "search by property code"
 ok "$(curl -s "$B/api/search?q=Testv" | field '[0]["kind"]')" "place" "search by place"
@@ -467,6 +468,31 @@ echo "CORS (the page may be on GitHub Pages, the API on Supabase)"
 ok "$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS $B/api/me)" "204" "preflight answered"
 ok "$(curl -s -D - -o /dev/null -X OPTIONS $B/api/me | grep -ci '^access-control-allow-headers: Authorization, Content-Type')" "1" "preflight allows the token header"
 ok "$(curl -s -D - -o /dev/null $B/api/regions | grep -ci '^access-control-allow-origin: \*')" "1" "answers allow any origin"
+
+echo "business names (023_business_names.sql): made up, never OpenStreetMap's; owners rename theirs"
+NT=$(curl -s -XPOST $B/api/register -H "$J" -d '{"username":"namer","password":"namer-password"}' | jq -r .token)
+NID=$(curl -s $B/api/me -H "Authorization: Bearer $NT" | jq .id)
+PSQL "UPDATE players SET cash = 10000000, level = 12 WHERE id = $NID; UPDATE properties SET owner_player_id = NULL, lien = false, bills_owed = 0 WHERE id = 1" >/dev/null
+ok "$(PSQL "SELECT count(*) FROM properties WHERE name ILIKE '%test diner%' OR name ILIKE '%boulangerie%'")" "0" "no OpenStreetMap name is kept"
+ok "$(curl -s $B/api/properties/1 | jq -r .name)" "Silver Ladle Diner" "a restaurant has a made-up name"
+ok "$(curl -s $B/api/properties/2 | jq -r .name)" "null" "a house has none (shown by address)"
+PSQL "UPDATE properties SET name = 'Real Brand Burgers' WHERE id = 1" >/dev/null
+ok "$(PSQL "SELECT name FROM properties WHERE id = 1")" "Silver Ladle Diner" "an importer's name is not taken"
+ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/properties/1/name -H "$J" -H "Authorization: Bearer $NT" -d '{"name":"Mine Now"}')" "403" "only the owner renames"
+curl -s -o /dev/null -XPOST $B/api/properties/1/buy -H "$J" -H "Authorization: Bearer $NT" -d '{}'
+ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/properties/1/name -H "$J" -H "Authorization: Bearer $NT" -d '{"name":"x"}')" "400" "too short a name refused"
+ok "$(curl -s -XPOST $B/api/properties/1/name -H "$J" -H "Authorization: Bearer $NT" -d '{"name":"visit www.spam.example"}' | jq -r .error)" "choose another name" "a link refused"
+ok "$(curl -s -XPOST $B/api/properties/1/name -H "$J" -H "Authorization: Bearer $NT" -d '{"name":"<b>Bold</b>"}' | jq -r .error)" "use letters, digits, spaces and & ' . , - only" "markup refused"
+ok "$(curl -s -XPOST $B/api/properties/1/name -H "$J" -H "Authorization: Bearer $NT" -d '{"name":"Shithole Grill"}' | jq -r .error)" "choose another name" "a blocked word refused"
+ok "$(curl -s -XPOST $B/api/properties/1/name -H "$J" -H "Authorization: Bearer $NT" -d '{"name":"  Namer'"'"'s   Noodle House "}' | jq -c .)" '{"ok":true}' "the owner names their restaurant"
+ok "$(curl -s $B/api/properties/1 | jq -r .name)" "Namer's Noodle House" "everyone sees the new name, spaces tidied"
+ok "$(curl -s "$B/api/search?q=namer" | jq -r '[.[] | select(.kind == "property")][0].label')" "Namer's Noodle House" "and can search for it"
+ok "$(curl -s -XPOST $B/api/properties/1/name -H "$J" -H "Authorization: Bearer $NT" -d '{"name":"Another One"}' | jq -r .error)" "you renamed it a moment ago; try again later" "renaming again waits (names.cooldown_minutes)"
+curl -s -o /dev/null -XPOST $B/api/properties/1/sell -H "$J" -H "Authorization: Bearer $NT" -d '{}'
+ok "$(curl -s $B/api/properties/1 | jq -r .name)" "Silver Ladle Diner" "sold: the made-up name comes back"
+PSQL "UPDATE properties SET owner_player_id = $NID WHERE id = 2" >/dev/null
+ok "$(curl -s -XPOST $B/api/properties/2/name -H "$J" -H "Authorization: Bearer $NT" -d '{"name":"My House"}' | jq -r .error)" "homes and empty lots have no business name" "a home cannot be named"
+PSQL "UPDATE properties SET owner_player_id = NULL, acquired_at = NULL WHERE id IN (1, 2)" >/dev/null
 
 echo "email sign-in through Supabase Auth (022_email_auth.sql; claims as Supabase's REST layer sets them after checking the token)"
 # On Supabase pgcrypto is in schema `extensions`, which the SQL API's search path names; a local PostgreSQL has it in

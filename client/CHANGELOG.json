@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.16",
+    "date": "2026-12-12",
+    "title": "Your business, your name",
+    "notes": [
+      "Shops, restaurants, offices, hotels and clubs now have names of their own, made up for the game. No real business names are used anywhere.",
+      "Own a business? Tap \"Name it\" on its card to give it any name you like. Everyone sees it on the card and can find it in search.",
+      "When a business changes hands, it goes back to its old name."
+    ]
+  },
+  {
     "version": "0.15",
     "date": "2026-12-12",
     "title": "The game's own server, on Supabase",

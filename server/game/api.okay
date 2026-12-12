@@ -323,8 +323,9 @@ function Route(app.App a, ref pg.Conn c, http.Request q) -> http.Response throws
             throw app.Fail(404, "no such property")
         }
         string_view action = web.Segment(path, 3)
-        if (action == "bills" || action == "pay" || action == "insure" || action == "repair" || action == "renovate") {
-            // owner actions written in SQL (migration 021), shared with the SQL API
+        if (action == "bills" || action == "pay" || action == "insure" || action == "repair" || action == "renovate" ||
+            action == "name") {
+            // owner actions written in SQL (migrations 021 and 023), shared with the SQL API
             long who = try MaybePlayer(ref c, q)
             pg.Params p = pg.Params()
             p.Long(who)

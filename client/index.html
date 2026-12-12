@@ -71,6 +71,7 @@
   <symbol id="i-walk" viewBox="0 0 24 24"><circle cx="13" cy="4" r="2"/><path d="m9 21 2-6 3 3v3M7 11l3-3h4l2 4 3 1M11 15l-1-4"/></symbol>
   <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></symbol>
   <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l3 3v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM8 3v5h7V3M8 21v-7h8v7"/></symbol>
 </svg>
 <canvas id="map" aria-label="City map"></canvas>
@@ -184,6 +185,7 @@
 <dialog id="ask" class="ask">
   <h2 id="ask-title"></h2>
   <p id="ask-text" class="muted"></p>
+  <input id="ask-input" type="text" hidden autocomplete="off" spellcheck="false" maxlength="32">
   <div class="row">
     <button type="button" id="ask-ok" class="gold">OK</button>
     <button type="button" id="ask-cancel" class="ghost">Cancel</button>

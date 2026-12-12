@@ -237,6 +237,7 @@ dialog .row { display: flex; gap: var(--s2); margin-top: var(--s4); }
 dialog .row button { flex: 1; }
 dialog.ask { width: min(380px, calc(100vw - 24px)); padding: var(--s5); }
 dialog.ask p { margin: 6px 0 4px; }
+dialog.ask input { width: 100%; margin: var(--s3) 0 var(--s2); }
 /* the welcome / sign-in dialog */
 #auth .hero { text-align: center; margin-bottom: var(--s4); }
 #auth .hero .brand { font-size: 26px; margin-bottom: var(--s2); }
