@@ -28,7 +28,7 @@ const { chromium } = require('playwright');
     await p.fill('#search-input', 'P-2');
     await p.waitForTimeout(500);
     await p.click('#search-results li[data-kind]');
-    await p.waitForFunction(() => document.querySelector('#panel h2').textContent !== 'Test Diner');
+    await p.waitForFunction(() => (document.querySelector('#panel .sub') || {}).textContent?.includes('P-2'));
     const act = await p.evaluate(() => { const b = document.querySelector('#panel button[data-act]'); return b ? b.dataset.act : 'none'; });
     console.log(name, 'P-2 action', act, await p.textContent('#panel .badge'));
     if (act === 'buy') { await p.click('#panel button[data-act=buy]'); await p.waitForSelector('.badge.mine'); console.log(name, 'bought; cash', await p.textContent('#stat-cash')); }

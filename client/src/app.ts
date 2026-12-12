@@ -17,6 +17,14 @@ function $<T extends HTMLElement = HTMLElement>(id: string): T {
   if (!el) throw new Error(`#${id} is missing`);
   return el as T;
 }
+// Short money for the top bar on a phone: $250K, $1.2M.
+function chipMoney(n: number): string {
+  if (window.innerWidth >= 640 || Math.abs(n) < 100000) return money(n);
+  const a = Math.abs(n), sign = n < 0 ? "-$" : "$";
+  if (a >= 1e9) return sign + (a / 1e9).toFixed(a >= 1e10 ? 0 : 1) + "B";
+  if (a >= 1e6) return sign + (a / 1e6).toFixed(a >= 1e7 ? 0 : 1) + "M";
+  return sign + Math.round(a / 1000) + "K";
+}
 const money = (n: number): string => (n < 0 ? "-$" : "$") + Math.round(Math.abs(Number(n) || 0)).toLocaleString("en-US");
 const sheetOffset = (): number => (window.innerWidth < 640 ? window.innerHeight * 0.25 : 0);
 const esc = (s: unknown): string =>
@@ -37,12 +45,54 @@ let claiming = false;       // the dialog saves a guest's progress (POST /api/cl
 
 // ---- toasts
 
-function toast(text: string, bad = false): void {
+const icon = (name: string): string => `<svg class="i"><use href="#i-${name}"/></svg>`;
+
+// A message at the bottom of the screen: `tone` true or "bad" for a problem, "good" for a success.
+function toast(text: string, tone: boolean | "good" | "bad" = false): void {
+  const kind = tone === true || tone === "bad" ? "bad" : tone === "good" ? "good" : "";
   const t = document.createElement("div");
-  t.className = "toast" + (bad ? " bad" : "");
-  t.textContent = text;
-  $("toasts").appendChild(t);
-  window.setTimeout(() => t.remove(), 4200);
+  t.className = "toast" + (kind ? " " + kind : "");
+  t.innerHTML = icon(kind === "bad" ? "alert" : kind === "good" ? "check" : "info") + `<span>${esc(text)}</span>`;
+  const box = $("toasts");
+  box.appendChild(t);
+  while (box.children.length > 3) box.firstElementChild!.remove();
+  window.setTimeout(() => {
+    t.classList.add("out");
+    window.setTimeout(() => t.remove(), 300);
+  }, 4200);
+}
+
+// ---- cash feedback: the number counts to its new value, flashes, and the difference floats up from it
+
+let shownCash: number | null = null;
+let cashAnim = 0;
+function showCash(cash: number): void {
+  const el = $("stat-cash");
+  const from = shownCash;
+  shownCash = cash;
+  if (from === null || from === cash) {
+    el.textContent = chipMoney(cash);
+    return;
+  }
+  const chip = $("chip-cash");
+  const diff = cash - from;
+  chip.classList.remove("up", "down");
+  void chip.offsetWidth;
+  chip.classList.add(diff > 0 ? "up" : "down");
+  const f = document.createElement("span");
+  f.className = "float " + (diff > 0 ? "pos" : "neg");
+  f.textContent = (diff > 0 ? "+" : "") + money(diff);
+  chip.appendChild(f);
+  window.setTimeout(() => f.remove(), 1700);
+  window.setTimeout(() => chip.classList.remove("up", "down"), 1200);
+  const start = performance.now(), run = ++cashAnim;
+  const step = (now: number): void => {
+    if (run !== cashAnim) return;
+    const k = Math.min(1, (now - start) / 600);
+    el.textContent = chipMoney(from + diff * (1 - Math.pow(1 - k, 3)));
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 // ---- account
@@ -56,9 +106,12 @@ function showPlayer(p: Player | null): void {
   $("stats").hidden = !p;
   $("btn-signin").hidden = !!p;
   $("btn-save").hidden = !p || !p.guest;
-  if (!p) return;
-  $("stat-cash").textContent = money(p.cash);
-  $("stat-income").textContent = money(p.incomePerHour);
+  if (!p) {
+    shownCash = null;
+    return;
+  }
+  showCash(p.cash);
+  $("stat-income").textContent = chipMoney(p.incomePerHour);
   $("stat-level").textContent = String(p.level);
 }
 
@@ -77,8 +130,10 @@ async function loadMe(): Promise<void> {
 function openAuth(register: boolean, claim = false): void {
   registering = register;
   claiming = claim;
-  $("auth-title").textContent = claim ? "Save your progress" : register ? "Join the family business" : "Welcome back";
+  $("auth-title").textContent = claim ? "Save your progress" : register ? "Create an account" : "Welcome back";
   $("auth-submit").textContent = claim ? "Save" : register ? "Create account" : "Sign in";
+  $("auth").classList.toggle("claim", claim);
+  $("auth-submit").className = claim ? "gold" : "ghost";
   $("auth-switch").textContent = register ? "I have an account" : "Create an account";
   $("auth-switch").hidden = claim;
   $("auth-guest").hidden = claim;
@@ -86,7 +141,8 @@ function openAuth(register: boolean, claim = false): void {
   $("auth-error").hidden = true;
   const dlg = $<HTMLDialogElement>("auth");
   if (!dlg.open) dlg.showModal();
-  $("auth-user").focus();
+  if (claim) $("auth-user").focus();
+  else $("auth-guest").focus();
 }
 
 $("btn-signin").addEventListener("click", () => openAuth(false));
@@ -101,7 +157,7 @@ $("auth-guest").addEventListener("click", async () => {
     Api.setToken(r.token);
     showPlayer(r.player);
     $<HTMLDialogElement>("auth").close();
-    toast(`You are playing as ${r.player.username} with ${money(r.player.cash)}. Save your progress any time.`);
+    toast(`You are playing as ${r.player.username} with ${money(r.player.cash)}. Save your progress any time.`, "good");
     if (openProperty) void showProperty(openProperty);
   } catch (err) {
     $("auth-error").textContent = message(err);
@@ -121,7 +177,7 @@ $("auth-form").addEventListener("submit", async (e) => {
       showPlayer(p);
       $<HTMLDialogElement>("auth").close();
       $<HTMLInputElement>("auth-pass").value = "";
-      toast(`Saved. You are now ${p.username}; sign in with this name and password from any device.`);
+      toast(`Saved. You are now ${p.username}; sign in with this name and password from any device.`, "good");
       return;
     }
     const r = await Api.post<TokenReply>(registering ? "/api/register" : "/api/login", body);
@@ -129,7 +185,7 @@ $("auth-form").addEventListener("submit", async (e) => {
     showPlayer(r.player);
     $<HTMLDialogElement>("auth").close();
     $<HTMLInputElement>("auth-pass").value = "";
-    toast(registering ? `Welcome, ${r.player.username}. You start with ${money(r.player.cash)}.` : `Welcome back, ${r.player.username}.`);
+    toast(registering ? `Welcome, ${r.player.username}. You start with ${money(r.player.cash)}.` : `Welcome back, ${r.player.username}.`, "good");
     if (openProperty) void showProperty(openProperty);
   } catch (err) {
     $("auth-error").textContent = message(err);
@@ -156,52 +212,142 @@ document.addEventListener("keydown", (e) => {
 });
 
 const row = (label: string, value: string | number): string => `<dt>${esc(label)}</dt><dd>${value}</dd>`;
+const num = (n: number): string => Math.round(n).toLocaleString("en-US");
+const address = (p: { housenumber: string | null; street: string | null }): string =>
+  [p.housenumber, p.street].filter(Boolean).join(" ");
 
+// A duration in hours as "3 h", "4 days", "2 months", "6 years".
+function hoursText(h: number): string {
+  if (!isFinite(h) || h <= 0) return "never";
+  if (h < 48) return `${Math.max(1, Math.round(h))} h`;
+  const d = h / 24;
+  if (d < 60) return `${Math.round(d)} days`;
+  if (d < 730) return `${Math.round(d / 30)} months`;
+  return `${Math.round(d / 365)} years`;
+}
+
+function since(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? "" : d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+}
+
+// The building's outline as a small drawing (from the map's own data; empty when its tile is not loaded).
+function outlineSvg(id: number): string {
+  const rings = map.footprint(id);
+  if (!rings || rings.length === 0) return `<svg class="outline none" viewBox="0 0 72 72"><path d="M22 52V24l14-6 14 6v28Z"/></svg>`;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const r of rings) for (let i = 0; i + 1 < r.length; i += 2) {
+    minX = Math.min(minX, r[i]!); maxX = Math.max(maxX, r[i]!);
+    minY = Math.min(minY, r[i + 1]!); maxY = Math.max(maxY, r[i + 1]!);
+  }
+  const size = Math.max(maxX - minX, maxY - minY) || 1, k = 52 / size;
+  const ox = 36 - ((minX + maxX) / 2) * k, oy = 36 - ((minY + maxY) / 2) * k;
+  const d = rings.map((r) => {
+    let out = "";
+    for (let i = 0; i + 1 < r.length; i += 2) out += (i === 0 ? "M" : "L") + (r[i]! * k + ox).toFixed(1) + " " + (r[i + 1]! * k + oy).toFixed(1);
+    return out + "Z";
+  }).join("");
+  return `<svg class="outline" viewBox="0 0 72 72"><path fill-rule="evenodd" d="${d}"/></svg>`;
+}
+
+function meter(label: string, value: string, fraction: number, tone = ""): string {
+  const pct = Math.max(0, Math.min(100, fraction * 100));
+  return `<div class="meter"><span>${esc(label)}</span><b>${value}</b><div class="bar"><i class="${tone}" style="width:${pct.toFixed(0)}%"></i></div></div>`;
+}
+
+// Real building and business names are not shown (owner, 2026-12-12): the title is the address or the kind of building.
 function propertyHtml(p: Property): string {
-  const title = p.name || [p.housenumber, p.street].filter(Boolean).join(" ") || p.categoryLabel;
-  const where = p.name ? [p.housenumber, p.street].filter(Boolean).join(" ") : "";
-  const badge = p.mine ? `<span class="badge mine">Yours</span>`
+  const addr = address(p);
+  const title = addr || p.categoryLabel;
+  const badge = p.mine ? `<span class="badge mine">${icon("check")}Yours</span>`
     : p.owner ? `<span class="badge taken">Owned by ${esc(p.owner.username)}</span>`
     : `<span class="badge free">For sale</span>`;
   const net = p.incomePerHour - p.expensesPerHour;
   let actions = "";
   if (!me) {
-    actions = `<button class="gold" data-act="signin">Sign in to buy</button>`;
+    actions = `<div class="actions"><button class="gold big" data-act="signin">Play to buy this</button></div>`;
   } else if (p.mine) {
-    actions = (p.upgradeCost != null ? `<button class="gold" data-act="upgrade">Upgrade · ${money(p.upgradeCost)}</button>` : "")
-      + `<button class="danger" data-act="sell">Sell</button>`;
+    actions = `<div class="actions">` + (p.upgradeCost != null
+      ? `<button class="gold" data-act="upgrade" ${me.cash < p.upgradeCost ? "disabled" : ""}>Upgrade · ${money(p.upgradeCost)}</button>` : "")
+      + `<button class="danger" data-act="sell">Sell</button></div>`;
   } else if (!p.owner) {
     const locked = me.level < p.minLevel;
     const poor = me.cash < p.value;
-    actions = `<button class="gold" data-act="buy" ${locked || poor ? "disabled" : ""}>Buy · ${money(p.value)}</button>`
-      + (locked ? `<p class="muted">Unlocks at level ${p.minLevel}.</p>` : poor ? `<p class="muted">Not enough cash.</p>` : "");
+    actions = `<div class="actions"><button class="gold big" data-act="buy" ${locked || poor ? "disabled" : ""}>Buy · ${money(p.value)}</button></div>`
+      + (locked ? `<p class="lock">${icon("lock")}Unlocks at level ${p.minLevel}. You are level ${me.level}.</p>`
+        : poor ? `<p class="lock">${icon("lock")}You need ${money(p.value - me.cash)} more.</p>` : "");
   }
-  return `<h2>${esc(title)}</h2>
-    <p class="sub">${esc(p.categoryLabel)} · ${esc(p.code)}${where ? " · " + esc(where) : ""}</p>
-    ${badge}
+  const owner = p.owner
+    ? row("Owner", esc(p.owner.username) + (p.acquiredAt ? `<br><small class="muted">since ${esc(since(p.acquiredAt))}</small>` : ""))
+    : "";
+  const floors = p.levels || 1;
+  return `<div class="prop-head">${outlineSvg(p.id)}<div>
+      <h2>${esc(title)}</h2>
+      <p class="sub">${esc(p.categoryLabel)} · ${esc(p.code)}</p>
+      ${badge}</div></div>
+    <div class="price">
+      <div><small>Value</small><b>${money(p.value)}</b></div>
+      <div class="net"><small>Net / hour</small><b class="${net >= 0 ? "pos" : "neg"}">${money(net)}</b></div>
+    </div>
+    ${actions}
+    <h3>Earnings</h3>
     <dl class="kv">
-      ${row("Value", money(p.value))}
-      ${row("Income / hour", money(p.incomePerHour))}
-      ${row("Expenses / hour", money(p.expensesPerHour))}
-      ${row("Net / hour", `<span class="${net >= 0 ? "pos" : "neg"}">${money(net)}</span>`)}
-      ${row("Floor area", Math.round(p.areaM2 * (p.levels || 1)).toLocaleString("en-US") + " m²")}
-      ${row("Upgrade level", `${p.upgradeLevel} / ${p.maxUpgrade}`)}
-      ${row("Condition", p.condition + "%")}
+      ${row("Income / hour", `<span class="pos">${money(p.incomePerHour)}</span>`)}
+      ${row("Expenses / hour", `<span class="neg">${money(p.expensesPerHour)}</span>`)}
+      ${row("Pays for itself in", hoursText(net > 0 ? p.value / net : 0))}
+      ${p.lastPrice != null ? row("Last sold for", money(p.lastPrice)) : ""}
+      ${owner}
+    </dl>
+    <h3>Building</h3>
+    <dl class="kv">
+      ${row("Type", esc(p.categoryLabel))}
+      ${row("Floors", floors)}
+      ${row("Footprint", num(p.areaM2) + " m²")}
+      ${row("Floor area", num(p.areaM2 * floors) + " m²")}
+      ${addr ? row("Address", esc(addr)) : ""}
+    </dl>
+    <h3>Upgrades and upkeep</h3>
+    ${meter("Upgrade level", `${p.upgradeLevel} / ${p.maxUpgrade}`, p.maxUpgrade ? p.upgradeLevel / p.maxUpgrade : 0)}
+    ${meter("Condition", `${p.condition}%`, p.condition / 100, p.condition >= 70 ? "good" : p.condition < 35 ? "bad" : "")}
+    <dl class="kv">
       ${row("Security", p.security)}
-      ${row("Storage", Number(p.storage).toLocaleString("en-US"))}
+      ${row("Storage", num(Number(p.storage)))}
       ${row("Required level", p.minLevel)}
     </dl>
-    <div class="actions">${actions}</div>`;
+    <p class="src">Building shape and address: © OpenStreetMap contributors, ODbL</p>`;
+}
+
+// The outline needs the building's map tile; when the panel opened first (from search), draw it once the tile is in.
+function fillOutlineLater(id: number, tries = 0): void {
+  const box = $("panel-body").querySelector(".outline.none");
+  if (!box || openProperty !== id || tries > 20) return;
+  if (map.footprint(id)) {
+    box.outerHTML = outlineSvg(id);
+    return;
+  }
+  window.setTimeout(() => fillOutlineLater(id, tries + 1), 500);
+}
+
+const skeleton = `<div class="prop-head"><div class="skel box"></div><div style="flex:1"><div class="skel h"></div><div class="skel" style="width:60%"></div></div></div>
+  <div class="skel block"></div><div class="skel"></div><div class="skel" style="width:80%"></div><div class="skel" style="width:70%"></div>`;
+
+function emptyState(iconName: string, text: string, button = ""): string {
+  return `<div class="empty">${icon(iconName)}<p>${esc(text)}</p>${button}</div>`;
 }
 
 async function showProperty(id: number): Promise<void> {
+  const already = openProperty === id && !$("panel").hidden;
   openProperty = id;
   map.select(id);
+  if (!already) openPanel(skeleton);
   try {
     const p = await Api.get<Property>(`/api/properties/${id}`);
     if (openProperty !== id) return;
     openPanel(propertyHtml(p));
+    fillOutlineLater(id);
   } catch (e) {
+    if (openProperty === id) closePanel();
     toast(message(e), true);
   }
 }
@@ -212,7 +358,12 @@ $("panel-body").addEventListener("click", async (e) => {
   if (b) {
     const act = b.dataset.act;
     if (act === "signin") {
-      openAuth(true);
+      openAuth(false);
+      return;
+    }
+    if (act === "explore") {
+      closePanel();
+      searchInput.focus();
       return;
     }
     if (act === "sell" && !(await ask("Sell this property?", "You get back part of its value plus any unpaid income.", "Sell", true))) return;
@@ -222,7 +373,8 @@ $("panel-body").addEventListener("click", async (e) => {
       showPlayer(r.player);
       openPanel(propertyHtml(r.property));
       map.setOwner(r.property.id, r.property.owner ? r.property.owner.id : null);
-      toast(act === "buy" ? `Bought for ${money(r.amount)}.` : act === "sell" ? `Sold for ${money(r.amount)}.` : `Upgraded for ${money(r.amount)}.`);
+      toast(act === "buy" ? `Bought for ${money(r.amount)}. It earns ${money(r.property.incomePerHour - r.property.expensesPerHour)} an hour.`
+        : act === "sell" ? `Sold for ${money(r.amount)}.` : `Upgraded for ${money(r.amount)}.`, "good");
     } catch (err) {
       toast(message(err), true);
       void showProperty(openProperty);
@@ -245,7 +397,7 @@ map.onSelect((id) => {
 
 $("menu-fullscreen").hidden = !fullscreenSupported();
 document.addEventListener("fullscreenchange", () => {
-  $("menu-fullscreen").textContent = document.fullscreenElement ? "Exit full screen" : "Full screen";
+  $("menu-fullscreen").querySelector("span")!.textContent = document.fullscreenElement ? "Exit full screen" : "Full screen";
 });
 $("btn-menu").addEventListener("click", (e) => {
   e.stopPropagation();
@@ -255,13 +407,14 @@ document.addEventListener("click", (e) => {
   if (!$("menu").contains(e.target as Node)) $("menu").hidden = true;
 });
 
-const placeName = (p: { name: string | null; housenumber: string | null; street: string | null; id: number }): string =>
-  p.name || [p.housenumber, p.street].filter(Boolean).join(" ") || "P-" + p.id;
+const placeName = (p: { housenumber: string | null; street: string | null; id: number }): string =>
+  address(p) || "P-" + p.id;
 
 $("menu").addEventListener("click", async (e) => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-view]");
   if (!b) return;
   $("menu").hidden = true;
+  if (b.dataset.view !== "fullscreen" && b.dataset.view !== "signout") openPanel(skeleton);
   if (b.dataset.view === "fullscreen") {
     toggleFullscreen().catch(() => toast("Full screen is not available here.", true));
     return;
@@ -273,7 +426,8 @@ $("menu").addEventListener("click", async (e) => {
       case "properties": {
         const list = await Api.get<OwnedProperty[]>("/api/my/properties");
         openPanel(`<h2>My properties</h2><p class="sub">${list.length} owned</p>` + (list.length === 0
-          ? `<p class="muted">Nothing yet. Zoom into the map and tap a building that is for sale.</p>`
+          ? emptyState("building", "You don't own anything yet. Zoom into any city and tap a building marked for sale.",
+              `<button class="gold" data-act="explore">Find a city</button>`)
           : `<ul class="list">${list.map((p) => `<li class="clickable" data-id="${p.id}" data-lon="${p.lon}" data-lat="${p.lat}">
               <span>${esc(placeName(p))}<br><small class="muted">${esc(p.category)} · level ${p.upgradeLevel}</small></span>
               <span class="num ${p.netPerHour >= 0 ? "pos" : "neg"}">${money(p.netPerHour)}/h</span></li>`).join("")}</ul>`));
@@ -281,7 +435,7 @@ $("menu").addEventListener("click", async (e) => {
       }
       case "ledger": {
         const list = await Api.get<LedgerEntry[]>("/api/my/ledger");
-        openPanel(`<h2>Transactions</h2><ul class="list">${list.map((l) => `<li>
+        openPanel(`<h2>Transactions</h2>` + (list.length === 0 ? emptyState("list", "Nothing yet: your purchases, sales and income will show here.") : "") + `<ul class="list">${list.map((l) => `<li>
             <span>${esc(l.kind.replace(/_/g, " "))}<br><small class="muted">${new Date(l.at).toLocaleString()}</small></span>
             <span class="num ${l.amount >= 0 ? "pos" : "neg"}">${money(l.amount)}<br><small class="muted">${money(l.balance)}</small></span></li>`).join("")}</ul>`);
         break;
@@ -294,6 +448,7 @@ $("menu").addEventListener("click", async (e) => {
         break;
       }
       case "profile": {
+        openPanel(skeleton);
         const p = await Api.get<Player>("/api/me");
         showPlayer(p);
         openPanel(`<h2>${esc(p.username)}</h2><p class="sub">Level ${p.level}</p><dl class="kv">
@@ -316,7 +471,7 @@ $("menu").addEventListener("click", async (e) => {
         Api.setToken("");
         showPlayer(null);
         closePanel();
-        toast("Signed out.");
+        toast("Signed out. Your empire is waiting.");
         break;
     }
   } catch (err) {
@@ -403,9 +558,11 @@ document.addEventListener("click", (e) => {
 map.onView((v) => {
   const hint = $("zoom-hint");
   if (v.streaming > 0) {
-    hint.textContent = "Loading this part of the world from OpenStreetMap…";
+    hint.textContent = "Loading this part of the world…";
+    hint.classList.add("loading");
     hint.hidden = false;
   } else {
+    hint.classList.remove("loading");
     hint.textContent = v.zoom < 11 ? "Search a city, or zoom in anywhere" : "Zoom in to see buildings";
     hint.hidden = v.buildingsShown;
   }
