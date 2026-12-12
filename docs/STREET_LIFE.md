@@ -1,0 +1,84 @@
+# Street life: pedestrians, police, crime and events
+
+Owner, 2026-12-12: "i want pedestrians to be randomly walking around, have different moods, etc, police walking around,
+crime happening, etc".
+
+This is the "pedestrians, local events, street crime" part of `docs/MOVEMENT.md`. Two halves:
+* **People on the street** are simulated in the browser, deterministically, so every player looking at the same street
+  sees the same people at no cost to the server.
+* **What happens** (crimes, events) is decided on the server, so it is shared and can't be faked.
+
+No real names or brands, our own simple art, game-like and not graphic. Every rate and probability is a setting.
+
+## Pedestrians (client, deterministic)
+
+* **Seed:** a pseudo-random generator seeded by (zoom-17 tile, 30-second time bucket). Anyone viewing the tile in the
+  same bucket gets the same people, the same paths and the same moods.
+* **Paths:** they walk along the road graph the page already builds for route finding (`client/src/travel.ts`), at
+  1.2–1.6 m/s real speed, turning at junctions by the seed.
+* **How many:** density by area type (more near shops and offices, fewer in industrial areas), by the local hour of the
+  city (busy at noon and early evening, few at 4 a.m.) and by neighbourhood condition (run-down streets are emptier).
+  * Only in tiles in view, at zoom 16 and closer.
+  * At most 120 on a desktop and 50 on a phone.
+* **Look:** our own small top-down sprites. Body, clothing colour and accessories are chosen by the seed; drawn on the
+  map canvas.
+* **Mood:** happy, busy, tired, angry, scared or drunk.
+  * The base mood comes from the seed, the hour (drunk only late at night) and the area.
+  * Server events nearby change moods for everyone, because events are shared: people flee from a crime, gather at an
+    accident, and slow down at a street performer.
+* **Talking:** tapping a pedestrian, in person only, gives a made-up name from our own word lists and a line of
+  dialogue by mood.
+
+## Police (client, deterministic; server knows the same numbers)
+
+* **Patrols:** on foot and in cars, seeded the same way.
+* **How many:** depends on the district's police level, a server number per district: base + recent crime − budget
+  cuts (later, territory).
+* **Incidents:** police near a crime in progress head to it, using the event's place and time from the server.
+* **Wanted players:** police drawn near a wanted player turn towards them.
+  * This is only a hint to the player: catching is decided on the server.
+
+## Crime and events (server, pg_cron)
+
+* **Generating:** `run_street_events` runs every minute for areas with players in or near them. It makes `street_events`
+  rows: kind, place (a point on a road), starts_at, ends_at, outcome (null until it ends) and district.
+* **Kinds, with base rates per hour per active area (settings):**
+
+  | kind | rate | |
+  |---|---|---|
+  | mugging | 0.6 | crime |
+  | pickpocketing | 1.0 | crime |
+  | break-in | 0.4 | targets a run-down or uninsured property; −5 to −15 condition |
+  | fight | 0.5 | crime |
+  | car theft | 0.2 | crime; vehicles in phase 2 |
+  | street performer | 1.2 | event |
+  | accident | 0.3 | event |
+  | pop-up sale | 0.5 | event |
+
+* **What raises or lowers the rate:** worse neighbourhood condition raises crime (× up to 2), police level lowers it
+  (× down to 0.4), and player activity raises everything a little.
+* **Outcomes** are drawn when an event ends: caught or got away; damage to a property.
+* Events are sent to players in the area by Realtime. The page shows them on the map (an icon with a short time window)
+  and pedestrians react.
+
+## Player interaction (server, in person, anti-cheat applies)
+
+| action | rules | result |
+|---|---|---|
+| talk to a pedestrian | within 30 m | flavour; sometimes a tip about a nearby event |
+| witness / report a crime | within 60 m while the event runs | small cash reward and reputation; raises police level briefly |
+| stop a crime | within 30 m; chance by level | bigger reward and reputation, or a beating (a short cooldown) |
+| mug or pickpocket | within 30 m of a pedestrian; cooldown 2 min; not for guests (guest_rules `pvp` / street crime) | cash by area; a chance of a police response raises a **wanted level** (1–5, decays over time) |
+| caught | the police response wins the server roll | a fine (% of cash) or **jail** (timestamped: no actions until released) |
+
+* **Wanted level:** shown in the top bar. It blocks the free trip home (`players.busy_until`), and police NPCs turn
+  towards the player.
+* **Decided on the server:** all outcomes, with rate limits and cooldowns.
+* **OkayGuard:** detectors for impossible rates, such as `CooldownBypass` and bot-like timing, feed the risk score
+  (`docs/ANTICHEAT.md`).
+
+## Phases
+
+1. Pedestrians and police on the map (client, deterministic), talking.
+2. Server events and the pedestrians' reactions; witness and report.
+3. Street crime, wanted level, police response, fines and jail; break-ins tied to property condition and insurance.
