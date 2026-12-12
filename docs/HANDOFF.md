@@ -25,7 +25,7 @@ minor first or PostGIS fails to load); role `openwar`/`openwar_dev`; database `o
 
 1. Switch to engine branches as they land: `okay.crypto` (passwords and tokens out of pgcrypto; SCRAM so pgbridge
    can go), thread-safe stdlib (delete `lib/num.okay`, `lib/jsonbody.okay`; build JSON with okay.json from the
-   message structs instead of SQL), `claude/okayscript-db` (delete local `pg.okay`/`migrate.okay`),
+   message structs instead of SQL), engine PR #1752 `okay.db.postgres` (delete local `pg.okay` once it merges with the parameter-OID fix; `migrate.okay` too if it covers it),
    `router.ServeThreads`, TLS.
 2. Real data: Toronto extract (download blocked in the container; run `openwar-import` where downloads work).
 3. Game features: families, territory control (neighbourhood boundaries from OSM admin relations), combat, trading,

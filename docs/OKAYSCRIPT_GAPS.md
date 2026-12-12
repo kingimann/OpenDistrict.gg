@@ -9,7 +9,7 @@ All backend systems and game logic in OkayScript; the browser client in TypeScri
 browser target), talking to the server only through message types defined once in OkayScript
 (`server/game/messages.okay` → `okay.json.typescript` → `client/src/generated/messages.ts`). No Rust gateway: TLS and
 WebSockets come from OkayScript features being built in OkaySpaceGameEngine. Third-party code only for cryptography.
-New gaps are posted on OkaySpaceGameEngine issue #422 (the 2026-12-12 ones are waiting in `docs/ISSUE_422_PENDING.md`: this session could not post there).
+New gaps are posted on OkaySpaceGameEngine issue #422 (the 2026-12-12 ones were posted there by the coordinating session).
 
 ## Priority list
 
@@ -24,7 +24,7 @@ OpenWar and tested here.
 | 4 | **BLOCKER (with #3)** Vetted crypto: SHA-1/SHA-256, HMAC, secure random, password hashing, SCRAM | Passwords, sessions, Supabase's SCRAM-SHA-256 database login | Open (engine `okay.crypto` over libsodium, not landed). pgcrypto in PostgreSQL; local test database uses password auth on loopback |
 | 5 | Streaming HTTP responses (chunked writes, SSE) | Push game events to players | **Done:** `okay.http.sse` (engine #1749); `GET /api/stream` replaced the long poll. Tested |
 | 6 | WebSockets | Real-time multiplayer (two-way) | Not needed yet: SSE plus POST covers it. Engine framing exists; handshake waits on crypto. No Rust gateway |
-| 7 | **new** Many idle connections without a thread each (an event loop: epoll/poll readiness in okay.net, a non-blocking okay.http connection) | Every open SSE stream (and later WebSocket) holds an OS thread for minutes; thousands of players means thousands of threads | Streams capped at half the workers; each stream ends after 10 minutes and the browser reconnects (`Last-Event-ID`). Written for #422, not yet posted |
+| 7 | **new** Many idle connections without a thread each (an event loop: epoll/poll readiness in okay.net, a non-blocking okay.http connection) | Every open SSE stream (and later WebSocket) holds an OS thread for minutes; thousands of players means thousands of threads | Streams capped at half the workers; each stream ends after 10 minutes and the browser reconnects (`Last-Event-ID`). Posted on #422 (routed to the engine web branch as its next item) |
 | 8 | zlib / gzip | `.osm.pbf`; gzip map data | Overpass JSON only; map answers uncompressed |
 | 9 | Protocol Buffers | `.osm.pbf`, vector tiles | Not needed by the current client (it reads the game's JSON) |
 | 10 | Streaming reads of huge files | Large OSM extracts | Import in small boxes |
@@ -65,4 +65,4 @@ real Toronto data has not been imported yet.
 
 | Problem | Fix |
 |---|---|
-| `pg.okay` sent every parameter as untyped text, so PostgreSQL guessed `integer` for a double in `$5 * 4` | Fixed 2026-12-12: Parse now carries type OIDs (int8, float8, bool). Written up for the engine's database session (#422, not yet posted) since its client is built from `pg.okay` |
+| `pg.okay` sent every parameter as untyped text, so PostgreSQL guessed `integer` for a double in `$5 * 4` | Fixed 2026-12-12: Parse now carries type OIDs (int8, float8, bool). Posted on #422; carried into engine PR #1752 (`okay.db.postgres`). Switch to it and delete `pg.okay` once it merges |
