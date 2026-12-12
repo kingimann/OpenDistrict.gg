@@ -89,6 +89,10 @@ function CheckAs(string_view type, string_view text) -> string {
     if (type == "PhoneBought") { return Check<messages_games.PhoneBought>(text) }
     if (type == "PhoneCharged") { return Check<messages_games.PhoneCharged>(text) }
     if (type == "PhoneReply") { return Check<messages_games.PhoneReply>(text) }
+    if (type == "FriendsList") { return Check<messages_games.FriendsList>(text) }
+    if (type == "FriendProfile") { return Check<messages_games.FriendProfile>(text) }
+    if (type == "FriendThread") { return Check<messages_games.FriendThread>(text) }
+    if (type == "PartyStatus") { return Check<messages_games.PartyStatus>(text) }
     return string($"no message type {type}")
 }
 
