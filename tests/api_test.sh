@@ -192,24 +192,40 @@ TG=$(echo "$G" | field '["token"]')
 GN=$(echo "$G" | field '["player"]["username"]')
 ok "$(echo "$GN" | grep -cE '^Guest-[0-9]{4}$')" "1" "one click makes a guest with a generated name"
 ok "$(echo "$G" | field '["player"]["guest"]')" "True" "the profile says guest"
-ok "$(echo "$G" | field '["player"]["cash"]')" "250000" "a guest starts with the same cash"
+ok "$(echo "$G" | field '["player"]["cash"]')" "25000" "a guest starts with the starting cash, up to the guest cap"
 GID=$(echo "$G" | field '["player"]["id"]')
 ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/properties/1/buy -H "Authorization: Bearer $TG")" "403" "a guest plays by the same rules (level lock)"
 PSQL "UPDATE properties SET owner_player_id = NULL, acquired_at = NULL WHERE id = 2"
-ok "$(curl -s -XPOST $B/api/properties/2/buy -H "Authorization: Bearer $TG" | field '["property"]["mine"]')" "True" "a guest can buy"
+GB=$(curl -s -w ' %{http_code}' -XPOST $B/api/properties/2/buy -H "Authorization: Bearer $TG")
+ok "${GB##* }|$(echo "${GB% *}" | field '["error"]')" "403|Create an account to buy property" "a guest cannot buy property (guest_rules)"
+ok "$(echo "$G" | field '["player"]["cashCap"]')|$(echo "$G" | field '["player"]["levelCap"]')" "25000|5" "the profile carries the guest caps"
+ok "$(curl -s "$B/api/leaderboard?limit=500" | python3 -c "import sys,json; print(any(r['id']==$GID for r in json.load(sys.stdin)))")" "False" "a guest is not on the leaderboard"
+PSQL "UPDATE players SET cash = 20000, xp = 0, level = 1 WHERE id = $GID"
+PSQL "UPDATE players SET cash = 31000 WHERE id = $GID"
+ok "$(PSQL "SELECT cash FROM players WHERE id = $GID")" "25000" "a guest's cash stops at the cap"
+PSQL "UPDATE players SET xp = 20000, level = 9 WHERE id = $GID"
+ok "$(PSQL "SELECT level FROM players WHERE id = $GID")" "5" "a guest's level stops at the cap (XP keeps counting)"
+PSQL "UPDATE players SET cash = 250000 WHERE id = $GID; UPDATE players SET is_guest = true WHERE id = $GID"
+ok "$(PSQL "SELECT cash FROM players WHERE id = $GID")" "25000" "and cannot be raised past it"
+PSQL "UPDATE guest_rules SET allowed = true WHERE action = 'buy_property'; UPDATE settings SET value = '1000000' WHERE key = 'guest.cash_cap'"
+PSQL "UPDATE players SET cash = 250000 WHERE id = $GID"
+ok "$(curl -s -XPOST $B/api/properties/2/buy -H "Authorization: Bearer $TG" | field '["property"]["mine"]')" "True" "the rules are a table: an admin can open buying to guests"
+PSQL "UPDATE guest_rules SET allowed = false WHERE action = 'buy_property'; UPDATE settings SET value = '25000' WHERE key = 'guest.cash_cap'"
 ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/login -H "$J" -d "{\"username\":\"$GN\",\"password\":\"!\"}")" "401" "a guest cannot sign in with a password"
 ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/register -H "$J" -d '{"username":"Guest-1234","password":"guest-password"}')" "400" "Guest- names are not for sign-up"
 ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/claim -H "Authorization: Bearer $TG" -H "$J" -d '{"username":"alice","password":"saved-password"}')" "409" "saving under a taken name is refused"
 C=$(curl -s -XPOST $B/api/claim -H "Authorization: Bearer $TG" -H "$J" -d '{"username":"vito","password":"saved-password"}')
 echo "$C" | keep Player
 ok "$(echo "$C" | field '["username"]') $(echo "$C" | field '["guest"]') $(echo "$C" | field '["properties"]')" "vito False 1" "saving progress keeps the player and what it owns"
+ok "$(echo "$C" | field '["level"]')|$(echo "$C" | field '["cashCap"]')" "9|None" "saving lifts the caps: the level catches up with the XP"
+PSQL "UPDATE players SET cash = 20000 WHERE id = $GID; UPDATE players SET cash = 120000 WHERE id = $GID"
+ok "$(PSQL "SELECT cash FROM players WHERE id = $GID")" "120000" "and cash grows past the guest cap"
 ok "$(curl -s -o /dev/null -w '%{http_code}' $B/api/me -H "Authorization: Bearer $TG")" "200" "the guest's session goes on"
 ok "$(curl -s -XPOST $B/api/login -H "$J" -d '{"username":"vito","password":"saved-password"}' | field '["player"]["id"]')" "$GID" "and the saved account signs in by name"
 ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/claim -H "Authorization: Bearer $TG" -H "$J" -d '{"username":"vito2","password":"saved-password"}')" "409" "an account is saved once"
-ok "$(curl -s "$B/api/leaderboard?limit=200" | python3 -c "import sys,json; print(any(r['username']=='vito' for r in json.load(sys.stdin)))")" "True" "the leaderboard shows the player"
+ok "$(curl -s "$B/api/leaderboard?limit=200" | python3 -c "import sys,json; print(any(r['username']=='vito' for r in json.load(sys.stdin)))")" "True" "after saving, the player is on the leaderboard under its name"
 G2=$(curl -s -XPOST $B/api/guest)
 G2ID=$(echo "$G2" | field '["player"]["id"]')
-curl -s -XPOST $B/api/properties/3/buy -H "Authorization: Bearer $(echo "$G2" | field '["token"]')" >/dev/null
 PSQL "UPDATE properties SET owner_player_id = $G2ID WHERE id = 3"
 PSQL "UPDATE players SET last_seen_at = now() - interval '31 days' WHERE id = $G2ID"
 ok "$(PSQL "SELECT cleanup_guests(30)")" "1" "an idle guest is cleaned up after 30 days"

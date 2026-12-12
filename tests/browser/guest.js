@@ -1,5 +1,6 @@
-// Browser test: play as a guest with one click, buy, reload (the guest stays), then save progress with a name and
-// password and sign in again with them. Fails on any page error.
+// Browser test: play as a guest with one click (a Guest badge; buying is offered as "Create an account to buy"; the
+// leaderboard shows the guest's would-be rank), reload (the guest stays), save progress from the leaderboard, buy, appear
+// on the leaderboard by name, and sign in again with the name and password. Fails on any page error.
 const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
@@ -10,15 +11,24 @@ const { chromium } = require('playwright');
   const save = await p.isVisible('#btn-save'); console.log('save button shown:', save);
   await p.fill('#search-input', 'P-2'); await p.waitForSelector('#search-results li[data-kind]'); await p.click('#search-results li[data-kind]');
   await p.waitForSelector('#panel button[data-act]');
-  if (await p.$('#panel button[data-act=buy]:not([disabled])')) { await p.click('#panel button[data-act=buy]'); await p.waitForSelector('#panel .badge.mine'); console.log('guest bought P-2'); }
+  console.log('guest badge shown:', await p.isVisible('#guest-badge'));
+  console.log('guest is offered:', (await p.textContent('#panel .actions')).trim(), '| buy button:', !!(await p.$('#panel button[data-act=buy]')));
   await p.reload(); await p.waitForSelector('#stats:not([hidden])');
   console.log('still the guest after reload:', await p.isVisible('#btn-save'));
+  await p.click('#btn-menu'); await p.click('[data-view=leaderboard]'); await p.waitForSelector('#panel .list li.you');
+  console.log('leaderboard for a guest:', (await p.textContent('#panel .list li.you')).replace(/\s+/g, ' ').trim());
   const name = 'saved' + Date.now() % 100000;
-  await p.click('#btn-save'); await p.waitForSelector('#auth[open]');
+  // "Create an account" from the leaderboard saves the guest's progress
+  await p.click('#panel button[data-act=claim]'); await p.waitForSelector('#auth[open]');
   console.log('dialog:', await p.textContent('#auth-title'));
   await p.fill('#auth-user', name); await p.fill('#auth-pass', 'saved-password-1'); await p.click('#auth-submit');
   await p.waitForSelector('#btn-save', { state: 'hidden' });
-  console.log('saved as', name, '| save button gone');
+  console.log('saved as', name, '| save button gone | guest badge:', await p.isVisible('#guest-badge'));
+  await p.fill('#search-input', 'P-2'); await p.waitForSelector('#search-results li[data-kind]'); await p.click('#search-results li[data-kind]');
+  await p.waitForSelector('#panel button[data-act=buy]');
+  console.log('after saving, P-2 offers:', (await p.textContent('#panel .actions')).trim(), '|', ((await p.textContent('#panel .lock')) || '').trim());
+  await p.click('#btn-menu'); await p.click('[data-view=leaderboard]'); await p.waitForTimeout(600);
+  console.log('on the leaderboard by name:', (await p.textContent('#panel .list')).includes(name));
   await p.click('#btn-menu'); await p.click('[data-view=signout]'); await p.waitForSelector('#btn-signin:not([hidden])');
   await p.click('#btn-signin'); await p.fill('#auth-user', name); await p.fill('#auth-pass', 'saved-password-1'); await p.click('#auth-submit');
   await p.waitForSelector('#stats:not([hidden])');

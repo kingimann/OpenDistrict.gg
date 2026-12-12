@@ -21,6 +21,8 @@ export interface Player {
   netWorth: number;
   channel: string;
   guest: boolean;
+  cashCap: number | null;
+  levelCap: number | null;
 }
 export interface TokenReply {
   token: string;

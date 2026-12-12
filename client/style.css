@@ -144,6 +144,11 @@ button.icon { padding: 8px; width: 40px; height: 40px; display: inline-flex; ali
 .badge.mine { border-color: var(--gold); color: var(--gold); background: var(--gold-soft); }
 .badge.taken { border-color: var(--blood); color: var(--red-text); }
 .badge.free { border-color: var(--ok); color: var(--green-text); }
+.badge.guest { border-color: var(--line); color: var(--muted); background: var(--surface); padding: 6px 10px; }
+.cap { display: flex; gap: var(--s2); align-items: center; margin: var(--s2) 0 0; padding: var(--s3); border-radius: var(--r1);
+  background: var(--gold-soft); color: var(--text); font-size: 14px; }
+.cap button { margin-left: auto; flex: none; }
+.you { background: var(--gold-soft); border-radius: 6px; padding-left: 8px !important; padding-right: 8px !important; }
 .actions { display: flex; gap: var(--s2); flex-wrap: wrap; margin-top: var(--s3); }
 .actions button { flex: 1; }
 .lock { display: flex; gap: var(--s2); align-items: center; margin: var(--s2) 0 0; color: var(--muted); font-size: 14px; }
@@ -260,6 +265,7 @@ dialog.ask p { margin: 6px 0 4px; }
   .stat { flex: 1; min-width: 0; padding: 5px 9px; }
   .stat b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; }
   #btn-save { padding: 8px 10px; }
+  #guest-badge { display: none; }
   #btn-menu { flex: none; }
   #search { order: 2; flex: 1 1 100%; max-width: none; }
   #btn-signin { order: 1; margin-left: auto; }

@@ -26,6 +26,7 @@ public struct Credentials : json.Fields {
 
 // The signed-in player's profile (GET /api/me, and inside other replies). channel: the Supabase Realtime topic of the
 // player's own events (keep it private). guest: a guest who has not saved their progress yet (POST /api/claim).
+// cashCap, levelCap: a guest's cash and level stop there (migration 015); null for accounts.
 @json(strict)
 public struct Player : json.Fields {
     @json(required) public long id
@@ -42,6 +43,8 @@ public struct Player : json.Fields {
     @json(required) public long netWorth
     @json(required) public string channel
     @json(required) public bool guest
+    @json(required) public long? cashCap
+    @json(required) public long? levelCap
 }
 
 // POST /api/register, /api/login and /api/guest: the session token and the profile.
