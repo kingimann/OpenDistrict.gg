@@ -153,8 +153,11 @@ export async function getBlock<T>(layer: string, z: number, bx: number, by: numb
   const q = `layer=${layer}&z=${z}&bx=${bx}&by=${by}&detail=${detail}`;
   const r = rpc ?? supa;
   if (r) {
-    const url = r.url.replace(/openwar_api$/, "openwar_tiles") + "?" + q;
-    const res = await fetch(url, { headers: { apikey: r.key }, cache: fresh ? "reload" : "default" });
+    // The publishable key goes in the query, not an `apikey` header: a GET with no custom header is a "simple" request,
+    // so the browser sends no CORS preflight (an OPTIONS round trip before every block: preflights are cached per URL,
+    // and each block is a new URL). Supabase's gateway reads `apikey` from either place.
+    const url = `${r.url.replace(/openwar_api$/, "openwar_tiles")}?${q}&apikey=${encodeURIComponent(r.key)}`;
+    const res = await fetch(url, { cache: fresh ? "reload" : "default" });
     if (!res.ok) throw new ApiError(`map block failed (${res.status})`, res.status);
     return (await res.json()) as T;
   }
