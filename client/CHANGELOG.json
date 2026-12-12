@@ -1,0 +1,41 @@
+[
+  {
+    "version": "0.4",
+    "date": "2026-12-12",
+    "title": "A faster map and instant city search",
+    "notes": [
+      "The map now loads what is on your screen first, and much less data.",
+      "Type any city in the world (over 7,000 cities and towns) and it shows up as you type.",
+      "Picking a city takes you straight to street level.",
+      "You will see a message like this one whenever there is an update."
+    ]
+  },
+  {
+    "version": "0.3",
+    "date": "2026-12-12",
+    "title": "Play as a guest",
+    "notes": [
+      "Play straight away with one click: no name or password needed.",
+      "Save your progress any time to keep your buildings and cash, and sign in from any device."
+    ]
+  },
+  {
+    "version": "0.2",
+    "date": "2026-12-12",
+    "title": "The whole world",
+    "notes": [
+      "Search for any place and the map loads it from OpenStreetMap.",
+      "Zoom out to see the whole world.",
+      "Buildings you can afford right now show in green."
+    ]
+  },
+  {
+    "version": "0.1",
+    "date": "2026-12-12",
+    "title": "OpenWar opens in downtown Toronto",
+    "notes": [
+      "Buy real buildings, upgrade them, sell them, and earn income every minute.",
+      "See other players buy buildings live, and climb the leaderboard."
+    ]
+  }
+]
