@@ -170,3 +170,146 @@ public struct PhoneReply : json.Fields {
     @json(required) public List<PhoneItem> places
     @json(required) public PhoneState phone
 }
+
+// ---- friends and direct messages (035_friends.sql)
+
+// Another player as you see them: area (their city) only for a friend who shares it.
+@json(strict)
+public struct SocialPerson : json.Fields {
+    @json(required) public long id
+    @json(required) public string name
+    @json(required) public long level
+    @json(required) public bool online
+    @json(required) public string lastSeen
+    @json(required) public string? area
+}
+
+@json(strict)
+public struct Friend : json.Fields {
+    @json(required) public long id
+    @json(required) public string name
+    @json(required) public long level
+    @json(required) public bool online
+    @json(required) public string lastSeen
+    @json(required) public string? area
+    @json(required) public long unread
+}
+
+@json(strict)
+public struct FriendRequest : json.Fields {
+    @json(required) public long id
+    @json(required) public string name
+    @json(required) public long level
+    @json(required) public string at
+}
+
+// GET /api/friends/list, and the answer to every change (line: what happened).
+@json(strict)
+public struct FriendsList : json.Fields {
+    @json(required) public List<Friend> friends
+    @json(required) public List<FriendRequest> incoming
+    @json(required) public List<FriendRequest> outgoing
+    @json(required) public List<FriendRequest> blocked
+    @json(required) public bool shareLocation
+    @json(required) public long unread
+    @json(required) public string? line
+}
+
+// POST /api/friends/profile: the card. notoriety: unknown, known locally, notorious or infamous.
+@json(strict)
+public struct FriendProfile : json.Fields {
+    @json(required) public long id
+    @json(required) public string name
+    @json(required) public long level
+    @json(required) public bool online
+    @json(required) public string lastSeen
+    @json(required) public string? area
+    @json(required) public long properties
+    @json(required) public string notoriety
+    @json(required) public long mutual
+    @json(required) public bool friend
+    @json(required) public bool requested
+    @json(required) public bool blocked
+    @json(required) public bool guest
+}
+
+@json(strict)
+public struct DirectMessage : json.Fields {
+    @json(required) public long id
+    @json(required) public bool mine
+    @json(required) public string body
+    @json(required) public string at
+}
+
+// POST /api/friends/messages, /api/friends/send: the conversation (the last 50).
+@json(strict)
+public struct FriendThread : json.Fields {
+    @json(required) public SocialPerson friend
+    @json(required) public List<DirectMessage> messages
+    @json(required) public bool canSend
+}
+
+// ---- parties (037_party.sql)
+
+@json(strict)
+public struct PartyMember : json.Fields {
+    @json(required) public long id
+    @json(required) public string name
+    @json(required) public long level
+    @json(required) public bool online
+    @json(required) public double? lon
+    @json(required) public double? lat
+    @json(required) public bool leader
+}
+
+@json(strict)
+public struct PartyWaypoint : json.Fields {
+    @json(required) public double lon
+    @json(required) public double lat
+    @json(required) public string? label
+    @json(required) public string? by
+}
+
+@json(strict)
+public struct PartyInvited : json.Fields {
+    @json(required) public long id
+    @json(required) public string name
+}
+
+// A line of party chat; name "" for the game's own lines (joined, left, gave).
+@json(strict)
+public struct PartyChatLine : json.Fields {
+    @json(required) public long id
+    @json(required) public string name
+    @json(required) public bool mine
+    @json(required) public string body
+    @json(required) public string at
+}
+
+@json(strict)
+public struct Party : json.Fields {
+    @json(required) public long id
+    @json(required) public long leader
+    @json(required) public long max
+    @json(required) public List<PartyMember> members
+    @json(required) public PartyWaypoint? waypoint
+    @json(required) public List<PartyInvited> invited
+    @json(required) public List<PartyChatLine> chat
+}
+
+@json(strict)
+public struct PartyInvite : json.Fields {
+    @json(required) public long party
+    @json(required) public string from
+    @json(required) public long members
+    @json(required) public string expiresAt
+}
+
+// GET /api/party/status, and the answer to every party action (line: what happened; cash: yours now).
+@json(strict)
+public struct PartyStatus : json.Fields {
+    @json(required) public Party? party
+    @json(required) public List<PartyInvite> invites
+    @json(required) public string? line
+    @json(required) public long cash
+}

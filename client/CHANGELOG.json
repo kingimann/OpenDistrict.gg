@@ -1,6 +1,6 @@
 [
   {
-    "version": "0.27",
+    "version": "0.28",
     "date": "2026-12-12",
     "title": "A hotbar, energy, and livelier streets",
     "notes": [
@@ -10,6 +10,18 @@
       "More people out on residential streets, not just the busy shopping ones.",
       "Stores, banks and other places now appear in every part of the map you load, not only where someone looked first.",
       "The building colours (yours, for sale, rival) moved into the map key, and street names no longer hide under your marker."
+    ]
+  },
+  {
+    "version": "0.27",
+    "date": "2026-12-12",
+    "title": "Friends and parties",
+    "notes": [
+      "A new people button: add friends by their name, see who is online and when the others were last on, and open anyone's card (level, properties, how well known they are on the street, friends in common).",
+      "Send your friends messages. Block anyone you don't want to hear from.",
+      "Choose whether friends can see which city you are in.",
+      "Start a party with up to five friends: you see each other on the map, chat, set a meeting point, and get a route to meet up.",
+      "Hand cash or something from your pockets to a party member, in person."
     ]
   },
   {

@@ -59,6 +59,7 @@ node tests/browser/errands.js "$OUT" desktop   # errand mini-games (030), all si
 node tests/browser/errands.js "$OUT" phone
 node tests/browser/phone.js "$OUT" desktop       # the phone (031): buy, apps, upgrade through all four, dead, smashed
 node tests/browser/phone.js "$OUT" phone
+node tests/browser/social.js "$OUT"              # friends and parties (035, 037): two players, desktop and phone
 node tests/browser/email.js "$OUT"
 PSQL "$NEW_ECONOMY; UPDATE properties SET owner_player_id = NULL, acquired_at = NULL WHERE id IN (1, 2, 3); UPDATE settings SET value = '8000' WHERE key = 'start.radius_m'; UPDATE rent_tiers SET share = CASE tier WHEN 'rundown' THEN 100 ELSE 0 END; UPDATE job_kinds SET seconds = 3 WHERE category = 'restaurant'" >/dev/null
 node tests/browser/start.js "$OUT"
