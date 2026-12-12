@@ -123,9 +123,9 @@ public function Areas(ref pg.Conn c, Box b, long zoom) -> string throws app.ApiE
     sql.Append(""") ORDER BY s.area_m2 DESC), '[]'))::text
         FROM (SELECT a.id, a.kind, a.name, a.area_m2, d.geom
               FROM areas a, ST_Dump(ST_SimplifyPreserveTopology(
-                       ST_ClipByBox2D(a.geom, ST_Expand(ST_MakeEnvelope($1, $2, $3, $4, 4326), $5::float8 * 4)), $5::float8)) d
+                       ST_ClipByBox2D(a.geom, ST_Expand(ST_MakeEnvelope($1, $2, $3, $4, 4326), $5 * 4)), $5)) d
               WHERE a.geom && ST_MakeEnvelope($1, $2, $3, $4, 4326)
-                AND a.area_m2 > ($5::float8 * 111000.0) * ($5::float8 * 111000.0)
+                AND a.area_m2 > ($5 * 111000.0) * ($5 * 111000.0)
                 AND ST_GeometryType(d.geom) = 'ST_Polygon'
               ORDER BY a.area_m2 DESC LIMIT 4000) s""")
     pg.Result r = try app.Q(ref c, sql.AsStr(), p)

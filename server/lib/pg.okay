@@ -92,13 +92,18 @@ public struct Config {
 
 // Parameters for Query, in order ($1, $2, ...). Each is sent as text; the server reads it as the type the statement
 // needs (a cast such as $1::bigint makes that type explicit).
+// Parameters of a query, sent as text. Each carries its type's OID in Parse (int8 20, float8 701, bool 16; text and
+// NULL 0, "unspecified": the server infers it from the SQL), so a number is never guessed as another type (a double in
+// `$5 * 4` would otherwise be read as an integer).
 public struct Params {
     internal List<string> values
     internal List<bool> nulls
+    internal List<long> types
 
     public constructor() {
         values = List<string>()
         nulls = List<bool>()
+        types = List<long>()
     }
     public function Count(this) -> unsigned long {
         return values.Length()
@@ -106,26 +111,31 @@ public struct Params {
     public function Text(ref this, string_view v) {
         values.Push(string(v))
         nulls.Push(false)
+        types.Push(0)
     }
     public function Long(ref this, long v) {
         string s = string("")
         s.AppendI64(v)
         values.Push(s)
         nulls.Push(false)
+        types.Push(20)
     }
     public function Double(ref this, double v) {
         string s = string("")
         num.AppendFixed(ref s, v, 9)
         values.Push(s)
         nulls.Push(false)
+        types.Push(701)
     }
     public function Bool(ref this, bool v) {
         values.Push(string(if (v) "true" else "false"))
         nulls.Push(false)
+        types.Push(16)
     }
     public function Null(ref this) {
         values.Push(string(""))
         nulls.Push(true)
+        types.Push(0)
     }
 }
 
@@ -517,7 +527,10 @@ public struct Conn {
         PutI32(ref m, 0)
         PutCStr(ref m, "")
         PutCStr(ref m, sql)
-        PutI16(ref m, 0)
+        PutI16(ref m, p.types.Length() as long)
+        for (unsigned long i = 0; i < p.types.Length(); i++) {
+            PutI32(ref m, p.types.Get(i))
+        }
         SetLength(ref m, 1)
 
         string bind = string("B")        // Bind: all parameters and results as text
