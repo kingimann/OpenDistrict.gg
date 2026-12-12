@@ -1,5 +1,12 @@
 # Running OpenWar on Supabase
 
+Supabase is OpenWar's database (owner direction, 2026-12-12). The server connects to it directly over the PostgreSQL
+protocol (session pooler), keeps its own accounts (not Supabase Auth) and applies its plain-SQL migrations itself; see
+README.md, "Database: Supabase". OkayScript has no TLS yet, so for now the connection goes through `openwar-pgbridge`
+with `OPENWAR_DB_TLS=disable` on loopback; when OkayScript TLS lands the server will connect with
+`OPENWAR_DB_TLS=require` and the bridge goes away. Put credentials only in environment variables or the host's secret
+store.
+
 Status: the steps below have been tested end to end against a local PostgreSQL 16 + PostGIS set up the way Supabase
 is (TLS required, SCRAM-SHA-256 passwords). They have **not yet been run against a real Supabase project**.
 

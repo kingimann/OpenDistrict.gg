@@ -19,6 +19,10 @@ public struct Config {
     public bool trustForwarded = false         // read the client address from X-Forwarded-For (behind the gateway)
     public long authBurst = 10                 // sign-ins and sign-ups a client address may make at once
     public pg.Config db = pg.Config()
+    // OPENWAR_DB_TLS: "disable" (a local stand-in database) or "require" (Supabase: its direct connections and pooler
+    // need TLS). OkayScript has no TLS yet, so "require" stops the server with an explanation instead of sending the
+    // password in plain text.
+    public string dbTls = string("disable")
 }
 
 function EnvOr(string_view name, string_view fallback) -> string {
@@ -56,6 +60,7 @@ public function ConfigFromEnv() -> Config {
     c.db.password = EnvOr("OPENWAR_DB_PASSWORD", "")
     c.db.database = EnvOr("OPENWAR_DB_NAME", "openwar")
     c.db.application = string("openwar-server")
+    c.dbTls = EnvOr("OPENWAR_DB_TLS", "disable")
     return c
 }
 

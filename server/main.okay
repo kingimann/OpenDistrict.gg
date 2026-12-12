@@ -160,6 +160,12 @@ function main() -> int {
     List<string> args = os.Args()
     string command = string(if (args.Length() > 1) args.Get(1).AsStr() else "serve")
     app.Config cfg = app.ConfigFromEnv()
+    if (cfg.dbTls.AsStr() != "disable") {
+        print("OPENWAR_DB_TLS=require: the database (Supabase) needs TLS, which OkayScript does not have yet")
+        print("(engine branch claude/okayscript-systems). Until it lands, connect through openwar-pgbridge with")
+        print("OPENWAR_DB_TLS=disable on loopback (docs/DEPLOY_SUPABASE.md), or use a local stand-in database.")
+        return 1
+    }
     try {
         cfg.db.host = try pg.ResolveHost(cfg.db.host.AsStr())
     } catch (pg.PgError e) {

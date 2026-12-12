@@ -4,6 +4,22 @@ A persistent, browser-based multiplayer mafia strategy game played on the real w
 server is written in OkayScript (https://github.com/kingimann/OkaySpaceGameEngine), compiled to a native Linux
 executable. All ownership is virtual and fictional; it has no link to real property or real people.
 
+## Database: Supabase
+
+The game's database is a **Supabase** project's PostgreSQL (with PostGIS and pgcrypto enabled as Supabase
+extensions). The OkayScript server talks to it directly over the PostgreSQL protocol (`server/lib/pg.okay`) through
+Supabase's **session pooler**, not through PostgREST: game logic is transactions with row locks (the purchase race),
+which the REST API cannot express. Accounts stay OpenWar's own (`players`, `sessions` tables), not Supabase Auth:
+verifying Supabase's JWTs needs HMAC/RS256 and HTTPS calls from OkayScript, and the game's accounts already work and are
+tested; Supabase Auth can be added later for social logins. Supabase's Data API cannot read the game tables (row level
+security with no policies, `004_lockdown.sql`). Migrations stay plain SQL applied by `migrate.okay`.
+
+**Blocker: TLS.** Supabase requires TLS (and SCRAM-SHA-256 logins) on every database connection, and OkayScript has
+neither yet (engine branch `claude/okayscript-systems`). Until it lands, everything below is run against a local
+PostgreSQL 16 + PostGIS in the build container as a **stand-in**; `OPENWAR_DB_TLS=require` (the Supabase setting)
+stops the server with an explanation. The Rust `openwar-pgbridge` (TLS + SCRAM only) is the interim way to reach
+Supabase. Credentials come only from environment variables (`OPENWAR_DB_*`), never from the repository.
+
 ## Status (honest)
 
 Last checked 2026-12-12 in a cloud container: PostgreSQL 16.16 + PostGIS 3.4.2, the `okayscript` compiler built from
@@ -22,8 +38,8 @@ engine branch `claude/okayscript-web` (commit 05efb80), Node 22, TypeScript 6.0.
 | Message types defined once in OkayScript (`server/game/messages.okay`) | Working: `okay.json.typescript` writes `client/src/generated/messages.ts`; api_test reads every kind of server answer into the OkayScript types with okay.json (strict, all keys required) |
 | Browser client (`client/src`, TypeScript, HTML, CSS) | Working: own canvas map renderer (tiled loading with a cache, areas, roads, buildings coloured by owner, road names, pan/inertia/pinch/wheel/double tap/keys), sign-up/sign-in, property panel, buy/sell/upgrade, search, menus, live updates. `tests/ui_test.sh` drives it in headless Chromium on desktop and phone sizes |
 | OSM importer (`server/import.okay`) | Working on the hand-written test fixture (buildings, roads, places, a park, a lake relation with an island). Real Toronto data not imported (OSM download hosts unreachable from the build container) |
-| Playable? | **Locally, on the small test fixture only.** Not deployed |
-| Supabase database through `openwar-pgbridge` (Rust: TLS + SCRAM) | Stand-in until OkayScript has TLS and `okay.crypto`; worked against a local TLS + SCRAM PostgreSQL earlier; not re-run this session; never run against a real Supabase project |
+| Playable? | **Locally, on the small test fixture only, against the stand-in database.** Not deployed; not yet connected to Supabase |
+| Supabase (the real database) | **Blocked on TLS in OkayScript.** Not connected. The Supabase management token saved for this cloud environment was rejected (401) on 2026-12-12, so the project's extensions (PostGIS, pgcrypto) could not be checked. Interim: `openwar-pgbridge` (Rust, TLS + SCRAM only), which worked against a local TLS + SCRAM PostgreSQL in an earlier session, not re-run since, never against a real Supabase project |
 | WebSockets / HTTPS front | Not needed yet (SSE covers server push); TLS waits for the engine. No Rust gateway will be built (owner direction 2026-12-12) |
 | Password hashing / session tokens | Still pgcrypto in PostgreSQL (bcrypt, `gen_random_bytes`); moves to `okay.crypto` when it lands |
 | Families, territory control, combat, trading, missions, admin dashboard | Missing |
