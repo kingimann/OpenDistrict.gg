@@ -91,6 +91,17 @@ Same variables plus `OPENWAR_LISTEN=0.0.0.0 OPENWAR_PORT=8080 OPENWAR_STATIC=cli
 behind a host that terminates HTTPS. `./build/openwar-server` needs a long-running Linux host (worker threads, the
 income job, event streams); Supabase Edge Functions cannot run it.
 
+### As an Edge Function (wasm32, in progress)
+
+Built with `okayscript build --target wasm32 server/main.okay -o openwar.wasm` (writes `openwar.wasm` and the loader
+`openwar.js`; needs a compiler with the engine's wasm server work and `okay.http.sse`). Set `OPENWAR_THREADS=0`:
+requests are served one at a time, pg_cron does the timed work and Supabase Realtime carries events. In that mode the
+database is connected on first use and again after any failure, so a database that is down at start or goes away later
+gives `503` answers instead of ending the program (an ended `main` would end the function's server until a cold start).
+Still to check on a real deploy: that the Edge Runtime has JSPI (`typeof WebAssembly.Suspending` is not
+`"undefined"`), and how the `.wasm` is bundled with the function (`static_files` in `supabase/config.toml`, per
+Supabase's docs). Deploy with `--no-verify-jwt`; `OPENWAR_DB_PASSWORD` goes in as a function secret.
+
 ## Data API
 
 Every OpenWar table has row level security with no policies, and the `anon` and `authenticated` roles have no rights

@@ -207,16 +207,19 @@ function main() -> int {
         print("OPENWAR_DB_SCHEMA must be a lower-case name: a-z, 0-9 and _, starting with a letter, not public")
         return 64
     }
+    bool single = cfg.threads == 0     // the wasm32 Edge host sets OPENWAR_THREADS=0
     try {
         cfg.db.host = try pg.ResolveHost(cfg.db.host.AsStr())
     } catch (pg.PgError e) {
         print($"database host: {pg.ErrorText(e).AsStr()}")
-        return 1
+        if (!single) {
+            return 1
+        }
+        // one thread: the name is looked up again on each reconnect (Reopen), on the main thread
     }
     // One thread (OPENWAR_THREADS=0: wasm32 on a Supabase Edge Function, where threads cannot start): requests
     // are served one at a time on the main thread, with no jobs thread (pg_cron pays income, Supabase Realtime carries
     // events) and no migrations unless OPENWAR_MIGRATE=1 (they are applied once, ahead, on Supabase).
-    bool single = cfg.threads == 0     // the wasm32 Edge host sets OPENWAR_THREADS=0
     if (command.AsStr() == "migrate" || !single || cfg.migrateOnStart) {
         if (!Migrate(cfg)) {
             return 1
@@ -233,11 +236,17 @@ function main() -> int {
     unsigned short port = cfg.port
     long workers = cfg.workers
     app.App a = app.App(own cfg)
-    try {
-        try app.OpenPool(a)
-    } catch (pg.PgError e) {
-        print($"database pool: {pg.ErrorText(e).AsStr()}")
-        return 1
+    if (single) {
+        // Connections open on first use: a database that is down now (or later) gives 503 answers, and the program
+        // keeps serving; on an Edge Function an ended main would end the isolate's server for good.
+        app.OpenPoolLazy(a)
+    } else {
+        try {
+            try app.OpenPool(a)
+        } catch (pg.PgError e) {
+            print($"database pool: {pg.ErrorText(e).AsStr()}")
+            return 1
+        }
     }
     net.TcpListener listener = net.TcpListener()
     try {

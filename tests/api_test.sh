@@ -475,6 +475,32 @@ ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST http://127.0.0.1:18085/api/l
 ok "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18085/api/stream)" "501" "the event stream is left to Supabase Realtime"
 ok "$(grep -c 'on one thread' /tmp/openwar_single.log)" "1" "started without worker threads"
 kill $SINGLE
+# A database that cannot be reached at start must not end the program (on an Edge Function an ended main ends the
+# isolate's server for good): requests get 503 and it carries on. A local forwarder stands in for the database.
+python3 -c '
+import socket,threading,sys,os
+l=socket.socket(); l.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1); l.bind(("127.0.0.1",15433)); l.listen(16)
+def pipe(a,b):
+    try:
+        while (d:=a.recv(65536)): b.sendall(d)
+    except OSError: pass
+    for s in (a,b):
+        try: s.close()
+        except OSError: pass
+while True:
+    c,_=l.accept()
+    if not os.path.exists("/tmp/openwar_db_up"): c.close(); continue
+    u=socket.create_connection(("127.0.0.1",5432))
+    threading.Thread(target=pipe,args=(c,u),daemon=True).start(); threading.Thread(target=pipe,args=(u,c),daemon=True).start()
+' & FWD=$!
+rm -f /tmp/openwar_db_up
+OPENWAR_THREADS=0 OPENWAR_PORT=18086 OPENWAR_DB_PORT=15433 ./build/openwar-server > /tmp/openwar_single2.log 2>&1 & SINGLE=$!
+for i in $(seq 50); do curl -s -m1 http://127.0.0.1:18086/healthz >/dev/null && break; sleep 0.1; done
+ok "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18086/api/regions)" "503" "one thread, database down at start: 503, not an exit"
+ok "$(kill -0 $SINGLE 2>/dev/null && echo running)" "running" "and the program is still serving"
+touch /tmp/openwar_db_up
+ok "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18086/api/regions)" "200" "the database back: answers again"
+kill $SINGLE $FWD; rm -f /tmp/openwar_db_up
 
 echo "the message contract: every answer saved above read back into its type (server/game/messages.okay)"
 for d in "$CT"/*/; do

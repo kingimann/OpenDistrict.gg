@@ -210,17 +210,41 @@ public shareable class App {
         return c
     }
 
+    // Opens `c` again if it is closed or broken (the database was down, or the pool was opened lazily); false if the
+    // database still cannot be reached. A host name is looked up here, so call it on the main thread (one-thread
+    // mode) or with an address in the config.
+    public function Reopen(ref pg.Conn c) -> bool {
+        if (c.IsOpen()) {
+            return true
+        }
+        c.Close()
+        pg.Config d = cfg.Get().db.Copy()
+        try {
+            d.host = try pg.ResolveHost(d.host.AsStr())
+            c = try pg.Connect(d)
+        } catch (pg.PgError e) {
+            Error($"database connect failed: {pg.ErrorText(e)}")
+            return false
+        }
+        return true
+    }
+
     // Gives a connection back; a broken one is replaced by a new one first.
     public function Give(own pg.Conn c) {
-        if (!c.IsOpen() || c.TransactionStatus() != 73) {
+        if (c.IsOpen() && c.TransactionStatus() != 73) {
             c.Close()
-            try {
-                c = try pg.Connect(cfg.Get().db)
-            } catch (pg.PgError e) {
-                Error($"database reconnect failed: {pg.ErrorText(e)}")
-            }
         }
+        Reopen(ref c)
         pool.Send(own c)
+    }
+}
+
+// Fills the pool with closed connections, opened on first use (Reopen). One-thread mode (the Edge Function) uses this,
+// so that a database that is down at start, or goes away later, gives 503 answers instead of ending the program.
+public function OpenPoolLazy(App app) {
+    long n = app.cfg.Get().dbConnections
+    for (long i = 0; i < n; i++) {
+        app.pool.Send(pg.Conn())
     }
 }
 
