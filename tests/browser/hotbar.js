@@ -20,7 +20,11 @@ const fail = (m) => { throw new Error(m); };
     p.on('console', m => { if (m.type() === 'error' && !/40[0-9]/.test(m.text())) errs.push(m.text()); });
     p.on('dialog', d => { errs.push('browser dialog: ' + d.message()); d.dismiss().catch(() => {}); });
     const cdp = dev === 'phone' ? await p.context().newCDPSession(p) : null;
-    const tap = async (sel) => { const r = await box(p, sel); if (!r) fail('not shown: ' + sel); if (cdp) await p.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2); else await p.mouse.click(r.x + r.width / 2, r.y + r.height / 2); };
+    const tap = async (sel) => {
+      const r = await box(p, sel); if (!r) fail('not shown: ' + sel);
+      const under = await p.evaluate(([x, y, s]) => { const e = document.elementFromPoint(x, y); return e && (e.closest(s) ? '' : `${e.tagName}#${e.id}.${e.className}`); }, [r.x + r.width / 2, r.y + r.height / 2, sel]);
+      if (under) fail(`${sel} is under ${under}`);
+      if (cdp) await p.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2); else await p.mouse.click(r.x + r.width / 2, r.y + r.height / 2); };
     const dragTo = async (from, to) => {
       const a = await box(p, from), z = await box(p, to);
       const [x0, y0, x1, y1] = [a.x + a.width / 2, a.y + a.height / 2, z.x + z.width / 2, z.y + z.height / 2];
@@ -35,7 +39,7 @@ const fail = (m) => { throw new Error(m); };
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       }
     };
-    const item = (id, slot) => PSQL(`SELECT kind || ' ' || qty FROM inv_items i JOIN inventories v ON v.id = i.inventory_id WHERE v.player_id = ${id} AND i.slot = ${slot}`);
+    const item = (id, slot) => PSQL(`SELECT i.kind || ' ' || i.qty FROM inv_items i JOIN inventories v ON v.id = i.inventory_id WHERE v.player_id = ${id} AND i.slot = ${slot}`);
     try {
       const name = 'hotbar' + dev.slice(0, 2) + Date.now() % 100000;
       await p.goto('http://127.0.0.1:18080/?street=off'); await p.waitForSelector('#auth[open]');
@@ -57,9 +61,11 @@ const fail = (m) => { throw new Error(m); };
       // bottom middle; clear of the attribution, the toasts and the right-hand buttons
       const hb = await box(p, '#hotbar');
       console.log(dev, 'hotbar at', Math.round(hb.x), Math.round(hb.y), Math.round(hb.width), 'x', Math.round(hb.height), '| centre off by', Math.round(hb.x + hb.width / 2 - vp.width / 2), 'px');
-      for (const sel of ['#attribution', '#btn-findme', '#btn-legend', '#btn-home', '#btn-inv']) if (overlap(hb, await box(p, sel))) fail('the hotbar covers ' + sel);
+      for (const sel of ['#attribution', '#btn-findme', '#btn-legend', '#btn-home', '#btn-inv', '#zoom-hint', '#startpick']) if (overlap(hb, await box(p, sel))) fail('the hotbar covers ' + sel);
       if (await p.isVisible('#legend')) fail('the colour key still sits on the map');
-      // pick the water and drink it
+      // pick the water and drink it (the first slot starts picked: pick another one first)
+      if (cdp) await tap('#hotbar .slot[data-slot="2"]'); else await p.keyboard.press('3');
+      await p.waitForSelector('#hotbar .slot.picked[data-slot="2"]');
       if (cdp) await tap('#hotbar .slot[data-slot="0"]'); else await p.keyboard.press('1');
       await p.waitForSelector('#hotbar .slot.picked[data-slot="0"]');
       if (overlap(hb, await box(p, '#toasts .toast'))) fail('a toast covers the hotbar');
@@ -90,9 +96,14 @@ const fail = (m) => { throw new Error(m); };
       await p.waitForSelector('#hotbar .slot[data-slot="2"] .thing', { timeout: 10000 });
       console.log(dev, 'and back onto the bar:', item(id, 2));
       if (item(id, 2) !== 'water 2') fail('the drag back onto the hotbar did not move it');
-      await p.click('#inv-close');
+      // (a phone: Chrome's touch emulation drops the first click after these two scripted drags in a row; each drag on
+      // its own, followed by a tap, clicks normally, checked separately, so a second tap here is the emulation's)
+      await tap('#inv-close'); await p.waitForTimeout(600);
+      if (cdp && !(await p.$eval('#inv', (e) => e.hidden))) await tap('#inv-close');
+      await p.waitForSelector('#inv', { state: 'hidden' });
       // the colour key: in the map key panel now
-      await tap('#btn-legend'); await p.waitForSelector('#placelegend:not([hidden]) #legend');
+      await tap('#btn-legend');
+      await p.waitForSelector('#placelegend:not([hidden]) #legend');
       console.log(dev, 'map key:', (await p.textContent('#placelegend #legend')).replace(/\s+/g, ' ').trim());
       await p.screenshot({ path: `${out}/hotbar-3-key-${dev}.png` });
       await p.click('#legend-close');

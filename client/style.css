@@ -236,6 +236,7 @@ button.icon { padding: 8px; width: 40px; height: 40px; display: inline-flex; ali
 body:has(#panel:not([hidden])) #hotbar { display: none; }
 body:has(#hotbar:not([hidden])) #toasts { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 body:has(#hotbar:not([hidden])) #travelbar { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+body:has(#hotbar:not([hidden])) #zoom-hint { bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
 #attribution {
   position: fixed; right: 0; bottom: 0; padding: 3px 8px; font-size: 11px; background: rgba(8, 9, 11, 0.78);
   color: var(--muted); z-index: 3; border-top-left-radius: 6px;
@@ -547,8 +548,8 @@ body:has(#travelbar:not([hidden])) #toasts { bottom: 116px; }
   #hotbar .hb-slots { padding: 4px; border-radius: var(--r2); background: rgba(13, 15, 18, 0.88); border: 1px solid var(--line); }
   #hotbar .hb-energy { width: 100%; max-width: 280px; }
   #hotbar .slot { width: 42px; height: 42px; }
-  body:has(#hotbar:not([hidden])) #toasts { bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
-  body:has(#hotbar:not([hidden])) #travelbar { bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
+  body:has(#hotbar:not([hidden])) #toasts { bottom: calc(122px + env(safe-area-inset-bottom, 0px)); right: 62px; }   /* clear of the buttons */
+  body:has(#hotbar:not([hidden])) #travelbar, body:has(#hotbar:not([hidden])) #zoom-hint { bottom: calc(122px + env(safe-area-inset-bottom, 0px)); }
   body:has(#hotbar:not([hidden])) #talk, body:has(#hotbar:not([hidden])) #placecard,
   body:has(#hotbar:not([hidden])) #stop { bottom: calc(110px + env(safe-area-inset-bottom, 0px)); }
 }
