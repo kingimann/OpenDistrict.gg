@@ -18,15 +18,16 @@ gateway; third-party code only for cryptography. See `docs/OKAYSCRIPT_GAPS.md` f
 
 PostgreSQL 16.16 + PostGIS 3.4.2 (`apt-get install postgresql-16-postgis-3`; upgrade `postgresql-16` to the same
 minor first or PostGIS fails to load); role `openwar`/`openwar_dev`; database `openwar_test` with postgis and pgcrypto;
-`pg_hba.conf`: `password` for 127.0.0.1 (no SCRAM in OkayScript yet). Compiler from engine `claude/okayscript-web`:
-`JOBS=4 bash okayscript/native/build.sh`.
+`pg_hba.conf`: `password` for 127.0.0.1 (no SCRAM in OkayScript yet). Compiler from a local merge of engine `claude/okayscript-web` and `claude/okayscript-systems` (two renames in
+`okay/http.okay`, see `OKAYSCRIPT_GAPS.md` 15a): `JOBS=4 bash okayscript/native/build.sh`. TLS test: `ssl = on` with a
+test CA, a `hostssl` SCRAM-only role.
 
 ## Next
 
-1. Switch to engine branches as they land: `okay.crypto` (passwords and tokens out of pgcrypto; SCRAM so pgbridge
-   can go), thread-safe stdlib (delete `lib/num.okay`, `lib/jsonbody.okay`; build JSON with okay.json from the
-   message structs instead of SQL), engine PR #1752 `okay.db.postgres` (delete local `pg.okay` once it merges with the parameter-OID fix; `migrate.okay` too if it covers it),
-   `router.ServeThreads`, TLS.
-2. Real data: Toronto extract (download blocked in the container; run `openwar-import` where downloads work).
-3. Game features: families, territory control (neighbourhood boundaries from OSM admin relations), combat, trading,
-   missions, admin dashboard.
+1. Supabase: the owner creates the `openwar` login role (`docs/DEPLOY_SUPABASE.md` step 2) and puts its password in
+   the host's secret settings; then `openwar-server migrate` against the session pooler with `OPENWAR_DB_TLS=require`.
+2. Engine: once #1749 (web) and #1757 (systems) are merged (their `http.okay` conflict resolved), build from main
+   instead of the local merge. Once #1752 (`okay.db.postgres`) works on threads (needs thread-safe `ParseF64`),
+   switch to it and delete `pg.okay`/`migrate.okay`. Thread-safe stdlib: delete `lib/num.okay`, `lib/jsonbody.okay`.
+3. Real data: Toronto extract (downloads blocked in the container).
+4. Game features: families, territory control, combat, trading, missions, admin dashboard.

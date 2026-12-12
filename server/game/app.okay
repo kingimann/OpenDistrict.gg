@@ -82,6 +82,9 @@ public function Fail(int code, string_view message) -> ApiError {
     return ApiError.Status(code, string(message))
 }
 
+// Password hashes computed at once at most (each Argon2id takes 64 MB).
+public const long kHashers = 4
+
 public shareable class App {
     public sync.Shared<Config> cfg
     public sync.Channel<pg.Conn> pool
@@ -92,6 +95,7 @@ public shareable class App {
     public web.Limiter perIp
     public web.Limiter authPerIp
     public sync.Mutex<log.Logger> logger
+    public sync.Channel<bool> hashers         // slots for password hashing (Argon2id uses 64 MB each)
 
     public constructor(own Config c) {
         long n = c.dbConnections
@@ -105,6 +109,19 @@ public shareable class App {
         perIp = web.Limiter(50, 200)       // 50 requests a second, bursts of 200
         authPerIp = web.Limiter(1, burst)  // login and registration: 1 a second, bursts of OPENWAR_AUTH_BURST
         logger = sync.Mutex<log.Logger>(log.Logger())
+        hashers = sync.Channel<bool>(kHashers as unsigned long)
+        for (long i = 0; i < kHashers; i++) {
+            hashers.Send(true)
+        }
+    }
+
+    // Waits for a password-hashing slot; HashDone gives it back.
+    public function HashSlot() {
+        bool b = false
+        hashers.Receive(ref b)
+    }
+    public function HashDone() {
+        hashers.Send(true)
     }
 
     public function Info(string_view m) {

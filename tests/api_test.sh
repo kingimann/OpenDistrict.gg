@@ -40,6 +40,13 @@ ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/register -H "$J" -d '
 ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/login -H "$J" -d '{"username":"alice","password":"nope-nope"}')" "401" "wrong password refused"
 ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/register -H "$J" -d 'not json')" "400" "bad body refused"
 ok "$(curl -s -o /dev/null -w '%{http_code}' $B/api/me -H "Authorization: Bearer 0000")" "401" "bad token refused"
+ok "$(PSQL "SELECT left(password_hash, 10) FROM players WHERE username = 'alice'")" '$argon2id$' "new passwords hashed with Argon2id (okay.crypto)"
+ok "$(PSQL "SELECT count(*) FROM sessions WHERE length(token_hash) = 32")" "1" "only the SHA-256 of the token is stored"
+PSQL "INSERT INTO players (username, password_hash) VALUES ('oldtimer', crypt('old-password', gen_salt('bf', 10)))"
+ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/login -H "$J" -d '{"username":"oldtimer","password":"old-password"}')" "200" "an account with a bcrypt hash still signs in"
+ok "$(PSQL "SELECT left(password_hash, 10) FROM players WHERE username = 'oldtimer'")" '$argon2id$' "and its hash is replaced by Argon2id"
+ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/login -H "$J" -d '{"username":"oldtimer","password":"old-password"}')" "200" "and signs in again with the new hash"
+ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/login -H "$J" -d '{"username":"nobody-here","password":"whatever-pw"}')" "401" "unknown user refused"
 
 ok "$(PSQL "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'openwar' AND c.relkind = 'r' AND NOT c.relrowsecurity")" "0" "row level security on every game table"
 ok "$(PSQL "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'openwar' AND c.relname = 'properties'")" "1" "game tables are in the openwar schema"
@@ -89,7 +96,7 @@ echo "leaderboard"
 L=$(curl -s "$B/api/leaderboard?limit=5")
 ok "$(echo "$L" | field '[0]["username"]')" "alice" "owner of a property leads"
 ok "$(echo "$L" | field '[0]["properties"]')" "1" "leaderboard counts properties"
-ok "$(echo "$L" | field '.__len__()')" "1" "limit respected (one player so far)"
+ok "$(curl -s "$B/api/leaderboard?limit=1" | field '.__len__()')" "1" "limit respected"
 
 echo "selling (watched by an event stream)"
 SSE=$(mktemp)

@@ -1,6 +1,5 @@
 /build/
 *.o
 /data/
-/gateway/target/
 node_modules/
 /client/dist/

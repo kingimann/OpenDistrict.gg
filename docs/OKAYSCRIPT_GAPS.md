@@ -20,8 +20,8 @@ OpenWar and tested here.
 |---|---|---|---|
 | 1 | wasm32 target, JavaScript/DOM interop, Canvas bindings | The map renderer runs in the browser | **Settled by the owner:** the client is TypeScript (`client/src`); our own canvas renderer, no map library. Types shared through `okay.json.typescript` |
 | 2 | Thread-safe stdlib tables and read-only slices | A threaded server | **Open** (checked 2026-12-12 on `claude/okayscript-web` 05efb80 and `claude/okayscript-unify` b9dc64d: `ParseF64` in a spawned thread is refused, OS2084 on `kPow10`). Workarounds stay: `server/lib/num.okay`, `server/lib/jsonbody.okay`, DNS on the main thread, JSON built in SQL. Expected from engine `claude/okayscript-unify` |
-| 3 | **BLOCKER** TLS (client and server) | The database is Supabase (owner, 2026-12-12), which requires TLS on every connection; also HTTPS and OSM downloads | Open (engine `claude/okayscript-systems`, being moved up). Tests run against a local stand-in PostgreSQL; `OPENWAR_DB_TLS=require` refuses to start; interim Rust `openwar-pgbridge` for Supabase; `curl` for downloads; hosting terminates HTTPS |
-| 4 | **BLOCKER (with #3)** Vetted crypto: SHA-1/SHA-256, HMAC, secure random, password hashing, SCRAM | Passwords, sessions, Supabase's SCRAM-SHA-256 database login | Open (engine `okay.crypto` over libsodium, not landed). pgcrypto in PostgreSQL; local test database uses password auth on loopback |
+| 3 | TLS (client and server) | The database is Supabase, which requires TLS; also HTTPS and OSM downloads | **Done for the database** with `okay.tls` (engine PR #1757, not merged; built from a local web+systems merge): `pg.okay` SSLRequest + `tls.StartClient`, tested locally (TLS 1.3, verification failures refused). Rust `openwar-pgbridge` removed. HTTPS serving and downloads not switched yet |
+| 4 | Vetted crypto: SHA-1/SHA-256, HMAC, secure random, password hashing, SCRAM | Passwords, sessions, Supabase's SCRAM-SHA-256 database login | **Done** with `okay.crypto` (#1757): Argon2id passwords, random tokens, SHA-256 token hashes, SCRAM-SHA-256 in `pg.okay` (PBKDF2/HMAC/SHA-256 from okay.crypto; only the message exchange is ours). pgcrypto remains only to check old bcrypt hashes once |
 | 5 | Streaming HTTP responses (chunked writes, SSE) | Push game events to players | **Done:** `okay.http.sse` (engine #1749); `GET /api/stream` replaced the long poll. Tested |
 | 6 | WebSockets | Real-time multiplayer (two-way) | Not needed yet: SSE plus POST covers it. Engine framing exists; handshake waits on crypto. No Rust gateway |
 | 7 | **new** Many idle connections without a thread each (an event loop: epoll/poll readiness in okay.net, a non-blocking okay.http connection) | Every open SSE stream (and later WebSocket) holds an OS thread for minutes; thousands of players means thousands of threads | Streams capped at half the workers; each stream ends after 10 minutes and the browser reconnects (`Last-Event-ID`). Posted on #422 (routed to the engine web branch as its next item) |
@@ -33,6 +33,8 @@ OpenWar and tested here.
 | 13 | HTTP server features: gzip, `ETag`/`If-None-Match`, `Cache-Control` for API answers | Caching map tiles | Map tiles are cached in the browser's memory only |
 | 14 | `okay.dylib` in Linux executables; threads in `--emit obj` | Linking libraries | Engine `claude/okayscript-systems` |
 | 15 | Unix domain sockets | Local PostgreSQL without TCP | TCP loopback |
+| 15a | **new** Engine branches `claude/okayscript-web` and `claude/okayscript-systems` conflict in `okay/http.okay`: both add `Connection.WriteChunk` (web: `(ref Stream, data)` for SSE; systems: `(data)` for request bodies), and systems' function `http.Stream(own Connection, method)` clashes with web's `struct Stream` (OS2004 / OS2005) | OpenWar needs both (SSE and TLS) | Built from a local merge with systems' two renamed (`WriteRequestChunk`, `StreamBody`); reported to the coordinator |
+| 15b | **new** `okay.base64` decoding cannot run on a spawned thread (OS2084: `urlTable`/`stdTable` module arrays) | SCRAM runs when a worker thread reconnects to the database | A table-free base64 in `pg.okay` |
 | 16a | **new** `okay.db.postgres` (engine PR #1752, 402cfb5) cannot run on a spawned thread: reading a float8/numeric calls `ParseF64` (OS2084, `kPow10`) | OpenWar runs every query on worker threads, so it cannot switch from `server/lib/pg.okay` until #2 is fixed. Checked 2026-12-12: works on the main thread (`SELECT $1::float8 * 2` gives 2.5), refused when spawned | Keep `server/lib/pg.okay` (its own number parsing, `lib/num.okay`). Also: #1752 is not on the web branch, so a build needs both merged |
 | 16 | Shared modules outside the program folder | Reusable libraries | Libraries in `server/lib` (engine `claude/okayscript-workflow`); `pg.okay`/`migrate.okay` move to engine `claude/okayscript-db` when it lands |
 | 17 | Irritations: `panic` takes only a literal; `@test` cannot throw; one `catch` per `try`; a dropped `spawn` handle joins its thread | Boilerplate, a start-up hang | Engine `claude/okayscript-unify` |
@@ -56,7 +58,12 @@ real Toronto data has not been imported yet.
 | Only one `catch` per `try` | Nested try blocks | Nested. |
 | No package/import path for shared modules outside the program folder | Libraries live in `server/lib` | Kept general-purpose so they can move into the standard library. |
 
-## Rust stand-ins (to be replaced when OkayScript has the feature)
+## Rust stand-ins
+
+None left: `gateway/` (`openwar-pgbridge`, TLS + SCRAM for Supabase) was removed on 2026-12-12 once `pg.okay` did both
+with `okay.tls` and `okay.crypto`. The row below is kept for history.
+
+## (removed) Rust stand-ins
 
 | Rust part | Stands in for | Tested |
 |---|---|---|

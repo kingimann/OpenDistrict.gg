@@ -106,11 +106,11 @@ function Route(app.App a, ref pg.Conn c, http.Request q) -> http.Response throws
         return web.Json(200, $"{{\"ok\":true,\"requests\":{a.requests.Load(sync.Order.Relaxed)},\"errors\":{a.errors.Load(sync.Order.Relaxed)}}}")
     }
     if (path == "/api/register" && m == "POST") {
-        string token = try auth.Register(ref c, try ReadCredentials(q))
+        string token = try auth.Register(a, ref c, try ReadCredentials(q))
         return try TokenReply(ref c, token.AsStr())
     }
     if (path == "/api/login" && m == "POST") {
-        string token = try auth.Login(ref c, try ReadCredentials(q))
+        string token = try auth.Login(a, ref c, try ReadCredentials(q))
         return try TokenReply(ref c, token.AsStr())
     }
     if (path == "/api/logout" && m == "POST") {
