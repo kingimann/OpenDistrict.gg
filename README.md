@@ -9,10 +9,11 @@ executable. All ownership is virtual and fictional; it has no link to real prope
 The game's database is a **Supabase** project's PostgreSQL: the same project as OkayEngine (owner, 2026-12-12). OkayEngine
 owns the `public` schema (about 70 tables), so **every OpenWar table lives in its own schema, `openwar`**
 (`OPENWAR_DB_SCHEMA`): the server creates it, puts it first in `search_path`, refuses to migrate if the current schema
-is anything else, and its lockdown migration revokes the Supabase API roles only on that schema. Checked read-only on
-2026-12-12: pgcrypto 1.3 is installed; **PostGIS 3.3.7 is available but not installed** (it needs
-`CREATE EXTENSION postgis WITH SCHEMA extensions;` by the owner; it was not done from here because the project is
-shared). The OkayScript server talks to it directly over the PostgreSQL protocol (`server/lib/pg.okay`) through
+is anything else, and its lockdown migration revokes the Supabase API roles only on that schema. On 2026-12-12 (with the
+owner's go-ahead) PostGIS 3.3.7 was enabled in the `extensions` schema, next to pgcrypto 1.3, and migrations 001–005
+were dry-run on the project's PostgreSQL 17 inside one transaction that was then aborted: all applied (14 tables in
+`openwar`, row level security on each, `anon` cannot read them, bcrypt and PostGIS calls work), and nothing was left
+behind. The OkayScript server talks to it directly over the PostgreSQL protocol (`server/lib/pg.okay`) through
 Supabase's **session pooler**, not through PostgREST: game logic is transactions with row locks (the purchase race),
 which the REST API cannot express. Accounts stay OpenWar's own (`players`, `sessions` tables), not Supabase Auth:
 verifying Supabase's JWTs needs HMAC/RS256 and HTTPS calls from OkayScript, and the game's accounts already work and are
@@ -44,7 +45,7 @@ engine branch `claude/okayscript-web` (commit 05efb80), Node 22, TypeScript 6.0.
 | Browser client (`client/src`, TypeScript, HTML, CSS) | Working: own canvas map renderer (tiled loading with a cache, areas, roads, buildings coloured by owner, road names, pan/inertia/pinch/wheel/double tap/keys), sign-up/sign-in, property panel, buy/sell/upgrade, search, menus, live updates. `tests/ui_test.sh` drives it in headless Chromium on desktop and phone sizes |
 | OSM importer (`server/import.okay`) | Working on the hand-written test fixture (buildings, roads, places, a park, a lake relation with an island). Real Toronto data not imported (OSM download hosts unreachable from the build container) |
 | Playable? | **Locally, on the small test fixture only, against the stand-in database.** Not deployed; not yet connected to Supabase |
-| Supabase (the real database, shared with OkayEngine) | **Blocked on TLS in OkayScript, and PostGIS not yet enabled on the project.** Not connected; no OpenWar migration has been applied there. Read-only checks through the Management API: pgcrypto installed, PostGIS available but not installed, no `openwar` schema yet. Interim: `openwar-pgbridge` (Rust, TLS + SCRAM only), which worked against a local TLS + SCRAM PostgreSQL in an earlier session, not re-run since, never against a real Supabase project |
+| Supabase (the real database, shared with OkayEngine) | **Blocked on TLS in OkayScript.** PostGIS and pgcrypto are enabled. Migrations 001–005 pass a rolled-back dry run there through the Management API (not through `migrate.okay`, which cannot connect without TLS); no OpenWar schema exists there yet. Interim: `openwar-pgbridge` (Rust, TLS + SCRAM only), which worked against a local TLS + SCRAM PostgreSQL in an earlier session, not re-run since, never against a real Supabase project |
 | WebSockets / HTTPS front | Not needed yet (SSE covers server push); TLS waits for the engine. No Rust gateway will be built (owner direction 2026-12-12) |
 | Password hashing / session tokens | Still pgcrypto in PostgreSQL (bcrypt, `gen_random_bytes`); moves to `okay.crypto` when it lands |
 | Families, territory control, combat, trading, missions, admin dashboard | Missing |

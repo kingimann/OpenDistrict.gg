@@ -40,7 +40,7 @@ Toronto) and note:
 
 The project is shared with OkayEngine (whose tables are in `public`); OpenWar uses only the `openwar` schema, which
 `openwar-server migrate` creates. Do not set `OPENWAR_DB_SCHEMA=public`; the server refuses it. As of 2026-12-12
-pgcrypto is installed on the project and PostGIS is not.
+pgcrypto 1.3 and PostGIS 3.3.7 are both installed on the project (schema `extensions`), so step 2 is done there.
 
 In the SQL editor (it runs with enough rights to create extensions):
 
