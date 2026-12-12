@@ -984,6 +984,7 @@ map.onPerson((p: Person, lon, lat) => {
   map.holdPerson(p.id);   // they stop and stay while you deal with them
   $("talk-line").textContent = "";
   $("talk-extra").innerHTML = "";
+  $("ptip").hidden = true;
   talkHead();
   talkActs();
   void lookAt(p);
@@ -1029,7 +1030,7 @@ async function lookAt(p: Person): Promise<void> {
 // A tooltip for the mouse over someone: name, how they seem, gang.
 map.onHover((p, x, y) => {
   const tip = $("ptip");
-  if (!p || p.kind === "traffic") {
+  if (!p || p.kind === "traffic" || !$("talk").hidden) {
     tip.hidden = true;
     return;
   }
