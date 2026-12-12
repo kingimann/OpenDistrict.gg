@@ -278,6 +278,10 @@ function TagsOf(string_view d, pbf.Block b, List<long> kv, long from, long to) -
             t.landuse = string(v)
         } else if (k == "highway") {
             t.highway = string(v)
+        } else if (k == "oneway") {
+            t.oneway = string(v)
+        } else if (k == "junction") {
+            t.junction = string(v)
         } else if (k == "place") {
             t.place = string(v)
         } else if (k == "natural") {
@@ -519,6 +523,7 @@ function LoadFile(string_view path, ref Box box, bool boxGiven, ref Out o, ref C
                 Row(ref o, "r", "w", wid)
                 Field(ref o.rows, "name", t.name.AsStr())
                 Field(ref o.rows, "cat", t.highway.AsStr())
+                o.rows.Append($",\"lv\":{osm.Oneway(t)}")   // a road's lv: which way it goes (migration 024)
                 EndRow(ref o, wkt.AsStr(), false)
                 n.roads++
                 continue

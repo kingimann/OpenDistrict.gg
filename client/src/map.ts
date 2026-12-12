@@ -31,6 +31,7 @@ interface Building extends Bounds {
 interface Road {
   k: string;
   n: string | null;
+  o: number;          // which way traffic may go along pts: 1 forwards, -1 backwards, 0 both (migration 024)
   pts: Float64Array;
 }
 interface Area {
@@ -296,8 +297,8 @@ export class GameMap {
   }
 
   // The loaded road polylines (world units), most detailed tiles first: what the route finder walks on.
-  roadLines(): Array<{ k: string; pts: Float64Array }> {
-    const out: Array<{ k: string; pts: Float64Array }> = [];
+  roadLines(): Array<{ k: string; o: number; pts: Float64Array }> {
+    const out: Array<{ k: string; o: number; pts: Float64Array }> = [];
     const seen = new Set<string>();
     const tiles = [...this.tiles.values()].filter((t) => t.layer === "roads" && t.state === "ready").sort((a, b) => b.z - a.z);
     const best = tiles.length ? tiles[0]!.z : 0;
@@ -307,7 +308,7 @@ export class GameMap {
         const key = `${r.pts[0]},${r.pts[1]},${r.pts.length}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        out.push({ k: r.k, pts: r.pts });
+        out.push({ k: r.k, o: r.o, pts: r.pts });
       }
     }
     return out;
@@ -560,7 +561,7 @@ export class GameMap {
       });
     } else if (t.layer === "roads") {
       const m = data as MapRoads;
-      t.roads = m.roads.map((r) => ({ k: r.k, n: r.n, pts: read(r.line, m.extent ?? 0) }));
+      t.roads = m.roads.map((r) => ({ k: r.k, n: r.n, o: r.o ?? 0, pts: read(r.line, m.extent ?? 0) }));
       t.roads.sort((a, b) => ROAD_ORDER.indexOf(a.k) - ROAD_ORDER.indexOf(b.k));
     } else {
       const m = data as MapAreas;
@@ -590,7 +591,7 @@ export class GameMap {
         });
       } else if (layer === "roads") {
         const m = await getPublic<MapRoads>(url);
-        t.roads = m.roads.map((r) => ({ k: r.k, n: r.n, pts: read(r.line, m.extent ?? 0) }));
+        t.roads = m.roads.map((r) => ({ k: r.k, n: r.n, o: r.o ?? 0, pts: read(r.line, m.extent ?? 0) }));
         t.roads.sort((a, b) => ROAD_ORDER.indexOf(a.k) - ROAD_ORDER.indexOf(b.k));
       } else {
         const m = await getPublic<MapAreas>(url);
@@ -784,6 +785,7 @@ export class GameMap {
       ctx.stroke();
     }
 
+    if (this.zoom >= 16) this.drawOneWay(roadTiles);
     if (this.zoom >= 16) this.drawRoadNames(roadTiles);
     this.drawLoading();
     this.drawJourney();
@@ -889,6 +891,50 @@ export class GameMap {
   }
 
   // A road's name at the middle of its longest segment, turned along it; one label per name in each 200 px.
+  // Arrows along one-way roads, pointing the way traffic may go, about every 140 pixels.
+  private drawOneWay(tiles: Tile[]): void {
+    const ctx = this.ctx;
+    const s = this.scale, ox = this.width / 2 - this.cx * s, oy = this.height / 2 - this.cy * s;
+    const size = Math.max(3.5, Math.min(7, 3.5 * 2 ** (this.zoom - 16)));
+    const gap = 140;
+    ctx.fillStyle = "rgba(220, 214, 200, 0.55)";
+    const seen = new Set<string>();
+    for (const t of tiles) {
+      for (const r of t.roads) {
+        if (!r.o || r.pts.length < 4) continue;
+        const key = `${r.pts[0]},${r.pts[1]},${r.pts.length}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        let carry = gap / 2;
+        for (let i = 0; i + 3 < r.pts.length; i += 2) {
+          const x0 = r.pts[i]! * s + ox, y0 = r.pts[i + 1]! * s + oy;
+          const x1 = r.pts[i + 2]! * s + ox, y1 = r.pts[i + 3]! * s + oy;
+          const len = Math.hypot(x1 - x0, y1 - y0);
+          if (len < 0.01) continue;
+          if (Math.max(x0, x1) < -20 || Math.min(x0, x1) > this.width + 20 || Math.max(y0, y1) < -20 || Math.min(y0, y1) > this.height + 20) {
+            carry = (carry + len) % gap;
+            continue;
+          }
+          const ux = ((x1 - x0) / len) * r.o, uy = ((y1 - y0) / len) * r.o;
+          let at = gap - carry;
+          while (at < len) {
+            const px = x0 + ((x1 - x0) * at) / len, py = y0 + ((y1 - y0) * at) / len;
+            // a small filled chevron pointing along (ux, uy)
+            ctx.beginPath();
+            ctx.moveTo(px + ux * size, py + uy * size);
+            ctx.lineTo(px - ux * size - uy * size * 0.8, py - uy * size + ux * size * 0.8);
+            ctx.lineTo(px - ux * size * 0.35, py - uy * size * 0.35);
+            ctx.lineTo(px - ux * size + uy * size * 0.8, py - uy * size - ux * size * 0.8);
+            ctx.closePath();
+            ctx.fill();
+            at += gap;
+          }
+          carry = (carry + len) % gap;
+        }
+      }
+    }
+  }
+
   private drawRoadNames(tiles: Tile[]): void {
     const ctx = this.ctx;
     ctx.font = "12px Georgia, serif";
@@ -1004,23 +1050,24 @@ export class GameMap {
     const pad = 40 / this.scale;
     const box: [number, number, number, number] = [this.wx(0) - pad, this.wy(0) - pad, this.wx(this.width) + pad, this.wy(this.height) + pad];
     const phone = this.width < 700 || (window.matchMedia?.("(pointer: coarse)").matches ?? false);
-    const people = this.street.people(box, Date.now(), phone ? 50 : 120, (x, y) => this.tileInfo(x, y));
+    const people = this.street.people(box, Date.now(), phone ? 60 : 150, (x, y) => this.tileInfo(x, y));
     const size = this.personSize();
     // cars under people
-    people.sort((a, b) => (a.kind === "car" ? 0 : 1) - (b.kind === "car" ? 0 : 1));
+    const onFoot = (x: Person): number => (x.kind === "car" || x.kind === "traffic" ? 0 : 1);
+    people.sort((a, b) => onFoot(a) - onFoot(b));
     for (const p of people) drawPerson(ctx, p, this.sx(p.x), this.sy(p.y), size);
     // for the browser tests: how many are out, and where one of each kind is on screen
     const ds = this.overlay.dataset;
     ds.count = String(people.length);
-    for (const k of ["walker", "police", "car"]) {
+    for (const k of ["walker", "police", "car", "traffic"]) {
       const q = people.find((x) => x.kind === k && x.alpha > 0.9 && this.sx(x.x) > 40 && this.sx(x.x) < this.width - 40 && this.sy(x.y) > 80 && this.sy(x.y) < this.height - 120);
       ds[k] = q ? `${Math.round(this.sx(q.x))},${Math.round(this.sy(q.y))}` : "";
     }
   }
 
   // roadLines() makes a new array each call; the street keeps its graph while the road tiles stay the same.
-  private roadCache: { sig: string; lines: Array<{ k: string; pts: Float64Array }> } | null = null;
-  private roadLinesCached(): Array<{ k: string; pts: Float64Array }> {
+  private roadCache: { sig: string; lines: Array<{ k: string; o: number; pts: Float64Array }> } | null = null;
+  private roadLinesCached(): Array<{ k: string; o: number; pts: Float64Array }> {
     let sig = "";
     for (const t of this.tiles.values()) if (t.layer === "roads" && t.state === "ready") sig += `${t.key};`;
     if (this.roadCache && this.roadCache.sig === sig) return this.roadCache.lines;

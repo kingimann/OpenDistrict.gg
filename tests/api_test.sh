@@ -73,6 +73,8 @@ ok "$(echo "$A" | field '["areas"]' | python3 -c 'import sys,ast; print([a["k"] 
 ok "$(echo "$A" | field '["areas"][0]["rings"].__len__()')" "2" "lake built from two outer ways, with the island as a hole"
 ok "$(curl -s "$B/api/map/areas?bbox=-79.40,43.64,-79.392,43.6425&z=17" | python3 -c "import sys,json; r=json.load(sys.stdin)['areas'][0]['rings'][0]; print(max(r[0::2]) <= -79.392 + 0.001)")" "True" "large areas clipped to the box"
 ok "$(curl -s -o /dev/null -w '%{http_code}' "$B/api/map/buildings?bbox=-80,43,-79,44")" "400" "too large a box refused"
+ok "$(curl -s "$B/api/map/roads?bbox=-79.40,43.64,-79.37,43.66&z=17" | jq -c '[.roads[] | select(.n == "Test Street") | .o] | unique')" "[1]" "a one-way road says which way it goes (024, oneway=yes)"
+ok "$(PSQL "SELECT count(*) FROM roads WHERE oneway <> 0 AND name IS DISTINCT FROM 'Test Street'")" "0" "two-way roads stay two-way"
 ok "$(curl -s "$B/api/search?q=silver%20l" | field '[0]["label"]')" "Silver Ladle Diner" "search by a business's made-up name (023)"
 ok "$(curl -s "$B/api/search?q=test%20d" | field '.__len__()')" "0" "OpenStreetMap's real name is not kept or found"
 ok "$(curl -s "$B/api/search?q=10%20Test%20Street" | field '[0]["id"]')" "1" "search by address"

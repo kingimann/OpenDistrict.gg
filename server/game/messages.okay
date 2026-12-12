@@ -203,12 +203,14 @@ public struct MapBuildings : json.Fields {
     @json(required) public List<BuildingShape> buildings
 }
 
-// A road on the map. line is [lon, lat, lon, lat, ...]; k kind (OpenStreetMap highway value), n name.
+// A road on the map. line is [lon, lat, lon, lat, ...]; k kind (OpenStreetMap highway value), n name, o which way
+// traffic may go along the line's points (1 forwards, -1 backwards, 0 both; migration 024).
 @json(strict)
 public struct RoadShape : json.Fields {
     @json(required) public long id
     @json(required) public string k
     @json(required) public string? n
+    @json(required) public long o
     @json(required) public List<double> line
 }
 

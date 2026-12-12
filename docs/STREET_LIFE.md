@@ -77,6 +77,14 @@ No real names or brands, our own simple art, game-like and not graphic. Every ra
 * **OkayGuard:** detectors for impossible rates, such as `CooldownBypass` and bot-like timing, feed the risk score
   (`docs/ANTICHEAT.md`).
 
+## Drawing (owner, 2026-12-12)
+
+People are dots for now: by mood for pedestrians (happy green, in a hurry amber, tired grey, angry red, nervous pale
+yellow, drunk violet), blue with a white ring for police on foot. Cars are small top-down shapes: police cars in white
+and blue with a light bar, ordinary traffic in its own paint. Cars keep to the way one-way roads go (`roads.oneway`,
+migration 024) and stop at the end of one rather than turn round; people on foot walk either way. One-way roads show
+arrows from zoom 16. Street life can be turned off with `?street=off` (or `openwar.street = off` in the browser).
+
 ## Phases
 
 1. Pedestrians and police on the map (client, deterministic), talking. **Done** (`client/src/street.ts`, drawn on a

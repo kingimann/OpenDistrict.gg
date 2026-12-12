@@ -157,6 +157,7 @@
    "id": 900006,
    "tags": {
     "highway": "residential",
+      "oneway": "yes",
     "name": "Test Street"
    },
    "geometry": [

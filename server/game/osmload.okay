@@ -102,6 +102,8 @@ function TagsOf(dynamic el) -> osm.Tags {
     t.office = Text(tags, "office")
     t.landuse = Text(tags, "landuse")
     t.highway = Text(tags, "highway")
+    t.oneway = Text(tags, "oneway")
+    t.junction = Text(tags, "junction")
     t.place = Text(tags, "place")
     t.natural = Text(tags, "natural")
     t.leisure = Text(tags, "leisure")
@@ -216,9 +218,11 @@ public function LoadText(ref pg.Conn c, long region, string_view name, string_vi
             OptText(ref p, t.name.AsStr())
             p.Text(t.highway.AsStr())
             p.Text(wkt.AsStr())
-            try c.Query("""INSERT INTO roads (osm_id, region_id, name, kind, geom)
-                VALUES ($1, $2, $3, $4, ST_GeomFromText($5, 4326))
-                ON CONFLICT (osm_id) DO UPDATE SET name = EXCLUDED.name, kind = EXCLUDED.kind, geom = EXCLUDED.geom""", p)
+            p.Long(osm.Oneway(t))
+            try c.Query("""INSERT INTO roads (osm_id, region_id, name, kind, geom, oneway)
+                VALUES ($1, $2, $3, $4, ST_GeomFromText($5, 4326), $6::smallint)
+                ON CONFLICT (osm_id) DO UPDATE SET name = EXCLUDED.name, kind = EXCLUDED.kind, geom = EXCLUDED.geom,
+                    oneway = EXCLUDED.oneway""", p)
             n.roads++
             inBatch++
         } else {
