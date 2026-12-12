@@ -6,13 +6,18 @@ executable. All ownership is virtual and fictional; it has no link to real prope
 
 ## Database: Supabase
 
-The game's database is a **Supabase** project's PostgreSQL (with PostGIS and pgcrypto enabled as Supabase
-extensions). The OkayScript server talks to it directly over the PostgreSQL protocol (`server/lib/pg.okay`) through
+The game's database is a **Supabase** project's PostgreSQL: the same project as OkayEngine (owner, 2026-12-12). OkayEngine
+owns the `public` schema (about 70 tables), so **every OpenWar table lives in its own schema, `openwar`**
+(`OPENWAR_DB_SCHEMA`): the server creates it, puts it first in `search_path`, refuses to migrate if the current schema
+is anything else, and its lockdown migration revokes the Supabase API roles only on that schema. Checked read-only on
+2026-12-12: pgcrypto 1.3 is installed; **PostGIS 3.3.7 is available but not installed** (it needs
+`CREATE EXTENSION postgis WITH SCHEMA extensions;` by the owner; it was not done from here because the project is
+shared). The OkayScript server talks to it directly over the PostgreSQL protocol (`server/lib/pg.okay`) through
 Supabase's **session pooler**, not through PostgREST: game logic is transactions with row locks (the purchase race),
 which the REST API cannot express. Accounts stay OpenWar's own (`players`, `sessions` tables), not Supabase Auth:
 verifying Supabase's JWTs needs HMAC/RS256 and HTTPS calls from OkayScript, and the game's accounts already work and are
 tested; Supabase Auth can be added later for social logins. Supabase's Data API cannot read the game tables (row level
-security with no policies, `004_lockdown.sql`). Migrations stay plain SQL applied by `migrate.okay`.
+security with no policies and no grants on the `openwar` schema, `004_lockdown.sql`). Migrations stay plain SQL applied by `migrate.okay`.
 
 **Blocker: TLS.** Supabase requires TLS (and SCRAM-SHA-256 logins) on every database connection, and OkayScript has
 neither yet (engine branch `claude/okayscript-systems`). Until it lands, everything below is run against a local
@@ -31,15 +36,15 @@ engine branch `claude/okayscript-web` (commit 05efb80), Node 22, TypeScript 6.0.
 | Migrations runner (`server/lib/migrate.okay`) | Working, tested (applies once, idempotent) |
 | Web helpers + rate limiter (`server/lib/web.okay`) | Working, 5 tests pass |
 | Territory cells, worldwide (`server/game/territory.okay`) | Working, 4 tests pass |
-| Schema: regions, properties, roads, places, areas, players, sessions, ledger, events, settings, audit (`server/migrations` 001–005) | Applied in tests; row level security on every table |
-| Accounts, sessions, buy/sell/upgrade, passive income, leaderboard | Working: `tests/api_test.sh` (61 checks, incl. a 20-player purchase race and a server restart) |
+| Schema: regions, properties, roads, places, areas, players, sessions, ledger, events, settings, audit (`server/migrations` 001–005), all in schema `openwar` | Applied in tests; row level security on every table; api_test checks nothing is created in `public` |
+| Accounts, sessions, buy/sell/upgrade, passive income, leaderboard | Working: `tests/api_test.sh` (63 checks, incl. a 20-player purchase race and a server restart) |
 | Map data: buildings, roads, areas (water, parks, land use incl. multipolygon relations with holes), search | Working on the test fixture: `tests/api_test.sh` |
 | Live events: Server-Sent Events (`GET /api/stream`, `server/game/stream.okay`, engine `okay.http.sse`) | Working: pushed as they happen, `Last-Event-ID` replays missed events (api_test, and the browser test sees another player's purchase in about 0.3 s). Each open stream holds a worker thread (no event loop yet) |
 | Message types defined once in OkayScript (`server/game/messages.okay`) | Working: `okay.json.typescript` writes `client/src/generated/messages.ts`; api_test reads every kind of server answer into the OkayScript types with okay.json (strict, all keys required) |
 | Browser client (`client/src`, TypeScript, HTML, CSS) | Working: own canvas map renderer (tiled loading with a cache, areas, roads, buildings coloured by owner, road names, pan/inertia/pinch/wheel/double tap/keys), sign-up/sign-in, property panel, buy/sell/upgrade, search, menus, live updates. `tests/ui_test.sh` drives it in headless Chromium on desktop and phone sizes |
 | OSM importer (`server/import.okay`) | Working on the hand-written test fixture (buildings, roads, places, a park, a lake relation with an island). Real Toronto data not imported (OSM download hosts unreachable from the build container) |
 | Playable? | **Locally, on the small test fixture only, against the stand-in database.** Not deployed; not yet connected to Supabase |
-| Supabase (the real database) | **Blocked on TLS in OkayScript.** Not connected. The Supabase management token saved for this cloud environment was rejected (401) on 2026-12-12, so the project's extensions (PostGIS, pgcrypto) could not be checked. Interim: `openwar-pgbridge` (Rust, TLS + SCRAM only), which worked against a local TLS + SCRAM PostgreSQL in an earlier session, not re-run since, never against a real Supabase project |
+| Supabase (the real database, shared with OkayEngine) | **Blocked on TLS in OkayScript, and PostGIS not yet enabled on the project.** Not connected; no OpenWar migration has been applied there. Read-only checks through the Management API: pgcrypto installed, PostGIS available but not installed, no `openwar` schema yet. Interim: `openwar-pgbridge` (Rust, TLS + SCRAM only), which worked against a local TLS + SCRAM PostgreSQL in an earlier session, not re-run since, never against a real Supabase project |
 | WebSockets / HTTPS front | Not needed yet (SSE covers server push); TLS waits for the engine. No Rust gateway will be built (owner direction 2026-12-12) |
 | Password hashing / session tokens | Still pgcrypto in PostgreSQL (bcrypt, `gen_random_bytes`); moves to `okay.crypto` when it lands |
 | Families, territory control, combat, trading, missions, admin dashboard | Missing |

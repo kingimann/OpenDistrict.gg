@@ -88,6 +88,9 @@ public struct Config {
     public string database = string("postgres")
     public string application = string("okayscript")
     public long timeoutMs = 30000
+    // Schemas to look names up in, set with SET search_path after logging in ("" leaves the server's default). Sent as
+    // a statement rather than a startup parameter so it also works through connection poolers.
+    public string searchPath = string("")
 }
 
 // Parameters for Query, in order ($1, $2, ...). Each is sent as text; the server reads it as the type the statement
@@ -588,6 +591,11 @@ public function Connect(Config cfg) -> Conn throws PgError {
     }
     c.stream.SetTimeout(cfg.timeoutMs)
     try c.Startup(cfg)
+    if (cfg.searchPath.Length() > 0) {
+        string set = string("SET search_path TO ")
+        set.Append(cfg.searchPath.AsStr())
+        try c.Exec(set.AsStr())
+    }
     return c
 }
 

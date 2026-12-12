@@ -23,6 +23,9 @@ public struct Config {
     // need TLS). OkayScript has no TLS yet, so "require" stops the server with an explanation instead of sending the
     // password in plain text.
     public string dbTls = string("disable")
+    // OPENWAR_DB_SCHEMA: the schema holding every OpenWar table (default "openwar"). The Supabase project is shared
+    // with OkayEngine, whose tables are in `public`; OpenWar never creates or changes anything there.
+    public string dbSchema = string("openwar")
 }
 
 function EnvOr(string_view name, string_view fallback) -> string {
@@ -61,6 +64,10 @@ public function ConfigFromEnv() -> Config {
     c.db.database = EnvOr("OPENWAR_DB_NAME", "openwar")
     c.db.application = string("openwar-server")
     c.dbTls = EnvOr("OPENWAR_DB_TLS", "disable")
+    c.dbSchema = EnvOr("OPENWAR_DB_SCHEMA", "openwar")
+    // OpenWar's schema first; then public and extensions, where PostGIS and pgcrypto live (locally and on Supabase)
+    c.db.searchPath = string(c.dbSchema.AsStr())
+    c.db.searchPath.Append(", public, extensions")
     return c
 }
 

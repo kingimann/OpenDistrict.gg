@@ -143,6 +143,20 @@ function Migrate(app.Config cfg) -> bool {
         print($"database: {pg.ErrorText(e).AsStr()}")
         return false
     }
+    // OpenWar's own schema must exist and come first in search_path before any migration runs, or unqualified
+    // CREATE TABLEs would land in `public`, which belongs to OkayEngine on the shared Supabase project.
+    try {
+        try c.Exec($"CREATE SCHEMA IF NOT EXISTS {cfg.dbSchema.AsStr()}")
+        try c.Exec($"SET search_path TO {cfg.db.searchPath.AsStr()}")
+        pg.Result cur = try c.Query0("SELECT current_schema()")
+        if (cur.Get(0, 0) != cfg.dbSchema.AsStr()) {
+            print($"database: current schema is {cur.Get(0, 0)}, not {cfg.dbSchema.AsStr()}; refusing to migrate")
+            return false
+        }
+    } catch (pg.PgError e) {
+        print($"database schema {cfg.dbSchema.AsStr()}: {pg.ErrorText(e).AsStr()}")
+        return false
+    }
     try {
         List<string> done = try migrate.Apply(ref c, cfg.migrationsDir.AsStr())
         for (unsigned long i = 0; i < done.Length(); i++) {
@@ -156,10 +170,27 @@ function Migrate(app.Config cfg) -> bool {
     return true
 }
 
+// A schema name safe to put in SQL unquoted, and not `public` (OkayEngine's on the shared Supabase project).
+function SafeSchemaName(string_view s) -> bool {
+    if (s.length == 0 || s.length > 40 || s == "public" || !(s[0] >= 'a' && s[0] <= 'z')) {
+        return false
+    }
+    foreach (ch in s) {
+        if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_')) {
+            return false
+        }
+    }
+    return true
+}
+
 function main() -> int {
     List<string> args = os.Args()
     string command = string(if (args.Length() > 1) args.Get(1).AsStr() else "serve")
     app.Config cfg = app.ConfigFromEnv()
+    if (!SafeSchemaName(cfg.dbSchema.AsStr())) {
+        print("OPENWAR_DB_SCHEMA must be a lower-case name: a-z, 0-9 and _, starting with a letter, not public")
+        return 64
+    }
     if (cfg.dbTls.AsStr() != "disable") {
         print("OPENWAR_DB_TLS=require: the database (Supabase) needs TLS, which OkayScript does not have yet")
         print("(engine branch claude/okayscript-systems). Until it lands, connect through openwar-pgbridge with")

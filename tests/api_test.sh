@@ -11,15 +11,16 @@ export OPENWAR_DB_PASSWORD=${OPENWAR_DB_PASSWORD:-openwar_dev} OPENWAR_DB_NAME=o
        OPENWAR_WORKERS=32 OPENWAR_DB_CONNECTIONS=8 OPENWAR_AUTH_BURST=100 OPENWAR_MIGRATIONS=server/migrations OPENWAR_STATIC=client
 B=http://127.0.0.1:18080
 J='Content-Type: application/json'
-PSQL() { PGPASSWORD=$CHECK_PASSWORD psql -qtA -h 127.0.0.1 -U openwar openwar_test -c "$1"; }
+PSQL() { PGOPTIONS="-c search_path=openwar,public" PGPASSWORD=$CHECK_PASSWORD psql -qtA -h 127.0.0.1 -U openwar openwar_test -c "$1"; }
 pass=0; fail=0
 CT=$(mktemp -d)   # server answers saved for the contract check: $CT/<Type>/<n>.json
 keep() { mkdir -p "$CT/$1"; cat > "$CT/$1/$(ls "$CT/$1" | wc -l).json"; }
 ok() { if [ "$1" = "$2" ]; then pass=$((pass+1)); echo "  pass  $3"; else fail=$((fail+1)); echo "  FAIL  $3: got [$1] want [$2]"; fi; }
 field() { python3 -c "import sys,json; d=json.load(sys.stdin); print(eval('d'+sys.argv[1]))" "$1"; }
 
-PSQL "DROP TABLE IF EXISTS areas, schema_migrations, admin_audit, economy_runs, settings, events, ledger, places, roads, properties, categories, sessions, players, regions CASCADE;
-      DROP FUNCTION IF EXISTS run_income(int), property_expenses, property_income, property_value, property_demand, property_floor_area, setting_num CASCADE;" 2>/dev/null
+# OpenWar lives in its own schema (the Supabase project is shared with OkayEngine, which owns `public`).
+PSQL "DROP SCHEMA IF EXISTS openwar CASCADE" 2>/dev/null
+PUBLIC_BEFORE=$(PSQL "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public'")
 ./build/openwar-server migrate >/dev/null || { echo "migrate failed"; exit 1; }
 OPENWAR_DB_PORT=5432 OPENWAR_DB_USER=openwar OPENWAR_DB_PASSWORD=$CHECK_PASSWORD ./build/openwar-import region test-city "Test City" CA -79.40 43.64 -79.37 43.66 >/dev/null
 OPENWAR_DB_PORT=5432 OPENWAR_DB_USER=openwar OPENWAR_DB_PASSWORD=$CHECK_PASSWORD ./build/openwar-import load test-city tests/fixtures/overpass_small.json >/dev/null
@@ -40,7 +41,9 @@ ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/login -H "$J" -d '{"u
 ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/register -H "$J" -d 'not json')" "400" "bad body refused"
 ok "$(curl -s -o /dev/null -w '%{http_code}' $B/api/me -H "Authorization: Bearer 0000")" "401" "bad token refused"
 
-ok "$(PSQL "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity AND c.relname NOT IN ('spatial_ref_sys')")" "0" "row level security on every game table"
+ok "$(PSQL "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'openwar' AND c.relkind = 'r' AND NOT c.relrowsecurity")" "0" "row level security on every game table"
+ok "$(PSQL "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'openwar' AND c.relname = 'properties'")" "1" "game tables are in the openwar schema"
+ok "$(PSQL "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public'")" "$PUBLIC_BEFORE" "nothing created in public (OkayEngine's schema)"
 
 echo "map and search"
 M=$(curl -s "$B/api/map/buildings?bbox=-79.39,43.645,-79.375,43.655&z=17")
