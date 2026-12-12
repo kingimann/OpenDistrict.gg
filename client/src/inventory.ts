@@ -4,6 +4,12 @@
 // touch screen, hold for a moment, then drag. Double-click or double-tap moves a thing across in one go (or puts on /
 // takes off what you can wear). "Half" moves half a stack; drop on the strip at the bottom to leave it on the ground.
 // The page only shows and asks: every move is one request the server checks (reach, slot, weight, price).
+//
+// The hotbar (migration 036; owner: "show the inventory bar at the bottom middle like minecraft does"): the first 9
+// slots (6 on a phone) along the bottom of the map, always there. Number keys 1-9 or the mouse wheel over the bar pick
+// a slot, so does a tap; tapping (or pressing the number of) the picked slot again uses what is in it: food and drink
+// are eaten (energy back), clothes and bags are put on. Things drag between the bar and the open inventory. Above
+// the slots: energy (it runs down; low energy slows walking).
 import type { InvView, Inventory, ItemKind } from "./generated/messages.js";
 
 type Post = <T>(path: string, body: unknown) => Promise<T>;
@@ -52,12 +58,21 @@ const icon = (code: string): string =>
 const kg = (g: number): string => (g / 1000).toFixed(g < 10000 ? 1 : 0).replace(/\.0$/, "") + " kg";
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-export function setupInventory(deps: Deps): { open: (target?: { inv?: number; venue?: number }) => Promise<void>; close: () => void; peek: () => Promise<void> } {
+export function setupInventory(deps: Deps): { open: (target?: { inv?: number; venue?: number }) => Promise<void>; close: () => void; peek: () => Promise<void>; hide: () => void } {
   let kinds = new Map<string, ItemKind>();
   let view: InvView | null = null;
   let half = false;
   let nearby: Array<{ id: number; label: string }> = [];
   const root = document.getElementById("inv")!;
+  const bar = document.getElementById("hotbar")!;
+  let picked = 0;
+  try {
+    picked = Number(localStorage.getItem("openwar.hotbar") ?? 0) || 0;
+  } catch {
+    // no storage: start at the first slot
+  }
+  const phone = window.matchMedia("(max-width: 640px)");
+  const barSize = (): number => (phone.matches ? 6 : 9);
 
   async function loadKinds(): Promise<void> {
     if (kinds.size) return;
@@ -69,13 +84,55 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     }
   }
 
-  function cell(inv: Inventory, slot: number, label = ""): string {
+  function cell(inv: Inventory, slot: number, label = "", extra = ""): string {
     const it = inv.items.find((i) => i.slot === slot);
     const k = it ? kinds.get(it.kind) : undefined;
     const tip = k ? `${k.label}${it!.qty > 1 ? ` × ${it!.qty}` : ""} · ${kg(k.weightG * it!.qty)}${it!.price != null ? ` · $${it!.price}` : ""}` : label;
-    return `<div class="slot${slot < 0 ? " eq" : ""}" data-inv="${inv.kind === "player" ? "me" : inv.id}" data-slot="${slot}" title="${esc(tip)}">
+    return `<div class="slot${slot < 0 ? " eq" : ""}${extra}" data-inv="${inv.kind === "player" ? "me" : inv.id}" data-slot="${slot}" title="${esc(tip)}">
       ${it && k ? `<div class="thing" data-kind="${it.kind}">${icon(k.icon)}${it.qty > 1 ? `<b>${it.qty}</b>` : ""}${it.price != null ? `<i>$${it.price}</i>` : ""}</div>`
-        : label ? `<span>${label}</span>` : ""}</div>`;
+        : label && !extra ? `<span>${label}</span>` : ""}${extra ? `<u>${slot + 1}</u>` : ""}</div>`;
+  }
+
+  // ---- the hotbar
+  let nameTimer = 0;
+  function renderBar(): void {
+    if (!view) {
+      bar.hidden = true;
+      return;
+    }
+    const me = view.me, n = barSize(), energy = Math.max(0, Math.min(100, view.energy ?? 100));
+    picked = Math.max(0, Math.min(n - 1, picked));
+    const slow = (view.energySpeed ?? 1) < 0.995;
+    bar.innerHTML = `<div class="hb-name" id="hb-name"></div>
+      <div class="hb-energy" title="Energy ${energy} of 100${slow ? `: tired, walking at ${Math.round((view.energySpeed ?? 1) * 100)}%` : ""}"><i style="width:${energy}%" class="${energy < 25 ? "low" : ""}"></i></div>
+      <div class="hb-slots">${Array.from({ length: n }, (_, i) => cell(me, i, "", ` hb${i === picked ? " picked" : ""}${i >= me.slots ? " locked" : ""}`)).join("")}</div>`;
+    bar.dataset.energy = String(energy);
+    bar.hidden = false;
+  }
+  function showName(): void {
+    const it = view?.me.items.find((i) => i.slot === picked), k = it ? kinds.get(it.kind) : undefined;
+    const el = document.getElementById("hb-name");
+    if (!el) return;
+    el.textContent = k ? `${k.label}${it!.qty > 1 ? ` × ${it!.qty}` : ""}${k.use ? ` · tap again to ${k.use}` : k.equip ? " · tap again to wear" : ""}` : "";
+    el.classList.toggle("on", !!k);
+    window.clearTimeout(nameTimer);
+    nameTimer = window.setTimeout(() => el.classList.remove("on"), 2200);
+  }
+  function pick(i: number): void {
+    if (!view) return;
+    if (i >= view.me.slots) return;   // no pocket there (wear something with more)
+    if (i === picked) {
+      if (view.me.items.some((it) => it.slot === i)) void send("/api/inv/use", { slot: i });
+      return;
+    }
+    picked = i;
+    try {
+      localStorage.setItem("openwar.hotbar", String(i));
+    } catch {
+      // not remembered: fine
+    }
+    renderBar();
+    showName();
   }
 
   // on the map: how much slower the load makes you walk (nothing at full speed)
@@ -88,6 +145,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
   function render(): void {
     if (!view) return;
     hud(view.me);
+    renderBar();
     const me = view.me, other = view.other;
     const w = me.weightG, c = me.carryG ?? 1, speed = me.speed ?? 1;
     const pct = Math.min(100, Math.round((w / c) * 100));
@@ -178,14 +236,21 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
   // ---- dragging (pointer events: mouse, pen and touch alike)
   let drag: { inv: string; slot: number; el: HTMLElement; ghost: HTMLElement | null; x: number; y: number; id: number; timer: number; armed: boolean } | null = null;
   let lastTap = { at: 0, key: "" };
-  root.addEventListener("pointerdown", (e) => {
+  let barTap: number | null = null;   // a press on a hotbar slot that has not become a drag (a tap: pick or use)
+  const down = (host: HTMLElement) => (e: PointerEvent): void => {
+    if (e.button > 0) return;
+    const hbSlot = host === bar ? (e.target as HTMLElement).closest<HTMLElement>(".slot") : null;
+    if (hbSlot) {
+      e.preventDefault();
+      barTap = Number(hbSlot.dataset.slot);
+    }
     const thing = (e.target as HTMLElement).closest<HTMLElement>(".thing");
     const slot = thing?.parentElement;
-    if (!thing || !slot || e.button > 0) return;
+    if (!thing || !slot) return;
     e.preventDefault();
     const key = `${slot.dataset.inv}/${slot.dataset.slot}`;
     const now = performance.now();
-    if (now - lastTap.at < 350 && lastTap.key === key) {
+    if (host === root && now - lastTap.at < 350 && lastTap.key === key) {
       lastTap = { at: 0, key: "" };
       quick(slot.dataset.inv!, Number(slot.dataset.slot));
       return;
@@ -194,9 +259,11 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     drag = { inv: slot.dataset.inv!, slot: Number(slot.dataset.slot), el: thing, ghost: null, x: e.clientX, y: e.clientY, id: e.pointerId, timer: 0,
       armed: e.pointerType === "mouse" };
     // touch: hold a moment before it lifts (so a quick swipe is not a drag)
-    if (!drag.armed) drag.timer = window.setTimeout(() => { if (drag) { drag.armed = true; lift(drag.x, drag.y); } }, 180);
-    root.setPointerCapture(e.pointerId);
-  });
+    if (!drag.armed) drag.timer = window.setTimeout(() => { if (drag) { drag.armed = true; barTap = null; lift(drag.x, drag.y); } }, 180);
+    host.setPointerCapture(e.pointerId);
+  };
+  root.addEventListener("pointerdown", down(root));
+  bar.addEventListener("pointerdown", down(bar));
   function lift(x: number, y: number): void {
     if (!drag || drag.ghost) return;
     const g = drag.el.cloneNode(true) as HTMLElement;
@@ -210,32 +277,48 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     if (!drag?.ghost) return;
     drag.ghost.style.left = `${x - 26}px`;
     drag.ghost.style.top = `${y - 26}px`;
-    root.querySelectorAll(".over").forEach((n) => n.classList.remove("over"));
+    document.querySelectorAll(".over").forEach((n) => n.classList.remove("over"));
     drag.ghost.hidden = true;
     const under = document.elementFromPoint(x, y)?.closest<HTMLElement>(".slot, .inv-drop");
     drag.ghost.hidden = false;
     under?.classList.add("over");
   }
-  root.addEventListener("pointermove", (e) => {
+  const moveTo = (e: PointerEvent): void => {
     if (!drag || e.pointerId !== drag.id) return;
     if (!drag.armed) {
-      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 10) end();   // a swipe, not a hold
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 10) {   // a swipe, not a hold
+        barTap = null;
+        end();
+      }
       return;
     }
-    if (!drag.ghost && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) lift(e.clientX, e.clientY);
+    if (!drag.ghost && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) {
+      barTap = null;
+      lift(e.clientX, e.clientY);
+    }
     drag.x = e.clientX;
     drag.y = e.clientY;
     place(e.clientX, e.clientY);
-  });
+  };
+  root.addEventListener("pointermove", moveTo);
+  bar.addEventListener("pointermove", moveTo);
   function end(): void {
     if (!drag) return;
     window.clearTimeout(drag.timer);
     drag.ghost?.remove();
     drag.el.classList.remove("lifted");
-    root.querySelectorAll(".over").forEach((n) => n.classList.remove("over"));
+    document.querySelectorAll(".over").forEach((n) => n.classList.remove("over"));
     drag = null;
   }
-  root.addEventListener("pointerup", (e) => {
+  const up = (e: PointerEvent): void => {
+    if (barTap !== null && !drag?.ghost) {
+      const i = barTap;
+      barTap = null;
+      end();
+      pick(i);
+      return;
+    }
+    barTap = null;
     if (!drag || e.pointerId !== drag.id) return;
     const d = drag;
     const lifted = !!d.ghost;
@@ -252,8 +335,29 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     const toInv = under.dataset.inv!, toSlot = Number(under.dataset.slot);
     if (toInv === d.inv && toSlot === d.slot) return;
     move(d.inv, d.slot, toInv, toSlot);
-  });
+  };
+  root.addEventListener("pointerup", up);
+  bar.addEventListener("pointerup", up);
   root.addEventListener("pointercancel", end);
+  bar.addEventListener("pointercancel", () => {
+    barTap = null;
+    end();
+  });
+  // the wheel over the bar steps through it (over the map the wheel still zooms)
+  bar.addEventListener("wheel", (e) => {
+    if (!view) return;
+    e.preventDefault();
+    const n = Math.min(barSize(), view.me.slots);
+    if (n < 1) return;
+    picked = (picked + (e.deltaY > 0 ? 1 : -1) + n) % n;
+    try {
+      localStorage.setItem("openwar.hotbar", String(picked));
+    } catch {
+      // not remembered
+    }
+    renderBar();
+    showName();
+  }, { passive: false });
 
   root.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
@@ -266,7 +370,16 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !root.hidden) close();
+    // 1-9 pick a hotbar slot (the picked one again: use it); not while typing or with a dialog up
+    const t = e.target as HTMLElement | null;
+    if (!view || bar.hidden || e.ctrlKey || e.metaKey || e.altKey || !/^[1-9]$/.test(e.key)) return;
+    if (t && (t.closest("input, textarea, select, [contenteditable]") || document.querySelector("dialog[open]"))) return;
+    const i = Number(e.key) - 1;
+    if (i >= barSize()) return;
+    e.preventDefault();
+    pick(i);
   });
+  phone.addEventListener("change", () => renderBar());
 
   function close(): void {
     root.hidden = true;
@@ -286,13 +399,27 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     render();
     root.hidden = false;
   }
-  // the map's badge, without opening anything
+  // the map's badge and the hotbar, without opening anything
   async function peek(): Promise<void> {
     try {
-      hud((await deps.post<InvView>("/api/inv/me", {})).me);
+      const r = await deps.post<InvView>("/api/inv/me", {});
+      await loadKinds();
+      if (root.hidden || !view) view = r;
+      else view = { ...r, other: view.other };
+      hud(r.me);
+      renderBar();
     } catch {
       // an older server, or not signed in
     }
   }
-  return { open, close, peek };
+  // energy runs down: look again now and then (cheap: one small request)
+  window.setInterval(() => {
+    if (view && root.hidden && !document.hidden) void peek();
+  }, 60000);
+  function hide(): void {
+    view = null;
+    bar.hidden = true;
+    close();
+  }
+  return { open, close, peek, hide };
 }

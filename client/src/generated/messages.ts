@@ -408,6 +408,8 @@ export interface ItemKind {
   pockets: number;
   carryG: number;
   price: number;
+  use: string | null;
+  restore: number;
 }
 export interface ItemKinds {
   kinds: ItemKind[];
@@ -433,6 +435,8 @@ export interface InvView {
   other: Inventory | null;
   line: string | null;
   cash: number;
+  energy: number;
+  energySpeed: number;
 }
 export interface InvContainer {
   id: number;

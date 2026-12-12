@@ -947,7 +947,7 @@ ok "$(echo "$R" | jq -c '[.units[].kind]')" '["foot","car"]' "a wanted player ge
 PSQL "UPDATE police_units SET depart_at = now() - interval '1 minute', arrive_at = now() - interval '1 second', from_pt = target, route = ST_MakeLine(target, target) WHERE player_id = $SID AND state <> 'done'" >/dev/null
 R=$(curl -s $B/api/street/status -H "$SA")
 ok "$(echo "$R" | jq -c '[(.stopped.officer | startswith("Officer ")), (.stopped.bribe > 0)]')" '[true,true]' "they see you and stop you, with the price of looking the other way"
-PSQL "UPDATE settings SET value = '0' WHERE key = 'police.bribe_refuse'" >/dev/null
+PSQL "UPDATE settings SET value = '0' WHERE key IN ('police.bribe_refuse', 'police.bribe_refuse_per_notoriety', 'police.bribe_big_refuse')" >/dev/null   # no chance of a refusal: deterministic
 C0=$(curl -s $B/api/me -H "$SA" | jq .cash); PRICE=$(echo "$R" | jq .stopped.bribe)
 R=$(curl -s -XPOST $B/api/street/police -H "$J" -H "$SA" -d '{"action":"bribe"}'); echo "$R" | keep PoliceAnswer
 ok "$(echo "$R" | jq -c "[(.line | test(\"looks the other way\")), .wanted, .cash == $C0 - $PRICE]")" '[true,0,true]' "a bribe: paid, the wanted level cleared"
@@ -960,7 +960,7 @@ curl -s $B/api/street/status -H "$SA" >/dev/null
 R=$(curl -s -XPOST $B/api/street/police -H "$J" -H "$SA" -d '{"action":"bribe"}')
 ok "$(echo "$R" | jq -c '[(.line | test("will not take your money")), (.line | test("fine|Jail"))]')" '[true,true]' "refused: another star, and you are taken in"
 ok "$(PSQL "SELECT outcome FROM police_reports WHERE player_id = $SID ORDER BY id DESC LIMIT 1")" "arrested" "the report closes with an arrest"
-PSQL "UPDATE players SET jailed_until = NULL, wanted = 0 WHERE id = $SID; UPDATE settings SET value = '0.12' WHERE key = 'police.bribe_refuse'" >/dev/null
+PSQL "UPDATE players SET jailed_until = NULL, wanted = 0 WHERE id = $SID; UPDATE settings SET value = '0.12' WHERE key = 'police.bribe_refuse'; UPDATE settings SET value = '0.004' WHERE key = 'police.bribe_refuse_per_notoriety'; UPDATE settings SET value = '0.2' WHERE key = 'police.bribe_big_refuse'" >/dev/null
 # line of sight: a building between them hides you
 ok "$(PSQL "SELECT police_sees(ST_SetSRID(ST_MakePoint(-79.38485, 43.6507), 4326), ST_SetSRID(ST_MakePoint(-79.38485, 43.6498), 4326), 200)")" "f" "a building in between: not seen"
 ok "$(PSQL "SELECT police_sees(ST_SetSRID(ST_MakePoint(-79.3842, 43.6498), 4326), ST_SetSRID(ST_MakePoint(-79.3850, 43.6498), 4326), 200)")" "t" "an open street: seen"
@@ -996,6 +996,12 @@ FOOD=$(echo "$R" | jq '.places[] | select(.kind == "food") | .id')
 ok "$(PSQL "SELECT property_id FROM venues WHERE id = $FOOD")" "1" "on a real building (the restaurant)"
 ok "$(curl -sS -XPOST $B/api/places/near -H "$J" -d '{"lon":-79.3850,"lat":43.6498}' | jq -c '[.places[].id]')" "$(echo "$R" | jq -c '[.places[].id]')" "the same places every time"
 ok "$(echo "$R" | jq -r '.places[0].name' | grep -c ' ')" "1" "a made-up name of two parts"
+# a part of the map asked for before its buildings had loaded gets its places once they arrive (036)
+GT=$(PSQL "SELECT tile FROM venues WHERE kind = 'gas' LIMIT 1")
+PSQL "DELETE FROM venues WHERE kind = 'gas' AND tile = '$GT'" >/dev/null
+ok "$(curl -sS -XPOST $B/api/places/near -H "$J" -d '{"lon":-79.3850,"lat":43.6498}' | jq -c '[.places[] | select(.kind == "gas")] | length')" "0" "no new buildings: the part is not made again"
+PSQL "UPDATE venue_tiles SET props = 0 WHERE tile = '$GT'" >/dev/null   # as when it was first asked for with no buildings in yet
+ok "$(curl -sS -XPOST $B/api/places/near -H "$J" -d '{"lon":-79.3850,"lat":43.6498}' | jq -c '[([.places[] | select(.kind == "gas")] | length), ([.places[] | select(.kind == "food")] | length)]')" "[1,1]" "buildings arrived: its places are made, topped up to each kind's number (no second restaurant)"
 # a hidden place: not listed until the player has been near it
 PSQL "INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'black', 9, 'The Cellar Trade', centroid, 'test' FROM properties WHERE id = 9" >/dev/null
 BLACK=$(PSQL "SELECT id FROM venues WHERE property_id = 9")
@@ -1091,6 +1097,33 @@ PSQL "UPDATE settings SET value = '1' WHERE key = 'places.reach_m'; UPDATE setti
 ok "$(iv open "{\"venue\":$BANK}" | jq -r .error)" "walk closer first" "only within reach"
 PSQL "UPDATE settings SET value = '40' WHERE key = 'places.reach_m'; UPDATE settings SET value = '15' WHERE key = 'inv.reach_m'" >/dev/null
 ok "$(curl -sS -XPOST $B/api/inv/me -H "$J" -d '{}' | jq -r .error)" "sign in first" "signed in only"
+
+echo "the hotbar (036): energy; tapping the picked slot eats, drinks, puts on or takes off"
+PSQL "DELETE FROM rate_limits WHERE key = 'player:$SID'" >/dev/null   # a fresh minute's budget: the sections before used it up
+R=$(iv me '{}'); echo "$R" | keep InvView
+ok "$(echo "$R" | jq -c '[.energy, .energySpeed]')" '[100,1]' "full energy, no slower"
+WS=$(echo "$R" | jq '[.me.items[] | select(.kind == "water") | .slot] | first')
+WQ=$(echo "$R" | jq "[.me.items[] | select(.slot == $WS) | .qty] | first")
+PSQL "UPDATE settings SET value = '0' WHERE key = 'energy.use_gap_ms'" >/dev/null
+ok "$(iv use "{\"slot\":$WS}" | jq -r .line)" "You are not hungry or thirsty." "nothing eaten when full"
+PSQL "UPDATE players SET energy = 10, energy_at = now() WHERE id = $SID" >/dev/null
+ok "$(iv me '{}' | jq -c '[.energy, .energySpeed]')" '[10,0.76]' "low energy: walking slower (a setting)"
+R=$(iv use "{\"slot\":$WS}")
+ok "$(echo "$R" | jq -c "[.line, .energy, ([.me.items[] | select(.slot == $WS) | .qty] | first) == $WQ - 1]")" '["You drink the bottle of water. Energy 30.",30,true]' "drink a bottle: energy back, one bottle fewer"
+PSQL "UPDATE settings SET value = '60000' WHERE key = 'energy.use_gap_ms'" >/dev/null
+ok "$(iv use "{\"slot\":$WS}" | jq -r .error)" "One thing at a time." "not faster than the server allows"
+PSQL "UPDATE settings SET value = '0' WHERE key = 'energy.use_gap_ms'; UPDATE players SET energy_at = now() - interval '2 hours' WHERE id = $SID" >/dev/null
+ok "$(iv me '{}' | jq .energy)" "18" "energy runs down by the hour (6 an hour: a setting)"
+PSQL "INSERT INTO inv_items (inventory_id, slot, kind, qty) SELECT id, 6, 'cap', 1 FROM inventories WHERE player_id = $SID; INSERT INTO inv_items (inventory_id, slot, kind, qty) SELECT id, 7, 'screwdriver', 1 FROM inventories WHERE player_id = $SID" >/dev/null
+ok "$(iv use '{"slot":6}' | jq -c '[.me.items[] | select(.kind == "cap") | .slot]')" '[-1]' "a cap from the hotbar goes on your head"
+ok "$(iv use '{"slot":-1}' | jq -c '[.me.items[] | select(.kind == "cap") | .slot >= 0]')" '[true]' "and comes off into a free slot"
+ok "$(iv use '{"slot":7}' | jq -r .line)" "Nothing to do with the screwdriver here." "a tool does nothing on its own (yet)"
+ok "$(iv use '{"slot":13}' | jq -r .error)" "Nothing there." "an empty slot"
+ok "$(iv use '{"slot":"x"}' | jq -r .error)" "use what?" "nonsense is refused"
+PSQL "UPDATE players SET jailed_until = now() + interval '1 minute' WHERE id = $SID" >/dev/null
+ok "$(iv use "{\"slot\":$WS}" | jq -r .error)" "Not in a cell." "not in jail"
+PSQL "UPDATE players SET jailed_until = NULL, energy = 100, energy_at = now() WHERE id = $SID; UPDATE settings SET value = '600' WHERE key = 'energy.use_gap_ms'" >/dev/null
+ok "$(curl -sS -XPOST $B/api/inv/use -H "$J" -d '{"slot":0}' | jq -r .error)" "sign in first" "signed in only"
 
 echo "email sign-in through Supabase Auth (022_email_auth.sql; claims as Supabase's REST layer sets them after checking the token)"
 # On Supabase pgcrypto is in schema `extensions`, which the SQL API's search path names; a local PostgreSQL has it in

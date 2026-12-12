@@ -269,6 +269,15 @@ them off" and "add cars the police can chase you in".
   view; losing them and their giving up), `tests/street_unit.mjs` (drawn along the server's route by its times),
   `tests/browser/police.js` (the chase chip, the stop, a bribe; desktop and phone).
 
+## Busier streets of homes (2026-12-12)
+
+The owner found residential streets too empty next to Kensington Market. Measured on a phone at zoom 17.3 at 3 pm
+Toronto time (walkers on screen): Kensington 15, Briar Hill 2, the Annex 4. Two causes: residential tiles counted 1
+against 1.9 for shopping streets (`AREA_FACTOR`), and people start from road points in their tile, so a tile of houses
+crossed by long straight streets with no point inside it had nobody at all. Now a street starts people in every tile it
+crosses, residential counts 1.7 (unmapped land 1.3), and a phone shows up to 80 people (was 60). After: Kensington
+14-25, Briar Hill 6-11, the Annex 9-14, Leslieville 8-11.
+
 ## Phases
 
 1. Pedestrians and police on the map (client, deterministic), talking. **Done** (`client/src/street.ts`, drawn on a
