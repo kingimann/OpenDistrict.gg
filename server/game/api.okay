@@ -294,6 +294,18 @@ function Route(app.App a, ref pg.Conn c, http.Request q) -> http.Response throws
             (CASE WHEN btrim($5) = '' THEN '{}' ELSE $5 END)::jsonb)::text""", p)
         return web.Json(200, answer.AsStr())
     }
+    if (path.StartsWith("/api/places/")) {
+        // places players can visit (migration 029): stores, banks, police stations ... and their services
+        long me = try MaybePlayer(ref c, q)
+        pg.Params p = pg.Params()
+        p.Long(me)
+        p.Text(m)
+        p.Text(path)
+        p.Text(q.body.AsStr())
+        string answer = try app.SqlRule(ref c, """SELECT places_request($1, $2, $3,
+            (CASE WHEN btrim($4) = '' THEN '{}' ELSE $4 END)::jsonb)::text""", p)
+        return web.Json(200, answer.AsStr())
+    }
     if (path.StartsWith("/api/street/")) {
         // street life (migration 025): people, errands and the pickpocket and mugging challenges, written in SQL
         long me = try MaybePlayer(ref c, q)

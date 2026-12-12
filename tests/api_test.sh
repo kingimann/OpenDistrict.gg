@@ -655,6 +655,59 @@ GP=$(PSQL "SELECT ST_AsText(ST_SetSRID(ST_MakePoint(($TX + 0.5) / 16384.0 * 360 
 ok "$(PSQL "SELECT street_profile('1/1/5/g0', ST_GeomFromText('$GP', 4326))->>'occupation'")" "gang member" "on turf, a gN id is a gang member"
 ok "$(PSQL "SELECT street_profile('1/1/5/3', ST_GeomFromText('$GP', 4326))->>'occupation' <> 'gang member'")" "t" "an ordinary id there is not"
 
+echo "places players can visit (029): stores, banks, police stations, job boards; hidden ones once found"
+pl() { curl -sS -XPOST "$B/api/places/$1" -H "$J" -H "$SA" -d "$2"; }
+PSQL "UPDATE players SET jailed_until = NULL, wanted = 0 WHERE id = $SID; UPDATE venue_kinds SET opens = 0, closes = 24" >/dev/null
+R=$(pl kinds '{}'); echo "$R" | keep PlaceKinds
+ok "$(echo "$R" | jq -c '[(.kinds | length), ([.kinds[] | select(.hidden) | .code] | join(","))]')" '[13,"chop,black"]' "thirteen kinds of place, two hidden until found"
+R=$(curl -sS -XPOST $B/api/places/near -H "$J" -d '{"lon":-79.3850,"lat":43.6498}'); echo "$R" | keep Places
+ok "$(echo "$R" | jq -c '[.places[] | select(.kind == "food" or .kind == "gas") | .kind]')" '["food","gas"]' "made from the buildings there: the restaurant sells food, the warehouse is a gas station"
+FOOD=$(echo "$R" | jq '.places[] | select(.kind == "food") | .id')
+ok "$(PSQL "SELECT property_id FROM venues WHERE id = $FOOD")" "1" "on a real building (the restaurant)"
+ok "$(curl -sS -XPOST $B/api/places/near -H "$J" -d '{"lon":-79.3850,"lat":43.6498}' | jq -c '[.places[].id]')" "$(echo "$R" | jq -c '[.places[].id]')" "the same places every time"
+ok "$(echo "$R" | jq -r '.places[0].name' | grep -c ' ')" "1" "a made-up name of two parts"
+# a hidden place: not listed until the player has been near it
+PSQL "INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'black', 9, 'The Cellar Trade', centroid, 'test' FROM properties WHERE id = 9" >/dev/null
+BLACK=$(PSQL "SELECT id FROM venues WHERE property_id = 9")
+ok "$(pl near '{"lon":-79.3850,"lat":43.6498}' | jq "[.places[] | select(.id == $BLACK)] | length")" "0" "a black market nobody has found is not on the map"
+PSQL "UPDATE settings SET value = '200' WHERE key = 'places.discover_m'" >/dev/null
+ok "$(pl near '{"lon":-79.3850,"lat":43.6498}' | jq "[.places[] | select(.id == $BLACK)] | length")" "1" "walk near it and it is found, and stays on your map"
+ok "$(curl -sS -XPOST $B/api/places/near -H "$J" -d '{"lon":-79.3850,"lat":43.6498}' | jq "[.places[] | select(.id == $BLACK)] | length")" "0" "but not on anyone else's"
+# using a place: in person, open, the service it offers
+PSQL "UPDATE settings SET value = '100' WHERE key = 'places.reach_m'" >/dev/null
+R=$(pl use "{\"place\":$FOOD,\"action\":\"look\"}"); echo "$R" | keep PlaceUse
+ok "$(echo "$R" | jq -r .line | cut -c1-30)" "Shelves of snacks and drinks. " "look round a store"
+ok "$(pl use "{\"place\":$FOOD,\"action\":\"deposit\",\"amount\":5}" | jq -r .error)" "they do not do that here" "only what the place offers"
+PSQL "UPDATE venue_kinds SET opens = (floor(street_hour(ST_SetSRID(ST_MakePoint(-79.385, 43.65), 4326)))::int + 2) % 24, closes = (floor(street_hour(ST_SetSRID(ST_MakePoint(-79.385, 43.65), 4326)))::int + 3) % 24 WHERE code = 'food'" >/dev/null
+ok "$(pl use "{\"place\":$FOOD,\"action\":\"look\"}" | jq -r .error | cut -c1-6)" "closed" "closed outside its hours"
+PSQL "UPDATE venue_kinds SET opens = 0, closes = 24; UPDATE settings SET value = '1' WHERE key = 'places.reach_m'" >/dev/null
+ok "$(pl use "{\"place\":$FOOD,\"action\":\"look\"}" | jq -r .error | cut -c1-15)" "walk there firs" "you have to be there"
+PSQL "UPDATE settings SET value = '300' WHERE key = 'places.reach_m'" >/dev/null
+ok "$(curl -sS -XPOST $B/api/places/use -H "$J" -d "{\"place\":$FOOD,\"action\":\"look\"}" | jq -r .error)" "sign in first" "signed in only"
+# a bank: money in the bank is safe; the ledger still adds up
+PSQL "INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'bank', 2, 'Larkspur Trust', centroid, 'test' FROM properties WHERE id = 2" >/dev/null
+BANK=$(PSQL "SELECT id FROM venues WHERE property_id = 2")
+C0=$(curl -s $B/api/me -H "$SA" | jq .cash)
+R=$(pl use "{\"place\":$BANK,\"action\":\"deposit\",\"amount\":100,\"key\":\"dep-$RANDOM-1\"}")
+ok "$(echo "$R" | jq -c "[.cash == $C0 - 100, .bank]")" "[true,100]" "deposit: cash into the bank"
+ok "$(pl use "{\"place\":$BANK,\"action\":\"withdraw\",\"amount\":101}" | jq -r .error)" "you do not have that much in the bank" "no more out than in"
+ok "$(pl use "{\"place\":$BANK,\"action\":\"withdraw\",\"amount\":40}" | jq -c '[.bank, .line]')" '[60,"Withdrew $40."]' "withdraw"
+ok "$(PSQL "SELECT sum(amount) || ' ' || (SELECT bank FROM players WHERE id = $SID) FROM ledger WHERE player_id = $SID AND kind LIKE 'bank_%'")" "-60 60" "both in the ledger: \$60 out of pocket, \$60 in the bank"
+# a police station: pay the fine, the wanted level goes
+PSQL "UPDATE venues SET kind = 'police' WHERE id = $BANK; UPDATE players SET wanted = 2, wanted_at = now() WHERE id = $SID" >/dev/null
+C0=$(curl -s $B/api/me -H "$SA" | jq .cash)
+R=$(pl use "{\"place\":$BANK,\"action\":\"pay\"}")
+ok "$(echo "$R" | jq -c "[.cash == $C0 - 300, .line]")" '[true,"You paid a $300 fine. Your record is clean for now."]' "a fine per star clears the wanted level"
+ok "$(curl -s $B/api/street/status -H "$SA" | jq .wanted)" "0" "nobody is looking for you"
+# a job board: an errand, as from a person
+PSQL "UPDATE venues SET kind = 'jobs' WHERE id = $BANK; UPDATE street_tasks SET done_at = now() WHERE player_id = $SID; UPDATE settings SET value = '0' WHERE key = 'street.task_min_m'" >/dev/null
+R=$(pl use "{\"place\":$BANK,\"action\":\"errand\"}")
+ok "$(echo "$R" | jq -c '[(.task.pay >= 40), (.task.label | length > 0)]')" "[true,true]" "a job board gives an errand"
+PSQL "UPDATE settings SET value = '150' WHERE key = 'street.task_min_m'; UPDATE settings SET value = '40' WHERE key = 'places.reach_m'; UPDATE settings SET value = '60' WHERE key = 'places.discover_m'; UPDATE street_tasks SET done_at = now() WHERE player_id = $SID" >/dev/null
+R=$(pl nearest '{"kind":"food"}'); echo "$R" | keep PlaceNearest
+ok "$(echo "$R" | jq -c "[.id, (.metres < 100)]")" "[$FOOD,true]" "the nearest food place, and how far"
+ok "$(pl nearest '{"kind":"hospital"}' | jq -r .error)" "none near here" "none of a kind near: said so"
+
 echo "email sign-in through Supabase Auth (022_email_auth.sql; claims as Supabase's REST layer sets them after checking the token)"
 # On Supabase pgcrypto is in schema `extensions`, which the SQL API's search path names; a local PostgreSQL has it in
 # `public`. The same functions, in `extensions`, for this test database only.

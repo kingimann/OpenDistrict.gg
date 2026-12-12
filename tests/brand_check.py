@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fails if a real brand (tests/brands.txt) appears in any name or line the game makes up: the database's word lists
-and every made-up business name, every gang name the words can make, and the people on the street (client/src/street.ts:
+and every made-up business name, every gang and place name the words can make, and the people on the street (client/src/street.ts:
 every first name with every surname, and what they say). Usage: brand_check.py <psql command...>"""
 import re, subprocess, sys, itertools, pathlib
 
@@ -31,6 +31,13 @@ words = sql("SELECT slot || '|' || word FROM gang_words")
 s1 = [w.split("|", 1)[1] for w in words if w.startswith("1|")]
 s2 = [w.split("|", 1)[1] for w in words if w.startswith("2|")]
 add("gang names", [f"The {a} {b}" for a, b in itertools.product(s1, s2)])
+# every name the place words can make (029: stores, banks, police stations ...)
+pw = {}
+for k in sql("SELECT kind || '|' || slot || '|' || word FROM venue_words"):
+    kind, slot, word = k.split("|", 2)
+    pw.setdefault(kind, {}).setdefault(int(slot), []).append(word)
+for kind, slots in pw.items():
+    add("place names (" + kind + ")", [" ".join(p) for p in itertools.product(*[slots[k] for k in sorted(slots)])])
 add("street lines", sql("SELECT line FROM street_lines"))
 src = (root / "client/src/street.ts").read_text()
 def arr(name):
