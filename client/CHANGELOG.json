@@ -1,6 +1,6 @@
 [
   {
-    "version": "0.29",
+    "version": "0.30",
     "date": "2026-12-12",
     "title": "Train your character",
     "notes": [
@@ -9,6 +9,17 @@
       "A session takes energy and a few minutes to half an hour, and finishes even if you close the game. Energy comes back by itself now, +5 every 10 minutes.",
       "Trained stats count: carry more, walk faster, pick pockets more easily, pay smaller bribes, lose less to gangs, earn more from errands and property.",
       "Own a gym or another training place: set the fee, buy better equipment, hire a trainer, and earn from the people who train there."
+    ]
+  },
+  {
+    "version": "0.29",
+    "date": "2026-12-12",
+    "title": "People you can see",
+    "notes": [
+      "Tap someone on the street and you see them, head to toe: the same person every time, dressed for what they do: a builder in high-vis and a hard hat, a nurse in scrubs, an officer in uniform, a gang member in their colours.",
+      "They move: breathing and blinking, shifting their weight, talking with their hands, on the phone if they are calling the police, walking or running when they are on the move.",
+      "Their mood shows: arms folded when angry, swaying when drunk, trembling when scared.",
+      "The officer who stops you is on the stop too."
     ]
   },
   {

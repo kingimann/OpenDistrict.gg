@@ -37,6 +37,7 @@ PSQL "UPDATE properties SET lien = false, bills_owed = 0 WHERE id = 2; UPDATE pr
 PSQL "UPDATE settings SET value = '1' WHERE key = 'start.radius_m'" >/dev/null   # no start city: the "tap a street" start
 node tests/browser/move.js "$OUT"
 node --no-warnings tests/street_unit.mjs
+node --no-warnings tests/figures_unit.mjs   # the people as figures: same person, a walk without crouch or snaps, planted feet
 node --no-warnings tests/street_sim.mjs   # ten minutes on real streets: no U-turns, nobody in a building, cars in lane
 node tests/browser/street.js "$OUT"
 PSQL "DELETE FROM street_peds; UPDATE settings SET value = '0' WHERE key = 'street.crime_cooldown_s'" >/dev/null
@@ -52,6 +53,7 @@ PSQL "DELETE FROM inventories WHERE kind <> 'player'; DELETE FROM venues WHERE p
 node tests/browser/inventory.js "$OUT"
 node tests/browser/police.js "$OUT"   # a call sends officers; a chase; stopped; a bribe
 node tests/browser/taps.js "$OUT"   # taps on a phone select people, cars and houses; they stay selected
+node tests/browser/mapcache.js "$OUT"   # the map from cached bitmaps on a phone: pixel for pixel, recolours, frames only when needed
 node tests/browser/hotbar.js "$OUT"   # the hotbar: pick, drink, wear, drag to and from the inventory; nothing covered
 PSQL "UPDATE settings SET value = '40' WHERE key = 'places.reach_m'" >/dev/null
 PSQL "UPDATE settings SET value = '120' WHERE key = 'street.crime_cooldown_s'" >/dev/null
