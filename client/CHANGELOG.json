@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.29",
+    "date": "2026-12-12",
+    "title": "Train your character",
+    "notes": [
+      "A new character screen: twelve stats of your own, apart from your level. Strength, defense, speed, stamina, dexterity and endurance; intelligence, charisma, awareness, luck, leadership and business.",
+      "Train them at gyms, boxing clubs, running tracks, libraries, universities and social clubs, now on the map, or at home (dumbbells and study books help).",
+      "A session takes energy and a few minutes to half an hour, and finishes even if you close the game. Energy comes back by itself now, +5 every 10 minutes.",
+      "Trained stats count: carry more, walk faster, pick pockets more easily, pay smaller bribes, lose less to gangs, earn more from errands and property.",
+      "Own a gym or another training place: set the fee, buy better equipment, hire a trainer, and earn from the people who train there."
+    ]
+  },
+  {
     "version": "0.28",
     "date": "2026-12-12",
     "title": "A hotbar, energy, and livelier streets",
