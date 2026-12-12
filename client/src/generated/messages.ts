@@ -431,6 +431,15 @@ export interface ErrandSort {
   trays: string[];
   papers: string[];
 }
+export interface ErrandResult {
+  success: boolean;
+  game: string;
+  score: number;
+  pay: number;
+  line: string;
+  cash: number;
+  skill: number;
+}
 export interface ErrandGame {
   id: string;
   game: string;
@@ -447,13 +456,58 @@ export interface ErrandGame {
   pipes: ErrandPipes | null;
   timing: ErrandTiming | null;
   sort: ErrandSort | null;
+  result: ErrandResult | null;
 }
-export interface ErrandResult {
-  success: boolean;
-  game: string;
-  score: number;
-  pay: number;
-  line: string;
+export interface PhoneModel {
+  tier: number;
+  code: string;
+  name: string;
+  blurb: string;
+  price: number;
+  apps: string[];
+  hours: number;
+  weightG: number;
+}
+export interface PhoneState {
+  id: number;
+  tier: number;
+  code: string;
+  name: string;
+  number: string;
+  state: string;
+  battery: number;
+  charging: boolean;
+  condition: number;
+  apps: string[];
+  unread: number;
+}
+export interface PhoneStatus {
+  phone: PhoneState | null;
+  gone: string | null;
+  models: PhoneModel[];
+}
+export interface PhoneBought {
+  phone: PhoneState;
+  paid: number;
+  credit: number;
   cash: number;
-  skill: number;
+}
+export interface PhoneCharged {
+  phone: PhoneState;
+}
+export interface PhoneItem {
+  id: string;
+  title: string;
+  sub: string;
+  value: string | null;
+  lon: number | null;
+  lat: number | null;
+  unread: boolean;
+}
+export interface PhoneReply {
+  app: string;
+  line: string | null;
+  items: PhoneItem[];
+  places: PhoneItem[];
+  phone: PhoneState;
 }

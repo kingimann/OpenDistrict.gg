@@ -62,6 +62,13 @@ function main() -> int {
     typescript.Declare<messages_games.ErrandSort>(ref c)
     typescript.Declare<messages_games.ErrandGame>(ref c)
     typescript.Declare<messages_games.ErrandResult>(ref c)
+    typescript.Declare<messages_games.PhoneModel>(ref c)
+    typescript.Declare<messages_games.PhoneState>(ref c)
+    typescript.Declare<messages_games.PhoneStatus>(ref c)
+    typescript.Declare<messages_games.PhoneBought>(ref c)
+    typescript.Declare<messages_games.PhoneCharged>(ref c)
+    typescript.Declare<messages_games.PhoneItem>(ref c)
+    typescript.Declare<messages_games.PhoneReply>(ref c)
     try {
         try fs.WriteAll(path.AsStr(), c.Text().AsStr())
     } catch (os.IoError e) {

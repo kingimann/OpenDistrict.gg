@@ -41,7 +41,31 @@ add("people's names", [f"{f} {a}{b}" for f, a, b in itertools.product(first, sa,
 lines = re.findall(r'"([^"]{12,})"', re.search(r"const LINES.*?\n};", src, re.S).group(0)) + arr("POLICE_LINES")
 add("people's lines", lines)
 
+# the errand games' words and the phones (030, 031)
+add("errand words", sql("SELECT word FROM errand_words"))
+phones = sql("SELECT name FROM phone_models")
+add("phone names", phones)
+add("phone blurbs", sql("SELECT blurb FROM phone_models"))
+
 bad = [(t, where, m.group(1)) for t, where in texts.items() for m in [pattern.search(t)] if m]
+
+# no look-alikes for the phones either: no word of a phone's name within two letters of a brand (Samsong, Nokla)
+def near(a, b):
+    a, b = a.lower(), b.lower()
+    if abs(len(a) - len(b)) > 2:
+        return False
+    prev = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        cur = [i]
+        for j, y in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x != y)))
+        prev = cur
+    return prev[-1] <= 2
+for name in phones:
+    for w in re.findall(r"[A-Za-z]+", name):
+        for b in brands:
+            if len(b) >= 4 and len(w) >= 4 and near(w, b):
+                bad.append((name, "phone names (look-alike)", b))
 print(f"checked {len(texts)} generated names and lines against {len(brands)} brands")
 for t, where, b in bad[:30]:
     print(f"  REAL BRAND {b!r} in {where}: {t!r}")

@@ -93,3 +93,80 @@ public struct ErrandResult : json.Fields {
     @json(required) public long cash
     @json(required) public long skill
 }
+
+// ---- the phone (031_phone.sql)
+
+// A phone model: tier 1 flip, 2 keypad, 3 early smartphone, 4 modern smartphone (made-up names). apps: what it can
+// run; hours: how long a full battery lasts.
+@json(strict)
+public struct PhoneModel : json.Fields {
+    @json(required) public long tier
+    @json(required) public string code
+    @json(required) public string name
+    @json(required) public string blurb
+    @json(required) public long price
+    @json(required) public List<string> apps
+    @json(required) public long hours
+    @json(required) public long weightG
+}
+
+// The phone in hand. state: held or broken. apps: the apps that work now (none when broken or the battery is dead).
+@json(strict)
+public struct PhoneState : json.Fields {
+    @json(required) public long id
+    @json(required) public long tier
+    @json(required) public string code
+    @json(required) public string name
+    @json(required) public string number
+    @json(required) public string state
+    @json(required) public double battery
+    @json(required) public bool charging
+    @json(required) public long condition
+    @json(required) public List<string> apps
+    @json(required) public long unread
+}
+
+// GET /api/phone/status (and /api/phone/unplug): the phone in hand or null, why the last one is gone, the models.
+@json(strict)
+public struct PhoneStatus : json.Fields {
+    @json(required) public PhoneState? phone
+    @json(required) public string? gone
+    @json(required) public List<PhoneModel> models
+}
+
+// POST /api/phone/buy, /api/phone/repair: the phone, what was paid (after the part exchange credit) and the cash left.
+@json(strict)
+public struct PhoneBought : json.Fields {
+    @json(required) public PhoneState phone
+    @json(required) public long paid
+    @json(required) public long credit
+    @json(required) public long cash
+}
+
+// POST /api/phone/charge.
+@json(strict)
+public struct PhoneCharged : json.Fields {
+    @json(required) public PhoneState phone
+}
+
+// A row in an app: a contact to call, a text, a note, a payment, a property, a job, a listing, a news item, a place.
+@json(strict)
+public struct PhoneItem : json.Fields {
+    @json(required) public string id
+    @json(required) public string title
+    @json(required) public string sub
+    @json(required) public string? value
+    @json(required) public double? lon
+    @json(required) public double? lat
+    @json(required) public bool unread
+}
+
+// POST /api/phone/app {app, do?, to?, say?, text?, id?}: what the app shows now; line: what was said (a call).
+@json(strict)
+public struct PhoneReply : json.Fields {
+    @json(required) public string app
+    @json(required) public string? line
+    @json(required) public List<PhoneItem> items
+    @json(required) public List<PhoneItem> places
+    @json(required) public PhoneState phone
+}

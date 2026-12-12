@@ -574,7 +574,7 @@ BEGIN
     sc := greatest(0, least(1, sc));
     ok := sc >= setting_num('errand.pass', 0.5);
     IF ok THEN
-        got := round(t.pay * (0.5 + 0.5 * sc));
+        got := round((t.pay * (0.5 + 0.5 * sc))::numeric);
         line := CASE WHEN sc >= 0.999 THEN format('Perfect! Here''s $%s, and thank you.', got)
                      ELSE format('Good enough. Here''s $%s.', got) END;
         drel := CASE WHEN sc >= 0.999 THEN 3 ELSE 2 END;
