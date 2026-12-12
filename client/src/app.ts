@@ -2016,6 +2016,7 @@ async function start(): Promise<void> {
   } catch {
     // no config: everything from this site
   }
+  void loadPlaceKinds();
   map.start();
   splash(45, "Finding your city…");
   try {
@@ -2145,14 +2146,15 @@ async function loadPlaces(force = false): Promise<void> {
     placesKey = "";   // an older server, or offline: try again later
   }
 }
-void (async () => {
+// Called from start(), once config.json has said where the API is (on GitHub Pages it is not this page's host).
+async function loadPlaceKinds(): Promise<void> {
   try {
     placeKinds = (await Api.post<PlaceKinds>("/api/places/kinds", {})).kinds;
   } catch {
     // an older server: the built-in list
   }
   applyPlaceKinds();
-})();
+}
 window.setInterval(() => void loadPlaces(), 1500);
 
 // A place's card: what it is, whether it is open, and what you can do there.

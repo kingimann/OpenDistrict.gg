@@ -445,6 +445,8 @@ dialog.start input { display: block; width: 100%; margin: var(--s3) 0 var(--s2);
 #stop .talk-main small { margin-left: 6px; color: var(--muted); }
 #stop p { margin: var(--s3) 0 0; }
 #stop .acts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: var(--s3); }
+/* while an officer has stopped you, the dialog is what matters: toasts wait under it (they show again when it closes) */
+body:has(#stop:not([hidden])) #toasts { visibility: hidden; }
 #report.chase { animation: chase 0.5s steps(2) infinite; }
 @keyframes chase { from { border-color: #d63b3b; } to { border-color: #3b6bd6; } }
 #ptip { position: fixed; z-index: 40; pointer-events: none; padding: 6px 9px; border-radius: 8px; background: rgba(14, 16, 20, 0.94);
