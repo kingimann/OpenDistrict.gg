@@ -14,11 +14,11 @@ executable. All ownership is virtual and fictional; it has no link to real prope
 | Territory cells, worldwide (`server/game/territory.okay`) | Working, 4 tests pass |
 | Schema: regions, properties, roads, players, sessions, ledger, events, settings, audit (`server/migrations`) | Written, applied in tests |
 | Economy SQL: valuation, income, upkeep job (`002_economy.sql`) | Written, not yet exercised by tests |
-| Accounts and sessions | Working (checked by hand; automated API tests still to write) |
-| Buy/sell/upgrade, map, search, leaderboard, long-poll events | Written and compiled; not yet exercised (no map data yet) |
+| Accounts, buy/sell/upgrade, passive income, map data, search | Working: `tests/api_test.sh` 30 checks pass (incl. a 20-player purchase race and a server restart) |
+| OSM importer (`server/import.okay`) | Working on a hand-written test file; real Toronto data not downloaded yet (network) |
+| Leaderboard, long-poll events | Written, not yet tested |
 | Server program, worker threads, jobs thread (`server/main.okay`) | Builds with the stock compiler and runs; register, login, profile and ledger checked by hand with curl |
 | Playable? | **No.** No map data imported yet and no browser client |
-| OSM importer | Missing (network access to OSM hosts pending) |
 | Browser client, map renderer | Missing |
 | Rust gateway (TLS, WebSockets) | Missing (planned) |
 | Families, territory control, combat, trading, missions, admin dashboard | Missing |
@@ -29,7 +29,11 @@ Needs the `okayscript` compiler built from OkaySpaceGameEngine (`JOBS=4 bash oka
 PostgreSQL 16 with PostGIS and pgcrypto.
 
 ```bash
-cd server && okayscript test pg_test.okay web_test.okay territory_test.okay
+cd server && okayscript test
+```
+
+```bash
+bash tests/api_test.sh
 ```
 
 ```bash

@@ -1,0 +1,294 @@
+module import_main
+import okay.os
+import okay.fs
+import okay.dynamic
+import lib.pg
+import lib.num
+import game.app
+import game.osm
+import game.territory
+
+// openwar-import: loads OpenStreetMap data into the game database.
+//
+//   openwar-import region <slug> <name> <country> <west> <south> <east> <north>
+//       adds a playable region (or updates its name and bounds)
+//   openwar-import load <slug> <overpass.json>...
+//       loads Overpass API JSON ("out tags geom") files: buildings and vacant land become properties, roads and
+//       places are kept for the map and search. Run it again with newer data at any time: each OSM object keeps its
+//       property ID (upsert on osm type and id), and owned properties keep their owner, category and upgrades.
+//
+// Database settings come from the same OPENWAR_DB_* variables as the server. Map data (c) OpenStreetMap
+// contributors, ODbL 1.0: the client shows the attribution.
+
+struct Counts {
+    public long properties = 0
+    public long skipped = 0
+    public long roads = 0
+    public long places = 0
+}
+
+function Text(dynamic tags, string_view key) -> string {
+    if (tags.IsMap() && tags.Has(key) && tags.GetKey(key).IsString()) {
+        return string(tags.GetKey(key).AsString())
+    }
+    return string("")
+}
+
+function TagsOf(dynamic el) -> osm.Tags {
+    osm.Tags t = osm.Tags()
+    if (!el.Has("tags")) {
+        return t
+    }
+    ref dynamic tags = el.GetKey("tags")
+    t.building = Text(tags, "building")
+    t.amenity = Text(tags, "amenity")
+    t.shop = Text(tags, "shop")
+    t.tourism = Text(tags, "tourism")
+    t.office = Text(tags, "office")
+    t.landuse = Text(tags, "landuse")
+    t.highway = Text(tags, "highway")
+    t.place = Text(tags, "place")
+    t.name = Text(tags, "name")
+    t.street = Text(tags, "addr:street")
+    t.housenumber = Text(tags, "addr:housenumber")
+    t.levels = osm.ParseLevels(Text(tags, "building:levels").AsStr())
+    return t
+}
+
+function AppendPoint(ref string wkt, double lon, double lat) {
+    num.AppendFixed(ref wkt, lon, 7)
+    wkt.Append(" ")
+    num.AppendFixed(ref wkt, lat, 7)
+}
+
+function OptText(ref pg.Params p, string_view s) {
+    if (s.length == 0) {
+        p.Null()
+    } else {
+        p.Text(s)
+    }
+}
+
+function LoadFile(ref pg.Conn c, long region, string_view path, ref Counts n) throws pg.PgError {
+    string text = string("")
+    try {
+        text = try fs.ReadAll(path)
+    } catch (os.IoError e) {
+        print($"cannot read {path}: {os.ErrorText(e)}")
+        return
+    }
+    dynamic doc = dynamic.DynamicMap()
+    try {
+        doc = try dynamic.ParseJson(text.AsStr())
+    } catch (dynamic.JsonError e) {
+        print($"{path}: not JSON: {dynamic.DescribeJsonError(e).AsStr()}")
+        return
+    }
+    if (!doc.IsMap() || !doc.Has("elements")) {
+        print($"{path}: no \"elements\" (is this Overpass JSON?)")
+        return
+    }
+    ref dynamic els = doc.GetKey("elements")
+    long inBatch = 0
+    try c.Exec("BEGIN")
+    for (unsigned long i = 0; i < els.Count(); i++) {
+        ref dynamic el = els.Get(i as long)
+        string_view kind = el.GetKey("type").AsString()
+        long id = el.GetKey("id").AsLong()
+        osm.Tags t = TagsOf(el)
+        if (kind == "node") {
+            if (osm.IsMappedPlace(t.place.AsStr()) && t.name.Length() > 0 && el.Has("lat")) {
+                pg.Params p = pg.Params()
+                p.Long(id)
+                p.Long(region)
+                p.Text(t.name.AsStr())
+                p.Text(t.place.AsStr())
+                p.Double(el.GetKey("lon").AsDouble())
+                p.Double(el.GetKey("lat").AsDouble())
+                try c.Query("""INSERT INTO places (osm_type, osm_id, region_id, name, kind, location)
+                    VALUES ('n', $1, $2, $3, $4, ST_SetSRID(ST_MakePoint($5, $6), 4326))
+                    ON CONFLICT (osm_type, osm_id) DO UPDATE SET name = EXCLUDED.name, kind = EXCLUDED.kind,
+                        location = EXCLUDED.location""", p)
+                n.places++
+                inBatch++
+            }
+            continue
+        }
+        if (kind != "way" || !el.Has("geometry")) {
+            continue
+        }
+        ref dynamic geom = el.GetKey("geometry")
+        List<double> lons = List<double>()
+        List<double> lats = List<double>()
+        for (unsigned long k = 0; k < geom.Count(); k++) {
+            ref dynamic pt = geom.Get(k as long)
+            if (pt.IsMap() && pt.Has("lon") && pt.Has("lat")) {
+                lons.Push(pt.GetKey("lon").AsDouble())
+                lats.Push(pt.GetKey("lat").AsDouble())
+            }
+        }
+        if (lons.Length() < 2) {
+            continue
+        }
+        if (t.highway.Length() > 0 && t.building.Length() == 0) {
+            if (!osm.IsMappedRoad(t.highway.AsStr())) {
+                continue
+            }
+            string wkt = string("LINESTRING(")
+            for (unsigned long k = 0; k < lons.Length(); k++) {
+                if (k > 0) {
+                    wkt.Append(",")
+                }
+                AppendPoint(ref wkt, lons.Get(k), lats.Get(k))
+            }
+            wkt.Append(")")
+            pg.Params p = pg.Params()
+            p.Long(id)
+            p.Long(region)
+            OptText(ref p, t.name.AsStr())
+            p.Text(t.highway.AsStr())
+            p.Text(wkt.AsStr())
+            try c.Query("""INSERT INTO roads (osm_id, region_id, name, kind, geom)
+                VALUES ($1, $2, $3, $4, ST_GeomFromText($5, 4326))
+                ON CONFLICT (osm_id) DO UPDATE SET name = EXCLUDED.name, kind = EXCLUDED.kind, geom = EXCLUDED.geom""", p)
+            n.roads++
+            inBatch++
+        } else {
+            // A closed ring: a building or a piece of land.
+            unsigned long last = lons.Length() - 1
+            if (lons.Length() < 4 || lons.Get(0) != lons.Get(last) || lats.Get(0) != lats.Get(last)) {
+                n.skipped++
+                continue
+            }
+            double area = osm.RingAreaM2(lons, lats)
+            string_view category = osm.Category(t, area)
+            if (category.length == 0 || area < 15.0 || area > 500000.0) {
+                n.skipped++
+                continue
+            }
+            double cx = 0.0
+            double cy = 0.0
+            string wkt = string("POLYGON((")
+            for (unsigned long k = 0; k < lons.Length(); k++) {
+                if (k > 0) {
+                    wkt.Append(",")
+                }
+                AppendPoint(ref wkt, lons.Get(k), lats.Get(k))
+                if (k < last) {
+                    cx = cx + lons.Get(k)
+                    cy = cy + lats.Get(k)
+                }
+            }
+            wkt.Append("))")
+            cx = cx / (last as double)
+            cy = cy / (last as double)
+            pg.Params p = pg.Params()
+            p.Long(id)
+            p.Long(region)
+            p.Text(category)
+            OptText(ref p, t.name.AsStr())
+            OptText(ref p, t.street.AsStr())
+            OptText(ref p, t.housenumber.AsStr())
+            p.Text(wkt.AsStr())
+            p.Long(if (t.levels > 0) t.levels else 1)
+            p.Text(territory.BlockKey(cx, cy).AsStr())
+            p.Text(territory.HoodKey(cx, cy).AsStr())
+            p.Text(territory.DistrictKey(cx, cy).AsStr())
+            pg.Result r = try c.Query("""
+                INSERT INTO properties (osm_type, osm_id, region_id, category, name, street, housenumber, footprint,
+                                        centroid, area_m2, levels, block_key, hood_key, district_key)
+                SELECT 'w', $1, $2, $3, $4, $5, $6, g, ST_PointOnSurface(g), ST_Area(g::geography), $8, $9, $10, $11
+                FROM (SELECT ST_Multi(ST_CollectionExtract(ST_MakeValid(ST_GeomFromText($7, 4326)), 3)) AS g) x
+                WHERE NOT ST_IsEmpty(g)
+                ON CONFLICT (osm_type, osm_id) DO UPDATE SET
+                    footprint = EXCLUDED.footprint, centroid = EXCLUDED.centroid, area_m2 = EXCLUDED.area_m2,
+                    name = EXCLUDED.name, street = EXCLUDED.street, housenumber = EXCLUDED.housenumber,
+                    levels = EXCLUDED.levels, block_key = EXCLUDED.block_key, hood_key = EXCLUDED.hood_key,
+                    district_key = EXCLUDED.district_key, imported_at = now(),
+                    category = CASE WHEN properties.owner_player_id IS NULL AND properties.owner_family_id IS NULL
+                                    THEN EXCLUDED.category ELSE properties.category END""", p)
+            if (r.Affected() > 0) {
+                n.properties++
+            } else {
+                n.skipped++
+            }
+            inBatch++
+        }
+        if (inBatch >= 1000) {
+            try c.Exec("COMMIT; BEGIN")
+            inBatch = 0
+        }
+    }
+    try c.Exec("COMMIT")
+}
+
+function Usage() -> int {
+    print("usage: openwar-import region <slug> <name> <country> <west> <south> <east> <north>")
+    print("       openwar-import load <slug> <overpass.json>...")
+    return 64
+}
+
+function Run(List<string> args) -> int throws pg.PgError {
+    if (args.Length() < 3) {
+        return Usage()
+    }
+    app.Config cfg = app.ConfigFromEnv()
+    cfg.db.host = try pg.ResolveHost(cfg.db.host.AsStr())
+    cfg.db.application = string("openwar-import")
+    pg.Conn c = try pg.Connect(cfg.db)
+    string_view command = args.Get(1).AsStr()
+    string_view slug = args.Get(2).AsStr()
+    if (command == "region") {
+        if (args.Length() != 9) {
+            return Usage()
+        }
+        double[4] b = [0.0, 0.0, 0.0, 0.0]
+        for (unsigned long i = 0; i < 4; i++) {
+            if (!num.Parse(args.Get(5 + i).AsStr(), ref b[i])) {
+                print($"not a number: {args.Get(5 + i).AsStr()}")
+                return 64
+            }
+        }
+        pg.Params p = pg.Params()
+        p.Text(slug)
+        p.Text(args.Get(3).AsStr())
+        p.Text(args.Get(4).AsStr())
+        p.Double(b[0])
+        p.Double(b[1])
+        p.Double(b[2])
+        p.Double(b[3])
+        pg.Result r = try c.Query("""INSERT INTO regions (slug, name, country, bounds)
+            VALUES ($1, $2, $3, ST_MakeEnvelope($4, $5, $6, $7, 4326))
+            ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, country = EXCLUDED.country, bounds = EXCLUDED.bounds
+            RETURNING id""", p)
+        print($"region {slug} is id {r.Long(0, 0)}")
+        return 0
+    }
+    if (command == "load") {
+        pg.Params p = pg.Params()
+        p.Text(slug)
+        pg.Result r = try c.Query("SELECT id FROM regions WHERE slug = $1", p)
+        if (r.Rows() == 0) {
+            print($"no region {slug}: add it with `openwar-import region` first")
+            return 1
+        }
+        long region = r.Long(0, 0)
+        Counts n = Counts()
+        for (unsigned long i = 3; i < args.Length(); i++) {
+            try LoadFile(ref c, region, args.Get(i).AsStr(), ref n)
+            print($"{args.Get(i).AsStr()}: {n.properties} properties, {n.roads} roads, {n.places} places so far ({n.skipped} skipped)")
+        }
+        try c.Exec("ANALYZE properties; ANALYZE roads; ANALYZE places")
+        return 0
+    }
+    return Usage()
+}
+
+function main() -> int {
+    try {
+        return try Run(os.Args())
+    } catch (pg.PgError e) {
+        print($"database: {pg.ErrorText(e).AsStr()}")
+    }
+    return 1
+}

@@ -17,6 +17,7 @@ public struct Config {
     public string migrationsDir = string("server/migrations")
     public string internalKey = string("")     // shared secret for /internal/* (the gateway); empty: /internal is off
     public bool trustForwarded = false         // read the client address from X-Forwarded-For (behind the gateway)
+    public long authBurst = 10                 // sign-ins and sign-ups a client address may make at once
     public pg.Config db = pg.Config()
 }
 
@@ -47,6 +48,7 @@ public function ConfigFromEnv() -> Config {
     c.staticDir = EnvOr("OPENWAR_STATIC", "client")
     c.migrationsDir = EnvOr("OPENWAR_MIGRATIONS", "server/migrations")
     c.internalKey = EnvOr("OPENWAR_INTERNAL_KEY", "")
+    c.authBurst = EnvLong("OPENWAR_AUTH_BURST", 10)
     c.trustForwarded = EnvOr("OPENWAR_TRUST_FORWARDED", "0").AsStr() == "1"
     c.db.host = EnvOr("OPENWAR_DB_HOST", "127.0.0.1")
     c.db.port = EnvLong("OPENWAR_DB_PORT", 5432) as unsigned short
@@ -79,13 +81,14 @@ public shareable class App {
 
     public constructor(own Config c) {
         long n = c.dbConnections
+        long burst = c.authBurst
         cfg = sync.Shared<Config>(c)
         pool = sync.Channel<pg.Conn>((if (n < 1) 1 else n) as unsigned long)
         lastEvent = sync.Atomic<long>(0)
         requests = sync.Atomic<long>(0)
         errors = sync.Atomic<long>(0)
         perIp = web.Limiter(50, 200)       // 50 requests a second, bursts of 200
-        authPerIp = web.Limiter(1, 10)     // login and registration: 1 a second, bursts of 10
+        authPerIp = web.Limiter(1, burst)  // login and registration: 1 a second, bursts of OPENWAR_AUTH_BURST
         logger = sync.Mutex<log.Logger>(log.Logger())
     }
 

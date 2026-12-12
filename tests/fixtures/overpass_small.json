@@ -1,0 +1,209 @@
+{
+ "version": 0.6,
+ "generator": "hand-written test fixture",
+ "elements": [
+  {
+   "type": "way",
+   "id": 900001,
+   "tags": {
+    "building": "yes",
+    "amenity": "restaurant",
+    "name": "Test Diner",
+    "addr:street": "Test Street",
+    "addr:housenumber": "10"
+   },
+   "geometry": [
+    {
+     "lat": 43.65,
+     "lon": -79.385
+    },
+    {
+     "lat": 43.65,
+     "lon": -79.38470000000001
+    },
+    {
+     "lat": 43.6503,
+     "lon": -79.38470000000001
+    },
+    {
+     "lat": 43.6503,
+     "lon": -79.385
+    },
+    {
+     "lat": 43.65,
+     "lon": -79.385
+    }
+   ]
+  },
+  {
+   "type": "way",
+   "id": 900002,
+   "tags": {
+    "building": "house"
+   },
+   "geometry": [
+    {
+     "lat": 43.65,
+     "lon": -79.384
+    },
+    {
+     "lat": 43.65,
+     "lon": -79.3839
+    },
+    {
+     "lat": 43.6501,
+     "lon": -79.3839
+    },
+    {
+     "lat": 43.6501,
+     "lon": -79.384
+    },
+    {
+     "lat": 43.65,
+     "lon": -79.384
+    }
+   ]
+  },
+  {
+   "type": "way",
+   "id": 900003,
+   "tags": {
+    "building": "warehouse",
+    "building:levels": "2"
+   },
+   "geometry": [
+    {
+     "lat": 43.65,
+     "lon": -79.383
+    },
+    {
+     "lat": 43.65,
+     "lon": -79.3822
+    },
+    {
+     "lat": 43.6508,
+     "lon": -79.3822
+    },
+    {
+     "lat": 43.6508,
+     "lon": -79.383
+    },
+    {
+     "lat": 43.65,
+     "lon": -79.383
+    }
+   ]
+  },
+  {
+   "type": "way",
+   "id": 900004,
+   "tags": {
+    "building": "shed"
+   },
+   "geometry": [
+    {
+     "lat": 43.65,
+     "lon": -79.382
+    },
+    {
+     "lat": 43.65,
+     "lon": -79.38195
+    },
+    {
+     "lat": 43.65005,
+     "lon": -79.38195
+    },
+    {
+     "lat": 43.65005,
+     "lon": -79.382
+    },
+    {
+     "lat": 43.65,
+     "lon": -79.382
+    }
+   ]
+  },
+  {
+   "type": "way",
+   "id": 900005,
+   "tags": {
+    "building": "school"
+   },
+   "geometry": [
+    {
+     "lat": 43.65,
+     "lon": -79.381
+    },
+    {
+     "lat": 43.65,
+     "lon": -79.3807
+    },
+    {
+     "lat": 43.6503,
+     "lon": -79.3807
+    },
+    {
+     "lat": 43.6503,
+     "lon": -79.381
+    },
+    {
+     "lat": 43.65,
+     "lon": -79.381
+    }
+   ]
+  },
+  {
+   "type": "way",
+   "id": 900006,
+   "tags": {
+    "highway": "residential",
+    "name": "Test Street"
+   },
+   "geometry": [
+    {
+     "lat": 43.6498,
+     "lon": -79.386
+    },
+    {
+     "lat": 43.6498,
+     "lon": -79.38
+    }
+   ]
+  },
+  {
+   "type": "way",
+   "id": 900007,
+   "tags": {
+    "building": "yes"
+   },
+   "geometry": [
+    {
+     "lat": 43.65,
+     "lon": -79.38
+    },
+    {
+     "lat": 43.65,
+     "lon": -79.3797
+    },
+    {
+     "lat": 43.6503,
+     "lon": -79.3797
+    },
+    {
+     "lat": 43.6503,
+     "lon": -79.38
+    }
+   ]
+  },
+  {
+   "type": "node",
+   "id": 900008,
+   "lat": 43.651,
+   "lon": -79.3835,
+   "tags": {
+    "place": "neighbourhood",
+    "name": "Testville"
+   }
+  }
+ ]
+}

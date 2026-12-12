@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# API integration test: starts openwar-server on the openwar_test database, loads the small fixture, and checks
+# accounts, map data, search, buying, upgrading, selling, passive income, a concurrent purchase race, and that data
+# survives a server restart. Needs: build/openwar-server, build/openwar-import, PostgreSQL with the openwar role.
+set -u
+cd "$(dirname "$0")/.."
+export OPENWAR_DB_PASSWORD=${OPENWAR_DB_PASSWORD:-openwar_dev} OPENWAR_DB_NAME=openwar_test OPENWAR_PORT=18080 \
+       OPENWAR_WORKERS=32 OPENWAR_DB_CONNECTIONS=8 OPENWAR_AUTH_BURST=100 OPENWAR_MIGRATIONS=server/migrations OPENWAR_STATIC=client
+B=http://127.0.0.1:18080
+J='Content-Type: application/json'
+PSQL() { PGPASSWORD=$OPENWAR_DB_PASSWORD psql -qtA -h 127.0.0.1 -U openwar openwar_test -c "$1"; }
+pass=0; fail=0
+ok() { if [ "$1" = "$2" ]; then pass=$((pass+1)); echo "  pass  $3"; else fail=$((fail+1)); echo "  FAIL  $3: got [$1] want [$2]"; fi; }
+field() { python3 -c "import sys,json; d=json.load(sys.stdin); print(eval('d'+sys.argv[1]))" "$1"; }
+
+PSQL "DROP TABLE IF EXISTS schema_migrations, admin_audit, economy_runs, settings, events, ledger, places, roads, properties, categories, sessions, players, regions CASCADE;
+      DROP FUNCTION IF EXISTS run_income(int), property_expenses, property_income, property_value, property_demand, property_floor_area, setting_num CASCADE;" 2>/dev/null
+./build/openwar-server migrate >/dev/null || { echo "migrate failed"; exit 1; }
+./build/openwar-import region test-city "Test City" CA -79.40 43.64 -79.37 43.66 >/dev/null
+./build/openwar-import load test-city tests/fixtures/overpass_small.json >/dev/null
+PSQL "UPDATE settings SET value = '5' WHERE key = 'economy.tick_seconds'"
+
+start() { ./build/openwar-server > /tmp/openwar_api_test.log 2>&1 & SERVER=$!; for i in $(seq 50); do curl -s -m1 $B/healthz >/dev/null && return; sleep 0.1; done; echo "server did not start"; exit 1; }
+start
+trap 'kill $SERVER 2>/dev/null' EXIT
+
+echo "accounts"
+ok "$(curl -s -XPOST $B/api/register -H "$J" -d '{"username":"x","password":"short"}' | field '["error"]')" "usernames are 3 to 20 letters, digits, _ or -" "bad username refused"
+R=$(curl -s -XPOST $B/api/register -H "$J" -d '{"username":"alice","password":"alice-password"}')
+TA=$(echo "$R" | field '["token"]')
+ok "$(echo "$R" | field '["player"]["cash"]')" "250000" "starting cash"
+ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/register -H "$J" -d '{"username":"ALICE","password":"alice-password"}')" "409" "duplicate name (any case) refused"
+ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/login -H "$J" -d '{"username":"alice","password":"nope-nope"}')" "401" "wrong password refused"
+ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/register -H "$J" -d 'not json')" "400" "bad body refused"
+ok "$(curl -s -o /dev/null -w '%{http_code}' $B/api/me -H "Authorization: Bearer 0000")" "401" "bad token refused"
+
+echo "map and search"
+M=$(curl -s "$B/api/map/buildings?bbox=-79.39,43.645,-79.375,43.655&z=17")
+ok "$(echo "$M" | field '["features"].__len__()')" "3" "three buildings in the box"
+ok "$(curl -s "$B/api/map/roads?bbox=-79.39,43.645,-79.375,43.655&z=17" | field '["features"][0]["properties"]["n"]')" "Test Street" "road with its name"
+ok "$(curl -s -o /dev/null -w '%{http_code}' "$B/api/map/buildings?bbox=-80,43,-79,44")" "400" "too large a box refused"
+ok "$(curl -s "$B/api/search?q=test%20d" | field '[0]["label"]')" "Test Diner" "search by name"
+ok "$(curl -s "$B/api/search?q=10%20Test%20Street" | field '[0]["id"]')" "1" "search by address"
+ok "$(curl -s "$B/api/search?q=P-3" | field '[0]["id"]')" "3" "search by property code"
+ok "$(curl -s "$B/api/search?q=Testv" | field '[0]["kind"]')" "place" "search by place"
+
+echo "buying, upgrading, selling"
+P2=$(curl -s $B/api/properties/2)
+V2=$(echo "$P2" | field '["value"]')
+R=$(curl -s -XPOST $B/api/properties/2/buy -H "Authorization: Bearer $TA")
+ok "$(echo "$R" | field '["amount"]')" "$V2" "paid the listed value"
+ok "$(echo "$R" | field '["player"]["cash"]')" "$((250000 - V2))" "cash went down by the price"
+ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/properties/2/buy -H "Authorization: Bearer $TA")" "409" "cannot buy twice"
+ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/properties/3/buy -H "Authorization: Bearer $TA")" "403" "warehouse locked below level 3"
+ok "$(curl -s -o /dev/null -w '%{http_code}' -XPOST $B/api/properties/2/buy)" "401" "buying needs sign-in"
+U=$(curl -s -XPOST $B/api/properties/2/upgrade -H "Authorization: Bearer $TA")
+ok "$(echo "$U" | field '["property"]["upgradeLevel"]')" "1" "upgrade raises the level"
+ok "$(PSQL "SELECT sum(amount) FROM ledger WHERE player_id = 1")" "$(PSQL "SELECT cash FROM players WHERE id = 1")" "ledger adds up to cash"
+
+echo "passive income"
+PSQL "UPDATE properties SET income_paid_at = now() - interval '10 hours' WHERE id = 2"
+before=$(PSQL "SELECT cash FROM players WHERE id = 1")
+for i in $(seq 80); do n=$(PSQL "SELECT count(*) FROM ledger WHERE player_id = 1 AND kind IN ('income','upkeep')"); [ "$n" != "0" ] && break; sleep 0.1; done
+after=$(PSQL "SELECT cash FROM players WHERE id = 1")
+ok "$([ "$n" != "0" ] && echo yes)" "yes" "income job paid or charged the owner"
+ok "$(PSQL "SELECT sum(amount) FROM ledger WHERE player_id = 1")" "$after" "ledger still adds up after income"
+
+echo "selling"
+S=$(curl -s -XPOST $B/api/properties/2/sell -H "Authorization: Bearer $TA")
+ok "$(echo "$S" | field '["property"]["owner"]')" "None" "sold property has no owner"
+ok "$(PSQL "SELECT sum(amount) FROM ledger WHERE player_id = 1")" "$(PSQL "SELECT cash FROM players WHERE id = 1")" "ledger adds up after the sale"
+
+echo "concurrent purchase race (20 players, one building)"
+for i in $(seq 20); do curl -s -XPOST $B/api/register -H "$J" -d "{\"username\":\"racer$i\",\"password\":\"racer-password\"}" | field '["token"]'; done > /tmp/openwar_tokens
+codes=$(while read t; do curl -s -o /dev/null -w '%{http_code}\n' -XPOST $B/api/properties/2/buy -H "Authorization: Bearer $t" & done < /tmp/openwar_tokens; wait)
+ok "$(echo "$codes" | grep -c '^200$')" "1" "exactly one buyer wins"
+ok "$(echo "$codes" | grep -c '^409$')" "19" "the other 19 are told it is owned"
+ok "$(PSQL "SELECT count(*) FROM ledger WHERE kind = 'purchase' AND ref_id = 2 AND player_id <> 1")" "1" "one purchase in the ledger"
+ok "$(PSQL "SELECT count(*) FROM players WHERE cash <> (SELECT sum(amount) FROM ledger l WHERE l.player_id = players.id)")" "0" "every player's ledger adds up"
+
+echo "restart keeps data"
+owner=$(PSQL "SELECT owner_player_id FROM properties WHERE id = 2")
+kill $SERVER; wait $SERVER 2>/dev/null
+start
+ok "$(curl -s $B/api/properties/2 | field '["owner"]["id"]')" "$owner" "owner survives restart"
+ok "$(curl -s -o /dev/null -w '%{http_code}' $B/api/me -H "Authorization: Bearer $TA")" "200" "session survives restart"
+
+echo "$pass passed, $fail failed"
+[ $fail = 0 ]

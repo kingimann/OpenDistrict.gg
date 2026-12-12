@@ -1,0 +1,185 @@
+module game.osm
+
+// Which OpenStreetMap objects become game properties, and of which category. Tag meanings from the OpenStreetMap
+// wiki pages Key:building, Key:amenity, Key:shop, Key:tourism, Key:office, Key:landuse and Key:highway.
+
+// Tags of one object, as read from OSM data.
+public struct Tags {
+    public string building = string("")
+    public string amenity = string("")
+    public string shop = string("")
+    public string tourism = string("")
+    public string office = string("")
+    public string landuse = string("")
+    public string highway = string("")
+    public string place = string("")
+    public string name = string("")
+    public string street = string("")
+    public string housenumber = string("")
+    public long levels = 0
+}
+
+// Buildings too small or too minor to be businesses or homes.
+public function IsMinorBuilding(string_view b) -> bool {
+    return b == "shed" || b == "garage" || b == "garages" || b == "carport" || b == "roof" || b == "hut"
+        || b == "bunker" || b == "toilets" || b == "transformer_tower" || b == "service" || b == "no"
+        || b == "ruins" || b == "construction" || b == "greenhouse" || b == "cabin" || b == "shelter"
+        || b == "kiosk_roof" || b == "bridge" || b == "tent" || b == "container" || b == "silo" || b == "storage_tank"
+}
+
+// Public and institutional buildings are not for sale (schools, hospitals, churches, government, transit).
+public function IsPublicBuilding(Tags t) -> bool {
+    string_view b = t.building.AsStr()
+    string_view a = t.amenity.AsStr()
+    return b == "school" || b == "university" || b == "college" || b == "hospital" || b == "church"
+        || b == "cathedral" || b == "chapel" || b == "mosque" || b == "synagogue" || b == "temple"
+        || b == "religious" || b == "government" || b == "civic" || b == "public" || b == "train_station"
+        || b == "transportation" || b == "fire_station" || b == "kindergarten"
+        || a == "school" || a == "hospital" || a == "place_of_worship" || a == "police" || a == "fire_station"
+        || a == "townhall" || a == "courthouse" || a == "prison" || a == "library" || a == "university"
+        || a == "college" || a == "kindergarten" || a == "clinic" || a == "doctors" || a == "social_facility"
+        || a == "shelter" || a == "grave_yard"
+}
+
+// The game category of a building or piece of land, or "" when it is not a property.
+public function Category(Tags t, double areaM2) -> string_view {
+    string_view b = t.building.AsStr()
+    string_view a = t.amenity.AsStr()
+    if (b.length == 0) {
+        string_view l = t.landuse.AsStr()
+        if (l == "brownfield" || l == "greenfield" || l == "construction") {
+            return "vacant"
+        }
+        return ""
+    }
+    if (IsMinorBuilding(b) || IsPublicBuilding(t)) {
+        return ""
+    }
+    if (a == "casino") {
+        return "casino"
+    }
+    if (a == "nightclub" || a == "stripclub") {
+        return "nightclub"
+    }
+    if (a == "restaurant" || a == "cafe" || a == "fast_food" || a == "bar" || a == "pub" || a == "food_court"
+        || a == "ice_cream" || a == "biergarten") {
+        return "restaurant"
+    }
+    string_view tour = t.tourism.AsStr()
+    if (tour == "hotel" || tour == "motel" || tour == "hostel" || tour == "guest_house" || b == "hotel") {
+        return "hotel"
+    }
+    if (b == "warehouse") {
+        return "warehouse"
+    }
+    if (b == "industrial" || b == "manufacture" || b == "factory") {
+        return if (areaM2 > 3000.0) "factory" else "warehouse"
+    }
+    if (b == "office" || t.office.Length() > 0) {
+        return "office"
+    }
+    if (b == "commercial") {
+        return if (areaM2 > 6000.0) "complex" else "office"
+    }
+    if (b == "retail" || b == "supermarket" || b == "kiosk" || t.shop.Length() > 0) {
+        return if (areaM2 > 10000.0) "complex" else "retail"
+    }
+    if (b == "apartments" || b == "dormitory") {
+        return "apartment"
+    }
+    if (b == "house" || b == "detached" || b == "semidetached_house" || b == "terrace" || b == "bungalow"
+        || b == "farm" || b == "static_caravan") {
+        return "house"
+    }
+    if (b == "residential") {
+        return if (t.levels >= 4 || areaM2 > 600.0) "apartment" else "house"
+    }
+    // building=yes and other values: by size and height.
+    if (areaM2 < 250.0) {
+        return "house"
+    }
+    if (t.levels >= 6) {
+        return "office"
+    }
+    if (areaM2 > 12000.0) {
+        return "complex"
+    }
+    return "apartment"
+}
+
+// The road kinds kept for the map (cars and people); paths, tracks and the like are left out.
+public function IsMappedRoad(string_view h) -> bool {
+    return h == "motorway" || h == "trunk" || h == "primary" || h == "secondary" || h == "tertiary"
+        || h == "residential" || h == "unclassified" || h == "living_street" || h == "pedestrian"
+        || h == "motorway_link" || h == "trunk_link" || h == "primary_link" || h == "secondary_link"
+        || h == "tertiary_link" || h == "service"
+}
+
+public function IsMappedPlace(string_view p) -> bool {
+    return p == "city" || p == "town" || p == "suburb" || p == "neighbourhood" || p == "quarter" || p == "borough"
+}
+
+// Levels from "building:levels" text ("3", "3.5", "2;3"): the whole number before any other character, 0 if none.
+public function ParseLevels(string_view s) -> long {
+    long v = 0
+    bool any = false
+    foreach (c in s) {
+        if (c >= '0' && c <= '9') {
+            v = v * 10 + (((c as unsigned int) as long) - 48)
+            any = true
+            if (v > 200) {
+                return 200
+            }
+        } else {
+            break
+        }
+    }
+    return if (any) v else 0
+}
+
+// Area of a ring of lon/lat points in square metres (spherical excess approximation used only to decide the category
+// before PostGIS computes the exact area: the equirectangular projection at the ring's mean latitude).
+public function RingAreaM2(List<double> lons, List<double> lats) -> double {
+    unsigned long n = lons.Length()
+    if (n < 3) {
+        return 0.0
+    }
+    double meanLat = 0.0
+    for (unsigned long i = 0; i < n; i++) {
+        meanLat = meanLat + lats.Get(i)
+    }
+    meanLat = meanLat / (n as double)
+    double k = 111320.0
+    double cosLat = Cos(meanLat * 3.141592653589793 / 180.0)
+    double sum = 0.0
+    for (unsigned long i = 0; i < n; i++) {
+        unsigned long j = (i + 1) % n
+        double x1 = lons.Get(i) * k * cosLat
+        double y1 = lats.Get(i) * 110540.0
+        double x2 = lons.Get(j) * k * cosLat
+        double y2 = lats.Get(j) * 110540.0
+        sum = sum + (x1 * y2 - x2 * y1)
+    }
+    return if (sum < 0.0) -sum / 2.0 else sum / 2.0
+}
+
+// cos by its Taylor series after reducing to [-pi, pi] (the importer runs on one thread, but this keeps the module
+// free of okay.math's tables so it is usable from server threads too).
+function Cos(double x0) -> double {
+    double pi = 3.141592653589793
+    double x = x0
+    while (x > pi) {
+        x = x - 2.0 * pi
+    }
+    while (x < -pi) {
+        x = x + 2.0 * pi
+    }
+    double x2 = x * x
+    double term = 1.0
+    double sum = 1.0
+    for (long k = 1; k < 12; k++) {
+        term = -term * x2 / (((2 * k - 1) * (2 * k)) as double)
+        sum = sum + term
+    }
+    return sum
+}

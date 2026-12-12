@@ -1,0 +1,70 @@
+module osm_test
+import okay.test
+import game.osm
+
+function T(string_view building) -> osm.Tags {
+    osm.Tags t = osm.Tags()
+    t.building = string(building)
+    return t
+}
+
+@test
+function Categories() {
+    osm.Tags r = T("yes")
+    r.amenity = string("restaurant")
+    test.Equal(osm.Category(r, 300.0), "restaurant")
+    osm.Tags h = T("yes")
+    h.tourism = string("hotel")
+    test.Equal(osm.Category(h, 5000.0), "hotel")
+    test.Equal(osm.Category(T("house"), 120.0), "house")
+    test.Equal(osm.Category(T("warehouse"), 9000.0), "warehouse")
+    test.Equal(osm.Category(T("industrial"), 9000.0), "factory")
+    test.Equal(osm.Category(T("commercial"), 9000.0), "complex")
+    test.Equal(osm.Category(T("yes"), 100.0), "house")
+    osm.Tags tall = T("yes")
+    tall.levels = 30
+    test.Equal(osm.Category(tall, 2000.0), "office")
+    osm.Tags shop = T("yes")
+    shop.shop = string("convenience")
+    test.Equal(osm.Category(shop, 200.0), "retail")
+    osm.Tags casino = T("yes")
+    casino.amenity = string("casino")
+    test.Equal(osm.Category(casino, 9000.0), "casino")
+}
+
+@test
+function NotForSale() {
+    test.Equal(osm.Category(T("shed"), 10.0), "")
+    test.Equal(osm.Category(T("school"), 5000.0), "")
+    osm.Tags church = T("yes")
+    church.amenity = string("place_of_worship")
+    test.Equal(osm.Category(church, 900.0), "")
+    test.Equal(osm.Category(osm.Tags(), 900.0), "")
+    osm.Tags land = osm.Tags()
+    land.landuse = string("brownfield")
+    test.Equal(osm.Category(land, 900.0), "vacant")
+}
+
+@test
+function Levels() {
+    test.Equal(osm.ParseLevels("3"), 3 as long)
+    test.Equal(osm.ParseLevels("3.5"), 3 as long)
+    test.Equal(osm.ParseLevels("x"), 0 as long)
+    test.Equal(osm.ParseLevels("9999"), 200 as long)
+}
+
+@test
+function AreaOfASquare() {
+    // A square 0.001 degrees of latitude high at the equator: about 110.5 m by 111.3 m.
+    List<double> lons = List<double>()
+    List<double> lats = List<double>()
+    lons.Push(0.0)
+    lats.Push(0.0)
+    lons.Push(0.001)
+    lats.Push(0.0)
+    lons.Push(0.001)
+    lats.Push(0.001)
+    lons.Push(0.0)
+    lats.Push(0.001)
+    test.Near(osm.RingAreaM2(lons, lats), 12305.0, 20.0)
+}
