@@ -13,6 +13,8 @@ import { PLACE_KINDS, placeSvg, type PlaceKindInfo } from "./places.js";
 import { setupInventory } from "./inventory.js";
 import type { MapPlace } from "./map.js";
 import { findRoute, estimate, durationText, distanceText, metersBetween } from "./travel.js";
+import { errandText, runErrand } from "./errands.js";
+import { initPhone } from "./phone.js";
 import type {
   ActionReply, Credentials, GameEvent, Inspection, PlaceOffer, PropertyBills, StartCity, TravelMode, TravelState, TileLoaded, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
   Region, SearchHit, TokenReply, StreetChallenge, StreetContact, StreetGangs, StreetLook, StreetOutcome, PoliceAnswer, PlaceKinds, PlaceNearest, PlaceUse, Places, StreetPlace, StreetReply, StreetStatus,
@@ -1209,7 +1211,7 @@ function showStreet(wanted: number, jailedUntil: string | null, task: StreetRepl
       window.clearInterval(errandTimer);
       return;
     }
-    $("errand-text").textContent = `${task.kind === "delivery" ? "Deliver to" : "Help move to"} ${task.label} · ${money(task.pay)} · ${durationText(left)} left`;
+    $("errand-text").textContent = `${errandText(task)} · ${money(task.pay)} · ${durationText(left)} left`;
   };
   tick();
   e.hidden = false;
@@ -1221,17 +1223,15 @@ $("errand-text").addEventListener("click", () => {
   const e = $("errand");
   void openTravelSheet({ lon: Number(e.dataset.lon), lat: Number(e.dataset.lat), label: $("errand-text").textContent ?? "Errand" });
 });
-$("errand-done").addEventListener("click", async () => {
-  try {
-    await Api.post("/api/street/deliver", { key: newKey() });
-    toast("Errand done: paid.", "good");
-    $("errand").hidden = true;
-    window.clearInterval(errandTimer);
-    void loadMe();
-  } catch (err) {
-    toast(message(err), true);
-  }
-});
+// the phone (client/src/phone.ts): its own button and overlay; routes to places open the travel sheet here
+initPhone({ toast, key: newKey, route: (d) => void openTravelSheet(d), refresh: () => void loadMe() });
+// at the place: the errand's mini-game (client/src/errands.ts), checked and paid by the server
+$("errand-done").addEventListener("click", () => void runErrand({ toast, key: newKey, done: () => {
+  $("errand").hidden = true;
+  window.clearInterval(errandTimer);
+  void loadMe();
+  void loadStreet();
+} }));
 // Notoriety (how well known you are on the street) and an open police report: a countdown until the police get there.
 let reportTimer = 0, streetPoll = 0;
 function showHeat(s: StreetStatus): void {
