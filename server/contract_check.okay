@@ -3,6 +3,7 @@ import okay.json
 import okay.fs
 import okay.os
 import game.messages
+import game.messages_games
 
 // openwar-contract-check <Type> <file>...: reads each file (a JSON answer of the server, saved by tests/api_test.sh)
 // into the message type named (game/messages.okay; "List<T>" for arrays) with okay.json. The types are @json(strict)
@@ -66,6 +67,8 @@ function CheckAs(string_view type, string_view text) -> string {
     if (type == "TravelMode") { return Check<messages.TravelMode>(text) }
     if (type == "List<TravelMode>") { return Check<List<messages.TravelMode>>(text) }
     if (type == "Inspection") { return Check<messages.Inspection>(text) }
+    if (type == "ErrandGame") { return Check<messages_games.ErrandGame>(text) }
+    if (type == "ErrandResult") { return Check<messages_games.ErrandResult>(text) }
     return string($"no message type {type}")
 }
 

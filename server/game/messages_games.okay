@@ -1,0 +1,95 @@
+module game.messages_games
+import okay.json
+
+// Messages for the errand mini-games (migration 030) and the phone (migration 031), kept apart from game/messages.okay
+// so two sessions can add messages without touching the same lines. Written to client/src/generated/messages.ts with
+// the others by server/contract.okay; checked against the server's real answers by tests/api_test.sh.
+
+// ---- errand mini-games (030_errand_games.sql)
+
+// Delivery: a parcel's address and the doors to choose from.
+@json(strict)
+public struct ErrandParcel : json.Fields {
+    @json(required) public string parcel
+    @json(required) public List<string> doors
+}
+
+// Shopping: the list (shown for showMs), then the shelf to pick from.
+@json(strict)
+public struct ErrandShelf : json.Fields {
+    @json(required) public List<string> list
+    @json(required) public List<string> shelf
+    @json(required) public long showMs
+}
+
+// Fix-it: an n×n grid row by row; pieces[k] is 's' (straight, open north and south) or 'e' (elbow, open north and
+// east), turned turns[k] quarter turns clockwise. Water comes in on the left at row `entry` and must leave on the
+// right at row `exit`.
+@json(strict)
+public struct ErrandPipes : json.Fields {
+    @json(required) public long n
+    @json(required) public string pieces
+    @json(required) public List<long> turns
+    @json(required) public long entry
+    @json(required) public long exit
+}
+
+// Dog walk and carrying: one round per zone; the marker goes across the bar and back every periodMs, starting at
+// `phase` of the way through; tap while it is between lo and hi (0..1). Round 0 begins at firstMs, the next gapMs
+// after each tap.
+@json(strict)
+public struct ErrandZone : json.Fields {
+    @json(required) public double phase
+    @json(required) public double lo
+    @json(required) public double hi
+}
+
+@json(strict)
+public struct ErrandTiming : json.Fields {
+    @json(required) public List<ErrandZone> rounds
+    @json(required) public long periodMs
+    @json(required) public long gapMs
+    @json(required) public long firstMs
+}
+
+// Paperwork: each paper's heading, one at a time, into one of the trays.
+@json(strict)
+public struct ErrandSort : json.Fields {
+    @json(required) public List<string> trays
+    @json(required) public List<string> papers
+}
+
+// POST /api/street/errand/start (or /api/street/deliver) at the errand's place: the game to play, under its own key
+// (the others null). elapsedMs: how long it has been running (asked again, the same game continues). When result is
+// not null the game is over (it ran out unanswered) and result says how that went.
+@json(strict)
+public struct ErrandGame : json.Fields {
+    @json(required) public string id
+    @json(required) public string game
+    @json(required) public string kind
+    @json(required) public string label
+    @json(required) public double difficulty
+    @json(required) public string level
+    @json(required) public long pay
+    @json(required) public long timeMs
+    @json(required) public long elapsedMs
+    @json(required) public string expiresAt
+    @json(required) public List<ErrandParcel>? parcels
+    @json(required) public ErrandShelf? shelf
+    @json(required) public ErrandPipes? pipes
+    @json(required) public ErrandTiming? timing
+    @json(required) public ErrandSort? sort
+    @json(required) public ErrandResult? result
+}
+
+// POST /api/street/errand/finish: how it went (score 0..1; pay is what was paid).
+@json(strict)
+public struct ErrandResult : json.Fields {
+    @json(required) public bool success
+    @json(required) public string game
+    @json(required) public double score
+    @json(required) public long pay
+    @json(required) public string line
+    @json(required) public long cash
+    @json(required) public long skill
+}

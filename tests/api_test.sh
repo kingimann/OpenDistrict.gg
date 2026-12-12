@@ -534,6 +534,19 @@ print(f'{int((lon+180)/360*n)}/{int((1-math.log(math.tan(math.radians(lat))+1/ma
 WIN() { python3 -c "import time; print(int(time.time() // 30))"; }
 PED="$TILE/L0"
 st() { curl -sS -XPOST "$B/api/street/$1" -H "$J" -H "$SA" -d "$2"; }
+# errand games (030): play one as a person (good, bad) or a script (quick); errand_finish waits until the claimed time
+errand_solve() {
+    local extra=""
+    case $(echo "$2" | jq -r .game) in
+        pipes) extra=$(PSQL "SELECT params->'sol' FROM errand_games WHERE id = '$(echo "$2" | jq -r .id)'") ;;
+        sort) extra=$(PSQL "SELECT jsonb_object_agg(word, kind) FROM errand_words WHERE kind <> 'item'") ;;
+    esac
+    echo "$2" | python3 tests/errand_solve.py "$1" "$extra"
+}
+errand_finish() {
+    sleep "$(python3 -c "print(max(0, ($(echo "$2" | jq .lastMs) - $(echo "$1" | jq .elapsedMs) - 1000) / 1000))")"
+    st errand/finish "$(echo "$2" | jq -c --arg id "$(echo "$1" | jq -r .id)" '.answer + {id: $id}')"
+}
 act() { st act "{\"ped\":\"$PED\",\"at\":[-79.3850,43.6498],\"name\":\"Ada Branby\",\"mood\":\"happy\",\"action\":\"$1\"${2:-}}"; }
 PSQL "UPDATE settings SET value = '0' WHERE key = 'street.ped_cooldown_s'" >/dev/null
 R=$(act talk); echo "$R" | keep StreetReply
@@ -559,13 +572,80 @@ ok "$(echo "$R" | jq -c '[(.task.pay > 0), (.task.label | length > 2)]')" '[true
 ok "$(st deliver '{}' | jq -r .error)" "you are not there yet" "an errand is done in person"
 PSQL "UPDATE players SET loc = (SELECT dest FROM street_tasks WHERE player_id = $SID AND done_at IS NULL) WHERE id = $SID" >/dev/null
 PAY=$(echo "$R" | jq .task.pay); C0=$(curl -s $B/api/me -H "$SA" | jq .cash)
-ok "$(st deliver '{}' | jq -c .)" '{"ok":true}' "at the place: errand done"
+# 030: at the place, the errand's game begins; played well, it is done and paid in full
+G=$(st deliver '{}'); echo "$G" | keep ErrandGame
+ok "$(echo "$G" | jq -c '[(.id | length), .pay, (.timeMs > 0)]')" "[36,$PAY,true]" "at the place: the errand's game begins (030)"
+R=$(errand_finish "$G" "$(errand_solve good "$G")"); echo "$R" | keep ErrandResult
+ok "$(echo "$R" | jq -c '[.success, .score, .pay]')" "[true,1,$PAY]" "played well: errand done"
 ok "$(curl -s $B/api/me -H "$SA" | jq .cash)" "$((C0 + PAY))" "and paid"
 curl -s -o /dev/null -XPOST $B/api/travel/place -H "$J" -H "$SA" -d '{"lon":-79.3852,"lat":43.6498}'
 PSQL "UPDATE players SET loc = ST_SetSRID(ST_MakePoint(-79.3852, 43.6498), 4326) WHERE id = $SID; UPDATE settings SET value = CASE key WHEN 'street.hire_share' THEN '0.2' ELSE '150' END WHERE key IN ('street.hire_share', 'street.task_min_m')" >/dev/null
-R=$(act insult); ok "$(echo "$R" | jq -c '[.contact.mood, .contact.rel]')" '["angry",6]' "an insult: angry, and they like you less (8 - 2)"
+R=$(act insult); ok "$(echo "$R" | jq -c '[.contact.mood, .contact.rel]')" '["angry",7]' "an insult: angry, and they like you less (6 + 3 for a perfect errand, - 2)"
 R=$(curl -s $B/api/street/status -H "$SA"); echo "$R" | keep StreetStatus
 ok "$(echo "$R" | jq -c '[.contacts[0].name, .contacts[0].recruited, .skill]')" '["Ada Branby",true,0]' "status: the people you know"
+
+echo "errand mini-games (030_errand_games.sql): issued and checked by the server, pay by difficulty and score"
+PSQL "UPDATE settings SET value = CASE key WHEN 'street.hire_share' THEN '1' ELSE '20' END WHERE key IN ('street.hire_share', 'street.task_min_m')" >/dev/null
+errand() {   # a new errand of kind $1 from a new passer-by, with the player at its place; prints the game
+    EN=$(( $(cat "$CT/errand_n" 2>/dev/null || echo 0) + 1 )); echo $EN > "$CT/errand_n"
+    curl -s -o /dev/null -XPOST $B/api/travel/place -H "$J" -H "$SA" -d '{"lon":-79.3852,"lat":43.6498}'
+    PSQL "UPDATE players SET loc = ST_SetSRID(ST_MakePoint(-79.3852, 43.6498), 4326) WHERE id = $SID" >/dev/null
+    st act "{\"ped\":\"$TILE/$(WIN)/$EN\",\"at\":[-79.3850,43.6498],\"name\":\"Errand Giver\",\"mood\":\"happy\",\"action\":\"hire\"}" >/dev/null
+    PSQL "UPDATE street_tasks SET kind = '$1', difficulty = ${2:-0.5} WHERE player_id = $SID AND done_at IS NULL;
+          UPDATE players SET loc = (SELECT dest FROM street_tasks WHERE player_id = $SID AND done_at IS NULL) WHERE id = $SID" >/dev/null
+    st errand/start '{}'
+}
+for K in delivery shopping fixit dogwalk paperwork moving; do
+    G=$(errand $K); echo "$G" | keep ErrandGame
+    TP=$(PSQL "SELECT pay FROM street_tasks WHERE player_id = $SID AND done_at IS NULL")
+    C0=$(curl -s $B/api/me -H "$SA" | jq .cash)
+    R=$(errand_finish "$G" "$(errand_solve good "$G")"); echo "$R" | keep ErrandResult
+    ok "$(echo "$R" | jq -c '[.game, .success, .score, .pay]')" "[\"$(echo "$G" | jq -r .game)\",true,1,$TP]" "$K: the $(echo "$G" | jq -r .game) game played well pays in full"
+    ok "$(curl -s $B/api/me -H "$SA" | jq .cash)" "$((C0 + TP))" "$K: the pay is in your cash"
+done
+ok "$(PSQL "SELECT count(*) FROM ledger WHERE player_id = $SID AND kind = 'errand'")" "7" "errand pay is earned money in the ledger (kind errand)"
+ok "$(PSQL "SELECT errand_skill FROM players WHERE id = $SID")" "7" "each errand done well is practice"
+ok "$(echo "$G" | jq -c '[.parcels, .shelf, .pipes, .sort, (.timing.rounds | length > 3)]')" '[null,null,null,null,true]' "a game is sent under its own key only"
+G=$(errand fixit); ok "$(echo "$G" | jq -c '[(.pipes | has("sol")), (.pipes.pieces | length) == (.pipes.n * .pipes.n)]')" '[false,true]' "the pipe's solution stays on the server"
+ok "$(errand_finish "$G" "$(errand_solve bad "$G")" | jq -c '[.success, .pay]')" '[false,0]' "a pipe that does not get through: no pay"
+G=$(errand paperwork 0.4); ok "$(echo "$G" | jq -c '[(.sort.papers[0] | type), (.sort.trays | length)]')" '["string",3]' "the papers' trays stay on the server (3 trays at medium)"
+EP=$(PSQL "SELECT ped FROM street_tasks WHERE player_id = $SID ORDER BY id DESC LIMIT 1")
+REL0=$(PSQL "SELECT rel FROM street_contacts WHERE player_id = $SID AND ped = '$EP'")
+R=$(errand_finish "$G" "$(errand_solve bad "$G")")
+ok "$(echo "$R" | jq -c '[.success, .score, .pay]')" '[false,0,0]' "papers in the wrong trays: a fail, no pay"
+ok "$(PSQL "SELECT rel - $REL0 || ' ' || (SELECT mood FROM street_peds WHERE ped = '$EP') FROM street_contacts WHERE player_id = $SID AND ped = '$EP'")" "-2 angry" "a failed errand annoys the person"
+ok "$(errand_finish "$G" "$(errand_solve good "$G")" | jq -r .error)" "that errand is over" "a game is answered once (a replay is refused)"
+G=$(errand delivery 0.0)
+ok "$(echo "$G" | jq -c '[(.parcels | length), (.parcels[0].doors | length), .level]')" '[3,4,"easy"]' "easy: 3 parcels, 4 doors"
+PSQL "UPDATE street_tasks SET done_at = now() WHERE player_id = $SID AND done_at IS NULL" >/dev/null
+G=$(errand delivery 1.0)
+ok "$(echo "$G" | jq -c '[(.parcels | length), (.parcels[0].doors | length), .level]')" '[5,8,"hard"]' "hard: 5 parcels, 8 look-alike doors"
+G3=$(st errand/start '{}'); ok "$(echo "$G3" | jq -c "[.id == $(echo "$G" | jq .id), .elapsedMs >= 0]")" '[true,true]' "asked again, the same game goes on"
+PSQL "UPDATE errand_games SET expires_at = now() - interval '1 s' WHERE id = $(echo "$G" | jq .id | tr '"' "'")" >/dev/null
+R=$(st errand/start '{}'); echo "$R" | keep ErrandGame
+ok "$(echo "$R" | jq -c '[.result.success, .result.pay, .result.line]')" '[false,0,"You walked off halfway. They found someone else, and they are not happy."]' "a game left to run out is a fail"
+ok "$(PSQL "SELECT outcome FROM street_tasks WHERE player_id = $SID ORDER BY id DESC LIMIT 1")" "failed" "and the errand is over"
+G=$(errand shopping)
+R=$(st errand/finish "$(echo "$G" | jq -c '{id, picks: [{item: 0, t: 300}]}')")
+ok "$(echo "$R" | jq -c '[.success, .line]')" '[false,"That was not a real try. They did it themselves."]' "picking from the shelf before it is shown: impossible, refused"
+B0=$(PSQL "SELECT count(*) FROM ac_evidence WHERE player_id = $SID AND kind = 'BotTiming' AND detail LIKE 'errand timing%'")
+G=$(errand dogwalk)
+R=$(errand_finish "$G" "$(errand_solve quick "$G")")
+ok "$(echo "$R" | jq -c '[.success, .pay]')" '[false,0]' "taps a few ms after each cue: a script, refused, no pay"
+ok "$(PSQL "SELECT count(*) > $B0 FROM ac_evidence WHERE player_id = $SID AND kind = 'BotTiming' AND detail LIKE 'errand timing%'")" "t" "... and noted for anti-cheat (BotTiming)"
+G=$(errand delivery)
+R=$(st errand/finish "$(echo "$G" | jq -c '{id, picks: [.parcels | to_entries[] | {door: 0, t: ((.key + 1) * 9000)}]}')")
+ok "$(echo "$R" | jq -r .line)" "That was not a real try. They did it themselves." "claiming more time than really passed is refused"
+PSQL "UPDATE settings SET value = CASE key WHEN 'errand.parcels.round_ms' THEN '300' ELSE '100' END WHERE key IN ('errand.parcels.round_ms', 'street.challenge_grace_ms')" >/dev/null
+G=$(errand delivery); sleep 1.5
+ok "$(st errand/finish "$(echo "$G" | jq -c '{id, picks: []}')" | jq -c '[.success, .pay]')" '[false,0]' "too late: a fail"
+PSQL "UPDATE settings SET value = CASE key WHEN 'errand.parcels.round_ms' THEN '5000' ELSE '2500' END WHERE key IN ('errand.parcels.round_ms', 'street.challenge_grace_ms')" >/dev/null
+G=$(errand shopping 0.2); S=$(errand_solve good "$G" | jq -c '.answer.picks |= .[0:2]')   # half the list right
+R=$(errand_finish "$G" "$S"); TP=$(PSQL "SELECT pay FROM street_tasks WHERE player_id = $SID ORDER BY id DESC LIMIT 1")
+ok "$(echo "$R" | jq -c "[.success, .pay == ($TP * (0.5 + 0.5 * .score) | round)]")" '[true,true]' "a partly right list passes with part of the pay"
+ok "$(curl -s -XPOST $B/api/street/errand/start -H "$J" -H "Authorization: Bearer $(curl -s -XPOST $B/api/guest | jq -r .token)" -d '{}' | jq -r .error)" "you have no errand to finish" "no errand, no game"
+PSQL "UPDATE settings SET value = CASE key WHEN 'street.hire_share' THEN '0.2' ELSE '150' END WHERE key IN ('street.hire_share', 'street.task_min_m')" >/dev/null
+PSQL "UPDATE players SET loc = ST_SetSRID(ST_MakePoint(-79.3852, 43.6498), 4326) WHERE id = $SID" >/dev/null   # back by the street
 
 # the challenges: short for the test, no cooldown, no police unless asked
 PSQL "UPDATE settings SET value = CASE key WHEN 'street.crime_cooldown_s' THEN '0' WHEN 'street.pickpocket.taps' THEN '2' WHEN 'street.police_base' THEN '0' WHEN 'street.police_per_wanted' THEN '0' ELSE value END WHERE key LIKE 'street.%'" >/dev/null

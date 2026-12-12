@@ -466,7 +466,9 @@ public struct StreetPlace : json.Fields {
     @json(required) public long property
 }
 
-// An errand for someone: go to (lon, lat) before expiresAt, then POST /api/street/deliver.
+// An errand for someone: go to (lon, lat) before expiresAt, then POST /api/street/errand/start for its game (030):
+// kind delivery, shopping, fixit, dogwalk, paperwork or moving; game parcels, shelf, pipes, timing or sort; level easy,
+// medium or hard.
 @json(strict)
 public struct StreetTask : json.Fields {
     @json(required) public long id
@@ -476,6 +478,8 @@ public struct StreetTask : json.Fields {
     @json(required) public double lat
     @json(required) public long pay
     @json(required) public string expiresAt
+    @json(required) public string game
+    @json(required) public string level
 }
 
 // POST /api/street/act: what happened (talk, directions, give, compliment, insult, hire, recruit).
