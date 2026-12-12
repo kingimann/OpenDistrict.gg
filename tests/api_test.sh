@@ -604,6 +604,43 @@ ok "$(curl -s $B/api/street/status -H "$SA" | jq .wanted)" "0" "a star fades aft
 PSQL "UPDATE settings SET value = CASE key WHEN 'street.crime_cooldown_s' THEN '120' WHEN 'street.pickpocket.taps' THEN '3' WHEN 'street.police_base' THEN '0.18' WHEN 'street.police_per_wanted' THEN '0.08' WHEN 'street.ped_cooldown_s' THEN '4' ELSE value END WHERE key LIKE 'street.%'" >/dev/null
 CH=$(chal pickpocket); ok "$(chal pickpocket | jq -r .error)" "lie low for a bit before trying again" "one attempt per street.crime_cooldown_s"
 
+echo "smarter street (028): profiles, notoriety, recognition, witness calls, police, gangs"
+PSQL "UPDATE players SET jailed_until = NULL, wanted = 0 WHERE id = $SID; DELETE FROM street_peds; UPDATE settings SET value = '0' WHERE key = 'street.ped_cooldown_s'" >/dev/null
+R=$(st look "{\"ped\":\"$TILE/L1\",\"at\":[-79.3850,43.6498],\"name\":\"Bo Hartley\",\"mood\":\"busy\"}"); echo "$R" | keep StreetLook
+ok "$(echo "$R" | jq -c '[(.occupation | length > 3), (.risk | test("low|medium|high")), (.reward | test("low|medium|high")), (.carrying | type)]')" '[true,true,true,"array"]' "look: who they seem to be, with risk and reward"
+ok "$(st look "{\"ped\":\"$TILE/L1\",\"at\":[-79.3850,43.6498],\"name\":\"Bo Hartley\",\"mood\":\"busy\"}" | jq -c '[.occupation, .wealth, .alertness]')" "$(echo "$R" | jq -c '[.occupation, .wealth, .alertness]')" "the same person looks the same every time"
+R=$(curl -s $B/api/street/status -H "$SA"); echo "$R" | keep StreetStatus
+ok "$(echo "$R" | jq '.notoriety > 0')" "true" "the crimes above made you notorious"
+PSQL "UPDATE players SET notoriety = 40, notoriety_at = now() - interval '6 days' WHERE id = $SID" >/dev/null
+ok "$(curl -s $B/api/street/status -H "$SA" | jq .notoriety)" "10.0" "notoriety halves every 3 days of staying clean"
+# a known criminal is recognised (the same people every time) and they may call the police
+PSQL "DELETE FROM police_reports WHERE player_id = $SID; UPDATE players SET notoriety = 100, notoriety_at = now() WHERE id = $SID; UPDATE settings SET value = '1' WHERE key = 'street.recognised_call'" >/dev/null
+KNOWN=""
+for i in 0 1 2 3 4 5 6 7; do
+  P="$TILE/$(WIN)/$i"
+  if [ "$(PSQL "SELECT street_recognises($SID, '$P', ST_SetSRID(ST_MakePoint(-79.385, 43.6498), 4326))")" = "t" ]; then KNOWN=$P; break; fi
+done
+R=$(st act "{\"ped\":\"$KNOWN\",\"at\":[-79.3850,43.6498],\"name\":\"Ari Fenby\",\"mood\":\"happy\",\"action\":\"talk\"}")
+ok "$(echo "$R" | jq -r .line)" "I know who you are. Stay away from me. (they are calling the police)" "someone who recognises you will not talk, and calls the police"
+R=$(curl -s $B/api/street/status -H "$SA")
+ok "$(echo "$R" | jq -c '[.report.reason, (.report.dueAt != null)]')" '["recognised",true]' "a police report at the place, with the time they arrive"
+PSQL "UPDATE police_reports SET due_at = now() - interval '1 second' WHERE player_id = $SID; UPDATE settings SET value = '1' WHERE key = 'street.police_catch_base'" >/dev/null
+C0=$(curl -s $B/api/me -H "$SA" | jq .cash)
+R=$(curl -s $B/api/street/status -H "$SA")
+ok "$(echo "$R" | jq -r '.police' | cut -c1-25)" "The police found you: a \$" "still there when they arrive: caught (a fine)"
+ok "$(( C0 > $(curl -s $B/api/me -H "$SA" | jq .cash) ))" "1" "the fine is paid"
+PSQL "INSERT INTO police_reports (player_id, ped, place, reason, due_at) VALUES ($SID, 'x', ST_SetSRID(ST_MakePoint(-79.30, 43.70), 4326), 'mug', now() - interval '1 second')" >/dev/null
+ok "$(curl -s $B/api/street/status -H "$SA" | jq -r .police)" "The police came, but you were long gone." "gone before they arrive: away with it"
+PSQL "UPDATE settings SET value = CASE key WHEN 'street.recognised_call' THEN '0.35' WHEN 'street.police_catch_base' THEN '0.35' ELSE '4' END WHERE key IN ('street.recognised_call', 'street.police_catch_base', 'street.ped_cooldown_s'); UPDATE players SET notoriety = 0 WHERE id = $SID" >/dev/null
+# gangs: our own names and colours, turf in 2 km tiles, members known by their ids
+R=$(st gangs '{"lon":-79.3850,"lat":43.6498}'); echo "$R" | keep StreetGangs
+ok "$(echo "$R" | jq -c '[(.gangs | length), (.gangs[0].name | startswith("The ")), (.gangs[0].colour | test("^#"))]')" '[3,true,true]' "three made-up gangs per area, each with a colour"
+TURF=$(PSQL "SELECT x || ' ' || y FROM generate_series(4570, 4600) x, generate_series(5970, 6000) y WHERE street_turf(x, y) IS NOT NULL LIMIT 1")
+TX=${TURF% *}; TY=${TURF#* }
+GP=$(PSQL "SELECT ST_AsText(ST_SetSRID(ST_MakePoint(($TX + 0.5) / 16384.0 * 360 - 180, degrees(atan(sinh(pi() * (1 - 2 * ($TY + 0.5) / 16384.0))))), 4326))")
+ok "$(PSQL "SELECT street_profile('1/1/5/g0', ST_GeomFromText('$GP', 4326))->>'occupation'")" "gang member" "on turf, a gN id is a gang member"
+ok "$(PSQL "SELECT street_profile('1/1/5/3', ST_GeomFromText('$GP', 4326))->>'occupation' <> 'gang member'")" "t" "an ordinary id there is not"
+
 echo "email sign-in through Supabase Auth (022_email_auth.sql; claims as Supabase's REST layer sets them after checking the token)"
 # On Supabase pgcrypto is in schema `extensions`, which the SQL API's search path names; a local PostgreSQL has it in
 # `public`. The same functions, in `extensions`, for this test database only.
@@ -683,6 +720,9 @@ touch /tmp/openwar_db_up; curl -s -o /dev/null http://127.0.0.1:18086/api/region
 rm -f /tmp/openwar_db_up; sleep 0.5; touch /tmp/openwar_db_up; sleep 5.5
 ok "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18086/api/regions)" "200" "dropped while idle, database back: reconnects and answers 200"
 kill $SINGLE $FWD; rm -f /tmp/openwar_db_up
+
+echo "no real brands in anything the game makes up (tests/brands.txt)"
+ok "$(python3 tests/brand_check.py env PGOPTIONS='-c search_path=openwar,public' PGPASSWORD=$CHECK_PASSWORD psql -qtA -h 127.0.0.1 -U openwar openwar_test | tail -1 | grep -c REAL)" "0" "every generated name, gang, person and line checked against the brand list"
 
 echo "the message contract: every answer saved above read back into its type (server/game/messages.okay)"
 for d in "$CT"/*/; do

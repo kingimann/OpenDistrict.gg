@@ -12,7 +12,7 @@ import { MOOD_COLOUR, MOOD_TEXT, type Person } from "./street.js";
 import { findRoute, estimate, durationText, distanceText, metersBetween } from "./travel.js";
 import type {
   ActionReply, Credentials, GameEvent, Inspection, PlaceOffer, PropertyBills, StartCity, TravelMode, TravelState, TileLoaded, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
-  Region, SearchHit, TokenReply, StreetChallenge, StreetContact, StreetOutcome, StreetPlace, StreetReply, StreetStatus,
+  Region, SearchHit, TokenReply, StreetChallenge, StreetContact, StreetGangs, StreetLook, StreetOutcome, StreetPlace, StreetReply, StreetStatus,
 } from "./generated/messages.js";
 
 function $<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -929,6 +929,7 @@ const REL_TEXT = (r: number): string => (r >= 6 ? "a friend" : r >= 3 ? "knows y
 
 function hideTalk(): void {
   $("talk").hidden = true;
+  $("talk-info").hidden = true;
   if (talkWith) map.releasePerson(talkWith.p.id);   // they walk on
   talkWith = null;
 }
@@ -939,10 +940,11 @@ function talkHead(): void {
   const mood = contact?.mood ?? p.mood;
   const dot = $("talk-dot");
   dot.className = `pdot ${p.kind === "police" ? "police" : ""}`;
-  dot.style.background = p.kind === "police" ? "" : MOOD_COLOUR[mood as keyof typeof MOOD_COLOUR] ?? "#888";
+  dot.style.background = p.kind === "police" ? "" : p.gang ? p.gang.colour : MOOD_COLOUR[mood as keyof typeof MOOD_COLOUR] ?? "#888";
   $("talk-name").textContent = p.kind === "car" ? "Police patrol" : p.kind === "police" ? `Officer ${p.name.split(" ")[1]}` : contact?.name ?? p.name;
-  $("talk-mood").textContent = p.kind === "walker" ? MOOD_TEXT[mood as keyof typeof MOOD_TEXT] ?? mood : "On patrol";
-  $("talk-mood").dataset.mood = p.kind === "walker" ? mood : "police";
+  $("talk-mood").textContent = p.gang ? p.gang.name : p.kind === "walker" ? MOOD_TEXT[mood as keyof typeof MOOD_TEXT] ?? mood
+    : p.responding ? "Answering a call" : "On patrol";
+  $("talk-mood").dataset.mood = p.kind === "walker" || p.kind === "gang" ? mood : "police";
   $("talk-rel").textContent = contact ? [REL_TEXT(contact.rel), contact.recruited ? "with you" : ""].filter(Boolean).join(" · ") : "";
 }
 
@@ -962,6 +964,9 @@ function talkActs(): void {
     if (!travel.trip) html += b("walkover", "Walk over", "gold");
   } else if (p.kind === "police") {
     html += b("talk", "Talk");
+  } else if (p.kind === "gang") {
+    html += b("talk", "Talk") + b("compliment", "Show respect") + b("insult", "Insult") + b("recruit", "Recruit")
+      + b("pickpocket", me.guest ? "🔒 Pickpocket" : "Pickpocket", "ghost crime") + b("mug", me.guest ? "🔒 Mug" : "Mug", "ghost crime");
   } else {
     html += b("talk", "Talk") + b("directions", "Directions") + b("give", "Give money") + b("compliment", "Compliment")
       + b("insult", "Insult") + b("hire", "Ask for work") + b("recruit", "Recruit")
@@ -981,6 +986,7 @@ map.onPerson((p: Person, lon, lat) => {
   $("talk-extra").innerHTML = "";
   talkHead();
   talkActs();
+  void lookAt(p);
   const card = $("talk");
   card.hidden = false;
   card.classList.remove("pop");
@@ -988,6 +994,50 @@ map.onPerson((p: Person, lon, lat) => {
   card.classList.add("pop");
 });
 $("talk-close").addEventListener("click", hideTalk);
+
+// What you can see of someone (server: street_look): who they look like, and the risk and reward of a crime against
+// them; how many people are watching and how near the police are come from the street drawn round them.
+async function lookAt(p: Person): Promise<void> {
+  const info = $("talk-info");
+  info.hidden = true;
+  if (!me || (p.kind !== "walker" && p.kind !== "gang")) return;
+  const body = streetBody({});
+  if (!body) return;
+  let l: StreetLook;
+  try {
+    l = await Api.post<StreetLook>("/api/street/look", body);
+  } catch {
+    return;   // gone, or an older server: the panel works without the details
+  }
+  if (!talkWith || talkWith.p.id !== p.id) return;
+  talkWith.contact = l.contact;
+  talkHead();
+  const near = map.around(talkWith.lon, talkWith.lat, 40);
+  const row = (k: string, v: string): string => `<dt>${k}</dt><dd>${esc(v)}</dd>`;
+  info.innerHTML = row("Looks like", `${l.occupation}, ${l.ageRange}`) + row("Doing", l.doing) + row("Dressed", l.wealth)
+    + row("Carrying", l.carrying.length ? l.carrying.join(", ") : "nothing you can see") + row("Paying attention", l.alertness)
+    + row("If crossed", l.reaction) + row("Company", near.people > 1 ? `in a group of ${near.people}` : "alone")
+    + row("Watching", near.people ? `${near.people} ${near.people === 1 ? "person" : "people"} nearby` : "no one")
+    + row("Police", Number.isFinite(near.police) ? `${distanceText(near.police)} away` : "none in sight")
+    + (l.recognises ? row("Knows you", "they recognise you") : "")
+    + `<div class="odds">Risk <span class="lvl ${l.risk}">${l.risk}</span> Reward <span class="lvl ${l.reward}">${l.reward}</span></div>`;
+  info.hidden = false;
+}
+
+// A tooltip for the mouse over someone: name, how they seem, gang.
+map.onHover((p, x, y) => {
+  const tip = $("ptip");
+  if (!p || p.kind === "traffic") {
+    tip.hidden = true;
+    return;
+  }
+  const what = p.gang ? p.gang.name : p.kind === "car" ? "Police patrol" : p.kind === "police" ? (p.responding ? "Answering a call" : "On patrol")
+    : MOOD_TEXT[p.mood];
+  tip.innerHTML = `<b>${esc(p.kind === "car" ? "Police patrol" : p.name)}</b>${esc(what)}${p.calling ? " · on the phone to the police" : ""}`;
+  tip.style.left = `${Math.min(x + 14, window.innerWidth - 250)}px`;
+  tip.style.top = `${y + 14}px`;
+  tip.hidden = false;
+});
 
 // The person's place now (they keep walking): what the server checks against where you are.
 function streetBody(extra: Record<string, unknown>): Record<string, unknown> | null {
@@ -1022,6 +1072,7 @@ async function streetAct(action: string, extra: Record<string, unknown> = {}): P
     $("talk-extra").innerHTML = extraHtml;
     if (me && r.cash !== me.cash) showPlayer({ ...me, cash: r.cash, reputation: r.reputation });
     showStreet(r.wanted, null, r.task);
+    void loadStreet();   // a witness may have called the police
   } catch (err) {
     if (await guestGate(err)) return;
     $("talk-line").textContent = message(err);
@@ -1145,15 +1196,61 @@ $("errand-done").addEventListener("click", async () => {
     toast(message(err), true);
   }
 });
+// Notoriety (how well known you are on the street) and an open police report: a countdown until the police get there.
+let reportTimer = 0, streetPoll = 0;
+function showHeat(s: StreetStatus): void {
+  const n = $("notoriety");
+  n.textContent = `Notoriety ${Math.round(s.notoriety)}`;
+  n.hidden = s.notoriety < 1;
+  window.clearInterval(reportTimer);
+  const r = s.report, chip = $("report");
+  map.setReport(r);
+  if (s.police) toast(s.police, s.police.includes("arrest") || s.police.includes("caught") ? true : "good");
+  if (!r) {
+    chip.hidden = true;
+  } else {
+    const tick = (): void => {
+      const left = (Date.parse(r.dueAt) - Date.now()) / 1000;
+      chip.textContent = left > 0 ? `📞 ${r.reason} · police in ${Math.ceil(left)} s` : "Police are searching the area";
+    };
+    tick();
+    chip.hidden = false;
+    reportTimer = window.setInterval(tick, 1000);
+  }
+  // while the police are coming or looking for you, check again (what they did comes back as `police`)
+  window.clearTimeout(streetPoll);
+  if (r || s.wanted > 0) {
+    const wait = r ? Math.max(3000, Math.min(15000, Date.parse(r.dueAt) - Date.now() + 1500)) : 30000;
+    streetPoll = window.setTimeout(() => void loadStreet(), wait);
+  }
+}
 async function loadStreet(): Promise<void> {
   if (!me) return;
   try {
     const s = await Api.get<StreetStatus>("/api/street/status");
     showStreet(s.wanted, s.jailedUntil, s.task);
+    showHeat(s);
   } catch {
     // older server: no street status
   }
 }
+
+// Gang turf round where the map looks (server: street_gangs): asked again when the view moves to another part of town.
+let turfAsked = "";
+async function loadTurf(): Promise<void> {
+  const c = map.centre;
+  if (map.currentZoom < 15) return;
+  const k = `${Math.round(c[0] * 20)}/${Math.round(c[1] * 20)}`;   // about every 5 km
+  if (k === turfAsked) return;
+  turfAsked = k;
+  try {
+    const g = await Api.post<StreetGangs>("/api/street/gangs", { lon: c[0], lat: c[1] });
+    map.addTurf(g.gangs);
+  } catch {
+    turfAsked = "";   // an older server, or offline: try again later
+  }
+}
+window.setInterval(() => void loadTurf(), 4000);
 
 // ---- the challenges: our own little games, played in the page, checked by the server
 
@@ -1177,6 +1274,8 @@ async function startChallenge(kind: "pickpocket" | "mug"): Promise<void> {
     toast(r.line, r.success ? "good" : true);
     if (me) showPlayer({ ...me, cash: r.cash });
     showStreet(r.wanted, r.jailedUntil, undefined);
+    map.scareAt(Number(body.at && (body.at as number[])[0]), Number(body.at && (body.at as number[])[1]));   // people run
+    void loadStreet();
   } catch (err) {
     toast(message(err), true);
   }

@@ -362,6 +362,18 @@ dialog.start input { display: block; width: 100%; margin: var(--s3) 0 var(--s2);
   color: #ffd66b; font-size: 15px; letter-spacing: 2px; }
 #errand { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-radius: var(--r2); background: var(--surface);
   border: 1px solid var(--gold-dark); font-size: 13px; max-width: min(420px, calc(100vw - 32px)); }
+#notoriety, #report { padding: 4px 10px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line, #3a3f48);
+  font-size: 13px; }
+#report { border-color: var(--blood); color: #ffd0c8; background: rgba(60, 18, 16, 0.92); }
+#ptip { position: fixed; z-index: 40; pointer-events: none; padding: 6px 9px; border-radius: 8px; background: rgba(14, 16, 20, 0.94);
+  border: 1px solid #3a3f48; font-size: 12px; line-height: 1.35; max-width: 240px; }
+#ptip b { display: block; font-size: 13px; }
+#talk-info { margin-top: var(--s2); display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 13px; }
+#talk-info dt { color: var(--muted); }
+#talk-info dd { margin: 0; }
+#talk-info .odds { grid-column: 1 / -1; display: flex; gap: 6px; margin-top: 4px; }
+.lvl { padding: 1px 8px; border-radius: 99px; font-size: 12px; border: 1px solid #3a3f48; }
+.lvl.low { color: #9fe0b0; } .lvl.medium { color: #ffd66b; } .lvl.high { color: #ff8f80; border-color: #6b2a26; }
 @media (max-width: 700px) { #streetbar { top: 128px; } }
 
 @keyframes cityIn { from { opacity: 0; transform: translate(-50%, -40%); } }

@@ -51,6 +51,11 @@ function CheckAs(string_view type, string_view text) -> string {
     if (type == "StreetChallenge") { return Check<messages.StreetChallenge>(text) }
     if (type == "StreetOutcome") { return Check<messages.StreetOutcome>(text) }
     if (type == "StreetStatus") { return Check<messages.StreetStatus>(text) }
+    if (type == "StreetReport") { return Check<messages.StreetReport>(text) }
+    if (type == "StreetGang") { return Check<messages.StreetGang>(text) }
+    if (type == "StreetGangTurf") { return Check<messages.StreetGangTurf>(text) }
+    if (type == "StreetGangs") { return Check<messages.StreetGangs>(text) }
+    if (type == "StreetLook") { return Check<messages.StreetLook>(text) }
     if (type == "RentOffer") { return Check<messages.RentOffer>(text) }
     if (type == "JobOffer") { return Check<messages.JobOffer>(text) }
     if (type == "List<StartCity>") { return Check<List<messages.StartCity>>(text) }
