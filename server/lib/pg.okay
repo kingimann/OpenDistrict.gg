@@ -253,12 +253,24 @@ function PutCStr(ref string out, string_view s) {
     out.PushByte(0)
 }
 
+// Appends the bytes b[from..to] to out one by one. The protocol buffer is bytes, not text: a string slice checks that
+// both ends fall on UTF-8 character boundaries and panics when they do not (a BackendKeyData's random secret key, or a
+// read that stops inside a multi-byte character, did that and ended the server with exit code 70).
+function PutBytes(ref string out, string_view b, unsigned long from, unsigned long to) {
+    unsigned long i = from
+    while (i < to) {
+        out.PushByte(b[i])
+        i++
+    }
+}
+
 // Writes the 4-byte length of the message that starts at `start` (its type byte is before `start`).
 function SetLength(ref string out, unsigned long start) {
     long n = (out.Length() - start) as long
-    string fixed = string(out.AsStr()[0..start])
+    string fixed = string("")
+    PutBytes(ref fixed, out.AsStr(), 0, start)
     PutI32(ref fixed, n)
-    fixed.Append(out.AsStr()[(start + 4)..out.Length()])
+    PutBytes(ref fixed, out.AsStr(), start + 4, out.Length())
     out = fixed
 }
 
@@ -397,7 +409,8 @@ public struct Conn {
     internal function Want(ref this, unsigned long need) throws PgError {
         while (buf.Length() - at < need) {
             if (at > 0 && at > 65536) {
-                string rest = string(buf.AsStr()[at..buf.Length()])
+                string rest = string("")
+                PutBytes(ref rest, buf.AsStr(), at, buf.Length())
                 buf = rest
                 at = 0
             }
@@ -429,7 +442,7 @@ public struct Conn {
         try Want(5 + bodyLen)
         string_view b2 = buf.AsStr()
         body.Clear()
-        body.Append(b2[(at + 5)..(at + 5 + bodyLen)])
+        PutBytes(ref body, b2, at + 5, at + 5 + bodyLen)
         at = at + 5 + bodyLen
         if (at == buf.Length()) {
             buf.Clear()
@@ -573,7 +586,9 @@ public struct Conn {
         if (kind != 82 || GetI32(body.AsStr(), 0) != want) {
             throw PgError.Protocol(string("SCRAM: an unexpected message"))
         }
-        return string(body.AsStr()[4..body.Length()])
+        string data = string("")
+        PutBytes(ref data, body.AsStr(), 4, body.Length())
+        return data
     }
 
     internal function Startup(ref this, Config cfg) throws PgError {

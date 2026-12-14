@@ -31,27 +31,58 @@ console.error = (...a: unknown[]): void => {
 
 let handler: ((r: Request) => Response | Promise<Response>) | null = null;
 let failed = "";
-const ready = (async () => {
+let restarts = 0;
+let wasmBytes: Uint8Array | null = null;
+// Starts the server; if it ever ends (a panic ends it with 70), the next request starts a fresh copy rather than the
+// isolate answering "the server program has ended" until Supabase recycles it.
+const start = async (): Promise<void> => {
   try {
-    const wasm = await Deno.readFile(new URL("./openwar.wasm", import.meta.url));
-    handler = await serveOkayScript(wasm, {
+    wasmBytes ??= await Deno.readFile(new URL("./openwar.wasm", import.meta.url));
+    let ended = false;
+    let mine: typeof handler = null;
+    mine = await serveOkayScript(wasmBytes, {
       env: { OPENWAR_THREADS: "0", OPENWAR_LISTEN: "0.0.0.0", ...env },
       tls: ca ? { caCerts: [ca] } : {},
       stdout: (t: string) => { keep(t); console.log(t.replace(/\n$/, "")); },
       stderr: (t: string) => console.error(t.replace(/\n$/, "")),
-      onExit: (code: number) => console.error(`the OpenWar server ended (exit code ${code})`),
+      onExit: (code: number) => {
+        console.error(`the OpenWar server ended (exit code ${code})`);
+        ended = true;
+        if (handler === mine || mine === null) {
+          handler = null;
+          ready = null;
+        }
+      },
     });
+    if (!ended) handler = mine;
+    failed = "";
   } catch (err) {
     failed = String(err);
     console.error("OpenWar did not start:", err);
   }
-})();
+};
+let ready: Promise<void> | null = start();
+// The server, started again if it has ended (at most once every 2 s, so a crash at start cannot spin).
+let lastStart = Date.now();
+const running = async (): Promise<void> => {
+  if (!ready) {
+    const wait = 2000 - (Date.now() - lastStart);
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    if (!ready) {
+      restarts++;
+      lastStart = Date.now();
+      console.error(`starting the OpenWar server again (restart ${restarts})`);
+      ready = start();
+    }
+  }
+  await ready;
+};
 
 Deno.serve(async (req: Request) => {
   const url = new URL(req.url);
   url.pathname = url.pathname.replace(/^\/openwar(?=\/|$)/, "") || "/";
   if (url.pathname === "/__edge") {
-    await ready;
+    await running();
     // ?try=/healthz: send that request into the server here, in this isolate, and report how it went
     const path = url.searchParams.get("try");
     let tried: unknown = null;
@@ -63,9 +94,15 @@ Deno.serve(async (req: Request) => {
         tried = { thrown: String(err) };
       }
     }
-    return Response.json({ ...edge, started: handler !== null, failed, tried, output: recent });
+    return Response.json({ ...edge, started: handler !== null, restarts, failed, tried, output: recent });
   }
-  await ready;
+  await running();
   if (!handler) return Response.json({ error: "the game server did not start" }, { status: 503 });
-  return handler(new Request(url, req));
+  const r = await handler(new Request(url, req));
+  // a request that found the server ending: try once more on a fresh one
+  if (r.status === 503 && !handler && req.method === "GET") {
+    await running();
+    if (handler) return (handler as (r: Request) => Response | Promise<Response>)(new Request(url, req));
+  }
+  return r;
 });
