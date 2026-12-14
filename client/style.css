@@ -567,3 +567,41 @@ body:has(#travelbar:not([hidden])) #toasts { bottom: 116px; }
 .thing.money b { font-size: 10.5px; }
 #stat-dirty { display: block; font-style: normal; font-size: 11px; line-height: 1; color: #e07a6a; margin-top: 1px; }
 #stat-dirty[hidden] { display: none; }
+
+/* ---- OpenDistrict.gg: the name, the live player count, and the account form (2026-12-14) */
+.brand small { font-size: .55em; letter-spacing: .06em; color: var(--muted); margin-left: 1px; }
+.online-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; background: var(--surface);
+  border: 1px solid var(--line); color: var(--muted); font-size: 12px; white-space: nowrap; }
+.online-pill i, #auth .online-line i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 0 rgba(76,154,98,.6);
+  animation: online-pulse 2s infinite; display: inline-block; }
+.online-pill b { color: var(--text); }
+@keyframes online-pulse { 70% { box-shadow: 0 0 0 6px rgba(76,154,98,0); } 100% { box-shadow: 0 0 0 0 rgba(76,154,98,0); } }
+@media (prefers-reduced-motion: reduce) { .online-pill i, #auth .online-line i { animation: none; } }
+@media (max-width: 640px) { #hud .online-pill { display: none; } }
+#auth .online-line { margin: var(--s2) 0 0; font-size: 13px; color: var(--muted); display: flex; align-items: center; justify-content: center; gap: 8px; }
+#auth .online-line b { color: var(--green-text); }
+#auth .center { text-align: center; }
+#auth #auth-guest-note { margin: 6px 0 0; }
+#auth .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: var(--s4); padding: 4px; border-radius: var(--r1);
+  background: var(--surface-2); }
+#auth .tabs button { padding: 8px; border: 0; border-radius: calc(var(--r1) - 2px); background: transparent; color: var(--muted); font-weight: 600; cursor: pointer; }
+#auth .tabs button[aria-selected="true"] { background: var(--surface-3, #2a2e36); color: var(--text); box-shadow: inset 0 -2px 0 var(--gold); }
+#auth.claim .tabs, #auth.claim .switch-line, #auth.claim #auth-guest-note { display: none; }
+#auth label > span:first-child { display: block; }
+#auth .field-hint { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
+#auth .field-hint.ok { color: var(--green-text); }
+#auth .field-hint.bad { color: var(--red-text); }
+#auth input[aria-invalid="true"] { border-color: var(--blood-hi); box-shadow: 0 0 0 2px rgba(207,58,48,.25); }
+#auth .pass-wrap { position: relative; display: block; }
+#auth .pass-wrap input { width: 100%; padding-right: 64px; }
+#auth .pass-wrap button { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); font-size: 12px; }
+#auth .auth-msg { margin: var(--s3) 0 0; padding: 10px 12px; border-radius: var(--r1); font-size: 14px; line-height: 1.4;
+  background: var(--surface-2); border-left: 3px solid var(--gold); }
+#auth .auth-msg b { display: block; margin-bottom: 2px; }
+#auth .auth-msg.bad { background: rgba(179,38,30,.14); border-left-color: var(--blood-hi); color: #f3c9c4; }
+#auth .auth-msg.bad b { color: var(--red-text); }
+#auth .auth-msg.good { background: rgba(76,154,98,.14); border-left-color: var(--ok); }
+#auth .auth-msg button { margin-top: 6px; }
+#auth .row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-top: var(--s3); }
+#auth .switch-line { text-align: center; margin: var(--s3) 0 0; color: var(--muted); font-size: 14px; }
+#auth-submit[aria-busy="true"] { opacity: .7; cursor: progress; }

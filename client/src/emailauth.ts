@@ -33,7 +33,18 @@ export function returnUrl(): string {
 async function call(path: string, method: string, body: unknown, bearer = ""): Promise<Record<string, unknown>> {
   const headers: Record<string, string> = { apikey: key, "Content-Type": "application/json" };
   if (bearer) headers.Authorization = "Bearer " + bearer;
-  const res = await fetch(site + "/auth/v1" + path, { method, headers, body: JSON.stringify(body) });
+  let res: Response;
+  try {
+    res = await fetch(site + "/auth/v1" + path, { method, headers, body: JSON.stringify(body) });
+  } catch {
+    // dropped or blocked: once more, then a plain message
+    await new Promise((r) => setTimeout(r, 900));
+    try {
+      res = await fetch(site + "/auth/v1" + path, { method, headers, body: JSON.stringify(body) });
+    } catch {
+      throw new AuthError("Can't reach the sign-in service. Check your internet connection and try again.", 0);
+    }
+  }
   let data: Record<string, unknown> = {};
   try {
     data = (await res.json()) as Record<string, unknown>;
@@ -47,8 +58,8 @@ async function call(path: string, method: string, body: unknown, bearer = ""): P
 function friendly(d: Record<string, unknown>, status: number): string {
   const code = String(d.error_code ?? d.code ?? "");
   const raw = String(d.msg ?? d.error_description ?? d.message ?? d.error ?? "");
-  if (code === "invalid_credentials" || /invalid login/i.test(raw)) return "That email and password don't match.";
-  if (code === "user_already_exists" || /already registered/i.test(raw)) return "That email already has an account: sign in instead.";
+  if (code === "invalid_credentials" || /invalid login/i.test(raw)) return "Wrong email or password.";
+  if (code === "user_already_exists" || /already registered/i.test(raw)) return "That email already has an account.";
   if (code === "weak_password" || /password should/i.test(raw)) {
     const why = ((d.weak_password as { reasons?: string[] } | undefined)?.reasons ?? []).join(" ");
     if (/characters/.test(why) || /contain/i.test(raw)) return "Use upper and lower case letters, a digit and a symbol in your password.";

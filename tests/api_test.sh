@@ -872,11 +872,11 @@ PSQL "INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'gym', 3,
 GYM=$(PSQL "SELECT id FROM venues WHERE property_id = 3")
 PSQL "UPDATE players SET loc = ST_SetSRID(ST_MakePoint(-79.3852, 43.6498), 4326), cash = 10000 WHERE id IN ($TI, $OI)" >/dev/null
 R=$(curl -s $B/api/train/status -H "$TA"); echo "$R" | keep TrainingStatus
-ok "$(echo "$R" | jq -c '[(.stats | length), ([.stats[].level] | unique), .energy, .energyMax, .regenPerHour, .places]')" '[12,[1],100,100,24,[]]' "twelve stats at level 1, full energy (+30, -6 an hour)"
+ok "$(echo "$R" | jq -c '[(.stats | length), ([.stats[].level] | unique), .energy, .energyMax, .regenPerHour, .places]')" '[17,[1],100,100,24,[]]' "seventeen stats at level 1 (twelve, and driving, negotiation, stealth, construction, logistics from 043), full energy (+30, -6 an hour)"
 ok "$(echo "$R" | jq -c '[.intensities[] | [.code, .energy, .minutes, .xp]]')" '[["light",5,1,5],["normal",15,5,20],["intensive",30,15,50],["extreme",50,30,90]]' "the four intensities"
 ok "$(tr "$TA" start "{\"place\":$GYM,\"stat\":\"strength\",\"intensity\":\"light\"}" | jq -r .error)" "walk there first: you have to be within 40 m" "training in person"
 PSQL "UPDATE players SET loc = (SELECT centroid FROM properties WHERE id = 3) WHERE id IN ($TI, $OI)" >/dev/null
-ok "$(curl -s $B/api/train/status -H "$TA" | jq -c '[.places[0].name, .places[0].stats, .places[0].fee, .places[0].mine]')" '["Granite Gym",["strength","endurance","stamina"],20,false]' "a gym in reach: what it trains and its fee"
+ok "$(curl -s $B/api/train/status -H "$TA" | jq -c '[.places[0].name, .places[0].stats, .places[0].fee, .places[0].mine]')" '["Granite Gym",["strength","endurance","stamina","construction"],20,false]' "a gym in reach: what it trains and its fee"
 ok "$(tr "$TA" start "{\"place\":$GYM,\"stat\":\"charisma\",\"intensity\":\"light\"}" | jq -r .error)" "a gym does not train charisma" "a gym trains the body"
 R=$(tr "$TA" start "{\"place\":$GYM,\"stat\":\"strength\",\"intensity\":\"light\"}"); echo "$R" | keep TrainingStatus
 ok "$(echo "$R" | jq -c '[.line, .session.stat, .session.xp, .energy]')" '["Light training at Granite Gym: back in 1 min (+5 XP).","strength",5,95]' "a light session: energy paid, back in a minute"
@@ -902,7 +902,7 @@ ok "$(tr "$TA" stop '{}' | jq -c '[.line, .session, .energy]')" '["You stopped t
 ok "$(PSQL "SELECT coalesce((SELECT xp FROM player_stats WHERE player_id = $TI AND stat = 'stamina'), 0)")" "0" "and nothing learned"
 # at home
 PSQL "UPDATE players SET home_property_id = 2, loc = (SELECT centroid FROM properties WHERE id = 2), energy = 100, energy_at = now() WHERE id = $TI" >/dev/null
-ok "$(curl -s $B/api/train/status -H "$TA" | jq -c '[(.home.stats | sort), .home.kit]')" '[["awareness","business","endurance","intelligence","speed","stamina","strength"],null]' "at home: basic training"
+ok "$(curl -s $B/api/train/status -H "$TA" | jq -c '[(.home.stats | sort), .home.kit]')" '[["awareness","business","endurance","intelligence","logistics","speed","stamina","strength"],null]' "at home: basic training"
 ok "$(tr "$TA" start '{"place":"home","stat":"charisma","intensity":"light"}' | jq -r .error)" "you cannot train that at home: find the right place" "charisma needs company"
 ok "$(tr "$TA" start '{"place":"home","stat":"strength","intensity":"light"}' | jq -c '[.session.place, .session.xp]')" '["Home",3]' "home with nothing: half the gain"
 PSQL "UPDATE training_sessions SET ends_at = now() - interval '1 second' WHERE player_id = $TI AND done_at IS NULL;
