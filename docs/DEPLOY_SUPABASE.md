@@ -15,7 +15,7 @@ browser ──HTTP(S)──▶ openwar-server (OkayScript) ──PostgreSQL over
 * Accounts: OpenWar's own (player name and password), or **email through the project's Supabase Auth**
   (`022_email_auth.sql`, owner 2026-12-12: "Share Supabase sign-in"). Auth is shared with OkayEngine, so the only Auth
   setting changed for OpenWar is the redirect allow-list: `https://kingimann.github.io/OpenWar/` and
-  `https://kingimann.github.io/OpenWar/*` were added (for password-reset and confirmation links); nothing else. The page
+  `https://kingimann.github.io/OpenWar/*` were added (and the same for `https://kingimann.github.io/OpenDistrict.gg/` after the repository was renamed, 2026-12-14) (for password-reset and confirmation links); nothing else. The page
   passes `redirect_to`. Each Auth user that plays has one `openwar.players` row (`auth_user`). Project-wide on
   2026-12-12: email confirmation is off (sign-ups are confirmed at once, so an email address is not proven) and Auth
   uses Supabase's built-in mailer (a few emails an hour for the whole project): both are the project owner's call.

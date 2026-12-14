@@ -20,7 +20,7 @@ pg_cron ──▶ run_income() every minute (SQL)            pg_cron + pg_net �
 | **Game API in SQL, for now** (owner, 2026-12-12: "we can do sql now while we wait for webassembly") | **Live:** `server/migrations/009_sql_api.sql` + `deploy/supabase_api.sql`. The page calls `POST /rest/v1/rpc/openwar_api` with `{method, path, query, body, token}` and gets `{status, body}`, the same paths and JSON as `server/game/api.okay` (each handler's query moved into a SQL function). Tested through the REST interface on the project: sign-up, sign-in, wrong password, me, regions, map buildings/roads/areas, search, buy, buy twice (409), upgrade, owned list, sell, sell again (403), ledger, leaderboard, events, logout; 5 players buying one building at once: 1 bought, 4 got 409; the real page in headless Chromium: map drawn, sign-up worked. Test players removed. New passwords are bcrypt here (the OkayScript server re-hashes them to PBKDF2 at the next sign-in). Switch back: remove `rpc` from `deploy/pages-config.json` once the Edge Function runs |
 | Game API as an Edge Function (OkayScript → wasm32, Deno host) | **Waiting for the engine** (wasm session). OpenWar's needs were sent to it: request/response bridge, outbound TCP + TLS to the pooler, sync crypto (SHA-256, HMAC, PBKDF2, Argon2id in libsodium's format), env, clock |
 | Map streaming on Supabase | Planned: an Edge Function fetches the Overpass tile; PostgreSQL parses and loads it (keeps Edge CPU low) |
-| **Serving the web page** | **GitHub Pages** (owner's choice, 2026-12-12): `.github/workflows/pages.yml` builds `client/` and publishes it with `deploy/pages-config.json` (Supabase URL and publishable key only). **Live** at https://kingimann.github.io/OpenWar/ (Pages on, PR #1 merged, 2026-12-12); game calls go to the SQL API above |
+| **Serving the web page** | **GitHub Pages** (owner's choice, 2026-12-12): `.github/workflows/pages.yml` builds `client/` and publishes it with `deploy/pages-config.json` (Supabase URL and publishable key only). **Live** at https://kingimann.github.io/OpenDistrict.gg/ (Pages on, PR #1 merged, 2026-12-12; the repository was renamed from OpenWar to OpenDistrict.gg on 2026-12-14, which moved the page from /OpenWar/); game calls go to the SQL API above |
 | One-thread server for Edge (`OPENWAR_THREADS=0`) | **Done and tested** (api_test): serves on the main thread, no migrations, no jobs thread, `/api/stream` answers 501 (Realtime instead), CORS for the Pages origin |
 | Password hashing that Edge can do | **Done:** PBKDF2-SHA256, 600,000 rounds (WebCrypto has it; Argon2id is not available there). Older Argon2id and bcrypt hashes are replaced at the next sign-in |
 
@@ -39,10 +39,10 @@ file has to come from somewhere else (any static host), while everything else st
 
 ## What the owner must do once
 
-1. **Turn on Pages:** GitHub, repository kingimann/OpenWar, Settings, Pages, "Build and deployment", Source:
+1. **Turn on Pages:** GitHub, repository kingimann/OpenDistrict.gg, Settings, Pages, "Build and deployment", Source:
    **GitHub Actions**. (The repository is public, so Pages is free.)
 2. **Merge PR #1** into the default branch: the workflow publishes on pushes to it (GitHub only lets the default branch
-   deploy to the github-pages environment). The page is then at https://kingimann.github.io/OpenWar/.
+   deploy to the github-pages environment). The page is then at https://kingimann.github.io/OpenDistrict.gg/.
 
 ## What the page can do before the Edge Function exists
 
