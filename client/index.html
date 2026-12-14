@@ -8,8 +8,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="OpenWar">
-<title>OpenWar</title>
+<meta name="apple-mobile-web-app-title" content="OpenDistrict">
+<title>OpenDistrict.gg</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -22,6 +22,7 @@
 #splash.gone { opacity: 0; pointer-events: none; }
 #splash .logo { font: 700 30px "Iowan Old Style", Palatino, Georgia, serif; letter-spacing: .24em; }
 #splash .logo span { color: #d4a843; }
+#splash .logo small { font-size: 16px; letter-spacing: .08em; color: #9a968d; }
 #splash svg { width: min(340px, 80vw); height: auto; }
 #splash .sky path { fill: none; stroke: #d4a843; stroke-width: 2; stroke-linejoin: round; stroke-dasharray: 900;
   stroke-dashoffset: 900; animation: draw 2.4s ease-out forwards; }
@@ -38,7 +39,7 @@
 </head>
 <body>
 <div id="splash" role="status" aria-live="polite">
-  <div class="logo">OPEN<span>WAR</span></div>
+  <div class="logo">OPEN<span>DISTRICT</span><small>.gg</small></div>
   <svg class="sky" viewBox="0 0 340 120" aria-hidden="true">
     <path d="M10 110 V70 H34 V50 H58 V110 M64 110 V30 H96 V110 M102 110 V58 L118 44 L134 58 V110 M140 110 V14 H160 V6 H176 V14 H196 V110 M202 110 V48 H232 V110 M238 110 V36 L262 24 L286 36 V110 M292 110 V64 H330 V110"/>
     <rect class="w" x="72" y="40" width="6" height="8"/><rect class="w" x="84" y="56" width="6" height="8"/>
@@ -79,7 +80,8 @@
 <canvas id="map" aria-label="City map"></canvas>
 
 <header id="hud">
-  <div class="brand">OPEN<span>WAR</span></div>
+  <div class="brand">OPEN<span>DISTRICT</span><small>.gg</small></div>
+  <span id="online" class="online-pill" hidden title="Players on now"><i></i><b id="online-n">0</b> online</span>
   <form id="search" autocomplete="off">
     <svg class="i"><use href="#i-search"/></svg>
     <input id="search-input" type="search" placeholder="Search a city, street or P-code" aria-label="Search" autocomplete="off" spellcheck="false">
@@ -180,32 +182,41 @@
 </div>
 
 <dialog id="auth">
-  <form id="auth-form" method="dialog">
+  <form id="auth-form" method="dialog" novalidate>
     <div class="hero">
-      <div class="brand">OPEN<span>WAR</span></div>
-      <p>Build a property empire on the real world map. Everything in the game is fictional.</p>
+      <div class="brand">OPEN<span>DISTRICT</span><small>.gg</small></div>
+      <p>Build an empire on the real world map. Everything in the game is fictional.</p>
+      <p class="online-line" id="auth-online" hidden></p>
     </div>
     <div class="perks">
       <div><svg class="i"><use href="#i-map"/></svg>Any city on Earth</div>
       <div><svg class="i"><use href="#i-building"/></svg>Buy real buildings</div>
       <div><svg class="i"><use href="#i-coins"/></svg>Earn every hour</div>
     </div>
-    <button type="button" class="gold big wide" id="auth-guest">Play now, no sign-up</button>
+    <button type="button" class="gold big wide" id="auth-guest">Play now as a guest</button>
+    <p class="muted small-print center" id="auth-guest-note">No sign-up. You can save your progress with an account later.</p>
     <div class="divider">or with an account</div>
+    <div class="tabs" role="tablist" id="auth-tabs">
+      <button type="button" role="tab" id="auth-tab-in">Sign in</button>
+      <button type="button" role="tab" id="auth-tab-new">Create account</button>
+    </div>
     <h2 id="auth-title">Welcome back</h2>
-    <label id="auth-email-row" hidden>Email <input id="auth-email" name="email" type="email" maxlength="254" autocomplete="email"></label>
-    <label id="auth-user-row"><span id="auth-user-label">Username</span> <input id="auth-user" name="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_\-]+" autocomplete="username"></label>
-    <label>Password <input id="auth-pass" name="password" type="password" required minlength="8" maxlength="72" autocomplete="current-password"></label>
-    <p id="auth-error" class="error" hidden></p>
-    <p id="auth-note" class="muted small-print" hidden></p>
+    <label id="auth-email-row" hidden><span>Email</span> <input id="auth-email" name="email" type="email" maxlength="254" autocomplete="email" inputmode="email"></label>
+    <label id="auth-user-row"><span id="auth-user-label">Username</span> <input id="auth-user" name="username" maxlength="254" autocomplete="username" autocapitalize="off" spellcheck="false">
+      <small class="field-hint" id="auth-user-hint" hidden></small></label>
+    <label id="auth-name-row" hidden><span>Your name</span> <input id="auth-name" name="name" maxlength="40" autocomplete="name">
+      <small class="field-hint">Shown to your friends, not on leaderboards.</small></label>
+    <label id="auth-pass-row"><span>Password</span>
+      <span class="pass-wrap"><input id="auth-pass" name="password" type="password" maxlength="72" autocomplete="current-password">
+      <button type="button" class="link small" id="auth-show" aria-label="Show password">Show</button></span>
+      <small class="field-hint" id="auth-pass-hint" hidden>At least 8 characters.</small></label>
+    <div id="auth-error" class="auth-msg bad" role="alert" hidden></div>
+    <div id="auth-note" class="auth-msg" role="status" hidden></div>
     <div class="row">
-      <button type="submit" class="ghost" id="auth-submit" value="login">Sign in</button>
-      <button type="button" class="link" id="auth-switch">Create an account</button>
-    </div>
-    <div class="alt" id="auth-alt" hidden>
+      <button type="submit" class="gold" id="auth-submit" value="login">Sign in</button>
       <button type="button" class="link" id="auth-forgot">Forgot password?</button>
-      <button type="button" class="link" id="auth-mode">Use a player name instead</button>
     </div>
+    <p class="switch-line"><span id="auth-switch-text">No account yet?</span> <button type="button" class="link" id="auth-switch">Create one</button></p>
     <div class="foot"><button type="button" class="link" id="auth-cancel">Just look around</button></div>
   </form>
 </dialog>

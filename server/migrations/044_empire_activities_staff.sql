@@ -92,7 +92,7 @@ ALTER TABLE activity_runs ENABLE ROW LEVEL SECURITY;
 CREATE UNIQUE INDEX activity_runs_one ON activity_runs (player_id) WHERE NOT done;
 CREATE INDEX activity_runs_player ON activity_runs (player_id, id DESC);
 
--- Goods: raw materials, parts, products and contraband, traded on the market and moved between businesses (043).
+-- Goods: raw materials, parts, products and contraband, traded on the market and moved between businesses (045).
 CREATE TABLE goods (
     code       text PRIMARY KEY,
     name       text NOT NULL,

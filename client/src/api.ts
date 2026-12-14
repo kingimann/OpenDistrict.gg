@@ -77,7 +77,33 @@ export function setToken(t: string): void {
   for (const f of tokenListeners) f(t);
 }
 
+// A request that never reached the server (offline, blocked, dropped): fetch throws a TypeError ("Failed to fetch",
+// "Load failed", "NetworkError ..."). Such a request is tried once more after a short wait before giving up.
+export class NetworkError extends Error {
+  constructor() {
+    super("Can't reach the game server. Check your internet connection and try again.");
+  }
+}
+export function isNetworkError(e: unknown): boolean {
+  return e instanceof NetworkError || (e instanceof TypeError && /fetch|network|load failed/i.test(e.message));
+}
+
 async function send(method: string, path: string, body: unknown, auth: boolean, bearer = "", via: Rpc | null = rpc): Promise<{ status: number; data: unknown }> {
+  try {
+    return await sendOnce(method, path, body, auth, bearer, via);
+  } catch (e) {
+    if (!isNetworkError(e)) throw e;
+    await new Promise((r) => setTimeout(r, 900));
+    try {
+      return await sendOnce(method, path, body, auth, bearer, via);
+    } catch (e2) {
+      if (isNetworkError(e2)) throw new NetworkError();
+      throw e2;
+    }
+  }
+}
+
+async function sendOnce(method: string, path: string, body: unknown, auth: boolean, bearer = "", via: Rpc | null = rpc): Promise<{ status: number; data: unknown }> {
   if (via) {
     const headers: Record<string, string> = { apikey: via.key, "Content-Type": "application/json" };
     // a Supabase Auth user's access token (email sign-in): Supabase checks it and the game reads who it is
@@ -162,4 +188,10 @@ export async function getBlock<T>(layer: string, z: number, bx: number, by: numb
     return (await res.json()) as T;
   }
   return call<T>("GET", `/api/map/block?${q}`, undefined, false);
+}
+
+// Endpoints written only in SQL (migration 041: the username check, the sign-in hint, the live player count): through
+// Supabase's REST layer when the page has it, else the game server itself.
+export function sql<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
+  return call<T>(method, path, body, false, "", supa ?? rpc);
 }

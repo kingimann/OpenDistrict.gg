@@ -18,7 +18,7 @@ INSERT INTO settings (key, value) VALUES
     ('empire.settle_minutes', '5'),          -- the sweep settles players not settled for this long
     ('empire.active_days', '30'),            -- ... who visited within this many days
     ('empire.notes_keep', '150'),
-    ('empire.price_index', '1'),             -- costs in the empire scale with this (economy controls, migration 045)
+    ('empire.price_index', '1'),             -- costs in the empire scale with this (economy controls, a later empire migration)
     ('empire.index_min', '0.8'),
     ('empire.index_max', '3'),
     ('empire.money_target_growth', '0.04'),  -- per day, money per active player

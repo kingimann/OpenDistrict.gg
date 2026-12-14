@@ -1,6 +1,6 @@
 {
-  "name": "OpenWar",
-  "short_name": "OpenWar",
+  "name": "OpenDistrict.gg",
+  "short_name": "OpenDistrict",
   "description": "A multiplayer real-estate strategy game on the real world map.",
   "start_url": "./",
   "scope": "./",
