@@ -26,6 +26,7 @@ SOC() { curl -s -XPOST "$B/api/$1" -H "$J" -H "Authorization: Bearer $2" -d "$3"
 
 PSQL "DROP SCHEMA IF EXISTS openwar CASCADE" 2>/dev/null
 ./build/openwar-server migrate >/dev/null || { echo "migrate failed"; exit 1; }
+PSQL "UPDATE settings SET value = '0' WHERE key = 'phone.starter_tier'" >/dev/null   # no starter phone (069): these start from no phone
 OPENWAR_DB_PORT=5432 OPENWAR_DB_USER=openwar OPENWAR_DB_PASSWORD=$CHECK_PASSWORD ./build/openwar-import region test-city "Test City" CA -79.40 43.64 -79.37 43.66 >/dev/null
 OPENWAR_DB_PORT=5432 OPENWAR_DB_USER=openwar OPENWAR_DB_PASSWORD=$CHECK_PASSWORD ./build/openwar-import load test-city tests/fixtures/overpass_small.json >/dev/null
 LOG=$(mktemp)

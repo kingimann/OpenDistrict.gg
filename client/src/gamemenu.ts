@@ -316,8 +316,13 @@ body:has(#gm:not([hidden]):not([data-section=inventory])) #hotbar { display: non
   #gm .gm-stats [data-stat=worth] { display: none; }
   #gm .gm-content > #inv { padding: 10px 12px 12px; }
   #gm #training .tr-head, #gm #training .tr-body { padding-left: 14px; padding-right: 14px; }
-  /* the hotbar sits under the inventory on a phone: leave it room */
-  #gm[data-section=inventory] .gm-content { padding-bottom: 92px; }
+  /* on a phone the pockets are the hotbar's cells, right here: the floating hotbar would only cover them */
+  body:has(#gm:not([hidden])[data-section=inventory]) #hotbar { display: none; }
+  #gm[data-section=inventory] .gm-content { padding-bottom: 16px; }
+  /* a smaller figure, so the pockets and what you wear show without scrolling */
+  #gm #inv .kian-canvas { height: min(240px, 30vh); }
+  #gm #inv .doll { min-height: 0; padding-top: 6px; }
+  #gm #inv .doll-wrap .eqs .slot { min-height: 0; }
 }
 @media (prefers-reduced-motion: reduce) { #gm .gm-shade, #gm .gm-win { animation: none; } }
 `;

@@ -718,5 +718,5 @@ body:has(#travelbar:not([hidden])) #toasts { bottom: 116px; }
   #inv .inv-body.two .doll-wrap .eqs { grid-template-columns: repeat(3, 1fr); gap: 6px; }
   #inv .inv-body.two .doll-wrap .slot { aspect-ratio: auto; height: 46px; }
 }
-/* a phone: room under the inventory for the hotbar that floats over its bottom, so the last rows and the drop strip scroll clear */
-@media (max-width: 640px) { body #gm .gm-content > #inv { padding-bottom: 150px; } }
+/* a phone: the hotbar is hidden in the inventory (its cells are the pockets, shown there), so only a little room below */
+@media (max-width: 640px) { body #gm .gm-content > #inv { padding-bottom: 24px; } }

@@ -19,6 +19,7 @@ ok() { if [ "$1" = "$2" ]; then pass=$((pass+1)); echo "  pass  $3"; else fail=$
 
 PSQL "DROP SCHEMA IF EXISTS openwar CASCADE" 2>/dev/null
 ./build/openwar-server migrate >/dev/null || { echo "migrate failed"; exit 1; }
+PSQL "UPDATE settings SET value = '0' WHERE key = 'phone.starter_tier'" >/dev/null   # no starter phone (069): these start from no phone
 LOG=$(mktemp)
 ./build/openwar-server > "$LOG" 2>&1 & SERVER=$!
 trap 'kill $SERVER 2>/dev/null; rm -f "$LOG"' EXIT
@@ -105,6 +106,18 @@ echo "the client's view"
 R=$(iv me '{}')
 ok "$(echo "$R" | jq -c '[.me.items[] | select(.w == null or .h == null or .rot == null)] | length')" "0" "every thing says its size and whether it is turned"
 ok "$(echo "$R" | jq -c '[.me.sections | length, (.[0].offset)]')" '[4,0]' "sections in order: pockets, jacket, jeans, bag"
+
+echo "a starter phone (069)"
+PSQL "UPDATE settings SET value = '1' WHERE key = 'phone.starter_tier'" >/dev/null
+T2=$(curl -s -XPOST $B/api/register -H "$J" -d '{"username":"newcomer","password":"newcomer-password-1"}' | jq -r .token)
+P2=$(PSQL "SELECT id FROM players WHERE username = 'newcomer'")
+ok "$(PSQL "SELECT tier || ':' || state || ':' || paid FROM player_phones WHERE player_id = $P2")" "1:held:0" "a new player has a flip phone, free"
+ok "$(curl -sS -XPOST $B/api/inv/me -H "$J" -H "Authorization: Bearer $T2" -d '{}' | jq -c '[.me.items[] | select(.kind == "phone_1") | .slot]')" "[0]" "in the first pocket"
+ok "$(PSQL "SELECT count(*) FROM phone_texts WHERE player_id = $P2 AND body LIKE 'Welcome! Here is a flip phone%'")" "1" "with a welcome text and their number"
+PSQL "SELECT phone_starter($P2)" >/dev/null
+ok "$(PSQL "SELECT count(*) FROM player_phones WHERE player_id = $P2")" "1" "only once"
+PSQL "UPDATE settings SET value = '0' WHERE key = 'phone.starter_tier'" >/dev/null
+ok "$(PSQL "SELECT count(*) FROM player_phones WHERE player_id = $P")" "0" "none for a player made while it was off (phone.starter_tier 0)"
 
 echo
 echo "$pass passed, $fail failed"

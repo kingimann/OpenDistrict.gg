@@ -87,7 +87,7 @@ const check = (cond, what) => { if (!cond) { console.error('FAIL', what); proces
   await open(B.p);
   await B.p.screenshot({ path: `${out}/doll-3-phone.png` });
   const box = await B.p.$eval('#inv-doll .kian-canvas', (e) => { const r = e.getBoundingClientRect(); return [r.width, r.height]; });
-  check(box[0] > 120 && box[1] > 200 && box[0] <= 390, 'phone: the character fits ' + box.map(Math.round).join('×'));
+  check(box[0] > 70 && box[1] > 150 && box[0] <= 390, 'phone: the character fits (smaller, so the pockets show) ' + box.map(Math.round).join('×'));
 
   await b.close();
   if (errs.length) { console.error('page errors:\n' + errs.join('\n')); process.exitCode = 1; }
