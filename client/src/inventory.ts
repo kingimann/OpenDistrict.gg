@@ -71,6 +71,8 @@ const ICON: Record<string, string> = {
   bottle: "M10 2h4v3l1.5 2v14h-7V7L10 5zM8.5 11h7",
   can: "M7 5h10v15H7zM7 8h10M7 17h10M10 3h4",
   sandwich: "M3 15l9-9 9 9zM3 15v3h18v-3M6 15h12",
+  card: "M3 6.5h18v11H3zM3 10h18M6 14.5h4M14.5 14.5h3",
+  ccard: "M3 6.5h18v11H3zM3 10h18M6 14h3M13 14.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M16 14.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0",
   bandage: "M4.5 14.5l10-10a3 3 0 0 1 4.2 4.2l-10 10a3 3 0 0 1-4.2-4.2zM9 10l5 5M10.5 12h.01M12 10.5h.01M12 13.5h.01M13.5 12h.01",
   firstaid: "M4 7h16v13H4zM9 7V4.5h6V7M12 10.5v6M9 13.5h6",
   chips: "M6 3h12l-1 18H7zM9 9l6 6M15 9l-6 6",

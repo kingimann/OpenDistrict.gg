@@ -2564,6 +2564,7 @@ $("placecard").addEventListener("click", async (e) => {
     placeOpen = null;
     enterPlace({ id: p.id, name: p.name, kind: p.kind }, {
       post: Api.post,
+      get: Api.get,
       key: newKey,
       money: () => ({ cash: me?.cash ?? 0, bank: me?.bank ?? 0 }),
       onMoney: (cash, bank) => { if (me) showPlayer({ ...me, cash, bank }); },
