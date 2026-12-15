@@ -30,8 +30,8 @@ const check = (cond, what) => { if (!cond) { console.error('FAIL', what); proces
     const me = await p.evaluate(async (t) => (await fetch('/api/me', { headers: { Authorization: 'Bearer ' + t } })).json(), token);
     return { p, id: me.id };
   };
-  // the drawing without the pose (it breathes, so transforms change from frame to frame)
-  const doll = (p) => p.$eval('#inv-doll svg', (s) => s.outerHTML.replace(/ transform="[^"]*"/g, ''));
+  // the drawing without the pose (it breathes and blinks, so transforms and the lids change from frame to frame)
+  const doll = (p) => p.$eval('#inv-doll svg', (s) => s.outerHTML.replace(/ transform="[^"]*"/g, '').replace(/(data-p="lids") opacity="[^"]*"/g, "$1"));
   const open = async (p) => {
     if (await p.isVisible('#inv')) await p.click('#inv-close');
     await p.click('#btn-inv'); await p.waitForSelector('#inv-doll svg');
