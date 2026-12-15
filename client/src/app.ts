@@ -1130,8 +1130,20 @@ async function openTravelSheet(dest: { lon: number; lat: number; property?: numb
   // into the building when the destination is one (server 068): the route ends inside, not on the street outside
   const plan_ = (): ReturnType<typeof findRoute> => {
     const door = map.walkInPoint(dest.lon, dest.lat, dest.property ?? 0);
-    return findRoute(map.roadLines(), from, door ?? [dest.lon, dest.lat], 8000, door !== null);
+    // out through the door of the building we stand in, in through the destination's
+    const fromRing = map.buildingRing(from[0], from[1]);
+    const toRing = door ? map.buildingRing(door[0], door[1], dest.property ?? 0) : null;
+    return findRoute(map.roadLines(), from, door ?? [dest.lon, dest.lat], 8000, door !== null, fromRing, toRing);
   };
+  // every street between here and there (not only those on screen), and the buildings at both ends
+  openProperty = 0;
+  openPanel(`<h2>${esc(dest.label)}</h2><p class="sub">Finding the way there…</p>`);
+  await Promise.all([
+    map.loadAround("roads", from, [dest.lon, dest.lat]),
+    map.loadAround("buildings", from, from, 0.0015, 20, 6000),
+    map.loadAround("buildings", [dest.lon, dest.lat], [dest.lon, dest.lat], 0.0015, 20, 6000),
+  ]);
+  if (travel?.trip) return;
   let plan = plan_();
   // the streets in between may still be loading: show the sheet waiting and try again as they arrive
   for (let tries = 0; !plan && tries < 10; tries++) {

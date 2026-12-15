@@ -19,6 +19,24 @@ const JOIN_M = 4;               // road ends this close to another road are join
 const ATTACH_M = 120;           // the start and the destination may be this far from a street
 const DOOR_M = 140;             // a leg into or out of a building at either end (travel.door_m on the server: 150)
 const ON_ROAD_M = 6;            // an end this near a street is on it: no leg
+const SERVER_ROAD_M = 14;       // the server counts a point this near a road as on it (travel.road_m: 15)
+
+// A building's door: the point of its outline nearest a street (sampled every couple of metres along the outline),
+// with that street point. So a walk out of or into a building goes through its front, not across its neighbours.
+function doorOf(ring: Float64Array, grid: SegmentGrid, mPerUnit: number): { x: number; y: number; road: { s: Segment; x: number; y: number }; m: number } | null {
+  let best: { x: number; y: number; road: { s: Segment; x: number; y: number }; m: number } | null = null;
+  const step = 2 / mPerUnit;
+  for (let i = 0; i + 3 < ring.length; i += 2) {
+    const ax = ring[i]!, ay = ring[i + 1]!, bx = ring[i + 2]!, by = ring[i + 3]!;
+    const len = Math.hypot(bx - ax, by - ay), k = Math.max(1, Math.ceil(len / step));
+    for (let j = 0; j <= k; j++) {
+      const x = ax + (bx - ax) * j / k, y = ay + (by - ay) * j / k;
+      const hit = grid.nearest(x, y, ATTACH_M / mPerUnit);
+      if (hit && (!best || hit.d2 < best.m * best.m / (mPerUnit * mPerUnit))) best = { x, y, road: hit, m: Math.sqrt(hit.d2) * mPerUnit };
+    }
+  }
+  return best;
+}
 
 interface Graph {
   xs: number[];
@@ -110,8 +128,10 @@ function attach(g: Graph, s: Segment, x: number, y: number): number {
 
 // The walking route from `from` to `to` (degrees) over `lines`, or null when the loaded streets do not connect them.
 // `into`: `to` is a building to walk into (the route ends there, not on the street outside).
+// `fromRing` / `toRing`: the outline (world units) of the building the walk starts in / goes into, when known: the
+// route then goes through the building's door (the outline's point nearest a street) rather than straight across.
 export function findRoute(lines: Array<{ k: string; pts: Float64Array }>, from: [number, number], to: [number, number],
-                          maxMeters: number, into = false): RoutePlan | null {
+                          maxMeters: number, into = false, fromRing: Float64Array | null = null, toRing: Float64Array | null = null): RoutePlan | null {
   const mPerUnit = EARTH * Math.cos((from[1] * Math.PI) / 180);
   const g: Graph = { xs: [], ys: [], adj: [], key: new Map() };
   const grid = new SegmentGrid(40 / mPerUnit);
@@ -141,8 +161,14 @@ export function findRoute(lines: Array<{ k: string; pts: Float64Array }>, from: 
     }
   });
   const fx = lonToX(from[0]), fy = latToY(from[1]), tx = lonToX(to[0]), ty = latToY(to[1]);
-  const a = grid.nearest(fx, fy, ATTACH_M / mPerUnit);
-  const b = grid.nearest(tx, ty, ATTACH_M / mPerUnit);
+  // out through the door of the building we are in (when that door is by a street the server counts it on), and in
+  // through the destination's door
+  const outDoor = fromRing ? doorOf(fromRing, grid, mPerUnit) : null;
+  const useOut = outDoor && outDoor.m <= SERVER_ROAD_M && Math.hypot(outDoor.x - fx, outDoor.y - fy) * mPerUnit <= DOOR_M ? outDoor : null;
+  const inDoor = into && toRing ? doorOf(toRing, grid, mPerUnit) : null;
+  const useIn = inDoor && Math.hypot(inDoor.x - inDoor.road.x, inDoor.y - inDoor.road.y) * mPerUnit <= DOOR_M ? inDoor : null;
+  const a = useOut ? { ...useOut.road, d2: 0 } : grid.nearest(fx, fy, ATTACH_M / mPerUnit);
+  const b = useIn ? { ...useIn.road, d2: 0 } : grid.nearest(tx, ty, ATTACH_M / mPerUnit);
   if (!a || !b) return null;
   const start = attach(g, a.s, a.x, a.y);
   const goal = attach(g, b.s, b.x, b.y);
@@ -157,7 +183,14 @@ export function findRoute(lines: Array<{ k: string; pts: Float64Array }>, from: 
     points.push(lon, lat);
   };
   add(from[0], from[1]);
-  let meters = Math.hypot(g.xs[start]! - fx, g.ys[start]! - fy) * mPerUnit;
+  let meters = 0;
+  let sx0 = fx, sy0 = fy;
+  if (useOut) {   // inside to the door
+    meters += Math.hypot(useOut.x - fx, useOut.y - fy) * mPerUnit;
+    add(round7(xToLon(useOut.x)), round7(yToLat(useOut.y)));
+    sx0 = useOut.x; sy0 = useOut.y;
+  }
+  meters += Math.hypot(g.xs[start]! - sx0, g.ys[start]! - sy0) * mPerUnit;
   let px = g.xs[start]!, py = g.ys[start]!;
   add(round7(xToLon(px)), round7(yToLat(py)));
   for (const i of path) {
@@ -167,11 +200,21 @@ export function findRoute(lines: Array<{ k: string; pts: Float64Array }>, from: 
     py = y;
     add(round7(xToLon(x)), round7(yToLat(y)));
   }
-  const last = Math.hypot(tx - px, ty - py) * mPerUnit;
-  const walkIn = into && last > ON_ROAD_M && last <= DOOR_M;
-  if (walkIn) {
-    meters += last;
-    add(round7(to[0]), round7(to[1]));
+  let walkIn = false;
+  if (useIn) {
+    // to the door; then inside, when the door is by the street (the server allows one leg off the streets at the end)
+    meters += Math.hypot(useIn.x - px, useIn.y - py) * mPerUnit;
+    add(round7(xToLon(useIn.x)), round7(yToLat(useIn.y)));
+    walkIn = true;
+    const inside = Math.hypot(tx - useIn.x, ty - useIn.y) * mPerUnit;
+    if (useIn.m <= SERVER_ROAD_M && inside > 1 && inside <= DOOR_M) { meters += inside; add(round7(to[0]), round7(to[1])); }
+  } else {
+    const last = Math.hypot(tx - px, ty - py) * mPerUnit;
+    walkIn = into && last > ON_ROAD_M && last <= DOOR_M;
+    if (walkIn) {
+      meters += last;
+      add(round7(to[0]), round7(to[1]));
+    }
   }
   // a route needs two points: standing on the street the destination is on
   if (points.length < 4) add(round7(xToLon(px)) + 3e-7, round7(yToLat(py)));

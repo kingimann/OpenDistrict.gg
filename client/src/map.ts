@@ -1700,6 +1700,48 @@ export class GameMap {
     return hit;
   }
 
+  // Loads the street-level tiles of `layer` covering the box round two points (a route's ends, with a margin), even
+  // off screen, so the route finder has every street in between; resolves when they are in (or after `waitMs`).
+  // At most `max` tiles (a walk of a few kilometres).
+  async loadAround(layer: "roads" | "buildings", a: [number, number], b: [number, number], margin = 0.004, max = 120, waitMs = 12000): Promise<void> {
+    const d = dataZoom(layer, 17)!;
+    const n = 2 ** d.dz;
+    const x0 = Math.floor(lonToX(Math.min(a[0], b[0]) - margin) * n), x1 = Math.floor(lonToX(Math.max(a[0], b[0]) + margin) * n);
+    const y0 = Math.floor(latToY(Math.max(a[1], b[1]) + margin) * n), y1 = Math.floor(latToY(Math.min(a[1], b[1]) - margin) * n);
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) > max) return;
+    const keys: string[] = [];
+    const jobs: Array<Promise<void>> = [];
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+      const key = `${layer}/${d.dz}/${x}/${y}`;
+      keys.push(key);
+      const t = this.tiles.get(key);
+      if (t) { t.used = ++this.useClock; continue; }
+      jobs.push(blocksMissing ? this.fetchTile(layer, d.dz, x, y, d.detail) : this.fetchBlock(layer, d.dz, x, y, d.detail));
+    }
+    const until = performance.now() + waitMs;
+    await Promise.race([Promise.allSettled(jobs), new Promise((r) => window.setTimeout(r, waitMs))]);
+    // tiles another request was already loading: wait for them too
+    while (performance.now() < until && keys.some((k) => this.tiles.get(k)?.state === "loading")) await new Promise((r) => window.setTimeout(r, 150));
+  }
+
+  // The outline (outer ring, world units) of the building at (lon, lat), or of building `id`; null when not loaded.
+  buildingRing(lon: number, lat: number, id = 0): Float64Array | null {
+    const x = lonToX(lon), y = latToY(lat);
+    for (const t of this.tiles.values()) {
+      if (t.layer !== "buildings" || t.state !== "ready") continue;
+      for (const b of t.buildings) {
+        if (id ? b.id !== id : x < b.minX || x > b.maxX || y < b.minY || y > b.maxY) continue;
+        if (!id) {
+          let inside = false;
+          for (const r of b.rings) if (inRing(r, x, y)) inside = !inside;
+          if (!inside) continue;
+        }
+        return b.rings[0] ?? null;
+      }
+    }
+    return null;
+  }
+
   // Where to walk in to reach (lon, lat): the point itself when it is in a loaded building (building `id` when given)
   // or within `m` metres of its outline, else for a given building the nearest point of its outline; null when it is
   // not at a building (or the building is not loaded).
