@@ -37,7 +37,7 @@ const check = (cond, what) => { if (!cond) { console.error('FAIL', what); proces
   const toast = (p) => p.evaluate(() => document.getElementById('toasts').textContent.replace(/\s+/g, ' ').trim());
   const openTab = async (p) => {
     if (await p.isHidden('#empire')) await p.click('#btn-empire');
-    await p.waitForSelector('#empire:not([hidden]) [data-tab=alliances]', { timeout: 15000 });
+    await p.waitForSelector('#gm:not([hidden]) [data-tab=alliances]', { timeout: 15000 });
     await p.click('[data-tab=overview]');
     await p.click('[data-tab=alliances]'); await p.waitForSelector('[data-tab=alliances].on');
     await p.waitForFunction(() => !/Loading/.test(document.querySelector('#empire .em-body')?.textContent || 'Loading'));

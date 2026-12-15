@@ -14,45 +14,15 @@ const W = 1024, H = 1536, TAU = 2 * Math.PI;
 export const CANVAS_W = 1200, CANVAS_H = 1600;
 const OX = 88, OY = 40;   // where the art's frame sits in the canvas
 // Where the figure is in the canvas, whatever the pose (for cropping it).
-export const FIGURE_BOX = { x: 288, y: 120, w: 630, h: 1470 };
+export const FIGURE_BOX = { x: 268, y: 50, w: 670, h: 1540 };
 
-type RGB = [number, number, number];
-interface Choice { name: string; rgb: RGB }
-const c = (name: string, rgb: RGB): Choice => ({ name, rgb });
-const BODIES = ["Man", "Woman"];
-const SKIN = [c("Tan", [239, 145, 79]), c("Light", [247, 200, 166]), c("Medium", [218, 153, 104]), c("Brown", [166, 100, 60]), c("Deep", [104, 62, 40])];
-const HAIR = [c("Dark brown", [70, 47, 43]), c("Black", [32, 28, 30]), c("Blonde", [214, 170, 98]), c("Auburn", [138, 58, 34]), c("Grey", [150, 150, 156])];
-const TOP = [c("White", [255, 243, 233]), c("Black", [52, 52, 58]), c("Grey", [168, 170, 176]), c("Red", [204, 52, 48]),
-  c("Navy", [44, 62, 112]), c("Green", [56, 128, 78]), c("Gold", [232, 184, 72]), c("Purple", [120, 72, 160])];
-const PANTS = [c("Blue denim", [64, 89, 131]), c("Black", [44, 44, 50]), c("Light wash", [122, 156, 198]), c("Khaki", [176, 152, 104]),
-  c("Olive", [96, 104, 62]), c("Grey", [110, 112, 120])];
-const SHOES = [c("White", [250, 246, 240]), c("Black", [48, 48, 54]), c("Red", [210, 56, 50]), c("Blue", [60, 104, 200]), c("Gold", [232, 184, 72])];
-const TONES: Record<string, Choice[]> = { skin: SKIN, hair: HAIR, top: TOP, pants: PANTS, shoes: SHOES };
-// the art's own base colours (what each part is painted in), for keeping its shading
-const BASE: Record<string, RGB> = { skin: [239, 145, 79], hair: [70, 47, 43], top: [255, 243, 233], pants: [64, 89, 131], shoes: [250, 246, 240] };
-
-export const LOOK_PARTS: Record<string, string[]> = { body: BODIES };
-export const LOOK_TONES: Record<string, string[]> = Object.fromEntries(Object.entries(TONES).map(([k, v]) => [k, v.map((x) => x.name)]));
-export const LOOK_LABEL: Record<string, string> = { body: "Body", skin: "Skin", hair: "Hair colour", top: "T-shirt", pants: "Jeans", shoes: "Shoes" };
-export type KianLook = Record<string, number>;
-const KEYS = [...Object.keys(LOOK_PARTS), ...Object.keys(LOOK_TONES)];
-export const PRESETS: Record<string, Partial<KianLook>> = {
-  Classic: {}, "All black": { top: 1, pants: 1, shoes: 1 }, Street: { top: 3, pants: 1, shoes: 0 }, Summer: { top: 6, pants: 2, shoes: 0 },
-};
-
-// A look with every key, each a valid choice (anything else becomes 0).
-export function cleanLook(x: unknown): KianLook {
-  const src = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
-  const out: KianLook = {};
-  for (const k of KEYS) {
-    const v = src[k], n = (LOOK_PARTS[k] ?? LOOK_TONES[k])!.length;
-    out[k] = typeof v === "number" && Number.isInteger(v) && v >= 0 && v < n ? v : 0;
-  }
-  return out;
-}
+import { LOOK_PARTS, LOOK_TONES, LOOK_LABEL, PRESETS, KEYS, choices, cleanLook as clean, dress, type Look } from "./wardrobe.js";
+export { LOOK_PARTS, LOOK_TONES, LOOK_LABEL, PRESETS };
+export type KianLook = Look;
+export const cleanLook = (x: unknown): KianLook => clean(x);
 export function randomLook(): KianLook {
   const out: KianLook = {};
-  for (const k of KEYS) out[k] = Math.floor(Math.random() * (LOOK_PARTS[k] ?? LOOK_TONES[k])!.length);
+  for (const k of KEYS) out[k] = Math.floor(Math.random() * choices(k));
   return out;
 }
 export const sameLook = (a: KianLook, b: KianLook): boolean => KEYS.every((k) => a[k] === b[k]);
@@ -60,55 +30,6 @@ export const sameLook = (a: KianLook, b: KianLook): boolean => KEYS.every((k) =>
 const clamp = (x: number): number => Math.max(0, Math.min(x, 1));
 function smooth(a: number, b: number, x: number): number { const u = clamp((x - a) / (b - a)); return u * u * (3 - 2 * u); }
 function layer(w = W, h = H): HTMLCanvasElement { return Object.assign(document.createElement("canvas"), { width: w, height: h }); }
-
-// Which part a painted pixel belongs to, from its colour and place: the dark outline and the face's dark lines stay as
-// they are; white below the jeans is the shoes, white above is the tee; blue is the jeans; warm orange is skin; the
-// woman's dark brown above the shoulders is her hair (her brows go with it).
-function partOf(r: number, g: number, b: number, y: number, woman: boolean, inFace: boolean): string {
-  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), v = mx / 255, s = mx ? (mx - mn) / mx : 0;
-  let h = 0;
-  if (mx !== mn) {
-    if (mx === r) h = ((g - b) / (mx - mn) + 6) % 6; else if (mx === g) h = (b - r) / (mx - mn) + 2; else h = (r - g) / (mx - mn) + 4;
-    h *= 60;
-  }
-  if (v < 0.13) return "";
-  // white: the shoes, the tee (below the neckline: above it, white is the eyes)
-  if (s < 0.22 && v > 0.5) return y > 1360 ? "shoes" : y < 1000 && y > (woman ? 405 : 372) ? "top" : "";
-  if (h > 195 && h < 240 && s > 0.25) return "pants";
-  // her hair: dark brown around the face (the eyes, brows and lips are inside it), less saturated than skin in shadow
-  if (woman && y < 450 && !inFace && v < 0.62 && (s < 0.52 || v < 0.36) && (h < 34 || h > 340 || s < 0.25)) return "hair";
-  if (h >= 8 && h <= 42 && s > 0.3 && v > 0.3) return "skin";
-  return "";
-}
-function recolour(img: HTMLCanvasElement, look: KianLook): HTMLCanvasElement {
-  const out = layer(), ctx = out.getContext("2d", { willReadFrequently: true })!;
-  ctx.drawImage(img, 0, 0);
-  const woman = look.body === 1;
-  const want: Record<string, RGB | null> = {};
-  for (const [k, list] of Object.entries(TONES)) want[k] = look[k] ? list[look[k]!]!.rgb : null;
-  if (!Object.values(want).some(Boolean)) return out;
-  const image = ctx.getImageData(0, 0, W, H), d = image.data;
-  // the face, row by row: from the first to the last skin pixel (for telling her hair from her eyes and lips)
-  const faceL = new Int16Array(600).fill(W), faceR = new Int16Array(600).fill(-1);
-  if (woman) {
-    for (let y = 0; y < 600; y++) for (let x = 300; x < 720; x++) {
-      const i = 4 * (y * W + x), r = d[i]!, g = d[i + 1]!, b = d[i + 2]!, mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-      if (d[i + 3]! > 100 && mx > 150 && (mx - mn) / mx > 0.45 && r === mx && g > b) { if (x < faceL[y]!) faceL[y] = x; faceR[y] = x; }
-    }
-  }
-  for (let i = 0; i < d.length; i += 4) {
-    if (d[i + 3]! < 8) continue;
-    const r = d[i]!, g = d[i + 1]!, b = d[i + 2]!, y = (i / 4 / W) | 0, x = (i / 4) % W;
-    const part = partOf(r, g, b, y, woman, y < 600 && x >= faceL[y]! - 2 && x <= faceR[y]! + 2);
-    const t = part ? want[part] : null;
-    if (!t) continue;
-    const base = BASE[part]!;
-    const k = (0.3 * r + 0.58 * g + 0.12 * b) / (0.3 * base[0] + 0.58 * base[1] + 0.12 * base[2]);
-    d[i] = Math.min(255, t[0] * k); d[i + 1] = Math.min(255, t[1] * k); d[i + 2] = Math.min(255, t[2] * k);
-  }
-  ctx.putImageData(image, 0, 0);
-  return out;
-}
 
 // The two pictures, loaded once.
 let art: Promise<HTMLImageElement[]> | null = null;
@@ -127,26 +48,7 @@ export type Clip = "still" | "idle" | "walk" | "jab";
 export const CLIP_SECONDS: Record<Clip, number> = { still: 1, idle: 4, walk: 0.9, jab: 1 };
 // The idle loop blinks once, for this part of it (about 130 ms of the 4 s).
 const BLINK = [0.62, 0.652];
-// Where each body's eyes are in its picture (centre, half width, half height) and whether its lids carry a wing of liner.
-const EYES: Array<{ eyes: Array<[number, number, number, number]>; wing: boolean }> = [
-  { eyes: [[473, 236, 29, 17], [556, 235, 29, 17]], wing: false },
-  { eyes: [[474, 293, 29, 19], [556, 292, 29, 19]], wing: true },
-];
-// The picture with the eyes shut: lids in the skin's colour, a lash line along each.
-function shut(open: HTMLCanvasElement, look: KianLook): HTMLCanvasElement {
-  const out = layer(), ctx = out.getContext("2d")!;
-  ctx.drawImage(open, 0, 0);
-  const skin = SKIN[look.skin ?? 0]!.rgb, lid = `rgb(${skin.map((v) => Math.round(v * 0.9)).join(",")})`;
-  const { eyes, wing } = EYES[look.body === 1 ? 1 : 0]!;
-  for (const [cx, cy, rx, ry] of eyes) {
-    ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fillStyle = lid; ctx.fill();
-    ctx.beginPath(); ctx.moveTo(cx - rx + 1, cy + 1); ctx.quadraticCurveTo(cx, cy + 10, cx + rx - 1, cy + 1);
-    if (wing) { const out2 = cx < 512 ? -1 : 1; ctx.moveTo(out2 < 0 ? cx - rx + 1 : cx + rx - 1, cy + 1); ctx.lineTo(cx + out2 * (rx + 9), cy - 6); }
-    ctx.strokeStyle = "#1a1210"; ctx.lineWidth = 4.5; ctx.lineCap = "round"; ctx.stroke();
-  }
-  return out;
-}
-const COLS = 28, ROWS = 64, X0 = 190, X1 = 840, Y0 = 80, Y1 = 1530, CX = 512;
+const COLS = 30, ROWS = 70, X0 = 170, X1 = 860, Y0 = 20, Y1 = 1530, CX = 512;
 
 // One drawn character on a canvas of its own (1200 x 1600).
 export class Kian {
@@ -191,8 +93,9 @@ export class Kian {
     this.clip = clip;
     const key = JSON.stringify(this.cfg);
     if (key === this.built || !this.art.length) return;
-    this.picture = recolour(this.art[this.cfg.body === 1 ? 1 : 0] as unknown as HTMLCanvasElement, this.cfg);
-    this.shut = shut(this.picture, this.cfg);
+    const dressed = dress(this.art[this.cfg.body === 1 ? 1 : 0]!, this.cfg);
+    this.picture = dressed.open;
+    this.shut = dressed.shut;
     this.built = key;
     const gl = this.gl;
     if (gl) {

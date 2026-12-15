@@ -254,6 +254,15 @@ ended auctions.
 - Tests: `tests/empire_property_test.sh` (`DB`/`PORT`, default `openwar_test_a`/18091) and
   `BASE=… DB=… node tests/browser/empire_property.js`.
 
+## Economy simulation
+
+- `tools/economy_sim.sh` (with `tools/economy_sim.sql`, `tools/economy_sim_city.py`, `tools/economy_sim_report.py`)
+  wipes a database (`DB`, default `openwar_test_d`), migrates it, and simulates players of six play styles for
+  `DAYS` (365) through `empire_request` and the older economy's functions, on a settable clock (`openwar.now()`
+  shadows `now()`). It adds no route and no setting to the game.
+- The results, the method and balancing recommendations are in `docs/ECONOMY_SIM.md` (its tables are rewritten by
+  each run).
+
 ## Testing
 
 - SQL end to end: the empire views and actions run through `empire_request` on `openwar_test`.
