@@ -159,12 +159,21 @@ export function vehicle(a: Art, x: number, y: number, dir: number, kind: Vehicle
     c.fillStyle = front ? (a.night || a.dusk || moving ? "#fff6d0" : "#e8e4d8") : (a.night ? "#ff4a3a" : "#c0392b");
     c.beginPath(); c.ellipse(lx, lyy, 3, 2.2, 0, 0, Math.PI * 2); c.fill();
   }
-  if ((a.night || a.dusk) && moving && dir > 0) {   // the headlights' beams on the road ahead
-    const [hx, hy] = P(x1 + 0.2, y0 + 0.42, 0.1);
-    const g = c.createRadialGradient(hx, hy, 0, hx, hy, a.TW * 1.3);
-    g.addColorStop(0, "rgba(255,240,190,.45)"); g.addColorStop(1, "rgba(255,240,190,0)");
-    c.fillStyle = g; c.beginPath(); c.ellipse(hx + a.TW * 0.6, hy + a.TH * 0.3, a.TW * 1.3, a.TH * 0.7, 0.45, 0, Math.PI * 2); c.fill();
-  }
+  // (the headlights' beams are drawn with the ground, before anything stands on it: see beam())
+}
+
+// A vehicle's headlight beams on the road: a fan on the floor from its front (x, y centre, facing dir along x), length
+// m long, fading out; drawn with the ground so cars and people pass over it.
+export function beam(a: Art, x: number, y: number, dir: number, m: number, halfWidth: number): void {
+  const c = a.ctx;
+  const p0 = P(x, y - halfWidth * 0.7, 0.01), p1 = P(x, y + halfWidth * 0.7, 0.01);
+  const p2 = P(x + dir * m, y + halfWidth * 1.8, 0.01), p3 = P(x + dir * m, y - halfWidth * 1.8, 0.01);
+  const [fx, fy] = P(x, y, 0), [tx, ty] = P(x + dir * m, y, 0);
+  const g = c.createLinearGradient(fx, fy, tx, ty);
+  g.addColorStop(0, "rgba(255,240,190,.42)"); g.addColorStop(0.6, "rgba(255,240,190,.12)"); g.addColorStop(1, "rgba(255,240,190,0)");
+  c.save(); c.globalCompositeOperation = "lighter";
+  poly(c, [p0, p1, p2, p3]); c.fillStyle = g; c.fill();
+  c.restore();
 }
 
 // ---------------------------------------------------------------- animals (side on, facing +1 right / -1 left)
@@ -292,7 +301,8 @@ export function tree(a: Art, x: number, y: number, kind: TreeKind, seed: number,
 }
 
 export type LampKind = "modern" | "classic" | "simple";
-export function lamp(a: Art, x: number, y: number, kind: LampKind): void {
+// `reach`: where the lamp's arm reaches across the street (y; toward the road from the kerb)
+export function lamp(a: Art, x: number, y: number, kind: LampKind, reach = -0.45): void {
   const c = a.ctx, lit = a.night || a.dusk;
   if (kind === "classic") {
     // a black cast-iron post, a lantern with glass sides and a finial
@@ -302,16 +312,16 @@ export function lamp(a: Art, x: number, y: number, kind: LampKind): void {
     c.fillStyle = "#1e2024"; c.beginPath(); c.moveTo(lx - 7, ly + 2); c.lineTo(lx + 7, ly + 2); c.lineTo(lx + 5, ly - 12); c.lineTo(lx - 5, ly - 12); c.fill();
     c.fillStyle = lit ? "#ffe4a0" : "#d8dde2"; c.fillRect(lx - 4, ly - 10, 8, 10);
     c.fillStyle = "#1e2024"; c.beginPath(); c.moveTo(lx - 7, ly - 12); c.lineTo(lx, ly - 18); c.lineTo(lx + 7, ly - 12); c.fill();
-    if (lit) glow(a, lx, ly - 5, 1.1);
+    if (lit) glow(a, lx, ly - 5, 0.8);
     return;
   }
   const h = kind === "modern" ? 2.6 : 2.2;
   cyl(c, x, y, 0.05, 0, h, kind === "modern" ? "#7a8088" : "#2b2e33");
-  line(c, [P(x, y, h), P(x, y - 0.45, h + 0.08)], kind === "modern" ? "#7a8088" : "#2b2e33", 2.5);
-  const [lx, ly] = P(x, y - 0.45, h + 0.02);
+  line(c, [P(x, y, h), P(x, y + reach, h + 0.08)], kind === "modern" ? "#7a8088" : "#2b2e33", 2.5);
+  const [lx, ly] = P(x, y + reach, h + 0.02);
   if (kind === "modern") { c.fillStyle = "#5a6068"; c.fillRect(lx - 9, ly - 3, 18, 4); c.fillStyle = lit ? "#fff2c8" : "#e8ecef"; c.fillRect(lx - 7, ly + 1, 14, 2); }
   else { c.fillStyle = lit ? "#ffe6a8" : "#e8e8e0"; c.beginPath(); c.ellipse(lx, ly, a.TW * 0.09, a.TH * 0.07, 0, 0, Math.PI * 2); c.fill(); }
-  if (lit) glow(a, lx, ly + 2, 1.3);
+  if (lit) glow(a, lx, ly + 2, 0.9);
 }
 function glow(a: Art, x: number, y: number, k: number): void {
   const c = a.ctx;
@@ -320,12 +330,17 @@ function glow(a: Art, x: number, y: number, k: number): void {
   c.fillStyle = g; c.beginPath(); c.arc(x, y, a.TW * 0.7 * k, 0, Math.PI * 2); c.fill();
 }
 // the pool of light a lamp throws on the pavement (drawn with the ground)
-export function lampPool(a: Art, x: number, y: number): void {
+// (a circle squashed onto the floor: a radial gradient in a scaled frame, so it fades evenly to its rim)
+export function lampPool(a: Art, x: number, y: number, reach = -0.3): void {
   const c = a.ctx;
-  const [px, py] = P(x, y - 0.3, 0);
-  const g = c.createRadialGradient(px, py, 0, px, py, a.TW * 1.5);
-  g.addColorStop(0, "rgba(255,220,140,.30)"); g.addColorStop(1, "rgba(255,220,140,0)");
-  c.fillStyle = g; c.beginPath(); c.ellipse(px, py, a.TW * 1.5, a.TH * 1.5, 0, 0, Math.PI * 2); c.fill();
+  const [px, py] = P(x, y + reach, 0), r = a.TW * 1.4;
+  c.save();
+  c.globalCompositeOperation = "lighter";
+  c.translate(px, py); c.scale(1, a.TH / a.TW);
+  const g = c.createRadialGradient(0, 0, 0, 0, 0, r);
+  g.addColorStop(0, "rgba(255,215,140,.28)"); g.addColorStop(0.5, "rgba(255,215,140,.12)"); g.addColorStop(1, "rgba(255,215,140,0)");
+  c.fillStyle = g; c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.fill();
+  c.restore();
 }
 
 // a street-name plate on a post, the name along the street

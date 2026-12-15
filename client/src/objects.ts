@@ -8,20 +8,25 @@
 //   drawObject(ctx, "props.bench", x, y, view);   // false until its picture has loaded (draw a stand-in then)
 import { P } from "./interior.js";
 
+// World units are metres (the player is 1.75 m tall): a scene's view says how many screen pixels a metre is (TW/2
+// across along the floor's x, TH/2 down; ZH up).
 export interface ObjectDef {
   file: string; w: number; h: number;
-  anchor: [number, number];               // the foot point in the picture: the front corner of its footprint
-  fit: "width" | "height"; size: number;  // scaled to its footprint's width on screen, or to `size` character heights
-  footprint: [number, number];            // floor tiles: along x, across y
+  anchor: [number, number];               // the foot point in the picture: the front corner of its ground diamond
+  fit: "ground" | "height"; height: number | null;   // scaled so its ground diamond is `ground`, or to `height` metres
+  ground: [number, number];               // the picture's ground diamond in metres (x along, y across): its visual base
+  footprint: [number, number];            // the physical footprint (collision, depth order), metres, centred like it
   solid: boolean;
   interact: string | null;                // "sit", "search", "use", "buy", "enter"...
   places: string[];                       // "street", "bank", "store", "apartment", "workplace"
   faces: string;                          // which way the picture looks (camera directions)
+  views: string[];                        // the directions there is art for (no faked views)
+  flags: string[];                        // what the art cannot do
 }
 export interface View { TW: number; TH: number; ZH: number }
 export interface Box { x0: number; x1: number; y0: number; y1: number }
 
-const CHARACTER = 1.95;   // a character's height in ZH units (the scenes draw people this tall)
+export const PLAYER_HEIGHT = 1.75;   // metres: everything is measured against the player
 let defs: Record<string, ObjectDef> | null = null;
 let loading: Promise<void> | null = null;
 let base = "art/objects/";
@@ -49,24 +54,50 @@ function picture(d: ObjectDef): HTMLImageElement | null {
 }
 
 // The floor an object covers when it stands centred on (x, y) (or `size`, to stretch it over another footprint).
-export function footprintOf(id: string, x: number, y: number, size?: [number, number]): Box {
+export function footprintOf(id: string, x: number, y: number): Box {
   const d = objectDef(id);
-  const [fw, fd] = size ?? d?.footprint ?? [0.4, 0.4];
+  const [fw, fd] = d?.footprint ?? [0.4, 0.4];
   return { x0: x - fw / 2, x1: x + fw / 2, y0: y - fd / 2, y1: y + fd / 2 };
 }
+// The ground the picture covers (its visual base), centred on (x, y): bigger than the footprint for a tree's crown.
+export function groundOf(id: string, x: number, y: number): Box {
+  const d = objectDef(id);
+  const [gw, gd] = d?.ground ?? [0.4, 0.4];
+  return { x0: x - gw / 2, x1: x + gw / 2, y0: y - gd / 2, y1: y + gd / 2 };
+}
+// The picture's scale (screen pixels per picture pixel) in a view.
+export function scaleOf(d: ObjectDef, v: View): number {
+  return d.fit === "ground" ? (d.ground[0] * v.TW / 2) / Math.max(1, d.anchor[0]) : ((d.height ?? 1) * v.ZH) / d.h;
+}
 
-// Draws object `id` standing centred on floor point (x, y). `size` stretches it over another footprint (a building
-// over the plot it stands on); `flip` mirrors it (only for objects that look the same both ways). False when it is not
-// known or its picture has not loaded yet.
+// How sharp a picture is: its own pixels per metre (at the scale its registry entry sets). Drawn with more screen
+// pixels per metre than this it is blown up and blurs: scenes use another drawing then (see walkgame's sharp()).
+export function pixelsPerMetre(d: ObjectDef): number {
+  return d.fit === "ground" ? d.anchor[0] / (d.ground[0] * Math.cos(Math.PI / 6)) : d.h / (d.height ?? 1);
+}
+
+// Draws object `id` standing centred on floor point (x, y), at its own size (never stretched), with a soft contact
+// shadow on the ground under it. False when it is not known or its picture has not loaded yet.
 export function drawObject(ctx: CanvasRenderingContext2D, id: string, x: number, y: number, v: View,
-  opt: { size?: [number, number]; flip?: boolean; alpha?: number } = {}): boolean {
+  opt: { flip?: boolean; alpha?: number; shadow?: boolean } = {}): boolean {
   const d = objectDef(id);
   if (!d) return false;
   const im = picture(d);
   if (!im) return false;
-  const [fw, fd] = opt.size ?? d.footprint;
-  const s = d.fit === "width" ? ((fw + fd) * v.TW / 2) / d.w : (d.size * CHARACTER * v.ZH) / d.h;
-  const [fx, fy] = P(x + fw / 2, y + fd / 2);   // the footprint's front corner: where the picture's foot point goes
+  const [fw, fd] = d.ground;
+  const s = scaleOf(d, v);
+  if (opt.shadow !== false) {
+    // a soft shadow the size of what touches the ground (a pole's base, not its lamp's reach)
+    const [sw, sd] = d.footprint;
+    const [cx, cy] = P(x, y);
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(sw, sd) * v.TW * 0.45 + 4);
+    g.addColorStop(0, "rgba(0,0,0,.28)"); g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, (sw + sd) * v.TW * 0.3 + 3, (sw + sd) * v.TH * 0.3 + 1.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const [fx, fy] = P(x + fw / 2, y + fd / 2);   // the ground diamond's front corner: where the picture's foot point goes
   const w = d.w * s, h = d.h * s;
   ctx.save();
   if (opt.alpha !== undefined) ctx.globalAlpha *= opt.alpha;

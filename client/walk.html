@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenDistrict: the walk</title>
+<meta name="claude:search" content="A playable walking mini-game from OpenDistrict: an isometric city street with traffic, pedestrians, shops and street lamps. Step between sides of the pavement, tap coins, wallets, dogs and bins to collect rewards, and dodge puddles and road works. Choose the street style, time of day and weather.">
+<style>
+  html, body { margin: 0; height: 100%; background: #0e1014; color: #f2ead8; font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 28px 18px; }
+  h1 { font: 700 26px Georgia, serif; letter-spacing: .04em; margin: 0 0 6px; } h1 b { color: #c9a84a; }
+  p { color: #b9b2a6; margin: 0 0 18px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 18px; }
+  label { display: grid; gap: 4px; font-size: 12px; color: #b9b2a6; text-transform: uppercase; letter-spacing: .06em; }
+  select { background: #1a1d23; color: #f2ead8; border: 1px solid #3a3d42; border-radius: 8px; padding: 8px 10px; font: inherit; }
+  button { background: #c9a84a; color: #14110a; border: 0; border-radius: 10px; padding: 11px 22px; font: 700 15px system-ui; cursor: pointer; }
+  .cash { margin-left: auto; font-size: 13px; color: #b9b2a6; } .cash b { color: #7fd07f; font-size: 18px; }
+  ul { color: #b9b2a6; padding-left: 18px; } li { margin: 3px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>OPEN<b>DISTRICT</b> · the walk</h1>
+  <p>A playable demo of the walking mini-game. Pick a street and press <b>Walk</b>.</p>
+  <div class="row">
+    <label>Street<select id="style"><option value="-1">Random</option><option value="0">Brick terraces</option><option value="1">Downtown</option><option value="2">Pastel high street</option><option value="3">Old warehouses</option><option value="4">Leafy suburb</option><option value="5">Old town</option></select></label>
+    <label>Time<select id="time"><option value="day">Day</option><option value="dusk">Dusk</option><option value="night">Night</option><option value="clock">My clock</option></select></label>
+    <label>Weather<select id="weather"><option value="clear">Clear</option><option value="rain">Rain</option><option value="fog">Fog</option><option value="any">Random</option></select></label>
+    <label>Walk<select id="len"><option value="1">1 min</option><option value="2" selected>2 min</option><option value="4">4 min</option></select></label>
+    <label>You<select id="body"><option value="0">Man</option><option value="1">Woman</option></select></label>
+    <button id="go" type="button">Walk</button>
+    <span class="cash">Found <b id="cash">$0</b></span>
+  </div>
+  <ul>
+    <li>Tap the pavement, or press ← →, to step between the wall side and the kerb.</li>
+    <li>Tap coins, cash, wallets, tourists, dogs and bins as you pass them; step round puddles and road works.</li>
+    <li>Close the pop-up (×) any time, then press Walk for a new street.</li>
+  </ul>
+</main>
+<script type="module" src="dist/walkdemo.js"></script>
+</body>
+</html>
