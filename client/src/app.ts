@@ -1250,7 +1250,9 @@ map.onStreet(async (lon, lat) => {
     }
     return;
   }
-  if (travel.trip || map.currentZoom < 15) return;
+  // (a tap that does nothing says why)
+  if (travel.trip) { toast("You are already on your way. Stop first to go somewhere else."); return; }
+  if (map.currentZoom < 15) { toast("Zoom in until the streets show, then tap where to go."); return; }
   const from = map.characterAt();
   if (from && metersBetween(from, [lon, lat]) < 15) return;
   void openTravelSheet({ lon, lat, label: "This street" });

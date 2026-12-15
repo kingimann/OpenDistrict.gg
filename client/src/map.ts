@@ -440,7 +440,11 @@ export class GameMap {
     for (const t of tiles) {
       if (t.z !== best) continue;
       for (const r of t.roads) {
-        const key = `${r.pts[0]},${r.pts[1]},${r.pts.length}`;
+        // the same road from two tiles (each tile sends the whole of every road it touches) is one; two roads that only
+        // start at the same junction with as many points are not (keyed on the first point alone, one of them was
+        // dropped, and the routes found went across the blocks to the next street: "the route leaves the streets")
+        const n = r.pts.length, m = (n >> 2) << 1;
+        const key = `${n}:${r.pts[0]},${r.pts[1]}:${r.pts[m]},${r.pts[m + 1]}:${r.pts[n - 2]},${r.pts[n - 1]}`;
         if (seen.has(key)) continue;
         seen.add(key);
         out.push({ k: r.k, o: r.o, pts: r.pts });
@@ -1348,7 +1352,11 @@ export class GameMap {
     for (const roads of tiles) {
       for (const r of roads) {
         if (!r.o || r.pts.length < 4 || !over(r)) continue;
-        const key = `${r.pts[0]},${r.pts[1]},${r.pts.length}`;
+        // the same road from two tiles (each tile sends the whole of every road it touches) is one; two roads that only
+        // start at the same junction with as many points are not (keyed on the first point alone, one of them was
+        // dropped, and the routes found went across the blocks to the next street: "the route leaves the streets")
+        const n = r.pts.length, m = (n >> 2) << 1;
+        const key = `${n}:${r.pts[0]},${r.pts[1]}:${r.pts[m]},${r.pts[m + 1]}:${r.pts[n - 2]},${r.pts[n - 1]}`;
         if (seen.has(key)) continue;
         seen.add(key);
         let carry = gap / 2;
