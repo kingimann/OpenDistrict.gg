@@ -178,20 +178,21 @@ function crates(x: number, y: number, r: () => number, n = 3): Thing[] {
   }
   return out;
 }
-const CAR_KZ = 1.5 / (1.32 * 2.5);   // the street car's height to a real car's, at room scale
+const CAR_K = 2.2;                    // a street car's units to the room's tiles: 3.9 long, 1.9 wide (beside a 1.9-tile person)
+const CAR_KZ = 1.4 / (1.32 * CAR_K);  // and its roof at 1.4, below the person's shoulders
 // A street car (streetart.ts), drawn at room scale: its 1.75-tile body made about 4.5 m. `lift`: up on a lift.
 function car(x: number, y: number, col: string, kind: Art.VehicleKind = "car", lift = 0, use?: string, label?: string, stand?: [number, number], note?: string): Thing[] {
-  const K = 2.5;
+  const K = CAR_K, L = 1.75 * K, Wd = 0.95 * K;
   const out: Thing[] = [];
   if (lift) {
-    for (const px of [x - 0.3, x + 4.4]) out.push({ x: px, y: y - 0.3, w: 0.25, d: 0.25, h: 2.6, top: "#c0392b", side: "#a03020", front: "#8a2a1c" },
-      { x: px, y: y + 2.3, w: 0.25, d: 0.25, h: 2.6, top: "#c0392b", side: "#a03020", front: "#8a2a1c" });
-    out.push({ x: x - 0.1, y: y + 0.1, w: 4.6, d: 0.15, h: 0.08, z: lift, top: "#555", solid: false }, { x: x - 0.1, y: y + 2.0, w: 4.6, d: 0.15, h: 0.08, z: lift, top: "#555", solid: false });
+    for (const px of [x - 0.3, x + L + 0.05]) out.push({ x: px, y: y - 0.3, w: 0.25, d: 0.25, h: 2.6, top: "#c0392b", side: "#a03020", front: "#8a2a1c" },
+      { x: px, y: y + Wd, w: 0.25, d: 0.25, h: 2.6, top: "#c0392b", side: "#a03020", front: "#8a2a1c" });
+    out.push({ x: x - 0.1, y: y + 0.1, w: L + 0.2, d: 0.15, h: 0.08, z: lift, top: "#555", solid: false }, { x: x - 0.1, y: y + Wd - 0.3, w: L + 0.2, d: 0.15, h: 0.08, z: lift, top: "#555", solid: false });
   }
-  out.push({ x, y, w: 4.4, d: 2.3, h: 1.5, z: lift, top: col, bare: true, use, label, stand, note, solid: !lift,
+  out.push({ x, y, w: L, d: Wd, h: 1.4, z: lift, top: col, bare: true, use, label, stand, note, solid: !lift,
     paint: (ctx) => {
       const v = view();
-      // the street car's 1.32-unit roof made a car's 1.5 m (its length stays 4.4 m), beside a 1.75 m person
+      // the street car's 1.32-unit roof made 1.4 tiles high (its length 3.9), beside a 1.9-tile person
       scaled(K, () => {
         const sv = view();
         if (lift) { ctx.save(); ctx.translate(0, -lift * v.ZH); }
@@ -409,7 +410,7 @@ function garage(name: string, kind: string, r: () => number): Room {
   const things: Thing[] = [
     ...car(1.4, 1.2, chop ? "#2c3e50" : "#c0392b", "car", chop ? 0 : 1.4, chop ? "info" : "jobs", chop ? "Stripped car" : "Lift", [3.6, 4.4],
       chop ? "Half a car on blocks: no doors, no wheels, the plates gone. Nobody asks where it came from." : undefined),
-    ...(chop ? [] : car(5.2, 4.6, "#27ae60", "car", 0, "jobs", "Car to fix", [7.4, 7.5])),
+    ...(chop ? [] : car(5.9, 4.3, "#27ae60", "car", 0, "jobs", "Car to fix", [7.8, 7.2])),
     { x: 7.0, y: 0.3, w: 2.6, d: 0.6, h: 1.0, top: "#c0392b", side: "#a03020", front: "#8a2a1c", use: chop ? "info" : "jobs", label: "Tool chest", stand: [8.3, 1.7],
       note: chop ? "Cutters, a grinder, and a box of number plates." : undefined,
       paint: (ctx) => { for (let k = 0; k < 4; k++) fy(ctx, 0.9, 7.1, 9.5, 0.12 + k * 0.22, 0.3 + k * 0.22, "#a8302a"); } },
