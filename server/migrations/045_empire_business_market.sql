@@ -418,7 +418,7 @@ BEGIN
         cap := t.launder_rate * h * staff_factor * (1 + coalesce((eff->>'launder')::float8, 0) + emp_mod(b.player_id, 'launder.rate'));
         washed := least(coalesce(stash, 0), floor(cap))::bigint;
         IF washed > 0 THEN
-            UPDATE player_empire SET stash = stash - washed WHERE player_id = b.player_id;
+            UPDATE player_empire SET stash = player_empire.stash - washed WHERE player_id = b.player_id;
             PERFORM emp_credit(b.player_id, floor(washed * (1 - greatest(0.05, 0.2 - emp_mod(b.player_id, 'launder.fee')
                                                                            - (st->>'thrift')::float8)))::bigint, 'laundered', b.id);
             PERFORM emp_flow(b.player_id, 'dirty', -washed);

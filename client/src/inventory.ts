@@ -11,6 +11,7 @@
 // are eaten (energy back), clothes and bags are put on. Things drag between the bar and the open inventory. Above
 // the slots: energy (it runs down; low energy slows walking).
 import type { InvView, Inventory, ItemKind } from "./generated/messages.js";
+import { show as showFigure, lookOf, type Look, type Who } from "./figures.js";
 
 type Post = <T>(path: string, body: unknown) => Promise<T>;
 interface Deps {
@@ -18,6 +19,25 @@ interface Deps {
   toast: (text: string, tone?: boolean | "good" | "bad") => void;
   message: (e: unknown) => string;
   onCash: (cash: number, dirtyCash: number) => void;
+  // who the player is, for their figure beside what they wear (same name, same face)
+  who?: () => { name: string; level: number } | null;
+}
+
+// What the player wears, as the figure's clothes (owner: "can you preview the users character in inventory"). Each
+// worn thing changes the look; an empty slot shows the plain clothes underneath (a white tee, grey shorts, bare feet).
+function outfitOf(me: Inventory, skin: string): Partial<Look> {
+  const worn = (slot: number): string | undefined => me.items.find((i) => i.slot === slot)?.kind;
+  const head = worn(-1), body = worn(-2), legs = worn(-3), feet = worn(-4), back = worn(-5), hands = worn(-6);
+  const o: Partial<Look> = { top: "#e4e0d6", sleeve: "short", legs: "shorts", legCol: "#6a6a72", hat: null, headphones: false, bag: false };
+  if (head === "cap") o.hat = "cap";
+  if (head && /headphone/.test(head)) o.headphones = true;
+  if (body === "hoodie") { o.top = "#4a5a72"; o.sleeve = "long"; }
+  if (body === "jacket") { o.top = "#7a6440"; o.sleeve = "long"; }
+  if (legs === "jeans") { o.legs = "jeans"; o.legCol = "#2e3a52"; }
+  if (legs === "cargo_pants") { o.legs = "trousers"; o.legCol = "#5a5a3e"; }
+  o.shoe = feet ? "#efefea" : skin;   // bare feet
+  if (back || hands) o.bag = true;
+  return o;
 }
 
 const EQUIP: Array<[number, string, string]> = [[-1, "head", "Head"], [-2, "body", "Body"], [-3, "legs", "Legs"],
@@ -162,7 +182,10 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
         <button type="button" class="ghost small${half ? " on" : ""}" id="inv-half" aria-pressed="${half}" title="Move half a stack">Half</button>
         <button type="button" class="ghost icon small" id="inv-close" aria-label="Close" title="Close">×</button></div>
       <div class="inv-body${other ? " two" : ""}">
-        <section class="inv-me"><div class="eqs">${EQUIP.map(([s, , l]) => cell(me, s, l)).join("")}</div>
+        <section class="inv-me"><div class="doll-wrap">
+            <div class="eqs">${EQUIP.slice(0, 3).map(([s, , l]) => cell(me, s, l)).join("")}</div>
+            <figure class="doll"><div id="inv-doll"></div><figcaption id="inv-doll-name"></figcaption></figure>
+            <div class="eqs">${EQUIP.slice(3).map(([s, , l]) => cell(me, s, l)).join("")}</div></div>
           <div class="grid">${Array.from({ length: me.slots }, (_, i) => cell(me, i)).join("")}</div></section>`;
     if (other) {
       html += `<section class="inv-other"><h3>${esc(other.label)}${other.kind === "shop" ? ' <small>drag to buy</small>' : ""}</h3>
@@ -175,6 +198,18 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     html += `</div><div class="inv-drop" data-drop="ground">Drop here to leave it on the ground</div>
       <p class="inv-line" id="inv-line">${esc(view.line ?? "")}</p>`;
     root.innerHTML = html;
+    drawDoll(me);
+  }
+
+  // the player's own figure, dressed in what they wear; it stands and breathes (moving only when nothing is dragged)
+  function drawDoll(me: Inventory): void {
+    const box = document.getElementById("inv-doll");
+    const who = deps.who?.();
+    if (!box || !who) return;
+    const base: Who = { id: "player:" + who.name.toLowerCase(), role: "ped", mood: "happy", pose: "idle", job: "casual", age: "adult" };
+    showFigure(box, { ...base, outfit: outfitOf(me, lookOf(base).skin) }, 200);
+    const cap = document.getElementById("inv-doll-name");
+    if (cap) cap.innerHTML = `<b>${esc(who.name)}</b><small>Level ${who.level} · ${me.items.filter((i) => i.slot < 0).length}/6 worn</small>`;
   }
 
   async function send(path: string, body: unknown): Promise<void> {

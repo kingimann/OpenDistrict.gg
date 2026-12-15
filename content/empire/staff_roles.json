@@ -1,0 +1,11 @@
+[
+  {"code": "worker", "label": "Worker", "description": "Makes and serves: the backbone of any business.", "base_salary": 14, "fits": ["business"]},
+  {"code": "salesperson", "label": "Salesperson", "description": "More customers at a business (+12% demand each at full productivity).", "base_salary": 18, "fits": ["business"]},
+  {"code": "accountant", "label": "Accountant", "description": "Lower running costs and laundering fees where they work.", "base_salary": 26, "fits": ["business", "research"]},
+  {"code": "manager", "label": "Manager", "description": "Leads other staff (more productive, happier) and runs businesses better. Promote someone at level 3.", "base_salary": 32, "fits": ["business"]},
+  {"code": "guard", "label": "Guard", "description": "Protects a business and joins crews.", "base_salary": 20, "fits": ["business", "crew", "territory"]},
+  {"code": "driver", "label": "Driver", "description": "Drives delivery routes and getaway cars.", "base_salary": 17, "fits": ["route", "crew", "activity"]},
+  {"code": "researcher", "label": "Researcher", "description": "Speeds up research.", "base_salary": 30, "fits": ["research"]},
+  {"code": "runner", "label": "Runner", "description": "Takes over activities you have mastered.", "base_salary": 15, "fits": ["activity"]},
+  {"code": "enforcer", "label": "Enforcer", "description": "Works the streets for influence; good on a crew.", "base_salary": 24, "fits": ["territory", "crew"]}
+]

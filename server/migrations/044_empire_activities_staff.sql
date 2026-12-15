@@ -339,15 +339,15 @@ BEGIN
     fit := least(qty, greatest(0, emp_storage_max(player) - emp_storage_used(player)) / greatest(vol, 0.001));
     IF fit <= 0 THEN RETURN 0; END IF;
     INSERT INTO player_goods (player_id, good, qty) VALUES (player, good, fit)
-    ON CONFLICT (player_id, good) DO UPDATE SET qty = player_goods.qty + EXCLUDED.qty;
+    ON CONFLICT ON CONSTRAINT player_goods_pkey DO UPDATE SET qty = player_goods.qty + EXCLUDED.qty;
     RETURN fit;
 END $$;
 CREATE FUNCTION emp_goods_take(player bigint, good text, qty double precision) RETURNS boolean
 LANGUAGE plpgsql AS $$
 BEGIN
-    UPDATE player_goods SET qty = qty - emp_goods_take.qty WHERE player_id = player AND player_goods.good = emp_goods_take.good AND player_goods.qty >= emp_goods_take.qty - 1e-9;
+    UPDATE player_goods SET qty = player_goods.qty - emp_goods_take.qty WHERE player_id = player AND player_goods.good = emp_goods_take.good AND player_goods.qty >= emp_goods_take.qty - 1e-9;
     IF NOT FOUND THEN RETURN false; END IF;
-    UPDATE player_goods SET qty = 0 WHERE player_id = player AND player_goods.good = emp_goods_take.good AND qty < 1e-9;
+    UPDATE player_goods SET qty = 0 WHERE player_id = player AND player_goods.good = emp_goods_take.good AND player_goods.qty < 1e-9;
     RETURN true;
 END $$;
 
@@ -429,11 +429,11 @@ BEGIN
         WHEN 'launder' THEN
             cap := amount * (1 + emp_mod(player, 'launder.rate')
                    + 0.5 * (SELECT count(*) FROM businesses b JOIN business_types t ON t.code = b.type WHERE b.player_id = player AND t.launder_rate > 0));
-            SELECT stash INTO stash FROM player_empire WHERE player_id = player FOR UPDATE;
+            SELECT pe.stash INTO stash FROM player_empire pe WHERE pe. player_id = player FOR UPDATE;
             SELECT dirty_cash INTO dirty FROM players WHERE id = player;
             take := least(cap, stash + CASE WHEN auto THEN 0 ELSE dirty END)::bigint;
             fee := greatest(0.05, 0.35 - emp_mod(player, 'launder.fee') - 0.02 * (calc->>'mastery')::int);
-            UPDATE player_empire SET stash = stash - least(stash, take) WHERE player_id = player;
+            UPDATE player_empire SET stash = player_empire.stash - least(player_empire.stash, take) WHERE player_id = player;
             IF take > stash THEN UPDATE players SET dirty_cash = dirty_cash - (take - stash) WHERE id = player; END IF;
             amount := floor(take * (1 - fee));
             PERFORM emp_credit(player, amount, 'laundered');
@@ -582,14 +582,14 @@ BEGIN
             END IF;
             IF n > 0 THEN
                 res := emp_activity_apply(player, a, calc, wins, n - wins, au.place, true, s.id);
-                UPDATE activity_automations SET runs = runs + n, earned = earned + (res->>'amount')::bigint WHERE id = au.id;
+                UPDATE activity_automations SET runs = activity_automations.runs + n, earned = earned + (res->>'amount')::bigint WHERE id = au.id;
                 IF (res->>'arrested')::int > 0 THEN
                     PERFORM emp_note(player, 'staff.arrested', format('%s was arrested doing %s for you.', s.name, lower(a.name)));
                 END IF;
                 total := total + n;
             END IF;
         END IF;
-        UPDATE activity_automations SET carry = CASE WHEN n > 0 OR runs < 1 THEN runs - floor(runs) ELSE 0 END, settled_at = now() WHERE id = au.id;
+        UPDATE activity_automations SET carry = CASE WHEN n > 0 OR emp_automation_settle.runs < 1 THEN emp_automation_settle.runs - floor(emp_automation_settle.runs) ELSE 0 END, settled_at = now() WHERE id = au.id;
     END LOOP;
     RETURN total;
 END $$;
