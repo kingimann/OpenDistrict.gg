@@ -3,6 +3,7 @@
 // pigeons that move; trees of three kinds; lamp posts by neighbourhood with their light; street-name plates, stop
 // and one-way signs; traffic lights. No pictures: everything is drawn here.
 import { P, poly, shade, line, disc, cyl, leaves } from "./interior.js";
+import type { Sprites } from "./kian.js";
 
 export interface Art { ctx: CanvasRenderingContext2D; TW: number; TH: number; ZH: number; night: boolean; dusk: boolean; now: number }
 type Pt = [number, number];
@@ -29,7 +30,35 @@ export function prism(a: Art, x0: number, x1: number, y0: number, y1: number, z0
 
 export type VehicleKind = "car" | "taxi" | "van" | "bus" | "bike" | "moto";
 // A vehicle along the street (x), its nose toward `dir`; y is its near-kerb side, 0.85 wide.
-export function vehicle(a: Art, x: number, y: number, dir: number, kind: VehicleKind, col: string, moving: boolean, rider?: () => void): void {
+// someone riding: the character's upper body on the saddle (cut at the hips from their picture), legs pedalling round
+// the crank, hands on the bars
+function riding(a: Art, s: Sprites, side: number, sx: number, sy: number, crank: [number, number], bars: [number, number], phase: number, moto: boolean): void {
+  const c = a.ctx;
+  const img = s.still[side]!;
+  const h = a.ZH * 1.95 * 0.85, w = h * s.w / s.h, cut = 0.56;   // the picture's top 56%: head, body and arms
+  // the legs first (behind the body): thigh to knee to foot on the pedal, the far leg darker
+  const pr = moto ? 0 : a.TW * 0.07;
+  for (const k of [1, 0]) {
+    const ang = phase * 7 + k * Math.PI;
+    const foot: [number, number] = moto ? [crank[0] + (side ? -1 : 1) * a.TW * 0.05 * (k ? 1 : -0.4), crank[1]] : [crank[0] + Math.cos(ang) * pr, crank[1] + Math.sin(ang) * pr];
+    const hip: [number, number] = [sx, sy];
+    const mx = (hip[0] + foot[0]) / 2 + (side ? -1 : 1) * a.TW * 0.09, my = (hip[1] + foot[1]) / 2 - a.TH * 0.15;
+    c.strokeStyle = k ? "#1f2533" : "#2b3346"; c.lineWidth = Math.max(3, a.TW * 0.07); c.lineCap = "round"; c.lineJoin = "round";
+    c.beginPath(); c.moveTo(...hip); c.lineTo(mx, my); c.lineTo(...foot); c.stroke();
+    c.fillStyle = "#f2f2f0"; c.beginPath(); c.ellipse(foot[0] + (side ? -1 : 1) * 2, foot[1], a.TW * 0.05, a.TW * 0.025, 0, 0, Math.PI * 2); c.fill();
+  }
+  // the body, leaning a little toward the bars
+  c.save(); c.translate(sx, sy); c.rotate((side ? -1 : 1) * 0.12);
+  c.drawImage(img, 0, 0, img.width, img.height * cut, -w / 2, -h * cut, w, h * cut);
+  c.restore();
+  // arms to the handlebars
+  const sh: [number, number] = [sx + (side ? -1 : 1) * w * 0.12, sy - h * cut * 0.72];
+  c.strokeStyle = "#e6b991"; c.lineWidth = Math.max(2, a.TW * 0.04);
+  c.beginPath(); c.moveTo(...sh); c.lineTo(...bars); c.stroke();
+}
+
+export function vehicle(a: Art, x: number, y: number, dir: number, kind: VehicleKind, col: string, moving: boolean,
+  rider?: { s: Sprites | null; phase: number }): void {
   const c = a.ctx;
   if (kind === "bike" || kind === "moto") {
     const [bx, by] = P(x, y + 0.45, 0);
@@ -39,13 +68,25 @@ export function vehicle(a: Art, x: number, y: number, dir: number, kind: Vehicle
       c.beginPath(); c.arc(bx + k * a.TW * 0.24, by - r, r, 0, Math.PI * 2); c.stroke();
       c.fillStyle = "#9aa0a6"; c.beginPath(); c.arc(bx + k * a.TW * 0.24, by - r, 2, 0, Math.PI * 2); c.fill();
     }
+    const f = dir > 0 ? 1 : -1;
+    const seat: [number, number] = [bx - f * a.TW * 0.06, by - r * (kind === "moto" ? 2.2 : 2.5)];
+    const bars: [number, number] = [bx + f * a.TW * 0.2, by - r * (kind === "moto" ? 2.6 : 2.7)];
+    const crank: [number, number] = [bx, by - r * 0.9];
     if (kind === "moto") {
-      c.fillStyle = col; c.beginPath(); c.ellipse(bx, by - r * 1.8, a.TW * 0.2, a.TH * 0.16, 0, 0, Math.PI * 2); c.fill();
-      c.fillStyle = "#222"; c.fillRect(bx - a.TW * 0.12, by - r * 2.3, a.TW * 0.16, a.TH * 0.08);
+      c.fillStyle = col; c.beginPath(); c.ellipse(bx, by - r * 1.6, a.TW * 0.22, a.TH * 0.18, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = shade(col, -0.3); c.beginPath(); c.ellipse(bx + f * a.TW * 0.08, by - r * 1.95, a.TW * 0.11, a.TH * 0.1, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = "#222"; c.fillRect(seat[0] - a.TW * 0.1, seat[1] - 2, a.TW * 0.16, 4);
+      line(c, [[bx + f * a.TW * 0.24, by - r], [bars[0], bars[1]]], "#3a3a3c", 2.5);
     } else {
-      line(c, [[bx - a.TW * 0.24, by - r], [bx - a.TW * 0.02, by - r * 2.4], [bx + a.TW * 0.24, by - r], [bx - a.TW * 0.02, by - r]], col, 2);
+      // the frame: back wheel to crank to front fork, the seat post and saddle, the bars
+      line(c, [[bx - f * a.TW * 0.24, by - r], crank, [bx + f * a.TW * 0.12, by - r * 2.3], [bx + f * a.TW * 0.24, by - r]], col, 2.2);
+      line(c, [crank, [seat[0], seat[1] + 2]], col, 2.2);
+      line(c, [[bx - f * a.TW * 0.24, by - r], [seat[0], seat[1] + 3]], col, 1.6);
+      line(c, [[bx + f * a.TW * 0.12, by - r * 2.3], bars], "#3a3a3c", 2);
+      c.fillStyle = "#1a1a1c"; c.fillRect(seat[0] - 5, seat[1] - 1.5, 10, 3);
+      c.fillStyle = "#555"; c.beginPath(); c.arc(crank[0], crank[1], 2.5, 0, Math.PI * 2); c.fill();
     }
-    rider?.();
+    if (rider?.s) riding(a, rider.s, dir > 0 ? 0 : 1, seat[0], seat[1], crank, bars, rider.phase, kind === "moto");
     if (a.night && moving) { c.fillStyle = "rgba(255,245,200,.95)"; c.beginPath(); c.arc(bx + dir * a.TW * 0.3, by - r * 2, 2.2, 0, Math.PI * 2); c.fill(); }
     return;
   }

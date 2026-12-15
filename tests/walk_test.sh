@@ -65,7 +65,7 @@ ok "$(echo "$R" | jq -c "[.cash == 100 + $AMT, (.line | length > 0)]")" "[true,t
 ok "$(PSQL "SELECT count(*) FROM ledger WHERE player_id = $P AND kind LIKE 'walk_%'")" "1" "on the ledger"
 ok "$(claim $T $I | jq -r .error)" "already done" "once"
 ok "$(claim $T 99 | jq -r .error)" "nothing there" "no such event"
-O=$(PSQL "SELECT x->>'i' FROM trips t, jsonb_array_elements(walk_events(t)) x WHERE t.id = $T AND x->>'kind' IN ('puddle', 'works', 'cyclist', 'busker', 'pigeons') LIMIT 1")
+O=$(PSQL "SELECT x->>'i' FROM trips t, jsonb_array_elements(walk_events(t)) x WHERE t.id = $T AND x->>'kind' IN ('puddle', 'works', 'busker', 'pigeons') LIMIT 1")
 [ -n "$O" ] && ok "$(claim $T $O | jq -r .error)" "nothing there" "an obstacle pays nothing"
 PSQL "UPDATE trips SET depart_at = now() - interval '590 seconds', arrive_at = now() + interval '10 seconds' WHERE id = $T" >/dev/null
 J2=$(PSQL "SELECT x->>'i' FROM trips t, jsonb_array_elements(walk_events(t)) x WHERE t.id = $T AND x->>'kind' IN ('coin', 'cash', 'wallet', 'tourist', 'dog') AND (x->>'at')::float < 0.8 AND (x->>'i')::int <> $I LIMIT 1")

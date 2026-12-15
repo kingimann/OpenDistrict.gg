@@ -4,7 +4,7 @@
 // character walks at the trip's real pace (the server's timing: the game neither speeds it nor slows it); the player
 // taps the pavement (or presses ← →) to step between the wall side and the kerb, and taps what comes up: coins,
 // dropped cash, a lost wallet to hand in, a tourist who needs directions, a dog to pet (the server checks each and
-// pays it: POST /api/travel/claim), and dodges puddles, road works and cyclists.
+// pays it: POST /api/travel/claim), and dodges puddles and road works. (Bikes and umbrellas wait for their own art.)
 import { P, setView, box, poly, shade, disc, cyl, leaves, line, ft, fy, spritesFor, type Thing } from "./interior.js";
 import type { KianLook, Sprites } from "./kian.js";
 import * as Art from "./streetart.js";
@@ -181,7 +181,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     fronts.set(k, style.name === "Old warehouses" && R() < 0.5 ? "escape" : b.h > 3 && R() < 0.35 ? "balcony" : null);
   });
   // traffic: cars, taxis, vans, buses and bikes on the road
-  interface Car { x: number; dir: 1 | -1; speed: number; col: string; bus: boolean; kind: "car" | "taxi" | "van" | "bus" | "bike" | "moto"; spr: number }
+  interface Car { x: number; dir: 1 | -1; speed: number; col: string; bus: boolean; kind: "car" | "taxi" | "van" | "bus"; spr: number }
   const cars: Car[] = [];
   interface Ped { x: number; y: number; dir: 1 | -1; speed: number; spr: Sprites | null; walked: number; umbrella: string | null; sprK: number; dog: string | null }
   const peds: Ped[] = [];
@@ -194,7 +194,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   // ---- the events on the way (the server's), and the player
   interface Ev extends WalkEvent { x: number; y: number; done: boolean; hit: boolean; spr: number; flyAt: number }
   const claimed = new Set(w.claimed);
-  const evs: Ev[] = w.events.map((e) => ({ ...e, x: xOf(e.at), y: LANE[e.side], done: claimed.has(e.i), hit: false, spr: e.i % 2, flyAt: 0 }));
+  const evs: Ev[] = w.events.filter((e) => e.kind !== "cyclist").map((e) => ({ ...e, x: xOf(e.at), y: LANE[e.side], done: claimed.has(e.i), hit: false, spr: e.i % 2, flyAt: 0 }));
   const me = { lane: "right" as "left" | "right", y: LANE.right, walked: 0, x: xOf(progress()) };
   let found = 0, items = 0, dodged = 0, bumps = 0, said = "", saidAt = 0, raf = 0, last = performance.now(), dpr = 1, alive = true, arrivedAt = 0;
   const say = (t: string): void => { said = t; saidAt = performance.now(); };
@@ -213,8 +213,8 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   // ---- traffic and passers-by: made off screen ahead or behind, gone once far away
   function newCar(x: number): Car {
     const r = Math.random(), dir: 1 | -1 = Math.random() < 0.5 ? 1 : -1;
-    const kind: Car["kind"] = r < 0.08 ? "bus" : r < 0.2 ? "taxi" : r < 0.32 ? "van" : r < 0.38 ? "bike" : r < 0.44 ? "moto" : "car";
-    return { x, dir, speed: kind === "bike" ? 2.2 + Math.random() : kind === "bus" ? 3 + Math.random() : kind === "moto" ? 6 + Math.random() * 3 : 4 + Math.random() * 5,
+    const kind: Car["kind"] = r < 0.08 ? "bus" : r < 0.2 ? "taxi" : r < 0.32 ? "van" : "car";
+    return { x, dir, speed: kind === "bus" ? 3 + Math.random() : 4 + Math.random() * 5,
       col: kind === "taxi" ? "#f2c230" : kind === "bus" ? "#c0392b" : CAR_COLS[Math.floor(Math.random() * CAR_COLS.length)]!,
       bus: kind === "bus", kind, spr: Math.floor(Math.random() * 2) };
   }
@@ -222,7 +222,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     const dir: 1 | -1 = Math.random() < 0.6 ? -1 : 1;
     return { x, y: (Math.random() < 0.5 ? LANE.left - 0.15 : LANE.right + 0.2) + (Math.random() - 0.5) * 0.15, dir, speed: 0.8 + Math.random() * 0.7,
       spr: null, sprK: Math.floor(Math.random() * 2), walked: Math.random() * 3,
-      umbrella: w.weather === "rain" && Math.random() < 0.8 ? AWNINGS[Math.floor(Math.random() * AWNINGS.length)]! : null,
+      umbrella: null,   // (umbrellas wait for their own art)
       dog: Math.random() < 0.18 ? DOG_COLS[Math.floor(Math.random() * DOG_COLS.length)]! : null };
   }
   function spawn(dt: number): void {
@@ -521,14 +521,6 @@ export async function openWalk(h: WalkHooks): Promise<void> {
         ctx.fillStyle = "#fff"; ctx.fillRect(cx - TW * 0.05, cy - ZH * 0.32, TW * 0.1, ZH * 0.07);
       }
       box(ctx, { x: e.x - 0.7, y: e.y - 0.04, w: 1.4, d: 0.08, h: 0.12, z: 0.45, top: "#f0c020", side: "#d0a010", front: "#b08a10" } as Thing);
-    } else if (e.kind === "cyclist") {
-      // comes the other way along its lane
-      const cx = e.x + Math.max(0, (e.x - me.x)) * 0.6;
-      const [bx, by] = sx(cx, e.y, 0.35);
-      ctx.strokeStyle = "#222"; ctx.lineWidth = 2;
-      for (const k of [-1, 1]) { ctx.beginPath(); ctx.arc(bx + k * TW * 0.22, by + TH * 0.1, TW * 0.13, 0, Math.PI * 2); ctx.stroke(); }
-      line(ctx, [[bx - TW * 0.22, by + TH * 0.1], [bx, by - TH * 0.2], [bx + TW * 0.22, by + TH * 0.1]], "#c0392b", 2);
-      person(cx, e.y + 0.05, pedSprites[e.spr] ?? null, true, 1, now / 300, now, 0.85);
     } else if (e.kind === "pigeons") {
       if (!e.flyAt && Math.abs(e.x - me.x) < 1.5) e.flyAt = now;
       const t = e.flyAt ? (now - e.flyAt) / 1000 : 0;
@@ -547,7 +539,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   // a vehicle on the road (moving) or parked at the kerb
   function vehicle(x: number, y: number, dir: number, kind: string, col: string, moving: boolean, spr: number, now: number): void {
     Art.vehicle(A(now), x, y, dir, kind as Art.VehicleKind, col, moving,
-      kind === "bike" || kind === "moto" ? () => person(x, y + 0.42, pedSprites[spr] ?? null, kind === "bike", dir > 0 ? 0 : 1, now / 300, now, 0.85) : undefined);
+      kind === "bike" || kind === "moto" ? { s: pedSprites[spr] ?? null, phase: now / 1000 } : undefined);
   }
   function bubble(x: number, y: number, t: string): void {
     ctx.font = `700 ${Math.max(12, TH * 0.42)}px system-ui, sans-serif`;
@@ -606,7 +598,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     for (let k = peds.length - 1; k >= 0; k--) if (peds[k]!.x < me.x - 16 || peds[k]!.x > me.x + 30) peds.splice(k, 1);
     // obstacles passed: in their lane or not
     for (const e of evs) {
-      if (e.hit || e.done || !["puddle", "works", "cyclist"].includes(e.kind) || me.x < e.x) continue;
+      if (e.hit || e.done || !["puddle", "works"].includes(e.kind) || me.x < e.x) continue;
       e.hit = true;
       if (me.lane === e.side) { bumps++; say(e.kind === "puddle" ? "Splash!" : e.kind === "works" ? "Squeezed past…" : "Watch it!"); }
       else { dodged++; }
@@ -668,7 +660,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       add(pc.x - len / 2, pc.x + len / 2, 4.6, 5.45, () => vehicle(pc.x, 4.6, 1, pc.kind, pc.col, false, 0, now));
     }
     for (const c of cars) {
-      const len = c.kind === "bus" ? 3.4 : c.kind === "van" ? 2.1 : c.kind === "bike" || c.kind === "moto" ? 0.6 : 1.75, y = c.dir > 0 ? 7.15 : 5.75;
+      const len = c.kind === "bus" ? 3.4 : c.kind === "van" ? 2.1 : 1.75, y = c.dir > 0 ? 7.15 : 5.75;
       add(c.x - len / 2, c.x + len / 2, y, y + 0.85, () => vehicle(c.x, y, c.dir, c.kind, c.col, true, c.spr, now));
     }
     add(me.x - 0.18, me.x + 0.18, me.y - 0.18, me.y + 0.18, () => {

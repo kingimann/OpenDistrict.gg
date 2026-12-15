@@ -10,7 +10,7 @@
 -- directions, a dog petted for a little energy, a bin searched (sometimes something in it, often just rubbish), a
 -- thing dropped on the pavement (an item for the pockets)) are claimed with POST /api/travel/claim {trip, i}: only while that
 -- trip is under way, only when the player has reached that point (`at` within walk.claim_window of where the server
--- says they are), once. Other kinds (a busker, puddles, road works, cyclists, pigeons) are for the page alone.
+-- says they are), once. Other kinds (a busker, puddles, road works, pigeons) are for the page alone.
 -- Settings: walk.events_per_km, walk.events_max, walk.claim_window and the amounts below.
 
 INSERT INTO settings (key, value) VALUES
@@ -54,7 +54,7 @@ BEGIN
         r := walk_rand(t.id, i, 'kind');
         k := CASE WHEN r < 0.20 THEN 'coin' WHEN r < 0.28 THEN 'cash' WHEN r < 0.32 THEN 'wallet' WHEN r < 0.38 THEN 'tourist'
                   WHEN r < 0.44 THEN 'dog' WHEN r < 0.56 THEN 'bin' WHEN r < 0.64 THEN 'item' WHEN r < 0.69 THEN 'busker'
-                  WHEN r < 0.78 THEN 'puddle' WHEN r < 0.85 THEN 'works' WHEN r < 0.93 THEN 'cyclist' ELSE 'pigeons' END;
+                  WHEN r < 0.80 THEN 'puddle' WHEN r < 0.89 THEN 'works' ELSE 'pigeons' END;
         amt := CASE k WHEN 'coin' THEN 1 + floor(walk_rand(t.id, i, 'amt') * setting_num('walk.coin_max', 6))
                       WHEN 'cash' THEN setting_num('walk.cash_min', 5) + floor(walk_rand(t.id, i, 'amt') * (setting_num('walk.cash_max', 30) - setting_num('walk.cash_min', 5) + 1))
                       WHEN 'wallet' THEN setting_num('walk.wallet_reward', 25)

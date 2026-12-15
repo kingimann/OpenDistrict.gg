@@ -165,8 +165,7 @@ everytime".
 * **Different every trip:** everything comes from the trip: the neighbourhood (brick terraces, downtown, a pastel high
   street, old warehouses, a leafy suburb, an old town), the weather (clear, rain, fog), the shops, and what happens on
   the way (`walk_events`, from the trip's id); day, dusk or night from the player's own clock.
-* **Playing:** tap the pavement or press ← → to step between the wall side and the kerb; dodge puddles, road works and
-  cyclists (dodged and bumped are counted); tap what comes up: coins, dropped cash, a lost wallet to hand in, a tourist
+* **Playing:** tap the pavement or press ← → to step between the wall side and the kerb; dodge puddles and road works (dodged and bumped are counted); tap what comes up: coins, dropped cash, a lost wallet to hand in, a tourist
   who needs directions, a dog to pet (a little energy). Those are paid by the server (`POST /api/travel/claim {trip,
   i}`): only on foot, only while that trip is under way, only when the player has reached that point
   (`walk.claim_window` of the trip either side), once. Amounts and how many events a kilometre are settings (`walk.*`).
@@ -174,9 +173,9 @@ everytime".
   something: `walk.bin_loot`), and things dropped on the pavement picked up (`walk.item_loot`): the item goes into the
   pockets (no room: refused). What is in each is decided by the server from the trip.
 * **The street (client/src/streetart.ts):** shaped cars (bonnet, windscreen, boot, door lines, mirrors, wheels with hubs,
-  head and tail lights, beams at night), taxis with their sign, vans, buses with windows, doors and a route number,
-  bikes and motorbikes with riders; traffic keeps its distance and stops at red lights (busy streets have traffic
-  lights, quiet ones stop signs); parked cars; passers-by both ways, some walking dogs on leads, umbrellas in the rain;
+  head and tail lights, beams at night), taxis with their sign, vans, buses with windows, doors and a route number
+  (bikes, motorbikes and umbrellas are left out until they have their own art); traffic keeps its distance and stops at red lights (busy streets have traffic
+  lights, quiet ones stop signs); parked cars; passers-by both ways, some walking dogs on leads;
   cats on doorsteps, pigeons that peck and fly off; trees of three kinds (round, pine, blossom) on grates; lamp posts
   by neighbourhood (modern, cast iron, plain) with light on the pavement at night; street-name plates with the real
   names, one-way signs; lit shop names at night; roof tanks, air conditioners, chimneys, balconies, fire escapes.
