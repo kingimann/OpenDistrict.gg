@@ -23,7 +23,7 @@ function makeWalk(minutes: number, style: number, weather: string): DemoWalk & R
   }));
   const a = Math.floor(Math.random() * STREETS.length);
   return {
-    trip: ++round, mode: "walk", to: "the Corner Store", length: Math.round(minutes * 80),
+    trip: ++round, mode: "walk", to: "the Corner Store", length: Math.round(minutes * 900),   // a street about as long as the walk
     departAt: new Date(now).toISOString(), arriveAt: new Date(now + minutes * 60000).toISOString(), now: new Date(now).toISOString(),
     style: style < 0 ? Math.floor(Math.random() * 6) : style,
     weather: weather === "any" ? pick(["clear", "clear", "rain", "fog"]) : weather,

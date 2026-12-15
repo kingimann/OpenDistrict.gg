@@ -160,6 +160,72 @@ function findPath(r: Room, g: Uint8Array, from: [number, number], to: [number, n
   return out;
 }
 
+// The same walking for any floor (the street: walkgame.ts): A* on half-metre cells of the box x0..x1, y0..y1, round
+// what `free` says one cannot stand on, then straightened where the way is clear. A tap on something solid walks to
+// the nearest free cell to it. Null when there is no way.
+export function pathOn(free: (x: number, y: number) => boolean, x0: number, y0: number, x1: number, y1: number,
+  from: [number, number], to: [number, number]): Array<[number, number]> | null {
+  const gw = Math.max(1, Math.round((x1 - x0) / CELL)), gd = Math.max(1, Math.round((y1 - y0) / CELL));
+  const g = new Uint8Array(gw * gd);
+  for (let j = 0; j < gd; j++) for (let i = 0; i < gw; i++) g[j * gw + i] = free(x0 + (i + 0.5) * CELL, y0 + (j + 0.5) * CELL) ? 0 : 1;
+  const cell = (p: [number, number]): number => {
+    const i = Math.max(0, Math.min(gw - 1, Math.floor((p[0] - x0) / CELL))), j = Math.max(0, Math.min(gd - 1, Math.floor((p[1] - y0) / CELL)));
+    return j * gw + i;
+  };
+  const centre = (k: number): [number, number] => [x0 + (k % gw + 0.5) * CELL, y0 + (Math.floor(k / gw) + 0.5) * CELL];
+  let goal = cell(to);
+  if (g[goal] || !free(to[0], to[1])) {
+    let best = -1, bd = 1e9;
+    for (let k = 0; k < g.length; k++) {
+      if (g[k]) continue;
+      const [cx, cy] = centre(k), d = (cx - to[0]) ** 2 + (cy - to[1]) ** 2;
+      if (d < bd) { bd = d; best = k; }
+    }
+    if (best < 0) return null;
+    goal = best;
+    to = centre(goal);
+  }
+  const start = cell(from);
+  g[start] = 0;   // (wherever the walker stands now counts as free)
+  const came = new Int32Array(g.length).fill(-1), cost = new Float64Array(g.length).fill(Infinity), shut = new Uint8Array(g.length);
+  const open: number[] = [start];
+  cost[start] = 0;
+  const hx = (k: number): number => Math.hypot(k % gw - goal % gw, Math.floor(k / gw) - Math.floor(goal / gw));
+  while (open.length) {
+    let bi = 0;
+    for (let i = 1; i < open.length; i++) if (cost[open[i]!]! + hx(open[i]!) < cost[open[bi]!]! + hx(open[bi]!)) bi = i;
+    const k = open.splice(bi, 1)[0]!;
+    if (k === goal) break;
+    shut[k] = 1;
+    const i = k % gw, j = Math.floor(k / gw);
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      if (!di && !dj) continue;
+      const ni = i + di, nj = j + dj;
+      if (ni < 0 || nj < 0 || ni >= gw || nj >= gd) continue;
+      const n = nj * gw + ni;
+      if (g[n] || shut[n] || (di && dj && (g[j * gw + ni] || g[nj * gw + i]))) continue;
+      const c = cost[k]! + (di && dj ? 1.414 : 1);
+      if (c < cost[n]!) { cost[n] = c; came[n] = k; if (!open.includes(n)) open.push(n); }
+    }
+  }
+  if (came[goal]! < 0 && goal !== start) return null;
+  const cells: number[] = [];
+  for (let k = goal; k !== start && k >= 0; k = came[k]!) cells.push(k);
+  const pts: Array<[number, number]> = cells.reverse().map(centre);
+  if (pts.length) pts[pts.length - 1] = to; else pts.push(to);
+  const clear = (a: [number, number], b: [number, number]): boolean => {
+    const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (CELL / 3));
+    for (let q = 1; q < n; q++) if (g[cell([a[0] + (b[0] - a[0]) * q / n, a[1] + (b[1] - a[1]) * q / n])]) return false;
+    return true;
+  };
+  const out: Array<[number, number]> = [];
+  let at = from;
+  for (let k = 0; k < pts.length; k++) {
+    if (k === pts.length - 1 || !clear(at, pts[k + 1]!)) { out.push(pts[k]!); at = pts[k]!; }
+  }
+  return out;
+}
+
 // ---- drawing helpers for detail: faces of the two visible planes, tops, round things
 export function fx(ctx: CanvasRenderingContext2D, x: number, y0: number, y1: number, z0: number, z1: number, col: string): void {
   poly(ctx, [P(x, y0, z0), P(x, y1, z0), P(x, y1, z1), P(x, y0, z1)]); ctx.fillStyle = col; ctx.fill();

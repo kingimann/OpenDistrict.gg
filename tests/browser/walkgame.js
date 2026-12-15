@@ -11,7 +11,7 @@ const PSQL = (q) => execFileSync('psql', ['-qtA', '-h', '127.0.0.1', '-U', 'open
   { env: { ...process.env, PGOPTIONS: '-c search_path=openwar,public,extensions', PGPASSWORD: process.env.CHECK_PASSWORD || 'openwar_dev' } }).toString().trim();
 const RADIUS = PSQL("SELECT value FROM settings WHERE key = 'start.radius_m'");
 PSQL("UPDATE settings SET value = '1' WHERE key = 'start.radius_m'");
-// a walk for the player along Test Street (about 600 m), set so that they are just reaching the trip's first find
+// a walk for the player along Test Street (about 600 m), under way long enough that any find could be walked to
 function walk(id, seedTrip) {
   PSQL(`UPDATE trips SET status = 'cancelled' WHERE player_id = ${id} AND status = 'moving'`);
   const t = PSQL(`INSERT INTO trips (player_id, mode, route, length_m, from_pt, to_pt, to_label, depart_at, arrive_at, idem_key)
@@ -21,7 +21,7 @@ function walk(id, seedTrip) {
   const evs = JSON.parse(PSQL(`SELECT walk_events(t) FROM trips t WHERE id = ${t}`));
   // (the last trip prefers a bin to search, to show it; else any find)
   const find = (seedTrip === 2 && evs.find((e) => e.kind === 'bin')) || evs.find((e) => ['coin', 'cash', 'wallet', 'tourist', 'item', 'bin'].includes(e.kind));
-  if (find) {   // move the trip's start back so the player is at that find
+  if (find) {   // move the trip's start back so the find is in reach
     PSQL(`UPDATE trips SET depart_at = now() - make_interval(secs => 600 * ${find.at - 0.01} / (1 - ${find.at - 0.01})),
           arrive_at = now() + make_interval(secs => 600) WHERE id = ${t}`);
   }
@@ -55,18 +55,30 @@ function walk(id, seedTrip) {
         console.log(dev, `trip ${k + 1}:`, sub, '|', w.evs.map((e) => e.kind).join(', '));
         await p.screenshot({ path: `${out}/walk-${k + 1}-${dev}.png` });
         if (k < 2) continue;
-        // the last trip: change side, then the find
-        await p.keyboard.press('ArrowLeft');
-        await p.waitForFunction(() => JSON.parse(document.getElementById('wg-stage').dataset.me || '{}').lane === 'left', null, { timeout: 3000 });
-        console.log(dev, 'stepped to the wall side');
+        // the last trip: as in a shop, the player walks where they are told: a tap on the pavement ahead
+        const meNow = async () => JSON.parse(await p.$eval('#wg-stage', (e) => e.dataset.me || '{}'));
+        const box = await p.$eval('#wg-stage', (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+        const tap = async (x, y) => { if (phone) await p.touchscreen.tap(box.x + x, box.y + y); else await p.mouse.click(box.x + x, box.y + y); };
+        const m0 = await meNow();
+        const ahead = JSON.parse(await p.$eval('#wg-stage', (e) => e.dataset.ahead));
+        await tap(ahead.x, ahead.y);
+        await p.waitForTimeout(4000);
+        const m1 = await meNow();
+        console.log(dev, 'walked where tapped:', JSON.stringify(m0), '→', JSON.stringify(m1));
+        if (!(m1.x > m0.x + 6)) throw new Error('a tap on the pavement should walk the player there');
         if (!w.find) { console.log(dev, 'no find on this trip'); break; }
         const cash0 = Number(PSQL(`SELECT cash FROM players WHERE id = ${id}`));
         const items0 = Number(PSQL(`SELECT count(*) FROM inv_items i JOIN inventories v ON v.id = i.inventory_id WHERE v.player_id = ${id}`));
-        const box = await p.$eval('#wg-stage', (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y }; });
-        await p.waitForFunction((i) => JSON.parse(document.getElementById('wg-stage').dataset.events || '[]').some((e) => e.i === i), w.find.i, { timeout: 5000 });
-        const ev = JSON.parse(await p.$eval('#wg-stage', (e) => e.dataset.events)).find((e) => e.i === w.find.i);
+        // walk along until the find is on the screen, then tap it: the player walks over and takes it
+        const onScreen = async () => (JSON.parse(await p.$eval('#wg-stage', (e) => e.dataset.events || '[]')).find((e) => e.i === w.find.i && e.x > 20 && e.x < box.w - 20 && e.y > 20 && e.y < box.h - 20));
+        let ev = await onScreen();
+        for (let k = 0; !ev && k < 40; k++) {
+          const a = JSON.parse(await p.$eval('#wg-stage', (e) => e.dataset.ahead));
+          await tap(a.x, a.y); await p.waitForTimeout(2500); ev = await onScreen();
+        }
+        if (!ev) throw new Error('the find never came into view');
         if (phone) await p.touchscreen.tap(box.x + ev.x, box.y + ev.y); else await p.mouse.click(box.x + ev.x, box.y + ev.y);
-        await p.waitForSelector('#wg-toast.show:not(.bad)', { timeout: 8000 });
+        await p.waitForSelector('#wg-toast.show:not(.bad)', { timeout: 20000 });
         const said = (await p.textContent('#wg-toast')).trim();
         const cash1 = Number(PSQL(`SELECT cash FROM players WHERE id = ${id}`));
         console.log(dev, `the ${w.find.kind}:`, said, '| cash', cash0, '→', cash1);
