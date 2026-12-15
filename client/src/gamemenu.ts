@@ -31,6 +31,7 @@ const ICONS: Record<string, string> = {
   alliances: "M8 12l3 3 5-5M3 12l4-4 3 1 2-2 3 1 6 4-4 5-3-2-2 2-3-1z",
   friends: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6",
   party: "M8 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 19a6 6 0 0 1 12 0M10 19a6 6 0 0 1 12 0",
+  guard: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4",
 };
 
 // a section's icon (the tab bar's More sheet draws the same ones)
@@ -61,6 +62,7 @@ export const NAV: NavItem[] = [
   { id: "alliances", label: "Diplomacy", group: "Power" },
   { id: "friends", label: "Friends", group: "Social" },
   { id: "party", label: "Party", group: "Social" },
+  { id: "guard", label: "Anti-cheat", group: "Admin" },   // admins only (body.is-admin; client/src/guard.ts)
 ];
 const SUB: Record<string, string> = {
   inventory: "What you carry and wear", training: "Your stats and where to train", daily: "Come back every day: rewards and a free spin",
@@ -70,6 +72,7 @@ const SUB: Record<string, string> = {
   property: "Tenants, auctions and insurance", research: "Research, courses and licences", hq: "Your headquarters",
   territory: "Influence and your organisation", alliances: "Pacts between organisations",
   friends: "Add friends, see who is online and message them", party: "Play together: meet up, chat, share and earn more",
+  guard: "Players by risk, reports, bans and appeals",
 };
 
 interface Root { el: HTMLElement; close: () => void; section: () => string }
@@ -88,7 +91,7 @@ function build(): HTMLElement {
   gm.hidden = true;
   let group = "";
   const nav = NAV.map((n) => {
-    const head = n.group !== group ? `${group ? "</div>" : ""}<div class="gm-group"><h5>${n.group}</h5>` : "";
+    const head = n.group !== group ? `${group ? "</div>" : ""}<div class="gm-group" data-group="${n.group}"><h5>${n.group}</h5>` : "";
     group = n.group;
     return `${head}<button type="button" data-tab="${n.id}" title="${n.label}">${svg(ICONS[n.id] ?? "")}<span>${n.label}</span><b class="gm-dot" hidden></b></button>`;
   }).join("") + "</div>";

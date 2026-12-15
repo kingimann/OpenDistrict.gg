@@ -6,6 +6,7 @@
 import * as Api from "./api.js";
 import { injectGameStyles } from "./gamestyle.js";
 import { closeMenu, hostRoot, onPick, setActive, setBadge } from "./gamemenu.js";
+import { reportPlayer } from "./guard.js";
 import { latToY, lonToX, TILE } from "./geo.js";
 import type { FriendProfile, FriendsList, FriendThread, PartyStatus } from "./generated/messages.js";
 
@@ -241,6 +242,7 @@ function cardHtml(c: FriendProfile): string {
       ${!c.friend && !c.requested && !c.blocked && !c.guest ? `<button type="button" class="gold" data-request="${esc(c.name)}">Add friend</button>` : ""}
       ${c.friend ? `<button type="button" class="ghost" data-remove="${c.id}">Remove</button>` : ""}
       ${c.blocked ? `<button type="button" class="ghost" data-unblock="${c.id}">Unblock</button>` : `<button type="button" class="ghost bad" data-block="${c.id}">Block</button>`}
+      ${hooks.guest() ? "" : `<button type="button" class="ghost bad" data-report="${c.id}" data-name="${esc(c.name)}">Report</button>`}
     </div>`;
 }
 
@@ -372,6 +374,7 @@ function wire(): void {
   on("[data-remove]", (b) => void friendsDo("remove", { id: Number(b.dataset.remove) }));
   on("[data-request]", (b) => void friendsDo("request", { name: b.dataset.request }));
   on("[data-card]", (b) => void card(Number(b.dataset.card)));
+  on("[data-report]", (b) => reportPlayer(Number(b.dataset.report), b.dataset.name ?? ""));   // anti-cheat (071)
   on("[data-chat]", (b) => void thread(Number(b.dataset.chat)));
   on("[data-invite]", (b) => void partyDo("invite", { id: Number(b.dataset.invite) }).then(() => void open("party")));
   on("[data-invite-sel]", () => void partyDo("invite", { id: Number(el<HTMLSelectElement>("so-invitee").value) }));

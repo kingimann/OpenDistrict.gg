@@ -190,7 +190,7 @@ export function initTabBar(): void {
   let group = "", html = "";
   for (const n of NAV) {
     if (n.group !== group) {
-      html += `${group ? "</div>" : ""}<h5>${n.group}</h5><div class="tb-grid">`;
+      html += `${group ? "</div>" : ""}<h5 data-group="${n.group}">${n.group}</h5><div class="tb-grid" data-group="${n.group}">`;
       group = n.group;
     }
     html += `<button type="button" data-sec="${n.id}">${navIcon(n.id)}<span>${n.label}</span><b class="tb-badge" hidden></b></button>`;
