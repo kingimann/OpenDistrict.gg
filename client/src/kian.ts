@@ -124,7 +124,28 @@ function loadArt(): Promise<HTMLImageElement[]> {
 }
 
 export type Clip = "still" | "idle" | "walk" | "jab";
-export const CLIP_SECONDS: Record<Clip, number> = { still: 1, idle: 3.2, walk: 0.9, jab: 1 };
+export const CLIP_SECONDS: Record<Clip, number> = { still: 1, idle: 4, walk: 0.9, jab: 1 };
+// The idle loop blinks once, for this part of it (about 130 ms of the 4 s).
+const BLINK = [0.62, 0.652];
+// Where each body's eyes are in its picture (centre, half width, half height) and whether its lids carry a wing of liner.
+const EYES: Array<{ eyes: Array<[number, number, number, number]>; wing: boolean }> = [
+  { eyes: [[473, 236, 29, 17], [556, 235, 29, 17]], wing: false },
+  { eyes: [[474, 293, 29, 19], [556, 292, 29, 19]], wing: true },
+];
+// The picture with the eyes shut: lids in the skin's colour, a lash line along each.
+function shut(open: HTMLCanvasElement, look: KianLook): HTMLCanvasElement {
+  const out = layer(), ctx = out.getContext("2d")!;
+  ctx.drawImage(open, 0, 0);
+  const skin = SKIN[look.skin ?? 0]!.rgb, lid = `rgb(${skin.map((v) => Math.round(v * 0.9)).join(",")})`;
+  const { eyes, wing } = EYES[look.body === 1 ? 1 : 0]!;
+  for (const [cx, cy, rx, ry] of eyes) {
+    ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fillStyle = lid; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(cx - rx + 1, cy + 1); ctx.quadraticCurveTo(cx, cy + 10, cx + rx - 1, cy + 1);
+    if (wing) { const out2 = cx < 512 ? -1 : 1; ctx.moveTo(out2 < 0 ? cx - rx + 1 : cx + rx - 1, cy + 1); ctx.lineTo(cx + out2 * (rx + 9), cy - 6); }
+    ctx.strokeStyle = "#1a1210"; ctx.lineWidth = 4.5; ctx.lineCap = "round"; ctx.stroke();
+  }
+  return out;
+}
 const COLS = 28, ROWS = 64, X0 = 190, X1 = 840, Y0 = 80, Y1 = 1530, CX = 512;
 
 // One drawn character on a canvas of its own (1200 x 1600).
@@ -133,6 +154,8 @@ export class Kian {
   private gl: WebGLRenderingContext | null;
   private flat: CanvasRenderingContext2D | null;
   private tex: WebGLTexture | null = null;
+  private texShut: WebGLTexture | null = null;
+  private shut: HTMLCanvasElement | null = null;
   private picture: HTMLCanvasElement | null = null;
   private art: HTMLImageElement[] = [];
   private cfg: KianLook = cleanLook({});
@@ -169,14 +192,20 @@ export class Kian {
     const key = JSON.stringify(this.cfg);
     if (key === this.built || !this.art.length) return;
     this.picture = recolour(this.art[this.cfg.body === 1 ? 1 : 0] as unknown as HTMLCanvasElement, this.cfg);
+    this.shut = shut(this.picture, this.cfg);
     this.built = key;
     const gl = this.gl;
     if (gl) {
-      if (this.tex) gl.deleteTexture(this.tex);
-      this.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.tex);
-      for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.picture);
+      const upload = (pic: HTMLCanvasElement, old: WebGLTexture | null): WebGLTexture | null => {
+        if (old) gl.deleteTexture(old);
+        const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+        for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pic);
+        return t;
+      };
+      this.tex = upload(this.picture, this.tex);
+      this.texShut = upload(this.shut, this.texShut);
     }
   }
 
@@ -190,12 +219,15 @@ export class Kian {
     const sx = CX + side * (woman ? 168 : 200), sy = 590;   // the shoulders
     let ang = 0, X = x, Y = y;
     if (clip === "idle") {
+      // standing easy: a slow breath (the upper body rises a little), the arms hang and drift a touch, and the weight
+      // shifts gently from foot to foot
       const b = Math.sin(phase);
-      // breathing: the chest widens a little and everything above the hips rises
       const chest = smooth(360, 520, y) * (1 - smooth(820, 980, y));
-      X = CX + (x - CX) * (1 + 0.012 * b * chest);
-      Y -= (5 * b + 2) * (1 - smooth(820, 1020, y)) + 1.5 * b * (1 - smooth(300, 400, y));
-      ang = side * (0.012 + 0.01 * b);
+      X = CX + (x - CX) * (1 + 0.004 * b * chest);
+      Y -= 2.2 * (b + 1) * (1 - smooth(820, 1020, y)) + 0.8 * b * (1 - smooth(300, 400, y));
+      ang = side * (0.004 + 0.003 * b);
+      const sway = 0.0035 * Math.sin(phase + 0.6), cy = 1500, rx = X - CX, ry = Y - cy;
+      X = CX + rx * Math.cos(sway) - ry * Math.sin(sway); Y = cy + rx * Math.sin(sway) + ry * Math.cos(sway);
     } else if (clip === "walk") {
       const s = Math.sin(phase);
       Y -= 9 * Math.abs(Math.cos(phase));   // a bob at each step
@@ -237,14 +269,16 @@ export class Kian {
           v.push(...a, ...b, ...c2, ...b, ...d, ...c2);
         }
       }
-      gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.DYNAMIC_DRAW);
+      const blink = this.clip === "idle" && q >= BLINK[0]! && q < BLINK[1]!;
+      gl.bindTexture(gl.TEXTURE_2D, blink ? this.texShut : this.tex); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.DYNAMIC_DRAW);
       gl.drawArrays(gl.TRIANGLES, 0, v.length / 4);
     } else {
       // without WebGL: the picture as it is, with the loop's bob
       const lift = this.clip === "idle" ? 3 * Math.sin(q * TAU) : this.clip === "walk" ? 9 * Math.abs(Math.cos(q * TAU)) : 0;
       flat!.save();
       if (m === -1) { flat!.translate(CANVAS_W, 0); flat!.scale(-1, 1); }
-      flat!.drawImage(pic, OX, OY - lift);
+      const blink = this.clip === "idle" && q >= BLINK[0]! && q < BLINK[1]!;
+      flat!.drawImage(blink && this.shut ? this.shut : pic, OX, OY - lift);
       flat!.restore();
     }
   }
@@ -254,9 +288,10 @@ export class Kian {
     const gl = this.gl;
     if (gl) {
       if (this.tex) gl.deleteTexture(this.tex);
+      if (this.texShut) gl.deleteTexture(this.texShut);
       (gl.getExtension("WEBGL_lose_context") as any)?.loseContext();
     }
-    this.tex = null; this.gl = null; this.picture = null;
+    this.tex = null; this.texShut = null; this.gl = null; this.picture = null; this.shut = null;
   }
 }
 
