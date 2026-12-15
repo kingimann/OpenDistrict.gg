@@ -26,6 +26,8 @@ const PSQL = (q) => execFileSync('psql', ['-qtA', '-h', '127.0.0.1', '-U', 'open
   PSQL(`UPDATE players SET cash = 10000, loc = (SELECT centroid FROM properties WHERE id = 4), home_property_id = 2 WHERE id = ${me.id};
         INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'phone', 4, 'Handset Line', centroid, 'test' FROM properties WHERE id = 4
         ON CONFLICT (property_id) DO UPDATE SET kind = 'phone'; UPDATE venue_kinds SET opens = 0, closes = 24 WHERE code = 'phone'`);
+  await p.reload(); await p.waitForSelector('#stats:not([hidden])');   // with a start place: no start dialog
+  await p.waitForSelector('#splash', { state: 'detached', timeout: 20000 });
   await p.waitForSelector('#btn-phone:not([hidden])', { state: 'attached', timeout: 10000 });   // (a phone: the tab bar's Phone tab instead)
   const shot = (name) => p.screenshot({ path: `${out}/phone-${size}-${name}.png` });
   await p.click(((await p.isVisible('#tabbar')) ? '#tabbar [data-tab=phone]' : '#btn-phone')); await p.waitForSelector('#phone:not([hidden]) .ph-models');

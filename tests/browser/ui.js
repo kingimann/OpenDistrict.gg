@@ -17,6 +17,11 @@ const { chromium } = require('playwright');
     await p.click('#auth-submit');
     await p.waitForSelector('#stats:not([hidden])');
     console.log(name, 'cash', await p.textContent('#stat-cash'));
+    // a start place, so the start dialog is not up (it came after this test)
+    const token = await p.evaluate(() => localStorage.getItem('openwar.token'));
+    await p.evaluate(async (t) => fetch('/api/travel/place', { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify({ lon: -79.38395, lat: 43.6499 }) }), token);
+    await p.reload(); await p.waitForSelector('#stats:not([hidden])');
+    await p.waitForSelector('#splash', { state: 'detached', timeout: 20000 });
     await p.fill('#search-input', 'Silver Ladle');   // P-1's made-up name (migration 023)
     await p.waitForSelector('#search-results li[data-kind]');
     await p.click('#search-results li[data-kind]');
@@ -31,7 +36,9 @@ const { chromium } = require('playwright');
     await p.waitForFunction(() => (document.querySelector('#panel .sub') || {}).textContent?.includes('P-2'));
     const act = await p.evaluate(() => { const b = document.querySelector('#panel button[data-act]'); return b ? b.dataset.act : 'none'; });
     console.log(name, 'P-2 action', act, await p.textContent('#panel .badge'));
-    if (act === 'buy') { await p.click('#panel button[data-act=buy]'); await p.waitForSelector('.badge.mine'); console.log(name, 'bought; cash', await p.textContent('#stat-cash')); }
+    if (act === 'buy' && await p.isEnabled('#panel button[data-act=buy]')) {
+      // (too dear for a new player: not bought)
+      await p.click('#panel button[data-act=buy]'); await p.waitForSelector('.badge.mine'); console.log(name, 'bought; cash', await p.textContent('#stat-cash')); }
     await p.waitForTimeout(800);
     await p.screenshot({ path: `${out}/${name}-2.png` });
     // click centre of the map to hit-test selection
