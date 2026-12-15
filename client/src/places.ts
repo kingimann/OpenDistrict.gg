@@ -25,6 +25,11 @@ export const PLACE_ICON: Record<string, string> = {
   cars: "M3 16v-3l2.5-5h13l2.5 5v3H3zM3 13h18M6 16a2 2 0 1 0 4 0M14 16a2 2 0 1 0 4 0",
   chop: "M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22M4.9 4.9l2.5 2.5M16.6 16.6l2.5 2.5M4.9 19.1l2.5-2.5M16.6 7.4l2.5-2.5",
   black: "M3 10c3-3.5 15-3.5 18 0-1 5.5-5 6.5-9 6.5S4 15.5 3 10zM7.5 11h3M13.5 11h3",
+  gym: "M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12",
+  bikes: "M5.5 17.5a3.5 3.5 0 1 0 0-.01M18.5 17.5a3.5 3.5 0 1 0 0-.01M5.5 17.5 9 9h6l3.5 8.5M9 9 12 17.5 15 9M8 6h3M14.5 6H17l1.5 3",
+  school: "M2 9l10-5 10 5-10 5-10-5zM6 11v5c3 2.5 9 2.5 12 0v-5M22 9v6",
+  library: "M4 4h5v16H4zM9 4h5v16H9zM15 5l4-1 3 15-4 1z",
+  university: "M3 10h18L12 4 3 10zM5 10v8M9.7 10v8M14.3 10v8M19 10v8M3 20h18M12 6.5v1",
 };
 
 // The kinds as the server sends them (POST /api/places/kinds); these are the fallback until then.
@@ -33,7 +38,7 @@ export const PLACE_KINDS: PlaceKindInfo[] = [
   ["gas", "Gas station", "#e06a5a", 0, 24], ["garage", "Garage & repairs", "#9a8f80", 8, 18], ["hospital", "Hospital", "#f06b8a", 0, 24],
   ["police", "Police station", "#5a82e0", 0, 24], ["pawn", "Pawn shop", "#b78ad6", 10, 19], ["jobs", "Job board", "#6fc7d9", 8, 20],
   ["phone", "Phone shop", "#4fa3e0", 10, 20], ["cars", "Car dealer", "#c9c2b0", 9, 19], ["chop", "Chop shop", "#8c5a3c", 20, 4],
-  ["black", "Black market", "#7a3a8c", 22, 5],
+  ["black", "Black market", "#7a3a8c", 22, 5], ["school", "School", "#6f8fd6", 7, 22], ["bikes", "Bike shop", "#7cc46a", 9, 19],
 ].map(([code, label, colour, opens, closes]) => ({ code: code as string, label: label as string, colour: colour as string,
   opens: opens as number, closes: closes as number, hidden: code === "chop" || code === "black" }));
 

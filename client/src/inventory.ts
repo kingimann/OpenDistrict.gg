@@ -9,12 +9,19 @@
 // slots (6 on a phone) along the bottom of the map, always there. Number keys 1-9 or the mouse wheel over the bar pick
 // a slot, so does a tap; tapping (or pressing the number of) the picked slot again uses what is in it: food and drink
 // are eaten (energy back), clothes and bags are put on. Things drag between the bar and the open inventory. Above
-// the slots: energy (it runs down; low energy slows walking).
+// the slots: health, food, water (server 057) and energy (they run down; low energy or health slows walking).
 import type { InvView, Inventory, ItemKind } from "./generated/messages.js";
 import { show as showFigure, lookOf, type Look, type Who } from "./figures.js";
 import { Kian, CLIP_SECONDS, LOOK_PARTS, LOOK_TONES, LOOK_LABEL, PRESETS, cleanLook, randomLook, sameLook, myLook, loadMyLook,
   setMyLook, type KianLook } from "./kian.js";
 
+// The vitals above the hotbar (server 057): health, food, water and energy.
+const VITAL_ICON: Record<string, string> = {
+  health: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></svg>',
+  hunger: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M16 21V3c-2.2 1.4-3.5 4-3.5 7.5 0 2 1.4 3 3.5 3"/></svg>',
+  thirst: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5s-6 6.6-6 11a6 6 0 0 0 12 0c0-4.4-6-11-6-11z"/></svg>',
+  energy: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2.5 5 13.5h6l-1 8 8-11h-6z"/></svg>',
+};
 type Post = <T>(path: string, body: unknown) => Promise<T>;
 interface Deps {
   post: Post;
@@ -60,6 +67,8 @@ const ICON: Record<string, string> = {
   bottle: "M10 2h4v3l1.5 2v14h-7V7L10 5zM8.5 11h7",
   can: "M7 5h10v15H7zM7 8h10M7 17h10M10 3h4",
   sandwich: "M3 15l9-9 9 9zM3 15v3h18v-3M6 15h12",
+  bandage: "M4.5 14.5l10-10a3 3 0 0 1 4.2 4.2l-10 10a3 3 0 0 1-4.2-4.2zM9 10l5 5M10.5 12h.01M12 10.5h.01M12 13.5h.01M13.5 12h.01",
+  firstaid: "M4 7h16v13H4zM9 7V4.5h6V7M12 10.5v6M9 13.5h6",
   chips: "M6 3h12l-1 18H7zM9 9l6 6M15 9l-6 6",
   bar: "M3 9h18v6H3zM7 9v6M11 9v6",
   wallet: "M3 7h16v12H3zM3 7l13-3v3M15 12h6v4h-6z",
@@ -133,8 +142,14 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     const me = view.me, n = barSize(), energy = Math.max(0, Math.min(100, view.energy ?? 100));
     picked = Math.max(0, Math.min(n - 1, picked));
     const slow = (view.energySpeed ?? 1) < 0.995;
+    const vit = (view as unknown as { vitals?: { health: number; hunger: number; thirst: number; healing?: boolean } }).vitals;
+    const meter = (k: string, label: string, v: number, note: string): string => `<div class="hb-vital ${k}${v < 25 ? " low" : ""}" title="${label} ${v} of 100${note}">
+        ${VITAL_ICON[k]}<span class="bar"><i style="width:${Math.max(0, Math.min(100, v))}%"></i></span><b>${Math.round(v)}</b></div>`;
     bar.innerHTML = `<div class="hb-name" id="hb-name"></div>
-      <div class="hb-energy" title="Energy ${energy} of 100${slow ? `: tired, walking at ${Math.round((view.energySpeed ?? 1) * 100)}%` : ""}"><i style="width:${energy}%" class="${energy < 25 ? "low" : ""}"></i></div>
+      <div class="hb-vitals">${vit ? meter("health", "Health", vit.health, vit.health < 100 ? (vit.healing ? ": healing" : ": eat and drink to heal") : "")
+        + meter("hunger", "Food", vit.hunger, vit.hunger < 25 ? ": hungry, eat something" : "")
+        + meter("thirst", "Water", vit.thirst, vit.thirst < 25 ? ": thirsty, drink something" : "") : ""}
+        ${meter("energy", "Energy", energy, slow ? `: tired, walking at ${Math.round((view.energySpeed ?? 1) * 100)}%` : "")}</div>
       <div class="hb-slots">${Array.from({ length: n }, (_, i) => cell(me, i, "", ` hb${i === picked ? " picked" : ""}${i >= me.slots ? " locked" : ""}`)).join("")}</div>`;
     bar.dataset.energy = String(energy);
     bar.hidden = false;
@@ -217,10 +232,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     const sel = (k: string, opts: string[]): string => `<label><span>${esc(LOOK_LABEL[k] ?? k)}</span><select data-look="${k}">${
       opts.map((o, i) => `<option value="${i}"${l[k] === i ? " selected" : ""}>${esc(o)}</option>`).join("")}</select></label>`;
     return `<div class="inv-style" id="inv-style-panel">
-        <div class="presets">${Object.keys(PRESETS).map((n) => `<button type="button" class="ghost small" data-preset="${esc(n)}">${esc(n)}</button>`).join("")}
-          <button type="button" class="ghost small" data-preset="">Shuffle</button></div>
-        <h4>Style</h4><div class="picks">${Object.entries(LOOK_PARTS).map(([k, o]) => sel(k, o)).join("")}</div>
-        <h4>Colours</h4><div class="picks">${Object.entries(LOOK_TONES).map(([k, o]) => sel(k, o)).join("")}</div></div>`;
+        <div class="picks">${Object.entries(LOOK_PARTS).map(([k, o]) => sel(k, o)).join("")}</div></div>`;
   }
   function syncStyle(): void {
     const l = current();

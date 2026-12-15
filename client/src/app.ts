@@ -227,7 +227,30 @@ function showPlayer(p: Player | null): void {
     toast(`Guests stop at ${money(p.cashCap)}. Save your progress to keep growing.`);
   }
   $("stat-income").textContent = chipMoney(p.incomePerHour);
-  $("stat-level").textContent = String(p.level);
+  showLevel(p.level);
+}
+
+// Every level has a title (server 058, GET /api/empire/levels): beside the level number, and said when it changes.
+let levelTitles: string[] | null = null, titlesAsked = false, shownLevel = 0;
+function levelTitle(level: number): string {
+  const t = levelTitles;
+  if (!t || !t.length) return "";
+  return level <= t.length ? t[Math.max(1, level) - 1]! : `${t[t.length - 1]} ${level - t.length + 1}`;
+}
+function showLevel(level: number): void {
+  const title = levelTitle(level);
+  const el = $("stat-level");
+  el.innerHTML = `${level}${title ? ` <em class="lvl-title">${esc(title)}</em>` : ""}`;
+  el.parentElement?.setAttribute("title", title ? `Level ${level}: ${title}` : `Level ${level}`);
+  if (title && shownLevel && level > shownLevel) toast(`Level ${level}: you're a ${title} now.`, "good");
+  if (title) shownLevel = level;
+  if (!levelTitles && !titlesAsked) {
+    titlesAsked = true;
+    void Api.get<{ titles: Array<{ level: number; title: string }> }>("/api/empire/levels").then((r) => {
+      levelTitles = r.titles.map((x) => x.title);
+      if (me) showLevel(me.level);
+    }).catch(() => { titlesAsked = false; });
+  }
 }
 
 async function loadMe(): Promise<void> {
@@ -1475,8 +1498,8 @@ initPhone({ toast, key: newKey, route: (d) => void openTravelSheet(d), refresh: 
 initSocial({ toast, key: newKey, route: (d) => void openTravelSheet(d), refresh: () => void loadMe(),
   view: () => ({ lon: map.centre[0], lat: map.centre[1], zoom: map.currentZoom }), me: () => me?.id ?? 0, guest: () => !me || me.guest });
 // character and training (client/src/training.ts): the stats screen and sessions at training places
-initTraining({ toast, key: newKey, refresh: () => void loadMe(), name: () => me?.username ?? "" });
-initEmpire({ toast, key: newKey, refresh: () => void loadMe() });
+initTraining({ toast, key: newKey, refresh: () => void loadMe(), name: () => me?.username ?? "", route: (d) => void openTravelSheet(d) });
+initEmpire({ toast, key: newKey, refresh: () => void loadMe(), route: (d) => void openTravelSheet(d) });
 // at the place: the errand's mini-game (client/src/errands.ts), checked and paid by the server
 $("errand-done").addEventListener("click", () => void runErrand({ toast, key: newKey, done: () => {
   $("errand").hidden = true;

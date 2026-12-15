@@ -4,6 +4,7 @@
 // phones the keypad works too (up, down, OK, back).
 import * as Api from "./api.js";
 import { injectGameStyles } from "./gamestyle.js";
+import { select } from "./gamemenu.js";
 import type { PhoneBought, PhoneItem, PhoneModel, PhoneReply, PhoneState, PhoneStatus } from "./generated/messages.js";
 
 export interface PhoneHooks {
@@ -272,10 +273,10 @@ function appHtml(app: string, r: PhoneReply): string {
       + rows(r.items, "No notes yet", "note");
     case "map": return title + `<canvas class="ph-map" id="ph-map" width="240" height="240"></canvas>` + placesLegend(r.places);
     case "routes": return title + rows(r.places.filter((p) => p.id !== "me"), "Nowhere saved yet: get a home or an errand", "place");
-    case "bank": return title + `<div class="ph-big">${esc(r.line ?? "")}</div>` + rows(r.items, "No payments yet", "none");
+    case "bank": return title + `<div class="ph-big">${esc(r.line ?? "")}</div><button type="button" class="ph-btn" data-open-menu="bank">Online banking</button>` + rows(r.items, "No payments yet", "none");
     case "properties": return title + rows(r.items, "You don't own anything yet", "place");
     case "jobs": return title + rows(r.items, "No work nearby", "place");
-    case "market": return title + rows(r.items, "Nothing for sale nearby", "place");
+    case "market": return title + `<button type="button" class="ph-btn" data-open-menu="market">Trade goods online</button>` + rows(r.items, "Nothing for sale nearby", "place");
     case "news": return title + rows(r.items, "No news", "none");
     case "camera": return title + gallery();
     default: return title;
@@ -428,6 +429,10 @@ function wire(): void {
       if (a === "settings") return go({ kind: "shop" });
       void openApp(a);
     });
+  }
+  // online banking and trading (server 058) happen in the game menu's Bank and Market
+  for (const b of stage.querySelectorAll<HTMLElement>("[data-open-menu]")) {
+    b.addEventListener("click", () => { close(); select(b.dataset.openMenu!); });
   }
   for (const li of stage.querySelectorAll<HTMLElement>("[data-call]")) {
     li.addEventListener("click", () => void dial(screen.reply!.items[Number(li.dataset.i)]!));

@@ -125,6 +125,68 @@ GET crafting "$TA" >/dev/null
 ok "$(PSQL "SELECT round(emp_stock($SA, 'craft_gin')::numeric, 1)")" "3.2" "a masterwork (x1.6) and no room at home: into the still's stock"
 PSQL "UPDATE settings SET value = '40' WHERE key = 'storage.base'" >/dev/null
 
+echo "going there (migration 055)"
+PSQL "UPDATE venue_kinds SET opens = 0, closes = 24 WHERE code IN ('shop', 'bank', 'jobs')" >/dev/null
+mapfile -t V < <(PSQL "INSERT INTO venues (kind, property_id, name, place, tile) SELECT k, p.id, n, p.centroid, 'test' FROM (SELECT id, centroid, row_number() OVER (ORDER BY id DESC) r FROM properties) p JOIN (VALUES (1, 'shop', 'Test Store'), (2, 'bank', 'Test Bank'), (3, 'jobs', 'Test Job Board')) x(r, k, n) ON x.r = p.r ORDER BY p.r RETURNING id")
+ok "${#V[@]}" "3" "a store, a bank and a job board"
+at() { PSQL "UPDATE players SET loc = (SELECT place FROM venues WHERE id = $2), loc_at = now() WHERE id = $1" >/dev/null; }
+PSQL "UPDATE players SET loc = ST_SetSRID(ST_MakePoint(-79.41, 43.63), 4326), loc_at = now() WHERE id = $A" >/dev/null
+ok "$(CODE market/sell "$TA" '{"good":"tool_kit","qty":1}')" "403" "nothing sold away from a shop"
+ok "$(CODE bank/deposit "$TA" '{"amount":10}')" "403" "no deposits away from a bank"
+ok "$(GET bank "$TA" | jq -r '.place.nearest.name')" "Test Bank" "the bank screen points to the nearest bank"
+ok "$(GET activities "$TA" | jq -r '.activities[] | select(.code == "flyers") | .nearest.name')" "Test Job Board" "a job says where it is done"
+ok "$(CODE activities/start "$TA" '{"code":"flyers"}')" "403" "a job is not started away from its place"
+at $A ${V[1]}
+ok "$(GET bank "$TA" | jq -r '.place.at.name')" "Test Bank" "at the bank"
+R=$(POST bank/deposit "$TA" '{"amount":10}')
+ok "$(PSQL "SELECT bank >= 10 FROM players WHERE id = $A")" "t" "a deposit at the bank: $(echo "$R" | jq -r '.line // .error')"
+# each bank lends on its own terms, only in person (059)
+ok "$(GET bank "$TA" | jq -r '[.terms.profile != null, .terms.limit == .limit, (.banks | length) >= 1] | @csv')" "true,true,true" "at a bank: its own terms, and the banks nearby"
+PROF=$(GET bank "$TA" | jq -r .terms.profile)
+ok "$(PSQL "SELECT count(*) FROM bank_terms bt JOIN bank_profiles bp ON bp.code = bt.profile WHERE bt.venue_id = ${V[1]} AND bp.label = '$PROF'")" "1" "the terms are kept for the bank ($PROF)"
+PSQL "UPDATE bank_terms SET profile = 'high', rate_mult = 2, limit_mult = 1, min_credit = 0, days = 9 WHERE venue_id = ${V[1]}" >/dev/null
+RD=$(GET bank "$TA" | jq .terms.rateDay)
+R=$(POST bank/borrow "$TA" '{"amount":500}')
+ok "$(PSQL "SELECT round(extract(epoch FROM due_at - taken_at) / 86400) || '|' || (venue_id = ${V[1]}) || '|' || (abs(rate_day - $RD) < 0.00001) FROM loans WHERE player_id = $A ORDER BY id DESC LIMIT 1")" "9|true|true" "a loan on this bank's term and rate: $(echo "$R" | jq -r '.line // .error')"
+PSQL "UPDATE bank_terms SET min_credit = 101 WHERE venue_id = ${V[1]}" >/dev/null
+ok "$(POST bank/borrow "$TA" '{"amount":500}' | jq -r .error | grep -c 'credit score')" "1" "a bank that wants better credit says no"
+PSQL "UPDATE bank_terms SET min_credit = 0 WHERE venue_id = ${V[1]}" >/dev/null
+# phones: online banking on a smartphone, not a flip phone (058); borrowing still at a bank (059)
+PSQL "UPDATE players SET loc = ST_SetSRID(ST_MakePoint(-79.41, 43.63), 4326), loc_at = now() WHERE id = $A" >/dev/null
+PSQL "INSERT INTO player_phones (player_id, tier, number, paid) VALUES ($A, 1, '555-0100', 60)" >/dev/null
+ok "$(CODE bank/repay "$TA" "{\"id\":$(PSQL "SELECT id FROM loans WHERE player_id = $A AND status = 'open' LIMIT 1")}")" "403" "a flip phone has no online banking"
+PSQL "UPDATE player_phones SET tier = 3 WHERE player_id = $A" >/dev/null
+ok "$(GET bank "$TA" | jq -c '[.online, .phone]')" '[true,"Slabbit S"]' "a smartphone banks online"
+ok "$(POST bank/repay "$TA" "{\"id\":$(PSQL "SELECT id FROM loans WHERE player_id = $A AND status = 'open' LIMIT 1")}" | jq -r .line | grep -c '^Repaid')" "1" "repaying a loan online"
+ok "$(POST bank/borrow "$TA" '{"amount":500}' | jq -r .error)" "loans are made at a bank: go to one" "but loans are made at a bank"
+ok "$(POST bank/deposit "$TA" '{"amount":10}' | jq -r .error)" "cash goes in and out at a bank: online banking does the rest" "and cash too"
+ok "$(CODE market/sell "$TA" '{"good":"flour","qty":1}')" "403" "the smartphone has no market app"
+PSQL "UPDATE player_phones SET tier = 4 WHERE player_id = $A; SELECT emp_goods_put($A, 'flour', 2)" >/dev/null
+ok "$(POST market/sell "$TA" '{"good":"flour","qty":1}' | jq -r .line | grep -c '^Sold')" "1" "the Glimmer Pro trades legal goods online"
+PSQL "DELETE FROM player_phones WHERE player_id = $A" >/dev/null
+# vehicles: bikes at a bike shop, the rest at a car dealer (058)
+ok "$(POST vehicles/buy "$TA" '{"model":"bicycle"}' | jq -r .error)" "go to a bike shop to buy that" "a bike is bought at a bike shop"
+ok "$(POST vehicles/buy "$TA" '{"model":"hatchback"}' | jq -r .error)" "go to a car dealer to buy that" "a car at a car dealer"
+PSQL "UPDATE venue_kinds SET opens = 0, closes = 24 WHERE code = 'bikes'; UPDATE venues SET kind = 'bikes', name = 'Test Cycles' WHERE id = ${V[2]}" >/dev/null
+at $A ${V[2]}
+ok "$(POST vehicles/buy "$TA" '{"model":"bicycle"}' | jq -r .line | grep -c 'bought a Bicycle')" "1" "bought at the bike shop"
+PSQL "UPDATE venues SET kind = 'jobs', name = 'Test Job Board' WHERE id = ${V[2]}" >/dev/null
+# health, hunger and thirst (057): the hospital
+ok "$(GET hospital "$TA" | jq -c '[.vitals.health, .cost]')" '[100,0]' "healthy: nothing to treat"
+at $A ${V[2]}
+ok "$(CODE activities/start "$TA" '{"code":"flyers"}')" "200" "a job started at the job board"
+# working at it in person brings the end nearer (056): a share per push, not too often, capped
+R=$(POST activities/push "$TA" '{"score":1}')
+ok "$(echo "$R" | jq '.cut > 0')" "true" "a good push takes time off: $(echo "$R" | jq -c '{cut, left}')"
+ok "$(POST activities/push "$TA" '{"score":1}' | jq .cut)" "0" "but not twice in a row at once"
+PSQL "UPDATE activity_runs SET pushed_at = now() - interval '10 seconds' WHERE player_id = $A AND NOT done" >/dev/null
+ok "$(POST activities/push "$TA" '{"score":0}' | jq .cut)" "0" "a bad push takes nothing off"
+ok "$(GET here "$TA" | jq -r '.place.name')" "Test Job Board" "here: the place the player stands at"
+PSQL "UPDATE venues SET kind = 'school', name = 'Test School' WHERE id = ${V[2]}" >/dev/null   # three buildings in the fixture
+ok "$(curl -s "$B/api/train/status" -H "Authorization: Bearer $TA" | jq -r '.nearest.mental.name')" "Test School" "training points to a school for the mind"
+ok "$(PSQL "SELECT count(*) FROM training_kinds WHERE place = 'school'")" "1" "schools train"
+at $A ${V[0]}
+
 echo "selling crafted goods"
 R=$(POST market/sell "$TA" '{"good":"tool_kit","qty":1}')
 ok "$(echo "$R" | jq -r .line | grep -c '^Sold 1.0 Tool kit')" "1" "a tool kit sold on the market: $(echo "$R" | jq -r .line)"

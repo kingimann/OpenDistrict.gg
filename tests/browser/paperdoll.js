@@ -59,18 +59,16 @@ const check = (cond, what) => { if (!cond) { console.error('FAIL', what); proces
   await A.p.waitForFunction(() => /4\/6 worn/.test(document.querySelector('#inv-doll-name')?.textContent || ''), null, { timeout: 8000 });
   check(await A.p.isVisible('#inv-doll .kian-canvas'), 'taking the hoodie off keeps the character on show');
 
-  // the Style panel: a preset and a colour change the look, and it is saved to the account
+  // the Style panel: the body (man or woman, as painted) is the only choice, and it is saved to the account
   check(JSON.stringify(await look(A.p)) === '{}', 'a new player has the default look');
   const before = await frame(A.p);
   await A.p.click('#inv-style'); await A.p.waitForSelector('#inv-style-panel select[data-look="body"]');
-  check(await A.p.$('#inv-style-panel select[data-look="hairStyle"]') && await A.p.$('#inv-style-panel select[data-look="shoeStyle"]'), 'the Style panel offers hair styles and shoes');
-  await A.p.click('[data-preset="Street kid"]');
+  check((await A.p.$$('#inv-style-panel select[data-look]')).length === 1, 'no drawn-on styles: only the body');
   await A.p.selectOption('select[data-look="body"]', '1');
-  await A.p.selectOption('select[data-look="top"]', '2');
-  await A.p.waitForFunction(async () => (await (await fetch('/api/empire/look', { headers: { Authorization: 'Bearer ' + localStorage.getItem('openwar.token') } })).json()).look.top === 2, null, { timeout: 8000, polling: 500 });
+  await A.p.waitForFunction(async () => (await (await fetch('/api/empire/look', { headers: { Authorization: 'Bearer ' + localStorage.getItem('openwar.token') } })).json()).look.body === 1, null, { timeout: 8000, polling: 500 });
   const saved = await look(A.p);
-  check(saved.body === 1 && saved.legStyle === 1 && saved.hat === 1 && saved.top === 2, 'the look is saved: ' + JSON.stringify(saved));
-  check((await frame(A.p)) !== before, 'and he is drawn in it');
+  check(saved.body === 1, 'the look is saved: ' + JSON.stringify(saved));
+  check((await frame(A.p)) !== before, 'and she is drawn');
   await A.p.screenshot({ path: `${out}/doll-2-style.png` });
   const bad = await A.p.evaluate(async () => (await fetch('/api/empire/look', { method: 'POST', headers: { Authorization: 'Bearer ' + localStorage.getItem('openwar.token'), 'Content-Type': 'application/json' }, body: JSON.stringify({ body: 7 }) })).status);
   check(bad === 400, 'a choice that does not exist is refused: ' + bad);
@@ -79,7 +77,7 @@ const check = (cond, what) => { if (!cond) { console.error('FAIL', what); proces
   const again = await A.p.context().newPage();
   await again.goto(BASE + '/'); await again.waitForSelector('#stats:not([hidden])');
   await open(again); await again.click('#inv-style'); await again.waitForSelector('#inv-style-panel');
-  check((await again.$eval('select[data-look="body"]', (s) => s.value)) === '1' && (await again.$eval('select[data-look="top"]', (s) => s.value)) === '2', 'the same look after a reload');
+  check((await again.$eval('select[data-look="body"]', (s) => s.value)) === '1', 'the same look after a reload');
 
   const B = await page({ ...devices['iPhone 13'] }, 'pocket' + n);
   await open(B.p);

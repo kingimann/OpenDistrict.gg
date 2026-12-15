@@ -254,6 +254,58 @@ ended auctions.
 - Tests: `tests/empire_property_test.sh` (`DB`/`PORT`, default `openwar_test_a`/18091) and
   `BASE=… DB=… node tests/browser/empire_property.js`.
 
+## Doing things in person (migrations 055–059)
+
+Owner's rules (2026-12-15): the menus show what exists, but things are done where they happen.
+
+| What | Where | Migration |
+|---|---|---|
+| A job | the kind of place in `activities.near` (`content/empire/activities.json`): flyers at a job board, deliveries at a food place, car wash at a gas station… The jobs list shows where, the nearest one and **Go there** (plans the walk on the map). | 055 |
+| Deposit, withdraw | at a bank, while it is open | 055 |
+| Borrow | at a bank, on **that bank's** terms (below) | 059 |
+| Balance, repay a loan | at a bank, or anywhere on a smartphone with the bank app (Slabbit S, Glimmer Pro; not the flip or keypad phones) | 058 |
+| Buy and sell legal goods | at a general store or food place, or anywhere on a phone with the market app (Glimmer Pro) | 055, 058 |
+| Buy and sell contraband | at a pawn shop or the black market | 055 |
+| Train the body | at a gym (every physical stat but driving) | 055 |
+| Train the mind | at a school (a new kind of place: every mental stat) | 055 |
+| Buy a bicycle or scooter | at a bike shop (a new kind of place) | 058 |
+| Buy a car, van or truck | at a car dealer (no more delivery) | 058 |
+| Hospital treatment | at a hospital: $3 a missing health point | 057 |
+
+`GET /api/empire/here` says which place the player is standing at.
+
+**Working at it** (056). A job or a training session still finishes on its own clock, but playing it in person makes
+it finish sooner: `POST /api/empire/activities/push` and `POST /api/train/push` take `{score}` (0 to 1, from the
+minigame). Each push takes `score × inside.*_share` of the whole time off. Pushes count at most every
+`inside.*_gap_s` seconds, and no more than `inside.*_cap` of the time can come off in all. So perfect play earns no
+more than the job pays. It only gets there sooner.
+
+**Banks** (059). Each bank gets a profile once, from its id. The profiles are in `bank_profiles`:
+
+| Profile | Rate | Lends | Term | Credit wanted |
+|---|---|---|---|---|
+| Private bank | 0.65× | 0.9× | 14 days | 60+ |
+| Community bank | 0.85× | 0.6× | 10 days | 30+ |
+| High street | 1.0× | 1.0× | 7 days | 15+ |
+| Easy lender | 1.7× | 1.6× | 4 days | none |
+
+Each bank also varies by up to `bank.terms_spread` (±15%) around its profile's rate and limit. The terms are kept in
+`bank_terms`. The rate multiplies 046's rate, which comes from the player's credit score. The limit multiplies 046's
+limit, which comes from net worth and credit, less what is already owed. A loan remembers its bank. The bank screen
+shows this bank's terms, and the banks within `bank.compare_km` with their terms, so the player can shop around.
+
+**Vitals** (057). Health, hunger and thirst run from 0 to 100, beside energy.
+- Hunger falls 4 an hour and thirst 6 an hour.
+- Health heals 6 an hour while both are above 25.
+- Health falls 8 an hour while either is at 0, but never below 5.
+- Food fills hunger, drinks fill thirst, and bandages and first aid kits heal. Food stores sell them.
+- A street beating costs 20 health, less the defence stat.
+- Below 25 health, walking slows.
+- They show above the hotbar.
+
+**Level titles** (058). Each of the 50 levels has a title in `level_titles`, shown beside the level. Past 50, the
+player keeps the last title with a number: Kingpin 2, Kingpin 3 and so on. `GET /api/empire/levels` lists them.
+
 ## Economy simulation
 
 - `tools/economy_sim.sh` (with `tools/economy_sim.sql`, `tools/economy_sim_city.py`, `tools/economy_sim_report.py`)

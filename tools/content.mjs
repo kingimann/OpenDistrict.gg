@@ -28,7 +28,7 @@ const err = (where, msg) => errors.push(`${where}: ${msg}`);
 const STATS = ['strength', 'defense', 'speed', 'stamina', 'dexterity', 'endurance', 'intelligence', 'charisma', 'awareness',
     'luck', 'leadership', 'business', 'driving', 'negotiation', 'stealth', 'construction', 'logistics'];
 const VENUES = ['food', 'shop', 'bank', 'gas', 'garage', 'hospital', 'police', 'pawn', 'jobs', 'phone', 'cars', 'chop', 'black',
-    'gym', 'boxing', 'track', 'library', 'university', 'social'];
+    'gym', 'boxing', 'track', 'library', 'university', 'social', 'school', 'bikes'];
 const CATEGORIES = ['house', 'vacant', 'retail', 'apartment', 'restaurant', 'warehouse', 'office', 'factory', 'hotel', 'nightclub',
     'complex', 'casino'];
 const MECHANICS = ['cash', 'crime', 'produce', 'launder', 'influence', 'recruit', 'scout', 'heist', 'smuggle'];

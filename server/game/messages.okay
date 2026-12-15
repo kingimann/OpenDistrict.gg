@@ -711,6 +711,9 @@ public struct ItemKind : json.Fields {
     @json(required) public long price
     @json(required) public string? use
     @json(required) public long restore
+    @json(required) public long hunger    // what eating or using it does to each vital (migration 057)
+    @json(required) public long thirst
+    @json(required) public long health
 }
 
 // POST /api/inv/kinds: every kind of thing.
@@ -753,6 +756,21 @@ public struct InvView : json.Fields {
     @json(required) public long dirtyCash
     @json(required) public long energy
     @json(required) public double energySpeed
+    @json(required) public Vitals vitals
+    @json(required) public double walkSpeed
+}
+
+// Health, hunger and thirst, 0 to 100 (migration 057): hunger and thirst run down; health heals while both are above
+// a quarter and falls while either is empty.
+@json(strict)
+public struct Vitals : json.Fields {
+    @json(required) public long health
+    @json(required) public long hunger
+    @json(required) public long thirst
+    @json(required) public long healthMax
+    @json(required) public bool starving
+    @json(required) public bool parched
+    @json(required) public bool healing
 }
 
 // A container on the street near the player (things on the ground, a robbed person's pockets).

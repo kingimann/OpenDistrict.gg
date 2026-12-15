@@ -876,7 +876,7 @@ ok "$(echo "$R" | jq -c '[(.stats | length), ([.stats[].level] | unique), .energ
 ok "$(echo "$R" | jq -c '[.intensities[] | [.code, .energy, .minutes, .xp]]')" '[["light",5,1,5],["normal",15,5,20],["intensive",30,15,50],["extreme",50,30,90]]' "the four intensities"
 ok "$(tr "$TA" start "{\"place\":$GYM,\"stat\":\"strength\",\"intensity\":\"light\"}" | jq -r .error)" "walk there first: you have to be within 40 m" "training in person"
 PSQL "UPDATE players SET loc = (SELECT centroid FROM properties WHERE id = 3) WHERE id IN ($TI, $OI)" >/dev/null
-ok "$(curl -s $B/api/train/status -H "$TA" | jq -c '[.places[0].name, .places[0].stats, .places[0].fee, .places[0].mine]')" '["Granite Gym",["strength","endurance","stamina","construction"],20,false]' "a gym in reach: what it trains and its fee"
+ok "$(curl -s $B/api/train/status -H "$TA" | jq -c '[.places[0].name, .places[0].stats, .places[0].fee, .places[0].mine]')" '["Granite Gym",["strength","defense","speed","stamina","dexterity","endurance","stealth","construction"],20,false]' "a gym in reach (055: every physical stat but driving): what it trains and its fee"
 ok "$(tr "$TA" start "{\"place\":$GYM,\"stat\":\"charisma\",\"intensity\":\"light\"}" | jq -r .error)" "a gym does not train charisma" "a gym trains the body"
 R=$(tr "$TA" start "{\"place\":$GYM,\"stat\":\"strength\",\"intensity\":\"light\"}"); echo "$R" | keep TrainingStatus
 ok "$(echo "$R" | jq -c '[.line, .session.stat, .session.xp, .energy]')" '["Light training at Granite Gym: back in 1 min (+5 XP).","strength",5,95]' "a light session: energy paid, back in a minute"
@@ -1063,7 +1063,7 @@ echo "places players can visit (029): stores, banks, police stations, job boards
 pl() { curl -sS -XPOST "$B/api/places/$1" -H "$J" -H "$SA" -d "$2"; }
 PSQL "UPDATE players SET jailed_until = NULL, wanted = 0 WHERE id = $SID; UPDATE venue_kinds SET opens = 0, closes = 24" >/dev/null
 R=$(pl kinds '{}'); echo "$R" | keep PlaceKinds
-ok "$(echo "$R" | jq -c '[(.kinds | length), ([.kinds[] | select(.hidden) | .code] | join(","))]')" '[19,"chop,black"]' "nineteen kinds of place (039 adds six training places), two hidden until found"
+ok "$(echo "$R" | jq -c '[(.kinds | length), ([.kinds[] | select(.hidden) | .code] | join(","))]')" '[21,"chop,black"]' "21 kinds of place (039 adds six training places, 055 schools, 058 bike shops), two hidden until found"
 R=$(curl -sS -XPOST $B/api/places/near -H "$J" -d '{"lon":-79.3850,"lat":43.6498}'); echo "$R" | keep Places
 ok "$(echo "$R" | jq -c '[.places[] | select(.kind == "food" or .kind == "gas") | .kind]')" '["food","gas"]' "made from the buildings there: the restaurant sells food, the warehouse is a gas station"
 FOOD=$(echo "$R" | jq '.places[] | select(.kind == "food") | .id')
@@ -1179,16 +1179,39 @@ ok "$(echo "$R" | jq -c '[.energy, .energySpeed]')" '[100,1]' "full energy, no s
 WS=$(echo "$R" | jq '[.me.items[] | select(.kind == "water") | .slot] | first')
 WQ=$(echo "$R" | jq "[.me.items[] | select(.slot == $WS) | .qty] | first")
 PSQL "UPDATE settings SET value = '0' WHERE key = 'energy.use_gap_ms'" >/dev/null
-ok "$(iv use "{\"slot\":$WS}" | jq -r .line)" "You are not hungry or thirsty." "nothing eaten when full"
+ok "$(iv use "{\"slot\":$WS}" | jq -r .line)" "You are not thirsty." "nothing drunk when full (057: thirst and energy both full)"
 PSQL "UPDATE players SET energy = 10, energy_at = now() WHERE id = $SID" >/dev/null
 ok "$(iv me '{}' | jq -c '[.energy, .energySpeed]')" '[10,0.76]' "low energy: walking slower (a setting)"
 R=$(iv use "{\"slot\":$WS}")
-ok "$(echo "$R" | jq -c "[.line, .energy, ([.me.items[] | select(.slot == $WS) | .qty] | first) == $WQ - 1]")" '["You drink the bottle of water. Energy 30.",30,true]' "drink a bottle: energy back, one bottle fewer"
+ok "$(echo "$R" | jq -c "[.line, .energy, ([.me.items[] | select(.slot == $WS) | .qty] | first) == $WQ - 1]")" '["You drink the bottle of water: energy 30.",30,true]' "drink a bottle: energy back, one bottle fewer"
 PSQL "UPDATE settings SET value = '60000' WHERE key = 'energy.use_gap_ms'" >/dev/null
 ok "$(iv use "{\"slot\":$WS}" | jq -r .error)" "One thing at a time." "not faster than the server allows"
 PSQL "UPDATE settings SET value = '0' WHERE key = 'energy.use_gap_ms'; UPDATE settings SET value = '0' WHERE key = 'energy.regen_per_hour'; UPDATE players SET energy_at = now() - interval '2 hours' WHERE id = $SID" >/dev/null
 ok "$(iv me '{}' | jq .energy)" "18" "energy runs down by the hour (6 an hour: a setting; 039's regeneration off for this check)"
 PSQL "UPDATE settings SET value = '30' WHERE key = 'energy.regen_per_hour'" >/dev/null
+# health, hunger and thirst (migration 057)
+R=$(iv me '{}'); echo "$R" | keep InvView
+ok "$(echo "$R" | jq -c '[.vitals.health, .vitals.hunger, .vitals.thirst]')" '[100,100,100]' "a new player is healthy, fed and watered"
+PSQL "UPDATE players SET vitals_at = now() - interval '5 hours' WHERE id = $SID" >/dev/null
+ok "$(iv me '{}' | jq -c '[.vitals.health, .vitals.hunger, .vitals.thirst]')" '[100,80,70]' "five hours: hunger 4 and thirst 6 an hour (settings)"
+PSQL "UPDATE players SET health = 50, hunger = 60, thirst = 60, vitals_at = now() - interval '2 hours' WHERE id = $SID" >/dev/null
+ok "$(iv me '{}' | jq -c '[.vitals.health, .vitals.healing]')" '[62,true]' "fed and watered: health heals 6 an hour"
+PSQL "UPDATE players SET health = 50, hunger = 0, thirst = 50, vitals_at = now() - interval '2 hours' WHERE id = $SID" >/dev/null
+ok "$(iv me '{}' | jq -c '[.vitals.health, .vitals.starving]')" '[34,true]' "starving: health falls 8 an hour"
+PSQL "UPDATE players SET health = 3, hunger = 0, thirst = 0, vitals_at = now() - interval '10 hours' WHERE id = $SID" >/dev/null
+ok "$(iv me '{}' | jq .vitals.health)" "3" "starving does not kill: no lower than the floor"
+PSQL "UPDATE players SET health = 10, hunger = 50, thirst = 20, vitals_at = now(), energy = 100, energy_at = now() WHERE id = $SID" >/dev/null
+ok "$(iv me '{}' | jq .walkSpeed)" "0.82" "badly hurt: walking slower"
+ok "$(iv use "{\"slot\":$WS}" | jq -c '[.line, .vitals.thirst]')" '["You drink the bottle of water: thirst 55.",55]' "water: +35 thirst"
+PSQL "INSERT INTO inv_items (inventory_id, slot, kind, qty) SELECT id, 5, 'bandage', 2 FROM inventories WHERE player_id = $SID" >/dev/null
+ok "$(iv use '{"slot":5}' | jq -c '[.line, .vitals.health]')" '["You use the bandage: health 25.",25]' "a bandage: +15 health"
+ok "$(curl -s $B/api/inv/kinds | jq -c '[.kinds[] | select(.code == "first_aid") | [.use, .health]] | first')" '["heal",45]' "first aid kits heal 45"
+ok "$(curl -s -XPOST $B/api/empire/hospital/treat -H "$J" -H "$SA" -d '{}' | jq -r .error)" "go to a hospital first" "treatment is in person"
+ok "$(curl -s $B/api/empire/hospital -H "$SA" | jq .cost)" "225" "treatment costs \$3 a missing point (a setting)"
+PSQL "UPDATE players SET health = 100, hunger = 100, thirst = 100, vitals_at = now() WHERE id = $SID" >/dev/null
+# level titles (migration 058)
+ok "$(curl -s $B/api/empire/levels | jq -c '[(.titles | length), .titles[0].title, .titles[49].title]')" '[50,"Drifter","Kingpin"]' "a title for each of 50 levels"
+ok "$(PSQL "SELECT level_title(1) || '|' || level_title(52)")" "Drifter|Kingpin 3" "past 50: the last title and a number"
 PSQL "INSERT INTO inv_items (inventory_id, slot, kind, qty) SELECT id, 3, 'cap', 1 FROM inventories WHERE player_id = $SID; INSERT INTO inv_items (inventory_id, slot, kind, qty) SELECT id, 4, 'screwdriver', 1 FROM inventories WHERE player_id = $SID" >/dev/null
 ok "$(iv use '{"slot":3}' | jq -c '[.me.items[] | select(.kind == "cap") | .slot]')" '[-1]' "a cap from the hotbar goes on your head"
 ok "$(iv use '{"slot":-1}' | jq -c '[.me.items[] | select(.kind == "cap") | .slot >= 0]')" '[true]' "and comes off into a free slot"

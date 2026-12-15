@@ -413,6 +413,9 @@ export interface ItemKind {
   price: number;
   use: string | null;
   restore: number;
+  hunger: number;
+  thirst: number;
+  health: number;
 }
 export interface ItemKinds {
   kinds: ItemKind[];
@@ -433,6 +436,15 @@ export interface Inventory {
   speed: number | null;
   items: InvItem[];
 }
+export interface Vitals {
+  health: number;
+  hunger: number;
+  thirst: number;
+  healthMax: number;
+  starving: boolean;
+  parched: boolean;
+  healing: boolean;
+}
 export interface InvView {
   me: Inventory;
   other: Inventory | null;
@@ -441,6 +453,8 @@ export interface InvView {
   dirtyCash: number;
   energy: number;
   energySpeed: number;
+  vitals: Vitals;
+  walkSpeed: number;
 }
 export interface InvContainer {
   id: number;
@@ -756,6 +770,7 @@ export interface TrainingSession {
   xp: number;
   startedAt: string;
   endsAt: string;
+  pushed: number | null;
 }
 export interface TrainingDone {
   stat: string;
@@ -788,6 +803,22 @@ export interface TrainingHome {
   stats: string[];
   kit: string[] | null;
 }
+export interface PlaceNear {
+  id: number;
+  kind: string;
+  name: string;
+  lon: number;
+  lat: number;
+  opens: number;
+  closes: number;
+  open: boolean;
+  label: string;
+  metres: number;
+}
+export interface TrainingNearest {
+  physical: PlaceNear | null;
+  mental: PlaceNear | null;
+}
 export interface TrainingStatus {
   energy: number;
   energyMax: number;
@@ -799,4 +830,5 @@ export interface TrainingStatus {
   places: TrainingPlace[];
   home: TrainingHome | null;
   line: string | null;
+  nearest: TrainingNearest;
 }
