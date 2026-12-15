@@ -278,6 +278,48 @@ crossed by long straight streets with no point inside it had nobody at all. Now 
 crosses, residential counts 1.7 (unmapped land 1.3), and a phone shows up to 80 people (was 60). After: Kensington
 14-25, Briar Hill 6-11, the Annex 9-14, Leslieville 8-11.
 
+## More ways to deal with people and the police (migration 070, 2026-12-15)
+
+The owner: "Make the peds, police more smarter, more ways to interact with them". Every chance, amount and cooldown is
+a setting (`street.*`, `police.spot_*`); the numbers below are the starting values, not decisions.
+
+People (`POST /api/street/act`):
+
+- **Ask for their number.** Someone who likes you (relationship 2 or more) gives it and texts you, so they are in your
+  phone. Once per person. A stranger says "My number? We've only just met."
+- **Sell something.** Pick something from your pockets (not cash or your phone). They pay 35% of its price, or 60% if
+  they are well-dressed. Each person buys once a day, and nobody angry or scared buys. The sale goes on the ledger
+  (`street_sale`).
+- **Seen any police?** How many officers are about, and how hot the area is for you.
+- **Threaten.** Lean on someone for $8-45 without the mugging game:
+  - the scared and the drunk hand some over;
+  - the angry, gang members and off-duty officers fight back or call it in;
+  - a calm person calls the police 40% of the time.
+
+  It is a crime: not for guests, it adds notoriety and shares robbing's cooldown.
+
+Officers on foot (the client sends `as: "police"`; an officer will not take threats or be robbed):
+
+- **Am I in trouble?** Your standing. A wanted player may be recognised and stopped there and then (25% + 15% a star).
+- **Turn yourself in** (only when wanted). Half the jail time and half the fine.
+- **Report a crime.** Report another player's crime called in within 150 m in the last 10 minutes: a $40 reward,
+  +1 reputation, and the police arrive 10 s sooner. Once per report; never your own.
+- **Tip off a gang.** Inform on the gang whose turf you are on: $60-160 and 5 notoriety off, once every 6 hours. The
+  gang remembers: its members there are hostile for a day.
+
+Smarter police and people:
+
+- **Patrols spot a wanted player** out on the street with no one calling it in: 8% a minute per star, more where the
+  area remembers you, never while you stand inside a building. They then send officers as a report does ("A patrol
+  has spotted you. Get out of sight.").
+- **People keep away from a wanted player.** With 2 stars or more, walkers within 14 m + 6 m a star step back and look
+  scared (`client/src/street.ts`, `keepAway`).
+
+Tests:
+- `tests/street_more_test.sh` (30 checks).
+- `tests/browser/street3.js`, desktop and phone. It covers a passer-by's new buttons, selling a cap, and an officer's
+  panel and answers. It waits for a patrol by fast-forwarding the clock, then stands next to the officer.
+
 ## Phases
 
 1. Pedestrians and police on the map (client, deterministic), talking. **Done** (`client/src/street.ts`, drawn on a

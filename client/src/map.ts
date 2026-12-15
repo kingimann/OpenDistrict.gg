@@ -209,6 +209,7 @@ export class GameMap {
   private idleFrame = -1;
   private readonly tileInfos = new Map<string, TileInfo>();
   private buildingsVersion = 0;
+  private hookAt = 0;   // when the browser-test hooks on the street overlay were last written
   private readonly personListeners: Array<(p: Person, lon: number, lat: number) => void> = [];
   // street life can be turned off (?street=off, or the setting kept in this browser): slow devices, and the older
   // browser tests, which tap streets where people may be walking
@@ -314,6 +315,11 @@ export class GameMap {
         depart: Date.parse(u.departAt) + skew, arrive: Date.parse(u.arriveAt) + skew };
     }));
     this.streetDrawn = 0;
+  }
+  // The player's wanted stars: people on the street keep their distance from a wanted player.
+  private wantedStars = 0;
+  setWanted(stars: number): void {
+    this.wantedStars = stars;
   }
   scareAt(lon: number, lat: number): void {
     this.street.scare(lonToX(lon), latToY(lat), Date.now());
@@ -1546,6 +1552,9 @@ export class GameMap {
     // while a pinch or the wheel changes the zoom, the people stay where they are (drawn at the new scale) instead of
     // the street being worked out again for a view that changes every frame
     const zooming = this.pinching || t - this.zoomMovedAt < 160;
+    // people keep away from a wanted player (070)
+    const me = this.wantedStars > 0 ? this.characterAt() : null;
+    this.street.setWary(me ? lonToX(me[0]) : 0, me ? latToY(me[1]) : 0, me ? this.wantedStars : 0);
     const people = zooming && this.street.drawn().length ? [...this.street.drawn()]
       : this.street.people(box, Date.now(), phone ? 80 : 150, (x, y) => this.tileInfo(x, y));
     const size = this.personSize();
@@ -1578,18 +1587,24 @@ export class GameMap {
         ctx.stroke();
       }
     }
-    // for the browser tests: how many are out, and where one of each kind is on screen
+    // for the browser tests: how many are out, and where one of each kind is on screen (twice a second is plenty)
+    if (Date.now() - this.hookAt < 500) return;
+    this.hookAt = Date.now();
     const ds = this.overlay.dataset;
     ds.count = String(people.length);
     ds.tiles = String(this.tiles.size);
-    ds.people = JSON.stringify(people.filter((x) => x.kind === "walker" && x.alpha > 0.9).slice(0, 12)
-      .map((x) => ({ id: x.id, sx: Math.round(this.sx(x.x)), sy: Math.round(this.sy(x.y)), lon: xToLon(x.x), lat: yToLat(x.y) })));
     // (only where a tap reaches the map: not under a card, the hotbar or a button)
     const r0 = this.canvas.getBoundingClientRect();
     const open = (sx: number, sy: number): boolean => {
       const e = document.elementFromPoint(r0.left + sx, r0.top + sy);
       return e === this.canvas || e === this.overlay;
     };
+    const reach = (x: Person): boolean => this.sx(x.x) > 40 && this.sx(x.x) < this.width - 80 && this.sy(x.y) > 80 && this.sy(x.y) < this.height - 120
+      && open(this.sx(x.x), this.sy(x.y));
+    ds.people = JSON.stringify(people.filter((x) => x.kind === "walker" && x.alpha > 0.9 && reach(x)).slice(0, 12)
+      .map((x) => ({ id: x.id, sx: Math.round(this.sx(x.x)), sy: Math.round(this.sy(x.y)), lon: xToLon(x.x), lat: yToLat(x.y) })));
+    ds.officers = JSON.stringify(people.filter((x) => x.kind === "police" && !x.unit && x.alpha > 0.9 && reach(x)).slice(0, 6)
+      .map((x) => ({ id: x.id, sx: Math.round(this.sx(x.x)), sy: Math.round(this.sy(x.y)), lon: xToLon(x.x), lat: yToLat(x.y) })));
     for (const k of ["walker", "police", "car", "traffic", "gang"]) {
       const q = people.find((x) => x.kind === k && x.alpha > 0.9 && this.sx(x.x) > 40 && this.sx(x.x) < this.width - 40 && this.sy(x.y) > 80 && this.sy(x.y) < this.height - 120
         && open(this.sx(x.x), this.sy(x.y)));

@@ -45,6 +45,9 @@ PSQL "DELETE FROM street_peds; UPDATE settings SET value = '0' WHERE key = 'stre
 node tests/browser/street2.js "$OUT"
 PSQL "DELETE FROM street_peds" >/dev/null
 node tests/browser/street2.js "$OUT" mug
+PSQL "DELETE FROM street_peds" >/dev/null
+node tests/browser/street3.js "$OUT"         # 070: a number, selling, the police; officers: your record, reporting
+node tests/browser/street3.js "$OUT" phone
 # places (029): a bank beside the restaurant, everything open (the usual reach: the walk there ends inside, 068)
 PSQL "DELETE FROM venue_found; DELETE FROM venues; DELETE FROM venue_tiles; UPDATE venue_kinds SET opens = 0, closes = 24, per_tile = abs(per_tile); UPDATE settings SET value = '40' WHERE key = 'places.reach_m';
   INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'bank', 2, 'Larkspur Trust', centroid, 'test' FROM properties WHERE id = 2" >/dev/null
