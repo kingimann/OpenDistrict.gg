@@ -38,7 +38,8 @@ A=$(id alice); BB=$(id bobby)
 PSQL "UPDATE players SET cash = 1000, bank = 50000, last_seen_at = now() WHERE id IN ($A, $BB); UPDATE venue_kinds SET opens = 0, closes = 24" >/dev/null
 # two banks of different kinds, on the fixture's buildings
 mapfile -t P < <(PSQL "SELECT id FROM properties ORDER BY id LIMIT 3")
-PSQL "DELETE FROM venues WHERE property_id IN (${P[0]}, ${P[1]})" >/dev/null
+PSQL "DELETE FROM venues WHERE property_id IN (${P[0]}, ${P[1]}, ${P[2]})" >/dev/null
+HOSP=$(PSQL "INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'hospital', id, 'Test Hospital', centroid, 'test' FROM properties WHERE id = ${P[2]} RETURNING id")
 BANK=$(PSQL "INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'bank', id, 'High Bank', centroid, 'test' FROM properties WHERE id = ${P[0]} RETURNING id")
 BANK2=$(PSQL "INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'bank', id, 'Shire Bank', centroid, 'test' FROM properties WHERE id = ${P[1]} RETURNING id")
 PSQL "INSERT INTO bank_terms (venue_id, profile, rate_mult, limit_mult, days, min_credit) VALUES ($BANK, 'high', 1, 1, 7, 0), ($BANK2, 'community', 0.85, 0.6, 10, 0)" >/dev/null
@@ -126,8 +127,60 @@ at "$A" "$BANK2"
 ok "$(POST bank/save "$TA" '{"amount":100}' | jq -r .error)" "this bank keeps no savings accounts" "the easy lender keeps no savings"
 ok "$(GET bank "$TA" | jq -r '.creditReport.factors[3].note')" "2 of 4 kinds (loan repaid, home, savings, insurance)" "savings and a loan repaid count in the mix"
 
+echo "insurance from the banks (064)"
+PSQL "UPDATE bank_terms SET profile = 'community', rate_mult = 0.85 WHERE venue_id = $BANK2; UPDATE players SET bank = 100000, cash = 1000 WHERE id = $A; DELETE FROM player_phones WHERE player_id = $A" >/dev/null
+PSQL "INSERT INTO vehicles (player_id, model, paid) VALUES ($A, 'hatchback', 9000)" >/dev/null
+VEH=$(PSQL "SELECT id FROM vehicles WHERE player_id = $A")
+away "$A"
+R=$(GET bank "$TA")
+ok "$(echo "$R" | jq -c '[.insurance.mult, ([.insurance.quotes[].kind] | sort), ([.insurance.quotes[].premium] | unique)]')" '[null,["health","vehicle"],[null]]' "away from a bank: standard quotes only, for health and the car"
+ok "$(CODE bank/insure "$TA" '{"kind":"health"}')" "403" "no buying away from a bank without a smartphone"
+at "$A" "$BANK"
+R=$(GET bank "$TA")
+M1=$(echo "$R" | jq .insurance.mult)
+M2=$(echo "$R" | jq ".insurance.banks[] | select(.id == $BANK2) | .mult")
+ok "$(echo "$R" | jq '[.insurance.banks[].mult] | unique | length')" "2" "the two banks price insurance differently ($M1 and $M2)"
+ok "$(echo "$R" | jq -c '.insurance.quotes[] | select(.kind == "vehicle") | .premium == ([1, ((.standard * '"$M1"') | ceil)] | max)')" "true" "a quote here is the standard premium times this bank's price"
+PSQL "UPDATE player_empire SET credit = 95 WHERE player_id = $A" >/dev/null
+ok "$(PSQL "SELECT ins_price_mult($A, $BANK) < $M1")" "t" "better credit, a cheaper price"
+PSQL "UPDATE player_empire SET credit = 60 WHERE player_id = $A" >/dev/null
+ok "$(PSQL "SELECT ins_price_mult($A, $BANK) = (SELECT ins_price_mult($BB, $BANK))")" "f" "the price is for this player's credit"
+ok "$(CODE bank/insure "$TA" '{"kind":"health","coverage":0.6}')" "400" "only the offered coverages"
+ok "$(CODE bank/insure "$TA" "{\"kind\":\"vehicle\",\"id\":999999}")" "404" "only what you own"
+B0=$(PSQL "SELECT cash + bank FROM players WHERE id = $A")
+ok "$(POST bank/insure "$TA" '{"kind":"health","coverage":0.9,"deductible":0.05}' | jq -r .line | grep -c '^Health cover insured with High Bank')" "1" "health cover bought at the bank"
+PM=$(PSQL "SELECT price_mult FROM insurance_policies WHERE player_id = $A AND kind = 'health'")
+PR=$(PSQL "SELECT premium FROM insurance_policies WHERE player_id = $A AND kind = 'health'")
+ok "$(( B0 - $(PSQL "SELECT cash + bank FROM players WHERE id = $A") ))" "$PR" "the first premium is paid"
+ok "$(PSQL "SELECT insurer_venue_id = $BANK FROM insurance_policies WHERE player_id = $A AND kind = 'health'")" "t" "the bank is the insurer"
+ok "$(CODE bank/insure "$TA" '{"kind":"health"}')" "409" "insured once"
+PSQL "UPDATE insurance_policies SET paid_until = now() - interval '1 minute' WHERE player_id = $A AND kind = 'health'" >/dev/null
+GET bank "$TA" >/dev/null
+ok "$(PSQL "SELECT premium = greatest(1, ceil(emp_ins_premium($A, 'health', $A, insured_value, 0.9, 0.05) * $PM)) FROM insurance_policies WHERE player_id = $A AND kind = 'health'")" "t" "renewed at the price it was sold at"
+ok "$(GET bank "$TA" | jq -r '.creditReport.factors[3].note' | cut -c1-6)" "3 of 4" "insurance counts in the credit mix"
+echo "  health cover at the hospital"
+PSQL "SELECT vitals_add($A, -60, 0, 0)" >/dev/null
+at "$A" "$HOSP"
+COST=$(curl -s "$B/api/empire/hospital" -H "Authorization: Bearer $TA" | jq .cost)
+PAYS=$(curl -s "$B/api/empire/hospital" -H "Authorization: Bearer $TA" | jq .cover.pays)
+ok "$(( PAYS > 0 && PAYS < COST ))" "1" "the hospital says what the cover pays ($PAYS of $COST)"
+M0=$(PSQL "SELECT cash + bank FROM players WHERE id = $A")
+R=$(curl -s -XPOST "$B/api/empire/hospital/treat" -H "$J" -H "Authorization: Bearer $TA" -d '{}')
+ok "$(echo "$R" | jq -r .line | grep -c 'Your health cover paid back')" "1" "treated, and the cover pays back: $(echo "$R" | jq -r '.line // .error')"
+ok "$(( M0 - $(PSQL "SELECT cash + bank FROM players WHERE id = $A") ))" "$(( COST - PAYS ))" "the player pays only the part not covered"
+ok "$(PSQL "SELECT claims FROM insurance_policies WHERE player_id = $A AND kind = 'health'")" "1" "the claim is on the policy"
+echo "  by smartphone, and cancelling"
+away "$A"
+PSQL "INSERT INTO player_phones (player_id, tier, number, paid) VALUES ($A, 3, '555-0102', 300)" >/dev/null
+ok "$(CODE bank/insure "$TA" "{\"kind\":\"vehicle\",\"id\":$VEH}")" "400" "by phone, the bank has to be named"
+ok "$(POST bank/insure "$TA" "{\"kind\":\"vehicle\",\"id\":$VEH,\"insurer\":$BANK2}" | jq -r .line | grep -c 'insured with Shire Bank')" "1" "insured by phone with a bank nearby"
+ok "$(PSQL "SELECT abs(price_mult - ins_price_mult($A, $BANK2)) < 0.0001 FROM insurance_policies WHERE player_id = $A AND kind = 'vehicle' AND status = 'active'")" "t" "at that bank's price"
+POL=$(PSQL "SELECT id FROM insurance_policies WHERE player_id = $A AND kind = 'vehicle' AND status = 'active'")
+ok "$(POST bank/uninsure "$TA" "{\"policy\":$POL}" | jq -r .line)" "Insurance on Hatchback #$VEH cancelled." "a policy cancelled"
+ok "$(CODE bank/uninsure "$TA" "{\"policy\":$POL}")" "409" "once"
+
 echo "housekeeping"
-ok "$(PSQL "SELECT count(*) FROM pg_proc WHERE (proname LIKE 'credit\_%' OR proname LIKE 'savings\_%' OR proname IN ('money_out', 'api_debit', 'bank_product_offer')) AND has_function_privilege('public', oid, 'EXECUTE')")" "0" "functions not executable by PUBLIC"
+ok "$(PSQL "SELECT count(*) FROM pg_proc WHERE (proname LIKE 'credit\_%' OR proname LIKE 'savings\_%' OR proname LIKE 'ins\_%' OR proname IN ('money_out', 'api_debit', 'bank_product_offer', 'go_hospital')) AND has_function_privilege('public', oid, 'EXECUTE')")" "0" "functions not executable by PUBLIC"
 ok "$(PSQL "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'openwar' AND c.relname IN ('bank_products','savings_accounts') AND c.relrowsecurity")" "2" "row level security on the new tables"
 ok "$(grep -c 'ERROR\|panic' "$LOG")" "0" "no server errors in the log"
 

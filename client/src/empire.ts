@@ -756,6 +756,37 @@ function savingsHtml(d: J, here: J | null, t: J | null): string {
   return head + here_ + (rows ? `<ul class="em-rows">${rows}</ul>` : "");
 }
 
+// Insurance from the banks (server 064): your policies, quotes here (or by smartphone from a bank nearby), and each
+// nearby bank's price against the standard one.
+function insuranceHtml(d: J, here: J | null, online: boolean): string {
+  const ins = d.insurance;
+  if (!ins) return "";
+  const kinds: Record<string, string> = { health: "Health", property: "Property", business: "Business", vehicle: "Vehicle" };
+  const per = ins.periodHours === 24 ? "a day" : `every ${ins.periodHours} h`;
+  const banks: J[] = ins.banks ?? [];
+  const policies = (ins.policies as J[]).map((c) => `<li><div><b>${esc(c.label)}</b> <small class="em-tag">${esc(kinds[c.kind] ?? c.kind)}</small>
+      <small>${esc(c.insurer)} · ${Math.round(c.coverage * 100)}% cover, ${usd(c.deductible)} deductible · ${usd(c.premium)} ${per}${c.claims ? ` · ${c.claims} claim${c.claims > 1 ? "s" : ""}, ${usd(c.paidOut)} paid` : ""}</small></div>
+      <button type="button" class="ghost" data-act="bank/uninsure" data-policy="${c.id}" data-confirm="Cancel this policy? The period already paid is not refunded.">Cancel</button></li>`).join("");
+  const canBuy = here || (online && banks.length);
+  const sel = (name: string, opts: number[], def: number, fmt: (n: number) => string): string =>
+    `<select name="${name}" aria-label="${name}">${opts.map((o) => `<option value="${o}" ${o === def ? "selected" : ""}>${fmt(o)}</option>`).join("")}</select>`;
+  const quotes = (ins.quotes as J[]).map((q) => {
+    const price = q.premium ?? q.standard;
+    return `<li><div><b>${esc(q.label)}</b> <small class="em-tag">${esc(kinds[q.kind] ?? q.kind)}</small>
+      <small>${q.kind === "health" ? `Pays hospital bills up to ${usd(q.value)} each` : `Insured value ${usd(q.value)}`} · ${here ? `<b class="em-price">${usd(price)}</b> ${per} here` : `${usd(q.standard)} ${per} standard`}${here && q.premium !== q.standard ? ` <s>${usd(q.standard)}</s>` : ""} <span class="muted">(75% cover, 10% deductible)</span></small></div>
+      ${canBuy ? `<form class="em-form em-insure" data-form="bank/insure"><input type="hidden" name="kind" value="${esc(q.kind)}"><input type="hidden" name="id" value="${q.id}">
+        ${sel("coverage", ins.coverages, 0.75, (n) => `${Math.round(n * 100)}% cover`)}${sel("deductible", ins.deductibles, 0.1, (n) => `${Math.round(n * 100)}% deductible`)}
+        ${here ? "" : `<select name="insurer" aria-label="Bank">${banks.map((b) => `<option value="${b.id}">${esc(b.name)} ×${b.mult.toFixed(2)}</option>`).join("")}</select>`}
+        <button type="submit">Insure</button></form>` : ""}</li>`;
+  }).join("");
+  const compare = banks.length ? `<p class="em-ins-compare">${banks.map((b) => `<span class="${here && b.id === here.id ? "on" : ""}">${esc(b.name)} <b>${b.mult < 1 ? "−" : "+"}${Math.abs(Math.round((b.mult - 1) * 100))}%</b></span>`).join("")}<small>against the standard price, for your credit</small></p>` : "";
+  return `<h4>Insurance</h4>
+    ${policies ? `<ul class="em-rows">${policies}</ul>` : ""}
+    ${quotes ? `${here ? `<p class="muted">Quotes from <b>${esc(here.name)}</b>. Better credit gets a cheaper price; each bank prices differently.</p>` : online ? `<p class="muted">Insure by phone with a bank nearby.</p>` : `<p class="muted">Buy insurance at a bank: each quotes its own price.</p>`}
+      <ul class="em-rows em-quotes">${quotes}</ul>` : `<p class="muted">Everything you own is insured.</p>`}
+    ${compare}`;
+}
+
 // ---------- bank ----------
 // In a bank only (server 055): deposits, withdrawals, loans. Away from one, where the nearest is.
 function bankHtml(d: J): string {
@@ -781,7 +812,7 @@ function bankHtml(d: J): string {
   if (online) {
     return `<p class="em-at em-online">${phoneIcon()} Online banking on your <b>${esc(d.phone ?? "phone")}</b> · balance and repayments here; cash and new loans at a bank</p>
     <div class="em-grid"><div><small>Cash</small><b>${usd(d.cash)}</b></div><div><small>Bank</small><b>${usd(d.bank)}</b></div>
-      <div><small>Saved</small><b>${usd(d.savingsTotal ?? 0)}</b></div></div>${creditHtml(d)}${loans}${savingsHtml(d, null, null)}${compare}`;
+      <div><small>Saved</small><b>${usd(d.savingsTotal ?? 0)}</b></div></div>${creditHtml(d)}${loans}${savingsHtml(d, null, null)}${insuranceHtml(d, null, true)}${compare}`;
   }
   return `
     ${atHtml(here, here.opens === 0 && here.closes === 24 ? "open 24 hours" : `open ${here.opens}:00–${here.closes % 24}:00`)}
@@ -798,6 +829,7 @@ function bankHtml(d: J): string {
     ${creditHtml(d)}
     ${t ? offersHtml({ ...t, lateRateDay: d.lateRateDay }) : ""}
     ${savingsHtml(d, here, t)}
+    ${insuranceHtml(d, here, false)}
     ${loans}${compare}`;
 }
 

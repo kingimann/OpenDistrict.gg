@@ -403,6 +403,18 @@ p.em-miss button { margin-left: auto; }
 .em-credit details { margin-top: 10px; font-size: 13px; } .em-credit summary { cursor: pointer; color: var(--gold); }
 .em-record { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 4px; }
 .em-offers li.off { opacity: .55; }
+.em-quotes li { flex-wrap: wrap; align-items: stretch; }
+.em-quotes li > div { flex: 1 1 100%; }
+.em-quotes .em-form { flex: 1 1 100%; display: flex; flex-wrap: nowrap; gap: 8px; margin-top: 8px; }
+.em-quotes .em-form select { flex: 1 1 0; min-width: 0; width: auto; }
+.em-quotes .em-form button { flex: 0 0 auto; }
+.em-price { color: var(--gold-hi, #f0cf7a); }
+.em-quotes s { color: var(--muted); font-size: 11px; }
+.em-ins-compare { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 0; }
+.em-ins-compare span { padding: 5px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.1); font-size: 12.5px; }
+.em-ins-compare span.on { border-color: var(--gold-dark, #8a6d2a); }
+.em-ins-compare span b { margin-left: 4px; }
+.em-ins-compare small { color: var(--muted); font-size: 11.5px; }
 .em-offers .em-form { flex-wrap: nowrap; } .em-offers .em-form input[name=amount] { width: 120px; }
 #empire section.em-save, .em-save { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; text-align: left; }
 .em-save small { display: block; color: var(--muted); font-size: 12px; } .em-save b { font-size: 20px; }
