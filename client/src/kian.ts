@@ -107,8 +107,9 @@ export class Kian {
   destroy(): void { this.art = []; }
 }
 
-// Small pictures of the character for the map (a walk loop and standing still, facing either way), `h` pixels tall.
-export interface Sprites { walk: HTMLCanvasElement[][]; still: HTMLCanvasElement[]; h: number; w: number }
+// Small pictures of the character for the map (the walk loop, the idle loop and standing still, facing either way),
+// `h` pixels tall. `idleFps` is the idle loop's speed (frames a second).
+export interface Sprites { walk: HTMLCanvasElement[][]; idle: HTMLCanvasElement[][]; still: HTMLCanvasElement[]; h: number; w: number; idleFps: number }
 export async function sprites(look: KianLook, h: number, frames = 8): Promise<Sprites> {
   const k = new Kian();
   try {
@@ -120,12 +121,14 @@ export async function sprites(look: KianLook, h: number, frames = 8): Promise<Sp
       cx.drawImage(k.canvas, FIGURE_BOX.x, FIGURE_BOX.y, FIGURE_BOX.w, FIGURE_BOX.h, 0, 0, w, h);
       return cv;
     };
-    const out: Sprites = { walk: [[], []], still: [], h, w };
+    const out: Sprites = { walk: [[], []], idle: [[], []], still: [], h, w, idleFps: FPS };
     for (const [side, facing] of [[0, 1], [1, -1]] as Array<[number, number]>) {
       k.facing = facing;
       k.set(look, "still"); k.render(0); out.still[side] = snap();
       k.set(look, "walk");
       for (let i = 0; i < frames; i++) { k.render(i / frames); out.walk[side]!.push(snap()); }
+      k.set(look, "idle");
+      for (let i = 0; i < FRAMES; i++) { k.render(i / FRAMES); out.idle[side]!.push(snap()); }
     }
     return out;
   } finally {

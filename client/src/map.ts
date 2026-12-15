@@ -206,6 +206,7 @@ export class GameMap {
   private readonly octx: CanvasRenderingContext2D;
   private streetDrawn = 0;
   private streetShown = false;
+  private idleFrame = -1;
   private readonly tileInfos = new Map<string, TileInfo>();
   private buildingsVersion = 0;
   private readonly personListeners: Array<(p: Person, lon: number, lat: number) => void> = [];
@@ -259,7 +260,8 @@ export class GameMap {
     this.step(t);
     if (this.dirty) this.draw();
     this.drawStreet(t);
-    if (this.redraw || this.anim || this.velocity || this.journey || (this.zoom >= 16 && !this.streetOff) || this.streetShown) requestAnimationFrame(this.frame);
+    if (this.redraw || this.anim || this.velocity || this.journey || (this.zoom >= 16 && !this.streetOff) || this.streetShown
+      || (this.zoom >= 17 && !!this.sprites)) requestAnimationFrame(this.frame);
     else this.looping = false;
   };
 
@@ -1294,7 +1296,9 @@ export class GameMap {
       this.lastAt = at;
       const h = Math.round(Math.min(110, 56 + (this.zoom - 17) * 22)), w = Math.round(h * sp.w / sp.h);
       const walking = !!this.journey;
-      const img = walking ? sp.walk[this.facing]![Math.floor(now / (1150 / sp.walk[this.facing]!.length)) % sp.walk[this.facing]!.length]! : sp.still[this.facing]!;
+      const idle = sp.idle[this.facing]!;
+      const img = walking ? sp.walk[this.facing]![Math.floor(now / (1150 / sp.walk[this.facing]!.length)) % sp.walk[this.facing]!.length]!
+        : idle.length ? idle[Math.floor(now / 1000 * sp.idleFps) % idle.length]! : sp.still[this.facing]!;
       ctx.beginPath();
       ctx.ellipse(x, y, w * 0.42, w * 0.13, 0, 0, Math.PI * 2);
       ctx.fillStyle = "rgba(212, 168, 67, 0.22)";
@@ -1618,6 +1622,11 @@ export class GameMap {
 
   private step(now: number): void {
     if (this.journey) this.dirty = true;   // a moving character is redrawn every frame
+    // standing at street level, the character plays its idle loop: redrawn when its frame changes
+    else if (this.sprites && this.zoom >= 17 && this.sprites.idle[this.facing]?.length) {
+      const f = Math.floor(now / 1000 * this.sprites.idleFps);
+      if (f !== this.idleFrame) { this.idleFrame = f; this.dirty = true; }
+    }
     if (this.anim) {
       const a = this.anim;
       const k = a.ms <= 0 ? 1 : Math.min(1, (now - a.start) / a.ms);
