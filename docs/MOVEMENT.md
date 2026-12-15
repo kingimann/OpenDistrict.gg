@@ -150,3 +150,38 @@ footprint.
 
 Every new mode is a row in `travel_modes` plus, when needed, its own requirement check (`needs`). Guests are kept off
 modes their guest_rules forbid (`fly`, `intercity_train`, `buy_vehicle`).
+
+## The walk as a mini-game (migration 075, client/src/walkgame.ts)
+
+The owner: "when a player is walking somewhere add a cool mini screen of player walking through the streets", "make
+walking somewhere a mini game. where they gotta click and walk around", "make the mini game for walking different
+everytime".
+
+* **The pop-up:** when a walk starts, a pop-up over the map shows it in 2.5D: the player's own character walking along
+  a street (the route's real street names on the sign), buildings with shop fronts and awnings, lamps, trees, traffic
+  and passers-by. Closing it changes nothing (the walk goes on); "Play the walk" on the travel bar opens it again.
+* **The timing is the server's (016):** the character moves at the trip's real pace; the mini-game neither speeds it
+  nor slows it, so nothing the page does can cheat the trip.
+* **Different every trip:** everything comes from the trip: the neighbourhood (brick terraces, downtown, a pastel high
+  street, old warehouses, a leafy suburb, an old town), the weather (clear, rain, fog), the shops, and what happens on
+  the way (`walk_events`, from the trip's id); day, dusk or night from the player's own clock.
+* **Playing:** tap the pavement or press ← → to step between the wall side and the kerb; dodge puddles and road works (dodged and bumped are counted); tap what comes up: coins, dropped cash, a lost wallet to hand in, a tourist
+  who needs directions, a dog to pet (a little energy). Those are paid by the server (`POST /api/travel/claim {trip,
+  i}`): only on foot, only while that trip is under way, only when the player has reached that point
+  (`walk.claim_window` of the trip either side), once. Amounts and how many events a kilometre are settings (`walk.*`).
+* **Searching and finding things:** bins along the way can be searched (often just rubbish, sometimes a rat, sometimes
+  something: `walk.bin_loot`), and things dropped on the pavement picked up (`walk.item_loot`): the item goes into the
+  pockets (no room: refused). What is in each is decided by the server from the trip.
+* **The street (client/src/streetart.ts):** shaped cars (bonnet, windscreen, boot, door lines, mirrors, wheels with hubs,
+  head and tail lights, beams at night), taxis with their sign, vans, buses with windows, doors and a route number
+  (bikes, motorbikes and umbrellas are left out until they have their own art); traffic keeps its distance and stops at red lights (busy streets have traffic
+  lights, quiet ones stop signs); parked cars; passers-by both ways, some walking dogs on leads;
+  cats on doorsteps, pigeons that peck and fly off; trees of three kinds (round, pine, blossom) on grates; lamp posts
+  by neighbourhood (modern, cast iron, plain) with light on the pavement at night; street-name plates with the real
+  names, one-way signs; lit shop names at night; roof tanks, air conditioners, chimneys, balconies, fire escapes.
+* **Layering:** everything standing has its footprint on the ground and is drawn in depth order (one is drawn first
+  only when it stands behind the other), so a person in front of a bus stop or a car is drawn in front of it.
+* `GET /api/travel/walk`: the walk under way (events, look, streets, what was claimed).
+
+Tests: `tests/walk_test.sh` (events made from the trip, the same each time and different each trip; claims: not yet,
+reached, once, walked past, not someone else's, not on a bus), `tests/browser/walkgame.js` (desktop and phone).

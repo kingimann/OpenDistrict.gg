@@ -35,6 +35,8 @@ export interface Room {
 
 // ---- projection: floor tile (x, y) at height z to the screen
 let TW = 64, TH = 32, ZH = 34, OX = 0, OY = 0;
+// another scene's camera (walkgame.ts uses the same drawing helpers)
+export function setView(tw: number, th: number, zh: number, ox: number, oy: number): void { TW = tw; TH = th; ZH = zh; OX = ox; OY = oy; }
 export function P(x: number, y: number, z = 0): [number, number] {
   return [OX + (x - y) * TW / 2, OY + (x + y) * TH / 2 - z * ZH];
 }
@@ -56,7 +58,7 @@ export function shade(hex: string, f: number): string {
   const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(f < 0 ? v * (1 + f) : v + (255 - v) * f));
   return "#" + c.map((v) => Math.max(0, Math.min(255, v)).toString(16).padStart(2, "0")).join("");
 }
-function poly(ctx: CanvasRenderingContext2D, pts: Array<[number, number]>): void {
+export function poly(ctx: CanvasRenderingContext2D, pts: Array<[number, number]>): void {
   ctx.beginPath();
   pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
   ctx.closePath();
@@ -214,7 +216,7 @@ export interface SceneHooks {
 
 // The characters' pictures, made once for each look (the same two bodies serve everyone).
 const spriteCache = new Map<string, Promise<Sprites>>();
-function spritesFor(look: KianLook): Promise<Sprites> {
+export function spritesFor(look: KianLook): Promise<Sprites> {
   const key = JSON.stringify(look);
   let p = spriteCache.get(key);
   if (!p) { p = sprites(look, 220); spriteCache.set(key, p); p.catch(() => spriteCache.delete(key)); }
