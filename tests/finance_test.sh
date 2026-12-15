@@ -5,6 +5,7 @@
 # bank's loan products (terms by the score, the main product as before, other products with their own limits and
 # scores, the credit builder), and savings (opened at a bank, interest at the bank's own rate up to the cap, moved on a
 # smartphone, counted in net worth).
+# Stores (065): each shop its own tier, price level, stock, buyback and daily deal, at the shelf and the goods counter.
 # Usage: DB=openwar_test_f PORT=18095 tests/finance_test.sh
 set -u
 cd "$(dirname "$0")/.."
@@ -179,9 +180,63 @@ POL=$(PSQL "SELECT id FROM insurance_policies WHERE player_id = $A AND kind = 'v
 ok "$(POST bank/uninsure "$TA" "{\"policy\":$POL}" | jq -r .line)" "Insurance on Hatchback #$VEH cancelled." "a policy cancelled"
 ok "$(CODE bank/uninsure "$TA" "{\"policy\":$POL}")" "409" "once"
 
+echo "stores: their own stock and prices (065)"
+INV() { curl -s -XPOST "$B/api/inv/$1" -H "$J" -H "Authorization: Bearer $2" -d "$3"; }
+# two more shops on copies of a fixture building (a venue needs a building of its own)
+mkprop() { PSQL "INSERT INTO properties (osm_type, osm_id, region_id, category, name, footprint, centroid, area_m2, block_key, hood_key, district_key)
+  SELECT osm_type, osm_id + $1, region_id, category, name, footprint, ST_Translate(centroid, 0.0001 * $1, 0), area_m2, block_key, hood_key, district_key
+  FROM properties WHERE id = ${P[0]} RETURNING id"; }
+CHEAP=$(PSQL "INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'shop', id, 'Cheap Mart', centroid, 'test' FROM properties WHERE id = $(mkprop 900001) RETURNING id")
+DEAR=$(PSQL "INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'shop', id, 'Dear & Co', centroid, 'test' FROM properties WHERE id = $(mkprop 900002) RETURNING id")
+PLAIN=$(PSQL "INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'shop', id, 'Any Store', centroid, 'test' FROM properties WHERE id = $(mkprop 900003) RETURNING id")
+PSQL "INSERT INTO store_profiles (venue_id, tier, price_mult, buyback) VALUES ($CHEAP, 'budget', 0.85, 0.94), ($DEAR, 'premium', 1.25, 1.05)" >/dev/null
+ok "$(PSQL "SELECT (store_profile($PLAIN)).tier IN ('budget', 'regular', 'premium')")" "t" "a store gets a character the first time it is asked"
+ok "$(PSQL "SELECT store_profile($PLAIN) = store_profile($PLAIN) AND (SELECT count(*) FROM store_profiles WHERE venue_id = $PLAIN) = 1")" "t" "and keeps it"
+ok "$(PSQL "SELECT price_mult BETWEEN t.price_min AND t.price_max FROM store_profiles p JOIN store_tiers t ON t.code = p.tier WHERE venue_id = $PLAIN")" "t" "its price level is within its tier's range"
+at "$A" "$CHEAP"
+RC=$(INV open "$TA" "{\"venue\":$CHEAP}")
+at "$A" "$DEAR"
+RD=$(INV open "$TA" "{\"venue\":$DEAR}")
+ok "$(echo "$RC" | jq -c '.other.store | [.tier, .tierLabel, .priceLevel, .buyback]')" '["budget","Budget",0.85,0.94]' "a shop's inventory says what kind of store it is"
+ok "$(echo "$RD" | jq -r '.other.store.tier')" "premium" "the dear one is premium"
+ok "$(INV me "$TA" '{}' | jq -c '[(.me | has("store")), .me.store]')" "[true,null]" "a player's own inventory has no store"
+CK=$(echo "$RC" | jq -r '[.other.items[].kind]'); DK=$(echo "$RD" | jq -r '[.other.items[].kind]')
+COMMON=$(jq -nr --argjson c "$CK" --argjson d "$DK" '[$c[] | select(. as $k | $d | index($k))] | map(select(. != null)) | .[]' | while read k; do
+  dc=$(echo "$RC" | jq -r --arg k "$k" '.other.store.deal.kind == $k'); dd=$(echo "$RD" | jq -r --arg k "$k" '.other.store.deal.kind == $k')
+  [ "$dc" = false ] && [ "$dd" = false ] && echo "$k"; done | head -1)
+PC=$(echo "$RC" | jq --arg k "$COMMON" '[.other.items[] | select(.kind == $k) | .price][0]')
+PD=$(echo "$RD" | jq --arg k "$COMMON" '[.other.items[] | select(.kind == $k) | .price][0]')
+ok "$(( PC < PD ))" "1" "the same thing ($COMMON) costs less at the budget store: $PC against $PD"
+ok "$(( $(echo "$DK" | jq length) >= $(echo "$CK" | jq length) ))" "1" "the premium store carries at least as much"
+ok "$(PSQL "SELECT count(*) FROM jsonb_array_elements_text('$CK'::jsonb) k WHERE NOT store_carries((SELECT v FROM venues v WHERE v.id = $CHEAP), k)")" "0" "a store only shelves what it carries"
+DEAL=$(echo "$RD" | jq -r '.other.store.deal.kind // empty')
+if [ -n "$DEAL" ]; then
+  DP=$(echo "$RD" | jq --arg k "$DEAL" '[.other.items[] | select(.kind == $k) | .price][0]')
+  ok "$(PSQL "SELECT $DP < floor(price * 1.25 * (1 - 0.08)) FROM item_kinds WHERE code = '$DEAL'")" "t" "today's deal ($DEAL, $DP) is sold below the store's lowest price for it"
+fi
+echo "  the goods counter"
+at "$A" "$CHEAP"
+MC=$(GET market "$TA"); at "$A" "$DEAR"; MD=$(GET market "$TA")
+ok "$(echo "$MC" | jq -r '.counter.name + "|" + .counter.tier')" "Cheap Mart|budget" "the market names the counter the player is at"
+G=$(echo "$MC" | jq -r '[.goods[] | select(.legal)][0].code')
+AC=$(echo "$MC" | jq --arg g "$G" '.goods[] | select(.code == $g) | .ask'); AD=$(echo "$MD" | jq --arg g "$G" '.goods[] | select(.code == $g) | .ask')
+ok "$(jq -n "$AC < $AD")" "true" "goods cost less at the budget counter ($AC against $AD)"
+ok "$(echo "$MD" | jq '[.stores[].name] | (index("Cheap Mart") != null and index("Dear & Co") != null)')" "true" "the stores nearby are listed with their rates"
+PSQL "UPDATE players SET cash = 100000 WHERE id = $A" >/dev/null
+buy() { at "$A" "$1"; local m0; m0=$(PSQL "SELECT cash + bank FROM players WHERE id = $A"); POST market/buy "$TA" "{\"good\":\"$G\",\"qty\":10}" >/dev/null; echo $(( m0 - $(PSQL "SELECT cash + bank FROM players WHERE id = $A") )); }
+sell() { at "$A" "$1"; local m0; m0=$(PSQL "SELECT cash + bank FROM players WHERE id = $A"); POST market/sell "$TA" "{\"good\":\"$G\",\"qty\":10}" >/dev/null; echo $(( $(PSQL "SELECT cash + bank FROM players WHERE id = $A") - m0 )); }
+BC=$(buy "$CHEAP"); BD=$(buy "$DEAR")
+ok "$(( BC > 0 && BC < BD ))" "1" "10 $G cost $BC at the budget counter, $BD at the premium one"
+SC=$(sell "$CHEAP"); SD=$(sell "$DEAR")
+ok "$(( SC > 0 && SC < SD ))" "1" "and sell for $SC at the budget counter, $SD at the premium one"
+ok "$(PSQL "SELECT store_rate('buy') || '|' || store_rate('sell')")" "1|1" "the counter's rates end with the trade"
+away "$A"
+MO=$(GET market "$TA")
+ok "$(echo "$MO" | jq -c '[.counter, (.goods[] | select(.code == "'$G'") | .counter)]')" "[null,null]" "online there is no counter: the city's price"
+
 echo "housekeeping"
-ok "$(PSQL "SELECT count(*) FROM pg_proc WHERE (proname LIKE 'credit\_%' OR proname LIKE 'savings\_%' OR proname LIKE 'ins\_%' OR proname IN ('money_out', 'api_debit', 'bank_product_offer', 'go_hospital')) AND has_function_privilege('public', oid, 'EXECUTE')")" "0" "functions not executable by PUBLIC"
-ok "$(PSQL "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'openwar' AND c.relname IN ('bank_products','savings_accounts') AND c.relrowsecurity")" "2" "row level security on the new tables"
+ok "$(PSQL "SELECT count(*) FROM pg_proc WHERE (proname LIKE 'credit\_%' OR proname LIKE 'savings\_%' OR proname LIKE 'ins\_%' OR proname LIKE 'store\_%' OR proname IN ('money_out', 'api_debit', 'bank_product_offer', 'go_hospital')) AND has_function_privilege('public', oid, 'EXECUTE')")" "0" "functions not executable by PUBLIC"
+ok "$(PSQL "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'openwar' AND c.relname IN ('bank_products','savings_accounts','store_tiers','store_stock','store_profiles') AND c.relrowsecurity")" "5" "row level security on the new tables"
 ok "$(grep -c 'ERROR\|panic' "$LOG")" "0" "no server errors in the log"
 
 echo

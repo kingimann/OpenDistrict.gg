@@ -651,13 +651,37 @@ function marketHtml(d: J): string {
   return `
     ${online ? `<p class="em-at em-online">${phoneIcon()} Trading online on your <b>${esc(d.phone ?? "phone")}</b> · legal goods only: contraband goes through a pawn shop</p>`
       : atHtml(pl.shop ?? pl.fence, pl.shop ? "the city's goods" : "no questions asked")}
+    ${storeCard(pl.shop ? d.counter : d.fenceCounter)}
     <p class="muted">${esc(d.regionName || "")} · fee ${pct(d.fee)}</p>
     <ul class="em-rows">${goods.map((g: J) => `
       <li><div><b>${esc(g.name)}</b> ${g.legal ? "" : '<small class="em-tag bad">illegal</small>'}
         <small>Buy ${usd(g.ask)} · sell ${usd(g.bid)} · you have ${num(g.mine)}</small></div>
         <form class="em-form em-inline" data-form="market/buy" data-good="${esc(g.code)}">
           <input name="qty" type="number" min="1" step="1" value="10" aria-label="Quantity">
-          <button type="submit">Buy</button><button type="submit" name="sell" value="1" class="ghost" ${g.mine > 0 ? "" : "disabled"}>Sell</button></form></li>`).join("") || "<li class='muted'>Nothing for sale here.</li>"}</ul>`;
+          <button type="submit">Buy</button><button type="submit" name="sell" value="1" class="ghost" ${g.mine > 0 ? "" : "disabled"}>Sell</button></form></li>`).join("") || "<li class='muted'>Nothing for sale here.</li>"}</ul>
+    ${storesNearby(d.stores, (pl.shop ?? pl.fence)?.id)}`;
+}
+
+// A store's character (server 065): its tier, its price level, what its counter pays for goods, today's deal.
+export function storeTag(st: J): string {
+  if (!st) return "";
+  const lvl = Math.round((Number(st.priceLevel) - 1) * 100);
+  return `<small class="em-tag store-${esc(st.tier)}">${esc(st.tierLabel)}</small>
+    <small class="em-tag ${lvl < 0 ? "good" : lvl > 0 ? "bad" : ""}" title="Prices against the usual">${lvl === 0 ? "usual prices" : `prices ${lvl > 0 ? "+" : ""}${lvl}%`}</small>`;
+}
+function storeCard(st: J): string {
+  if (!st) return "";
+  return `<section class="em-card em-store"><div><b>${esc(st.name ?? "This store")}</b> ${storeTag(st)}<small>${esc(st.blurb)}
+      Buys goods at ${Math.round(Number(st.buyback) * 100)}% of the city's price.</small></div>
+    ${st.deal ? `<p class="em-deal">Today's deal: <b>${esc(st.deal.label)}</b> ${Math.round(st.deal.off * 100)}% off</p>` : ""}</section>`;
+}
+function storesNearby(list: J[] | undefined, here?: number): string {
+  const others = (list ?? []).filter((s) => s.id !== here);
+  if (!others.length) return "";
+  return `<h4>Stores nearby</h4><ul class="em-rows em-stores">${others.map((s: J) => `
+      <li><div><b>${esc(s.name)}</b> ${storeTag(s.store)}<small>${esc(s.kind === "pawn" ? "Pawn shop" : s.kind === "food" ? "Grocer" : "Store")} · ${dist(s.metres)}
+        · buys goods at ${Math.round(Number(s.store?.buyback ?? 1) * 100)}%${s.store?.deal ? ` · deal: ${esc(s.store.deal.label)} −${Math.round(s.store.deal.off * 100)}%` : ""}${s.open ? "" : " · closed"}</small></div>
+      ${goButton(s)}</li>`).join("")}</ul>`;
 }
 
 // ---------- vehicles ----------

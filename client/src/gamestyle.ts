@@ -379,6 +379,8 @@ p.em-miss button { margin-left: auto; }
 @media (max-width: 720px) { #empire section.em-terms, .em-terms { grid-template-columns: 1fr; } .em-terms dl { grid-template-columns: repeat(2, auto); } }
 .em-banks li.on { border-color: var(--gold-dark, #8a6d2a); }
 .em-tag.good { color: #7fd49a; border-color: rgba(127,212,154,.4); }
+.em-tag.store-budget { color: #7fd49a; } .em-tag.store-premium { color: #e8c46a; border-color: rgba(232,196,106,.45); }
+.em-store .em-deal { margin: 6px 0 0; font-size: 13px; color: #e8c46a; }
 .em-tag.bad { color: #f08a7a; border-color: rgba(240,138,122,.4); }
 #empire section.em-credit, .em-credit { display: grid; grid-template-columns: 170px 1fr; gap: 22px; text-align: left; align-items: start; margin: 12px 0; }
 .em-gauge { position: relative; display: grid; justify-items: center; padding-top: 4px; }

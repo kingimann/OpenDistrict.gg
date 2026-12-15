@@ -260,7 +260,12 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
             <div class="eqs">${EQUIP.slice(3).map(([s, , l]) => cell(me, s, l)).join("")}</div></div>
           <div class="grid">${Array.from({ length: me.slots }, (_, i) => cell(me, i)).join("")}</div></section>`;
     if (other) {
+      const st = other.store;
+      const lvl = st ? Math.round((st.priceLevel - 1) * 100) : 0;
       html += `<section class="inv-other"><h3>${esc(other.label)}${other.kind === "shop" ? ' <small>drag to buy</small>' : ""}</h3>
+          ${st ? `<p class="inv-store"><span class="tag ${esc(st.tier)}">${esc(st.tierLabel)}</span>
+            <span class="${lvl < 0 ? "good" : lvl > 0 ? "bad" : ""}">${lvl === 0 ? "usual prices" : `prices ${lvl > 0 ? "+" : ""}${lvl}%`}</span>
+            · buys back at ${Math.round(st.buyback * 100)}%${st.deal ? ` · <b class="deal">Deal: ${esc(st.deal.label)} −${Math.round(st.deal.off * 100)}%</b>` : ""}</p>` : ""}
           <div class="grid">${Array.from({ length: other.slots }, (_, i) => cell(other, i)).join("")}</div>
           ${other.kind !== "shop" ? '<button type="button" class="gold small" id="inv-takeall">Take all</button>' : ""}</section>`;
     }

@@ -742,6 +742,26 @@ public struct Inventory : json.Fields {
     @json(required) public long weightG
     @json(required) public double? speed
     @json(required) public List<InvItem> items
+    @json(required) public StoreInfo? store
+}
+
+// A store's character (065): its tier, its price level against the usual prices, what its goods counter pays against
+// the city's price, and today's deal (an item at `off` below its price). Null for anything that is not a store.
+@json(strict)
+public struct StoreInfo : json.Fields {
+    @json(required) public string tier
+    @json(required) public string tierLabel
+    @json(required) public string blurb
+    @json(required) public double priceLevel
+    @json(required) public double buyback
+    @json(required) public StoreDeal? deal
+}
+
+@json(strict)
+public struct StoreDeal : json.Fields {
+    @json(required) public string kind
+    @json(required) public string label
+    @json(required) public double off
 }
 
 // The answer to every inventory request: the player's, the container beside it (if any), what happened, cash, and
