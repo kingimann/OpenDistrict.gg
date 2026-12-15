@@ -5,6 +5,7 @@ import { openScene, bankRoom, type Scene, type Thing, type Who, type Room } from
 import { placeRoom, hasRoom, forecourtRoom, ROOM_LINES } from "./rooms.js";
 import { ICON } from "./inventory.js";
 import { loadCars, pickCar } from "./carsprites.js";
+import { play as playSound } from "./sound.js";
 import type { KianLook } from "./kian.js";
 import type { PlaceUse } from "./generated/messages.js";
 
@@ -133,6 +134,7 @@ export function enterPlace(p: VisitPlace, h: VisitHooks): void {
     return Math.floor(Number(v.replace(/[^0-9]/g, "")));
   }
   function showSheet(html: string, wide = false): void {
+    if (sheet.hidden) playSound("open");
     sheet.classList.toggle("wide", wide);
     sheet.innerHTML = `<button type="button" class="vi-x small" data-close aria-label="Close">×</button>${html}`;
     sheet.hidden = false;
@@ -576,7 +578,7 @@ export function enterPlace(p: VisitPlace, h: VisitHooks): void {
       counterData = await h.post<Counter>("/api/places/use", { place: p.id, action, ...body, key: h.key() });
       h.onMoney(counterData.cash, counterData.bank); showMoney();
       scene.say(action === "sell" ? "Pleasure doing business." : /JACKPOT|win/.test(counterData.line) ? "YES!" : action === "eat" ? "Mmm." : "OK.");
-      if (action === "sell") scene.staffSay(tillWho, "Here's your money.");
+      if (action === "sell") { scene.staffSay(tillWho, "Here's your money."); playSound("coin"); }
       drawTill(counterData.line);
     } catch (err) { drawTill(h.message(err), true); }
   }
@@ -591,10 +593,12 @@ export function enterPlace(p: VisitPlace, h: VisitHooks): void {
         basket.delete(kind);
         h.onMoney(counterData.cash, counterData.bank); showMoney();
       }
+      playSound("coin");
       window.setTimeout(() => scene.staffSay(tillWho, pickOne(["Thank you! Have a good one.", "Cheers! Bag?", "Thanks, come again."])), 300);
       drawTill(lines.join(" "));
     } catch (err) {
       const m = h.message(err);
+      playSound("no");
       window.setTimeout(() => scene.staffSay(tillWho, /declined/.test(m) ? "Sorry, your card's been declined." : "Hmm, that didn't work."), 300);
       drawTill((lines.length ? lines.join(" ") + " " : "") + m, true);
     }
@@ -664,6 +668,7 @@ export function enterPlace(p: VisitPlace, h: VisitHooks): void {
           const r = await h.post<{ line: string; cash: number; bank: number }>("/api/places/use", { place: p.id, action: "fuel", vehicle: v.id, litres: +litres.toFixed(2), spilled: +spilled.toFixed(2), pay: b.dataset.fpay, key: h.key() });
           h.onMoney(r.cash, r.bank); showMoney();
           say.className = "vi-line good"; say.textContent = r.line;
+          playSound("coin");
           if (b.dataset.fpay === "cash") window.setTimeout(() => scene.staffSay(0, "Pump paid, thanks!"), 300);
           sheet.querySelector(".vi-ask")!.textContent = "Paid. Drive safe!";
           sheet.querySelector(".vi-pay")?.remove();
@@ -707,6 +712,7 @@ export function enterPlace(p: VisitPlace, h: VisitHooks): void {
 }
 
 let styled = false;
+export const visitStyles = (): void => injectStyles();   // (homes.ts opens its rooms in the same window)
 function injectStyles(): void {
   if (styled) return;
   styled = true;

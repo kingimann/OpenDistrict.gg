@@ -300,6 +300,8 @@ export interface SceneHooks {
   onUse(code: string, thing: Thing): void;
   onTalk(who: Who): void;
   onLeave(): void;
+  onFloor?(x: number, y: number): boolean;   // a tap on the floor: true when the caller took it (placing furniture), else the player walks there
+  floorOnly?(): boolean;                      // true: every tap is a tap on the floor (placing furniture over a rug)
 }
 
 // The characters' pictures, made once for each look (the same two bodies serve everyone).
@@ -402,6 +404,11 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
   }
   function tapAt(sx: number, sy: number): void {
     follow = true;
+    if (hooks.floorOnly?.()) {
+      const [fx_, fy_] = unP(sx, sy);
+      if (fx_ >= 0 && fy_ >= 0 && fx_ <= room.w && fy_ <= room.d) hooks.onFloor?.(fx_, fy_);
+      return;
+    }
     const who = personAt(sx, sy);
     if (who) { walkUpTo(who); return; }
     const t = thingAt(sx, sy);
@@ -416,6 +423,7 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
       return;
     }
     if (x < 0 || y < 0 || x > room.w || y > room.d) return;
+    if (hooks.onFloor?.(x, y)) return;
     if (walkTo(me, [x, y])) goal = null;
   }
   cv.addEventListener("pointerdown", (e) => {
