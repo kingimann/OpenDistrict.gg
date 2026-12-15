@@ -8,6 +8,7 @@ import { TILE, boundsOf, inRing, latToY, lonToX, project, tileBox, xToLon, yToLa
 import { STREET_Z, Street, drawPerson, type Person, type TileInfo } from "./street.js";
 import { drawCluster, drawPlace } from "./places.js";
 import { RasterCache } from "./rastercache.js";
+import type { Sprites } from "./kian.js";
 
 // A place on the map (server migration 029), in world units.
 export interface MapPlace {
@@ -172,6 +173,10 @@ export class GameMap {
   private started = false;
   private selected = 0;
   private me = 0;
+  // the player's character for close zooms (kian.ts sprites), which way they last moved (0 right, 1 left)
+  private sprites: Sprites | null = null;
+  private facing = 0;
+  private lastAt: { x: number; y: number } | null = null;
   private cash = 0;
   private level = 0;
   // Ownership learned after a tile loaded (events, our own actions): property id -> owner (null: for sale).
@@ -342,6 +347,12 @@ export class GameMap {
 
   // The signed-in player (0: none): their buildings are drawn in gold, and buildings for sale that they can buy now
   // (enough cash, level reached) in green.
+  // The player's character, drawn at street-level zooms instead of the marker (null: the marker everywhere).
+  setSprites(s: Sprites | null): void {
+    this.sprites = s;
+    this.dirty = true;
+  }
+
   setPlayer(id: number, cash = 0, level = 0): void {
     if (id !== this.me || cash !== this.cash || level !== this.level) this.raster.invalidate();
     this.me = id;
@@ -1271,7 +1282,29 @@ export class GameMap {
     }
     if (!at) return;
     const x = this.sx(at.x), y = this.sy(at.y);
-    if (x < -40 || y < -40 || x > this.width + 40 || y > this.height + 40) return;
+    if (x < -40 || y < -40 || x > this.width + 40 || y > this.height + 120) return;
+    // Close in (street level), the player's character itself (Kian, kian.ts) stands there: walking along a journey,
+    // facing the way they go, standing still otherwise, over a gold ring on the ground.
+    const sp = this.sprites;
+    if (sp && this.zoom >= 17) {
+      if (this.lastAt) {
+        const dx = at.x - this.lastAt.x;
+        if (Math.abs(dx) > 1e-12) this.facing = dx > 0 ? 0 : 1;
+      }
+      this.lastAt = at;
+      const h = Math.round(Math.min(110, 56 + (this.zoom - 17) * 22)), w = Math.round(h * sp.w / sp.h);
+      const walking = !!this.journey;
+      const img = walking ? sp.walk[this.facing]![Math.floor(now / (1150 / sp.walk[this.facing]!.length)) % sp.walk[this.facing]!.length]! : sp.still[this.facing]!;
+      ctx.beginPath();
+      ctx.ellipse(x, y, w * 0.42, w * 0.13, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(212, 168, 67, 0.22)";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#d4a843";
+      ctx.stroke();
+      ctx.drawImage(img, x - w / 2, y - h + h * 0.02, w, h);
+      return;
+    }
     // a halo, then the marker: a gold disc with a dark ring and a figure
     ctx.beginPath();
     ctx.arc(x, y, 20, 0, Math.PI * 2);
