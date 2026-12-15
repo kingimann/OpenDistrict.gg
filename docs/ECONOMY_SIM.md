@@ -10,14 +10,16 @@ run; the analysis around it is written by hand from a run.
 ## How to run
 
 ```
-tools/economy_sim.sh                                   # 365 days, 3 players per style (DB=openwar_test_d)
+tools/economy_sim.sh                                   # 365 days, 2 players per style (DB=openwar_test_d)
 DAYS=30 PER_STYLE=2 tools/economy_sim.sh               # quicker
 REPORT_ONLY=1 tools/economy_sim.sh                     # rewrite the tables from the last run
 DB=mydb SEED=0.7 SWEEP=0 tools/economy_sim.sh          # another database, seed, without the hourly sweep
 ```
 
 It wipes `$DB` (drops the `openwar` and `sim` schemas), migrates it from `server/migrations`, loads the test map
-(`tests/fixtures/overpass_small.json`, as `tests/api_test.sh` does), loads `tools/economy_sim.sql`, creates the
+(`tests/fixtures/overpass_small.json`, as `tests/api_test.sh` does) plus a made-up grid city from
+`tools/economy_sim_city.py` (the fixture has only three buildings that can be owned: the generator adds 63 blocks of
+6 buildings with ordinary OSM tags, `BLOCK_BUILDINGS` changes the 6), loads `tools/economy_sim.sql`, creates the
 players, runs the days (progress is printed per day) and calls `tools/economy_sim_report.py`, which writes the tables
 into this file. Needs `build/openwar-server`, `build/openwar-import`, PostGIS in the database, psql and python3 (no
 other dependency). The simulation's own state stays in the `sim` schema for inspection (`sim.errors`, `sim.calls`,
@@ -47,14 +49,21 @@ player is settled. The simulation therefore gives the database a settable clock 
 Simplifications, on purpose: players are teleported next to the building or place an activity or job needs (travel
 costs time, not money); `limits.player_per_minute` is raised for the run; players are accounts (not guests). The
 hourly sweep stands in for `pg_cron`'s every-minute one (settlement is time-additive, so the coarser cadence changes
-little except that the price index can move at most once an hour either way).
+little except that the price index can move at most once an hour either way). To save time the sweep runs hourly
+with `lim = 0` (its world part: economy statistics, price index, events, order expiry) and settles the players who
+are away only every 6 hours (`sim.config` key `sweep_hours`); a player who acts is settled by his own requests
+anyway. Players live near a bank venue (`places_make` over the map) and withdraw from the bank before buying,
+because `api_buy` pays from pocket cash only (see the bugs below).
 
 ## Population and runtime
 
-Six play styles, three players each by default (`PER_STYLE`), with different session times and goals (the table in
-the generated part). A year takes about the wall time shown there; the cost is dominated by `emp_settle` (one per
-request, plus the sweep for everyone each hour). 18 players are enough to read medians and the shape of each
-style's curve; the market and territory see less competition than a full city would (noted where it matters).
+Six play styles, two players each by default (`PER_STYLE`), with different session times and goals (the table in
+the generated part). A day of 12 players costs about 15 s of wall time, so a year takes about 90 minutes and
+`DAYS=90` about 20; the time grows linearly with days times players (`PER_STYLE=3` is about 1.5 times longer). The
+cost is dominated by `emp_settle` (one per request) and by building the activity list JSON in every
+`activities/start` answer (about 38 ms each). 12 players are enough to read the shape of each style's curve (p50
+and p90 of two players are their mean-ish and their max: read them as ranges, not statistics); the market and
+territory see less competition than a full city would (noted where it matters).
 
 <!-- sim:begin -->
 <!-- sim:end -->
