@@ -1,7 +1,6 @@
-// Browser test of the character preview in the inventory: the player's own figure stands between the six things they
-// can wear (head, body, legs | feet, back, hands), with their name and level. Wearing things changes it (a cap, a
-// hoodie, jeans, sneakers, a backpack), taking one off (double-click) changes it back, and the same name always gets
-// the same face. Then a phone. Screenshots go to the folder given. Fails on any page error or browser dialog.
+// Browser test of the character in the inventory: Kian (client/src/kian.ts) stands between the six things the player
+// can wear (head, body, legs | feet, back, hands), with their name and level, playing his idle loop. The Style panel
+// changes his look, which is saved to the account (migration 052) and comes back after a reload. Then a phone. Screenshots go to the folder given. Fails on any page error or browser dialog.
 const { chromium, devices } = require('playwright');
 const { execFileSync } = require('child_process');
 const out = process.argv[2] || '.';
@@ -30,50 +29,61 @@ const check = (cond, what) => { if (!cond) { console.error('FAIL', what); proces
     const me = await p.evaluate(async (t) => (await fetch('/api/me', { headers: { Authorization: 'Bearer ' + t } })).json(), token);
     return { p, id: me.id };
   };
-  // the drawing without the pose (it breathes and blinks, so transforms and the lids change from frame to frame)
-  const doll = (p) => p.$eval('#inv-doll svg', (s) => s.outerHTML.replace(/ transform="[^"]*"/g, '').replace(/(data-p="lids") opacity="[^"]*"/g, "$1"));
+  // the character is Kian (client/src/kian.ts): a canvas that plays the idle loop; until the art loads, the drawn figure
   const open = async (p) => {
     if (await p.isVisible('#inv')) await p.click('#inv-close');
-    await p.click('#btn-inv'); await p.waitForSelector('#inv-doll svg');
+    await p.click('#btn-inv'); await p.waitForSelector('#inv-doll .kian-canvas', { timeout: 20000 });
   };
+  const frame = (p) => p.$eval('#inv-doll .kian-canvas', (c) => c.toDataURL('image/png').length + ':' + c.toDataURL('image/png').slice(-200));
+  const look = (p) => p.evaluate(async () => (await (await fetch('/api/empire/look', { headers: { Authorization: 'Bearer ' + localStorage.getItem('openwar.token') } })).json()).look);
   const n = Date.now() % 100000;
   const A = await page({ viewport: { width: 1280, height: 860 } }, 'dresser' + n);
   await open(A.p);
-  check(await A.p.isVisible('#inv .doll-wrap .doll'), 'the figure is in the inventory');
-  check((await A.p.$$('#inv .doll-wrap .eqs .slot.eq')).length === 6, 'six things to wear around it');
+  check(await A.p.isVisible('#inv .doll-wrap .doll .kian-canvas'), 'Kian is in the inventory');
+  check((await A.p.$$('#inv .doll-wrap .eqs .slot.eq')).length === 6, 'six things to wear around him');
   const cap = (await A.p.textContent('#inv-doll-name')).replace(/\s+/g, ' ');
   check(cap.includes('dresser' + n) && /Level \d/.test(cap), 'name and level: ' + cap);
-  const plain = await doll(A.p);
-  await A.p.screenshot({ path: `${out}/doll-1-plain.png` });
+  const f1 = await frame(A.p); await A.p.waitForTimeout(700); const f2 = await frame(A.p);
+  check(f1 !== f2, 'he moves (the idle loop plays)');
+  const h = await A.p.$eval('#inv-doll .kian-canvas', (c) => c.getBoundingClientRect().height);
+  check(h >= 300, 'drawn large: ' + Math.round(h) + ' px tall');
+  await A.p.screenshot({ path: `${out}/doll-1-kian.png` });
 
-  // dress them (straight into the database) and open again
+  // dress them (straight into the database): the slots fill and the count follows
   PSQL(`INSERT INTO inv_items (inventory_id, slot, kind, qty) SELECT id, s, k, 1 FROM inventories,
           (VALUES (-1, 'cap'), (-2, 'hoodie'), (-3, 'jeans'), (-4, 'sneakers'), (-5, 'small_backpack')) v(s, k)
         WHERE player_id = ${A.id} ON CONFLICT (inventory_id, slot) DO UPDATE SET kind = EXCLUDED.kind`);
   await open(A.p);
-  const dressed = await doll(A.p);
-  check(dressed !== plain, 'wearing things changes the figure');
-  check(/#4a5a72/i.test(dressed), 'the hoodie shows');
-  check(/#2e3a52/i.test(dressed), 'the jeans show');
   check((await A.p.textContent('#inv-doll-name')).includes('5/6 worn'), '5 of 6 worn');
-  await A.p.screenshot({ path: `${out}/doll-2-dressed.png` });
-
-  // take the hoodie off (double-click): the figure follows
   await A.p.dblclick('#inv .slot.eq[data-slot="-2"] .thing');
-  await A.p.waitForFunction(() => !/#4a5a72/i.test(document.querySelector('#inv-doll svg')?.outerHTML || '#4a5a72'), null, { timeout: 8000 });
-  check(true, 'taking the hoodie off changes it back');
+  await A.p.waitForFunction(() => /4\/6 worn/.test(document.querySelector('#inv-doll-name')?.textContent || ''), null, { timeout: 8000 });
+  check(await A.p.isVisible('#inv-doll .kian-canvas'), 'taking the hoodie off keeps Kian on show');
 
-  // the same name, the same face: a fresh page draws the same figure
+  // the Style panel: a preset and a colour change the look, and it is saved to the account
+  check(JSON.stringify(await look(A.p)) === '{}', 'a new player has the default look');
+  const before = await frame(A.p);
+  await A.p.click('#inv-style'); await A.p.waitForSelector('#inv-style-panel select[data-look="jacket"]');
+  await A.p.click('[data-preset="Varsity"]');
+  await A.p.selectOption('select[data-look="fabric"]', '2');
+  await A.p.waitForFunction(async () => (await (await fetch('/api/empire/look', { headers: { Authorization: 'Bearer ' + localStorage.getItem('openwar.token') } })).json()).look.fabric === 2, null, { timeout: 8000, polling: 500 });
+  const saved = await look(A.p);
+  check(saved.jacket === 1 && saved.pants === 1 && saved.hand === 1 && saved.fabric === 2, 'the look is saved: ' + JSON.stringify(saved));
+  check((await frame(A.p)) !== before, 'and he is drawn in it');
+  await A.p.screenshot({ path: `${out}/doll-2-style.png` });
+  const bad = await A.p.evaluate(async () => (await fetch('/api/empire/look', { method: 'POST', headers: { Authorization: 'Bearer ' + localStorage.getItem('openwar.token'), 'Content-Type': 'application/json' }, body: JSON.stringify({ jacket: 7 }) })).status);
+  check(bad === 400, 'a choice that does not exist is refused: ' + bad);
+
+  // a fresh page shows the saved look in the panel
   const again = await A.p.context().newPage();
   await again.goto(BASE + '/'); await again.waitForSelector('#stats:not([hidden])');
-  await again.click('#btn-inv'); await again.waitForSelector('#inv-doll svg');
-  check((await doll(again)) === (await doll(A.p)), 'the same figure after a reload');
+  await open(again); await again.click('#inv-style'); await again.waitForSelector('#inv-style-panel');
+  check((await again.$eval('select[data-look="jacket"]', (s) => s.value)) === '1' && (await again.$eval('select[data-look="fabric"]', (s) => s.value)) === '2', 'the same look after a reload');
 
   const B = await page({ ...devices['iPhone 13'] }, 'pocket' + n);
   await open(B.p);
   await B.p.screenshot({ path: `${out}/doll-3-phone.png` });
-  const box = await B.p.$eval('#inv .doll', (e) => { const r = e.getBoundingClientRect(); return [r.width, r.height]; });
-  check(box[0] > 120 && box[1] > 150, 'phone: room for the figure ' + box.join('×'));
+  const box = await B.p.$eval('#inv-doll .kian-canvas', (e) => { const r = e.getBoundingClientRect(); return [r.width, r.height]; });
+  check(box[0] > 120 && box[1] > 200 && box[0] <= 390, 'phone: Kian fits ' + box.map(Math.round).join('×'));
 
   await b.close();
   if (errs.length) { console.error('page errors:\n' + errs.join('\n')); process.exitCode = 1; }

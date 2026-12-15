@@ -12,6 +12,8 @@
 // the slots: energy (it runs down; low energy slows walking).
 import type { InvView, Inventory, ItemKind } from "./generated/messages.js";
 import { show as showFigure, lookOf, type Look, type Who } from "./figures.js";
+import { Kian, CLIP_SECONDS, LOOK_PARTS, LOOK_TONES, LOOK_LABEL, PRESETS, cleanLook, randomLook, sameLook, myLook, loadMyLook,
+  setMyLook, type KianLook } from "./kian.js";
 
 type Post = <T>(path: string, body: unknown) => Promise<T>;
 interface Deps {
@@ -21,6 +23,7 @@ interface Deps {
   onCash: (cash: number, dirtyCash: number) => void;
   // who the player is, for their figure beside what they wear (same name, same face)
   who?: () => { name: string; level: number } | null;
+  get?: <T>(path: string) => Promise<T>;
 }
 
 // What the player wears, as the figure's clothes (owner: "can you preview the users character in inventory"). Each
@@ -169,6 +172,61 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     document.getElementById("btn-inv")?.setAttribute("title", `Inventory (I): ${kg(me.weightG)} of ${kg(me.carryG ?? 0)}${speed >= 0.995 ? "" : `, walking at ${Math.round(speed * 100)}%`}`);
   }
 
+  // ---- Kian
+  let kian: Kian | null = null, kianReady = false, kianFailed = false, styling = false, raf = 0, last = 0, q = 0;
+  const current = (): KianLook => myLook() ?? cleanLook({});
+  async function startKian(): Promise<void> {
+    if (kian || kianFailed) return;
+    try {
+      kian = new Kian();
+      kian.canvas.className = "kian-canvas";
+      kian.canvas.setAttribute("role", "img");
+      kian.canvas.setAttribute("aria-label", "Your character");
+      const [look] = await Promise.all([deps.get ? loadMyLook(deps.get) : Promise.resolve(current()), kian.ready()]);
+      kian.set(look, "idle");
+      kian.render(0);
+      kianReady = true;
+      if (view && !root.hidden) drawDoll(view.me);
+    } catch {
+      kianFailed = true;   // keep the drawn figure
+      kian?.destroy(); kian = null;
+    }
+  }
+  function animate(): void {
+    if (raf) return;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const tick = (t: number): void => {
+      raf = 0;
+      if (!kian || !kian.canvas.isConnected || root.hidden) return;
+      if (!reduce && !dragging()) { q = (q + Math.min(t - (last || t), 75) / 1000 / CLIP_SECONDS.idle) % 1; kian.render(q); }
+      last = t;
+      raf = requestAnimationFrame(tick);
+    };
+    last = 0;
+    raf = requestAnimationFrame(tick);
+  }
+  function setLook(l: KianLook): void {
+    if (sameLook(l, current())) return;
+    setMyLook(l, deps.post, (e) => deps.toast("Your look was not saved: " + deps.message(e), "bad"));
+    kian?.set(current(), "idle");
+    kian?.render(q);
+    if (styling) syncStyle();
+  }
+  function styleHtml(): string {
+    const l = current();
+    const sel = (k: string, opts: string[]): string => `<label><span>${esc(LOOK_LABEL[k] ?? k)}</span><select data-look="${k}">${
+      opts.map((o, i) => `<option value="${i}"${l[k] === i ? " selected" : ""}>${esc(o)}</option>`).join("")}</select></label>`;
+    return `<div class="inv-style" id="inv-style-panel">
+        <div class="presets">${Object.keys(PRESETS).map((n) => `<button type="button" class="ghost small" data-preset="${esc(n)}">${esc(n)}</button>`).join("")}
+          <button type="button" class="ghost small" data-preset="">Shuffle</button></div>
+        <h4>Clothes</h4><div class="picks">${Object.entries(LOOK_PARTS).map(([k, o]) => sel(k, o)).join("")}</div>
+        <h4>Colours</h4><div class="picks">${Object.entries(LOOK_TONES).map(([k, o]) => sel(k, o)).join("")}</div></div>`;
+  }
+  function syncStyle(): void {
+    const l = current();
+    root.querySelectorAll<HTMLSelectElement>("select[data-look]").forEach((s) => { s.value = String(l[s.dataset.look!] ?? 0); });
+  }
+
   function render(): void {
     if (!view) return;
     hud(view.me);
@@ -184,7 +242,9 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
       <div class="inv-body${other ? " two" : ""}">
         <section class="inv-me"><div class="doll-wrap">
             <div class="eqs">${EQUIP.slice(0, 3).map(([s, , l]) => cell(me, s, l)).join("")}</div>
-            <figure class="doll"><div id="inv-doll"></div><figcaption id="inv-doll-name"></figcaption></figure>
+            <figure class="doll${styling ? " styling" : ""}"><div id="inv-doll"></div><figcaption id="inv-doll-name"></figcaption>
+              <button type="button" class="ghost small doll-style-btn" id="inv-style" aria-pressed="${styling}">${styling ? "Done" : "Style"}</button>
+              ${styling ? styleHtml() : ""}</figure>
             <div class="eqs">${EQUIP.slice(3).map(([s, , l]) => cell(me, s, l)).join("")}</div></div>
           <div class="grid">${Array.from({ length: me.slots }, (_, i) => cell(me, i)).join("")}</div></section>`;
     if (other) {
@@ -201,13 +261,22 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     drawDoll(me);
   }
 
-  // the player's own figure, dressed in what they wear; it stands and breathes (moving only when nothing is dragged)
+  // The player's character, Kian (kian.ts): one canvas kept across redraws (moved into each new panel, so there is
+  // one WebGL context however often the panel is drawn), playing the idle loop while the inventory is open. Until the
+  // art has loaded (or if it cannot), the drawn figure dressed in what they wear stands in.
   function drawDoll(me: Inventory): void {
     const box = document.getElementById("inv-doll");
     const who = deps.who?.();
     if (!box || !who) return;
-    const base: Who = { id: "player:" + who.name.toLowerCase(), role: "ped", mood: "happy", pose: "idle", job: "casual", age: "adult" };
-    showFigure(box, { ...base, outfit: outfitOf(me, lookOf(base).skin) }, 200);
+    if (!kianReady) {
+      const base: Who = { id: "player:" + who.name.toLowerCase(), role: "ped", mood: "happy", pose: "idle", job: "casual", age: "adult" };
+      showFigure(box, { ...base, outfit: outfitOf(me, lookOf(base).skin) }, 200);
+      void startKian();
+    } else {
+      box.replaceChildren(kian!.canvas);
+      box.classList.add("kian");
+      animate();
+    }
     const cap = document.getElementById("inv-doll-name");
     if (cap) cap.innerHTML = `<b>${esc(who.name)}</b><small>Level ${who.level} · ${me.items.filter((i) => i.slot < 0).length}/6 worn</small>`;
   }
@@ -276,6 +345,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
   }
 
   // ---- dragging (pointer events: mouse, pen and touch alike)
+  const dragging = (): boolean => !!drag?.armed;
   let drag: { inv: string; slot: number; el: HTMLElement; ghost: HTMLElement | null; x: number; y: number; id: number; timer: number; armed: boolean } | null = null;
   let lastTap = { at: 0, key: "" };
   let barTap: number | null = null;   // a press on a hotbar slot that has not become a drag (a tap: pick or use)
@@ -409,6 +479,17 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
       render();
     } else if (t.closest("#inv-takeall") && view?.other) void send("/api/inv/take", { inv: view.other.id });
     else if (t.closest("[data-open]")) void open({ inv: Number(t.closest<HTMLElement>("[data-open]")!.dataset.open) });
+    else if (t.closest("#inv-style")) {
+      styling = !styling;
+      render();
+    } else if (t.closest("[data-preset]")) {
+      const name = t.closest<HTMLElement>("[data-preset]")!.dataset.preset!;
+      setLook(name ? cleanLook(PRESETS[name]) : randomLook());
+    }
+  });
+  root.addEventListener("change", (e) => {
+    const s = (e.target as HTMLElement).closest<HTMLSelectElement>("select[data-look]");
+    if (s) setLook({ ...current(), [s.dataset.look!]: Number(s.value) });
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !root.hidden) close();

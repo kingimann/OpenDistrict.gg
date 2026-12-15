@@ -11,6 +11,7 @@ import { ask, askText, lockBrowserUi, fullscreenSupported, toggleFullscreen } fr
 import { MOOD_COLOUR, MOOD_TEXT, type Person } from "./street.js";
 import { PLACE_KINDS, placeSvg, type PlaceKindInfo } from "./places.js";
 import { setupInventory } from "./inventory.js";
+import { forgetMyLook, loadMyLook, onMyLook, sprites } from "./kian.js";
 import { show as showFigure, whoOf } from "./figures.js";
 import type { MapPlace } from "./map.js";
 import { findRoute, estimate, durationText, distanceText, metersBetween } from "./travel.js";
@@ -2505,7 +2506,25 @@ const inventory = setupInventory({
     if (me && (me.cash !== cash || me.dirtyCash !== dirtyCash)) showPlayer({ ...me, cash, dirtyCash });
   },
   who: () => (me ? { name: me.username, level: me.level } : null),
+  get: Api.get,
 });
+// The player's character on the map at street level (kian.ts): drawn again whenever their look changes.
+let spriteFor = "";
+onMyLook((l) => {
+  const key = JSON.stringify(l);
+  if (key === spriteFor) return;
+  spriteFor = key;
+  sprites(l, Math.round(110 * Math.min(2, window.devicePixelRatio || 1)))
+    .then((s) => { if (spriteFor === key) map.setSprites(s); })
+    .catch(() => map.setSprites(null));
+});
+Api.onTokenChange((t) => {
+  forgetMyLook();
+  spriteFor = "";
+  map.setSprites(null);
+  if (t) void loadMyLook(Api.get);
+});
+if (Api.signedIn()) void loadMyLook(Api.get);
 $("btn-inv").addEventListener("click", () => {
   if ($("inv").hidden) void inventory.open();
   else inventory.close();
