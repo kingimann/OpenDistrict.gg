@@ -4,7 +4,7 @@
 // and paint the walls and the floor. A property for sale is shown empty; one owned but never furnished shows staged furniture to viewers. Every change is
 // the server's (POST /api/empire/decor), which checks the owner, the room's size and the money.
 import { openScene, ft, line, P, shade, wallWindow, wallRect, wallText, type Room, type Thing, type Scene } from "./interior.js";
-import { furniturePiece, roomLamps } from "./rooms.js";
+import { furniturePiece } from "./rooms.js";
 import { visitStyles, leave as leavePlace } from "./visit.js";
 import type { KianLook } from "./kian.js";
 
@@ -90,7 +90,6 @@ export async function enterHome(id: number, h: HomeHooks): Promise<void> {
     // for sale: an empty place to picture your own things in (owner, 2026-12-15); someone's never-furnished place: staged
     const items = !dec.owned ? [] : dec.furnished || dec.mine ? dec.items : staged(dec.category, dec.w, dec.d);
     const things: Thing[] = items.flatMap((it, i) => { const k = kindOf(it.k); return k ? furniturePiece(it.k, it.x, it.y, it.r, i, k.w, k.d, editing && dec.mine, k.label) : []; });
-    things.push(...roomLamps([[dec.w * 0.3, dec.d * 0.4], [dec.w * 0.7, dec.d * 0.4]], "#2a2a2a"));
     const [f0, f1] = FLOOR[dec.floor] ?? FLOOR.oak!;
     const work = !HOME.has(dec.category);
     return {
