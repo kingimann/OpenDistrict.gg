@@ -7,6 +7,7 @@ import { injectGameStyles } from "./gamestyle.js";
 import { alliancesHtml } from "./empire_alliances.js";
 import { craftingHtml, franchiseHtml } from "./empire_crafting.js";
 import { propertyHtml, propertyFormBody } from "./empire_property.js";
+import { hostRoot, onPick, onOpen, setActive, setBadge, setStats, closeMenu, isOpen } from "./gamemenu.js";
 
 export interface EmpireHooks {
   toast(text: string, tone?: boolean | "good" | "bad"): void;
@@ -42,20 +43,28 @@ const effects = (e: Record<string, number> | undefined): string =>
   e && Object.keys(e).length ? Object.entries(e).map(([k, v]) => `${esc(k.replace(/\./g, " "))} ${v > 0 ? "+" : ""}${Math.abs(v) < 1 && !Number.isInteger(v) ? pct(v) : v}`).join(", ") : "";
 
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6"/></svg>';
-const GIFT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11h16v10H4zM3 7h18v4H3zM12 7v14M12 7c-2-4-6-4-6-1s6 1 6 1zm0 0c2-4 6-4 6-1s-6 1-6 1z"/></svg>';
 
 let hooks: EmpireHooks;
 let tab: Tab = "daily";
 let data: J = null;
 let badge: J = null;
 let busy = false;
-let spinning = false;
 let wheelTurn = 0;
 let timer = 0;
+// Each tab's last answer, shown at once when the tab is picked again while the server is asked again in the
+// background (the screen is drawn again only if the answer draws differently). An action drops the other tabs'
+// answers, since it can change money and stock on every tab.
+const cache = new Map<Tab, { d: J; at: number }>();
+let loadSeq = 0;
+let shown = "";   // the HTML the body holds now: an answer that draws the same is not drawn again
+// deadlines that reached zero and already asked the server again (so an elapsed one the server still lists does not
+// ask every second)
+const refreshedFor = new Set<string>();
 
 function el<T extends HTMLElement = HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
 }
+const body = (): HTMLElement => el("empire").querySelector<HTMLElement>(".em-body")!;
 
 export function initEmpire(h: EmpireHooks): void {
   hooks = h;
@@ -74,9 +83,12 @@ export function initEmpire(h: EmpireHooks): void {
   const box = document.createElement("div");
   box.id = "empire";
   box.hidden = true;
-  box.setAttribute("role", "dialog");
+  box.setAttribute("role", "region");
   box.setAttribute("aria-label", "Empire");
-  document.body.appendChild(box);
+  box.innerHTML = `<div class="em-body"></div>`;
+  hostRoot(box, closeEmpire, () => tab);
+  for (const [t] of TABS) onPick(t, () => void show(t));
+  onOpen(() => void headStats());
   box.addEventListener("click", (e) => void onClick(e));
   box.addEventListener("submit", (e) => void onSubmit(e));
   const stats = document.getElementById("stats");
@@ -84,11 +96,12 @@ export function initEmpire(h: EmpireHooks): void {
     const was = btn.hidden;
     btn.hidden = !stats || stats.hidden || !Api.signedIn();
     if (was && !btn.hidden) void peek(true);
+    if (btn.hidden) cache.clear();   // signed out: nothing of theirs stays
   };
   if (stats) new MutationObserver(sync).observe(stats, { attributes: true, attributeFilter: ["hidden"] });
   sync();
   window.setInterval(() => {
-    if (!btn.hidden && el("empire").hidden) void peek(false);
+    if (!btn.hidden && el("empire").hidden && !document.hidden) void peek(false);
   }, 60000);
 }
 
@@ -96,123 +109,240 @@ export function initEmpire(h: EmpireHooks): void {
 async function peek(first: boolean): Promise<void> {
   try {
     const o = await Api.get<J>("/api/empire/overview");
-    badge = o.daily;
+    cache.set("overview", { d: o, at: Date.now() });
+    noteBadge("overview", o);
   } catch {
     return;
   }
-  el("empire-dot").hidden = !(badge && (badge.canClaim || badge.spins > 0));
   if (first && badge?.canClaim) autoOpen(0);
 }
 
-// open the daily screen once a day by itself, but never over another dialog (signing in, picking a start city ...):
-// wait for those to close first
+function noteBadge(t: Tab, d: J): void {
+  if (t === "overview") {
+    badge = d.daily;
+    stats(d);
+  }
+  if (t === "daily") badge = { canClaim: d.canClaim, spins: (d.spin.free ? 1 : 0) + d.spin.banked };
+  const on = !!(badge && (badge.canClaim || badge.spins > 0));
+  el("empire-dot").hidden = !on;
+  setBadge("daily", on);
+}
+
+// the window's header: money and rank, from the overview
+function stats(o: J): void {
+  setStats([
+    { key: "cash", label: "Cash", value: usd(o.cash), tone: "gold" },
+    { key: "bank", label: "Bank", value: usd(o.bank) },
+    { key: "worth", label: "Net worth", value: usd(o.netWorth), tone: "good" },
+    { key: "rank", label: "Rank", value: o.rank?.name ?? "" },
+  ]);
+}
+let statsFor = 0;
+async function headStats(): Promise<void> {
+  const c = cache.get("overview");
+  if (c && Date.now() - c.at < 3000) {
+    stats(c.d);
+    return;
+  }
+  const n = ++statsFor;
+  try {
+    const o = await Api.get<J>("/api/empire/overview");
+    cache.set("overview", { d: o, at: Date.now() });
+    if (n === statsFor) noteBadge("overview", o);
+  } catch {
+    // the header keeps what it had
+  }
+}
+
+// open the daily screen once a day by itself, but never over another dialog (signing in, picking a start city ...)
+// or the game menu showing something else: wait for those to close first
 function autoOpen(tries: number): void {
   const today = new Date().toISOString().slice(0, 10);
   if (localStorage.getItem("ow.daily.shown") === today || !el("empire").hidden || el("btn-empire").hidden) return;
-  if (document.querySelector("dialog[open]") || document.querySelector("#game:not([hidden])")) {
+  if (document.querySelector("dialog[open]") || document.querySelector("#game:not([hidden])") || isOpen()) {
     if (tries < 300) window.setTimeout(() => autoOpen(tries + 1), 2000);
     return;
   }
   localStorage.setItem("ow.daily.shown", today);
-  tab = "daily";
-  void toggle();
+  void show("daily");
 }
 
 async function toggle(): Promise<void> {
-  const box = el("empire");
-  if (!box.hidden) {
-    box.hidden = true;
-    window.clearInterval(timer);
-    return;
-  }
-  box.hidden = false;
-  await load();
-  timer = window.setInterval(() => {
-    // countdowns tick here; the server is asked again only when something finishes
-    if (box.hidden) return;
-    box.querySelectorAll<HTMLElement>("[data-until]").forEach((n) => {
-      const t = until(n.dataset.until);
-      n.textContent = t;
-      if (t === "0s" && !busy) void load();
-    });
-  }, 1000);
+  if (!el("empire").hidden) closeMenu();
+  else await show(tab);
 }
 
-async function load(): Promise<void> {
+function closeEmpire(): void {
+  if (wheel) wheel.fast = true;   // a spin under way lands at once
+  el("empire").hidden = true;
+  window.clearInterval(timer);
+  timer = 0;
+}
+
+// show a tab: what we have for it at once, then the server's answer
+async function show(t: Tab): Promise<void> {
+  if (wheel) wheel.fast = true;
   const box = el("empire");
-  if (!data) box.innerHTML = `<p class="muted" style="padding:16px">Loading…</p>`;
+  const fresh = t !== tab || box.hidden;
+  tab = t;
+  const c = cache.get(t);
+  if (fresh) {
+    data = c?.d ?? null;
+    shown = "";
+    if (data) draw();
+    else body().innerHTML = `<div class="em-loading"><i></i>Loading…</div>`;
+    body().scrollTop = 0;
+  }
+  if (box.hidden) box.hidden = false;
+  else setActive(t);
+  if (!timer) timer = window.setInterval(tick, 1000);
+  await load(!!data);
+}
+
+// countdowns: only their text changes; the server is asked again (once) when one runs out
+function tick(): void {
+  const box = el("empire");
+  if (box.hidden) return;
+  let due = false;
+  box.querySelectorAll<HTMLElement>("[data-until]").forEach((n) => {
+    const iso = n.dataset.until!;
+    const t = until(iso);
+    if (n.textContent !== t) n.textContent = t;
+    if (t === "0s" && !refreshedFor.has(iso)) {
+      refreshedFor.add(iso);
+      due = true;
+    }
+  });
+  if (due && !busy && !wheel) void load(true);
+}
+
+async function load(quiet = false): Promise<void> {
+  const t = tab;
+  const n = ++loadSeq;
+  let d: J;
   try {
-    data = await Api.get<J>(`/api/empire/${tab}`);
+    d = await Api.get<J>(`/api/empire/${t}`);
   } catch (e) {
-    box.innerHTML = frame(`<p class="em-err">${esc((e as Error).message)}</p>`);
+    if (n === loadSeq && t === tab && !data) {
+      body().innerHTML = `<p class="em-err">${esc((e as Error).message)}</p>`;
+      shown = "";
+    }
     return;
   }
-  if (tab === "overview") badge = data.daily;
-  if (tab === "daily") badge = { canClaim: data.canClaim, spins: (data.spin.free ? 1 : 0) + data.spin.banked };
-  el("empire-dot").hidden = !(badge && (badge.canClaim || badge.spins > 0));
-  draw();
+  cache.set(t, { d, at: Date.now() });
+  noteBadge(t, d);
+  if (n !== loadSeq || t !== tab) return;   // a later answer, or another tab by now
+  data = d;
+  draw(quiet);
 }
 
 async function act(path: string, body: J = {}, reload = true): Promise<J | null> {
   if (busy) return null;
   busy = true;
+  el("empire").classList.add("em-working");
   try {
     const r = await Api.post<J>(`/api/empire/${path}`, { ...body, key: hooks.key() });
     if (r?.line) hooks.toast(r.line, "good");
     hooks.refresh();
+    for (const k of [...cache.keys()]) if (k !== tab) cache.delete(k);
     if (reload) await load();
+    void headStats();
     return r;
   } catch (e) {
     hooks.toast((e as Error).message, "bad");
     return null;
   } finally {
     busy = false;
+    el("empire").classList.remove("em-working");
   }
 }
 
-function frame(inner: string): string {
-  return `<div class="em-head"><b>Empire</b><button type="button" class="ghost" data-close aria-label="Close">✕</button></div>
-    <nav class="em-tabs">${TABS.map(([t, l]) => `<button type="button" data-tab="${t}" class="${t === tab ? "on" : ""}">${l}${t === "daily" && badge && (badge.canClaim || badge.spins > 0) ? " •" : ""}</button>`).join("")}</nav>
-    <div class="em-body">${inner}</div>`;
+function html(t: Tab, d: J): string {
+  switch (t) {
+    case "daily": return dailyHtml(d);
+    case "overview": return overviewHtml(d);
+    case "activities": return activitiesHtml(d);
+    case "staff": return staffHtml(d);
+    case "businesses": return businessesHtml(d);
+    case "market": return marketHtml(d);
+    case "vehicles": return vehiclesHtml(d);
+    case "research": return researchHtml(d);
+    case "hq": return hqHtml(d);
+    case "bank": return bankHtml(d);
+    case "contracts": return contractsHtml(d);
+    case "goals": return goalsHtml(d);
+    case "territory": return territoryHtml(d);
+    case "property": return propertyHtml(d);
+    case "crafting": return craftingHtml(d);
+    case "franchise": return franchiseHtml(d);
+    case "alliances": return alliancesHtml(d);
+  }
+  return "";
 }
 
-function draw(): void {
-  const d = data;
-  let h = "";
-  switch (tab) {
-    case "daily": h = dailyHtml(d); break;
-    case "overview": h = overviewHtml(d); break;
-    case "activities": h = activitiesHtml(d); break;
-    case "staff": h = staffHtml(d); break;
-    case "businesses": h = businessesHtml(d); break;
-    case "market": h = marketHtml(d); break;
-    case "vehicles": h = vehiclesHtml(d); break;
-    case "research": h = researchHtml(d); break;
-    case "hq": h = hqHtml(d); break;
-    case "bank": h = bankHtml(d); break;
-    case "contracts": h = contractsHtml(d); break;
-    case "goals": h = goalsHtml(d); break;
-    case "territory": h = territoryHtml(d); break;
-    case "property": h = propertyHtml(d); break;
-    case "crafting": h = craftingHtml(d); break;
-    case "franchise": h = franchiseHtml(d); break;
-    case "alliances": h = alliancesHtml(d); break;
+// draw the tab into the body; never while the wheel turns (it would be replaced mid-turn), and not at all when the
+// answer draws the same as what is there
+function draw(quiet = false): void {
+  if (wheel || !data) return;
+  let h: string;
+  try {
+    h = html(tab, data);
+  } catch (e) {
+    h = `<p class="em-err">${esc((e as Error).message)}</p>`;
   }
-  const body = el("empire").querySelector(".em-body");
-  const scroll = body ? body.scrollTop : 0;
-  el("empire").innerHTML = frame(h);
-  const nb = el("empire").querySelector(".em-body");
-  if (nb) nb.scrollTop = scroll;
+  if (h === shown) return;
+  const b = body();
+  const scroll = b.scrollTop;
+  // keep what is being typed in a form across a redraw
+  const typing = document.activeElement instanceof HTMLInputElement && b.contains(document.activeElement) ? document.activeElement : null;
+  if (quiet && typing?.closest("form")) return;
+  b.innerHTML = h;
+  shown = h;
+  b.scrollTop = scroll;
   if (tab === "daily") {
-    const w = el("em-wheel");
-    if (w) w.style.transform = `rotate(${wheelTurn}deg)`;
-    const today = document.querySelector<HTMLElement>(".em-ladder li.today");
+    setWheel(el("em-wheel"), wheelTurn);
+    const today = b.querySelector<HTMLElement>(".em-ladder li.today");
     const lad = today?.parentElement;
     if (today && lad && lad.scrollWidth > lad.clientWidth) lad.scrollLeft = today.offsetLeft - lad.offsetLeft - 8;
   }
 }
 
 // ---------- daily ----------
+// the server writes goods as 15.0: whole amounts read better without the .0
+const tidy = (t: unknown): string => String(t ?? "").replace(/\b(\d+)\.0\b/g, "$1");
+// the wheel turned to an angle; its icons and labels turn back the other way, so they always read upright
+function setWheel(svgEl: HTMLElement | null, a: number): void {
+  if (!svgEl?.isConnected) return;
+  svgEl.style.transform = `rotate(${a.toFixed(2)}deg)`;
+  const back = ` rotate(${(-a).toFixed(2)})`;
+  svgEl.querySelectorAll<SVGGElement>(".em-up").forEach((g) => g.setAttribute("transform", `translate(${g.dataset.at})${back}`));
+}
+const PRIZE_ICON: Record<string, string> = {
+  cash: "M3 7h18v10H3zM12 12m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M6 10v4M18 10v4",
+  energy: "M13 2L4 14h7l-1 8 9-12h-7z",
+  xp: "M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z",
+  goods: "M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10",
+  research: "M9 3h6M10 3v6L5 19a1.5 1.5 0 0 0 1.3 2h11.4a1.5 1.5 0 0 0 1.3-2L14 9V3M7.5 14h9",
+  spins: "M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5",
+  collectible: "M6 3h12l3 6-9 12L3 9zM3 9h18M9 3l3 6 3-6",
+  jackpot: "M3 19h18M4 16L3 7l5 4 4-7 4 7 5-4-1 9z",
+};
+const prizeIcon = (kind: string, cls = ""): string =>
+  `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${PRIZE_ICON[kind] ?? PRIZE_ICON.goods}"/></svg>`;
+// a few characters on the wheel itself; the legend beside it has the full name and the odds
+const short = (p: J): string => {
+  switch (p.kind) {
+    case "cash": case "jackpot": return usd(p.value);
+    case "energy": return `+${p.value}`;
+    case "xp": return `${p.value} XP`;
+    case "goods": return "Crate";
+    case "research": return "Boost";
+    case "spins": return "Again";
+    case "collectible": return "Rare";
+  }
+  return String(p.label).split(" ")[0] ?? "";
+};
+
 function wheelSvg(prizes: J[]): string {
   const n = prizes.length;
   const R = 100;
@@ -223,85 +353,171 @@ function wheelSvg(prizes: J[]): string {
     const a1 = a0 + seg;
     const x0 = R + R * Math.cos(a0), y0 = R + R * Math.sin(a0), x1 = R + R * Math.cos(a1), y1 = R + R * Math.sin(a1);
     const mid = a0 + seg / 2;
-    const tx = R + R * 0.62 * Math.cos(mid), ty = R + R * 0.62 * Math.sin(mid);
-    const rot = (mid * 180) / Math.PI;
-    const text = p.label.length > 14 ? p.label.slice(0, 13) + "…" : p.label;
-    s += `<path d="M${R},${R} L${x0.toFixed(2)},${y0.toFixed(2)} A${R},${R} 0 ${seg > Math.PI ? 1 : 0},1 ${x1.toFixed(2)},${y1.toFixed(2)} Z" fill="${esc(p.color)}" stroke="#14161a" stroke-width="1"/>
-      <text x="${tx.toFixed(2)}" y="${ty.toFixed(2)}" transform="rotate(${rot.toFixed(1)} ${tx.toFixed(2)} ${ty.toFixed(2)})" text-anchor="middle" dominant-baseline="middle">${esc(text)}</text>`;
+    const at = (r: number): string => `${(R + r * Math.cos(mid)).toFixed(2)} ${(R + r * Math.sin(mid)).toFixed(2)}`;
+    s += `<g class="em-seg" data-i="${i}" data-code="${esc(p.code)}"><path d="M${R},${R} L${x0.toFixed(2)},${y0.toFixed(2)} A${R},${R} 0 ${seg > Math.PI ? 1 : 0},1 ${x1.toFixed(2)},${y1.toFixed(2)} Z" fill="${esc(p.color)}"/>
+      <g class="em-up" data-at="${at(R * 0.74)}" transform="translate(${at(R * 0.74)})"><g class="em-seg-ico" transform="translate(-${p.kind === "jackpot" ? 11 : 8} -${p.kind === "jackpot" ? 11 : 8}) scale(${p.kind === "jackpot" ? 0.9167 : 0.6667})"><path d="${PRIZE_ICON[p.kind] ?? PRIZE_ICON.goods}"/></g></g>
+      ${p.kind === "jackpot" ? "" : `<g class="em-up" data-at="${at(R * 0.5)}" transform="translate(${at(R * 0.5)})"><text text-anchor="middle" dominant-baseline="central">${esc(short(p))}</text></g>`}</g>`;
   });
-  return `<svg id="em-wheel" viewBox="0 0 200 200" aria-hidden="true">${s}<circle cx="100" cy="100" r="14" fill="#14161a" stroke="#d4a843" stroke-width="2"/></svg>`;
+  return `<svg id="em-wheel" viewBox="0 0 200 200" aria-hidden="true"><defs><radialGradient id="em-shine" cx="50%" cy="50%" r="50%">
+      <stop offset="55%" stop-color="#fff" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity=".28"/></radialGradient></defs>
+    ${s}<circle cx="100" cy="100" r="100" fill="url(#em-shine)" pointer-events="none"/></svg>`;
 }
 
 function dailyHtml(d: J): string {
   const sp = d.spin;
   const left = (sp.free ? 1 : 0) + sp.banked;
   const canBuy = !left && sp.bought < sp.buyMax;
+  const gave = (r: J): string => [r.cash ? usd(r.cash) : "", r.xp ? `${r.xp} XP` : "", r.energy ? `${r.energy} energy` : "",
+    r.spins ? `${r.spins} spin${r.spins > 1 ? "s" : ""}` : "", ...(r.goods || []).map((g: J) => `${g.qty} ${esc(g.name)}`), r.collectible ? "a collectible" : ""]
+    .filter(Boolean).map((x) => `<span>${x}</span>`).join("");
   return `
-    <section class="em-card em-streak">
-      <div><b>${d.streak ? `${d.streak}-day streak` : "Start a streak"}</b>
+    <section class="em-streak">
+      <div class="em-flame" aria-hidden="true"><b>${d.streak}</b><small>day${d.streak === 1 ? "" : "s"}</small></div>
+      <div class="em-streak-text"><b>${d.streak ? `${d.streak}-day streak` : "Start a streak"}</b>
         <small>Best ${d.best} · ${d.claims} claimed${d.bonus > 0 ? ` · streak bonus +${pct(d.bonus)}` : ""} · miss up to ${d.graceDays} day${d.graceDays === 1 ? "" : "s"} and keep it</small></div>
-      ${d.canClaim ? `<button type="button" class="gold" data-act="daily/claim">Claim day ${d.day}</button>` : `<span class="em-tag">Next in <b data-until="${esc(d.resetAt)}">${until(d.resetAt)}</b></span>`}
+      ${d.canClaim ? `<button type="button" class="gold em-big" data-act="daily/claim">Claim day ${d.day}</button>` : `<span class="em-next">Next reward in <b data-until="${esc(d.resetAt)}">${until(d.resetAt)}</b></span>`}
     </section>
     <ol class="em-ladder">${d.ladder.map((r: J) => `
       <li class="${r.done ? "done" : ""} ${r.today ? "today" : ""}">
         <small>Day ${r.day}</small><b>${esc(r.label)}</b>
-        <span>${r.cash ? usd(r.cash) : ""}${r.xp ? ` · ${r.xp} XP` : ""}${r.energy ? ` · ${r.energy}⚡` : ""}${r.spins ? ` · ${r.spins} spin${r.spins > 1 ? "s" : ""}` : ""}${r.goods.length ? ` · ${r.goods.map((g: J) => `${g.qty} ${esc(g.name)}`).join(", ")}` : ""}${r.collectible ? " · collectible" : ""}</span>
+        <div class="em-gave">${gave(r)}</div>
         ${r.done ? '<i aria-label="claimed">✓</i>' : ""}
       </li>`).join("")}</ol>
-    <h4>Daily spin</h4>
     <section class="em-card em-spin">
-      <div class="em-wheel-wrap"><i class="em-pointer"></i>${wheelSvg(sp.prizes)}</div>
+      <div class="em-wheel-wrap">
+        <div class="em-rim" aria-hidden="true"></div>
+        ${wheelSvg(sp.prizes)}
+        <div class="em-hub" aria-hidden="true"></div>
+        <i class="em-pointer" aria-hidden="true"></i>
+      </div>
       <div class="em-spin-side">
-        <p>${sp.free ? "Your free spin is ready." : sp.banked ? `${sp.banked} bonus spin${sp.banked > 1 ? "s" : ""} banked.` : `Free spin again in <b data-until="${esc(d.resetAt)}">${until(d.resetAt)}</b>.`}</p>
-        <button type="button" class="gold" id="em-spin-btn" data-spin ${left || canBuy ? "" : "disabled"}>${left ? "Spin!" : canBuy ? `Buy a spin (${usd(sp.cost)})` : "No spins left today"}</button>
-        ${!left ? `<small>${sp.bought}/${sp.buyMax} bought today</small>` : ""}
-        <p id="em-prize" class="em-prize">${sp.last ? `Last: <b>${esc(sp.last.label)}</b> — ${esc((sp.last.gave || []).join(", "))}` : ""}</p>
-        <details><summary>Odds</summary><ul class="em-odds">${sp.prizes.map((p: J) => `<li><i style="background:${esc(p.color)}"></i>${esc(p.label)}${p.kind === "cash" || p.kind === "jackpot" ? ` (${usd(p.value)})` : ""}<span>${(p.chance * 100).toFixed(1)}%</span></li>`).join("")}</ul></details>
+        <h3>Daily spin</h3>
+        <p class="em-spin-state">${sp.free ? "Your free spin is ready." : sp.banked ? `${sp.banked} bonus spin${sp.banked > 1 ? "s" : ""} banked.` : `Free spin again in <b data-until="${esc(d.resetAt)}">${until(d.resetAt)}</b>.`}</p>
+        <button type="button" class="gold em-big" id="em-spin-btn" data-spin ${left || canBuy ? "" : "disabled"}>${left ? "Spin the wheel" : canBuy ? `Buy a spin · ${usd(sp.cost)}` : "No spins left today"}</button>
+        ${!left ? `<small class="muted">${sp.bought}/${sp.buyMax} bought today</small>` : ""}
+        <div id="em-prize" class="em-prize" aria-live="polite">${sp.last ? `<small>Last spin</small><b>${esc(sp.last.label)}</b><span>${esc(tidy((sp.last.gave || []).join(", ")))}</span>` : ""}</div>
+        <ul class="em-odds" aria-label="Prizes and odds">${sp.prizes.map((p: J) => `<li data-code="${esc(p.code)}"><i style="background:${esc(p.color)}">${prizeIcon(p.kind)}</i><span>${esc(p.label)}${p.kind === "cash" || p.kind === "jackpot" ? ` <small>${usd(p.value)}</small>` : ""}</span><em>${(p.chance * 100).toFixed(1)}%</em></li>`).join("")}</ul>
       </div>
     </section>`;
 }
 
+// The wheel: it starts turning the moment the button is pressed (speeding up while the server picks the prize), then
+// slows down over about three seconds onto the segment the server chose. Drawn frame by frame with a capped speed: a
+// CSS transition that starts at full tilt moves a whole segment or more each frame, which the eye sees as a wheel
+// standing still or jumping (the old wheel's "it does not spin"). Nothing redraws the panel while it turns.
+const VMAX = 900;      // degrees a second at full speed (15 a frame at 60 Hz: well under a segment)
+const WIND_MS = 650;   // to full speed
+interface Wheel { fast: boolean; angle: number; target: number | null; landing: { from: number; dist: number; ms: number; t0: number } | null }
+let wheel: Wheel | null = null;
+
+function turn(w: Wheel, reduce: boolean): Promise<void> {
+  return new Promise((done) => {
+    const svgEl = el("em-wheel");
+    const ptr = el("empire").querySelector<HTMLElement>(".em-pointer");
+    const seg = 360 / Math.max(1, data?.spin?.prizes?.length ?? 1);
+    let t0 = 0, last = 0, lastSeg = 0;
+    const put = (a: number): void => {
+      w.angle = a;
+      setWheel(svgEl, a);
+      const s = Math.floor(a / seg);
+      if (s !== lastSeg && ptr && !reduce) ptr.animate?.([{ transform: "translateX(-50%) rotate(-22deg)" }, { transform: "translateX(-50%) rotate(0)" }], { duration: 140, easing: "ease-out" });
+      lastSeg = s;
+    };
+    const frame = (now: number): void => {
+      if (!t0) t0 = last = now;
+      const dt = Math.min(64, now - last) / 1000;
+      last = now;
+      if (w.target !== null && (w.fast || reduce)) {
+        put(w.angle + (((w.target - w.angle) % 360) + 360) % 360);
+        return done();
+      }
+      if (!w.landing) {
+        const v = VMAX * Math.min(1, ((now - t0) / WIND_MS) ** 2);
+        if (!reduce) put(w.angle + v * dt);
+        if (w.target !== null && now - t0 >= WIND_MS) {
+          // the rest: at least two more turns, slowing from full speed to nothing (cubic ease-out starts at 3·dist/ms)
+          const rem = (((w.target - w.angle) % 360) + 360) % 360;
+          const dist = rem + 720;
+          w.landing = { from: w.angle, dist, ms: (3 * dist / VMAX) * 1000, t0: now };
+        }
+      } else {
+        const u = Math.min(1, (now - w.landing.t0) / w.landing.ms);
+        put(w.landing.from + w.landing.dist * (1 - (1 - u) ** 3));
+        if (u >= 1) return done();
+      }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+}
+
 async function spin(): Promise<void> {
-  if (spinning || busy) return;
+  if (wheel || busy || !data?.spin) return;
   const sp = data.spin;
   const left = (sp.free ? 1 : 0) + sp.banked;
-  spinning = true;
+  const reduce = !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   busy = true;
+  const w: Wheel = { fast: false, angle: wheelTurn, target: null, landing: null };
+  wheel = w;
   const b = el<HTMLButtonElement>("em-spin-btn");
-  if (b) b.disabled = true;
+  if (b) {
+    b.disabled = true;
+    b.textContent = "Spinning…";
+  }
+  const pz = el("em-prize");
+  if (pz) {
+    pz.className = "em-prize";
+    pz.innerHTML = "<small>Good luck…</small>";
+  }
+  el("empire").querySelector(".em-wheel-wrap")?.classList.add("turning");
+  const going = turn(w, reduce);
   let r: J;
   try {
     r = await Api.post<J>("/api/empire/daily/spin", { buy: !left, key: hooks.key() });
   } catch (e) {
     hooks.toast((e as Error).message, "bad");
-    spinning = false;
+    w.target = w.angle;   // stop where it is
+    w.fast = true;
+    await going;
+    wheelTurn = w.angle;
+    wheel = null;
     busy = false;
-    if (b) b.disabled = false;
+    shown = "";
+    draw();
     return;
   }
-  // land the chosen segment under the pointer at the top, after a few full turns
+  // the chosen segment under the pointer at the top, somewhere inside it (not always dead centre)
   const n = sp.prizes.length;
   const idx = Math.max(0, sp.prizes.findIndex((p: J) => p.code === r.prize.code));
   const segDeg = 360 / n;
   const jitter = (Math.random() - 0.5) * segDeg * 0.6;
-  const target = 360 - (idx + 0.5) * segDeg + jitter;
-  const base = wheelTurn - (wheelTurn % 360);
-  wheelTurn = base + 360 * 5 + target;
-  const w = el("em-wheel");
-  if (w) {
-    w.style.transition = "transform 4.2s cubic-bezier(.12,.67,.18,1)";
-    w.style.transform = `rotate(${wheelTurn}deg)`;
-  }
-  await new Promise((res) => window.setTimeout(res, 4300));
-  if (w) w.style.transition = "";
-  hooks.toast(r.line, r.prize.kind === "jackpot" ? "good" : true);
-  spinning = false;
+  w.target = (((360 - (idx + 0.5) * segDeg + jitter) % 360) + 360) % 360;
+  await going;
+  wheelTurn = w.angle;
+  wheel = null;
   busy = false;
-  data = r;
+  cache.set("daily", { d: r, at: Date.now() });
+  noteBadge("daily", r);
+  for (const k of [...cache.keys()]) if (k !== "daily") cache.delete(k);
   hooks.refresh();
+  void headStats();
+  if (tab !== "daily" || el("empire").hidden) {
+    hooks.toast(tidy(r.line), "good");
+    return;
+  }
+  data = r;
+  shown = "";
   draw();
-  const pz = el("em-prize");
-  if (pz) pz.classList.add(r.prize.kind === "jackpot" ? "jackpot" : "win");
+  // the prize, now that the wheel has stopped
+  const big = r.prize.kind === "jackpot";
+  hooks.toast(tidy(r.line), "good");
+  el("empire").querySelector(`.em-seg[data-i="${idx}"]`)?.classList.add("won");
+  el("empire").querySelector(`.em-odds li[data-code="${CSS.escape(r.prize.code)}"]`)?.classList.add("won");
+  const out = el("em-prize");
+  if (out) {
+    out.innerHTML = `<small>${big ? "JACKPOT!" : "You won"}</small><b>${esc(r.prize.label)}</b><span>${esc(tidy((r.prize.gave || []).join(", ")))}</span>`;
+    out.classList.add(big ? "jackpot" : "win");
+  }
 }
 
 // ---------- overview ----------
@@ -496,17 +712,6 @@ function territoryHtml(d: J): string {
 async function onClick(e: Event): Promise<void> {
   const t = (e.target as HTMLElement).closest<HTMLButtonElement>("button");
   if (!t || (t as HTMLButtonElement).disabled) return;
-  if (t.dataset.close !== undefined) {
-    el("empire").hidden = true;
-    window.clearInterval(timer);
-    return;
-  }
-  if (t.dataset.tab) {
-    tab = t.dataset.tab as Tab;
-    data = null;
-    await load();
-    return;
-  }
   if (t.dataset.spin !== undefined) {
     await spin();
     return;
@@ -550,70 +755,154 @@ function injectStyles(): void {
 @keyframes em-pulse { 50% { transform: scale(1.25); } }
 @media (max-width: 640px), (pointer: coarse) { #btn-empire { right: 10px; bottom: 388px; } }
 body:has(#panel:not([hidden])) #btn-empire { display: none; }
-#empire { position: fixed; top: 76px; left: 16px; bottom: 16px; z-index: 31; width: min(460px, calc(100vw - 32px)); display: flex; flex-direction: column;
-  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r3); box-shadow: var(--shadow); overflow: hidden; }
-@media (max-width: 640px) { #empire { top: auto; left: 0; right: 0; bottom: 0; width: 100%; height: 88vh; border-radius: var(--r3) var(--r3) 0 0; } }
-.em-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid var(--line); }
-.em-head b { font-family: var(--serif); font-size: 18px; color: var(--gold-hi); }
-.em-tabs { display: flex; gap: 4px; padding: 6px 8px; overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: thin; flex: none; }
-.em-tabs button { flex: none; padding: 5px 10px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface-2); font-size: 12px; cursor: pointer; }
-.em-tabs button.on { border-color: var(--gold); background: var(--gold-soft); color: var(--gold-hi); }
-.em-body { flex: 1; overflow-y: auto; padding: 8px 12px 16px; overscroll-behavior: contain; font-size: 13px; }
-.em-body h4 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+#empire { display: flex; flex-direction: column; }
+#empire.em-working .em-body { cursor: progress; }
+#empire.em-working .em-body button:not(.ghost) { opacity: .8; }
+.em-body { flex: 1; overflow-y: auto; padding: 18px 26px 28px; overscroll-behavior: contain; font-size: 13.5px; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
+.em-body h4 { margin: 22px 0 10px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.4px; color: var(--muted); display: flex; align-items: center; gap: 10px; }
+.em-body h4::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--line), transparent); }
+.em-body > h4:first-child, .em-card > h4:first-child { margin-top: 2px; }
 .em-body .muted, .em-body small { color: var(--muted); }
-.em-body small { display: block; font-size: 12px; line-height: 1.35; }
+.em-body small { display: block; font-size: 12px; line-height: 1.4; }
+.em-body p.muted { max-width: 80ch; line-height: 1.5; }
+.em-loading { display: flex; align-items: center; gap: 10px; padding: 30px 4px; color: var(--muted); }
+.em-loading i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--gold); animation: em-rot .8s linear infinite; }
+@keyframes em-rot { to { transform: rotate(360deg); } }
 .em-err { color: var(--blood-hi, #cf3a30); padding: 12px; }
-.em-card { display: flex; flex-direction: column; gap: 4px; padding: 10px; margin: 6px 0; border-radius: var(--r1); background: var(--surface-2); border: 1px solid var(--line); }
-.em-busy { background: var(--gold-soft); border-color: var(--gold-dark); }
-.em-tag { display: inline-block; padding: 1px 7px; border-radius: 99px; background: var(--surface-3); font-size: 11px; color: var(--muted); }
+.em-card { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; margin: 10px 0; border-radius: var(--r2); background: var(--surface-2); border: 1px solid var(--line); }
+.em-busy { background: linear-gradient(135deg, rgba(212,168,67,.16), rgba(212,168,67,.05)); border-color: var(--gold-dark); }
+.em-tag { display: inline-block; padding: 1px 8px; border-radius: 99px; background: var(--surface-3); font-size: 11px; color: var(--muted); vertical-align: 1px; }
+.em-body small.em-tag { display: inline-block; }
 .em-tag.bad { color: #ff9b90; } .em-tag.good { color: #8fe0a8; }
 .em-miss { color: #e7a35a !important; }
 .em-rows, .em-list { list-style: none; margin: 0; padding: 0; }
-.em-rows li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
+/* rows are cards, as many across as fit */
+.em-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; }
+.em-rows > li { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--r2); background: var(--surface-2);
+  border: 1px solid var(--line); min-width: 0; transition: border-color .15s; }
+.em-rows > li:hover { border-color: #3b3f48; }
+.em-rows > li.muted { grid-column: 1 / -1; background: none; border-style: dashed; color: var(--muted); }
 .em-rows li > div:first-child { flex: 1; min-width: 0; }
-.em-rows li.done { opacity: .65; }
+.em-rows li > div:first-child > b:first-child { font-size: 14px; }
+.em-rows li.done { opacity: .6; }
+.em-rows li.done > span:last-child { color: var(--green-text); font-weight: 700; }
 .em-rows button, .em-form button { white-space: nowrap; }
-.em-btns { display: flex; flex-direction: column; gap: 4px; }
-.em-list li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px dashed var(--line-soft); }
+.em-rows > li > button:last-child:not(.ghost) { min-width: 64px; }
+.em-card .em-rows { margin-top: 6px; }
+.em-card .em-rows > li { background: rgba(0,0,0,.18); }
+.em-log, .em-rentlog, .em-incidents { grid-template-columns: 1fr; gap: 4px; }
+.em-log > li, .em-rentlog > li { padding: 6px 10px; }
+.em-btns { display: flex; flex-direction: column; gap: 6px; }
+.em-list li { display: flex; justify-content: space-between; gap: 8px; padding: 7px 2px; border-bottom: 1px dashed var(--line-soft); }
 .em-list .pos { color: #8fe0a8; } .em-list .neg { color: #ff9b90; }
 .em-notes li.unread { color: var(--gold-hi); }
-.em-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
-.em-grid div { padding: 8px; border-radius: var(--r1); background: var(--surface-2); }
-.em-grid b { font-size: 15px; }
-.em-bar { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; margin: 4px 0; }
-.em-bar i { display: block; height: 100%; background: var(--gold); }
-.em-rank b { font-family: var(--serif); font-size: 20px; color: var(--gold-hi); }
-.em-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
-.em-form input, .em-form select { padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); min-width: 0; }
-.em-form select { max-width: 100%; flex: 1 1 160px; }
-.em-inline input { width: 64px; }
+.em-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 10px 0; }
+.em-grid div { padding: 12px 14px; border-radius: var(--r2); background: var(--surface-2); border: 1px solid var(--line); }
+.em-grid small { text-transform: uppercase; letter-spacing: 1px; font-size: 10.5px; }
+.em-grid b { font-size: 19px; font-variant-numeric: tabular-nums; }
+.em-bar { height: 7px; border-radius: 4px; background: var(--surface-3); overflow: hidden; margin: 6px 0 4px; }
+.em-bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--gold-dark), var(--gold-hi)); }
+.em-rank { background: radial-gradient(120% 140% at 0% 0%, rgba(212,168,67,.18), transparent 60%), var(--surface-2); border-color: var(--gold-dark); padding: 18px 20px; }
+.em-rank b { font-family: var(--serif); font-size: 30px; font-weight: 400; color: var(--gold-hi); }
+.em-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.em-form input, .em-form select { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); min-width: 0; font: inherit; font-size: 13px; }
+.em-form input:focus, .em-form select:focus { outline: none; border-color: var(--gold-dark); box-shadow: 0 0 0 3px var(--gold-soft); }
+.em-form select { max-width: 100%; flex: 1 1 180px; }
+.em-inline { margin: 0; flex-wrap: nowrap; }
+.em-inline input { width: 70px; }
+.em-body details summary { cursor: pointer; color: var(--muted); font-size: 12.5px; margin: 8px 0; }
 .have { color: #8fe0a8; } .need { opacity: .6; }
-.em-streak { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; background: linear-gradient(135deg, var(--gold-soft), var(--surface-2)); border-color: var(--gold-dark); }
-.em-streak b { font-family: var(--serif); font-size: 18px; color: var(--gold-hi); }
-.em-ladder { list-style: none; margin: 8px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
-.em-ladder li { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 8px; border-radius: var(--r1); background: var(--surface-2); border: 1px solid var(--line); }
-.em-ladder li b { font-size: 13px; }
-.em-ladder li span { font-size: 11px; color: var(--muted); line-height: 1.3; }
-@media (max-width: 640px) { .em-ladder { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; }
-  .em-ladder li { flex: 0 0 116px; scroll-snap-align: start; } .em-spin { flex-direction: column; } }
-.em-ladder li.today { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold-soft); }
+.em-big { padding: 11px 22px; font-size: 15px; font-weight: 700; border-radius: 10px; }
+
+/* ---- daily */
+.em-streak { display: flex; align-items: center; gap: 18px; padding: 16px 20px; border-radius: var(--r3); border: 1px solid var(--gold-dark);
+  background: radial-gradient(120% 160% at 0% 0%, rgba(212,168,67,.24), transparent 55%), linear-gradient(135deg, #221d14, var(--surface-2)); }
+.em-flame { flex: none; width: 64px; height: 64px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 50% 35%, #f4cf6c, #b9802a 70%); color: #2a1d06; box-shadow: 0 0 0 4px rgba(212,168,67,.18), 0 6px 18px rgba(0,0,0,.4); }
+.em-flame b { font-family: var(--serif); font-size: 26px; line-height: 1; }
+.em-flame small { color: #4a3510 !important; font-size: 10px !important; text-transform: uppercase; letter-spacing: 1px; }
+.em-streak-text { flex: 1; min-width: 0; }
+.em-streak-text b { font-family: var(--serif); font-weight: 400; font-size: 24px; color: var(--gold-hi); }
+.em-next { padding: 8px 14px; border-radius: 99px; background: rgba(0,0,0,.3); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.em-next b { color: var(--text); font-variant-numeric: tabular-nums; }
+.em-ladder { list-style: none; margin: 14px 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.em-ladder li { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 12px 12px 14px; border-radius: var(--r2); background: var(--surface-2); border: 1px solid var(--line); min-width: 0; }
+.em-ladder li > small { text-transform: uppercase; letter-spacing: 1.2px; font-size: 10.5px; font-weight: 700; }
+.em-ladder li > b { font-size: 14px; line-height: 1.25; }
+.em-gave { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.em-gave span { font-size: 11px; padding: 1px 7px; border-radius: 99px; background: rgba(0,0,0,.28); color: var(--muted); white-space: nowrap; }
+.em-gave span:first-child { color: var(--gold-hi); }
+.em-ladder li.today { border-color: var(--gold); background: linear-gradient(180deg, rgba(212,168,67,.16), var(--surface-2)); box-shadow: 0 0 0 3px var(--gold-soft), 0 8px 20px rgba(0,0,0,.35); }
+.em-ladder li.today > small { color: var(--gold-hi); }
 .em-ladder li.done { opacity: .55; }
-.em-ladder li i { position: absolute; top: 6px; right: 8px; color: #8fe0a8; font-style: normal; font-weight: 700; }
-.em-spin { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 14px; }
-.em-wheel-wrap { position: relative; width: 210px; height: 210px; flex: none; margin: 0 auto; }
-#em-wheel { width: 100%; height: 100%; border-radius: 50%; box-shadow: 0 0 0 4px #2a2016, 0 0 0 6px var(--gold-dark), 0 8px 24px rgba(0,0,0,.45); }
-#em-wheel text { font-size: 8px; font-weight: 700; fill: #fff; paint-order: stroke; stroke: rgba(0,0,0,.45); stroke-width: 2px; }
-.em-pointer { position: absolute; top: -8px; left: 50%; z-index: 2; width: 0; height: 0; transform: translateX(-50%);
-  border-left: 11px solid transparent; border-right: 11px solid transparent; border-top: 20px solid var(--gold-hi, #f0c75e); filter: drop-shadow(0 2px 2px rgba(0,0,0,.5)); }
-.em-spin-side { flex: 1 1 160px; display: flex; flex-direction: column; gap: 6px; }
-.em-prize { min-height: 34px; }
-.em-prize.win { color: #8fe0a8; } .em-prize.jackpot { color: var(--gold-hi); font-size: 15px; animation: em-pulse .6s 4; }
-.em-odds { list-style: none; margin: 4px 0 0; padding: 0; font-size: 12px; }
-.em-odds li { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
-.em-odds li i { width: 10px; height: 10px; border-radius: 2px; flex: none; }
-.em-odds li span { margin-left: auto; color: var(--muted); }
-.ghost.small, button.small { padding: 2px 8px; font-size: 11px; }
-@media (prefers-reduced-motion: reduce) { #btn-empire b { animation: none; } }
+.em-ladder li.done.today { opacity: 1; }
+.em-ladder li i { position: absolute; top: 8px; right: 10px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--ok); color: #fff; font-style: normal; font-weight: 700; font-size: 12px; }
+.em-spin { flex-direction: row; align-items: flex-start; gap: 36px; padding: 26px 30px; margin-top: 14px;
+  background: radial-gradient(60% 120% at 22% 50%, rgba(212,168,67,.1), transparent 70%), var(--surface-2); }
+.em-wheel-wrap { position: relative; width: 380px; height: 380px; flex: none; }
+.em-rim { position: absolute; inset: -12px; border-radius: 50%;
+  background: radial-gradient(circle, transparent 63%, rgba(0,0,0,0) 64%), conic-gradient(from 0deg, #f4d27a, #9c7a2c, #f0c75e, #7a5c1e, #f4d27a, #9c7a2c, #f0c75e, #7a5c1e, #f4d27a);
+  box-shadow: 0 14px 40px rgba(0,0,0,.6), inset 0 0 0 2px rgba(0,0,0,.35); }
+.em-rim::after { content: ""; position: absolute; inset: 3px; border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, #fff6d6 0 1.2deg, transparent 1.2deg 20deg); -webkit-mask: radial-gradient(circle, transparent 92%, #000 92.5%, #000 97%, transparent 97.5%);
+  mask: radial-gradient(circle, transparent 92%, #000 92.5%, #000 97%, transparent 97.5%); opacity: .85; }
+.em-wheel-wrap.turning .em-rim::after { animation: em-lights .5s steps(2) infinite; }
+@keyframes em-lights { 50% { opacity: .35; } }
+#em-wheel { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; will-change: transform; box-shadow: 0 0 0 3px #1a140a; }
+#em-wheel .em-seg > path { stroke: rgba(20,16,8,.55); stroke-width: .8; }
+#em-wheel .em-seg-ico path { fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; opacity: .95; }
+#em-wheel text { font: 700 8.6px var(--sans); fill: #fff; paint-order: stroke; stroke: rgba(0,0,0,.45); stroke-width: 2px; letter-spacing: .1px; }
+#em-wheel .em-seg.won > path { filter: brightness(1.35) saturate(1.1); }
+.em-hub { position: absolute; left: 50%; top: 50%; width: 22%; height: 22%; transform: translate(-50%, -50%); border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #fbe39a, #c08a2c 55%, #6e4f17); box-shadow: 0 0 0 4px #1a140a, 0 4px 12px rgba(0,0,0,.55); }
+.em-hub::after { content: ""; position: absolute; inset: 30%; border-radius: 50%; background: #1a140a; box-shadow: inset 0 2px 3px rgba(0,0,0,.6); }
+.em-pointer { position: absolute; top: -26px; left: 50%; z-index: 2; width: 34px; height: 46px; transform: translateX(-50%); transform-origin: 50% 25%;
+  background: linear-gradient(180deg, #fff1c0, #e6bd5a 45%, #9c7a2c); clip-path: polygon(0 0, 100% 0, 100% 38%, 50% 100%, 0 38%);
+  filter: drop-shadow(0 3px 3px rgba(0,0,0,.6)); }
+.em-spin-side { flex: 1 1 260px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.em-spin-side h3 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: 26px; color: var(--gold-hi); }
+.em-spin-state { margin: 0; color: var(--text); }
+.em-spin-side .em-big { align-self: flex-start; min-width: 220px; }
+.em-prize { min-height: 64px; padding: 10px 14px; border-radius: var(--r2); background: rgba(0,0,0,.22); border: 1px solid var(--line); }
+.em-prize:empty { visibility: hidden; }
+.em-prize small { text-transform: uppercase; letter-spacing: 1.2px; font-size: 10.5px; }
+.em-prize b { display: block; font-family: var(--serif); font-weight: 400; font-size: 20px; }
+.em-prize span { color: var(--muted); }
+.em-prize.win { border-color: var(--ok); background: rgba(76,154,98,.12); animation: em-pop .45s cubic-bezier(.2,1.4,.4,1); }
+.em-prize.win b { color: var(--green-text); }
+.em-prize.jackpot { border-color: var(--gold); background: rgba(212,168,67,.16); animation: em-pop .45s cubic-bezier(.2,1.4,.4,1), em-glow 1s 3; }
+.em-prize.jackpot b { color: var(--gold-hi); font-size: 24px; }
+@keyframes em-pop { from { transform: scale(.85); opacity: 0; } }
+@keyframes em-glow { 50% { box-shadow: 0 0 0 6px rgba(212,168,67,.25); } }
+.em-odds { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 14px; font-size: 12.5px; }
+.em-odds li { display: flex; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px dashed var(--line-soft); }
+.em-odds li i { width: 22px; height: 22px; border-radius: 6px; flex: none; display: grid; place-items: center; color: #fff; }
+.em-odds li i svg { width: 14px; height: 14px; }
+.em-odds li span { flex: 1; min-width: 0; }
+.em-odds li span small { display: inline; }
+.em-odds li em { font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; }
+.em-odds li.won { color: var(--gold-hi); }
+.ghost.small, button.small { padding: 3px 9px; font-size: 11.5px; }
+@media (max-width: 1180px) { .em-ladder { grid-template-columns: repeat(4, minmax(0, 1fr)); } .em-wheel-wrap { width: 320px; height: 320px; } }
+@media (max-width: 860px) { .em-spin { flex-direction: column; align-items: stretch; } .em-wheel-wrap { align-self: center; } }
+@media (max-width: 640px) {
+  .em-body { padding: 12px 12px calc(20px + env(safe-area-inset-bottom, 0px)); }
+  .em-rows { grid-template-columns: 1fr; gap: 8px; }
+  .em-rows > li { padding: 10px 12px; }
+  .em-rows > li:has(.em-form) { flex-wrap: wrap; }
+  .em-streak { gap: 12px; padding: 12px 14px; flex-wrap: wrap; }
+  .em-flame { width: 52px; height: 52px; } .em-flame b { font-size: 21px; }
+  .em-streak-text b { font-size: 20px; }
+  .em-streak > button, .em-streak > .em-next { flex: 1 1 100%; text-align: center; }
+  .em-ladder { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding: 2px 2px 6px; scrollbar-width: none; }
+  .em-ladder li { flex: 0 0 128px; scroll-snap-align: start; }
+  .em-spin { padding: 26px 14px 16px; gap: 18px; }
+  .em-wheel-wrap { width: min(290px, 76vw); height: min(290px, 76vw); }
+  .em-spin-side .em-big { align-self: stretch; }
+  .em-grid { grid-template-columns: 1fr 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { #btn-empire b, .em-wheel-wrap.turning .em-rim::after, .em-prize.win, .em-prize.jackpot, .em-loading i { animation: none; } }
 `;
   document.head.appendChild(s);
 }

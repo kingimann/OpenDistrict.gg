@@ -7,7 +7,7 @@
 const { chromium } = require('playwright');
 const { execFileSync } = require('child_process');
 const out = process.argv[2] || '.';
-const PSQL = (q) => execFileSync('psql', ['-qtA', '-h', '127.0.0.1', '-U', 'openwar', 'openwar_test', '-c', q],
+const PSQL = (q) => execFileSync('psql', ['-qtA', '-h', '127.0.0.1', '-U', 'openwar', process.env.DB || 'openwar_test', '-c', q],
   { env: { ...process.env, PGOPTIONS: '-c search_path=openwar,public', PGPASSWORD: process.env.CHECK_PASSWORD || 'openwar_dev' } }).toString().trim();
 const box = async (p, sel) => { const e = await p.$(sel); return e && await e.isVisible() ? e.boundingBox() : null; };
 const overlap = (a, b) => !!a && !!b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -42,7 +42,7 @@ const fail = (m) => { throw new Error(m); };
     const item = (id, slot) => PSQL(`SELECT i.kind || ' ' || i.qty FROM inv_items i JOIN inventories v ON v.id = i.inventory_id WHERE v.player_id = ${id} AND i.slot = ${slot}`);
     try {
       const name = 'hotbar' + dev.slice(0, 2) + Date.now() % 100000;
-      await p.goto('http://127.0.0.1:18080/?street=off'); await p.waitForSelector('#auth[open]');
+      await p.goto((process.env.BASE || 'http://127.0.0.1:18080') + '/?street=off'); await p.waitForSelector('#auth[open]');
       await p.fill('#auth-user', name); await p.fill('#auth-pass', 'hotbar-password-1');
       await p.click('#auth-submit'); await p.waitForSelector('#stats:not([hidden])');
       const id = PSQL(`SELECT id FROM players WHERE username = '${name}'`);
@@ -98,8 +98,8 @@ const fail = (m) => { throw new Error(m); };
       if (item(id, 2) !== 'water 2') fail('the drag back onto the hotbar did not move it');
       // (a phone: Chrome's touch emulation drops the first click after these two scripted drags in a row; each drag on
       // its own, followed by a tap, clicks normally, checked separately, so a second tap here is the emulation's)
-      await tap('#inv-close'); await p.waitForTimeout(600);
-      if (cdp && !(await p.$eval('#inv', (e) => e.hidden))) await tap('#inv-close');
+      await tap('#gm-close'); await p.waitForTimeout(600);
+      if (cdp && !(await p.$eval('#gm', (e) => e.hidden))) await tap('#gm-close');
       await p.waitForSelector('#inv', { state: 'hidden' });
       // the colour key: in the map key panel now
       await tap('#btn-legend');

@@ -4,6 +4,7 @@
 // upgrade the equipment and hire a trainer from here too. All the rules are the server's.
 import * as Api from "./api.js";
 import { injectGameStyles } from "./gamestyle.js";
+import { hostRoot, onPick } from "./gamemenu.js";
 import type { TrainingPlace, TrainingStatus } from "./generated/messages.js";
 
 export interface TrainingHooks {
@@ -43,7 +44,9 @@ export function initTraining(h: TrainingHooks): void {
   box.hidden = true;
   box.setAttribute("role", "dialog");
   box.setAttribute("aria-label", "Character and training");
-  document.body.appendChild(box);
+  // a section of the game menu (gamemenu.ts): its sidebar entry opens it, and the window closes it
+  hostRoot(box, () => { box.hidden = true; }, () => "training");
+  onPick("training", () => { if (box.hidden) void toggle(); });
   const stats = document.getElementById("stats");
   const sync = (): void => {
     btn.hidden = !stats || stats.hidden || !Api.signedIn();

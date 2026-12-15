@@ -32,7 +32,7 @@ const check = (cond, what) => { if (!cond) { console.error('FAIL', what); proces
   const toast = (p) => p.evaluate(() => document.getElementById('toasts').textContent.replace(/\s+/g, ' ').trim());
   const openTab = async (p) => {
     if (await p.isHidden('#empire')) await p.click('#btn-empire');
-    await p.waitForSelector('#empire:not([hidden]) [data-tab=property]');
+    await p.waitForSelector('#gm:not([hidden]) [data-tab=property]');
     await p.click('[data-tab=property]');
     await p.waitForSelector('[data-tab=property].on');
     await p.waitForSelector('#empire .em-leases');

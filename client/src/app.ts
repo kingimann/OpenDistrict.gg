@@ -20,6 +20,7 @@ import { initPhone } from "./phone.js";
 import { initSocial } from "./social.js";
 import { initTraining } from "./training.js";
 import { initEmpire } from "./empire.js";
+import { hostRoot, onPick } from "./gamemenu.js";
 import type {
   ActionReply, Credentials, GameEvent, Inspection, PlaceOffer, PropertyBills, StartCity, TravelMode, TravelState, TileLoaded, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
   Region, SearchHit, TokenReply, StreetChallenge, StreetContact, StreetGangs, StreetLook, StreetOutcome, PoliceAnswer, PlaceKinds, PlaceNearest, PlaceUse, Places, StreetPlace, StreetReply, StreetStatus,
@@ -2525,6 +2526,9 @@ Api.onTokenChange((t) => {
   if (t) void loadMyLook(Api.get);
 });
 if (Api.signedIn()) void loadMyLook(Api.get);
+// the inventory is a section of the game menu (gamemenu.ts), with the empire and training: the window hosts #inv
+hostRoot($("inv"), () => inventory.close(), () => "inventory");
+onPick("inventory", () => void inventory.open());
 $("btn-inv").addEventListener("click", () => {
   if ($("inv").hidden) void inventory.open();
   else inventory.close();
