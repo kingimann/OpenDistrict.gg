@@ -2,7 +2,7 @@
 // player's own character walking where they tap (around the furniture), staff behind the counters, and things to use
 // (a counter, an ATM, a desk) that the character walks up to first. The rooms are drawn here, from shapes: no pictures
 // of real places. What happens at each thing is the caller's (onUse): the server decides everything, as before.
-import { sprites, type KianLook, type Sprites } from "./kian.js";
+import { sprites, dir8, sideOfRow, pose, type KianLook, type Sprites } from "./kian.js";
 
 // ---- a room: its size in floor tiles, what stands in it, who works there, and what can be used
 export interface Thing {
@@ -312,7 +312,7 @@ export function spritesFor(look: KianLook): Promise<Sprites> {
 }
 
 interface Body {
-  x: number; y: number; side: number; path: Array<[number, number]>; walked: number; spr: Sprites | null;
+  x: number; y: number; side: number; row: number; path: Array<[number, number]>; walked: number; spr: Sprites | null;
   phase: number; said?: string; saidAt?: number; badge?: string | undefined; badgeCol?: string | undefined; speed: number;
   stops?: Array<[number, number]>; stop?: number; waitUntil?: number; wait?: [number, number];
   who?: Who; stand?: [number, number] | undefined; hit?: [number, number, number, number];   // (x, y, w, h on the screen)
@@ -325,7 +325,7 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
   const ctx = cv.getContext("2d")!;
   const grid = blocked(room);
   const body = (x: number, y: number, look: KianLook, extra: Partial<Body> = {}): Body => {
-    const b: Body = { x, y, side: 0, path: [], walked: 0, spr: null, phase: Math.random() * 10, speed: 2.8, ...extra };
+    const b: Body = { x, y, side: 0, row: 0, path: [], walked: 0, spr: null, phase: Math.random() * 10, speed: 2.8, ...extra };
     void spritesFor(look).then((s) => { b.spr = s; }).catch(() => undefined);
     return b;
   };
@@ -440,12 +440,18 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
   });
   cv.addEventListener("pointercancel", () => { drag = null; });
 
+  // turns b toward a step of (dx, dy) on the floor (one of 8 ways on the screen, and the old left or right)
+  function face(b: Body, dx: number, dy: number): void {
+    const r = dir8(dx - dy, (dx + dy) / 2);
+    if (r === null) return;
+    b.row = r; b.side = sideOfRow(r, b.side);
+  }
   function move(b: Body, dt: number): void {
     let left = b.speed * dt;
     while (left > 0 && b.path.length) {
       const [tx, ty] = b.path[0]!;
       const dx = tx - b.x, dy = ty - b.y, d = Math.hypot(dx, dy);
-      if (Math.abs(dx - dy) > 0.01) b.side = dx - dy > 0 ? 0 : 1;   // the screen's right or left
+      if (d > 0.01) face(b, dx, dy);
       if (d <= left) { b.x = tx; b.y = ty; b.path.shift(); left -= d; } else { b.x += dx / d * left; b.y += dy / d * left; left = 0; }
       b.walked += b.speed * dt;
     }
@@ -459,7 +465,7 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
       if (g.use === "leave") { hooks.onLeave(); return; }
       if (g.use) {
         const cx = g.x + g.w / 2, cy = g.y + g.d / 2;
-        if (Math.abs((cx - cy) - (me.x - me.y)) > 0.05) me.side = (cx - cy) > (me.x - me.y) ? 0 : 1;
+        if (Math.hypot(cx - me.x, cy - me.y) > 0.05) face(me, cx - me.x, cy - me.y);
         hooks.onUse(g.use, g);
       }
     }
@@ -468,6 +474,8 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
       talkTo = null;
       const toB = (b.x - b.y) - (me.x - me.y);
       if (Math.abs(toB) > 0.05) { me.side = toB > 0 ? 0 : 1; if (b.stops) b.side = toB > 0 ? 1 : 0; }
+      face(me, b.x - me.x, b.y - me.y);
+      if (b.stops) face(b, me.x - b.x, me.y - b.y);
       hooks.onTalk(b.who!);
     }
     for (const v of visitors) {
@@ -562,11 +570,10 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
     ctx.beginPath(); ctx.ellipse(sx, sy, TW * 0.22, TH * 0.22, 0, 0, Math.PI * 2); ctx.fill();
     const s = b.spr;
     if (!s) return;
-    const set = b.path.length ? s.walk[b.side]! : s.idle[b.side]!;
-    const f = b.path.length ? Math.floor(b.walked / 0.16) % set.length : Math.floor((now / 1000 + b.phase) * s.idleFps) % set.length;
-    const img = set[f] ?? s.still[b.side]!;
-    const h = ZH * 1.95, w = h * s.w / s.h, top = sy - h + TH * 0.06;
-    ctx.drawImage(img, sx - w / 2, top, w, h);
+    const h = ZH * 1.95, top = sy - h + TH * 0.06;
+    const { img, w: wi } = pose(s, b.path.length > 0, b.row, b.side, b.walked / 0.16, now / 1000 + b.phase, h);
+    const w = h * s.w / s.h;   // (the body's own width, for the badge and the tap box)
+    ctx.drawImage(img, sx - wi / 2, top, wi, h);
     b.hit = [sx - w * 0.32, top + h * 0.04, w * 0.64, h * 0.96];
     if (b.badge) {   // a name badge on the chest, and a lanyard
       const bw = Math.max(10, h * 0.11), bh = bw * 0.62, bx = sx + w * 0.06, by = top + h * 0.4;

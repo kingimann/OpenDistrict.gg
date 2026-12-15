@@ -44,6 +44,42 @@ function loadArt(): Promise<Art[]> {
   return art;
 }
 
+// The real walks (owner, 2026-12-15, "FullBody-Walk" and "Female-Walk"; tools/assets/fullbody_walk.py): <body>-walk.webp
+// is 8 rows (facing S, SE, E, NE, N, NW, W, SW on the screen) of 8 frames, <body>-stand.webp one standing pose per row.
+// Cells are 168 x 252 with the feet at (84, 237); both bodies share one scale (the man is 215 px from hair to feet).
+const W8_CELL_W = 168, W8_CELL_H = 252, W8_FEET_X = 84, W8_FEET_Y = 236.9, W8_FIGURE = 215.2;
+const OLD_FIGURE = 586;   // the still's figure, hair to feet (28 .. 614), the scale both must share
+interface Walk8 { walk: HTMLImageElement; stand: HTMLImageElement }
+const walk8 = new Map<string, Promise<Walk8>>();
+function loadWalk8(body: string): Promise<Walk8> {
+  let p = walk8.get(body);
+  if (!p) {
+    p = Promise.all([picture(`${body}-walk`), picture(`${body}-stand`)]).then(([walk, stand]) => ({ walk, stand }));
+    walk8.set(body, p);
+    p.catch(() => walk8.delete(body));
+  }
+  return p;
+}
+// The row for moving (dx, dy) on the screen (y down), or null when not moving.
+export function dir8(dx: number, dy: number): number | null {
+  if (Math.abs(dx) + Math.abs(dy) < 1e-6) return null;
+  return (Math.round(Math.atan2(dx, dy) / (Math.PI / 4)) + 8) % 8;
+}
+// The old two-way side for a row (0: the screen's right, 1: its left), or `keep` for straight up or down.
+export function sideOfRow(row: number, keep: number): number { return row >= 1 && row <= 3 ? 0 : row >= 5 ? 1 : keep; }
+// The picture to draw and its width for a height of h: the 8-way walk when the body has it, else the old loops.
+// `step` is the walk's frame (a float, grows with distance walked), `idleT` the idle loop's time in seconds.
+export function pose(s: Sprites, walking: boolean, row: number, side: number, step: number, idleT: number, h: number): { img: HTMLCanvasElement; w: number } {
+  if (s.walk8 && s.stand8 && s.w8 && (walking || row !== 0)) {   // (facing the camera at rest: the idle loop)
+    const img = walking ? s.walk8[row]![Math.floor(step) % 8]! : s.stand8[row]!;
+    return { img, w: h * s.w8 / s.h };
+  }
+  if (s.walk8 && !walking) side = 0;
+  const set = walking ? s.walk[side]! : s.idle[side]!;
+  const f = walking ? Math.floor(step) % set.length : Math.floor(idleT * s.idleFps) % set.length;
+  return { img: set[f] ?? s.still[side]!, w: h * s.w / s.h };
+}
+
 export type Clip = "still" | "idle" | "walk" | "jab";
 export const CLIP_SECONDS: Record<Clip, number> = { still: 1, idle: FRAMES / FPS, walk: 0.9, jab: 1 };
 
@@ -109,7 +145,11 @@ export class Kian {
 
 // Small pictures of the character for the map (the walk loop, the idle loop and standing still, facing either way),
 // `h` pixels tall. `idleFps` is the idle loop's speed (frames a second).
-export interface Sprites { walk: HTMLCanvasElement[][]; idle: HTMLCanvasElement[][]; still: HTMLCanvasElement[]; h: number; w: number; idleFps: number }
+export interface Sprites {
+  walk: HTMLCanvasElement[][]; idle: HTMLCanvasElement[][]; still: HTMLCanvasElement[]; h: number; w: number; idleFps: number;
+  // the 8-way walk (rows S, SE, E, NE, N, NW, W, SW; 8 frames each) and standing poses, w8 wide, drawn like the others
+  walk8?: HTMLCanvasElement[][] | undefined; stand8?: HTMLCanvasElement[] | undefined; w8?: number | undefined;
+}
 export async function sprites(look: KianLook, h: number, frames = 8): Promise<Sprites> {
   const k = new Kian();
   try {
@@ -129,6 +169,26 @@ export async function sprites(look: KianLook, h: number, frames = 8): Promise<Sp
       for (let i = 0; i < frames; i++) { k.render(i / frames); out.walk[side]!.push(snap()); }
       k.set(look, "idle");
       for (let i = 0; i < FRAMES; i++) { k.render(i / FRAMES); out.idle[side]!.push(snap()); }
+    }
+    {
+      const a = await loadWalk8(look.body === 1 ? "female" : "male").catch(() => null);
+      if (a) {
+        // the same scale and feet as the snaps: feet (FEET_Y - box top) down an h-tall picture, centred
+        const sc = h / FIGURE_BOX.h, kk = OLD_FIGURE * sc / W8_FIGURE, w8 = Math.round(W8_CELL_W * kk);
+        const feetY = (FEET_Y - FIGURE_BOX.y) * sc;
+        const cell = (im: HTMLImageElement, col: number, row: number): HTMLCanvasElement => {
+          const cv = layer(w8, h), cx = cv.getContext("2d")!;
+          cx.imageSmoothingQuality = "high";
+          cx.drawImage(im, col * W8_CELL_W, row * W8_CELL_H, W8_CELL_W, W8_CELL_H,
+            w8 / 2 - W8_FEET_X * kk, feetY - W8_FEET_Y * kk, W8_CELL_W * kk, W8_CELL_H * kk);
+          return cv;
+        };
+        out.walk8 = []; out.stand8 = []; out.w8 = w8;
+        for (let r = 0; r < 8; r++) {
+          out.walk8.push(Array.from({ length: 8 }, (_, c) => cell(a.walk, c, r)));
+          out.stand8.push(cell(a.stand, 0, r));
+        }
+      }
     }
     return out;
   } finally {
