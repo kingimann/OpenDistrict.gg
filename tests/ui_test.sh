@@ -50,6 +50,8 @@ node tests/browser/street3.js "$OUT"         # 070: a number, selling, the polic
 node tests/browser/street3.js "$OUT" phone
 node tests/browser/inside.js "$OUT"          # interiors: the bank as a pop-up 2.5D room (teller, ATM, loans desk)
 node tests/browser/inside.js "$OUT" phone
+node tests/browser/rooms.js "$OUT"           # a room inside every other kind of place (rooms.ts): each counter opens its service
+node tests/browser/rooms.js "$OUT" phone
 node tests/browser/walkgame.js "$OUT"        # 075: the walk as a mini-game (sides, a find paid once, every trip different)
 node tests/browser/walkgame.js "$OUT" phone
 node tests/browser/anticheat.js "$OUT"       # 071: a report, the webdriver signal, a suspension and its appeal, the admin page

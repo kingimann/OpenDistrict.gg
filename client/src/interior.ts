@@ -10,12 +10,13 @@ export interface Thing {
   top: string; side?: string; front?: string;                          // its colours (side and front default to darker top)
   glass?: boolean;                                                     // see-through (a counter screen)
   solid?: boolean;                                                     // in the way of walking (default true)
-  use?: string;                                                        // tap it to use it: the code given to onUse
-  label?: string;                                                      // shown over it when it can be used
-  ref?: number;                                                        // which one (a counter's window), for the caller
-  stand?: [number, number];                                            // where the character stands to use it
+  use?: string | undefined;                                            // tap it to use it: the code given to onUse
+  label?: string | undefined;                                          // shown over it when it can be used
+  ref?: number | undefined;                                            // which one (a counter's window), for the caller
+  stand?: [number, number] | undefined;                                // where the character stands to use it
   paint?: (ctx: CanvasRenderingContext2D, r: Room) => void;           // extra drawing on top of the box
   bare?: boolean;                                                      // no box: only paint (a rope, a lamp)
+  note?: string | undefined;                                           // what it says when used (a notice, a display)
 }
 // People are the game's own characters (kian.ts: the man and the woman), staff with a name badge.
 export interface Staff { x: number; y: number; look: KianLook; name: string; role: string; badge?: string; badgeCol?: string; stand?: [number, number] }
@@ -37,6 +38,14 @@ export interface Room {
 let TW = 64, TH = 32, ZH = 34, OX = 0, OY = 0;
 // another scene's camera (walkgame.ts uses the same drawing helpers)
 export function setView(tw: number, th: number, zh: number, ox: number, oy: number): void { TW = tw; TH = th; ZH = zh; OX = ox; OY = oy; }
+// Draws with a model's own units: 1 of them is k tiles (a street drawing, streetart.ts, inside a room).
+export function scaled(k: number, fn: () => void): void {
+  const keep = [TW, TH, ZH] as const;
+  TW *= k; TH *= k; ZH *= k;
+  try { fn(); } finally { [TW, TH, ZH] = keep; }
+}
+// the current camera (room builders size text and glows by it)
+export const view = (): { TW: number; TH: number; ZH: number } => ({ TW, TH, ZH });
 export function P(x: number, y: number, z = 0): [number, number] {
   return [OX + (x - y) * TW / 2, OY + (x + y) * TH / 2 - z * ZH];
 }
@@ -68,7 +77,17 @@ export function box(ctx: CanvasRenderingContext2D, t: Thing): Path2D {
   const top = t.top, side = t.side ?? shade(top, -0.22), front = t.front ?? shade(top, -0.38);
   ctx.save();
   if (t.glass) ctx.globalAlpha = 0.32;
-  if (t.bare) { ctx.restore(); return new Path2D(); }
+  if (t.bare) {
+    ctx.restore();
+    // nothing drawn; one that can be used is still tapped by its box's outline (a car, a dance floor)
+    const h = new Path2D();
+    if (t.use) {
+      const pts = [P(t.x, t.y, z1), P(x1, t.y, z1), P(x1, t.y, z0), P(x1, y1, z0), P(t.x, y1, z0), P(t.x, y1, z1)];
+      pts.forEach(([x, y], i) => (i ? h.lineTo(x, y) : h.moveTo(x, y)));
+      h.closePath();
+    }
+    return h;
+  }
   // the face toward the viewer on the right (x = x1) and on the left (y = y1), then the top
   poly(ctx, [P(x1, t.y, z0), P(x1, y1, z0), P(x1, y1, z1), P(x1, t.y, z1)]);
   ctx.fillStyle = front; ctx.fill();
@@ -636,7 +655,7 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
 }
 
 // ---- the rooms: one per kind, the same shapes everywhere (only the name on the wall changes)
-function wallText(ctx: CanvasRenderingContext2D, wall: "back" | "left", u: number, v: number, text: string, size: number, col: string, font = "Georgia, serif", weight = 700): void {
+export function wallText(ctx: CanvasRenderingContext2D, wall: "back" | "left", u: number, v: number, text: string, size: number, col: string, font = "Georgia, serif", weight = 700): void {
   onWall(ctx, wall, () => {
     ctx.translate(u, v);
     ctx.scale(1, -1);
@@ -646,14 +665,14 @@ function wallText(ctx: CanvasRenderingContext2D, wall: "back" | "left", u: numbe
     ctx.fillText(text, 0, 0);
   });
 }
-function wallRect(ctx: CanvasRenderingContext2D, wall: "back" | "left", u: number, v: number, w: number, h: number, col: string | CanvasGradient, stroke?: string): void {
+export function wallRect(ctx: CanvasRenderingContext2D, wall: "back" | "left", u: number, v: number, w: number, h: number, col: string | CanvasGradient, stroke?: string): void {
   onWall(ctx, wall, () => {
     ctx.fillStyle = col; ctx.fillRect(u, v, w, h);
     if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 0.04; ctx.strokeRect(u, v, w, h); }
   });
 }
 // a window on a wall: sky, the frame, the bars and the sill
-function wallWindow(ctx: CanvasRenderingContext2D, wall: "back" | "left", u: number, v: number, w: number, h: number): void {
+export function wallWindow(ctx: CanvasRenderingContext2D, wall: "back" | "left", u: number, v: number, w: number, h: number): void {
   onWall(ctx, wall, () => {
     const g = ctx.createLinearGradient(0, v + h, 0, v);
     g.addColorStop(0, "#8fbfe0"); g.addColorStop(1, "#d6ecf7");

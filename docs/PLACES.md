@@ -105,7 +105,38 @@ be 2.5 d", "I want it to be a pop up mini game not a full screen game".
     overdrawn. Cancelled only when back at zero or above.
   * The statement (074): a trigger keeps every change to chequing in `bank_txns` (amount, balance after, time); what it
     was for comes from the ledger lines of the same transaction.
-* **Next:** the store (shelves to the till) and the gym (equipment for each stat, the session shown as the workout).
+* **Every other place (rooms, 077):** the owner: "now add interiors for all places". Every kind of place has a room
+  (`client/src/rooms.ts`, opened by `visit.ts` as the bank's is): a kit of furniture drawn in the same style (counters
+  with tills, shelves full of goods, drinks fridges, glass display cases, desks with screens, benches, water coolers,
+  hospital beds, bookshelves, the street's cars at room scale and up on lifts, bikes on stands, treadmills, a bench
+  press, dumbbells, punching bags, a boxing ring, a bar with stools, crates), each room with named staff in badges and a
+  customer or two, signs with the place's own name, posters, windows, clocks and lamps. A room is the same every visit
+  for the same place (seeded by its name). Each usable thing names a service the server already has for that kind of
+  place, so nothing new is decided in the room:
+
+  | Place | In the room | What it opens |
+  |---|---|---|
+  | Food & drink, General store | shelves, aisles, a fridge, the till | the shop (the inventory's shop pane) |
+  | Pawn shop, Black market | display cases, the counter; goods on a table | buy and sell (the shop pane) |
+  | Gas station, Garage | the counter, the front desk | "look around" (`places/use look`) |
+  | Garage | a car on the lift, a car to fix, the tool chest | the Jobs list (work done at garages) |
+  | Chop shop | a stripped car on blocks, the fixer's desk | notes; "look around" |
+  | Hospital | reception, a bed, a water cooler, first aid | treatment (`/api/empire/hospital`, the cost by health); rest; water |
+  | Police station | the front desk, a bench, lockers | paying off a wanted level (`places/use pay`); rest |
+  | Job board | the board, the jobs desk, a cooler, a bench | an errand (`places/use errand`); the Jobs list; water; rest |
+  | Phone shop | phones on show, the counter | the player's phone (to buy one there) |
+  | Car dealer, Bike shop | cars and bikes for sale, the sales desk | the Vehicles section (buying needs the dealer, 058) |
+  | Gym, Boxing club, Running track | treadmills, weights, bags, the ring, the track | Training; water |
+  | Library, University, School | bookshelves, tables, a blackboard, desks | Training; rest at the library |
+  | Social club | the bar, the dance floor, tables, a bench | Training (charisma, luck); rest |
+
+  Shelves, notices and displays that only say something carry a `note`. Talking works in every room: cashiers,
+  clerks, mechanics, the fixer, the nurse and the doctor, officers, the pawnbroker, the dealer, salespeople, coaches,
+  the librarian, teachers and the bartender each have a few things to say, and some take the player to their service.
+  077 lets the new rooms' coolers and benches work: water also at the gym, the boxing club and the track; rest also at
+  the library and the social club (`inside.water_kinds`, `inside.rest_kinds`).
 
 Tests: `tests/inside_test.sh` (072: cooler, bench, account, card, ATM). `tests/browser/inside.js` (desktop and phone): talking to the guard, a customer and a teller, opening an account and getting the card, the card's Go inside, walking to window 2 round the rope, a deposit,
-one refused, the ATM, the server's cash and bank after, the loans desk opening the Bank, leaving.
+one refused, the ATM, the server's cash and bank after, the loans desk opening the Bank, leaving. `tests/browser/rooms.js`
+(desktop and phone): every other kind of place's room opens with someone in it, and each kind of thing in it, tapped,
+walks the player there and its main button calls its service (86 checks).
