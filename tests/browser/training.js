@@ -5,7 +5,7 @@
 const { chromium, devices } = require('playwright');
 const { execFileSync } = require('child_process');
 const out = process.argv[2] || '.';
-const PSQL = (q) => execFileSync('psql', ['-qtA', '-h', '127.0.0.1', '-U', 'openwar', 'openwar_test', '-c', q],
+const PSQL = (q) => execFileSync('psql', ['-qtA', '-h', '127.0.0.1', '-U', 'openwar', process.env.DB || 'openwar_test', '-c', q],
   { env: { ...process.env, PGPASSWORD: process.env.CHECK_PASSWORD || 'openwar_dev', PGOPTIONS: '-c search_path=openwar,public' } }).toString().trim();
 
 (async () => {
@@ -17,7 +17,7 @@ const PSQL = (q) => execFileSync('psql', ['-qtA', '-h', '127.0.0.1', '-U', 'open
     p.on('pageerror', e => errs.push(name + ': ' + e.message));
     p.on('console', m => { if (m.type() === 'error' && !/40[0-9]|429/.test(m.text())) errs.push(name + ': ' + m.text()); });
     p.on('dialog', d => { errs.push('browser dialog: ' + d.message()); d.dismiss().catch(() => {}); });
-    await p.goto('http://127.0.0.1:18080/'); await p.waitForSelector('#auth[open]');
+    await p.goto((process.env.BASE || 'http://127.0.0.1:18080') + '/'); await p.waitForSelector('#auth[open]');
     await p.fill('#auth-user', name); await p.fill('#auth-pass', name + '-password-1');
     await p.click('#auth-submit'); await p.waitForSelector('#stats:not([hidden])');
     const token = await p.evaluate(() => localStorage.getItem('openwar.token'));

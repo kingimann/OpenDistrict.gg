@@ -78,10 +78,10 @@ interface Body {
   feet: Array<[number, number]>;   // each shoe's centre
 }
 const BODY: Body[] = [
-  { skull: { cx: 512, cy: 200, rx: 95, ry: 95 }, hairline: 196, eyes: [[473, 236, 29, 17], [556, 235, 29, 17]], wing: false,
+  { skull: { cx: 512, cy: 200, rx: 95, ry: 95 }, hairline: 160, eyes: [[473, 236, 29, 17], [556, 235, 29, 17]], wing: false,
     mouth: [512, 298], jaw: 322, neck: 384, sleeve: 612, wrist: 905, hem: 815, knee: 1130, ankle: 1372, shoeTop: 1380,
     feet: [[352, 1462], [669, 1462]] },
-  { skull: { cx: 513, cy: 218, rx: 108, ry: 106 }, hairline: 212, eyes: [[474, 293, 29, 19], [556, 292, 29, 19]], wing: true,
+  { skull: { cx: 513, cy: 218, rx: 108, ry: 106 }, hairline: 210, eyes: [[474, 293, 29, 19], [556, 292, 29, 19]], wing: true,
     mouth: [512, 355], jaw: 378, neck: 430, sleeve: 588, wrist: 900, hem: 800, knee: 1130, ankle: 1372, shoeTop: 1380,
     feet: [[368, 1462], [653, 1462]] },
 ];
@@ -124,95 +124,236 @@ function shade(ctx: CanvasRenderingContext2D, path: Path2D, col: string, x0: num
   g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.55, "rgba(0,0,0,0)"); g.addColorStop(0.56, col); g.addColorStop(1, col);
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.restore();
 }
+
+// ---- hair
+const SCALP = 0.9;   // her scalp under the painted hair's volume, as a share of the head's outline (B.skull)
+// Hair is drawn the way the art paints the woman's: a flat colour, a soft darker side away from the light (the art is
+// lit from the upper left), a light sheen, a thick outline, and a few inner strand lines. The hairline sits well above
+// the brows and curves down to the temples, so a style frames the face instead of sitting on it like a helmet.
+interface Tones { base: string; dark: string; deep: string; light: string; rgb: RGB }
+const tones = (h: RGB): Tones => ({ base: rgb(h), dark: rgb(h, 0.74), deep: rgb(h, 0.55), light: rgb([h[0] + 70, h[1] + 62, h[2] + 56], 1), rgb: h });
+
+// soft shading inside a hair shape: darker towards the lower right, a sheen arc on the upper left
+function hairShade(ctx: CanvasRenderingContext2D, p: Path2D, t: Tones, cx: number, cy: number, r: number, sheen = true): void {
+  ctx.save(); ctx.clip(p);
+  const g = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.45, r * 0.25, cx - r * 0.1, cy - r * 0.1, r * 1.45);
+  g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.55, "rgba(0,0,0,0)"); g.addColorStop(1, t.dark);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  void sheen;   // (a gloss arc made hair read as a helmet: highlights are strands now, see flow)
+  ctx.restore();
+}
+// Hair's lines: the thick outline only where the hair is the figure's silhouette (outside the head); where it meets the
+// face (the hairline, the fringe) a thin line in the hair's own darkest shade, so it grows from the skin rather than
+// sitting on it.
+function hairLine(ctx: CanvasRenderingContext2D, p: Path2D, B: Body, t: Tones, line = 7): void {
+  const { cx, cy, rx, ry } = B.skull;
+  ctx.save(); ctx.lineJoin = "round"; ctx.lineCap = "round";
+  ctx.strokeStyle = t.deep; ctx.lineWidth = 3; ctx.stroke(p);
+  const out = new Path2D(); out.rect(0, 0, W, H); out.ellipse(cx, cy + 4, rx - 5, ry - 3, 0, 0, Math.PI * 2);
+  ctx.clip(out, "evenodd"); ctx.strokeStyle = LINE; ctx.lineWidth = line; ctx.stroke(p);
+  ctx.restore();
+}
+function hairFill(ctx: CanvasRenderingContext2D, p: Path2D, B: Body, t: Tones, cx: number, cy: number, r: number): void {
+  ctx.fillStyle = t.base; ctx.fill(p); hairShade(ctx, p, t, cx, cy, r, false); hairLine(ctx, p, B, t);
+}
+// strands flowing from the parting (px, py) out to the edge of the hair: dark lines, and a few light ones on the lit side
+function flow(ctx: CanvasRenderingContext2D, p: Path2D, B: Body, t: Tones, px: number, py: number, n = 9, reach = 1): void {
+  const { cx, cy, rx } = B.skull;
+  ctx.save(); ctx.clip(p); ctx.lineCap = "round";
+  for (let i = 0; i < n; i++) {
+    const k = (i + 0.5) / n, ex = cx - rx * 1.05 + k * rx * 2.1, ey = B.hairline + 6 + Math.abs(k - 0.5) * (cy - B.hairline) * 1.6 * reach;
+    const mx = px + (ex - px) * 0.35 + (ex < px ? -18 : 18), my = py + (ey - py) * 0.2;
+    ctx.globalAlpha = 0.55; ctx.strokeStyle = t.deep; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(px + (k - 0.5) * 16, py); ctx.quadraticCurveTo(mx, my, ex, ey); ctx.stroke();
+    if (i === 1 || i === 2 || i === 4) {   // light strands, offset a little
+      ctx.globalAlpha = 0.28; ctx.strokeStyle = t.light; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(px + (k - 0.5) * 16 + 10, py + 6); ctx.quadraticCurveTo(mx + 12, my + 6, ex + 12, ey - 14); ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+function strokes(ctx: CanvasRenderingContext2D, p: Path2D, t: Tones, lines: number[][], width = 4): void {
+  ctx.save(); ctx.clip(p); ctx.strokeStyle = t.deep; ctx.lineWidth = width; ctx.lineCap = "round"; ctx.globalAlpha = 0.8;
+  for (const l of lines) { ctx.beginPath(); ctx.moveTo(l[0]!, l[1]!); ctx.quadraticCurveTo(l[2]!, l[3]!, l[4]!, l[5]!); ctx.stroke(); }
+  ctx.restore();
+}
 function strand(ctx: CanvasRenderingContext2D, pts: number[], width: number, fill: string): void {
   const p = new Path2D(); p.moveTo(pts[0]!, pts[1]!);
   for (let i = 2; i + 3 < pts.length; i += 4) p.quadraticCurveTo(pts[i]!, pts[i + 1]!, pts[i + 2]!, pts[i + 3]!);
   ctx.lineCap = "round"; ctx.lineJoin = "round";
-  ctx.strokeStyle = LINE; ctx.lineWidth = width + 10; ctx.stroke(p);
+  ctx.strokeStyle = LINE; ctx.lineWidth = width + 9; ctx.stroke(p);
   ctx.strokeStyle = fill; ctx.lineWidth = width; ctx.stroke(p);
 }
 
-// The hair over the scalp (a cap from the hairline up, `lift` above the head for volume), as a path.
-function cap(B: Body, lift: number, hairline = B.hairline, side = 34): Path2D {
+// The hair over the scalp, as a path: `lift` above the skull for volume, `sides` how far down the temples it comes,
+// `fringe` how the front edge runs ("arc": a soft curve up from the temples; "jag": short pointed tips; "part": a
+// side-swept edge).
+function cap(B: Body, lift: number, sides = 0.2, fringe: "arc" | "jag" | "part" = "arc"): Path2D {
   const { cx, cy, rx, ry } = B.skull, p = new Path2D();
-  const L = cx - rx - 4, R = cx + rx + 4, top = cy - ry - lift;
-  p.moveTo(L + 6, cy + side);
-  p.bezierCurveTo(L - 4, cy - ry * 0.4, cx - rx * 0.7, top, cx, top);
-  p.bezierCurveTo(cx + rx * 0.7, top, R + 4, cy - ry * 0.4, R - 6, cy + side);
-  p.lineTo(R - 22, cy + side - 6);
-  p.quadraticCurveTo(R - 26, hairline - 4, cx + rx * 0.45, hairline - 2);
-  p.quadraticCurveTo(cx, hairline - 14, cx - rx * 0.45, hairline - 2);
-  p.quadraticCurveTo(L + 26, hairline - 4, L + 22, cy + side - 6);
+  const L = cx - rx - 3 - lift * 0.25, R = cx + rx + 3 + lift * 0.25, top = cy - ry - lift, hl = B.hairline;
+  const ty = cy + ry * (sides + (B.wing ? 0.3 : 0));   // where the hair at the temples stops (on her, down to the ears: her temples have no outline of their own)
+  p.moveTo(L + 4, ty);
+  p.bezierCurveTo(L - lift * 0.3, cy - ry * 0.55, cx - rx * 0.75, top, cx, top);
+  p.bezierCurveTo(cx + rx * 0.75, top, R + lift * 0.3, cy - ry * 0.55, R - 4, ty);
+  p.quadraticCurveTo(R - 12, ty - 8, R - 16, ty - 30);            // a sideburn in front of the ear, up to the temple
+  // the front edge, right to left, as small wisps: amp is how far each tip hangs, sweep which way it leans
+  // jag: a cropped fringe of short tufts; part: parted off the face, highest at the parting; arc: pulled back, a
+  // clean hairline. Right to left.
+  if (fringe === "jag") {
+    const amp = 22, n = 7, edge = (k: number): number => hl - 10 + Math.abs(k - 0.5) * 2 * 14;
+    p.quadraticCurveTo(R - 18, hl + 4, cx + rx * 0.8, edge(0.9));
+    let px = cx + rx * 0.8, py = edge(0.9);
+    for (let i = 1; i <= n; i++) {
+      const k = 0.9 - (i / n) * 0.8, x = cx - rx + k * 2 * rx, y = edge(k), a = amp * (0.7 + 0.3 * ((i * 7) % 3) / 2);
+      const tx = (px + x) / 2 + (k - 0.5) * 12, tyy = Math.max(py, y) + a;
+      p.quadraticCurveTo(px - 2, (py + tyy) / 2 + 2, tx, tyy);
+      p.quadraticCurveTo((tx + x) / 2, (tyy + y) / 2 - 4, x, y);
+      px = x; py = y;
+    }
+  } else if (fringe === "part") {
+    const px = cx + rx * 0.28, py = hl - 34;
+    p.bezierCurveTo(R - 20, hl - 4, cx + rx * 0.55, hl - 26, px, py);
+    p.bezierCurveTo(cx - rx * 0.05, hl - 26, cx - rx * 0.65, hl - 8, L + 22, hl + 18);
+  } else {
+    p.quadraticCurveTo(R - 18, hl + 2, cx + rx * 0.62, hl - 14);
+    p.quadraticCurveTo(cx, hl - 30, cx - rx * 0.62, hl - 14);
+  }
+  p.quadraticCurveTo(L + 18, hl + 4, L + 16, ty - 30);
+  p.quadraticCurveTo(L + 12, ty - 8, L + 4, ty);
   p.closePath();
   return p;
 }
+// a bumpy round outline (an afro's edge, a bun)
+function cloud(cx: number, cy: number, rx: number, ry: number, bumps: number, depth: number): Path2D {
+  const p = new Path2D();
+  for (let i = 0; i <= bumps * 8; i++) {
+    const a = (i / (bumps * 8)) * Math.PI * 2, k = 1 - depth * (0.5 - 0.5 * Math.cos(a * bumps)) ** 2;
+    const x = cx + Math.cos(a) * rx * k, y = cy + Math.sin(a) * ry * k;
+    i ? p.lineTo(x, y) : p.moveTo(x, y);
+  }
+  p.closePath(); return p;
+}
 
-// Hair drawn behind the figure (it shows around the head and shoulders).
-function hairBack(ctx: CanvasRenderingContext2D, B: Body, style: number, col: string, dark: string): void {
+// Hair drawn behind the figure (it shows around the head and over the shoulders' back).
+function hairBack(ctx: CanvasRenderingContext2D, B: Body, style: number, t: Tones): void {
   const { cx, cy, rx, ry } = B.skull;
-  if (style === 3) {   // afro: a big round mass
-    const p = new Path2D(); p.ellipse(cx, cy - 18, rx + 58, ry + 52, 0, 0, Math.PI * 2);
-    shape(ctx, p, col, 8); shade(ctx, p, dark, cx - rx - 60, cx + rx + 60);
-  } else if (style === 4) {   // long: down behind the shoulders
-    const p = new Path2D();
-    p.moveTo(cx - rx - 14, cy - 10);
-    p.bezierCurveTo(cx - rx - 30, cy - ry - 30, cx + rx + 30, cy - ry - 30, cx + rx + 14, cy - 10);
-    p.bezierCurveTo(cx + rx + 40, cy + 160, cx + rx + 34, B.neck + 150, cx + rx + 20, B.neck + 200);
-    p.lineTo(cx - rx - 20, B.neck + 200);
-    p.bezierCurveTo(cx - rx - 34, B.neck + 150, cx - rx - 40, cy + 160, cx - rx - 14, cy - 10);
-    p.closePath();
-    shape(ctx, p, col, 8); shade(ctx, p, dark, cx - rx - 40, cx + rx + 40);
-  } else if (style === 6) {   // locs: ropes hanging behind
-    for (let i = 0; i < 9; i++) {
-      const a = -0.95 + (i / 8) * 1.9, x0 = cx + Math.sin(a) * (rx + 6), y0 = cy - Math.cos(a) * ry * 0.7;
-      const x1 = cx + Math.sin(a) * (rx + 36), y1 = B.neck + 60 + Math.abs(Math.sin(a)) * 40;
-      strand(ctx, [x0, y0, (x0 + x1) / 2 + 6, (y0 + y1) / 2, x1, y1], 22, i % 2 ? col : dark);
+  if (style === 3) {   // afro: a round, cloud-edged mass around the head
+    const p = cloud(cx, cy - 26, rx + 50, ry + 44, 13, 0.05);
+    shape(ctx, p, t.base, 8); hairShade(ctx, p, t, cx, cy - 26, rx + 50, false);
+    ctx.save(); ctx.clip(p); ctx.strokeStyle = t.deep; ctx.globalAlpha = 0.45; ctx.lineWidth = 3.5; ctx.lineCap = "round";
+    for (let i = 0; i < 40; i++) {   // small curls
+      const a = i * 2.39996, r = (rx + 40) * Math.sqrt((i + 0.5) / 40), x = cx + Math.cos(a) * r, y = cy - 26 + Math.sin(a) * r * 0.92;
+      ctx.beginPath(); ctx.arc(x, y, 8, a, a + 2.2); ctx.stroke();
     }
-  } else if (style === 5) {   // bun: a ball on top
-    const p = new Path2D(); p.ellipse(cx, cy - ry - 30, 48, 42, 0, 0, Math.PI * 2);
-    shape(ctx, p, col, 8); shade(ctx, p, dark, cx - 50, cx + 50);
+    ctx.restore();
+  } else if (style === 4) {   // long: the hair behind, seen between the curtains and past the neck, to mid-chest
+    const p = new Path2D(), end = B.neck + 250, w = rx + 62;
+    p.moveTo(cx - rx - 14, cy - 10);
+    p.bezierCurveTo(cx - rx - 20, cy - ry - 40, cx + rx + 20, cy - ry - 40, cx + rx + 14, cy - 10);
+    p.bezierCurveTo(cx + rx + 30, cy + 110, cx + w, B.neck + 40, cx + w - 4, end - 30);
+    for (let k = 1; k <= 6; k++) { const x = cx + w - 4 - (k / 6) * (2 * w - 8); p.lineTo(x + (k % 2 ? 14 : 0), end + (k % 2 ? 18 : -6)); }
+    p.bezierCurveTo(cx - w, B.neck + 40, cx - rx - 30, cy + 110, cx - rx - 14, cy - 10);
+    p.closePath();
+    ctx.fillStyle = t.deep; ctx.fill(p); ctx.lineWidth = 8; ctx.strokeStyle = LINE; ctx.lineJoin = "round"; ctx.stroke(p);
+  } else if (style === 6) {   // locs: ropes behind, past the shoulders
+    for (let i = 0; i < 11; i++) {
+      const a = -1.05 + (i / 10) * 2.1, x0 = cx + Math.sin(a) * (rx - 4), y0 = cy - Math.cos(a) * ry * 0.6;
+      const x1 = cx + Math.sin(a) * (rx + 30), y1 = B.neck + 120 + Math.cos(a * 2) * 30;
+      strand(ctx, [x0, y0, x0 + Math.sin(a) * 30, (y0 + y1) / 2, x1, y1], 20, i % 2 ? t.base : t.dark);
+    }
+  } else if (style === 5) {   // bun: a ball on the crown
+    const p = cloud(cx, cy - ry - 34, 50, 44, 5, 0.06);
+    shape(ctx, p, t.base, 8); hairShade(ctx, p, t, cx, cy - ry - 34, 50);
+    strokes(ctx, p, t, [[cx - 30, cy - ry - 40, cx - 6, cy - ry - 70, cx + 26, cy - ry - 58], [cx - 34, cy - ry - 18, cx + 4, cy - ry - 44, cx + 34, cy - ry - 30]], 3.5);
   }
 }
+
 // Hair drawn over the head.
-function hairFront(ctx: CanvasRenderingContext2D, B: Body, style: number, col: string, dark: string): void {
-  const { cx, cy, rx, ry } = B.skull;
-  if (style === 1) {   // buzz: close to the scalp, no outline of its own
-    const p = cap(B, -4, B.hairline + 2, 26);
-    ctx.save(); ctx.globalAlpha = 0.9; ctx.fillStyle = col; ctx.fill(p); ctx.restore();
-    shade(ctx, p, dark, cx - rx, cx + rx);
-    ctx.save(); ctx.globalAlpha = 0.5; ctx.lineWidth = 3; ctx.strokeStyle = LINE; ctx.stroke(p); ctx.restore();
-  } else if (style === 2 || style === 3 || style === 5 || style === 6 || style === 4) {
-    const lift = style === 2 ? 16 : style === 3 ? 30 : 8;
-    const p = cap(B, lift, B.hairline + (style === 4 ? 6 : 0), style === 4 ? 70 : 34);
-    shape(ctx, p, col, 7); shade(ctx, p, dark, cx - rx, cx + rx);
-    if (style === 2) {   // a few flicks at the fringe
-      ctx.lineWidth = 4; ctx.strokeStyle = LINE; ctx.lineCap = "round";
-      for (const dx of [-50, -18, 16, 48]) { ctx.beginPath(); ctx.moveTo(cx + dx, B.hairline - 12); ctx.quadraticCurveTo(cx + dx + 8, B.hairline - 34, cx + dx + 22, B.hairline - 44); ctx.stroke(); }
+function hairFront(ctx: CanvasRenderingContext2D, B: Body, style: number, t: Tones): void {
+  if (style === 0) return;   // as painted
+  if (B.wing) {   // her scalp, its painted hair gone (see dress): outline it
+    const s = B.skull; B = { ...B, skull: { cx: s.cx, cy: s.cy, rx: s.rx * SCALP, ry: s.ry * SCALP } };
+    if (style === 1 || style === 7) {   // the shaved scalp's outline, above the hairline only
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, B.hairline - 24); ctx.clip();
+      ctx.beginPath(); ctx.ellipse(B.skull.cx, B.skull.cy, B.skull.rx, B.skull.ry, 0, Math.PI, Math.PI * 2);
+      ctx.lineWidth = 7; ctx.strokeStyle = LINE; ctx.lineCap = "round"; ctx.stroke(); ctx.restore();
     }
-    if (style === 3) {   // afro texture
-      ctx.save(); ctx.clip(p); ctx.strokeStyle = "rgba(0,0,0,0.25)"; ctx.lineWidth = 3;
-      for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 30 + (i * 37) % 90; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * r, cy - 50 + Math.sin(a) * r * 0.5, 9, 0, Math.PI * 1.3); ctx.stroke(); }
+  }
+  const { cx, cy, rx, ry } = B.skull;
+  if (style === 1 || style === 7) {   // buzz (and a mohawk's shaved sides): stubble on the scalp, no outline of its own
+    const p = cap(B, -3, style === 7 ? 0.05 : 0.15, "arc");
+    ctx.save(); ctx.clip(p);
+    ctx.globalAlpha = style === 7 ? 0.3 : 0.62; ctx.fillStyle = t.base; ctx.fill(p);
+    ctx.globalAlpha = style === 7 ? 0.25 : 0.5; ctx.fillStyle = t.deep;      // stipple
+    for (let i = 0; i < 520; i++) { const x = cx - rx - 4 + ((i * 97) % 200) * (rx + 4) / 100, y = cy - ry + ((i * 61) % 260) * ry / 230; ctx.fillRect(x, y, 2.4, 2.4); }
+    ctx.restore();
+    hairShade(ctx, p, t, cx, cy, rx, false);
+    if (style === 7) {   // the crest: a tapered fin, spiked along the top
+      const f = new Path2D(), y0 = B.hairline - 18, top = cy - ry - 44;
+      f.moveTo(cx - 20, y0);
+      f.quadraticCurveTo(cx - 30, cy - ry + 10, cx - 30, top + 30);
+      const n = 5;
+      for (let i = 0; i < n; i++) {
+        const xa = cx - 30 + (i / n) * 60, xb = cx - 30 + ((i + 1) / n) * 60, peak = top - 30 + Math.abs(i - 2) * 12;
+        f.quadraticCurveTo(xa + 2, peak + 26, (xa + xb) / 2 - 4, peak); f.quadraticCurveTo(xb - 6, peak + 20, xb, top + 28 + Math.abs(i - 2) * 4);
+      }
+      f.quadraticCurveTo(cx + 30, cy - ry + 10, cx + 20, y0);
+      f.quadraticCurveTo(cx, y0 + 8, cx - 20, y0);
+      shape(ctx, f, t.base, 7); hairShade(ctx, f, t, cx, top + 40, 60);
+      strokes(ctx, f, t, [[cx - 6, y0 - 10, cx - 10, top + 40, cx - 18, top], [cx + 10, y0 - 10, cx + 8, top + 40, cx + 12, top - 6]], 3.5);
+    }
+    return;
+  }
+  if (style === 2) {   // short crop: a little volume, a textured fringe swept to one side
+    const p = cap(B, 14, 0.18, "jag");
+    hairFill(ctx, p, B, t, cx, cy - 20, rx + 10);
+    flow(ctx, p, B, t, cx + 20, cy - ry - 8, 8);
+    return;
+  }
+  if (style === 3) {   // afro: the front of the mass; no line between it and the back, a soft hairline
+    const p = cap(B, 40, 0.3, "arc");
+    ctx.fillStyle = t.base; ctx.fill(p); hairShade(ctx, p, t, cx, cy - 26, rx + 50, false);
+    ctx.save(); ctx.clip(p); ctx.strokeStyle = t.deep; ctx.globalAlpha = 0.45; ctx.lineWidth = 3.5;
+    for (let i = 0; i < 18; i++) { const a = i * 2.39996, r = rx * Math.sqrt((i + 0.5) / 18), x = cx + Math.cos(a) * r, y = cy - 60 + Math.sin(a) * r * 0.5; ctx.beginPath(); ctx.arc(x, y, 8, a, a + 2.2); ctx.stroke(); }
+    ctx.restore();
+    ctx.save(); ctx.strokeStyle = t.deep; ctx.lineWidth = 3; ctx.stroke(p); ctx.restore();
+    return;
+  }
+  // natural-length styles: long (parted, framing the face), bun and locs (pulled back)
+  const p = cap(B, style === 4 ? 10 : 5, style === 4 ? 0.3 : 0.22, style === 4 ? "part" : "arc");
+  hairFill(ctx, p, B, t, cx, cy - 10, rx + 10);
+  if (style === 4) {
+    flow(ctx, p, B, t, cx + rx * 0.28, cy - ry - 6, 10);
+    // two curtains from the parting down past the face, over the ears and the shoulders, to mid-chest
+    const end = B.neck + 230;
+    for (const s of [-1, 1]) {
+      const X = (k: number): number => cx + s * k;   // k: distance from the middle
+      const q = new Path2D();
+      q.moveTo(X(rx * (s > 0 ? 0.2 : 0.5)), B.hairline - 30);                       // under the parting
+      q.bezierCurveTo(X(rx * 0.85), B.hairline - 10, X(rx * 0.95), cy + 10, X(rx * 0.9), cy + 70);   // past the temple and cheek
+      q.bezierCurveTo(X(rx * 0.84), B.jaw, X(rx * 0.66), B.neck - 10, X(rx * 0.64), B.neck + 50);   // in along the jaw and neck
+      q.bezierCurveTo(X(rx * 0.62), B.neck + 120, X(rx * 0.66), end - 40, X(rx * 0.72), end);
+      const o = rx + 66;                                                               // the uneven tips
+      for (let k = 1; k <= 4; k++) { const d = rx * 0.72 + (k / 4) * (o - rx * 0.72); q.lineTo(X(d - (k % 2 ? 12 : 0)), end + (k % 2 ? -26 : 6) - k * 4); }
+      q.bezierCurveTo(X(o + 8), B.neck + 80, X(rx + 40), B.neck - 20, X(rx + 22), cy + 40);  // out over the shoulder
+      q.bezierCurveTo(X(rx + 16), cy - 40, X(rx * 0.8), cy - ry - 8, X(rx * (s > 0 ? 0.2 : 0.5)), B.hairline - 30);
+      q.closePath();
+      hairFill(ctx, q, B, t, X(rx), B.neck, rx * 1.6);
+      ctx.save(); ctx.clip(q); ctx.lineCap = "round";
+      for (let i = 0; i < 6; i++) {
+        const f = i / 5, x0 = X(rx * (0.55 + f * 0.45)), x1 = X(rx * 0.72 + f * (o - rx * 0.72));
+        ctx.globalAlpha = i % 3 === 1 ? 0.28 : 0.5; ctx.strokeStyle = i % 3 === 1 ? t.light : t.deep; ctx.lineWidth = i % 3 === 1 ? 5 : 3;
+        ctx.beginPath(); ctx.moveTo(x0, B.hairline - 10 + f * 30); ctx.bezierCurveTo(X(rx * (0.95 + f * 0.3)), cy + 60, X(rx * (0.7 + f * 0.5)), B.neck + 60, x1, end - 20); ctx.stroke();
+      }
       ctx.restore();
     }
-    if (style === 4) {   // strands down each side of the face, over the shoulders
-      for (const s of [-1, 1]) {
-        const p2 = new Path2D(), x = cx + s * (rx - 4);
-        p2.moveTo(x - s * 26, cy + 10);
-        p2.bezierCurveTo(x + s * 12, cy + 90, x + s * 14, B.neck, x + s * 30, B.neck + 140);
-        p2.lineTo(x + s * 62, B.neck + 130);
-        p2.bezierCurveTo(x + s * 50, B.neck - 10, x + s * 44, cy + 40, x + s * 20, cy - 30);
-        p2.closePath();
-        shape(ctx, p2, col, 7); shade(ctx, p2, dark, x - 40, x + 40);
-      }
+  }
+  else flow(ctx, p, B, t, cx, cy - ry - 4, 9, 0.6);   // combed back to the crown
+  if (style === 6) {   // a few locs hanging in front of the shoulders
+    for (const s of [-1, 1]) for (let i = 0; i < 2; i++) {
+      const x0 = cx + s * (rx - 6 + i * 12), y0 = cy - 6 + i * 10;   // from the temples, outside the face
+      strand(ctx, [x0, y0, x0 + s * (12 + i * 6), B.jaw, x0 + s * (24 + i * 10), B.neck + 110 - i * 20], 18, i ? t.dark : t.base);
     }
-  } else if (style === 7) {   // mohawk: a crest, the sides shaved
-    const sides = cap(B, -4, B.hairline + 2, 20);
-    ctx.save(); ctx.globalAlpha = 0.35; ctx.fillStyle = col; ctx.fill(sides); ctx.restore();
-    const p = new Path2D(), top = cy - ry;
-    p.moveTo(cx - 26, B.hairline - 4);
-    for (let i = 0; i <= 6; i++) { const t = i / 6, x = cx - 26 + t * 52, y = top - 50 + Math.abs(t - 0.5) * 30; p.lineTo(x - 8, y + (i % 2) * 18); }
-    p.lineTo(cx + 26, B.hairline - 4); p.closePath();
-    shape(ctx, p, col, 7);
   }
 }
 
@@ -268,6 +409,16 @@ export function dress(img: CanvasImageSource, raw: Look): { open: HTMLCanvasElem
     let part = partOf(r, g, b, y, woman, inFace), as = part;
     const outer = Math.abs(x - CX) > torso;
     // her ponytail goes for every other style (the hair drawn instead covers the head)
+    // any style but her own on her: her painted hair goes; the scalp under it is skin, the volume around it is erased
+    const nearBrow = x > B.eyes[0]![0] - 50 && x < B.eyes[1]![0] + 50;   // her brows and lashes stay
+    if (woman && hs !== 0 && y < B.eyes[0]![1] + 16 && part !== "skin" && (!inFace || y < B.eyes[0]![1] - 50 || (!nearBrow && y < B.eyes[0]![1] - 20))) {
+      const e = ((x - B.skull.cx) / (B.skull.rx * SCALP)) ** 2 + ((y - B.skull.cy) / (B.skull.ry * SCALP)) ** 2;
+      if (!inFace && y > B.hairline - 10 && y < B.eyes[0]![1] - 30) { d[i + 3] = 0; continue; }   // beside the temples: nothing
+      if (e < 1 || inFace) as = "scalp"; else if (Math.abs(x - B.skull.cx) < B.skull.rx + 70) { d[i + 3] = 0; continue; }
+    }
+    // the soft edge where her painted hair met her forehead reads as dark skin: repaint it as the forehead
+    if (woman && hs !== 0 && part === "skin" && y < B.eyes[0]![1] - 50 && 0.3 * r + 0.58 * g + 0.12 * b < 0.86 * lum(BASE.skin!)) as = "scalp";
+    if (woman && hs !== 0 && as === "hair" && !inFace && y < B.eyes[0]![1] + 60) { d[i + 3] = 0; continue; }   // wisps by the ears
     if (woman && hs !== 0 && y > 340 && y < 440 && x > faceR[y]! + 8 && !(part === "top")) { d[i + 3] = 0; continue; }
     if ((top0 === 1 || top0 === 3 || top0 === 4) && part === "skin" && outer && y > B.sleeve - 40 && y < B.wrist) as = "top";
     if (top0 === 2 && part === "top" && outer && y < B.sleeve + 4 && y > B.neck) as = "skin";
@@ -284,8 +435,8 @@ export function dress(img: CanvasImageSource, raw: Look): { open: HTMLCanvasElem
     if (as === part && !want[part] ) continue;
     if (as === "tee") continue;   // the open jacket's tee stays as painted
     const src = BASE[part] ?? BASE.top!;
-    const k = as === "skin!" ? 0.78 : (0.3 * r + 0.58 * g + 0.12 * b) / lum(src);
-    let t: RGB = as === "beard" ? hair : as === "stubble" ? skin : as === "skin!" ? skin : want[as.replace("!", "")]!;
+    const k = as === "skin!" ? 0.78 : as === "scalp" ? 0.97 : (0.3 * r + 0.58 * g + 0.12 * b) / lum(src);
+    let t: RGB = as === "beard" ? hair : as === "stubble" ? skin : as === "skin!" || as === "scalp" ? skin : want[as.replace("!", "")]!;
     if (as === "stubble") { const m = 0.45; t = [skin[0] * (1 - m) + hair[0] * m * 0.8, skin[1] * (1 - m) + hair[1] * m * 0.8, skin[2] * (1 - m) + hair[2] * m * 0.8]; }
     if (as === "beard" || as === "skin" && part !== "skin") {
       const kk = as === "beard" ? Math.min(1.15, k * 0.95) : Math.min(1.05, k * 0.82);
@@ -305,8 +456,8 @@ export function dress(img: CanvasImageSource, raw: Look): { open: HTMLCanvasElem
 
   // 2. behind: hair, the hood
   const back = layer(), kx = back.getContext("2d")!;
-  const hc = rgb(hair), hd = rgb(hair, 0.72);
-  hairBack(kx, B, hs, hc, hd);
+  const ht = tones(hair);
+  hairBack(kx, B, hs, ht);
   if (top0 === 3) {   // the hood, down behind the neck
     const p = new Path2D(), y0 = B.neck - 60, w = woman ? 120 : 140;
     p.moveTo(CX - w, B.neck + 40); p.bezierCurveTo(CX - w - 10, y0 - 60, CX + w + 10, y0 - 60, CX + w, B.neck + 40); p.closePath();
@@ -393,7 +544,7 @@ export function dress(img: CanvasImageSource, raw: Look): { open: HTMLCanvasElem
       }
     }
   }
-  hairFront(fx, B, hs, hc, hd);
+  hairFront(fx, B, hs, ht);
 
   // 4. put together; the blink's lids go under the glasses and hats
   const out = (eyesShut: boolean): HTMLCanvasElement => {

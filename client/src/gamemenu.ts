@@ -210,6 +210,7 @@ function injectStyles(): void {
   s.textContent = `
 #gm { position: fixed; inset: 0; z-index: 30; }
 #gm[hidden] { display: none; }
+body:has(#gm:not([hidden])) #hotbar { z-index: 31; }   /* the bar stays usable over the menu: drag between it and the inventory */
 #gm .gm-shade { position: absolute; inset: 0; background: rgba(6, 7, 9, 0.66); animation: gmFade .16s ease-out; }
 #gm .gm-win { position: absolute; left: 50%; top: 72px; bottom: 104px; transform: translateX(-50%); width: min(1240px, calc(100vw - 48px));
   display: grid; grid-template-columns: 232px minmax(0, 1fr); border-radius: var(--r3); overflow: hidden;
@@ -255,6 +256,14 @@ function injectStyles(): void {
   max-height: none; flex: 1; min-height: 0; margin: 0; border: 0; border-radius: 0; box-shadow: none; background: none; animation: none; }
 #gm .gm-content > #inv { overflow-y: auto; padding: 16px 26px 20px; overscroll-behavior: contain; }
 #gm #inv .inv-head h2 { display: none; }
+#gm #inv #inv-close { display: none; }   /* the menu has its own close */
+/* in the menu the character and the bag sit side by side, so both fit on a laptop screen without scrolling */
+@media (min-width: 1000px) {
+  #gm #inv .inv-body:not(.two) .inv-me { display: grid; grid-template-columns: minmax(380px, 1.15fr) minmax(260px, 1fr); gap: 22px; align-items: start; }
+  #gm #inv .inv-body:not(.two) .inv-me .doll-wrap { margin-bottom: 0; }
+  #gm #inv .inv-body:not(.two) .inv-me .grid { align-content: start; }
+  #gm #inv .kian-canvas { height: min(470px, calc(100vh - 360px)); }
+}
 #gm #training .tr-head { padding: 14px 26px; }
 #gm #training .tr-head [data-close] { display: none; }
 #gm #training .tr-body { padding: 4px 26px 20px; }

@@ -37,7 +37,7 @@ const centre = async (p, sel) => { const b = await (await p.$(sel)).boundingBox(
     };
     const line = () => p.textContent('#inv-line');
     try {
-      await p.goto('http://127.0.0.1:18080/?street=off'); await p.waitForSelector('#auth[open]');
+      await p.goto((process.env.BASE || 'http://127.0.0.1:18080') + '/?street=off'); await p.waitForSelector('#auth[open]');
       await p.fill('#auth-user', 'packer' + Date.now() % 100000); await p.fill('#auth-pass', 'packer-password-1');
       await p.click('#auth-submit'); await p.waitForSelector('#stats:not([hidden])');
       const token = await p.evaluate(() => localStorage.getItem('openwar.token'));
@@ -46,7 +46,7 @@ const centre = async (p, sel) => { const b = await (await p.$(sel)).boundingBox(
       // your own inventory: what you stand up in, the pockets that gives
       await p.click('#btn-inv'); await p.waitForSelector('#inv:not([hidden]) .grid');
       console.log(dev, 'own:', await p.$$eval('#inv .inv-me .grid .slot', (l) => l.length), 'slots |', (await p.textContent('#inv .inv-weight')).trim());
-      await p.click('#inv-close');
+      await p.click('#gm-close');
       // the store's card: Shop
       await p.fill('#search-input', 'P-2'); await p.waitForSelector('#search-results li[data-kind]'); await p.click('#search-results li[data-kind]');
       await p.waitForSelector('#panel .prop-head'); await p.click('#panel-close');
@@ -71,12 +71,12 @@ const centre = async (p, sel) => { const b = await (await p.$(sel)).boundingBox(
       await p.waitForSelector('#inv .inv-me .thing[data-kind=water]', { timeout: 10000 });
       await p.waitForTimeout(400);
       await p.screenshot({ path: `${out}/inventory-2-bought-${dev}.png` });
-      await p.click('#inv-close');
+      await p.click('#gm-close');
       // drop it on the ground, then pick it up again from "Nearby"
       await p.click('#btn-inv'); await p.waitForSelector('#inv:not([hidden]) .inv-me .thing[data-kind=water]');
       await dragTo('#inv .inv-me .thing[data-kind=water]', '#inv .inv-drop');
       await p.waitForFunction(() => !document.querySelector('#inv .inv-me .thing[data-kind=water]'), null, { timeout: 10000 });
-      await p.click('#inv-close'); await p.click('#btn-inv');
+      await p.click('#gm-close'); await p.click('#btn-inv');
       await p.waitForSelector('#inv [data-open]', { timeout: 10000 });
       await p.click('#inv [data-open]'); await p.waitForSelector('#inv .inv-other .thing[data-kind=water]');
       await p.click('#inv-takeall');

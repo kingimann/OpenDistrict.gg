@@ -5,7 +5,7 @@ const { chromium, devices } = require('playwright');
 const { execFileSync } = require('child_process');
 const out = process.argv[2] || '.';
 const BASE = process.env.BASE || 'http://127.0.0.1:18080';
-const PSQL = (q) => execFileSync('psql', ['-qtA', '-h', '127.0.0.1', '-U', 'openwar', 'openwar_test', '-c', q],
+const PSQL = (q) => execFileSync('psql', ['-qtA', '-h', '127.0.0.1', '-U', 'openwar', process.env.DB || 'openwar_test', '-c', q],
   { env: { ...process.env, PGPASSWORD: process.env.CHECK_PASSWORD || 'openwar_dev', PGOPTIONS: '-c search_path=openwar,public,extensions' } }).toString().trim();
 const check = (cond, what) => { if (!cond) { console.error('FAIL', what); process.exitCode = 1; } else console.log('pass', what); };
 
@@ -31,7 +31,7 @@ const check = (cond, what) => { if (!cond) { console.error('FAIL', what); proces
   };
   // the player's character (client/src/kian.ts, a man or a woman): a canvas that plays the idle loop; until the art loads, the drawn figure
   const open = async (p) => {
-    if (await p.isVisible('#inv')) await p.click('#inv-close');
+    if (await p.isVisible('#inv')) await p.click('#gm-close');
     await p.click('#btn-inv'); await p.waitForSelector('#inv-doll .kian-canvas', { timeout: 20000 });
   };
   const frame = (p) => p.$eval('#inv-doll .kian-canvas', (c) => c.toDataURL('image/png').length + ':' + c.toDataURL('image/png').slice(-200));
