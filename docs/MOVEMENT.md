@@ -61,6 +61,12 @@ The browser sends `{mode, points: [[lon,lat]...], to: {lon,lat} | {property}, ke
    pedestrian areas): within 12 m of one, using an index lookup per point.
    * Between points 60 m or more apart, the midpoint must also lie on a road, so a route can't cut across a block.
    * At most 2,000 points.
+   * **Into and out of buildings (068).** The first point may be off the streets when it is at a building (inside it, or
+     within `travel.door_near_m`, 8 m, of its outline) and its leg to the next point is at most `travel.door_m`
+     (150 m): walking out to the street. The last point may be the same, walking in. Only those two legs: a point in
+     the middle off the streets, a leg too long, or an end that is not at a building is refused ("the route leaves the
+     streets"). A walk to a building or a place therefore ends inside it, not on the street outside, so it is near
+     enough to use (`places.reach_m` from its centre) and the panel says "You are here".
 3. **Requires the last point to be within 40 m of the destination** (the property's footprint, or the clicked point).
 4. **Has the server measure and price the trip:**
    * length = `ST_Length(route::geography)`;
@@ -87,6 +93,12 @@ footprint.
   building's flavour text. Without presence the panel offers "Walk here".
 
 ## Walking (phase 1)
+
+* **The route the browser plans** (`client/src/travel.ts`, `findRoute`): from where the player stands to the nearest
+  street, along the streets (A*), and, for a building or a place (`map.walkInPoint`: the point itself when it is in a
+  building, else for a property the nearest point of its outline), the last leg in. If the streets in between are not
+  loaded (zoomed out), the map flies there at street zoom while it waits for them. A server without 068 refuses the
+  leg in; the browser then sends the route without it.
 
 * Free, and no energy.
 * Speed is game speed, not real speed (`travel_modes.walk.speed_mps` = 20). An adjacent street about 100 m away takes

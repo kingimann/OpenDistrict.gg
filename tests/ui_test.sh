@@ -44,8 +44,8 @@ PSQL "DELETE FROM street_peds; UPDATE settings SET value = '0' WHERE key = 'stre
 node tests/browser/street2.js "$OUT"
 PSQL "DELETE FROM street_peds" >/dev/null
 node tests/browser/street2.js "$OUT" mug
-# places (029): a bank beside the restaurant, everything open, a little more reach for the test's standing place
-PSQL "DELETE FROM venue_found; DELETE FROM venues; DELETE FROM venue_tiles; UPDATE venue_kinds SET opens = 0, closes = 24, per_tile = abs(per_tile); UPDATE settings SET value = '80' WHERE key = 'places.reach_m';
+# places (029): a bank beside the restaurant, everything open (the usual reach: the walk there ends inside, 068)
+PSQL "DELETE FROM venue_found; DELETE FROM venues; DELETE FROM venue_tiles; UPDATE venue_kinds SET opens = 0, closes = 24, per_tile = abs(per_tile); UPDATE settings SET value = '40' WHERE key = 'places.reach_m';
   INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'bank', 2, 'Larkspur Trust', centroid, 'test' FROM properties WHERE id = 2" >/dev/null
 node tests/browser/places.js "$OUT"
 # the inventory (032): a store beside the restaurant; drag things for real (mouse, then touch)

@@ -1685,6 +1685,34 @@ export class GameMap {
     return hit;
   }
 
+  // Where to walk in to reach (lon, lat): the point itself when it is in a loaded building (building `id` when given)
+  // or within `m` metres of its outline, else for a given building the nearest point of its outline; null when it is
+  // not at a building (or the building is not loaded).
+  walkInPoint(lon: number, lat: number, id = 0, m = 4): [number, number] | null {
+    const x = lonToX(lon), y = latToY(lat);
+    const unit = m / (40075016.686 * Math.cos((lat * Math.PI) / 180));
+    let best: { d: number; x: number; y: number } | null = null;
+    for (const t of this.drawable("buildings")) {
+      for (const b of t.buildings) {
+        if (id ? b.id !== id : x < b.minX - unit || x > b.maxX + unit || y < b.minY - unit || y > b.maxY + unit) continue;
+        let inside = false;
+        for (const r of b.rings) if (inRing(r, x, y)) inside = !inside;
+        if (inside) return [lon, lat];
+        for (const r of b.rings) {
+          for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+            const ax = r[j]!, ay = r[j + 1]!, dx = r[i]! - ax, dy = r[i + 1]! - ay, l2 = dx * dx + dy * dy;
+            const k = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0;
+            const px = ax + dx * k, py = ay + dy * k, d = Math.hypot(px - x, py - y);
+            if (!best || d < best.d) best = { d, x: px, y: py };
+          }
+        }
+      }
+    }
+    if (!best) return null;
+    if (best.d <= unit) return [lon, lat];
+    return id ? [xToLon(best.x), yToLat(best.y)] : null;
+  }
+
   buildingAt(sx: number, sy: number): number {
     const x = this.wx(sx), y = this.wy(sy);
     let hit = 0, hitArea = Infinity;

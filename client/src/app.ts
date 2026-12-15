@@ -949,7 +949,7 @@ let shownProperty: Property | null = null;
 let modes: TravelMode[] | null = null;
 let arrivalTimer = 0;
 let sheet: { dest: { lon: number; lat: number; property?: number; label: string }; points: number[]; meters: number;
-             mode: string } | null = null;
+             mode: string; into: boolean } | null = null;
 const PRESENCE_M = 60;   // presence.metres on the server
 
 const newKey = (): string => {
@@ -1042,7 +1042,9 @@ function travelSection(p: Property): string {
   // The server decides who is there (distance to the building's outline); this is only a guess from its centre.
   const d = metersBetween([travel.loc[0]!, travel.loc[1]!], [p.lon, p.lat]);
   const close = d <= PRESENCE_M + Math.sqrt(p.areaM2) / 2;
-  if (d <= 25) {
+  // inside it (or at its walls): where a walk to it ends (server 068)
+  const at = map.walkInPoint(travel.loc[0]!, travel.loc[1]!, p.id, 10);
+  if (d <= 25 || (at && at[0] === travel.loc[0] && at[1] === travel.loc[1])) {
     return `<p class="here">${icon("check")}You are here.</p>
       <div class="actions"><button class="ghost" data-act="inspect">${icon("eye")} Inspect in person</button></div>`;
   }
@@ -1087,23 +1089,30 @@ async function openTravelSheet(dest: { lon: number; lat: number; property?: numb
     toast("You are already on your way. Stop first to go somewhere else.", true);
     return;
   }
-  let plan = findRoute(map.roadLines(), from, [dest.lon, dest.lat], 8000);
+  // into the building when the destination is one (server 068): the route ends inside, not on the street outside
+  const plan_ = (): ReturnType<typeof findRoute> => {
+    const door = map.walkInPoint(dest.lon, dest.lat, dest.property ?? 0);
+    return findRoute(map.roadLines(), from, door ?? [dest.lon, dest.lat], 8000, door !== null);
+  };
+  let plan = plan_();
   // the streets in between may still be loading: show the sheet waiting and try again as they arrive
   for (let tries = 0; !plan && tries < 10; tries++) {
     if (tries === 0) {
+      // streets load only for what the map shows from zoom 15: show the way there (both ends, at street zoom)
+      map.flyTo((from[0] + dest.lon) / 2, (from[1] + dest.lat) / 2, Math.max(15, map.currentZoom), sheetOffset());
       openProperty = 0;
       openPanel(`<h2>${esc(dest.label)}</h2><p class="sub">Finding the way there: loading the streets in between…</p>`);
     }
     await new Promise((r) => window.setTimeout(r, 1500));
     if (travel?.trip) return;
-    plan = findRoute(map.roadLines(), from, [dest.lon, dest.lat], 8000);
+    plan = plan_();
   }
   if (!plan) {
     closePanel();
     toast("No way there by the streets that are loaded. Try somewhere closer.", true);
     return;
   }
-  sheet = { dest, points: plan.points, meters: plan.meters, mode: "walk" };
+  sheet = { dest, points: plan.points, meters: plan.meters, mode: "walk", into: plan.into };
   map.setPreview(plan.points);
   openProperty = 0;
   map.select(dest.property ?? 0);
@@ -1127,10 +1136,18 @@ async function startTravel(b: HTMLButtonElement): Promise<void> {
   b.disabled = true;
   const s = sheet;
   try {
-    const st = await Api.post<TravelState>("/api/travel", {
-      mode: s.mode, points: chunkPairs(s.points), key: newKey(),
+    const go = (points: number[]): Promise<TravelState> => Api.post<TravelState>("/api/travel", {
+      mode: s.mode, points: chunkPairs(points), key: newKey(),
       to: s.dest.property ? { property: s.dest.property } : { lon: s.dest.lon, lat: s.dest.lat },
     });
+    let st: TravelState;
+    try {
+      st = await go(s.points);
+    } catch (err) {
+      // a server without the walk into buildings (before 068): stop on the street outside, as before
+      if (!s.into || !/leaves the streets/.test(message(err))) throw err;
+      st = await go(s.points.slice(0, -2));
+    }
     closePanel();
     applyTravel(st);
     if (st.trip) {
