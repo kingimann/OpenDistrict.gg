@@ -1,0 +1,48 @@
+// Tactical combat, the NPC's decisions: one action at a time, through the same check() and apply() as the player, so
+// an AI unit has exactly the player's rules, action points, stats and kit (combat/sim.ts). Deterministic: the same
+// battle gives the same choice. Plain priorities for now (a later AI can score whole turns):
+//   1. a blow that finishes someone, if one is in reach;
+//   2. badly hurt with something to heal: heal; out of breath with something to drink and a blow to come: drink;
+//   3. attack the enemy it would hurt most;
+//   4. walk to a tile it can hit someone from (keeping a point to hit with), else as close as it can get;
+//   5. an enemy close: defend; else end the turn.
+import { type Action, type Battle, type CombatData, current, dist, moves, preview, targets, unit, check } from "./sim.js";
+
+export function decide(b: Battle, data: CombatData): Action {
+  const u = current(b);
+  const enemies = b.units.filter((t) => t.alive && t.team !== u.team);
+  const canHit = u.attacks < data.rules.attacksPerTurn;
+  const heal = u.carried.find((c) => (data.items[c.code]?.use?.heal ?? 0) > 0);
+  const drink = u.carried.find((c) => (data.items[c.code]?.use?.stamina ?? 0) > 0 && !(data.items[c.code]?.use?.heal));
+  if (u.ap < 1 || !enemies.length) return { type: "end", unit: u.id };
+  const inReach = canHit ? targets(b, u.id) : [];
+  // 1. finish someone
+  for (const t of inReach) if (preview(b, data, u.id, t.id).lethal) return { type: "attack", unit: u.id, target: t.id };
+  // 2. heal when badly hurt; drink before a blow when out of breath
+  if (heal && u.hp < u.d.maxHealth * 0.35) return { type: "item", unit: u.id, code: heal.code };
+  if (drink && inReach.length && u.ap >= 2 && u.stamina < data.rules.stamina.attackCost) return { type: "item", unit: u.id, code: drink.code };
+  // 3. hit whoever it hurts most (then the weakest)
+  if (inReach.length) {
+    const best = [...inReach].sort((a, c) => preview(b, data, u.id, c.id).toHealth - preview(b, data, u.id, a.id).toHealth || a.hp - c.hp)[0]!;
+    return { type: "attack", unit: u.id, target: best.id };
+  }
+  // 4. move: to where it can strike (with a point left for the blow), else nearer
+  const near = (x: number, y: number): number => Math.min(...enemies.map((t) => dist(x, y, t.x, t.y)));
+  const here = near(u.x, u.y);
+  let pick: [number, number] | null = null, score = -Infinity;
+  for (const [k, path] of moves(b, u.id)) {
+    const [x, y] = k.split(",").map(Number) as [number, number];
+    const d = near(x, y);
+    const strike = canHit && u.ap >= 2 && enemies.some((t) => dist(x, y, t.x, t.y) <= u.d.range);
+    const s = (strike ? 1000 : 0) - d * 10 - path.length;   // (a shorter walk when it is as good)
+    if (s > score) { score = s; pick = [x, y]; }
+  }
+  if (pick && (score >= 1000 - 100 || near(pick[0], pick[1]) < here)) {
+    const a: Action = { type: "move", unit: u.id, to: pick };
+    if (!check(b, data, a)) return a;
+  }
+  // 5. heal a little if it can, brace if someone is close, else wait
+  if (heal && u.hp < u.d.maxHealth * 0.7) return { type: "item", unit: u.id, code: heal.code };
+  if (!u.defending && enemies.some((t) => dist(u.x, u.y, t.x, t.y) <= unit(b, t.id).d.move + unit(b, t.id).d.range)) return { type: "defend", unit: u.id };
+  return { type: "end", unit: u.id };
+}

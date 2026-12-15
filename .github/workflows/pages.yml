@@ -42,6 +42,7 @@ jobs:
           find _site/v/$SHA/dist -name '*.map' -delete
           cp -r client/world _site/
           cp -r client/art _site/
+          cp -r client/data _site/
           cp client/style.css _site/style.css
           cp client/CHANGELOG.json _site/CHANGELOG.json
           cp client/manifest.webmanifest _site/manifest.webmanifest
@@ -51,6 +52,9 @@ jobs:
               -e "s#name=\"openwar-build\" content=\"dev\"#name=\"openwar-build\" content=\"$SHA\"#" \
               client/index.html > _site/index.html
           grep -q "v/$SHA/dist/app.js" _site/index.html && grep -q "content=\"$SHA\"" _site/index.html
+          # the development battle page (client/src/combat): a 1v1 against an NPC that changes nothing on the account
+          sed -e "s#src=\"dist/combat/battledemo.js\"#src=\"v/$SHA/dist/combat/battledemo.js\"#" client/battle.html > _site/battle.html
+          grep -q "v/$SHA/dist/combat/battledemo.js" _site/battle.html
           printf '{"version": "%s", "sha": "%s", "built": "%s", "title": %s}\n' "$VERSION" "$SHA" "$(date -u +%FT%TZ)" "$TITLE" > _site/version.json
           cp deploy/pages-config.json _site/config.json
       - uses: actions/configure-pages@v5
