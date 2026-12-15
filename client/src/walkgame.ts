@@ -126,7 +126,8 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     <div class="wg-head"><div class="wg-title"><b>${w.mode === "walk" ? "Walking" : "On the way"} to ${esc(w.to)}</b><small id="wg-sub"></small></div>
       <div class="wg-score" id="wg-score"></div>
       <button type="button" class="wg-x" id="wg-close" aria-label="Close" title="Close (you keep walking)">×</button></div>
-    <div class="wg-stage" id="wg-stage"><div class="wg-sign" id="wg-sign"></div><div class="wg-toast" id="wg-toast"></div></div>
+    <div class="wg-stage" id="wg-stage"><div class="wg-sign" id="wg-sign"></div><div class="wg-toast" id="wg-toast"></div>
+      <div class="wg-zoom"><button type="button" id="wg-zin" aria-label="Zoom in" title="Zoom in">+</button><button type="button" id="wg-zout" aria-label="Zoom out" title="Zoom out">−</button></div></div>
     <div class="wg-foot"><div class="wg-bar"><i id="wg-bar"></i></div><small>Tap where to walk · tap people and things to go up to them</small></div>
   </div>`;
   document.body.appendChild(root);
@@ -265,10 +266,10 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   function spawn(dt: number): void {
     const busy = style.shops * 1.0 + 0.25;
     if (Math.random() < dt * (0.9 + busy)) {
-      const c = newCar(0); c.x = me.x + (c.dir > 0 ? -34 : 44);
+      const c = newCar(0); c.x = me.x + (c.dir > 0 ? -34 : 44) / Math.min(1, zoom);
       if (!cars.some((o) => o.spr % 2 === c.spr % 2 && Math.abs(o.x - c.x) < 12)) cars.push(c);   // room to come in
     }
-    if (peds.length < MAX_PEDS && Math.random() < dt * busy * 0.3) { const q = newPed(0); q.x = me.x + (q.dir < 0 ? 34 : -22); peds.push(q); }
+    if (peds.length < MAX_PEDS && Math.random() < dt * busy * 0.3) { const q = newPed(0); q.x = me.x + (q.dir < 0 ? 34 : -22) / Math.min(1, zoom); peds.push(q); }
   }
   for (let k = 0; k < 6; k++) { const c = newCar(me.x - 30 + k * 11 + Math.random() * 3, k % 2); cars.push(c); }
   // a few passers-by, not a crowd: 2 on a quiet street to 5 on a busy one, about the screen at a time
@@ -278,6 +279,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   // ---- the camera
   // true isometric (30°), as the art is drawn: U screen pixels per metre up; a metre along x is (cos 30°, sin 30°)·U
   let TW = 52, TH = 30, ZH = 30, W = 0, H = 0, OX = 0, OY = 0;
+  let zoom = (() => { try { return Number(localStorage.getItem("ow.walkzoom")) || 1; } catch { return 1; } })();
   // draws with a model's own units: 1 of them is k metres (the drawings below were made at that scale)
   function scaled(k: number, fn: () => void, kz = 1): void {
     const keep = [TW, TH, ZH];
@@ -292,12 +294,33 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     cv.style.width = W + "px"; cv.style.height = H + "px";
     const s = Math.max(0.55, Math.min(1.25, Math.min(W / 900, H / 520))) * (W < 500 ? 1.15 : 1);
     void s;
-    // 2:1, as the owner's car pictures and the rooms are drawn (a floor metre about as long on screen as before)
-    TW = 2 * U_PX * 0.8944; TH = TW / 2; ZH = U_PX;
+    // 2:1, as the owner's car pictures and the rooms are drawn (a floor metre about as long on screen as before);
+    // the player's zoom (the wheel, a pinch, the + and - buttons) scales it all
+    TW = 2 * U_PX * zoom * 0.8944; TH = TW / 2; ZH = U_PX * zoom;
+  }
+  // ---- zoom: 0.55 (more of the street) to 1.8 (close up), remembered in this browser
+  function setZoom(z: number): void {
+    zoom = Math.max(0.55, Math.min(1.8, z));
+    try { localStorage.setItem("ow.walkzoom", String(zoom)); } catch { /* private mode */ }
+    fit();
   }
   fit();
   const ro = new ResizeObserver(fit);
   ro.observe(stage);
+  root.querySelector("#wg-zin")!.addEventListener("click", () => setZoom(zoom * 1.2));
+  root.querySelector("#wg-zout")!.addEventListener("click", () => setZoom(zoom / 1.2));
+  cv.addEventListener("wheel", (e) => { e.preventDefault(); setZoom(zoom * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+  // a pinch with two fingers
+  const touches = new Map<number, { x: number; y: number }>();
+  let pinch0 = 0, zoom0 = 1;
+  cv.addEventListener("pointerdown", (e) => { touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (touches.size === 2) { const [a, b] = [...touches.values()]; pinch0 = Math.hypot(a!.x - b!.x, a!.y - b!.y); zoom0 = zoom; } });
+  cv.addEventListener("pointermove", (e) => {
+    if (!touches.has(e.pointerId)) return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2 && pinch0 > 0) { const [a, b] = [...touches.values()]; setZoom(zoom0 * Math.hypot(a!.x - b!.x, a!.y - b!.y) / pinch0); }
+  });
+  const lift = (e: PointerEvent): void => { touches.delete(e.pointerId); if (touches.size < 2) pinch0 = 0; };
+  cv.addEventListener("pointerup", lift); cv.addEventListener("pointercancel", lift);
   // the screen point of the character stays a little left of the middle, so more of the way ahead shows
   const camera = (): void => {
     const cx = me.x + 3, cy = LANE.right + (me.y - LANE.right) * 0.7;
@@ -772,8 +795,8 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       c.x += c.dir * v * dt;
     }
     for (const q of peds) if (now > q.stopUntil) { q.x += q.dir * q.speed * dt; q.walked += q.speed * dt; }
-    for (let k = cars.length - 1; k >= 0; k--) if (Math.abs(cars[k]!.x - me.x) > 45) cars.splice(k, 1);
-    for (let k = peds.length - 1; k >= 0; k--) if (peds[k]!.x < me.x - 26 || peds[k]!.x > me.x + 40) peds.splice(k, 1);
+    for (let k = cars.length - 1; k >= 0; k--) if (Math.abs(cars[k]!.x - me.x) > 46 / Math.min(1, zoom)) cars.splice(k, 1);
+    for (let k = peds.length - 1; k >= 0; k--) if (peds[k]!.x < me.x - 26 / Math.min(1, zoom) || peds[k]!.x > me.x + 40 / Math.min(1, zoom)) peds.splice(k, 1);
     // a puddle walked through splashes (once); walked round, it counts as dodged once the player is past it
     for (const e of evs) {
       if (e.hit || e.kind !== "puddle") continue;
@@ -784,7 +807,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     camera();
     sky();
-    const x0 = me.x - 24, x1 = me.x + 34;
+    const x0 = me.x - 24 / Math.min(1, zoom), x1 = me.x + 34 / Math.min(1, zoom);   // (more of the street when zoomed out)
     ground(x0, x1);
     // puddles first (on the ground), then everything standing, back to front
     hits.length = 0;
@@ -921,6 +944,11 @@ function injectStyles(): void {
   color: #eee; font-size: 20px; line-height: 1; cursor: pointer; padding: 0; }
 #walkgame .wg-stage { position: relative; flex: 1; min-height: 0; touch-action: none; }
 #walkgame .wg-stage canvas { display: block; cursor: pointer; }
+#walkgame .wg-zoom { position: absolute; right: 12px; bottom: 12px; z-index: 2; display: flex; flex-direction: column; border-radius: 10px; overflow: hidden;
+  border: 1px solid rgba(255,255,255,.18); background: rgba(14,16,20,.82); }
+#walkgame .wg-zoom button { width: 40px; height: 38px; border: 0; background: none; color: #f2ead8; font: 600 20px/1 system-ui, sans-serif; cursor: pointer; }
+#walkgame .wg-zoom button + button { border-top: 1px solid rgba(255,255,255,.14); }
+#walkgame .wg-zoom button:hover { background: rgba(255,255,255,.1); }
 #walkgame .wg-sign { position: absolute; top: 12px; left: 12px; padding: 6px 12px; border-radius: 6px; background: #1f5f3a; color: #fff;
   font: 700 13px system-ui, sans-serif; border: 2px solid #e8efe8; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
 #walkgame .wg-sign[hidden] { display: none; }

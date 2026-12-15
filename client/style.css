@@ -720,3 +720,11 @@ body:has(#travelbar:not([hidden])) #toasts { bottom: 116px; }
 }
 /* a phone: the hotbar is hidden in the inventory (its cells are the pockets, shown there), so only a little room below */
 @media (max-width: 640px) { body #gm .gm-content > #inv { padding-bottom: 24px; } }
+
+/* the sound and music toggles (client/src/sound.ts) */
+#soundbtns { position: fixed; left: var(--s4); top: 78px; z-index: 4; display: flex; gap: 6px; }
+#soundbtns button { width: 36px; height: 36px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); color: var(--text-2, #b9b2a6); }
+#soundbtns button.on { color: var(--gold); border-color: var(--gold); }
+#soundbtns button.off { opacity: .7; }
+#soundbtns svg.i { width: 18px; height: 18px; }
+@media (max-width: 640px) { #soundbtns { top: auto; bottom: 150px; left: 10px; flex-direction: column; } }

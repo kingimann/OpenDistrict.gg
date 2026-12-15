@@ -868,3 +868,59 @@ export const ROOM_LINES: Record<string, Array<{ ask: string; say: string[]; then
     { ask: "Got any tips?", say: ["Bank your cash before you walk home.", "Property's the thing. Rent pays while you sleep.", "Train when you can. It adds up."] },
   ],
 };
+
+// ---------------------------------------------------------------- furniture for homes (homes.ts; server 080)
+// A piece of the catalog (furniture_kinds) at (x, y), turned (r = 1: its width along y). `i`: its place in the
+// layout, given to the caller with use "decor" (tapped to move, turn or sell it, in Customize).
+const WOOD = "#8a6a4a", DARKWOOD = "#5a4636", FABRIC = ["#5a6f8a", "#8c3a3a", "#4a7a5a", "#c9a46a", "#6a5a8a"];
+export function furniturePiece(code: string, x: number, y: number, r: number, i: number, w: number, d: number, tappable: boolean, name = ""): Thing[] {
+  const W = r ? d : w, D = r ? w : d;
+  const tag = (t: Thing): Thing => (tappable ? { ...t, use: "decor", ref: i, label: name || undefined } : t);
+  const seedCol = FABRIC[(Math.floor(x * 7 + y * 13) + i) % FABRIC.length]!;
+  const front = (ctx: CanvasRenderingContext2D, a: number, b: number, z0: number, z1: number, col: string): void =>
+    (r ? fx(ctx, x + W, y + a, y + b, z0, z1, col) : fy(ctx, y + D, x + a, x + b, z0, z1, col));
+  const len = r ? D : W;
+  switch (code) {
+    case "sofa": return [
+      tag({ x, y, w: W, d: D, h: 0.42, top: seedCol, side: shade(seedCol, -0.15), front: shade(seedCol, -0.28) }),
+      r ? { x, y, w: 0.22, d: D, h: 0.42, z: 0.42, top: shade(seedCol, 0.08), solid: false } : { x, y, w: W, d: 0.22, h: 0.42, z: 0.42, top: shade(seedCol, 0.08), solid: false },
+      ...(r ? [{ x, y, w: W, d: 0.18, h: 0.2, z: 0.42, top: shade(seedCol, 0.05), solid: false }, { x, y: y + D - 0.18, w: W, d: 0.18, h: 0.2, z: 0.42, top: shade(seedCol, 0.05), solid: false }]
+            : [{ x, y, w: 0.18, d: D, h: 0.2, z: 0.42, top: shade(seedCol, 0.05), solid: false }, { x: x + W - 0.18, y, w: 0.18, d: D, h: 0.2, z: 0.42, top: shade(seedCol, 0.05), solid: false }]) as Thing[],
+    ];
+    case "armchair": return [tag({ x, y, w: W, d: D, h: 0.42, top: seedCol, side: shade(seedCol, -0.15), front: shade(seedCol, -0.28) }),
+      r ? { x, y, w: 0.2, d: D, h: 0.45, z: 0.42, top: shade(seedCol, 0.08), solid: false } : { x, y, w: W, d: 0.2, h: 0.45, z: 0.42, top: shade(seedCol, 0.08), solid: false }];
+    case "coffee_table": return table(x, y, W, D, DARKWOOD, () => 0.5).map((t, k) => (k === 0 ? tag({ ...t, z: 0.4, h: 0.05 }) : { ...t, h: 0.4 }));
+    case "dining_table": return table(x, y, W, D, WOOD, () => 0.5).map((t, k) => (k === 0 ? tag(t) : t));
+    case "tv": return [tag({ x, y, w: W, d: D, h: 0.5, top: DARKWOOD, side: shade(DARKWOOD, -0.1), front: shade(DARKWOOD, -0.25) }),
+      r ? { x: x + 0.1, y: y + 0.05, w: 0.08, d: D - 0.1, h: 0.62, z: 0.5, top: "#1a1c21", solid: false, paint: (ctx) => fx(ctx, x + 0.18, y + 0.1, y + D - 0.1, 0.56, 1.06, "#2a4a6a") }
+        : { x: x + 0.05, y: y + 0.1, w: W - 0.1, d: 0.08, h: 0.62, z: 0.5, top: "#1a1c21", solid: false, paint: (ctx) => fy(ctx, y + 0.18, x + 0.1, x + W - 0.1, 0.56, 1.06, "#2a4a6a") }];
+    case "rug": return [tag({ x, y, w: W, d: D, h: 0.02, top: seedCol, side: shade(seedCol, -0.2), front: shade(seedCol, -0.3), solid: false,
+      paint: (ctx) => { ft(ctx, x + 0.12, y + 0.12, x + W - 0.12, y + D - 0.12, 0.021, shade(seedCol, 0.15)); ft(ctx, x + 0.25, y + 0.25, x + W - 0.25, y + D - 0.25, 0.022, seedCol); } })];
+    case "bed": return [...bed(x, y, seedCol).map((t, k) => (k === 0 ? tag(t) : t))].map((t) => (r ? { ...t, x: x + (t.y - y), y: y + (t.x - x), w: t.d, d: t.w } : t));
+    case "wardrobe": return [tag({ x, y, w: W, d: D, h: 2.0, top: WOOD, side: shade(WOOD, -0.1), front: shade(WOOD, -0.2),
+      paint: (ctx) => { front(ctx, 0.05, len / 2 - 0.02, 0.1, 1.9, shade(WOOD, -0.1)); front(ctx, len / 2 + 0.02, len - 0.05, 0.1, 1.9, shade(WOOD, -0.1)); front(ctx, len / 2 - 0.1, len / 2 - 0.05, 0.9, 1.1, "#c9a84a"); front(ctx, len / 2 + 0.05, len / 2 + 0.1, 0.9, 1.1, "#c9a84a"); } })];
+    case "dresser": return [tag({ x, y, w: W, d: D, h: 0.85, top: WOOD, side: shade(WOOD, -0.1), front: shade(WOOD, -0.2),
+      paint: (ctx) => { for (let k = 0; k < 3; k++) { front(ctx, 0.06, len - 0.06, 0.08 + k * 0.26, 0.3 + k * 0.26, shade(WOOD, -0.08)); front(ctx, len / 2 - 0.08, len / 2 + 0.08, 0.17 + k * 0.26, 0.21 + k * 0.26, "#c9a84a"); } } })];
+    case "chair": return chair(x, y, seedCol, r ? "x" : "y").map((t, k) => (k === 0 ? tag(t) : t));
+    case "office_chair": return chair(x, y, "#2b2f36", r ? "x" : "y").map((t, k) => (k === 0 ? tag(t) : t));
+    case "fridge": return [tag(fridge(x, y, W, D, r ? "left" : "back", () => 0.3))];
+    case "stove": return [tag({ x, y, w: W, d: D, h: 0.9, top: "#2b2f36", side: "#c9ccd0", front: "#b8bec3",
+      paint: (ctx) => { for (const [a, b] of [[0.2, 0.2], [0.55, 0.2], [0.2, 0.45], [0.55, 0.45]]) disc(ctx, x + a! * W / 0.8, y + b! * D / 0.65, 0.91, 0.1, "#555"); front(ctx, 0.1, len - 0.1, 0.15, 0.6, "#1e1e1e"); } })];
+    case "kitchen": return counter(x, y, W, D, "#e8e4dc", "#3a3e45", undefined, undefined, undefined, undefined, false).map((t, k) => (k === 0 ? tag({ ...t, h: 0.9 }) : { ...t, z: 0.9 }));
+    case "bookshelf": return [tag(bookshelf(x, y, W, D, r ? "left" : "back", rng("book" + i + x)))];
+    case "desk": return desk(x, y, W, D, WOOD).map((t, k) => (k === 0 ? tag(t) : t));
+    case "plant": return [tag(plant(x + W / 2, y + D / 2, i + 3))];
+    case "lamp": return [tag({ x, y, w: W, d: D, h: 1.6, top: "#2a2a2a", bare: true,
+      paint: (ctx) => { cyl(ctx, x + W / 2, y + D / 2, 0.15, 0, 0.05, "#2a2a2a"); line(ctx, [P(x + W / 2, y + D / 2, 0.05), P(x + W / 2, y + D / 2, 1.4)], "#2a2a2a", 2); cyl(ctx, x + W / 2, y + D / 2, 0.2, 1.35, 1.65, "#f0e0b0"); } })];
+    case "treadmill": return treadmill(x, y, "decor", [x + 0.4, y + 2.2]).map((t, k) => (k === 0 ? tag(t) : t));
+    case "safe": return [tag({ x, y, w: W, d: D, h: 1.0, top: "#3a3e45", side: "#2b2f36", front: "#22252b",
+      paint: (ctx) => { const [sx, sy] = P(x + W / 2, y + D, 0.55); ctx.fillStyle = "#9aa4ae"; ctx.beginPath(); ctx.arc(sx, sy, view().TW * 0.07, 0, Math.PI * 2); ctx.fill(); } })];
+    case "pool_table": return [tag({ x, y, w: W, d: D, h: 0.8, top: "#2f7a4a", side: DARKWOOD, front: shade(DARKWOOD, -0.2),
+      paint: (ctx) => { ft(ctx, x + 0.12, y + 0.12, x + W - 0.12, y + D - 0.12, 0.81, "#3a9a5a"); for (const [a, b] of [[0.3, 0.4], [0.5, 0.6], [0.7, 0.45]]) disc(ctx, x + a! * W, y + b! * D, 0.83, 0.05, ["#e8e4dc", "#c0392b", "#f1c40f"][Math.round(a! * 10) % 3]!); } })];
+    case "counter": return counter(x, y, W, D, "#4a6b8a", "#e8e4d8").map((t, k) => (k === 0 ? tag(t) : t));
+    case "shelves": return [tag(shelves(x, y, W, D, 1.8, r ? "left" : "back", rng("sh" + i + x)))];
+    case "crates": return crates(x, y, rng("cr" + i), 3).map((t, k) => (k === 0 ? tag(t) : t));
+  }
+  return [tag({ x, y, w: W, d: D, h: 0.6, top: WOOD })];
+}
+export { lamps as roomLamps, plant as roomPlant };

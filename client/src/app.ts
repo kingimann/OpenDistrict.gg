@@ -13,6 +13,8 @@ import { PLACE_KINDS, placeSvg, type PlaceKindInfo } from "./places.js";
 import { setupInventory } from "./inventory.js";
 import { forgetMyLook, loadMyLook, onMyLook, sprites, myLook } from "./kian.js";
 import { enterPlace, canGoInside } from "./visit.js";
+import { enterHome } from "./homes.js";
+import { initSound, soundButtons, play as playSound } from "./sound.js";
 import { openWalk, walkOpen, closeWalk, type WalkHooks } from "./walkgame.js";
 import { show as showFigure, whoOf } from "./figures.js";
 import type { MapPlace } from "./map.js";
@@ -61,12 +63,18 @@ const TIPS = [
   "Your property earns money while you are away.",
   "Going home is free once every 30 minutes.",
   "Guests have 24 hours to save their progress.",
+  "Walk into any shop and pay at the till: cash or card.",
+  "Fuel prices change every day. Fill up when they're low.",
+  "Look inside a property before you buy it.",
+  "Bank your cash before walking home: muggers love a full pocket.",
 ];
 let splashDone = false;
 function splash(pct: number, step: string): void {
   if (splashDone) return;
   const bar = document.getElementById("splash-bar");
   if (bar) bar.style.width = `${pct}%`;
+  const pc = document.getElementById("splash-pct");
+  if (pc) pc.textContent = `${Math.round(pct)}%`;
   const el = document.getElementById("splash-step");
   if (el) el.textContent = step;
 }
@@ -84,7 +92,8 @@ function hideSplash(): void {
   const timer = window.setInterval(() => {
     const el = document.getElementById("splash-tip");
     if (!el || splashDone) return window.clearInterval(timer);
-    el.textContent = TIPS[++tip % TIPS.length]!;
+    el.style.opacity = "0";   // fade out, change, fade in
+    window.setTimeout(() => { el.textContent = TIPS[++tip % TIPS.length]!; el.style.opacity = "1"; }, 400);
   }, 2600);
   splash(25, "Opening the map…");
   window.setTimeout(hideSplash, 8000);   // never in the way for long
@@ -113,6 +122,9 @@ function toast(text: string, tone: boolean | "good" | "bad" = false): void {
   // the same message again within a few seconds (two taps, a repeated failure): shown once
   const now = Date.now();
   if ((toastShown.get(text) ?? 0) > now - 4000) return;
+  // a cue: coins for money in, a no for a refusal, a chime for good news
+  if (tone === true || tone === "bad") playSound("no");
+  else if (tone === "good") playSound(/\$\d/.test(text) ? "coin" : "ok");
   toastShown.set(text, now);
   if (toastShown.size > 50) toastShown.clear();
   const kind = tone === true || tone === "bad" ? "bad" : tone === "good" ? "good" : "";
@@ -767,6 +779,7 @@ function propertyHtml(p: Property): string {
   } else if (p.mine) {
     actions = `<div class="actions">` + (p.upgradeCost != null
       ? `<button class="gold" data-act="upgrade" ${spendable(me) < p.upgradeCost ? "disabled" : ""}>Upgrade · ${money(p.upgradeCost)}</button>` : "")
+      + `<button class="gold" data-act="home">${icon("eye")}Go inside</button>`
       + (nameable ? `<button class="ghost" data-act="rename">${icon("edit")}Name it</button>` : "")
       + `<button class="danger" data-act="sell">Sell</button></div>`;
   } else if (!p.owner && me.guest) {
@@ -779,6 +792,8 @@ function propertyHtml(p: Property): string {
       + (locked ? `<p class="lock">${icon("lock")}Unlocks at level ${p.minLevel}. You are level ${me.level}.</p>`
         : poor ? `<p class="lock">${icon("lock")}You need ${money(p.value - spendable(me))} more.</p>` : "");
   }
+  // a look inside (server 080): a viewing before buying, or someone's home as they keep it
+  if (me && !p.mine) actions += `<div class="actions"><button class="ghost" data-act="home">${icon("eye")}${p.owner ? "Look inside" : "View inside"}</button></div>`;
   const owner = p.owner
     ? row("Owner", esc(p.owner.username) + (p.acquiredAt ? `<br><small class="muted">since ${esc(since(p.acquiredAt))}</small>` : ""))
     : "";
@@ -896,6 +911,15 @@ $("panel-body").addEventListener("click", async (e) => {
     }
     if (act === "inspect") {
       void inspect(b);
+      return;
+    }
+    if (act === "home") {
+      const p = shownProperty;
+      if (p) enterHome(p.id, {
+        post: Api.post, key: newKey, look: () => myLook() ?? { body: 0 }, message,
+        onMoney: (cash, bank) => { if (me) showPlayer({ ...me, cash, bank }); },
+        onBuy: () => { void showProperty(p.id); },
+      });
       return;
     }
     if (act === "sheet-cancel") {
@@ -2685,3 +2709,7 @@ document.addEventListener("keydown", (e) => {
     else inventory.close();
   }
 });
+
+// ---- sound (client/src/sound.ts): a click for every button, cues, music (off until switched on), toggles by the map
+initSound();
+document.body.appendChild(soundButtons());
