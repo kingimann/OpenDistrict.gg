@@ -1,0 +1,380 @@
+{
+  "_about": "Tactical combat (client/src/combat). Every number here is a balancing value, not a fixed decision. rules: the formulas' coefficients. items: what an item does in a fight, keyed by item_kinds code (the real items) or by a combat-only code (test weapons, until weapons are real items). A worn item gives its bonuses only while equipped; a consumable gives a usable action while carried. opponents: NPCs for the dev battle page (each has its own stats and kit; they fight by the same rules).",
+  "rules": {
+    "board": 8,
+    "apPerTurn": 2,
+    "attacksPerTurn": 1,
+    "health": {
+      "base": 60,
+      "perEndurance": 1.4
+    },
+    "stamina": {
+      "base": 30,
+      "perStamina": 0.7,
+      "regenPerTurn": 8,
+      "attackCost": 10,
+      "tiredAttackMult": 0.5
+    },
+    "attack": {
+      "base": 4,
+      "perStrength": 0.22
+    },
+    "defense": {
+      "perDefense": 0.6,
+      "scale": 100
+    },
+    "move": {
+      "base": 2,
+      "perAgility": 0.03,
+      "max": 5
+    },
+    "initiative": {
+      "perAgility": 1
+    },
+    "defend": {
+      "damageMult": 0.5,
+      "staminaRegen": 6
+    },
+    "statLevelCap": 100
+  },
+  "fists": {
+    "label": "Fists",
+    "attack": 0,
+    "range": 1,
+    "ability": "punch",
+    "abilityLabel": "Punch"
+  },
+  "items": {
+    "cap": {
+      "label": "Cap",
+      "icon": "cap",
+      "slot": "head",
+      "armour": 2
+    },
+    "sunglasses": {
+      "label": "Sunglasses",
+      "icon": "shades",
+      "slot": "head",
+      "stats": {
+        "agility": 3
+      }
+    },
+    "hoodie": {
+      "label": "Hoodie",
+      "icon": "hoodie",
+      "slot": "body",
+      "armour": 4,
+      "stats": {
+        "agility": 2
+      }
+    },
+    "jacket": {
+      "label": "Work jacket",
+      "icon": "jacket",
+      "slot": "body",
+      "armour": 9,
+      "stats": {
+        "agility": -2
+      }
+    },
+    "jeans": {
+      "label": "Jeans",
+      "icon": "jeans",
+      "slot": "legs",
+      "armour": 3
+    },
+    "cargo_pants": {
+      "label": "Cargo trousers",
+      "icon": "cargo",
+      "slot": "legs",
+      "armour": 4,
+      "stats": {
+        "endurance": 3
+      }
+    },
+    "sneakers": {
+      "label": "Sneakers",
+      "icon": "shoes",
+      "slot": "feet",
+      "move": 1,
+      "stats": {
+        "agility": 3
+      }
+    },
+    "small_backpack": {
+      "label": "Small backpack",
+      "icon": "backpack",
+      "slot": "back",
+      "armour": 1
+    },
+    "large_backpack": {
+      "label": "Large backpack",
+      "icon": "backpack2",
+      "slot": "back",
+      "armour": 2,
+      "move": -1
+    },
+    "duffel": {
+      "label": "Duffel bag",
+      "icon": "duffel",
+      "slot": "hands",
+      "stats": {
+        "agility": -4
+      }
+    },
+    "brass_knuckles": {
+      "label": "Brass knuckles",
+      "icon": "knuckles",
+      "slot": "weapon",
+      "test": true,
+      "weapon": {
+        "attack": 5,
+        "range": 1,
+        "ability": "jab",
+        "abilityLabel": "Jab"
+      }
+    },
+    "baseball_bat": {
+      "label": "Baseball bat",
+      "icon": "bat",
+      "slot": "weapon",
+      "test": true,
+      "weapon": {
+        "attack": 10,
+        "range": 1,
+        "ability": "swing",
+        "abilityLabel": "Swing"
+      },
+      "stats": {
+        "agility": -3
+      }
+    },
+    "pipe": {
+      "label": "Lead pipe",
+      "icon": "pipe",
+      "slot": "weapon",
+      "test": true,
+      "weapon": {
+        "attack": 8,
+        "range": 1,
+        "ability": "smash",
+        "abilityLabel": "Smash"
+      }
+    },
+    "slingshot": {
+      "label": "Slingshot",
+      "icon": "slingshot",
+      "slot": "weapon",
+      "test": true,
+      "weapon": {
+        "attack": 4,
+        "range": 4,
+        "ability": "shoot",
+        "abilityLabel": "Shoot",
+        "needsSight": true
+      }
+    },
+    "riot_vest": {
+      "label": "Padded vest",
+      "icon": "vest",
+      "slot": "body",
+      "test": true,
+      "armour": 16,
+      "stats": {
+        "agility": -4
+      }
+    },
+    "running_shoes": {
+      "label": "Running shoes",
+      "icon": "shoes",
+      "slot": "feet",
+      "test": true,
+      "move": 2,
+      "stats": {
+        "agility": 5
+      }
+    },
+    "bandage": {
+      "label": "Bandage",
+      "icon": "bandage",
+      "use": {
+        "heal": 15
+      }
+    },
+    "first_aid": {
+      "label": "First aid kit",
+      "icon": "firstaid",
+      "use": {
+        "heal": 45
+      }
+    },
+    "water": {
+      "label": "Bottle of water",
+      "icon": "bottle",
+      "use": {
+        "stamina": 20
+      }
+    },
+    "soda": {
+      "label": "Can of soda",
+      "icon": "can",
+      "use": {
+        "stamina": 12
+      }
+    },
+    "coffee": {
+      "label": "Coffee",
+      "icon": "coffee",
+      "use": {
+        "stamina": 25
+      }
+    },
+    "energy_bar": {
+      "label": "Energy bar",
+      "icon": "bar",
+      "use": {
+        "heal": 5,
+        "stamina": 15
+      }
+    },
+    "sandwich": {
+      "label": "Sandwich",
+      "icon": "sandwich",
+      "use": {
+        "heal": 12
+      }
+    },
+    "candy_bar": {
+      "label": "Candy bar",
+      "icon": "candy",
+      "use": {
+        "stamina": 10
+      }
+    }
+  },
+  "effects": {
+    "starving": {
+      "label": "Starving",
+      "stats": {
+        "strength": -10,
+        "endurance": -10
+      }
+    },
+    "parched": {
+      "label": "Parched",
+      "stats": {
+        "stamina": -10,
+        "agility": -5
+      }
+    },
+    "tired": {
+      "label": "Low energy",
+      "stats": {
+        "stamina": -8
+      }
+    },
+    "defending": {
+      "label": "Defending",
+      "damageMult": 0.5
+    }
+  },
+  "opponents": {
+    "thug": {
+      "name": "Street thug",
+      "look": {
+        "body": 0
+      },
+      "stats": {
+        "strength": 14,
+        "defense": 10,
+        "agility": 12,
+        "endurance": 12,
+        "stamina": 10
+      },
+      "equipped": [
+        "hoodie",
+        "jeans",
+        "sneakers",
+        "pipe"
+      ],
+      "carried": [
+        {
+          "code": "bandage",
+          "qty": 1
+        }
+      ]
+    },
+    "bruiser": {
+      "name": "Bruiser",
+      "look": {
+        "body": 0
+      },
+      "stats": {
+        "strength": 30,
+        "defense": 24,
+        "agility": 6,
+        "endurance": 28,
+        "stamina": 18
+      },
+      "equipped": [
+        "jacket",
+        "cargo_pants",
+        "baseball_bat"
+      ],
+      "carried": [
+        {
+          "code": "first_aid",
+          "qty": 1
+        }
+      ]
+    },
+    "slinger": {
+      "name": "Slingshot Sal",
+      "look": {
+        "body": 1
+      },
+      "stats": {
+        "strength": 8,
+        "defense": 8,
+        "agility": 26,
+        "endurance": 10,
+        "stamina": 16
+      },
+      "equipped": [
+        "cap",
+        "hoodie",
+        "jeans",
+        "running_shoes",
+        "slingshot"
+      ],
+      "carried": [
+        {
+          "code": "water",
+          "qty": 1
+        },
+        {
+          "code": "bandage",
+          "qty": 1
+        }
+      ]
+    },
+    "rookie": {
+      "name": "Rookie",
+      "look": {
+        "body": 1
+      },
+      "stats": {
+        "strength": 5,
+        "defense": 4,
+        "agility": 6,
+        "endurance": 5,
+        "stamina": 5
+      },
+      "equipped": [
+        "hoodie",
+        "jeans"
+      ],
+      "carried": []
+    }
+  }
+}
