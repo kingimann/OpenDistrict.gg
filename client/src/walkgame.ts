@@ -7,6 +7,7 @@
 // pays it: POST /api/travel/claim), and dodges puddles, road works and cyclists.
 import { P, setView, box, poly, shade, disc, cyl, leaves, line, ft, fy, spritesFor, type Thing } from "./interior.js";
 import type { KianLook, Sprites } from "./kian.js";
+import * as Art from "./streetart.js";
 
 export interface WalkHooks {
   get<T>(path: string): Promise<T>;
@@ -45,10 +46,36 @@ const STYLES = [
 const AWNINGS = ["#b33a3a", "#2f6b4a", "#2c4a6e", "#c9a84a", "#6a3d7a", "#d07a2a"];
 const SHOP_WORDS = [["Corner", "Little", "Sunny", "Green", "Golden", "Blue", "Old", "Market", "Harbour", "Maple"],
   ["Bakery", "Books", "Grocer", "Café", "Barber", "Florist", "Deli", "Hardware", "Laundry", "Records", "Pharmacy", "Tailor"]];
+const DOG_COLS = ["#b07a44", "#2a2420", "#e8dcc0", "#8a5a30", "#c9a46a", "#6a6a6a"];
 const CAR_COLS = ["#c0392b", "#2c3e50", "#ecf0f1", "#27ae60", "#f1c40f", "#8e44ad", "#7f8c8d", "#d35400", "#1f6fb2"];
 
 // the street's layout across (y): buildings behind, the pavement (the player's two lanes), the kerb, the road
 const Y_WALL = 2.2, LANE: Record<"left" | "right", number> = { left: 2.85, right: 3.75 }, Y_KERB = 4.3, Y_ROAD0 = 4.45, Y_ROAD1 = 8.2;
+
+// Depth order for things with footprints (see the frame): a topological sort of "stands behind", only between things
+// whose screen spans overlap; otherwise nearer (x + y) is later.
+function depthOrder<T extends { x0: number; x1: number; y0: number; y1: number }>(items: T[]): T[] {
+  const n = items.length;
+  const key = items.map((t) => t.x0 + t.x1 + t.y0 + t.y1);
+  const behind = (a: T, b: T): boolean => a.x1 <= b.x0 + 1e-6 || a.y1 <= b.y0 + 1e-6;
+  const sx0 = items.map((t) => t.x0 - t.y1), sx1 = items.map((t) => t.x1 - t.y0);
+  const after: number[][] = items.map(() => []), need = new Array<number>(n).fill(0);
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    if (sx1[i]! < sx0[j]! || sx1[j]! < sx0[i]!) continue;   // apart on the screen: no matter
+    const ib = behind(items[i]!, items[j]!), jb = behind(items[j]!, items[i]!);
+    if (ib && !jb) { after[i]!.push(j); need[j]!++; }
+    else if (jb && !ib) { after[j]!.push(i); need[i]!++; }
+  }
+  const out: T[] = [], done = new Array<boolean>(n).fill(false);
+  for (let step = 0; step < n; step++) {
+    let pick = -1;
+    for (let i = 0; i < n; i++) if (!done[i] && need[i] === 0 && (pick < 0 || key[i]! < key[pick]!)) pick = i;
+    if (pick < 0) { for (let i = 0; i < n; i++) if (!done[i] && (pick < 0 || key[i]! < key[pick]!)) pick = i; }   // a cycle: nearest-later
+    done[pick] = true; out.push(items[pick]!);
+    for (const j of after[pick]!) need[j]!--;
+  }
+  return out;
+}
 
 let open: { close(): void; trip: number } | null = null;
 export const walkOpen = (): number | null => open?.trip ?? null;
@@ -101,7 +128,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       lit: Array.from({ length: 40 }, () => R() < 0.55) });
     x += bw;
   }
-  interface Prop { x: number; y: number; kind: "lamp" | "tree" | "bin" | "hydrant" | "bench" | "meter" | "stop" | "booth" | "news" | "rack" | "signpost" | "planter"; seed: number }
+  interface Prop { x: number; y: number; kind: "lamp" | "tree" | "bin" | "hydrant" | "bench" | "meter" | "stop" | "booth" | "news" | "rack" | "signpost" | "planter" | "tlight" | "stopsign" | "oneway" | "cat"; seed: number }
   const props: Prop[] = [];
   for (let x = -14; x < L + 14; x += 6) props.push({ x: x + R(), y: 4.05, kind: "lamp", seed: 0 });
   for (let x = -12; x < L + 12; x += 2.5 + R() * 4) {
@@ -120,9 +147,18 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     props.push({ x: 8 + R() * (L - 16), y: 2.45, kind: "booth", seed: 0 });
   }
   for (let x = 12; x < L; x += 24 + R() * 10) props.push({ x, y: 4.1, kind: "signpost", seed: 0 });
+  for (let k = 0; k < 2; k++) props.push({ x: 6 + R() * (L - 12), y: 4.12, kind: "oneway", seed: R() < 0.5 ? 1 : -1 });
+  // cats on doorsteps and window ledges, now and then
+  for (let k = 0; k < 1 + Math.floor(R() * 3); k++) props.push({ x: 4 + R() * (L - 8), y: 2.32, kind: "cat", seed: Math.floor(R() * 100) });
   // crossings over the road, manholes, cars parked along the kerb
   const crossings: number[] = [];
   for (let x = 10 + R() * 8; x < L + 10; x += 22 + R() * 14) crossings.push(x);
+  // the crossings: traffic lights downtown and on busy streets, stop signs on quiet ones
+  const lights = style.shops >= 0.5;
+  for (const cx of crossings) {
+    props.push({ x: cx - 1.4, y: 4.15, kind: lights ? "tlight" : "stopsign", seed: 0 });
+    props.push({ x: cx + 1.4, y: Y_ROAD1 + 0.25, kind: lights ? "tlight" : "stopsign", seed: 1 });
+  }
   const manholes: Array<[number, number]> = [];
   for (let x = -10; x < L + 10; x += 5 + R() * 9) manholes.push([x, 5.2 + R() * 2.6]);
   interface Parked { x: number; col: string; kind: "car" | "van" | "taxi" }
@@ -145,9 +181,9 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     fronts.set(k, style.name === "Old warehouses" && R() < 0.5 ? "escape" : b.h > 3 && R() < 0.35 ? "balcony" : null);
   });
   // traffic: cars, taxis, vans, buses and bikes on the road
-  interface Car { x: number; dir: 1 | -1; speed: number; col: string; bus: boolean; kind: "car" | "taxi" | "van" | "bus" | "bike"; spr: number }
+  interface Car { x: number; dir: 1 | -1; speed: number; col: string; bus: boolean; kind: "car" | "taxi" | "van" | "bus" | "bike" | "moto"; spr: number }
   const cars: Car[] = [];
-  interface Ped { x: number; y: number; dir: 1 | -1; speed: number; spr: Sprites | null; walked: number; umbrella: string | null; sprK: number }
+  interface Ped { x: number; y: number; dir: 1 | -1; speed: number; spr: Sprites | null; walked: number; umbrella: string | null; sprK: number; dog: string | null }
   const peds: Ped[] = [];
   const pedSprites: Array<Sprites | null> = [null, null];
   void spritesFor({ body: 0 }).then((s) => { pedSprites[0] = s; }).catch(() => undefined);
@@ -177,8 +213,8 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   // ---- traffic and passers-by: made off screen ahead or behind, gone once far away
   function newCar(x: number): Car {
     const r = Math.random(), dir: 1 | -1 = Math.random() < 0.5 ? 1 : -1;
-    const kind: Car["kind"] = r < 0.08 ? "bus" : r < 0.2 ? "taxi" : r < 0.32 ? "van" : r < 0.4 ? "bike" : "car";
-    return { x, dir, speed: kind === "bike" ? 2.2 + Math.random() : kind === "bus" ? 3 + Math.random() : 4 + Math.random() * 5,
+    const kind: Car["kind"] = r < 0.08 ? "bus" : r < 0.2 ? "taxi" : r < 0.32 ? "van" : r < 0.38 ? "bike" : r < 0.44 ? "moto" : "car";
+    return { x, dir, speed: kind === "bike" ? 2.2 + Math.random() : kind === "bus" ? 3 + Math.random() : kind === "moto" ? 6 + Math.random() * 3 : 4 + Math.random() * 5,
       col: kind === "taxi" ? "#f2c230" : kind === "bus" ? "#c0392b" : CAR_COLS[Math.floor(Math.random() * CAR_COLS.length)]!,
       bus: kind === "bus", kind, spr: Math.floor(Math.random() * 2) };
   }
@@ -186,7 +222,8 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     const dir: 1 | -1 = Math.random() < 0.6 ? -1 : 1;
     return { x, y: (Math.random() < 0.5 ? LANE.left - 0.15 : LANE.right + 0.2) + (Math.random() - 0.5) * 0.15, dir, speed: 0.8 + Math.random() * 0.7,
       spr: null, sprK: Math.floor(Math.random() * 2), walked: Math.random() * 3,
-      umbrella: w.weather === "rain" && Math.random() < 0.8 ? AWNINGS[Math.floor(Math.random() * AWNINGS.length)]! : null };
+      umbrella: w.weather === "rain" && Math.random() < 0.8 ? AWNINGS[Math.floor(Math.random() * AWNINGS.length)]! : null,
+      dog: Math.random() < 0.18 ? DOG_COLS[Math.floor(Math.random() * DOG_COLS.length)]! : null };
   }
   function spawn(dt: number): void {
     const busy = style.shops * 1.0 + 0.25;
@@ -301,6 +338,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       for (let y = Y_ROAD0 + 0.2; y < Y_ROAD1 - 0.2; y += 0.55) ft(ctx, c - 1, y, c + 1, y + 0.3, 0.005, night ? "#9a9a92" : "#ecebe4");
     }
     for (const [mx, my] of manholes) if (mx > x0 && mx < x1) disc(ctx, mx, my, 0.004, 0.22, night ? "#1a1b1f" : "#2c2e33");
+    if (night || dusk) for (const pp of props) if (pp.kind === "lamp" && pp.x > x0 - 2 && pp.x < x1 + 2) Art.lampPool(A(performance.now()), pp.x, pp.y);
     if (w.weather === "rain") {   // wet: a sheen on the pavement
       ft(ctx, x0, Y_WALL, x1, Y_KERB, 0, "rgba(160,190,220,.12)");
       ft(ctx, x0, Y_ROAD0, x1, Y_ROAD1, 0, "rgba(140,170,210,.10)");
@@ -351,28 +389,32 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       const [nx, ny] = sx(b.x + b.w / 2, Y_WALL - 0.01, 1.32);
       ctx.save(); ctx.translate(nx, ny); ctx.transform(1, 0.5, 0, 1, 0, 0);
       ctx.font = `700 ${Math.max(8, TH * 0.28)}px Georgia, serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillStyle = night ? "#ffe9a8" : "#2a2420"; ctx.fillText(b.shop, 0, 0); ctx.restore();
+      if (night || dusk) { ctx.restore(); Art.neon(A(performance.now()), b.x + b.w / 2, Y_WALL - 0.01, b.shop, b.awning); }
+      else { ctx.fillStyle = "#2a2420"; ctx.fillText(b.shop, 0, 0); ctx.restore(); }
     } else {
       fy(ctx, Y_WALL - 0.01, b.x + b.w / 2 - 0.22, b.x + b.w / 2 + 0.22, 0, 0.9, shade(b.col, -0.5));
       fy(ctx, Y_WALL - 0.01, b.x + b.w / 2 - 0.3, b.x + b.w / 2 + 0.3, 0.9, 0.98, style.trim);
     }
   }
+  const A = (now: number): Art.Art => ({ ctx, TW, TH, ZH, night, dusk, now });
+  const lampKind: Art.LampKind = style.name === "Downtown" ? "modern" : style.name === "Brick terraces" || style.name === "Old town" || style.name === "Pastel high street" ? "classic" : "simple";
+  const treeKind = (seed: number): Art.TreeKind => style.name === "Leafy suburb" ? (seed % 3 === 0 ? "blossom" : seed % 3 === 1 ? "pine" : "round")
+    : style.name === "Pastel high street" && seed % 2 ? "blossom" : style.name === "Downtown" && seed % 3 === 0 ? "pine" : "round";
+  // the road's lights: 9 s green, 2 s amber, 9 s red (the same for every crossing), and the pavement's opposite
+  const roadLight = (now: number): "red" | "amber" | "green" => { const t = (now / 1000) % 20; return t < 9 ? "green" : t < 11 ? "amber" : "red"; };
   function prop(p: Prop, now: number): void {
-    if (p.kind === "lamp") {
-      cyl(ctx, p.x, p.y, 0.05, 0, 2.2, "#2b2e33");
-      line(ctx, [sx(p.x, p.y, 2.2), sx(p.x, p.y - 0.35, 2.3)], "#2b2e33", 2);
-      const [lx, ly] = sx(p.x, p.y - 0.35, 2.25);
-      if (night || dusk) {
-        const g = ctx.createRadialGradient(lx, ly, 0, lx, ly + TH * 2, TW * 1.4);
-        g.addColorStop(0, "rgba(255,220,140,.55)"); g.addColorStop(1, "rgba(255,220,140,0)");
-        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(lx, ly + TH, TW * 1.4, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.fillStyle = night || dusk ? "#ffe6a8" : "#e8e8e0"; ctx.beginPath(); ctx.ellipse(lx, ly, TW * 0.09, TH * 0.07, 0, 0, Math.PI * 2); ctx.fill();
-    } else if (p.kind === "tree") {
-      disc(ctx, p.x, p.y, 0.01, 0.32, "#4a3a2a");
-      cyl(ctx, p.x, p.y, 0.06, 0, 1.2, "#6b4a30");
-      leaves(ctx, p.x, p.y, 1.7, 0.8 + (p.seed % 3) * 0.1, style.name === "Old warehouses" ? "#6a7a4a" : "#3f8a4a", p.seed);
-    } else if (p.kind === "bin") {
+    if (p.kind === "tlight") { Art.trafficLight(A(now), p.x, p.y, roadLight(now)); return; }
+    if (p.kind === "stopsign") { Art.stopSign(A(now), p.x, p.y); return; }
+    if (p.kind === "oneway") { Art.oneWay(A(now), p.x, p.y, p.seed); return; }
+    if (p.kind === "cat") { Art.cat(A(now), p.x, p.y, 0.02, ["#2a2420", "#d08a3a", "#8a8a8a", "#f2ede0"][p.seed % 4]!, now / 1000 + p.seed, p.seed % 2 ? 1 : -1); return; }
+    if (p.kind === "signpost") {
+      const f = Math.max(0, Math.min(0.999, (p.x - 3) / (L - 6)));
+      const nm = w.streets.length ? w.streets[Math.floor(f * w.streets.length)]! : "";
+      if (nm) { Art.nameSign(A(now), p.x, p.y, nm); return; }
+    }
+    if (p.kind === "lamp") { Art.lamp(A(now), p.x, p.y, lampKind); return; }
+    if (p.kind === "tree") { Art.tree(A(now), p.x, p.y, treeKind(p.seed), p.seed, style.name === "Old warehouses" ? "#6a7a4a" : "#3f8a4a"); return; }
+    if (p.kind === "bin") {
       cyl(ctx, p.x, p.y, 0.15, 0, 0.5, "#3d5a40");
     } else if (p.kind === "hydrant") {
       cyl(ctx, p.x, p.y, 0.08, 0, 0.35, "#c0392b"); disc(ctx, p.x, p.y, 0.38, 0.09, "#e05a4a");
@@ -464,15 +506,10 @@ export async function openWalk(h: WalkHooks): Promise<void> {
         if (Math.abs(e.x - me.x) < 5) { ctx.fillStyle = "#f2ead8"; ctx.font = `${Math.max(12, TH * 0.5)}px serif`; ctx.fillText(now % 1000 < 500 ? "♪" : "♫", ex + TW * 0.3, ey - ZH * 2 - (now % 1000) / 60); }
       }
     } else if (e.kind === "dog") {
-      // a small dog: body, head, legs and a wagging tail
-      const wag = Math.sin(now / 90) * 0.12;
-      const [bx, by] = sx(e.x, e.y, 0.32);
-      ctx.fillStyle = "#b07a44"; ctx.beginPath(); ctx.ellipse(bx, by, TW * 0.2, TH * 0.22, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(bx + TW * 0.2, by - TH * 0.25, TW * 0.1, TH * 0.16, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#6b4426"; ctx.beginPath(); ctx.ellipse(bx + TW * 0.24, by - TH * 0.38, TW * 0.04, TH * 0.08, 0.4, 0, Math.PI * 2); ctx.fill();
-      for (const lx of [-0.12, 0.12]) { ctx.fillStyle = "#8a5a30"; ctx.fillRect(bx + TW * lx - 1, by + TH * 0.1, 2.5, TH * 0.3); }
-      line(ctx, [[bx - TW * 0.18, by - TH * 0.05], [bx - TW * (0.3 + wag), by - TH * 0.3]], "#b07a44", 2.5);
-      hitY = by; if (!e.done) bubble(bx + TW * 0.2, by - TH * 0.8, "♥");
+      // a dog waiting by the wall with its lead tied to a post, wagging
+      Art.dog(A(now), e.x, e.y, DOG_COLS[e.i % DOG_COLS.length]!, false, now / 1000, e.x > me.x ? -1 : 1, 1.15);
+      const [bx, by] = sx(e.x, e.y, 0.4);
+      hitY = by; if (!e.done) bubble(bx, by - TH * 1.1, "♥");
     } else if (e.kind === "puddle") {
       const [px, py] = sx(e.x, e.y);
       ctx.fillStyle = "rgba(90,130,170,.55)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.5, TH * 0.32, 0, 0, Math.PI * 2); ctx.fill();
@@ -493,11 +530,12 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       line(ctx, [[bx - TW * 0.22, by + TH * 0.1], [bx, by - TH * 0.2], [bx + TW * 0.22, by + TH * 0.1]], "#c0392b", 2);
       person(cx, e.y + 0.05, pedSprites[e.spr] ?? null, true, 1, now / 300, now, 0.85);
     } else if (e.kind === "pigeons") {
-      const t = e.flyAt ? (now - e.flyAt) / 1000 : Math.abs(e.x - me.x) < 1.5 ? 0.5 : 0;
-      if (t && !e.flyAt) e.flyAt = now;
-      for (let k = 0; k < 5; k++) {
-        const [px, py] = sx(e.x + (k - 2) * 0.25, e.y + (k % 2) * 0.2, t * 3 * (1 + k * 0.2));
-        ctx.fillStyle = "#7a7f88"; ctx.beginPath(); ctx.ellipse(px + t * 40 * (k - 2), py, TW * 0.06, TH * 0.06, 0, 0, Math.PI * 2); ctx.fill();
+      if (!e.flyAt && Math.abs(e.x - me.x) < 1.5) e.flyAt = now;
+      const t = e.flyAt ? (now - e.flyAt) / 1000 : 0;
+      for (let k = 0; k < 6; k++) {
+        const ox = (k - 2.5) * 0.22, oy = (k % 3) * 0.14 - 0.14;
+        Art.pigeon(A(now), e.x + ox + t * 1.8 * (k % 2 ? 1 : -0.6), e.y + oy - t * 0.6, t * (1.6 + k * 0.25), t ? now / 1000 + k : 0, k % 2 ? 1 : -1,
+          !t && Math.sin(now / 300 + k * 1.7) > 0.6);
       }
     }
     if (near) {   // a ring: tap me
@@ -508,29 +546,8 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   }
   // a vehicle on the road (moving) or parked at the kerb
   function vehicle(x: number, y: number, dir: number, kind: string, col: string, moving: boolean, spr: number, now: number): void {
-    if (kind === "bike") {
-      const [bx, by] = sx(x, y + 0.4, 0.35);
-      ctx.strokeStyle = "#222"; ctx.lineWidth = 2;
-      for (const k of [-1, 1]) { ctx.beginPath(); ctx.arc(bx + k * TW * 0.22, by + TH * 0.1, TW * 0.13, 0, Math.PI * 2); ctx.stroke(); }
-      person(x, y + 0.42, pedSprites[spr] ?? null, true, dir > 0 ? 0 : 1, now / 300, now, 0.85);
-      return;
-    }
-    const len = kind === "bus" ? 3.4 : kind === "van" ? 2.1 : 1.7, tall = kind === "bus" ? 1.35 : kind === "van" ? 0.95 : 0.45;
-    box(ctx, { x: x - len / 2, y, w: len, d: 0.85, h: tall, z: 0.14, top: col, side: shade(col, -0.12), front: shade(col, -0.3) } as Thing);
-    if (kind === "car" || kind === "taxi") {
-      box(ctx, { x: x - len / 4 - (dir > 0 ? 0.1 : -0.1), y: y + 0.08, w: len / 2, d: 0.7, h: 0.34, z: 0.59, top: shade(col, -0.08), side: "#9cc0d8", front: "#86a8c0" } as Thing);
-      if (kind === "taxi") { box(ctx, { x: x - 0.15, y: y + 0.3, w: 0.3, d: 0.25, h: 0.12, z: 0.93, top: "#fff7d0" } as Thing); }
-    } else {
-      fy(ctx, y + 0.85, x - len / 2 + 0.15, x + len / 2 - 0.15, tall * 0.55, tall * 0.92, night ? "#f0e0a8" : "#9cc0d8");
-      if (kind === "van") fy(ctx, y + 0.85, x - len / 2 + 0.2, x + len / 2 - 0.6, 0.25, tall * 0.5, shade(col, 0.25));
-    }
-    // wheels, and the lights at night
-    for (const k of [-0.32, 0.32]) { const [wx, wy] = sx(x + k * len, y + 0.85, 0.14); ctx.fillStyle = "#16171a"; ctx.beginPath(); ctx.ellipse(wx, wy, TW * 0.09, TH * 0.11, 0, 0, Math.PI * 2); ctx.fill(); }
-    if (night || dusk) {
-      const [hx, hy] = sx(x + dir * len / 2, y + 0.45, 0.35);
-      if (moving) { const g = ctx.createRadialGradient(hx, hy, 0, hx, hy, TW * 0.9); g.addColorStop(0, "rgba(255,240,180,.6)"); g.addColorStop(1, "rgba(255,240,180,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(hx, hy, TW * 0.9, 0, Math.PI * 2); ctx.fill(); }
-      ctx.fillStyle = moving ? "rgba(255,245,200,.95)" : "rgba(80,80,80,.8)"; ctx.beginPath(); ctx.arc(hx, hy, 2.5, 0, Math.PI * 2); ctx.fill();
-    }
+    Art.vehicle(A(now), x, y, dir, kind as Art.VehicleKind, col, moving,
+      kind === "bike" || kind === "moto" ? () => person(x, y + 0.42, pedSprites[spr] ?? null, kind === "bike", dir > 0 ? 0 : 1, now / 300, now, 0.85) : undefined);
   }
   function bubble(x: number, y: number, t: string): void {
     ctx.font = `700 ${Math.max(12, TH * 0.42)}px system-ui, sans-serif`;
@@ -576,7 +593,12 @@ export async function openWalk(h: WalkHooks): Promise<void> {
         if (d > 0 && d < gap) { gap = d; ahead = o; }
       }
       const need = (c.bus || ahead?.bus ? 2.4 : 1.4) + 0.9;
-      const v = ahead && gap < need + 1.5 ? Math.min(c.speed, gap < need ? 0 : ahead.speed) : c.speed;
+      let v = ahead && gap < need + 1.5 ? Math.min(c.speed, gap < need ? 0 : ahead.speed) : c.speed;
+      // at a red (or amber) light, stop before the crossing
+      if (lights && roadLight(now) !== "green") for (const cx of crossings) {
+        const stopAt = cx - c.dir * 1.6, d = (stopAt - c.x) * c.dir;
+        if (d > 0 && d < 1.2 + (c.bus ? 1.7 : 0.9)) v = Math.min(v, Math.max(0, d - (c.bus ? 1.7 : 0.9)) * 2);
+      }
       c.x += c.dir * v * dt;
     }
     for (const q of peds) { q.x += q.dir * q.speed * dt; q.walked += q.speed * dt; }
@@ -602,27 +624,54 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     hits.length = 0;
     for (const e of evs) if (e.kind === "puddle" && e.x > x0 && e.x < x1) eventArt(e, now);
     blds.forEach((b, k) => { if (b.x + b.w > x0 && b.x < x1) building(b, k); });
-    type It = { k: number; d: () => void };
+    // Everything standing, in depth order: each has its footprint on the ground (x0..x1 along, y0..y1 across); one is
+    // drawn before another when it ends before the other begins in x or y (it stands behind), as in the rooms. Only
+    // things whose pictures can overlap on the screen are compared; ties keep the nearer-is-later order.
+    type It = { x0: number; x1: number; y0: number; y1: number; d: () => void };
     const items: It[] = [];
-    // things in front of the character (a tree on the kerb) fade, so it is never hidden
-    for (const pp of props) if (pp.x > x0 && pp.x < x1) items.push({ k: pp.x + pp.y, d: () => {
-      const fade = pp.y > me.y && Math.abs(pp.x - me.x) < 1.8 && pp.kind !== "bin" && pp.kind !== "hydrant";
-      if (fade) ctx.globalAlpha = 0.35;
-      prop(pp, now);
-      ctx.globalAlpha = 1;
-    } });
-    for (const e of evs) if (e.kind !== "puddle" && e.x > x0 - 2 && e.x < x1) items.push({ k: e.x + e.y, d: () => eventArt(e, now) });
-    for (const q of peds) items.push({ k: q.x + q.y, d: () => {
-      person(q.x, q.y, pedSprites[q.sprK] ?? null, true, q.dir > 0 ? 0 : 1, q.walked, now);
-      if (q.umbrella) {
-        const [ux, uy] = sx(q.x, q.y, 2.15);
-        ctx.fillStyle = q.umbrella; ctx.beginPath(); ctx.ellipse(ux, uy, TW * 0.34, TH * 0.3, 0, Math.PI, 0); ctx.fill();
-        line(ctx, [[ux, uy], sx(q.x, q.y, 1.3)], "#333", 1.2);
+    const add = (x0: number, x1: number, y0: number, y1: number, d: () => void): void => { items.push({ x0, x1, y0, y1, d }); };
+    for (const pp of props) if (pp.x > x0 - 2 && pp.x < x1 + 2) {
+      const [hw, hd] = pp.kind === "stop" ? [1.3, 0.4] : pp.kind === "bench" ? [0.5, 0.15] : pp.kind === "booth" ? [0.3, 0.3] : pp.kind === "planter" || pp.kind === "rack" ? [0.4, 0.15] : [0.1, 0.1];
+      add(pp.x - hw, pp.x + hw, pp.y - hd, pp.y + hd, () => {
+        // things in front of the character (a tree on the kerb) fade, so it is never hidden
+        const fade = pp.y > me.y && Math.abs(pp.x - me.x) < 1.8 && (pp.kind === "tree" || pp.kind === "lamp" || pp.kind === "stop" || pp.kind === "tlight" || pp.kind === "signpost");
+        if (fade) ctx.globalAlpha = 0.35;
+        prop(pp, now);
+        ctx.globalAlpha = 1;
+      });
+    }
+    for (const e of evs) if (e.kind !== "puddle" && e.x > x0 - 2 && e.x < x1) {
+      const hw = e.kind === "works" ? 0.7 : e.kind === "bin" ? 0.3 : e.kind === "pigeons" ? 0.6 : 0.22;
+      add(e.x - hw, e.x + hw, e.y - 0.2, e.y + 0.2, () => eventArt(e, now));
+    }
+    for (const q of peds) {
+      add(q.x - 0.18, q.x + 0.18, q.y - 0.18, q.y + 0.18, () => {
+        person(q.x, q.y, pedSprites[q.sprK] ?? null, true, q.dir > 0 ? 0 : 1, q.walked, now);
+        if (q.umbrella) {
+          const [ux, uy] = sx(q.x, q.y, 2.15);
+          ctx.fillStyle = q.umbrella; ctx.beginPath(); ctx.ellipse(ux, uy, TW * 0.34, TH * 0.3, 0, Math.PI, 0); ctx.fill();
+          ctx.strokeStyle = shade(q.umbrella, -0.3); ctx.lineWidth = 1; ctx.stroke();
+          line(ctx, [[ux, uy], sx(q.x, q.y, 1.3)], "#333", 1.2);
+        }
+      });
+      if (q.dog) {   // walked on a lead, a little behind and toward the kerb
+        const dx = q.x - q.dir * 0.55, dy = q.y + 0.28;
+        add(dx - 0.25, dx + 0.25, dy - 0.1, dy + 0.1, () => {
+          Art.dog(A(now), dx, dy, q.dog!, true, q.walked, q.dir, 0.85);
+          const [cx, cy] = Art.dogCollar(A(now), dx, dy, q.dir, 0.85), [hx, hy] = sx(q.x, q.y + 0.05, 0.95);
+          ctx.strokeStyle = "#c0392b"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.quadraticCurveTo((hx + cx) / 2, Math.max(hy, cy) + 6, cx, cy); ctx.stroke();
+        });
       }
-    } });
-    for (const pc of parked) if (pc.x > x0 && pc.x < x1) items.push({ k: pc.x + 4.9, d: () => vehicle(pc.x, 4.6, 1, pc.kind, pc.col, false, 0, now) });
-    for (const c of cars) items.push({ k: c.x + (c.dir > 0 ? 7.6 : 5.9), d: () => vehicle(c.x, c.dir > 0 ? 7.15 : 5.75, c.dir, c.kind, c.col, true, c.spr, now) });
-    items.push({ k: me.x + me.y + 0.01, d: () => {
+    }
+    for (const pc of parked) if (pc.x > x0 - 2 && pc.x < x1 + 2) {
+      const len = pc.kind === "van" ? 2.1 : 1.75;
+      add(pc.x - len / 2, pc.x + len / 2, 4.6, 5.45, () => vehicle(pc.x, 4.6, 1, pc.kind, pc.col, false, 0, now));
+    }
+    for (const c of cars) {
+      const len = c.kind === "bus" ? 3.4 : c.kind === "van" ? 2.1 : c.kind === "bike" || c.kind === "moto" ? 0.6 : 1.75, y = c.dir > 0 ? 7.15 : 5.75;
+      add(c.x - len / 2, c.x + len / 2, y, y + 0.85, () => vehicle(c.x, y, c.dir, c.kind, c.col, true, c.spr, now));
+    }
+    add(me.x - 0.18, me.x + 0.18, me.y - 0.18, me.y + 0.18, () => {
       // the player: a gold ring at the feet and a marker overhead, so they stand out in a crowd
       const [mx, my] = sx(me.x, me.y);
       ctx.strokeStyle = "rgba(232,207,122,.9)"; ctx.lineWidth = 2.5;
@@ -630,9 +679,8 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       person(me.x, me.y, mySpr, p < 1, 0, me.walked, now);
       const [tx, ty] = sx(me.x, me.y, 2.15 + Math.sin(now / 300) * 0.05);
       ctx.fillStyle = "#e8cf7a"; ctx.beginPath(); ctx.moveTo(tx - 6, ty - 8); ctx.lineTo(tx + 6, ty - 8); ctx.lineTo(tx, ty); ctx.closePath(); ctx.fill();
-    } });
-    items.sort((a, b) => a.k - b.k);
-    for (const it of items) it.d();
+    });
+    for (const it of depthOrder(items)) it.d();
     weather(now);
     if (said && now - saidAt < 2200) { const [bx, by] = sx(me.x, me.y, 2.4); bubble(bx, by, said); }
     // the street sign and the bar
