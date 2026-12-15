@@ -12,6 +12,7 @@ export interface Thing {
   solid?: boolean;                                                     // in the way of walking (default true)
   use?: string;                                                        // tap it to use it: the code given to onUse
   label?: string;                                                      // shown over it when it can be used
+  ref?: number;                                                        // which one (a counter's window), for the caller
   stand?: [number, number];                                            // where the character stands to use it
   paint?: (ctx: CanvasRenderingContext2D, r: Room) => void;           // extra drawing on top of the box
   bare?: boolean;                                                      // no box: only paint (a rope, a lamp)
@@ -197,7 +198,7 @@ export function line(ctx: CanvasRenderingContext2D, pts: Array<[number, number]>
 export const unit = (): number => TH / 32;
 
 // ---- the scene
-export interface Scene { close(): void; say(text: string): void; where(): { x: number; y: number; walking: boolean } }
+export interface Scene { close(): void; say(text: string): void; staffSay(i: number, text: string): void; where(): { x: number; y: number; walking: boolean } }
 export interface SceneHooks {
   look: KianLook;
   onUse(code: string, thing: Thing): void;
@@ -215,7 +216,7 @@ function spritesFor(look: KianLook): Promise<Sprites> {
 
 interface Body {
   x: number; y: number; side: number; path: Array<[number, number]>; walked: number; spr: Sprites | null;
-  phase: number; badge?: string | undefined; badgeCol?: string | undefined; speed: number;
+  phase: number; said?: string; saidAt?: number; badge?: string | undefined; badgeCol?: string | undefined; speed: number;
   stops?: Array<[number, number]>; stop?: number; waitUntil?: number; wait?: [number, number];
 }
 
@@ -240,7 +241,12 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
   });
   let hover: Thing | null = null, bubble = "", bubbleAt = 0, raf = 0, last = performance.now(), dpr = 1, alive = true;
   let hulls: Array<{ t: Thing; p: Path2D }> = [];
-  let narrow = false, roomOX = 0, viewW = 0, camX = 0;
+  let narrow = false, roomOX = 0, viewW = 0, camX = 0, hookAt = 0, follow = true;
+  // how far the camera may go: not much past the room's ends
+  const clampCam = (c: number): number => {
+    const half = Math.max(0, (room.w + room.d) * TW / 4 - viewW / 2 + TW * 0.4), mid = -(room.d - room.w) * TW / 4;
+    return Math.max(mid - half, Math.min(mid + half, c));
+  };
 
   function fit(): void {
     dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -250,11 +256,12 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
     const spanX = (room.w + room.d) / 2, spanY = (room.w + room.d) / 4 + room.wallH * 34 / 64;
     // a narrow (phone) screen: closer, and the camera follows the character from side to side
     narrow = W / H < 0.8;
-    const s = (narrow ? Math.min((W * 1.6) / spanX, (H * 0.62) / spanY) : Math.min((W * 0.94) / spanX, (H * 0.86) / spanY)) / 64;
+    const s = (narrow ? Math.min((W * 1.3) / spanX, (H * 0.62) / spanY) : Math.min((W * 0.94) / spanX, (H * 0.86) / spanY)) / 64;
     TW = 64 * s; TH = 32 * s; ZH = 34 * s;
     OX = W / 2 + (room.d - room.w) * TW / 4;
     roomOX = OX; viewW = W;
     OY = (H - (room.w + room.d) * TH / 2 + room.wallH * ZH) / 2 + H * 0.02;
+    if (narrow) OY = Math.min(OY, H * 0.07 + room.wallH * ZH);   // a phone: up top, clear of the counter's sheet
   }
   fit();
   const ro = new ResizeObserver(fit);
@@ -273,8 +280,10 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
     }
     return null;
   }
-  cv.addEventListener("pointerdown", (e) => {
-    const r = cv.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
+  // a tap walks (or uses what was tapped); a drag looks round the room (where it does not all fit: a phone)
+  let drag: { x: number; cam: number; moved: boolean; id: number } | null = null;
+  function tapAt(sx: number, sy: number): void {
+    follow = true;
     const t = thingAt(sx, sy);
     if (t) {
       if (walkTo(me, t.stand ?? [t.x + t.w / 2, t.y + t.d + 0.6])) goal = t;
@@ -287,12 +296,28 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
     }
     if (x < 0 || y < 0 || x > room.w || y > room.d) return;
     if (walkTo(me, [x, y])) goal = null;
+  }
+  cv.addEventListener("pointerdown", (e) => {
+    drag = { x: e.clientX, cam: camX, moved: false, id: e.pointerId };
   });
   cv.addEventListener("pointermove", (e) => {
     const r = cv.getBoundingClientRect();
+    if (drag && drag.id === e.pointerId && narrow) {
+      if (Math.abs(e.clientX - drag.x) > 8) drag.moved = true;
+      if (drag.moved) { follow = false; camX = clampCam(drag.cam + e.clientX - drag.x); }
+      return;
+    }
     hover = thingAt(e.clientX - r.left, e.clientY - r.top);
     cv.style.cursor = hover ? "pointer" : "default";
   });
+  cv.addEventListener("pointerup", (e) => {
+    const d = drag;
+    drag = null;
+    if (!d || d.moved || d.id !== e.pointerId) return;
+    const r = cv.getBoundingClientRect();
+    tapAt(e.clientX - r.left, e.clientY - r.top);
+  });
+  cv.addEventListener("pointercancel", () => { drag = null; });
 
   function move(b: Body, dt: number): void {
     let left = b.speed * dt;
@@ -305,6 +330,7 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
     }
   }
   function step(dt: number, now: number): void {
+    if (me.path.length) follow = true;
     move(me, dt);
     if (!me.path.length && goal) {
       const g = goal;
@@ -434,10 +460,8 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     step(dt, now);
-    if (narrow) {   // keep the character near the middle, without showing much past the room's ends
-      const want = -(me.x - me.y) * TW / 2, half = (room.w + room.d) * TW / 4 - viewW / 2 + TW * 0.4;
-      const lo = -half - (room.d - room.w) * TW / 4, hi = half - (room.d - room.w) * TW / 4;
-      camX += (Math.max(lo, Math.min(hi, want)) - camX) * Math.min(1, dt * 4);
+    if (narrow) {   // keep the character near the middle (unless the player is looking round by dragging)
+      if (follow) camX += (clampCam(-(me.x - me.y) * TW / 2) - camX) * Math.min(1, dt * 4);
       OX = roomOX + camX;
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -465,8 +489,18 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
     }
     for (const it of items) it.draw();
     hulls = nh;
+    // for tests: where each usable thing and the character are on the screen (as the map's data-places)
+    if (now - hookAt > 400) {
+      hookAt = now;
+      host.dataset.things = JSON.stringify(nh.map(({ t }) => {
+        const [sx, sy] = P(t.x + t.w / 2, t.y + t.d / 2, (t.z ?? 0) + t.h * 0.6);
+        return { use: t.use, label: t.label ?? t.use, x: Math.round(sx), y: Math.round(sy) };
+      }));
+      host.dataset.me = JSON.stringify({ x: +me.x.toFixed(2), y: +me.y.toFixed(2), walking: me.path.length > 0 });
+    }
     room.over?.(ctx, room, now);
     for (const l of labels) l();
+    for (const b of staff) if (b.said && now - (b.saidAt ?? 0) < 4500) { const [sx, sy] = P(b.x, b.y, 2.75); tag(sx, sy, b.said, "#c9a84a"); }
     if (bubble && now - bubbleAt < 4000) {
       const [bx, by] = P(me.x, me.y, 2.75);
       tag(bx, by, bubble, "#7fb2ff");
@@ -478,6 +512,7 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
   return {
     close(): void { alive = false; cancelAnimationFrame(raf); ro.disconnect(); cv.remove(); },
     say(text: string): void { bubble = text; bubbleAt = performance.now(); },
+    staffSay(i: number, text: string): void { const b = staff[i]; if (b) { b.said = text; b.saidAt = performance.now(); } },
     where: () => ({ x: me.x, y: me.y, walking: me.path.length > 0 }),
   };
 }
@@ -520,7 +555,7 @@ export function bankRoom(name: string): Room {
   const plant = (x: number, y: number, seed: number): Thing => ({ x: x - 0.25, y: y - 0.25, w: 0.5, d: 0.5, h: 0.5, top: "#8a6a4a", bare: true,
     paint: (ctx) => { cyl(ctx, x, y, 0.24, 0, 0.42, "#b08a62"); disc(ctx, x, y, 0.42, 0.2, "#3a2a1c"); leaves(ctx, x, y, 0.85, 0.42, "#3f8a4a", seed); } });
   const counter = (x: number, i: number): Thing[] => [
-    { x, y: 1.7, w: 2.2, d: 0.7, h: 1.0, top: wood, side: wood, front: shade(wood, -0.25), use: "teller", label: `Window ${i + 1}`, stand: [x + 1.1, 3.0],
+    { x, y: 1.7, w: 2.2, d: 0.7, h: 1.0, top: wood, side: wood, front: shade(wood, -0.25), use: "teller", label: `Window ${i + 1}`, ref: i, stand: [x + 1.1, 3.0],
       paint: (ctx) => {
         // two sunk panels on the front and a brass kick plate
         for (const k of [0, 1]) fy(ctx, 2.4, x + 0.15 + k * 1.05, x + 1.0 + k * 1.05, 0.2, 0.85, shade(wood, -0.12));
@@ -634,7 +669,8 @@ export function bankRoom(name: string): Room {
     things,
     staff: [
       { x: 3.1, y: 1.05, look: pick(1), badge: "teller" },
-      { x: 7.9, y: 1.05, look: pick(0), badge: "teller" },
+      { x: 5.5, y: 1.05, look: pick(0), badge: "teller" },
+      { x: 7.9, y: 1.05, look: pick(1), badge: "teller" },
       { x: 8.55, y: 5.18, look: pick(1), badge: "banker", badgeCol: "#a8862c" },
       { x: 6.9, y: 8.35, look: pick(0), badge: "security", badgeCol: "#333" },
     ],

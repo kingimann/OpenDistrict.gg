@@ -1,7 +1,7 @@
 // Browser test of places players can visit (server migration 029): the legend lists every kind with its icon and
 // hours; a kind turned off leaves the map; a place's marker opens its card; "Nearest" plans the way to the nearest of a kind,
-// and walking it ends inside (server 068), near enough to use it; in person, a bank takes a deposit (the amount asked
-// in the game's own box). Desktop, then a phone.
+// and walking it ends inside (server 068), near enough to use it; in person, a bank's card offers "Go inside"
+// (the room itself: tests/browser/inside.js). Desktop, then a phone.
 // Screenshots go to the folder given as the first argument. Fails on any page error or browser dialog.
 const { chromium } = require('playwright');
 const { execFileSync } = require('child_process');
@@ -70,11 +70,8 @@ const NOON = new Date('2026-06-10T16:30:00Z');
       if (tries === 3) throw new Error('the bank card did not open');
     }
     console.log(dev, 'card:', (await p.textContent('#placecard .talk-main')).replace(/\s+/g, ' ').trim(), '|', await p.$$eval('#pc-acts button', (l) => l.map((x) => x.textContent).join(', ')));
-    await p.click('#pc-acts [data-place=deposit]');
-    await p.waitForSelector('#ask[open] #ask-input:not([hidden])'); await p.fill('#ask-input', '50'); await p.click('#ask-ok');
-    await p.waitForFunction(() => /Deposited \$50/.test(document.getElementById('pc-line').textContent), null, { timeout: 10000 });
-    await p.waitForTimeout(1500);   // the cash figure counts down
-    console.log(dev, 'deposit:', (await p.textContent('#pc-line')).trim(), '| cash', (await p.textContent('#stat-cash')).trim());
+    // in person a bank is gone into (the pop-up room and its counters: tests/browser/inside.js)
+    if (!(await p.$('#pc-acts [data-place=inside]'))) throw new Error('the bank card should offer Go inside');
     await p.screenshot({ path: `${out}/places-2-bank-${dev}.png` });
     } catch (e) { await p.screenshot({ path: `${out}/places-fail-${dev}.png` }); throw e; }
     console.log(dev, 'errors', JSON.stringify(errs));

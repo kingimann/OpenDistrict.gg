@@ -11,7 +11,8 @@ import { ask, askText, lockBrowserUi, fullscreenSupported, toggleFullscreen } fr
 import { MOOD_COLOUR, MOOD_TEXT, type Person } from "./street.js";
 import { PLACE_KINDS, placeSvg, type PlaceKindInfo } from "./places.js";
 import { setupInventory } from "./inventory.js";
-import { forgetMyLook, loadMyLook, onMyLook, sprites } from "./kian.js";
+import { forgetMyLook, loadMyLook, onMyLook, sprites, myLook } from "./kian.js";
+import { enterPlace, canGoInside } from "./visit.js";
 import { show as showFigure, whoOf } from "./figures.js";
 import type { MapPlace } from "./map.js";
 import { findRoute, estimate, durationText, distanceText, metersBetween } from "./travel.js";
@@ -23,7 +24,7 @@ import { initTraining } from "./training.js";
 import { initEmpire } from "./empire.js";
 import { initSideRail } from "./siderail.js";
 import { initTabBar } from "./tabbar.js";
-import { hostRoot, onPick } from "./gamemenu.js";
+import { hostRoot, onPick, select as selectMenu } from "./gamemenu.js";
 import type {
   ActionReply, Credentials, GameEvent, Inspection, PlaceOffer, PropertyBills, StartCity, TravelMode, TravelState, TileLoaded, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
   Region, SearchHit, TokenReply, StreetChallenge, StreetContact, StreetGangs, StreetLook, StreetOutcome, PoliceAnswer, PlaceKinds, PlaceNearest, PlaceUse, Places, StreetPlace, StreetReply, StreetStatus,
@@ -2518,7 +2519,7 @@ function placeActs(): void {
   } else if (!p.open) {
     $("pc-line").textContent = `Closed. ${openingHours(p)}.`;
   } else {
-    if (p.kind === "bank") html += b("balance", "Balance") + b("deposit", "Deposit") + b("withdraw", "Withdraw");
+    if (canGoInside(p.kind)) html += b("inside", "Go inside", "gold");
     if (p.kind === "police") html += b("pay", "Pay off wanted level");
     if (p.kind === "jobs") html += b("errand", "Take an errand", "gold");
     if (p.kind === "food" || p.kind === "shop" || p.kind === "pawn") html += b("shop", p.kind === "pawn" ? "Buy and sell" : "Shop", "gold");
@@ -2556,6 +2557,20 @@ $("placecard").addEventListener("click", async (e) => {
   if (act === "shop") {
     $("placecard").hidden = true;
     void inventory.open({ venue: p.id });
+    return;
+  }
+  if (act === "inside") {
+    $("placecard").hidden = true;
+    placeOpen = null;
+    enterPlace({ id: p.id, name: p.name, kind: p.kind }, {
+      post: Api.post,
+      key: newKey,
+      money: () => ({ cash: me?.cash ?? 0, bank: me?.bank ?? 0 }),
+      onMoney: (cash, bank) => { if (me) showPlayer({ ...me, cash, bank }); },
+      openMenu: (id) => selectMenu(id),
+      look: () => myLook() ?? { body: 0 },
+      message,
+    });
     return;
   }
   if (act === "walk") {
