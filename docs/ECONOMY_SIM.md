@@ -65,5 +65,402 @@ cost is dominated by `emp_settle` (one per request) and by building the activity
 and p90 of two players are their mean-ish and their max: read them as ranges, not statistics); the market and
 territory see less competition than a full city would (noted where it matters).
 
+## Findings (the 365-day run below: 12 players, seed 0.42)
+
+The run used migrations 001–055. Migrations 056–061, added since, redefine none of the functions behind the
+findings (`api_buy`, `run_rent`, the bill charge, `emp_economy_tick`, activities). A 2-day run against 001–061
+completes with zero errors.
+
+The numbers are from the generated tables at the end of this file. Two players per style means p50/p90 are
+ranges, not statistics. An earlier run with the same seed, which was interrupted at day 304, showed the same
+shape: automation dominant, the index pinned at its maximum and then at its minimum, and the same evictions.
+
+1. **Automated activities are the economy.** Activities created $472M of the $727M put into the economy in the
+   year, and laundering (which is itself an automated activity, `launder_cash`) another $138M. Automation's share
+   of activity earnings (`activity_automations.earned` / `player_activities.earned`): grinder 97 %, idle 99.7 %,
+   criminal 99.5 %. One automation runs every `(seconds + cooldown) / efficiency`, with no energy cost, for up to
+   `empire.offline_hours` (10, plus rank bonuses) after each visit. The automated activities all have
+   `cooldown = 0`, so an idle player's `flyers` ran about 3,700 times a day per player (one run every 10 s of the
+   offline window). An idle player who logs in once a day ends the year with $54M. That is 12 times the $4.5M of
+   the business-heavy player, who plays three sessions a day.
+2. **Wealth gap between styles at day 365** (net worth p50): grinder $191M, criminal $73M, idle $54M, business
+   $4.5M, casual $4.6M, daily-only $3.4M. The business path, the game's stated core, is the weakest active style.
+   Its money went into upgrades, HQ and supplies (sinks of $10M), and it earned $7.2M from businesses.
+3. **Daily rewards outearn playing for casual players.** A casual player got $6.0M from `daily` + $1.8M from the
+   wheel, against $1.4M from his own activities. A daily-only player (one claim and one spin a day, nothing else)
+   reached $1M on day 64, level 14 and rank Operator. Cash rewards scale with `(1 + level × daily.level_scale)
+   × price index`, so the level the rewards themselves give feeds back into them.
+4. **Inflation control does not work.** Money per player went $5.5K → $87K (day 7) → $1.0M (day 30) → $8.8M
+   (day 90) → $54M (day 365). `emp_economy_tick` steers the price index towards a *relative* money growth of
+   `empire.money_target_growth` = 4 % per day, by up to `economy.index_step` = 2 % per hour. Early on, growth is
+   11–58 % a day, so the index hits `empire.index_max` (3.0) on day 4 and stays there to day 50. Once the economy
+   is large, any steady income is under 4 % a day (0.7 %/day at the end), so the index falls to
+   `empire.index_min` (0.8) by day 69 and stays there for the rest of the year. At that point everything is at its
+   cheapest exactly when players are richest. The controller is bang-bang: it moves 2 %/hour, about 60 %/day, and
+   the 4 %/day target compounds to ×1.7 million a year, so no reachable steady state exists.
+5. **Sinks do not scale.** Money destroyed was $74M against $727M created (10 %). The large sinks are one-time
+   or capped: research ($5.8M, all done by about day 60), HQ ($9.8M), business upgrades ($12.6M), vehicles. Only
+   fines ($20M, criminals), salaries and supplies recur, and they are proportional to businesses, not to wealth.
+   With the index at 0.8, the sinks shrink while wealth grows. The bought daily spin (`daily.spin_cost` ×
+   `daily.spin_cost_growth` per spin) is the only sink that scales: $18M paid for 726 spins that paid back $3.1M.
+6. **Ranks stall on the business count, not on wealth.** The grinder holds $191M (64× the Tycoon threshold) but
+   stays Business owner with one business. Rank requires `businesses` (progression.json `req`), and businesses
+   stall because properties are hard to buy (bug B1). Only the business style reached Boss (day 116), and nobody
+   reached Tycoon.
+7. **Levels run away with automation.** Automated runs give 0.25× character XP (hard-coded in
+   `emp_activity_apply`, 044). That still gave level 24 by day 30 and level 100 by day 365 to the grinder, and
+   level 112–119 to criminals. Players without automation reach level 16 (casual) and 20 (business).
+8. **The market is mostly idle.** NPC prices are base × index for every good (no other movement is visible),
+   because only raw goods and contraband were traded and `market_history` is never written (bug B4). Component
+   and product markets saw no trades from these players. Note that the simulated players' `market/sell` calls were
+   often refused with "go to a store first": the simulation does not walk them to a store for selling, so player
+   sales are understated. This is a limitation of the simulation, not a game bug.
+
+## Bugs found
+
+Fixed during this work (each was raised on every call of the kind; the run above has zero errors):
+
+* **044 `emp_automation_settle`: 42P01 `missing FROM-clause entry for table "emp_automation_settle"`.** This fired
+  on every settle of any player with an automation, so every `/api/empire/*` request of that player returned 500
+  and the sweep logged `settle.error`. Cause: `emp_automation_settle.runs` qualified a variable with the function
+  name, but the block had no label. Repro (before the fix): register, reach mastery 3 on `flyers`, research
+  `delegation`, hire staff, `POST activities/automate {"code":"flyers","staff":<id>}`, then call any
+  `empire_request(p,'GET','overview','{}')`. Fixed with the `<<emp_automation_settle>>` block label (in HEAD,
+  b7472e0).
+* **044 `emp_activity_start`: "finish your job first" when the job's time is over but it has not been paid**
+  (it is paid only by `job_settle_all` or `job_settle`). Repro: `job_start(p, ...)`, advance past its end, then
+  `empire_request(p,'POST','activities/start','{"code":"flyers"}')` returns 409. Fixed by calling
+  `job_settle(player)` before the check (in HEAD).
+* **045 `emp_business_open`: houses and vacant plots raised 23502** (`null value in column "name"`), because
+  `made_up_name` returns NULL for those categories. Repro: `empire_request(p,'POST','business/open',
+  '{"property":<house id>,"type":"home_kitchen"}')` with no name. Fixed by migration 054 (default name). An empty
+  name used to be refused as "names are 3 to 32 characters" although the UI calls the name optional; this was
+  already fixed in HEAD.
+
+Open (not fixed, since the brief allowed no changes there; each one shapes the numbers above):
+
+* **B1. `api_buy` pays from pocket cash only** (`api_debit`, 009/015). Pocket cash is capped by the inventory:
+  `cash_room` = slots × `cash.stack_max` (25,000), about $200K with the default pockets. Meanwhile all empire income
+  goes to the bank. So no property worth more than the pockets hold can be bought at all, and buying anything
+  needs a bank trip during bank opening hours. 7,084 `api_buy` calls were refused with "not enough cash" from
+  players holding millions in the bank, 2,871 withdrawals hit "closed", and only 20 purchases succeeded.
+  Repro: give a player `bank = 10000000, cash = 0`, then `SELECT api_buy(<property worth > $200K>, p)` returns 402.
+  Fix: pay with `money_pay`/`emp_charge` (cash, then bank) as the empire functions do.
+* **B2. Rent and bills are charged from pocket cash only** (`run_rent` / `run_rent_for`, 018; the bill charge
+  in 021). A lease is ended after `rent.evict_hours` in arrears, and an owned property is seized after
+  `bills.seize_hours` (5 seizures in this run). Players who keep their money in the bank, which empire income does by
+  itself, are evicted while rich. Both idle players were evicted on day 92 with about $8M in the bank, and a
+  criminal on day 20, after jail took his pocket cash. Repro: `rent_home(p, flat)`, set `cash = 0, bank = 10^7`,
+  advance 25 h, `SELECT run_rent(100)`, and the rental ends with `end_reason = 'evicted'`. Fix: charge with
+  `emp_charge` (043), which takes from the bank first.
+* **B3. Background jobs are not scheduled.** The native server runs only `run_income` (server/game/economy.okay).
+  The pg_cron list in docs/DEPLOY_SUPABASE.md has `run_income`, `travel_settle_all` and `training_settle_all` but not
+  `emp_sweep`, `run_rent`, `run_bills` or `job_settle_all`, although their comments say "pg_cron every minute".
+  Without `emp_sweep`, the price index, `economy_stats`, world events and order expiry never run, and absent players
+  are not settled. Without `run_rent`/`run_bills`, rent and bills are only charged when the player moves. Fix: add
+  four `cron.schedule` lines (every minute; `emp_sweep()` with its default limit).
+* **B4. `market_history` is never written.** No function inserts into it, so `GET market/history` is always empty
+  and the market view's `day` field (the price 23 hours ago) is always null. Repro: after any run,
+  `SELECT count(*) FROM market_history` returns 0. Fix: `emp_economy_tick` (hourly) inserts one row per region and
+  good with the current mid price.
+
+## Balancing recommendations
+
+These are concrete values to try, in order of impact. None were applied: the brief allows no balancing changes.
+Rerun the simulation after each change (`DAYS=90` gives the shape in about 20 minutes).
+
+1. **Automation**
+   * Give every `automatable: true` activity in `content/empire/activities.json` a non-zero `cooldown`, at
+     least equal to its `seconds`. That halves automated runs at once, and the cooldown already counts in the
+     interval.
+   * Add a reward share for automated runs, mirroring `activity.auto_xp_share` (which today applies only to
+     mastery XP): a new setting `activity.auto_reward_share` = 0.3, applied to `amount` in `emp_activity_apply`
+     when `auto`.
+   * Move the hard-coded 0.25 character-XP factor and the 0.15 notoriety factor into settings
+     (`activity.auto_char_xp_share` = 0.1).
+   * Target: an idle player should end the year near the business player, not 12× above.
+2. **Price index**
+   * Set `economy.index_step` to 0.002 (about 5 %/day at most).
+   * Set `empire.money_target_growth` to about 0.01, or better, replace the relative target with an absolute one:
+     a new `empire.money_target_per_player`, raised over time by a fixed percentage. With a relative target the
+     index must fall forever once the economy is mature (finding 4).
+   * Narrow `empire.index_min` / `empire.index_max` to 0.9 / 1.5 until the controller is damped.
+3. **Sinks that scale with wealth**
+   * Make the existing upkeep proportional to holdings, for example a small bank fee above a threshold. This
+     needs a new setting such as `bank.fee_above` = 1,000,000 and `bank.fee_daily` = 0.002.
+   * Make research and HQ tiers continue past the current top tier.
+   * Leave `daily.spin_cost_growth` (2) as it is: it already works as a scaling sink.
+4. **Daily rewards**
+   * Cap the level factor: `daily.level_scale` from 0.15 to 0.05, or cap `level` at 20 in the formula.
+   * Lower the 7-day cycle cash in `content/empire/daily.json` (`rewards[].cash`, total $14,750 a week) by about
+     half for casual players.
+   * Lower the wheel's `jackpot` prize (`wheel[].amount` 25,000, also × level factor × index) so that the daily
+     login stays a bonus, not the main income.
+5. **Ranks**
+   * Either lower the `businesses` requirements in `content/empire/progression.json` (Tycoon 5 → 3, Magnate 8 → 5)
+     or, better, fix B1 first and rerun.
+   * Raise the `networth` thresholds above Business owner by about 10×: with automation as it is, they are passed
+     weeks before the business counts are.
+6. **Business path**
+   * After B1, rerun before changing `content/empire/businesses.json`. If it still trails, raise base output or
+     lower `supplies`/upkeep of the first-tier businesses (home_kitchen, bakery, still) by about 25 %. Its sinks
+     (upgrades $4.8M, HQ $2.5M) currently eat most of its $7.2M business income.
+
+## Generated report
+
 <!-- sim:begin -->
+Run: 365 simulated days, 12 players, seed 0.42, sweep on, wall time 93 min 31 s. Generated by `tools/economy_sim.sh`; numbers below are from this run.
+
+| style | who | sessions (UTC hours) | 5-min steps | players |
+|---|---|---|---|---|
+| business | Business-heavy (3 sessions a day) | {8,13,20} | 4 | 2 |
+| casual | Casual (2 short sessions a day) | {8,19} | 3 | 2 |
+| criminal | Criminal (4 sessions a day) | {10,14,18,22} | 6 | 2 |
+| daily | Daily reward only (1 visit a day) | {12} | 1 | 2 |
+| grinder | Grinder (9 sessions a day) | {7,9,11,13,15,17,19,21,23} | 4 | 2 |
+| idle | Idle / automation (1 session a day) | {9} | 6 | 2 |
+
+### Wealth, level and rank per style
+
+Liquid = cash + bank. Net worth is the game's own `emp_net_worth` (money, buildings, half of business investment, vehicles, goods, minus loans). Median / p90 over the style's players.
+
+| day | style | liquid p50 | liquid p90 | net worth p50 | net worth p90 | level p50 / max | best rank | businesses p50 | staff p50 | research p50 | dirty+stash p50 | loans p50 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | business | $5,446 | $5,466 | $5,822 | $5,934 | 1 / 1 | Nobody | 0 | 0 | 0 | $0 | $0 |
+| 1 | casual | $5,325 | $5,327 | $5,522 | $5,524 | 1 / 1 | Nobody | 0 | 0 | 0 | $0 | $0 |
+| 1 | criminal | $6,231 | $6,481 | $7,822 | $8,190 | 1 / 1 | Nobody | 0 | 0 | 0 | $1,592 | $0 |
+| 1 | daily | $6,092 | $6,506 | $6,092 | $6,506 | 1 / 1 | Nobody | 0 | 0 | 0 | $0 | $0 |
+| 1 | grinder | $5,718 | $6,078 | $5,986 | $6,421 | 2 / 2 | Nobody | 0 | 1 | 1 | $0 | $0 |
+| 1 | idle | $2,844 | $2,994 | $2,844 | $2,994 | 1 / 1 | Nobody | 0 | 0 | 1 | $0 | $0 |
+| 7 | business | $47K | $52K | $48K | $53K | 2 / 2 | Hustler | 0 | 0 | 2 | $0 | $0 |
+| 7 | casual | $33K | $38K | $33K | $38K | 2 / 2 | Hustler | 0 | 0 | 3 | $0 | $0 |
+| 7 | criminal | $29K | $42K | $37K | $55K | 3 / 3 | Hustler | 0 | 0 | 2 | $0 | $0 |
+| 7 | daily | $109K | $143K | $110K | $144K | 2 / 2 | Hustler | 0 | 0 | 0 | $0 | $0 |
+| 7 | grinder | $130K | $144K | $313K | $422K | 10 / 10 | Business owner | 0 | 2 | 13 | $0 | $0 |
+| 7 | idle | $175K | $218K | $176K | $218K | 4 / 4 | Hustler | 0 | 2 | 3 | $0 | $0 |
+| 30 | business | $169K | $170K | $171K | $172K | 5 / 5 | Operator | 0 | 0 | 10 | $0 | $0 |
+| 30 | casual | $416K | $467K | $418K | $468K | 4 / 5 | Operator | 0 | 0 | 3 | $0 | $0 |
+| 30 | criminal | $1.43M | $1.62M | $1.82M | $2.01M | 21 / 22 | Business owner | 2 | 5 | 8 | $0 | $0 |
+| 30 | daily | $434K | $448K | $435K | $449K | 4 / 4 | Hustler | 0 | 0 | 0 | $0 | $0 |
+| 30 | grinder | $2.44M | $2.59M | $3.63M | $3.78M | 24 / 24 | Business owner | 1 | 3 | 16 | $0 | $0 |
+| 30 | idle | $1.32M | $1.36M | $1.46M | $1.51M | 14 / 14 | Business owner | 1 | 2 | 10 | $0 | $0 |
+| 90 | business | $64K | $65K | $830K | $849K | 9 / 9 | Business owner | 1 | 0 | 14 | $0 | $0 |
+| 90 | casual | $1.41M | $1.44M | $1.42M | $1.44M | 8 / 8 | Operator | 0 | 0 | 3 | $0 | $0 |
+| 90 | criminal | $13.24M | $14.94M | $13.53M | $15.23M | 48 / 51 | Business owner | 2 | 5 | 8 | $0 | $0 |
+| 90 | daily | $1.16M | $1.17M | $1.16M | $1.17M | 7 / 7 | Operator | 0 | 0 | 0 | $0 | $0 |
+| 90 | grinder | $28.89M | $29.52M | $30.04M | $30.65M | 46 / 46 | Business owner | 1 | 3 | 16 | $0 | $0 |
+| 90 | idle | $7.98M | $8.40M | $8.83M | $9.31M | 30 / 30 | Business owner | 2 | 2 | 10 | $0 | $0 |
+| 365 | business | $2.88M | $3.16M | $4.54M | $4.87M | 20 / 20 | Boss | 3 | 0 | 14 | $0 | $0 |
+| 365 | casual | $4.64M | $4.67M | $4.64M | $4.67M | 16 / 16 | Operator | 0 | 0 | 3 | $0 | $0 |
+| 365 | criminal | $72.69M | $79.13M | $72.98M | $79.42M | 112 / 119 | Business owner | 2 | 5 | 8 | $0 | $0 |
+| 365 | daily | $3.41M | $3.51M | $3.41M | $3.51M | 14 / 14 | Operator | 0 | 0 | 0 | $0 | $0 |
+| 365 | grinder | $189.85M | $192.44M | $190.98M | $193.60M | 100 / 100 | Business owner | 1 | 3 | 16 | $0 | $0 |
+| 365 | idle | $53.10M | $54.10M | $54.03M | $55.02M | 66 / 66 | Business owner | 2 | 2 | 10 | $0 | $0 |
+
+### Money supply and inflation indicators
+
+Money = cash + bank + dirty cash + stash of all simulated players. Growth is per day over the previous checkpoint (the game's target, `empire.money_target_growth`, is 4 %/day per active player). Basket = average market mid price / base price over all goods (1.00 = base prices).
+
+| day | money | per player | growth/day since prev. | price index | market basket | businesses | live events |
+|---|---|---|---|---|---|---|---|
+| 1 | $66K | $5,541 |  | 1.000 | 1.000 | 0 | 2 |
+| 7 | $1.05M | $87K | 58.3 % | 3.000 | 3.000 | 1 | 0 |
+| 30 | $12.42M | $1.04M | 11.4 % | 3.000 | 3.000 | 8 | 2 |
+| 90 | $105.48M | $8.79M | 3.6 % | 0.800 | 0.800 | 12 | 2 |
+| 365 | $653.14M | $54.43M | 0.7 % | 0.800 | 0.800 | 16 | 3 |
+
+`economy_stats` rows written by `emp_economy_tick`: 8760; price index range 0.8 .. 3.
+
+### Money created and destroyed (sources and sinks)
+
+Cumulative to each checkpoint, all styles. `empire` rows are the game's own hourly book (`emp_flows`; `dirty` is crime money as earned, and laundering books it out again as `dirty` minus and `laundered` plus). `ledger` rows are the older economy's cash ledger for kinds the empire book does not carry (rent, property income, jobs, purchases, ...; cash/bank transfers left out). Market and business sales to NPCs, activities, daily rewards etc. create money; running costs, salaries, supplies bought from the NPC market, research, setup costs destroy it. Player-to-player trades move it.
+
+| book | category | to day 1 | to day 7 | to day 30 | to day 90 | to day 365 |
+|---|---|---|---|---|---|---|
+| empire | activities | $6,183 | $2.06M | $19.60M | $81.18M | $472.19M |
+| empire | laundered | $0 | $17K | $3.43M | $23.21M | $138.31M |
+| empire | daily | $6,900 | $710K | $4.81M | $19.92M | $80.18M |
+| empire | fines | -$798 | -$2,132 | -$82K | -$2.11M | -$20.31M |
+| empire | business | $0 | $33K | $959K | $4.85M | $14.29M |
+| empire | business_upgrade | $0 | -$484K | -$4.29M | -$9.27M | -$12.60M |
+| empire | headquarters | $0 | -$96K | -$7.25M | -$8.24M | -$9.80M |
+| empire | daily_spin | $4,370 | $296K | $704K | $2.05M | $8.49M |
+| empire | salaries | -$537 | -$25K | -$397K | -$1.60M | -$6.52M |
+| empire | supplies | $0 | -$12K | -$297K | -$1.99M | -$5.91M |
+| empire | research | -$16K | -$1.69M | -$4.87M | -$5.82M | -$5.82M |
+| ledger | income | $0 | $43K | $1.25M | $5.05M | $5.36M |
+| empire | achievements | $8,500 | $358K | $1.10M | $2.38M | $4.30M |
+| ledger | bills | $0 | -$2,953 | -$117K | -$989K | -$3.82M |
+| ledger | purchase | $0 | -$81K | -$1.45M | -$2.42M | -$3.40M |
+| empire | repairs | $0 | -$54K | -$348K | -$810K | -$1.80M |
+| empire | market | $536 | $15K | $127K | $522K | $1.32M |
+| ledger | rent | -$4,140 | -$30K | -$125K | -$363K | -$1.25M |
+| empire | objectives | $1,108 | $23K | $168K | $514K | $1.21M |
+| empire | robbery | $0 | $0 | -$17K | -$22K | -$1.03M |
+| empire | contracts | $0 | $17K | $136K | $409K | $1.02M |
+| empire | vehicle | -$2,520 | -$101K | -$453K | -$585K | -$615K |
+| empire | operating | $0 | -$1,165 | -$25K | -$199K | -$505K |
+| empire | business_setup | $0 | -$18K | -$249K | -$321K | -$340K |
+| empire | collections | $0 | $4,000 | $20K | $73K | $172K |
+| empire | vehicles | $0 | -$1,255 | -$15K | -$42K | -$88K |
+| ledger | signup | $60K | $60K | $60K | $60K | $60K |
+| empire | vehicle_sale | $0 | $300 | $34K | $48K | $48K |
+| empire | hiring | -$288 | -$2,304 | -$6,968 | -$7,472 | -$10K |
+| empire | dirty | $3,183 | $0 | $6,074 | $6,074 | $6,074 |
+| ledger | confiscated | $0 | $0 | -$6,074 | -$6,074 | -$6,074 |
+|  | **in (excl. dirty)** | $88K | $3.64M | $32.41M | $140.28M | $726.95M |
+|  | **out (excl. dirty)** | -$24K | -$2.59M | -$19.99M | -$34.80M | -$73.82M |
+
+Top five sources and sinks per style over the whole run (day 1..365):
+
+| style | sources | sinks |
+|---|---|---|
+| business | business $7.15M, daily $6.59M, activities $2.79M, daily_spin $1.52M, income $1.51M | business_upgrade -$4.83M, headquarters -$2.54M, supplies -$2.54M, bills -$1.95M, purchase -$1.56M |
+| casual | daily $6.00M, daily_spin $1.82M, activities $1.37M, achievements $396K, collections $22K | rent -$263K, research -$83K, vehicle -$3,543, vehicles -$763, repairs -$421 |
+| criminal | laundered $138.31M, daily $23.93M, daily_spin $6.73M, income $1.89M, market $1.32M | fines -$20.31M, salaries -$3.43M, supplies -$1.34M, bills -$1.19M, purchase -$780K |
+| daily | daily $5.42M, daily_spin $1.33M, achievements $286K, collections $30K, signup $10K | rent -$263K |
+| grinder | activities $374.90M, daily $22.67M, business $4.78M, income $1.90M, achievements $1.26M | daily_spin -$7.29M, headquarters -$7.25M, business_upgrade -$4.15M, research -$1.82M, repairs -$1.73M |
+| idle | activities $93.13M, daily $15.56M, daily_spin $4.37M, business $1.20M, achievements $542K | business_upgrade -$3.62M, research -$1.62M, salaries -$1.46M, purchase -$780K, supplies -$486K |
+
+### Market prices (NPC market mid price in the test city)
+
+| good | category | base | day 1 | day 7 | day 30 | day 90 | day 365 | units traded | trades |
+|---|---|---|---|---|---|---|---|---|---|
+| produce | raw | 18 | 18.00 (1.00x) | 54.00 (3.00x) | 54.00 (3.00x) | 14.40 (0.80x) | 14.40 (0.80x) | 1185 | 120 |
+| flour | raw | 14 | 14.00 (1.00x) | 42.00 (3.00x) | 42.00 (3.00x) | 11.20 (0.80x) | 11.20 (0.80x) | 195923 | 49979 |
+| coffee_beans | raw | 30 | 30.00 (1.00x) | 90.00 (3.00x) | 90.00 (3.00x) | 24.00 (0.80x) | 24.00 (0.80x) | 1284 | 110 |
+| grain | raw | 10 | 10.00 (1.00x) | 30.00 (3.00x) | 30.00 (3.00x) | 8.00 (0.80x) | 8.00 (0.80x) | 104528 | 36563 |
+| fabric | raw | 22 | 22.00 (1.00x) | 66.00 (3.00x) | 66.00 (3.00x) | 17.60 (0.80x) | 17.60 (0.80x) | 1335 | 114 |
+| scrap_metal | raw | 8 | 8.00 (1.00x) | 24.00 (3.00x) | 24.00 (3.00x) | 6.40 (0.80x) | 6.40 (0.80x) | 158 | 13 |
+| chemicals | raw | 35 | 35.00 (1.00x) | 105.00 (3.00x) | 105.00 (3.00x) | 28.00 (0.80x) | 28.00 (0.80x) | 289 | 20 |
+| auto_parts | component | 60 | 60.00 (1.00x) | 180.00 (3.00x) | 180.00 (3.00x) | 48.00 (0.80x) | 48.00 (0.80x) | 0 | 0 |
+| circuit_boards | component | 90 | 90.00 (1.00x) | 270.00 (3.00x) | 270.00 (3.00x) | 72.00 (0.80x) | 72.00 (0.80x) | 0 | 0 |
+| coffee | product | 4.5 | 4.50 (1.00x) | 13.50 (3.00x) | 13.50 (3.00x) | 3.60 (0.80x) | 3.60 (0.80x) | 0 | 0 |
+| baked_goods | product | 3.5 | 3.50 (1.00x) | 10.50 (3.00x) | 10.50 (3.00x) | 2.80 (0.80x) | 2.80 (0.80x) | 0 | 0 |
+| meals | product | 16 | 16.00 (1.00x) | 48.00 (3.00x) | 48.00 (3.00x) | 12.80 (0.80x) | 12.80 (0.80x) | 0 | 0 |
+| beer | product | 6 | 6.00 (1.00x) | 18.00 (3.00x) | 18.00 (3.00x) | 4.80 (0.80x) | 4.80 (0.80x) | 0 | 0 |
+| liquor | product | 22 | 22.00 (1.00x) | 66.00 (3.00x) | 66.00 (3.00x) | 17.60 (0.80x) | 17.60 (0.80x) | 0 | 0 |
+| clothing | product | 40 | 40.00 (1.00x) | 120.00 (3.00x) | 120.00 (3.00x) | 32.00 (0.80x) | 32.00 (0.80x) | 0 | 0 |
+| gadgets | product | 180 | 180.00 (1.00x) | 540.00 (3.00x) | 540.00 (3.00x) | 144.00 (0.80x) | 144.00 (0.80x) | 0 | 0 |
+| stolen_goods | contraband | 55 | 55.00 (1.00x) | 165.00 (3.00x) | 165.00 (3.00x) | 44.00 (0.80x) | 44.00 (0.80x) | 27920 | 1202 |
+| counterfeits | contraband | 70 | 70.00 (1.00x) | 210.00 (3.00x) | 210.00 (3.00x) | 56.00 (0.80x) | 56.00 (0.80x) | 0 | 0 |
+| untaxed_cigarettes | contraband | 45 | 45.00 (1.00x) | 135.00 (3.00x) | 135.00 (3.00x) | 36.00 (0.80x) | 36.00 (0.80x) | 427 | 9 |
+| bootleg_liquor | contraband | 30 | 30.00 (1.00x) | 90.00 (3.00x) | 90.00 (3.00x) | 24.00 (0.80x) | 24.00 (0.80x) | 51731 | 13482 |
+| tailored_suit | product | 220 | 220.00 (1.00x) | 660.00 (3.00x) | 660.00 (3.00x) | 176.00 (0.80x) | 176.00 (0.80x) | 0 | 0 |
+| gift_hamper | product | 110 | 110.00 (1.00x) | 330.00 (3.00x) | 330.00 (3.00x) | 88.00 (0.80x) | 88.00 (0.80x) | 0 | 0 |
+| craft_gin | product | 75 | 75.00 (1.00x) | 225.00 (3.00x) | 225.00 (3.00x) | 60.00 (0.80x) | 60.00 (0.80x) | 0 | 0 |
+| performance_kit | component | 480 | 480.00 (1.00x) | 1440.00 (3.00x) | 1440.00 (3.00x) | 384.00 (0.80x) | 384.00 (0.80x) | 0 | 0 |
+| smartphone | product | 520 | 520.00 (1.00x) | 1560.00 (3.00x) | 1560.00 (3.00x) | 416.00 (0.80x) | 416.00 (0.80x) | 0 | 0 |
+| designer_bag | contraband | 340 | 340.00 (1.00x) | 1020.00 (3.00x) | 1020.00 (3.00x) | 272.00 (0.80x) | 272.00 (0.80x) | 0 | 0 |
+| tool_kit | equipment | 160 | 160.00 (1.00x) | 480.00 (3.00x) | 480.00 (3.00x) | 128.00 (0.80x) | 128.00 (0.80x) | 0 | 0 |
+| burner_phone | equipment | 130 | 130.00 (1.00x) | 390.00 (3.00x) | 390.00 (3.00x) | 104.00 (0.80x) | 104.00 (0.80x) | 0 | 0 |
+| body_armor | equipment | 420 | 420.00 (1.00x) | 1260.00 (3.00x) | 1260.00 (3.00x) | 336.00 (0.80x) | 336.00 (0.80x) | 0 | 0 |
+
+### Time to milestones (simulated day reached; median of the players who reached it, and how many did)
+
+| milestone | business | casual | criminal | daily | grinder | idle |
+|---|---|---|---|---|---|---|
+| first vehicle | 1 (2/2) | 1 (2/2) | 8 (2/2) | - (0/2) | 1 (2/2) | - (0/2) |
+| first research done | 4 (2/2) | 3 (2/2) | 3 (2/2) | - (0/2) | 1 (2/2) | 1 (2/2) |
+| first staff hired | - (0/2) | - (0/2) | 10 (2/2) | - (0/2) | 1 (2/2) | 2 (2/2) |
+| first property bought | 34 (2/2) | - (0/2) | 26 (2/2) | - (0/2) | 6 (2/2) | 24 (2/2) |
+| first business | 34 (2/2) | - (0/2) | 26 (2/2) | - (0/2) | 6 (2/2) | 24 (2/2) |
+| first loan | - (0/2) | - (0/2) | - (0/2) | - (0/2) | - (0/2) | - (0/2) |
+| first automation | - (0/2) | - (0/2) | 10 (2/2) | - (0/2) | 2 (2/2) | 5 (2/2) |
+| level 3 | 12 (2/2) | 9 (2/2) | 6 (2/2) | 14 (2/2) | 2 (2/2) | 6 (2/2) |
+| level 5 | 28 (2/2) | 30 (2/2) | 10 (2/2) | 45 (2/2) | 4 (2/2) | 8 (2/2) |
+| level 7 | 48 (2/2) | 62 (2/2) | 12 (2/2) | 86 (2/2) | 5 (2/2) | 12 (2/2) |
+| level 10 | 93 (2/2) | 126 (2/2) | 16 (2/2) | 182 (2/2) | 8 (2/2) | 18 (2/2) |
+| rank: hustler | 4 (2/2) | 4 (2/2) | 3 (2/2) | 4 (2/2) | 2 (2/2) | 5 (2/2) |
+| rank: operator | 28 (2/2) | 30 (2/2) | 10 (2/2) | 45 (2/2) | 4 (2/2) | 8 (2/2) |
+| rank: business owner | 48 (2/2) | - (0/2) | 26 (2/2) | - (0/2) | 6 (2/2) | 24 (2/2) |
+| rank: boss | 116 (2/2) | - (0/2) | - (0/2) | - (0/2) | - (0/2) | - (0/2) |
+| rank: tycoon | - (0/2) | - (0/2) | - (0/2) | - (0/2) | - (0/2) | - (0/2) |
+| net worth $100K | 28 (2/2) | 14 (2/2) | 12 (2/2) | 8 (2/2) | 4 (2/2) | 6 (2/2) |
+| net worth $1M | 100 (2/2) | 56 (2/2) | 26 (2/2) | 64 (2/2) | 14 (2/2) | 24 (2/2) |
+| evicted | - (0/2) | - (0/2) | 20 (1/2) | - (0/2) | - (0/2) | 92 (2/2) |
+| jailed | - (0/2) | - (0/2) | 22 (2/2) | - (0/2) | - (0/2) | - (0/2) |
+
+### Errors raised by the game functions (bugs)
+
+None: no call raised anything other than an `api_fail` refusal.
+
+### Calls made
+
+| call | ok | refused | error |
+|---|---|---|---|
+| POST market/sell | 1724 | 67310 | 0 |
+| POST activities/start | 61249 | 64 | 0 |
+| GET overview | 14600 | 0 | 0 |
+| GET contracts | 11676 | 0 | 0 |
+| GET goals | 10220 | 0 | 0 |
+| run_income | 8760 | 0 | 0 |
+| run_rent | 8760 | 0 | 0 |
+| run_bills | 8760 | 0 | 0 |
+| emp_sweep | 8760 | 0 | 0 |
+| job_settle_all | 8760 | 0 | 0 |
+| POST daily/spin | 7403 | 0 | 0 |
+| api_buy (property) | 20 | 7084 | 0 |
+| places_use (bank withdraw) | 1544 | 3060 | 0 |
+| POST daily/claim | 4380 | 0 | 0 |
+| POST contracts/accept | 3511 | 0 | 0 |
+| POST goals/claim | 1906 | 0 | 0 |
+| POST bank/borrow | 0 | 614 | 0 |
+| POST vehicles/repair | 564 | 0 | 0 |
+| POST business/upgrade | 432 | 0 | 0 |
+| POST hq/upgrade | 108 | 0 | 0 |
+| POST research/start | 102 | 0 | 0 |
+| POST staff/hire | 44 | 0 | 0 |
+| GET staff | 44 | 0 | 0 |
+| POST vehicles/buy | 31 | 1 | 0 |
+| POST staff/assign | 30 | 0 | 0 |
+| POST business/open | 16 | 4 | 0 |
+| rent_home | 12 | 0 | 0 |
+| POST vehicles/sell | 7 | 0 | 0 |
+| places_make | 6 | 0 | 0 |
+| POST business/toggle | 4 | 0 | 0 |
+| POST hq/set | 4 | 0 | 0 |
+
+Most frequent refusals (`api_fail`; numbers in messages replaced by #). The simulated players only try what they believe is allowed, so frequent refusals point at rules the client cannot see in advance:
+
+| style | call | status | message | times |
+|---|---|---|---|---|
+| grinder | POST market/sell | 403 | go to a store first | 41904 |
+| business | POST market/sell | 403 | go to a store first | 9771 |
+| casual | POST market/sell | 403 | go to a store first | 7066 |
+| grinder | api_buy (property) | 402 | not enough cash | 6331 |
+| idle | POST market/sell | 403 | go to a store first | 3611 |
+| grinder | places_use (bank withdraw) | 409 | closed: open #:# to #:# | 2871 |
+| criminal | POST market/sell | 403 | go to a store first | 2815 |
+| idle | api_buy (property) | 402 | not enough cash | 697 |
+| criminal | POST market/sell | 409 | Goldtooth Exchange is closed | 620 |
+| criminal | POST market/sell | 409 | Goldtooth Pawn is closed | 613 |
+| business | POST bank/borrow | 403 | go to a bank first | 501 |
+| criminal | POST market/sell | 403 | go to a pawn shop to deal in that | 416 |
+| criminal | POST market/sell | 409 | Nook Store is closed | 209 |
+| criminal | POST market/sell | 409 | Nook Mercantile is closed | 203 |
+| idle | places_use (bank withdraw) | 409 | closed: open #:# to #:# | 168 |
+| grinder | POST bank/borrow | 403 | go to a bank first | 99 |
+| criminal | POST activities/start | 423 | you are in jail | 64 |
+| criminal | api_buy (property) | 402 | not enough cash | 40 |
+| criminal | POST market/sell | 409 | Bramble Goods is closed | 25 |
+| business | api_buy (property) | 402 | not enough cash | 16 |
+| business | places_use (bank withdraw) | 409 | closed: open #:# to #:# | 16 |
+| criminal | POST bank/borrow | 403 | go to a bank first | 14 |
+| criminal | POST market/sell | 409 | Bramble Sundries is closed | 11 |
+| criminal | POST market/sell | 409 | Lucky Find Pawn is closed | 10 |
+| grinder | POST market/sell | 409 | Morning Bell Grocer is closed | 9 |
+| criminal | POST market/sell | 409 | Twinpine Sundries is closed | 8 |
+| grinder | POST market/sell | 409 | Lantern Deli is closed | 7 |
+| casual | POST market/sell | 409 | Sunrise Pantry is closed | 6 |
+| criminal | places_use (bank withdraw) | 409 | closed: open #:# to #:# | 5 |
+| business | POST business/open | 409 | there is already a business there | 4 |
+
+Daily wheel: spins by source, what bought spins cost, and the cash prizes they paid:
+
+| source | spins | paid | cash prizes |
+|---|---|---|---|
+| bonus | 2297 | $0 | $6.80M |
+| bought | 726 | $18.14M | $3.10M |
+| free | 4380 | $0 | $14.07M |
 <!-- sim:end -->
