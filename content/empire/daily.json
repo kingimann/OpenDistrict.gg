@@ -1,0 +1,22 @@
+{
+  "rewards": [
+    {"day": 1, "label": "Pocket money", "cash": 500, "xp": 20, "energy": 10},
+    {"day": 2, "label": "Groceries", "cash": 750, "xp": 30, "goods": {"produce": 10, "flour": 10}},
+    {"day": 3, "label": "Bonus spin", "cash": 1000, "xp": 40, "spins": 1},
+    {"day": 4, "label": "Pick-me-up", "cash": 1500, "xp": 50, "energy": 25},
+    {"day": 5, "label": "Supplies", "cash": 2000, "xp": 60, "goods": {"coffee_beans": 10, "fabric": 10}},
+    {"day": 6, "label": "Lucky find", "cash": 3000, "xp": 80, "collectible": 2},
+    {"day": 7, "label": "Big week", "cash": 6000, "xp": 150, "energy": 50, "spins": 2, "collectible": 3}
+  ],
+  "wheel": [
+    {"code": "cash_s", "label": "Small cash", "kind": "cash", "amount": 300, "weight": 26, "color": "#3d8b5a"},
+    {"code": "energy", "label": "Energy drink", "kind": "energy", "amount": 30, "weight": 16, "color": "#d9a43a"},
+    {"code": "xp", "label": "Experience", "kind": "xp", "amount": 60, "weight": 16, "color": "#4f74c9"},
+    {"code": "goods", "label": "Crate of goods", "kind": "goods", "amount": 15, "weight": 12, "color": "#8a6a4a"},
+    {"code": "cash_m", "label": "Cash bundle", "kind": "cash", "amount": 1200, "weight": 12, "color": "#2f7a4a"},
+    {"code": "research", "label": "Research boost", "kind": "research", "amount": 2, "weight": 7, "color": "#8b5ac9"},
+    {"code": "spin", "label": "Spin again", "kind": "spins", "amount": 1, "weight": 6, "color": "#c95a8b"},
+    {"code": "collect", "label": "Collectible", "kind": "collectible", "amount": 2, "weight": 4, "color": "#3aa6b9"},
+    {"code": "jackpot", "label": "Jackpot", "kind": "jackpot", "amount": 25000, "weight": 1, "color": "#e0b020"}
+  ]
+}

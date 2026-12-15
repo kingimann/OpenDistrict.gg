@@ -13,6 +13,7 @@ export interface Who {
   id: string; role: Role; mood: Mood; pose?: Pose | undefined;
   skin?: string | undefined; hair?: string | undefined; top?: string | undefined; bag?: boolean | undefined;
   headphones?: boolean | undefined; job?: Job | undefined; age?: "young" | "adult" | "older" | "elderly" | undefined;
+  outfit?: Partial<Look> | undefined;   // what they wear, over what the seed picks (the player's own clothes: inventory.ts)
 }
 
 // ---- deterministic randomness
@@ -107,7 +108,7 @@ function hand(x: number, y: number, skin: string, side: 1 | -1, k = 1): string {
 // ---- a figure: the SVG (with named groups the animator turns) and what the animator needs to know
 export interface Figure { svg: string; view: "front" | "side"; look: Look; pose: Pose; mood: Mood; seed: number }
 export function figure(o: Who, height = 220): Figure {
-  const L = lookOf(o);
+  const L: Look = { ...lookOf(o), ...(o.outfit ?? {}) };
   const pose: Pose = o.pose ?? "idle";
   const view = pose === "walk" || pose === "run" ? "side" : "front";
   const uid = "f" + (hash(o.id + pose) % 1e7);

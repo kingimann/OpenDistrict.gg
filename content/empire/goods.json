@@ -1,0 +1,22 @@
+[
+  {"code": "produce", "name": "Fresh produce", "category": "raw", "volume": 1, "base_price": 18, "depth": 800, "description": "Crates of vegetables and fruit from the wholesale market."},
+  {"code": "flour", "name": "Flour", "category": "raw", "volume": 1, "base_price": 14, "depth": 900, "description": "Sacks of flour."},
+  {"code": "coffee_beans", "name": "Coffee beans", "category": "raw", "volume": 0.5, "base_price": 30, "depth": 600, "description": "Sacks of roasted beans."},
+  {"code": "grain", "name": "Grain", "category": "raw", "volume": 1, "base_price": 10, "depth": 1200, "description": "Bulk grain for brewing and distilling."},
+  {"code": "fabric", "name": "Fabric", "category": "raw", "volume": 1, "base_price": 22, "depth": 700, "description": "Bolts of cloth."},
+  {"code": "scrap_metal", "name": "Scrap metal", "category": "raw", "volume": 2, "base_price": 8, "depth": 1500, "description": "Whatever metal people throw away."},
+  {"code": "chemicals", "name": "Industrial chemicals", "category": "raw", "volume": 1, "base_price": 35, "depth": 400, "description": "Cleaning and processing chemicals."},
+  {"code": "auto_parts", "name": "Auto parts", "category": "component", "volume": 1.5, "base_price": 60, "depth": 500, "description": "Rebuilt and salvaged car parts."},
+  {"code": "circuit_boards", "name": "Circuit boards", "category": "component", "volume": 0.2, "base_price": 90, "depth": 300, "description": "Assembled electronics."},
+  {"code": "coffee", "name": "Coffee", "category": "product", "volume": 0.05, "base_price": 4.5, "depth": 3000, "description": "Cups of coffee."},
+  {"code": "baked_goods", "name": "Baked goods", "category": "product", "volume": 0.1, "base_price": 3.5, "depth": 3000, "description": "Bread, pastries, cakes."},
+  {"code": "meals", "name": "Meals", "category": "product", "volume": 0.2, "base_price": 16, "depth": 1500, "description": "Restaurant plates."},
+  {"code": "beer", "name": "Beer", "category": "product", "volume": 0.1, "base_price": 6, "depth": 2500, "description": "Bottles and pints."},
+  {"code": "liquor", "name": "Liquor", "category": "product", "volume": 0.2, "base_price": 22, "depth": 1000, "description": "Spirits by the bottle."},
+  {"code": "clothing", "name": "Clothing", "category": "product", "volume": 0.3, "base_price": 40, "depth": 900, "description": "Shirts, jackets, jeans."},
+  {"code": "gadgets", "name": "Gadgets", "category": "product", "volume": 0.3, "base_price": 180, "depth": 250, "description": "Small electronics, own brand."},
+  {"code": "stolen_goods", "name": "Stolen goods", "category": "contraband", "volume": 0.5, "base_price": 55, "legal": false, "depth": 300, "description": "No receipts. Fences pay less than shops."},
+  {"code": "counterfeits", "name": "Counterfeit designer goods", "category": "contraband", "volume": 0.3, "base_price": 70, "legal": false, "depth": 300, "description": "Look right from a distance."},
+  {"code": "untaxed_cigarettes", "name": "Untaxed cigarettes", "category": "contraband", "volume": 0.2, "base_price": 45, "legal": false, "depth": 400, "description": "Cartons that skipped the tax stamp."},
+  {"code": "bootleg_liquor", "name": "Bootleg liquor", "category": "contraband", "volume": 0.2, "base_price": 30, "legal": false, "depth": 500, "description": "Distilled without a licence."}
+]

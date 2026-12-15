@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OpenDistrict.gg: character art direction, three concepts</title>
+<style>
+  :root { --bg: #16161a; --panel: #202026; --ink: #ece6da; --muted: #9a958c; --line: #33333b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 system-ui, sans-serif; }
+  header { padding: 28px 36px 8px; }
+  h1 { margin: 0 0 4px; font-size: 22px; letter-spacing: .02em; }
+  header p { margin: 0; color: var(--muted); max-width: 900px; }
+  .concept { display: grid; grid-template-columns: 300px 150px 1fr; gap: 18px; margin: 22px 36px; padding: 20px; background: var(--panel); border-radius: 10px; border: 1px solid var(--line); }
+  .concept h2 { margin: 0; font-size: 18px; }
+  .concept h2 small { font-weight: 400; color: var(--muted); font-size: 13px; margin-left: 6px; }
+  .stage { background: linear-gradient(#2a2a31, #1d1d22 78%, #141417); border-radius: 8px; position: relative; overflow: hidden; }
+  .stage.light { background: linear-gradient(#d9d4ca, #c9c3b6 78%, #b4ad9f); }
+  .sil { background: #e8e3d8; border-radius: 8px; display: flex; align-items: flex-end; justify-content: center; }
+  .sil svg { filter: brightness(0); }
+  .notes h3 { margin: 12px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .notes p, .notes li { margin: 0 0 4px; }
+  .notes ul { margin: 0; padding-left: 18px; }
+  .chips { display: flex; gap: 6px; margin-top: 6px; }
+  .chips i { width: 22px; height: 22px; border-radius: 4px; border: 1px solid #0006; display: inline-block; }
+  .exploded { background: #1a1a1f; border-radius: 8px; margin-top: 10px; }
+  .lineup { margin: 22px 36px 40px; padding: 20px; background: var(--panel); border-radius: 10px; border: 1px solid var(--line); }
+  .lineup .row { display: flex; gap: 40px; align-items: flex-end; justify-content: center; background: #e8e3d8; border-radius: 8px; padding: 16px 0 0; }
+  .lineup .row svg { filter: brightness(0); }
+  .lineup .row.colour { background: linear-gradient(#2a2a31, #1d1d22 78%, #141417); }
+  .lineup .row.colour svg { filter: none; }
+  footer { color: var(--muted); margin: 0 36px 40px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>OpenDistrict.gg: character art direction, three concepts</h1>
+  <p>Three original interpretations of one direction: a mature, gritty, hand-illustrated urban comic-book look with
+  Flash-era RPG animation. Characters stand side-on with torso depth, inked with variable-weight lines and hard-edged
+  cel shadows, and are built from separate parts on a 2D skeleton. Each concept has its own face structure, proportions,
+  shading treatment and personality, and reads as a black silhouette. Pick one (or a mix) and it becomes the standard
+  for every character, NPC, clothing item and animation.</p>
+</header>
+<main id="main"></main>
+<section class="lineup">
+  <h2 style="margin:0 0 10px;font-size:16px">Line-up: heights, builds and silhouettes side by side</h2>
+  <div class="row colour" id="lineup-c"></div>
+  <div style="height:10px"></div>
+  <div class="row" id="lineup-s"></div>
+</section>
+<footer>Every part is a separate group with a named pivot (head, neck, torso, pelvis, upper arm, forearm, hand, thigh, shin, foot, plus
+hair, beard and accessory layers), drawn so the joints overlap cleanly when rotated. The exploded view under each concept shows the parts.
+Drawn as SVG by code in this file; no reference art was traced or reproduced.</footer>
+<script>
+// ===================================================================================================================
+// A tiny drawing kit: smooth shapes from points, limbs with muscle profiles, variable-weight ink, hard clipped shadows.
+// ===================================================================================================================
+const f = (n) => Math.round(n * 10) / 10;
+let UID = 0;
+function shade(hex, k) { // k < 0 darker, k > 0 lighter
+  const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k));
+  return "#" + c.map((v) => Math.max(0, Math.min(255, v)).toString(16).padStart(2, "0")).join("");
+}
+function mix(a, b, t) { const x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16); return "#" + [16, 8, 0].map((s) => Math.round(((x >> s) & 255) * (1 - t) + ((y >> s) & 255) * t).toString(16).padStart(2, "0")).join(""); }
+// points: [x, y] smooth, [x, y, 1] a sharp corner. Catmull-Rom through them.
+function smooth(pts, closed = true) {
+  const n = pts.length, P = (i) => pts[closed ? (i + n) % n : Math.max(0, Math.min(n - 1, i))];
+  let d = `M${f(pts[0][0])} ${f(pts[0][1])}`;
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
+    const c1 = p1[2] ? p1 : [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+    const c2 = p2[2] ? p2 : [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += ` C${f(c1[0])} ${f(c1[1])} ${f(c2[0])} ${f(c2[1])} ${f(p2[0])} ${f(p2[1])}`;
+  }
+  return d + (closed ? "Z" : "");
+}
+// A limb from joint a to joint b. front[] / back[]: half-widths at evenly spaced points along it, on the side the
+// character faces (front) and behind. Returns the outline points (for shapes) and helpers for shadow and highlight.
+function limbPts(a, b, front, back, capA = 0.5, capB = 0.6) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, nx = uy, ny = -ux;
+  // nx,ny points to the left of the direction of travel; for a limb hanging down that is +x (the front)
+  const k = front.length - 1, at = (t, w) => [a[0] + dx * t + nx * w, a[1] + dy * t + ny * w];
+  const fr = front.map((w, i) => at(i / k, w)), bk = back.map((w, i) => at(i / k, -w));
+  const endW = (front[k] + back[k]) / 2, startW = (front[0] + back[0]) / 2;
+  const tipB = [b[0] + ux * endW * capB + nx * (front[k] - back[k]) / 2, b[1] + uy * endW * capB + ny * (front[k] - back[k]) / 2];
+  const tipA = [a[0] - ux * startW * capA + nx * (front[0] - back[0]) / 2, a[1] - uy * startW * capA + ny * (front[0] - back[0]) / 2];
+  const outline = [tipA, ...fr, tipB, ...bk.reverse()];
+  // the shadow: from the back edge to a line part-way across
+  const sh = (s) => { const inner = front.map((w, i) => at(i / k, -back[i] + (w + back[i]) * s)); return [tipA, ...inner, tipB, ...back.map((w, i) => at(i / k, -w)).reverse()]; };
+  const hl = (s) => front.map((w, i) => at(i / k, w * s));
+  return { outline, sh, hl, at, L, ux, uy, nx, ny };
+}
+// A part: an inked, filled, shaded shape. ink: line weight; the ink layer sits under the fill, nudged down-right, so lines are heavier on
+// the shadow side and lighter toward the light (variable weight without per-point widths).
+function part(o) {
+  const id = "p" + (++UID), d = o.d;
+  const inkCol = o.inkCol || "#120e0c", w = o.ink ?? 2.4, nud = o.nudge ?? [0.55, 0.75];
+  let s = `<g data-part="${o.name || ""}"${o.pivot ? ` data-pivot="${o.pivot.map(f).join(" ")}"` : ""}>`;
+  s += `<clipPath id="${id}"><path d="${d}"/></clipPath>`;
+  if (w > 0) {
+    s += `<path d="${d}" fill="${inkCol}" stroke="${inkCol}" stroke-width="${w}" stroke-linejoin="round" transform="translate(${nud[0]} ${nud[1]})"/>`;
+    s += `<path d="${d}" fill="${inkCol}" stroke="${inkCol}" stroke-width="${w * 0.7}" stroke-linejoin="round"/>`;
+  }
+  s += `<path d="${d}" fill="${o.fill}"/>`;
+  s += `<g clip-path="url(#${id})">${(o.inside || []).join("")}</g>`;
+  s += (o.over || []).join("");
+  return s + `</g>`;
+}
+const P = (d, fill, extra = "") => `<path d="${d}" fill="${fill}" ${extra}/>`;
+const L = (d, col, w = 1, extra = "") => `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`;
+const line = (pts, col, w = 1, extra = "") => L(smooth(pts, false), col, w, extra);
+
+// a limb part with a hard shadow, optional highlight and folds; trt: the character's shading treatment
+function limb(T, name, a, b, front, back, fill, extra = {}) {
+  const g = limbPts(a, b, front, back, extra.capA, extra.capB);
+  const k = front.length - 1, band = (s0, s1) => {   // a strip inside the front edge, tapering at both ends
+    const outer = front.map((w, i) => g.at(i / k, w * (s1 + (1 - s1) * (1 - Math.sin(Math.PI * (0.08 + 0.84 * i / k))) * 0.6)));
+    const inner = front.map((w, i) => g.at(i / k, w * s0)).reverse();
+    return smooth([...outer, ...inner]);
+  };
+  // layered cel: a lit band, the base, a hard shadow, a deeper core shadow inside it, reflected light at the very back edge
+  const inside = [P(band(0.48, 0.86), shade(fill, T.light ?? 0.14)),
+    P(smooth(g.sh(T.shadow), true), shade(fill, T.dark), T.shadowExtra || ""),
+    P(smooth(g.sh(T.shadow * 0.42), true), shade(fill, T.dark * (T.core ?? 1.6))),
+    k > 2 ? line(back.map((w, i) => g.at(i / k, -w * 0.8)).slice(1, -1), shade(fill, T.dark * 0.35), 1.1, `opacity=".75"`) : ""];
+  if (T.halftone) inside.push(P(smooth(g.sh(T.shadow * 0.75), true), "url(#halftone)", `opacity=".5"`));
+  if (T.hatch) inside.push(hatch(g, T));
+  if (T.rim) inside.push(line(g.outline.slice(front.length + 1).map((p) => [p[0] - g.nx * 0.6, p[1] - g.ny * 0.6]), T.rim, 1.6, `opacity=".85"`));
+  if (T.hl) inside.push(line(g.hl(0.62), shade(fill, 0.35), 1.1, `opacity="${T.hl}"`));
+  for (const fold of extra.folds || []) inside.push(fold(g));
+  return part({ name, pivot: a, d: smooth(g.outline), fill, ink: extra.ink ?? T.ink, inside, over: extra.over ? [extra.over(g)] : [] });
+}
+function joint(T, a, j, b, w, fill, crease = true) {
+  const u = (p, q, d) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [p[0] + (q[0] - p[0]) * d / l, p[1] + (q[1] - p[1]) * d / l]; };
+  const p0 = u(j, a, 7), p1 = u(j, b, 7), m = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2];
+  let s = limb({ ...T, hatch: false, rim: false }, "jointCover", p0, p1, [w, w * 1.02, w], [w, w * 1.02, w], fill, { ink: 0, capA: 0.1, capB: 0.1 }).replace('data-part="jointCover"', 'data-part="jointCover" data-of="' + (crease ? "j" : "") + '"');
+  if (crease) { const d = [p1[0] - p0[0], p1[1] - p0[1]], l = Math.hypot(...d), nx = d[1] / l, ny = -d[0] / l;
+    s += L(`M${f(j[0] + nx * w * 0.9)} ${f(j[1] + ny * w * 0.9)} q${f(-nx * w * 0.5 + d[0] * 0.12)} ${f(-ny * w * 0.5 + d[1] * 0.12)} ${f(-nx * w * 0.9)} ${f(-ny * w * 0.9)}`, "#000", 0.9, `opacity=".4"`); }
+  return s;
+}
+function hatch(g, T) { // short parallel strokes along the shadow edge (gritty treatment)
+  let s = ""; const k = 9;
+  for (let i = 1; i < k; i++) { const t = i / k, p = g.at(t, 0); s += L(`M${f(p[0] - g.nx * 2)} ${f(p[1] - g.ny * 2 - 2)} l${f(-g.nx * 6 + 1.6)} ${f(-g.ny * 6 + 3.2)}`, "#120e0c", 0.7, `opacity=".55"`); }
+  return s;
+}
+// a fold: a curved crease across a limb at position t, bending toward the joint
+const fold = (t, w0, w1, bend = 3, col = "#000", wd = 0.9, op = 0.45) => (g) => {
+  const p = g.at(t, w0), q = g.at(t + 0.02, -w1), m = g.at(t - 0.04, (w0 - w1) / 2);
+  return L(`M${f(p[0])} ${f(p[1])} Q${f(m[0] - g.ux * bend)} ${f(m[1] - g.uy * bend)} ${f(q[0])} ${f(q[1])}`, col, wd, `opacity="${op}"`);
+};
+// place a shape drawn in local coordinates at (x, y), turned by deg, scaled by k
+const at = (x, y, deg, k, svg) => `<g transform="translate(${f(x)} ${f(y)}) rotate(${deg}) scale(${k})">${svg}</g>`;
+
+// ===================================================================================================================
+// CONCEPT 1: "BRICK", the enforcer. Heavy, brutal, grounded. Treatment: heavy ink, big spot-black shadows, hatching.
+// ===================================================================================================================
+function brick() {
+  const T = { ink: 3, shadow: 0.42, dark: -0.5, hatch: true, hl: 0.25 };
+  const skin = "#6e4632", jacket = "#2b2523", hood = "#6d6f72", cargo = "#4b4a3c", boot = "#3a2a20", sole = "#1c1714", gold = "#c9a043";
+  const s = [];
+  // far arm (behind the body), far leg
+  s.push(limb(T, "thighFar", [142, 236], [128, 332], [16, 17, 14, 11.5], [17, 16, 13, 11], shade(cargo, -0.25), { folds: [fold(0.8, 11, 11, 3)] }));
+  s.push(limb(T, "shinFar", [128, 332], [112, 412], [11.5, 11, 11, 12], [11.5, 12, 11, 12], shade(cargo, -0.25), { folds: [fold(0.75, 12, 12, -3), fold(0.88, 12, 12, -3)] }));
+  s.push(joint(T, [142, 236], [128, 332], [112, 412], 10.8, shade(cargo, -0.25)));
+  s.push(bootShape(T, 112, 412, shade(boot, -0.2), sole, -1));
+  // hood bunched at the back of the neck
+  s.push(part({ name: "hood", d: smooth([[104, 120], [108, 104, 1], [124, 96], [140, 102], [136, 120], [118, 128]]), fill: hood, ink: 2.6,
+    inside: [P(smooth([[104, 120], [108, 104, 1], [118, 104], [122, 122]]), shade(hood, -0.45))] }));
+  // neck: thick, traps sloping into it
+  s.push(limb(T, "neck", [132, 128], [140, 98], [11, 11], [12, 11], skin, { capA: 0.2, capB: 0.2 }));
+  // the torso: bomber jacket over a hoodie, the chest pushed forward, a seam marking the side plane (torso depth)
+  const torso = [[118, 112], [100, 130], [93, 160], [97, 200], [101, 238, 1], [163, 242, 1], [167, 214], [176, 170], [172, 138], [158, 116], [142, 108, 1]];
+  s.push(part({ name: "torso", pivot: [132, 236], d: smooth(torso), fill: jacket, ink: 3.2, inside: [
+    P(smooth([[118, 112], [100, 130], [93, 160], [97, 200], [101, 242], [128, 242], [126, 200], [128, 150], [130, 124]]), shade(jacket, -0.5)),   // side plane in shadow
+    hatchArea([[112, 140], [126, 232]], 7),
+    P(smooth([[138, 108], [156, 116], [162, 134], [154, 150], [144, 132]]), hood),   // hoodie at the open collar
+    line([[150, 122], [153, 170], [156, 238]], "#0c0a09", 1.6), line([[152.5, 122], [155.5, 170], [158.5, 238]], "#8a8478", 0.7, `stroke-dasharray="1.5 1.5"`),   // zip
+    line([[100, 228], [164, 232]], "#0c0a09", 1.4), ...[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => L(`M${104 + i * 7} 229 l0 11`, "#0c0a09", 0.8, `opacity=".7"`)),   // ribbed hem
+    line([[132, 124], [126, 180], [128, 238]], "#0c0a09", 1.4),   // side seam
+    line([[166, 150], [158, 170], [166, 190]], "#000", 1, `opacity=".5"`), line([[162, 200], [150, 214], [164, 226]], "#000", 1, `opacity=".45"`),   // leather creases
+    line([[170, 150], [166, 148]], shade(jacket, 0.5), 1.4, `opacity=".5"`), line([[174, 170], [170, 196]], shade(jacket, 0.45), 1.6, `opacity=".45"`),   // leather sheen
+  ], over: [line([[140, 116], [146, 132], [156, 142], [166, 140]], gold, 2.2), line([[140, 116], [146, 132], [156, 142], [166, 140]], "#7a5a1a", 0.8, `stroke-dasharray="1.6 1.4"`)] }));
+  // the far shoulder and arm, turned toward us: they sit in front of the chest line, in shadow
+  const jF = shade(jacket, -0.16);
+  s.push(part({ name: "shoulderFar", d: smooth([[148, 118], [166, 116], [180, 130], [179, 150], [166, 154], [156, 138]]), fill: jF, ink: 3, inside: [P(smooth([[148, 118], [156, 138], [166, 154], [160, 156], [150, 136]]), shade(jF, T.dark)), line([[160, 120], [174, 128]], shade(jacket, 0.4), 1.4, `opacity=".5"`)] }));
+  s.push(limb(T, "upperArmFar", [169, 136], [176, 198], [12.5, 13, 11, 9.5], [12.5, 12.5, 10.5, 9], jF, { folds: [fold(0.88, 9.5, 9, 4, "#000", 1.1, 0.6), fold(0.8, 9, 6, 3, "#000", 0.9, 0.5)] }));
+  s.push(limb(T, "forearmFar", [176, 198], [168, 240], [9.5, 10.5, 9, 8], [9.5, 10, 8.5, 7.5], jF, { folds: [fold(0.1, 9.5, 9.5, 3, "#000", 1.1, 0.6)] }));
+  s.push(joint(T, [169, 136], [176, 198], [168, 240], 8.6, jF));
+  // near leg
+  s.push(limb(T, "thighNear", [126, 238], [146, 330], [17, 18, 15, 12.5], [18, 17, 14, 12], cargo, { folds: [fold(0.82, 12, 12, 3), fold(0.62, 15, 0, 2, "#000", 0.8, 0.35)],
+    over: (g) => { const p = g.at(0.42, 6), q = g.at(0.64, 6); return P(`M${f(p[0] - 9)} ${f(p[1])} h14 l1 ${f(q[1] - p[1])} h-15 z`, shade(cargo, -0.12), `stroke="#120e0c" stroke-width="1.4"`) + L(`M${f(p[0] - 9)} ${f(p[1] + 4)} h14`, "#120e0c", 0.9); } }));   // cargo pocket
+  s.push(limb(T, "shinNear", [146, 330], [144, 414], [12.5, 11.5, 11.5, 13], [12, 12.5, 12, 13], cargo, { folds: [fold(0.72, 13, 13, -3), fold(0.86, 13, 13, -4)] }));
+  s.push(joint(T, [126, 238], [146, 330], [144, 414], 11.4, cargo));
+  s.push(bootShape(T, 144, 414, boot, sole, 1));
+  // near arm: big shoulder, sleeve with leather creases at the elbow, ribbed cuff, a fist
+  s.push(limb(T, "upperArmNear", [122, 130], [126, 200], [16, 16.5, 13, 11], [17, 15.5, 12, 10.5], jacket, { folds: [fold(0.86, 10, 10, 4, "#000", 1.1, 0.6)] }));
+  s.push(limb(T, "forearmNear", [126, 200], [160, 232], [11, 12, 10, 9], [10.5, 11.5, 9.5, 8.5], jacket, { folds: [fold(0.12, 11, 10, 3, "#000", 1.1, 0.6), fold(0.22, 11.5, 0, 2, "#000", 0.9, 0.5)],
+    over: (g) => { const p = g.at(0.9, 9.5), q = g.at(0.9, -9); const p2 = g.at(1.02, 9.5), q2 = g.at(1.02, -9); return P(`M${f(p[0])} ${f(p[1])} L${f(q[0])} ${f(q[1])} L${f(q2[0])} ${f(q2[1])} L${f(p2[0])} ${f(p2[1])} Z`, shade(jacket, -0.3), `stroke="#120e0c" stroke-width="1.6"`); } }));
+  s.push(fist(T, 160, 232, -52, skin, 1.12, [[gold, 2]]));
+  s.push(at(169, 236, -8, 1.2, `<g data-part="handFar">${handLocal(T, shade(skin, -0.14), "grip")}</g>`));   // the far hand wrapped round the near wrist
+  // head
+  s.push(at(140, 100, -1, 0.86, brickHead(T, skin)));
+  return { svg: s.join(""), w: 260, h: 450, rig: { hip: [132, 238], shN: [122, 130], shF: [169, 136], neck: [140, 100], swing: [0.5, 0.4], breath: 1, sway: 0.35 } };
+}
+function hatchArea(box, n) { let s = ""; const [[x0, y0], [x1, y1]] = box; for (let i = 0; i < n; i++) { const y = y0 + ((y1 - y0) * i) / n; s += L(`M${x0} ${f(y)} l${f(x1 - x0)} ${f(8)}`, "#000", 0.7, `opacity=".35"`); } return s; }
+// a tube along a centre line with half-widths ws, rounded ends: fingers, straps, braids
+function tube(pts, ws) {
+  const n = pts.length, Lf = [], Rt = [];
+  for (let i = 0; i < n; i++) {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, tx = (b[0] - a[0]) / l, ty = (b[1] - a[1]) / l;
+    Lf.push([pts[i][0] + ty * ws[i], pts[i][1] - tx * ws[i]]); Rt.push([pts[i][0] - ty * ws[i], pts[i][1] + tx * ws[i]]);
+  }
+  const dir = (p, q) => { const l = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1; return [(p[0] - q[0]) / l, (p[1] - q[1]) / l]; };
+  const de = dir(pts[n - 1], pts[n - 2]), ds = dir(pts[0], pts[1]);
+  const capE = [pts[n - 1][0] + de[0] * ws[n - 1] * 0.95, pts[n - 1][1] + de[1] * ws[n - 1] * 0.95], capS = [pts[0][0] + ds[0] * ws[0] * 0.5, pts[0][1] + ds[1] * ws[0] * 0.5];
+  return { outline: [capS, ...Lf, capE, ...Rt.slice().reverse()], Lf, Rt };
+}
+// a finger: three bones from base, starting at angle ang (degrees, SVG sense), each joint bending by curl
+function finger(T, base, ang, lens, curl, w, col, nail = true) {
+  const pts = [base]; let a = ang, p = base;
+  for (const l of lens) { const r = (a * Math.PI) / 180; p = [p[0] + Math.cos(r) * l, p[1] + Math.sin(r) * l]; pts.push(p); a += curl; }
+  const t = tube(pts, pts.map((_, i) => w * (1 - 0.09 * i)));
+  const inside = [line(t.Rt.map((q, i) => [q[0] * 0.55 + pts[i][0] * 0.45, q[1] * 0.55 + pts[i][1] * 0.45]), shade(col, T.dark * 0.9), w * 0.9)];
+  for (let i = 1; i < pts.length - 1; i++) inside.push(L(`M${f(t.Lf[i][0] * 0.7 + pts[i][0] * 0.3)} ${f(t.Lf[i][1] * 0.7 + pts[i][1] * 0.3)} L${f(t.Rt[i][0] * 0.4 + pts[i][0] * 0.6)} ${f(t.Rt[i][1] * 0.4 + pts[i][1] * 0.6)}`, shade(col, -0.35), 0.45));
+  if (nail) { const e = pts[pts.length - 1], q = pts[pts.length - 2]; inside.push(`<ellipse cx="${f(e[0] * 0.75 + q[0] * 0.25 + (t.Lf.at(-1)[0] - e[0]) * 0.35)}" cy="${f(e[1] * 0.75 + q[1] * 0.25 + (t.Lf.at(-1)[1] - e[1]) * 0.35)}" rx="${f(w * 0.5)}" ry="${f(w * 0.36)}" fill="${shade(col, 0.28)}"/>`); }
+  return part({ name: "finger", d: smooth(t.outline), fill: col, ink: Math.max(0.9, T.ink * 0.42), nudge: [0.2, 0.3], inside });
+}
+// hands, local origin at the wrist, the arm hanging down (+y), the thumb side forward (+x).
+// pose: relaxed (fingers hang and curl a little), fist (knuckles forward), grip (curled round a strap)
+function handLocal(T, skin, pose = "relaxed", rings = []) {
+  const dk = (k) => shade(skin, k), s = [];
+  const F = (base, ang, lens, curl, w, col = skin) => finger(T, base, ang, lens, curl, w, col);
+  const palm = (d, sh) => part({ name: "palm", d: smooth(d), fill: skin, ink: T.ink * 0.6, nudge: [0.3, 0.4], inside: [P(smooth(sh), dk(T.dark)), L("M-0.4 2.6 l.8 7 M2 2.4 l1.2 7.2", dk(-0.2), 0.55, `opacity=".8"`)] });
+  if (pose === "relaxed") {
+    s.push(F([-2.6, 10.4], 102, [3.6, 2.5, 2], -14, 1.35, dk(-0.24)), F([-0.4, 11.2], 97, [4.6, 3.1, 2.3], -17, 1.55, dk(-0.16)));
+    s.push(palm([[-4.2, -1], [4.6, -1.2], [6.8, 4], [6.2, 10.4], [2, 12.2], [-3.6, 11.6], [-5.2, 5]], [[-5.2, 5], [-4.2, -1], [-1.6, -1], [-2, 6], [-1.2, 11.8], [-3.6, 11.6]]));
+    s.push(F([2, 11.6], 92, [5.2, 3.5, 2.5], -19, 1.7), F([4.6, 10.4], 86, [4.9, 3.3, 2.4], -22, 1.65));
+    s.push(F([5.4, 3.2], 80, [3.4, 2.7, 2.1], -8, 1.95));
+  } else {
+    // knuckles forward: each finger runs forward from the knuckle, then turns down and back under (pinky first, the index on top)
+    const c = pose === "fist" ? 92 : 74, open = pose === "fist" ? 0 : 1.2;
+    s.push(palm([[-4.6, -1], [5, -1.4], [8, 4], [8.4, 12], [5.6, 16], [-3, 15], [-5.6, 6]], [[-5.6, 6], [-4.6, -1], [-2, -1], [-2.4, 7], [-1, 15.2], [-3, 15]]));
+    const fs = [[3, 0.82, 1.5, -0.2], [2, 0.98, 1.7, -0.12], [1, 1.04, 1.8, -0.05], [0, 1, 1.78, 0]];
+    for (const [i, len, w, dkk] of fs) s.push(F([6.2 - i * 0.3, 3.4 + i * 3.2 + open * i * 0.4], -10 + i * 5, [3.5 * len, 2.6 * len, 2 * len], c, w, dk(dkk)));
+    s.push(F([3.6, 1.4], 60, [4.2, 3.4], 34, 2.15));
+    for (const [col] of rings) s.push(L("M7.6 1.4 q.8 1.8 .4 4", col, 1.6));
+  }
+  return s.join("");
+}
+function fist(T, x, y, deg, skin, k = 1, rings = []) { return at(x, y, deg, k * 1.18, `<g data-part="hand" data-pivot="${f(x)} ${f(y)}">${handLocal(T, skin, "fist", rings)}</g>`); }
+function bootShape(T, x, y, fill, sole, near) {
+  // a heavy boot: ankle shaft, toe cap forward, chunky sole; local origin at the ankle
+  const d = smooth([[-12, -14], [11, -14], [12, 4], [24, 10], [33, 15], [35, 24, 1], [-14, 26, 1], [-14, 8]]);
+  const inside = [P(smooth([[-14, 8], [-14, 26], [0, 26], [-2, 8], [-12, -14]]), shade(fill, -0.45)),
+    P(`M-16 19 L37 19 L37 28 L-16 28 Z`, sole), L("M-16 21 h53", "#000", 0.8, `opacity=".5"`),
+    L("M10 -10 l-8 3 M10 -5 l-8 3 M11 0 l-8 3", "#d8cbb0", 0.9), L("M20 8 q6 6 13 6", "#000", 0.9, `opacity=".5"`),
+    L("M22 9 q5 2 9 6", shade(fill, 0.45), 1.2, `opacity=".5"`)];
+  return at(x, y, 0, 1, part({ name: "foot", pivot: [x, y], d, fill, ink: T.ink, inside }));
+}
+function brickHead(T, skin) {
+  // local: neck top at 0,0, facing right. Heavy brow, a broken nose, square jaw, full short beard, skin fade + short twists
+  const head = smooth([[-15, 6], [-18, -12], [-21, -32], [-15, -52], [0, -60], [15, -55], [22, -43], [24, -32, 1], [21.5, -28], [24.5, -23], [29.5, -14, 1], [23.5, -11.5, 1], [24.5, -8], [22.5, -6, 1], [24, -3], [21, 0], [23, 5, 1], [17, 9], [4, 5], [-6, -6, 1]]);
+  const beard = smooth([[-5, -30, 1], [2, -31], [4, -20], [10, -13], [17, -12], [25, -10.5, 1], [24.2, -8.2], [19, -8], [18.5, -5.6], [24.6, -4.6, 1], [24.6, 1], [23.4, 6.4, 1], [17, 10.5], [5, 7], [-5, -3], [-8, -14, 1]]);
+  const dark = shade(skin, -0.45), hair = "#141010";
+  const s = [];
+  s.push(part({ name: "head", pivot: [0, 0], d: head, fill: skin, ink: 3.2, inside: [
+    P(smooth([[-15, 6], [-18, -12], [-21, -32], [-15, -52], [-2, -58], [-6, -40], [-4, -20], [4, 5]]), dark),   // the side of the head in shadow
+    P(smooth([[-16, -26], [-18, -40], [-10, -54], [4, -59], [16, -55], [10, -50], [-4, -47], [-12, -36], [-12, -24]]), mix(skin, hair, 0.55), `opacity=".9"`),   // fade
+    P(smooth([[12, -19.6], [20.5, -21], [22.6, -17.4, 1], [15, -17.6, 1]]), shade(skin, -0.16)),   // under-eye/cheek plane
+    P(smooth([[21.5, -28], [24.5, -23], [28, -15], [25, -16]]), shade(skin, 0.18)),   // nose ridge catches the light
+  ] }));
+  // ear
+  s.push(part({ name: "ear", d: smooth([[-4, -30], [3, -30], [4, -22], [1, -14], [-4, -16]]), fill: shade(skin, -0.1), ink: 2, inside: [L("M-1 -27 q4 1 2 8", "#120e0c", 1)] }));
+  // short twists on top
+  s.push(part({ name: "hair", d: smooth([[-14, -46], [-6, -58], [4, -62], [14, -59], [20, -50], [14, -48], [4, -51], [-6, -48]]), fill: hair, ink: 2.4,
+    over: [...[-8, -3, 2, 7, 12].map((x, i) => L(`M${x} ${-55 + (i % 2)} l2 -5`, "#3a3030", 1.6))] }));
+  s.push(part({ name: "beard", d: beard, fill: "#1a1412", ink: 2.2, inside: [L("M4 -18 l3 4 M8 -8 l2 4 M12 -2 l2 4 M2 -6 l2 4 M6 2 l2 3", "#3a302a", 0.9)] }));
+  // brow (heavy, low), a scar through it, the eye under it: small and hard
+  s.push(P(smooth([[7, -33], [16, -35.5], [24.5, -33.2, 1], [22, -30.6], [14, -31.4], [8, -30.5, 1]]), "#100c0a"));
+  s.push(P(smooth([[13, -28.6], [19.6, -29.4], [21.5, -27.4, 1], [17, -26], [13.5, -27, 1]]), "#efe6d4"), `<circle cx="18.6" cy="-27.8" r="1.5" fill="#2a1a10"/>`, L("M12.6 -28.4 Q17 -30.6 21.8 -27.6", "#100c0a", 1.6), L("M14 -26.4 q3 1 6 -.2", "#100c0a", 0.7, `opacity=".6"`));
+  s.push(P(smooth([[23.8, -27.2], [25.6, -27.4], [25, -25.6]]), "#100c0a"));   // far eye, just past the bridge
+  s.push(`<g data-part="lid" style="opacity:0">${P(smooth([[12.4, -30.4], [22.4, -30.4], [22.4, -26.4], [12.4, -26.4]]), skin)}${L("M12.4 -26.4 Q17.4 -24.799999999999997 22.4 -26.4", "#100c0a", 1.4)}</g>`);
+  s.push(L("M17 -38 l3 9", shade(skin, 0.3), 1.3));   // scar through the brow
+  s.push(L("M24.4 -23 q1.6 1.4 1.4 3.4", "#100c0a", 1));   // the break in the nose
+  s.push(L("M17 -6.2 q3 -.6 5.6 .2", "#100c0a", 1.4), L("M18 -3.6 q2.6 .4 4.6 -.2", shade(skin, -0.2), 1.6));   // a set mouth and lower lip
+  s.push(L("M27 -12.4 q-2 .4 -3.4 -.6", "#100c0a", 1));   // nostril
+  return s.join("");
+}
+
+// ===================================================================================================================
+// CONCEPT 2: "VALE", the broker. Tall, lean, expensive. Treatment: clean tapered ink, three-tone cel, a neon rim light.
+// ===================================================================================================================
+function vale() {
+  const T = { ink: 2, shadow: 0.34, dark: -0.38, rim: "#3fe0d0", hl: 0.4, nudge: [0.4, 0.5] };
+  const skin = "#e0b996", coat = "#b8895a", trouser = "#2e3036", turtle = "#17181c", shoe = "#5a1e1a", gold = "#d9b45a";
+  const s = [];
+  // far leg (trousers show below the coat), far arm hidden inside the coat except the cuff
+  s.push(limb(T, "thighFar", [136, 232], [152, 328], [12, 12.5, 10.5, 9], [12, 12, 10, 8.5], shade(trouser, -0.2)));
+  s.push(limb(T, "shinFar", [152, 328], [148, 418], [9, 8.6, 8, 8.4], [9, 8.8, 8, 8.4], shade(trouser, -0.2), { folds: [fold(0.92, 8.6, 8.6, -2, "#000", 0.8, 0.5)] }));
+  s.push(joint(T, [136, 232], [152, 328], [148, 418], 7.6, shade(trouser, -0.2)));
+  s.push(loafer(T, 148, 418, shade(shoe, -0.25)));
+  s.push(limb(T, "thighNear", [126, 234], [121, 334], [12.5, 13, 11, 9.5], [12.5, 12.5, 10.5, 9], trouser));
+  s.push(limb(T, "shinNear", [121, 334], [116, 422], [9.5, 9, 8.2, 8.6], [9.5, 9.2, 8.2, 8.6], trouser, { folds: [fold(0.9, 8.8, 8.8, -2, "#000", 0.8, 0.5)],
+    over: (g) => line([g.at(0.02, 0), g.at(1, 0.4)], shade(trouser, 0.35), 0.8, `opacity=".7"`) }));   // the crease
+  s.push(joint(T, [126, 234], [121, 334], [116, 422], 8.2, trouser));
+  s.push(loafer(T, 116, 422, shoe));
+  // neck in a turtleneck
+  s.push(limb(T, "neck", [130, 118], [137, 92], [7.5, 7], [8, 7], turtle, { capA: 0.2, capB: 0.1 }));
+  // the coat: long, shoulders squared, front edge hanging away from the body, the back flaring a touch. Lapel and a notch.
+  const coatPts = [[118, 106], [102, 120, 1], [98, 150], [102, 200], [96, 270], [92, 330, 1], [140, 336, 1], [150, 300], [154, 240], [160, 190], [162, 150], [158, 122], [146, 104, 1]];
+  s.push(part({ name: "torso", pivot: [130, 234], d: smooth(coatPts), fill: coat, ink: 2.4, nudge: T.nudge, inside: [
+    P(smooth([[118, 106], [102, 120], [98, 150], [102, 200], [96, 270], [92, 336], [122, 336], [120, 270], [118, 200], [122, 140], [126, 112]]), shade(coat, T.dark)),   // side plane
+    P(smooth([[138, 104], [154, 112], [158, 122], [152, 180, 1], [146, 160], [140, 130]]), turtle),   // turtleneck at the open front
+    P(smooth([[140, 104, 1], [150, 132], [146, 160], [152, 182, 1], [158, 150], [158, 122], [148, 104]]), shade(coat, -0.12)),   // lapel
+    L("M150 132 l6 -4", "#120e0c", 1.2),   // the notch
+    line([[100, 120], [118, 116], [134, 112]], "#120e0c", 1.2), line([[122, 116], [118, 200], [120, 270], [122, 334]], "#120e0c", 1.1),   // yoke, side seam
+    line([[123, 118], [119, 200], [121, 270], [123, 334]], shade(coat, 0.3), 0.6, `stroke-dasharray="2 1.6"`),   // top-stitching
+    P(`M126 248 L152 246 L152 252 L126 254 Z`, shade(coat, -0.18), `stroke="#120e0c" stroke-width="1"`),   // pocket flap
+    line([[104, 290], [116, 300], [114, 334]], "#000", 0.9, `opacity=".4"`), line([[142, 280], [138, 310], [140, 334]], "#000", 0.9, `opacity=".35"`),   // drape folds
+    line([[96, 150], [98, 200], [94, 268], [90, 330]].map(([x, y]) => [x + 1.4, y]), T.rim, 1.8, `opacity=".9"`),   // rim light down the back
+  ] }));
+  s.push(...[160, 190].map((y) => `<circle cx="${y === 160 ? 157 : 158}" cy="${y}" r="1.6" fill="#2a1e14"/>`));
+  // the far half of the open coat and the far shoulder, seen past the turtleneck
+  const cF = shade(coat, -0.2);
+  s.push(part({ name: "coatFar", d: smooth([[150, 106], [162, 106], [170, 120], [171, 160], [167, 210], [161, 262], [155, 306], [149, 332, 1], [151, 300], [155, 250], [160, 200], [163, 156], [160, 124]]), fill: cF, ink: 2.2, nudge: T.nudge,
+    inside: [P(smooth([[160, 124], [163, 156], [160, 200], [155, 250], [151, 300], [149, 332], [156, 300], [160, 250], [164, 200], [167, 156], [164, 122]]), shade(cF, T.dark)), line([[166, 130], [168, 170], [164, 220]], shade(coat, 0.25), 1.2, `opacity=".6"`)] }));
+  s.push(part({ name: "shoulderFar", d: smooth([[150, 110], [160, 109], [168, 116], [168, 124], [160, 121]]), fill: cF, ink: 2.2, nudge: T.nudge }));
+  // near arm: sleeve, forearm angled forward into the coat pocket (hand hidden), a watch and cuff showing
+  s.push(limb(T, "upperArmNear", [120, 122], [112, 192], [12, 12, 10.5, 9], [12.5, 11.5, 10, 9], coat, { folds: [fold(0.9, 9, 9, 3, "#000", 1, 0.5)] }));
+  s.push(limb(T, "forearmNear", [112, 192], [136, 244], [9, 9.4, 8.6, 8.2], [9, 9, 8.2, 7.8], coat, { folds: [fold(0.12, 9, 9, 3, "#000", 1, 0.5)],
+    over: (g) => { const p = g.at(0.86, 8.6), q = g.at(0.86, -8.2); return L(`M${f(p[0])} ${f(p[1])} L${f(q[0])} ${f(q[1])}`, "#120e0c", 1.2) + L(`M${f(p[0] + 1)} ${f(p[1] + 1.4)} L${f(q[0] + 1)} ${f(q[1] + 1.4)}`, gold, 2.4) + L(`M${f(p[0] + 1)} ${f(p[1] + 3.4)} L${f(q[0] + 1)} ${f(q[1] + 3.4)}`, "#f2efe8", 2); } }));
+  s.push(P(`M126 246 L154 244 L153 251 L127 253 Z`, shade(coat, -0.15), `stroke="#120e0c" stroke-width="1.6"`));   // the pocket flap over the hand
+  s.push(at(137, 94, -7, 0.78, valeHead(T, skin)));
+  return { svg: s.join(""), w: 260, h: 450, rig: { hip: [128, 234], shN: [120, 122], shF: [160, 112], neck: [137, 94], swing: [0, 0], breath: 0.7, sway: 0.6 } };
+}
+function loafer(T, x, y, fill) {
+  const d = smooth([[-8, -6], [8, -6], [13, 2], [28, 7], [32, 12, 1], [-10, 13, 1], [-10, 0]]);
+  return at(x, y, 0, 1, part({ name: "foot", pivot: [x, y], d, fill, ink: T.ink, nudge: T.nudge, inside: [
+    P(`M-12 10 L34 10 L34 15 L-12 15 Z`, "#1a1210"), L("M4 -2 q6 3 12 3", "#120e0c", 1), L("M14 3 q8 2 14 6", shade(fill, 0.5), 1.4, `opacity=".7"`)] }));
+}
+function valeHead(T, skin) {
+  // long face, high cheekbones, an aquiline nose, thin lips, a sharp chin with a trimmed goatee; undercut swept back, silver streak
+  const head = smooth([[-14, 8], [-17, -12], [-20, -34], [-14, -54], [0, -62], [15, -57], [21, -45], [22.5, -33, 1], [21, -29], [24, -24], [29, -13, 1], [26.5, -11, 1], [23.8, -10.4, 1], [24.4, -7], [22.8, -5, 1], [24.2, -2.5], [22.4, 0], [24, 6, 1], [19, 9.5], [6, 6], [-6, -6, 1]]);
+  const hair = "#1c1a1d", s = [];
+  s.push(part({ name: "head", pivot: [0, 0], d: head, fill: skin, ink: 2.4, nudge: T.nudge, inside: [
+    P(smooth([[-14, 8], [-17, -12], [-20, -34], [-14, -54], [-2, -60], [-4, -44], [-2, -20], [6, 6]]), shade(skin, T.dark)),
+    P(smooth([[9, -18.4], [18.4, -20.6], [21.2, -16.6, 1], [12, -15.4, 1]]), shade(skin, -0.14)),   // the hollow under the cheekbone
+    P(smooth([[-14, -40], [-17, -26], [-12, -14], [-10, -30]]), mix(skin, hair, 0.45)),   // shaved side
+    line([[-19, -30], [-15, -50], [0, -61]], T.rim, 1.6),
+  ] }));
+  s.push(part({ name: "ear", d: smooth([[-5, -31], [2, -31], [3, -23], [0, -15], [-5, -17]]), fill: shade(skin, -0.08), ink: 1.6, inside: [L("M-2 -28 q4 1 2 8", "#120e0c", 0.9)] }));
+  // hair: swept back from a high front, lying in long locks to the crown, a short tail at the back; one silver streak
+  s.push(part({ name: "hair", d: smooth([[-16, -40, 1], [-22, -48], [-18, -60], [-4, -68], [12, -67], [22, -58], [23, -48, 1], [16, -54], [6, -55], [-6, -50], [-12, -42]]), fill: hair, ink: 2.2, nudge: T.nudge,
+    inside: [line([[20, -58], [6, -62], [-10, -58], [-20, -50]], "#3a3840", 1.2), line([[22, -52], [8, -58], [-8, -54], [-18, -46]], "#3a3840", 1),
+      line([[18, -62], [2, -65], [-14, -60]], "#c9c6cc", 2.2)] }));
+  s.push(part({ name: "beard", d: smooth([[17, -4.5], [23.6, -3.6, 1], [24.2, 6, 1], [19.5, 9.5], [16, 6]]), fill: hair, ink: 1.4 }));
+  s.push(L("M18.5 -10.6 q3 -1.6 6 0", hair, 1.8));   // pencil moustache
+  // eye: long, narrow, hooded; a thin arched brow
+  s.push(P(smooth([[8, -36], [16, -38.4], [23, -36.4, 1], [21, -35], [14, -36], [8.6, -34.6, 1]]), hair));
+  s.push(P(smooth([[11.4, -30], [18.6, -31.4], [21.8, -29.4, 1], [17, -27.6], [12, -28.6, 1]]), "#f2ece2"), `<circle cx="18.4" cy="-29.8" r="1.4" fill="#3a5a4a"/><circle cx="18.6" cy="-29.8" r=".7" fill="#111"/>`,
+    L("M11 -30.2 Q16 -33.2 22 -29.4", "#120e0c", 1.4), L("M12 -32.4 Q16 -34.4 21 -32.4", shade(skin, -0.35), 0.8));
+  s.push(P(smooth([[23.2, -29.8], [25, -30.2], [24.4, -28.4]]), "#120e0c"));
+  s.push(`<g data-part="lid" style="opacity:0">${P(smooth([[10.8, -32.6], [22.4, -32.2], [22.4, -27.6], [11, -28]]), skin)}${L("M10.8 -28 Q16.6 -26.4 22.4 -27.6", "#100c0a", 1.4)}</g>`);
+
+  s.push(L("M18 -6.8 q3 .6 5.4 -.2", "#5a2e28", 1.2), L("M27.4 -11.8 q-1.6 .6 -2.8 -.4", "#120e0c", 0.9));
+  return s.join("");
+}
+
+// ===================================================================================================================
+// CONCEPT 3: "NIX", the hustler. Compact, athletic, quick. Treatment: flat poster colour, halftone shadows, thick-thin ink.
+// ===================================================================================================================
+function nix() {
+  const T = { ink: 2.4, shadow: 0.4, dark: -0.34, halftone: true, hl: 0.35, nudge: [0.7, 0.9] };
+  const skin = "#b37452", puffer = "#d8452f", jog = "#2d2f38", shoeA = "#efeae0", shoeB = "#1d1d22", strap = "#1e1e22";
+  const s = [];
+  // weight on the back leg: hip shifted back; front leg relaxed and forward, knee turned in a touch
+  s.push(limb(T, "thighFar", [132, 252], [116, 336], [12, 12.5, 10, 8.4], [12, 11.5, 9.5, 8], shade(jog, -0.25)));
+  s.push(limb(T, "shinFar", [116, 336], [112, 414], [8.4, 9.6, 8, 8.6], [8.2, 9.4, 7.6, 8.6], shade(jog, -0.25), { folds: [fold(0.9, 8.6, 8.6, -3)] }));
+  s.push(joint(T, [132, 252], [116, 336], [112, 414], 7.4, shade(jog, -0.25)));
+  s.push(hightop(T, 112, 414, shade(shoeA, -0.15), shoeB));
+  s.push(limb(T, "neck", [138, 150], [140, 124], [6.6, 6], [7, 6], skin, { capA: 0.2, capB: 0.1 }));
+  // ponytail behind (drawn before the head)
+  s.push(at(140, 126, -11, 0.82, nixTail(T)));
+  // torso: bare midriff between a cropped puffer and high-waisted joggers
+  s.push(part({ name: "pelvis", pivot: [132, 252], d: smooth([[108, 226], [150, 222], [158, 250], [150, 272], [128, 276], [106, 266], [104, 244]]), fill: jog, ink: T.ink, nudge: T.nudge,
+    inside: [P(smooth([[108, 226], [126, 224], [124, 276], [106, 266], [104, 244]]), shade(jog, T.dark)), line([[110, 232], [154, 228]], "#000", 1.2, `opacity=".6"`), L("M138 231 q-2 8 0 14", "#d8d4cc", 1.2)] }));
+  s.push(part({ name: "midriff", d: smooth([[112, 204], [148, 202], [152, 226], [110, 228]]), fill: skin, ink: T.ink, nudge: T.nudge, inside: [P(smooth([[112, 204], [124, 204], [122, 228], [110, 228]]), shade(skin, T.dark)), L("M140 210 q2 6 0 12", shade(skin, -0.25), 1)] }));
+  // the puffer: big baffled shapes, cropped at the ribs, a high collar (the signature silhouette)
+  const pufferPts = [[124, 140], [104, 152], [96, 176], [100, 200], [108, 214, 1], [154, 212, 1], [164, 196], [166, 170], [158, 148], [146, 138, 1]];
+  s.push(part({ name: "torso", pivot: [132, 210], d: smooth(pufferPts), fill: puffer, ink: 2.8, nudge: T.nudge, inside: [
+    P(smooth([[124, 140], [104, 152], [96, 176], [100, 200], [108, 214], [126, 214], [122, 180], [126, 150]]), shade(puffer, T.dark)),
+    P(smooth([[124, 140], [104, 152], [96, 176], [100, 200], [108, 214], [118, 214], [114, 180], [118, 150]]), "url(#halftone)", `opacity=".55"`),
+    ...[160, 178, 196].map((y) => line([[98, y - 2], [130, y + 3], [166, y - 4]], "#120e0c", 1.4)),   // baffles
+    ...[160, 178, 196].map((y) => line([[132, y - 7], [150, y - 9]], shade(puffer, 0.45), 2, `opacity=".6"`)),   // puff highlights
+    line([[146, 140], [152, 176], [154, 212]], "#120e0c", 1.4), line([[148.4, 142], [154.4, 176], [156.4, 210]], "#c8c4bc", 0.8, `stroke-dasharray="1.2 1.4"`),
+  ] }));
+  s.push(part({ name: "collar", d: smooth([[120, 142], [126, 124], [146, 122], [152, 140], [138, 146]]), fill: puffer, ink: 2.4, nudge: T.nudge, inside: [P(smooth([[120, 142], [126, 124], [132, 124], [130, 144]]), shade(puffer, T.dark))] }));
+  // the far shoulder and arm, turned toward us
+  const pF = shade(puffer, -0.24);
+  s.push(part({ name: "shoulderFar", d: smooth([[146, 140], [162, 140], [172, 154], [170, 172], [158, 168]]), fill: pF, ink: 2.6, nudge: T.nudge, inside: [line([[150, 156], [170, 160]], "#120e0c", 1.2)] }));
+  s.push(limb(T, "upperArmFar", [165, 158], [170, 208], [10.5, 11, 9.5, 8.5], [10.5, 10.5, 9, 8], pF, { folds: [fold(0.35, 11, 10, 3, "#120e0c", 1.2, 0.9), fold(0.7, 10, 9, 3, "#120e0c", 1.2, 0.9)] }));
+  s.push(limb(T, "forearmFar", [170, 208], [174, 252], [8.5, 9, 8, 7], [8, 8.5, 7.5, 6.6], pF, { folds: [fold(0.5, 8.6, 8, 3, "#120e0c", 1.2, 0.9)],
+    over: (g) => { const p = g.at(0.94, 7), q = g.at(0.94, -6.6); return L(`M${f(p[0])} ${f(p[1])} L${f(q[0])} ${f(q[1])}`, "#120e0c", 3); } }));
+  s.push(joint(T, [165, 158], [170, 208], [174, 252], 7.6, pF));
+  s.push(at(174, 252, -14, 0.95, openHand(T, shade(skin, -0.12)).replace('data-part="hand"', 'data-part="handFar"')));
+  // crossbody strap and bag
+  s.push(line([[126, 146], [140, 176], [150, 214], [154, 240]], strap, 3.4), line([[126, 146], [140, 176], [150, 214], [154, 240]], "#55555e", 0.8, `stroke-dasharray="2 2"`));
+  s.push(part({ name: "bag", d: smooth([[142, 236, 1], [166, 232, 1], [168, 254, 1], [144, 258, 1]]), fill: "#26262c", ink: 2.2, inside: [L("M143 242 L167 238", "#000", 1), L("M150 246 l10 -1.6", "#d9c27a", 1.6)] }));
+  // near leg forward
+  s.push(limb(T, "thighNear", [124, 254], [140, 336], [13, 13, 10.5, 8.8], [13, 12, 10, 8.4], jog, { folds: [fold(0.85, 9, 9, 3)], over: (g) => line([g.at(0, 12), g.at(1, 8)], "#d8d4cc", 1.2) }));
+  s.push(limb(T, "shinNear", [140, 336], [146, 416], [8.8, 10, 8.4, 9], [8.4, 9.6, 8, 9], jog, { folds: [fold(0.88, 9, 9, -3), fold(0.94, 9, 9, -3)], over: (g) => line([g.at(0, 8.6), g.at(0.9, 8.2)], "#d8d4cc", 1.2) }));
+  s.push(joint(T, [124, 254], [140, 336], [146, 416], 7.8, jog));
+  s.push(hightop(T, 146, 416, shoeA, shoeB));
+  // near arm: hand on the strap
+  s.push(limb(T, "upperArmNear", [124, 154], [112, 206], [12, 12, 10.5, 9.5], [12, 11.5, 10, 9], puffer, { folds: [fold(0.3, 12, 11, 3, "#120e0c", 1.3, 0.9), fold(0.65, 11, 10, 3, "#120e0c", 1.3, 0.9)] }));
+  s.push(limb(T, "forearmNear", [112, 206], [134, 178], [9.5, 9.5, 8.5, 7], [9, 9, 8, 7], puffer, { folds: [fold(0.45, 9, 8.6, 3, "#120e0c", 1.3, 0.9)],
+    over: (g) => { const p = g.at(0.94, 7), q = g.at(0.94, -7); return L(`M${f(p[0])} ${f(p[1])} L${f(q[0])} ${f(q[1])}`, "#120e0c", 3); } }));
+  s.push(at(135, 176, -150, 0.9, openHand(T, skin, true)));
+  s.push(at(140, 126, -11, 0.82, nixHead(T, skin)));
+  return { svg: s.join(""), w: 260, h: 450, rig: { hip: [128, 252], shN: [124, 154], shF: [165, 158], neck: [140, 126], swing: [0.3, 1.2], breath: 0.9, sway: 0.9 } };
+}
+function openHand(T, skin, grip = false) { return `<g data-part="hand">${handLocal(T, skin, grip ? "grip" : "relaxed")}</g>`; }
+function hightop(T, x, y, upper, accent) {
+  const d = smooth([[-9, -16], [8, -16], [10, 2], [22, 6], [30, 11], [31, 20, 1], [-12, 21, 1], [-12, 4]]);
+  return at(x, y, 0, 1, part({ name: "foot", pivot: [x, y], d, fill: upper, ink: T.ink, nudge: T.nudge, inside: [
+    P(smooth([[-12, 4], [-12, 21], [4, 21], [2, 6], [-9, -16]]), shade(upper, -0.28)),
+    P(`M-14 14 L33 14 L33 23 L-14 23 Z`, "#f6f3ec"), L("M-14 16.5 h47", "#000", 0.8, `opacity=".4"`),
+    P(smooth([[-6, 2], [8, -2], [20, 9], [6, 12]]), accent),   // side panel
+    L("M6 -12 l-6 2 M6 -7 l-6 2 M7 -2 l-6 2", "#222", 1), P(`M-10 -16 L8 -16 L8 -12 L-10 -12 Z`, accent)] }));
+}
+function nixTail(T) {
+  // a high ponytail of braids: rises from the crown, arcs back and falls to the shoulder blades
+  const d = smooth([[-2, -64], [-14, -70], [-30, -62], [-38, -40], [-40, -12], [-36, 10], [-30, 24, 1], [-30, 4], [-28, -20], [-24, -44], [-12, -56]]);
+  return part({ name: "ponytail", d, fill: "#16110f", ink: 2.4, nudge: T.nudge, inside: [
+    ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => L(`M${-30 - (i % 2) * 2} ${-50 + i * 9} l6 -4`, "#3a2c26", 1.4)), line([[-22, -60], [-34, -40], [-34, 0]], "#4a3a32", 1, `opacity=".7"`)] });
+}
+function nixHead(T, skin) {
+  // a compact skull, sharp cheekbones and jaw, a small straight nose, full lips; braided cornrows back to the tail, gold hoops
+  const head = smooth([[-13, 6], [-16, -12], [-19, -32], [-13, -52], [0, -60], [14, -55], [20, -44], [21.5, -33, 1], [20, -29], [22.5, -24], [26.5, -15.5, 1], [22.5, -13, 1], [23.8, -9.6], [22, -7.4, 1], [24, -4.6], [21, -1.6], [21, 3.6, 1], [15, 7], [5, 5], [-5, -6, 1]]);
+  const hair = "#16110f", s = [];
+  s.push(part({ name: "head", pivot: [0, 0], d: head, fill: skin, ink: 2.4, nudge: T.nudge, inside: [
+    P(smooth([[-13, 6], [-16, -12], [-19, -32], [-13, -52], [-2, -58], [-5, -40], [-3, -20], [5, 5]]), shade(skin, T.dark)),
+    P(smooth([[-13, 6], [-16, -12], [-19, -32], [-13, -52], [-6, -54], [-9, -36], [-7, -16], [0, 4]]), "url(#halftone)", `opacity=".5"`),
+    P(smooth([[10, -18.6], [18.6, -21], [20.4, -17.4, 1], [13, -16.4, 1]]), shade(skin, -0.13)),
+    P(smooth([[20, -29], [22.5, -24], [25.5, -16], [22.5, -18]]), shade(skin, 0.2)),
+  ] }));
+  // cornrows: the hair cap with braid lines running back
+  s.push(part({ name: "hair", d: smooth([[-17, -30, 1], [-17, -48], [-6, -60], [8, -61], [19, -50], [20, -44, 1], [12, -47], [0, -46], [-10, -40]]), fill: hair, ink: 2.2, nudge: T.nudge,
+    inside: [...[0, 1, 2, 3].map((i) => line([[18, -50 + i * 2.2], [4, -57 + i * 4], [-10, -52 + i * 5], [-17, -44 + i * 4]], "#4a3a32", 1.1))] }));
+  s.push(part({ name: "ear", d: smooth([[-4, -29], [2, -29], [3, -22], [0, -15], [-4, -17]]), fill: shade(skin, -0.08), ink: 1.8, inside: [L("M-1 -26 q3 1 1.6 7", "#120e0c", 0.9)] }));
+  s.push(`<circle cx="-0.6" cy="-9" r="5.4" fill="none" stroke="#120e0c" stroke-width="2.6"/><circle cx="-0.6" cy="-9" r="5.4" fill="none" stroke="#e2bd52" stroke-width="1.5"/>`);
+  // eye: sharp, with a liner wing; a straight strong brow
+  s.push(P(smooth([[8, -34.4], [15, -36.2], [21, -34.6, 1], [20, -33], [14, -34], [8.6, -33, 1]]), hair));
+  s.push(P(smooth([[11, -28.6], [17.6, -30], [21.4, -28.4, 1], [16.6, -26], [11.6, -27, 1]]), "#f3ece0"), `<circle cx="17.2" cy="-28.4" r="1.6" fill="#4a2a18"/><circle cx="17.4" cy="-28.4" r=".8" fill="#111"/>`,
+    L("M10.4 -28.4 Q16 -31.6 21.6 -28.4 l2.2 -1.6", "#120e0c", 1.6), L("M12 -26.2 q4 1 8 -.4", "#120e0c", 0.6, `opacity=".6"`));
+  s.push(P(smooth([[22.4, -28.8], [24, -29.2], [23.4, -27.4]]), "#120e0c"));
+  s.push(`<g data-part="lid" style="opacity:0">${P(smooth([[10.2, -31.2], [22, -30.8], [22, -26.2], [11, -26.4]]), skin)}${L("M10.2 -26.4 Q16.1 -24.799999999999997 22 -26.2", "#100c0a", 1.4)}</g>`);
+
+  // lips
+  s.push(P(smooth([[16, -7.6], [21, -9.4], [23.6, -7.6, 1], [20, -6.6], [16.6, -7, 1]]), "#8a3e3c"), P(smooth([[16.8, -6.8], [23.4, -7.2, 1], [22.4, -4.4], [18, -4.6, 1]]), "#a24c48"), L("M16.4 -7 L23.4 -7.2", "#3a1414", 1));
+  s.push(L("M24.6 -13.4 q-1.4 .6 -2.6 -.3", "#120e0c", 0.9));
+  return s.join("");
+}
+
+// ===================================================================================================================
+// page: each concept with its figure, silhouette, exploded parts and notes; then a line-up
+// ===================================================================================================================
+const DEFS = `<defs><pattern id="halftone" width="3.2" height="3.2" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><circle cx="1.6" cy="1.6" r=".95" fill="#120e0c"/></pattern></defs>`;
+const svgOf = (c, h, cls = "") => `<svg class="${cls}" data-fig="${BUILT_INDEX.get(c)}" viewBox="40 30 180 ${c.h - 20}" height="${h}" xmlns="http://www.w3.org/2000/svg">${DEFS}<ellipse cx="140" cy="440" rx="58" ry="7" fill="#000" opacity=".35"/>${c.svg}</svg>`;
+function exploded(c) {
+  // pull each part away from the figure's middle so the separate pieces (and their overlaps at the joints) show
+  const tmp = document.createElement("div"); tmp.innerHTML = `<svg>${c.svg}</svg>`;
+  const parts = [...tmp.querySelectorAll("svg > g[data-part], svg > g > g[data-part]")];
+  const out = [...tmp.firstChild.children].map((el) => {
+    const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(el.getAttribute("transform") || ""), piv = (el.getAttribute("data-pivot") || "").split(" ").map(Number);
+    const x = m ? +m[1] : piv[0] || 140, y = m ? +m[2] : piv[1] || 240;
+    const dx = (x - 136) * 0.9, dy = (y - 250) * 0.35;
+    return `<g transform="translate(${f(dx)} ${f(dy)})">${el.outerHTML}</g>`;
+  }).join("");
+  void parts;
+  return `<svg viewBox="-10 0 300 470" height="300" xmlns="http://www.w3.org/2000/svg">${DEFS}${out}</svg>`;
+}
+const CONCEPTS = [
+  { make: brick, name: "BRICK", role: "the enforcer", colours: ["#6e4632", "#2b2523", "#6d6f72", "#4b4a3c", "#3a2a20", "#c9a043"],
+    notes: {
+      Personality: "Quiet, heavy, patient. Stands like a wall: chin down, weight on both feet, fists loose and ready.",
+      Proportions: "About 7.3 heads tall. Huge chest and shoulders, short thick neck, forearms as wide as the upper arms. Big hands and boots anchor him.",
+      Face: "Low heavy brow, small hard eyes, a nose that has been broken, a square jaw under a full short beard, a scar through one brow. Skin fade with short twists.",
+      Shading: "Gritty spot blacks: wide, very dark hard shadows (about 40% of each form) with hatched strokes at the edges. The heaviest ink of the three, weighted to the shadow side.",
+      Clothing: "Leather bomber over a hoodie, the hood bunched at the neck; ribbed hem and cuffs, leather creases at the elbows, cargo trousers with a flap pocket and stacked folds, heavy boots, gold chain and ring.",
+      Silhouette: "A rounded block on short pillars: the wide back, the forward chest and the boots read instantly.",
+    } },
+  { make: vale, name: "VALE", role: "the broker", colours: ["#e0b996", "#b8895a", "#17181c", "#2e3036", "#5a1e1a", "#3fe0d0"],
+    notes: {
+      Personality: "Calm, expensive, a step ahead. One hand in the pocket, weight back, looking down the nose at you.",
+      Proportions: "About 8.2 heads tall: long legs, narrow waist, squared shoulders, a long neck. Small head and hands for elegance.",
+      Face: "Long face, high cheekbones with a hard shadow under them, an aquiline nose, narrow hooded eyes, thin lips, a pencil moustache and a trimmed chin beard. Undercut, the top swept back with a silver streak.",
+      Shading: "Clean three-tone cel (lit, base, hard shadow at about a third) with tapered, lighter ink and a cold neon rim light down the back, like a city street at night.",
+      Clothing: "Camel overcoat to the knee with notched lapel, yoke and side-seam stitching, flap pocket, drape folds; black turtleneck; pressed charcoal trousers with a crease and a break at the shoe; oxblood loafers; a gold watch and white cuff.",
+      Silhouette: "A tall narrow column that flares slightly at the coat hem, with thin legs beneath: unmistakable at any size.",
+    } },
+  { make: nix, name: "NIX", role: "the hustler", colours: ["#b37452", "#d8452f", "#2d2f38", "#efeae0", "#1d1d22", "#e2bd52"],
+    notes: {
+      Personality: "Quick, sharp, cocky. Weight on the back leg, hip out, chin up, one hand on the bag strap: always about to leave.",
+      Proportions: "About 7 heads tall, compact and athletic: a big puffer on top, slim legs, chunky shoes. The top-heavy shape is her signature.",
+      Face: "Compact skull, sharp cheekbones and jaw, small straight nose, full lips, a strong straight brow, eyeliner wing. Cornrows running back into a high braided ponytail; gold hoops.",
+      Shading: "Flat poster colour with halftone dot shadows over a darker tone, and thick-to-thin ink (the heaviest nudge of the three) for a printed-comic feel.",
+      Clothing: "Cropped red puffer with baffles, a high collar and zip; bare midriff; high-waisted joggers with side stripes and cuffed ankles; high-top sneakers with a contrast panel; crossbody bag with a stitched strap.",
+      Silhouette: "A round top, a ponytail arc behind the head and thin legs on big shoes: a shape nobody else has.",
+    } },
+];
+const main = document.getElementById("main");
+const built = CONCEPTS.map((c) => ({ ...c, fig: c.make() }));
+const BUILT_INDEX = new Map(built.map((c, i) => [c.fig, i]));
+for (const c of built) {
+  const el = document.createElement("section"); el.className = "concept";
+  el.innerHTML = `<div class="stage">${svgOf(c.fig, 520)}</div>
+    <div><div class="sil" style="height:260px">${svgOf(c.fig, 250)}</div><div class="exploded">${exploded(c.fig)}</div></div>
+    <div class="notes"><h2>${c.name}<small>${c.role}</small></h2>
+      <div class="chips">${c.colours.map((x) => `<i style="background:${x}"></i>`).join("")}</div>
+      ${Object.entries(c.notes).map(([k, v]) => `<h3>${k}</h3><p>${v}</p>`).join("")}</div>`;
+  main.appendChild(el);
+}
+document.getElementById("lineup-c").innerHTML = built.map((c) => svgOf(c.fig, 360)).join("");
+document.getElementById("lineup-s").innerHTML = built.map((c) => svgOf(c.fig, 360)).join("");
+// ---- idle life: breathing, a slow sway of the upper body over the hips, arms that settle, small head moves, blinking.
+// The parts stay flat (draw order matters for overlaps); parts of one rig group get the same transform, so they move together.
+const RIG = { upperArmNear: "armN", forearmNear: "armN", hand: "armN", upperArmFar: "armF", forearmFar: "armF", handFar: "armF", head: "head", ponytail: "head",
+  thighFar: "legs", shinFar: "legs", thighNear: "legs", shinNear: "legs", foot: "legs", pelvis: "legs", midriff: "legs" };
+const rigs = [];
+document.querySelectorAll("svg[data-fig]").forEach((svg) => {
+  const c = built[+svg.dataset.fig], groups = { upper: [], armN: [], armF: [], head: [], legs: [], lid: [...svg.querySelectorAll('[data-part="lid"]')] };
+  for (const el of [...svg.children]) {
+    if (el.tagName === "defs" || el.tagName === "ellipse") continue;
+    const first = el.matches("[data-part]") ? el : el.querySelector("[data-part]");
+    let name = first ? first.dataset.part : "";
+    if (name === "jointCover") { const t = el.querySelector("path"); name = /legs/.test(el.dataset.of || "") ? "thighFar" : name; }
+    let g = RIG[name] || "upper";
+    if (name === "jointCover") g = el.nextElementSibling && /shin|thigh|foot|joint/.test((el.nextElementSibling.querySelector("[data-part]") || el.nextElementSibling).dataset?.part || "") ? "legs" : "legs";
+    const wrap = document.createElementNS("http://www.w3.org/2000/svg", "g");   // move a wrapper, never the part's own transform
+    el.replaceWith(wrap); wrap.appendChild(wrap.ownerDocument.importNode ? el : el);
+    groups[g].push(wrap);
+  }
+  rigs.push({ svg, rig: c.fig.rig, groups, seed: Math.random() * 10, nextBlink: 1 + Math.random() * 3 });
+});
+// joint covers on arms move with the arm they cover
+for (const r of rigs) for (const el of [...r.groups.legs]) {
+  const prev = el.previousElementSibling, pn = prev && prev.querySelector("[data-part]")?.dataset.part;
+  if (el.querySelector('[data-part="jointCover"]') || el.matches('[data-part="jointCover"]')) { const g = RIG[pn] || "legs"; if (g !== "legs") { r.groups.legs.splice(r.groups.legs.indexOf(el), 1); r.groups[g].push(el); } }
+}
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function tick(ms) {
+  const t = ms / 1000;
+  for (const r of rigs) {
+    const R = r.rig, ph = t + r.seed, br = Math.sin((ph * 2 * Math.PI) / 4.2) * R.breath, sw = Math.sin((ph * 2 * Math.PI) / 7.3) * R.sway;
+    const up = `translate(${(sw * 0.4).toFixed(2)} ${(-0.8 * br).toFixed(2)}) rotate(${(sw * 0.6).toFixed(3)} ${R.hip[0]} ${R.hip[1]})`;
+    const arm = (sh, k, off) => `${up} rotate(${(Math.sin(((ph + off) * 2 * Math.PI) / 4.2) * k - sw * 0.4 * k).toFixed(3)} ${sh[0]} ${sh[1]})`;
+    const look = Math.sin((ph * 2 * Math.PI) / 9.1) * 1.4 + Math.max(0, Math.sin((ph * 2 * Math.PI) / 13)) * 2;
+    const set = (els, tr) => els.forEach((e) => e.setAttribute("transform", tr));
+    set(r.groups.upper, up); set(r.groups.armN, arm(R.shN, R.swing[0], 0.4)); set(r.groups.armF, arm(R.shF, R.swing[1], 0.9));
+    set(r.groups.head, `${up} translate(0 ${(-0.3 * br).toFixed(2)}) rotate(${(-look - br * 0.5).toFixed(3)} ${R.neck[0]} ${R.neck[1]})`);
+    if (t > r.nextBlink) { r.groups.lid.forEach((l) => (l.style.opacity = 1)); setTimeout(() => r.groups.lid.forEach((l) => (l.style.opacity = 0)), 130); r.nextBlink = t + 2.2 + Math.random() * 3.5; }
+  }
+  if (!reduce) requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+window.done = true;
+</script>
+</body>
+</html>

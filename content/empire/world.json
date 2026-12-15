@@ -1,0 +1,80 @@
+{
+  "npcs": [
+    {"code": "marco", "name": "Marco the Grocer", "faction": "merchants", "description": "Runs the corner market and knows every supplier in town.", "tiers": [{"points": 50, "name": "Regular", "effects": {"purchase.discount": 0.02}}, {"points": 200, "name": "Friend", "effects": {"business.demand": 0.05}}, {"points": 600, "name": "Partner", "effects": {"business.cost": 0.05}}]},
+    {"code": "vera", "name": "Vera Lindqvist", "faction": "finance", "description": "A banker who asks fewer questions than she should.", "tiers": [{"points": 50, "name": "Client", "effects": {"bank.limit": 0.1}}, {"points": 250, "name": "Valued client", "effects": {"bank.rate": 0.1}}, {"points": 700, "name": "Private banking", "effects": {"launder.fee": 0.03}}]},
+    {"code": "dutch", "name": "Dutch", "faction": "underworld", "description": "Fences, forgers and favours. Everything has a price.", "req": {"account": true}, "tiers": [{"points": 50, "name": "Known face", "effects": {"activity.heat": 0.05}}, {"points": 250, "name": "Trusted", "effects": {"activity.success.crime": 0.03}}, {"points": 700, "name": "Family", "effects": {"territory.gain": 0.15}}]},
+    {"code": "rosa", "name": "Rosa Okafor", "faction": "logistics", "description": "Dispatcher for half the trucks on the ring road.", "tiers": [{"points": 50, "name": "Contact", "effects": {"logistics.speed": 0.05}}, {"points": 250, "name": "Preferred", "effects": {"logistics.cost": 0.08}}, {"points": 700, "name": "Inner circle", "effects": {"logistics.capacity": 0.1}}]},
+    {"code": "councillor", "name": "Councillor Hale", "faction": "civic", "description": "City hall. Permits, inspections and the occasional blind eye.", "req": {"level": 6}, "tiers": [{"points": 80, "name": "Constituent", "effects": {"market.fee": 0.1}}, {"points": 300, "name": "Donor", "effects": {"offline.hours": 1}}, {"points": 900, "name": "Ally", "effects": {"territory.bonus": 0.1}}]}
+  ],
+  "contracts": [
+    {"code": "marco_produce", "npc": "marco", "name": "Fresh produce", "text": "Marco needs {n} crates of {good} by tonight.", "kind": "deliver", "good": "produce", "qty_min": 10, "qty_max": 40, "premium": 0.5, "hours": 24, "points": 12},
+    {"code": "marco_bread", "npc": "marco", "name": "Bread order", "text": "Bring Marco {n} batches of {good}.", "kind": "deliver", "good": "baked_goods", "qty_min": 5, "qty_max": 25, "premium": 0.6, "hours": 24, "points": 15},
+    {"code": "marco_coffee", "npc": "marco", "name": "Coffee for the café", "text": "The café next door wants {n} units of {good}.", "kind": "deliver", "good": "coffee", "qty_min": 5, "qty_max": 30, "premium": 0.5, "hours": 24, "points": 14},
+    {"code": "marco_sell", "npc": "marco", "name": "Move product", "text": "Sell {n} goods through your businesses.", "kind": "counter", "counter": "goods_sold", "qty_min": 50, "qty_max": 300, "premium": 4, "hours": 24, "points": 10},
+    {"code": "vera_repay", "npc": "vera", "name": "Good standing", "text": "Make {n} loan repayment(s).", "kind": "counter", "counter": "loans_repaid", "qty_min": 1, "qty_max": 1, "premium": 800, "hours": 48, "points": 20},
+    {"code": "vera_trades", "npc": "vera", "name": "Market activity", "text": "Make {n} trades on the market.", "kind": "counter", "counter": "market_trades", "qty_min": 3, "qty_max": 10, "premium": 150, "hours": 24, "points": 12},
+    {"code": "dutch_stolen", "npc": "dutch", "name": "Hot merchandise", "text": "Dutch will take {n} lots of {good}, no questions.", "kind": "deliver", "good": "stolen_goods", "qty_min": 5, "qty_max": 30, "premium": 0.7, "hours": 24, "points": 15},
+    {"code": "dutch_cigs", "npc": "dutch", "name": "Smokes", "text": "Dutch's people need {n} cartons of {good}.", "kind": "deliver", "good": "untaxed_cigarettes", "qty_min": 5, "qty_max": 25, "premium": 0.7, "hours": 24, "points": 16, "req": {"level": 5}},
+    {"code": "dutch_jobs", "npc": "dutch", "name": "Busy hands", "text": "Pull off {n} successful crimes.", "kind": "counter", "counter": "crime_success", "qty_min": 3, "qty_max": 12, "premium": 250, "hours": 24, "points": 14},
+    {"code": "rosa_haul", "npc": "rosa", "name": "Haulage", "text": "Move {n} units of goods along your routes.", "kind": "counter", "counter": "goods_moved", "qty_min": 50, "qty_max": 400, "premium": 3, "hours": 24, "points": 12},
+    {"code": "rosa_parts", "npc": "rosa", "name": "Spare parts", "text": "Rosa's garage needs {n} sets of {good}.", "kind": "deliver", "good": "auto_parts", "qty_min": 5, "qty_max": 20, "premium": 0.5, "hours": 24, "points": 15},
+    {"code": "rosa_scrap", "npc": "rosa", "name": "Scrap pickup", "text": "Deliver {n} loads of {good}.", "kind": "deliver", "good": "scrap_metal", "qty_min": 10, "qty_max": 40, "premium": 0.45, "hours": 24, "points": 12},
+    {"code": "hale_jobs", "npc": "councillor", "name": "Local employer", "text": "Hire {n} staff to show you're creating jobs.", "kind": "counter", "counter": "staff_hired", "qty_min": 1, "qty_max": 3, "premium": 1500, "hours": 48, "points": 25},
+    {"code": "hale_meals", "npc": "councillor", "name": "Charity dinner", "text": "Cater the councillor's dinner: {n} {good}.", "kind": "deliver", "good": "meals", "qty_min": 10, "qty_max": 40, "premium": 0.6, "hours": 24, "points": 25},
+    {"code": "hale_produce", "npc": "councillor", "name": "Local production", "text": "Produce {n} goods in your businesses.", "kind": "counter", "counter": "goods_produced", "qty_min": 100, "qty_max": 500, "premium": 3, "hours": 24, "points": 20}
+  ],
+  "achievements": [
+    {"code": "first_job", "name": "Getting started", "description": "Finish your first activity.", "counter": "activity_runs", "target": 1, "reward": 250},
+    {"code": "busy_100", "name": "Busy bee", "description": "Finish 100 activities.", "counter": "activity_runs", "target": 100, "reward": 5000, "effects": {"activity.speed": 0.02}},
+    {"code": "busy_1000", "name": "Workaholic", "description": "Finish 1,000 activities.", "counter": "activity_runs", "target": 1000, "reward": 50000, "effects": {"activity.reward": 0.03}},
+    {"code": "crime_50", "name": "Career criminal", "description": "50 successful crimes.", "counter": "crime_success", "target": 50, "reward": 10000, "effects": {"activity.heat": 0.03}},
+    {"code": "first_hire", "name": "Employer", "description": "Hire your first employee.", "counter": "staff_hired", "target": 1, "reward": 500},
+    {"code": "hire_25", "name": "Job creator", "description": "Hire 25 employees.", "counter": "staff_hired", "target": 25, "reward": 25000, "effects": {"staff.morale": 3}},
+    {"code": "first_business", "name": "Open for business", "description": "Open your first business.", "counter": "businesses_opened", "target": 1, "reward": 2000},
+    {"code": "business_5", "name": "Chain", "description": "Open 5 businesses.", "counter": "businesses_opened", "target": 5, "reward": 40000, "effects": {"business.demand": 0.03}},
+    {"code": "sold_1k", "name": "Shopkeeper", "description": "Sell 1,000 goods.", "counter": "goods_sold", "target": 1000, "reward": 5000},
+    {"code": "sold_100k", "name": "Retail empire", "description": "Sell 100,000 goods.", "counter": "goods_sold", "target": 100000, "reward": 250000, "effects": {"business.demand": 0.05}},
+    {"code": "made_10k", "name": "Factory floor", "description": "Produce 10,000 goods.", "counter": "goods_produced", "target": 10000, "reward": 30000, "effects": {"business.capacity": 0.03}},
+    {"code": "moved_10k", "name": "Logistics", "description": "Move 10,000 goods along routes.", "counter": "goods_moved", "target": 10000, "reward": 30000, "effects": {"logistics.speed": 0.03}},
+    {"code": "trader", "name": "Trader", "description": "Make 100 market trades.", "counter": "market_trades", "target": 100, "reward": 15000, "effects": {"market.fee": 0.05}},
+    {"code": "scholar", "name": "Scholar", "description": "Finish 10 research projects.", "counter": "research_done", "target": 10, "reward": 20000, "effects": {"research.speed": 0.05}},
+    {"code": "student", "name": "Lifelong learner", "description": "Finish 5 courses.", "counter": "courses_done", "target": 5, "reward": 10000, "effects": {"education.speed": 0.1}},
+    {"code": "contractor", "name": "Reliable", "description": "Complete 25 contracts.", "counter": "contracts_done", "target": 25, "reward": 25000, "effects": {"npc.points": 0.1}},
+    {"code": "goal_getter", "name": "Goal getter", "description": "Complete 30 daily objectives.", "counter": "objectives_done", "target": 30, "reward": 20000},
+    {"code": "collector", "name": "Collector", "description": "Find 50 collectibles.", "counter": "collectibles", "target": 50, "reward": 10000, "effects": {"activity.finds": 0.05}},
+    {"code": "turf", "name": "On the map", "description": "Earn 1,000 influence.", "counter": "influence", "target": 1000, "reward": 15000, "effects": {"territory.gain": 0.05}},
+    {"code": "fleet_5", "name": "Fleet owner", "description": "Buy 5 vehicles.", "counter": "vehicles_bought", "target": 5, "reward": 15000},
+    {"code": "debt_free", "name": "Good credit", "description": "Repay 5 loans.", "counter": "loans_repaid", "target": 5, "reward": 5000, "effects": {"bank.rate": 0.05}},
+    {"code": "hq_10", "name": "Headquarters", "description": "Make 10 HQ upgrades.", "counter": "hq_upgrades", "target": 10, "reward": 50000, "effects": {"offline.hours": 1}},
+    {"code": "daily_7", "name": "Regular", "description": "Claim 7 daily rewards.", "counter": "daily_claims", "target": 7, "reward": 3000},
+    {"code": "daily_30", "name": "Devoted", "description": "Claim 30 daily rewards.", "counter": "daily_claims", "target": 30, "reward": 20000, "effects": {"offline.hours": 1}},
+    {"code": "daily_100", "name": "Part of the furniture", "description": "Claim 100 daily rewards.", "counter": "daily_claims", "target": 100, "reward": 100000, "effects": {"activity.reward": 0.03}},
+    {"code": "spins_50", "name": "Wheel of fortune", "description": "Spin the wheel 50 times.", "counter": "spins", "target": 50, "reward": 10000, "effects": {"activity.finds": 0.03}}
+  ],
+  "objectives": [
+    {"code": "obj_runs", "name": "Finish {n} activities", "counter": "activity_runs", "target_min": 5, "target_max": 20, "reward_per": 60, "xp": 20},
+    {"code": "obj_crime", "name": "Pull off {n} crimes", "counter": "crime_success", "target_min": 2, "target_max": 8, "reward_per": 150, "xp": 25, "req": {"account": true}},
+    {"code": "obj_sell", "name": "Sell {n} goods", "counter": "goods_sold", "target_min": 30, "target_max": 200, "reward_per": 6, "xp": 25, "req": {"businesses": 1}},
+    {"code": "obj_make", "name": "Produce {n} goods", "counter": "goods_produced", "target_min": 30, "target_max": 200, "reward_per": 5, "xp": 25, "req": {"businesses": 1}},
+    {"code": "obj_trade", "name": "Make {n} market trades", "counter": "market_trades", "target_min": 2, "target_max": 6, "reward_per": 200, "xp": 20},
+    {"code": "obj_influence", "name": "Earn {n} influence", "counter": "influence", "target_min": 20, "target_max": 100, "reward_per": 15, "xp": 20},
+    {"code": "obj_earn", "name": "Earn ${n} from activities", "counter": "earned_activities", "target_min": 500, "target_max": 5000, "reward_per": 0.2, "xp": 20},
+    {"code": "obj_spin", "name": "Spin the daily wheel {n} time(s)", "counter": "spins", "target_min": 1, "target_max": 1, "reward_per": 150, "xp": 10}
+  ],
+  "collections": [
+    {"code": "street_art", "name": "Street art", "description": "Stickers and tags from around the city.", "reward": 2000, "effects": {"activity.finds": 0.03}, "items": [{"code": "tag_crown", "name": "Crown tag", "tier": 1}, {"code": "tag_eye", "name": "Eye sticker", "tier": 1}, {"code": "tag_rat", "name": "Rat stencil", "tier": 1}, {"code": "tag_mural", "name": "Mural photo", "tier": 2}]},
+    {"code": "old_coins", "name": "Old coins", "description": "Coins found in gutters and couch cushions.", "reward": 5000, "effects": {"activity.reward": 0.02}, "items": [{"code": "coin_penny", "name": "Wheat penny", "tier": 1}, {"code": "coin_nickel", "name": "Buffalo nickel", "tier": 1}, {"code": "coin_silver", "name": "Silver dollar", "tier": 2}, {"code": "coin_gold", "name": "Gold eagle", "tier": 3}]},
+    {"code": "vinyl", "name": "Rare vinyl", "description": "Records the nightclub DJs would kill for.", "reward": 8000, "effects": {"business.demand": 0.02}, "items": [{"code": "vinyl_soul", "name": "Soul 45", "tier": 1}, {"code": "vinyl_jazz", "name": "Jazz LP", "tier": 2}, {"code": "vinyl_disco", "name": "Disco 12-inch", "tier": 2}, {"code": "vinyl_test", "name": "Test pressing", "tier": 3}]},
+    {"code": "ledgers", "name": "Old ledgers", "description": "Pages from a crime family's accounts.", "reward": 20000, "effects": {"launder.rate": 0.05}, "items": [{"code": "ledger_1", "name": "Ledger, page 1", "tier": 2}, {"code": "ledger_2", "name": "Ledger, page 2", "tier": 2}, {"code": "ledger_3", "name": "Ledger, page 3", "tier": 3}, {"code": "ledger_key", "name": "Safe-deposit key", "tier": 4}]}
+  ],
+  "events": [
+    {"code": "coffee_shortage", "name": "Coffee shortage", "text": "A shipment sank: coffee prices are up.", "mods": {"good.coffee_beans": 0.4, "good.coffee": 0.25}, "hours": 8, "weight": 1},
+    {"code": "festival", "name": "Street festival", "text": "Crowds are out: businesses are busier.", "mods": {"business.demand": 0.25, "good.meals": 0.15, "good.beer": 0.15}, "hours": 6, "weight": 1.2},
+    {"code": "crackdown", "name": "Police crackdown", "text": "Cops everywhere: street jobs pay less.", "mods": {"activity.reward": -0.2, "good.stolen_goods": -0.25}, "hours": 6, "weight": 0.8},
+    {"code": "heatwave", "name": "Heatwave", "text": "It's scorching: drinks fly off the shelves.", "mods": {"good.beer": 0.3, "good.liquor": 0.1, "business.demand": 0.05}, "hours": 10, "weight": 1},
+    {"code": "chip_glut", "name": "Chip glut", "text": "Factories overproduced: electronics are cheap.", "mods": {"good.circuit_boards": -0.3, "good.gadgets": -0.15}, "hours": 12, "weight": 0.7},
+    {"code": "scrap_boom", "name": "Scrap boom", "text": "Construction is booming: scrap is worth more.", "mods": {"good.scrap_metal": 0.35, "good.auto_parts": 0.15}, "hours": 10, "weight": 0.8},
+    {"code": "recession", "name": "Economic slump", "text": "Everyone's tightening their belts.", "mods": {"business.demand": -0.15, "activity.reward": -0.05}, "hours": 12, "weight": 0.4, "scope": "global"},
+    {"code": "boom", "name": "Boom times", "text": "Money is flowing everywhere.", "mods": {"business.demand": 0.15, "activity.reward": 0.1}, "hours": 8, "weight": 0.4, "scope": "global"}
+  ]
+}

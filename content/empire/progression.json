@@ -1,0 +1,67 @@
+{
+  "ranks": [
+    {"code": "individual", "name": "Nobody", "ord": 1, "networth": 0, "description": "Everyone starts somewhere.", "effects": {}},
+    {"code": "hustler", "name": "Hustler", "ord": 2, "networth": 15000, "description": "People start to know your name. +1 vehicle slot.", "effects": {"vehicle.slots": 1}},
+    {"code": "operator", "name": "Operator", "ord": 3, "networth": 60000, "req": {"level": 5}, "description": "You run things now. +1 business, +2 staff.", "effects": {"business.slots": 1, "staff.max": 2}},
+    {"code": "business_owner", "name": "Business owner", "ord": 4, "networth": 200000, "req": {"businesses": 1, "level": 7}, "description": "A real operation. +1 business, +2 staff, +2 offline hours.", "effects": {"business.slots": 1, "staff.max": 2, "offline.hours": 2}},
+    {"code": "boss", "name": "Boss", "ord": 5, "networth": 750000, "req": {"businesses": 3, "level": 10}, "description": "A crew answers to you. +1 business, +4 staff, +1 vehicle slot.", "effects": {"business.slots": 1, "staff.max": 4, "vehicle.slots": 1}},
+    {"code": "tycoon", "name": "Tycoon", "ord": 6, "networth": 3000000, "req": {"businesses": 5, "level": 14}, "description": "The city notices. +2 businesses, +6 staff, 5% off purchases.", "effects": {"business.slots": 2, "staff.max": 6, "purchase.discount": 0.05}},
+    {"code": "magnate", "name": "Magnate", "ord": 7, "networth": 15000000, "req": {"businesses": 8, "level": 18}, "description": "An empire across neighbourhoods. +2 businesses, +8 staff, +4 offline hours.", "effects": {"business.slots": 2, "staff.max": 8, "offline.hours": 4}},
+    {"code": "mogul", "name": "Mogul", "ord": 8, "networth": 75000000, "req": {"businesses": 12, "level": 22}, "description": "Your name is on buildings. +3 businesses, +10 staff, 10% more territory bonus.", "effects": {"business.slots": 3, "staff.max": 10, "territory.bonus": 0.1}},
+    {"code": "legend", "name": "Legend", "ord": 9, "networth": 400000000, "req": {"businesses": 16, "level": 26}, "description": "Stories are told. +4 businesses, +12 staff.", "effects": {"business.slots": 4, "staff.max": 12}}
+  ],
+  "research": [
+    {"code": "delegation", "name": "Delegation", "branch": "management", "tier": 1, "cost": 3000, "hours": 1, "description": "Hand activities you have mastered to staff.", "effects": {"automation.unlocked": 1}},
+    {"code": "team_structure", "name": "Team structure", "branch": "management", "tier": 1, "cost": 5000, "hours": 2, "description": "+2 staff, +1 reporting to you directly.", "effects": {"staff.max": 2, "staff.direct": 1}},
+    {"code": "hr", "name": "People management", "branch": "management", "tier": 2, "cost": 15000, "hours": 4, "req": {"research": "team_structure"}, "description": "Happier, more loyal staff.", "effects": {"staff.morale": 8, "staff.loyalty": 1}},
+    {"code": "automation_1", "name": "Automation I", "branch": "management", "tier": 2, "cost": 20000, "hours": 5, "req": {"research": "delegation"}, "description": "One more automated activity; business automation upgrades.", "effects": {"automation.slots": 1, "automation.efficiency": 0.1}},
+    {"code": "automation_2", "name": "Automation II", "branch": "management", "tier": 3, "cost": 80000, "hours": 12, "req": {"research": "automation_1", "rank": "business_owner"}, "description": "Two more automated activities, and they run faster.", "effects": {"automation.slots": 2, "automation.efficiency": 0.15}},
+    {"code": "remote_ops", "name": "Remote operations", "branch": "management", "tier": 3, "cost": 60000, "hours": 10, "req": {"research": "automation_1"}, "description": "Things keep running 4 hours longer while you are away.", "effects": {"offline.hours": 4}},
+    {"code": "training_program", "name": "Training programme", "branch": "management", "tier": 2, "cost": 12000, "hours": 3, "req": {"research": "team_structure"}, "description": "Staff learn 50% faster.", "effects": {"staff.training_speed": 0.5}},
+    {"code": "marketing_1", "name": "Marketing", "branch": "commerce", "tier": 1, "cost": 6000, "hours": 2, "description": "+10% customers at every business.", "effects": {"business.demand": 0.1}},
+    {"code": "supply_chain", "name": "Supply chain", "branch": "commerce", "tier": 2, "cost": 18000, "hours": 4, "req": {"research": "marketing_1"}, "description": "8% lower running costs; lean-operations upgrades.", "effects": {"business.cost": 0.08}},
+    {"code": "franchising", "name": "Franchising", "branch": "commerce", "tier": 3, "cost": 90000, "hours": 12, "req": {"research": "supply_chain", "rank": "operator"}, "description": "+1 business.", "effects": {"business.slots": 1}},
+    {"code": "trading", "name": "Trading desk", "branch": "commerce", "tier": 2, "cost": 15000, "hours": 3, "req": {"research": "marketing_1"}, "description": "Lower market fees.", "effects": {"market.fee": 0.3}},
+    {"code": "warehousing", "name": "Warehousing", "branch": "logistics", "tier": 1, "cost": 4000, "hours": 1.5, "description": "Twice the storage at home.", "effects": {"storage.goods": 1}},
+    {"code": "route_planning", "name": "Route planning", "branch": "logistics", "tier": 1, "cost": 8000, "hours": 2, "description": "Deliveries 15% faster.", "effects": {"logistics.speed": 0.15}},
+    {"code": "fleet", "name": "Fleet management", "branch": "logistics", "tier": 2, "cost": 25000, "hours": 5, "req": {"research": "route_planning"}, "description": "+2 vehicle slots; 15% cheaper fuel.", "effects": {"vehicle.slots": 2, "logistics.cost": 0.15}},
+    {"code": "containers", "name": "Containerisation", "branch": "logistics", "tier": 3, "cost": 70000, "hours": 10, "req": {"research": "fleet"}, "description": "Every vehicle carries 30% more.", "effects": {"logistics.capacity": 0.3}},
+    {"code": "laundering_1", "name": "Creative accounting", "branch": "underworld", "tier": 1, "cost": 8000, "hours": 2, "req": {"account": true}, "description": "Wash 25% more, a little cheaper.", "effects": {"launder.rate": 0.25, "launder.fee": 0.03}},
+    {"code": "safehouse", "name": "Safehouses", "branch": "underworld", "tier": 1, "cost": 6000, "hours": 2, "req": {"account": true}, "description": "Your stash holds twice as much dirty money.", "effects": {"storage.stash": 1}},
+    {"code": "low_profile", "name": "Low profile", "branch": "underworld", "tier": 2, "cost": 20000, "hours": 5, "req": {"research": "safehouse"}, "description": "15% less heat from crime.", "effects": {"activity.heat": 0.15}},
+    {"code": "crew_tactics", "name": "Crew tactics", "branch": "underworld", "tier": 3, "cost": 60000, "hours": 8, "req": {"research": "low_profile", "rank": "operator"}, "description": "Crime 5% more likely to work.", "effects": {"activity.success.crew": 0.05, "activity.success.crime": 0.03}},
+    {"code": "security_1", "name": "Security systems", "branch": "underworld", "tier": 1, "cost": 7000, "hours": 2, "description": "Locks and cameras; fewer losses.", "effects": {"staff.morale": 2}},
+    {"code": "security_2", "name": "Armored logistics", "branch": "underworld", "tier": 3, "cost": 50000, "hours": 8, "req": {"research": "security_1", "rank": "business_owner"}, "description": "Armored vans.", "effects": {}},
+    {"code": "street_presence", "name": "Street presence", "branch": "territory", "tier": 1, "cost": 6000, "hours": 2, "req": {"account": true}, "description": "+25% influence from everything.", "effects": {"territory.gain": 0.25}},
+    {"code": "protection", "name": "Protection racket", "branch": "territory", "tier": 2, "cost": 30000, "hours": 6, "req": {"research": "street_presence"}, "description": "The bonus where you hold the streets is 40% bigger.", "effects": {"territory.bonus": 0.4}},
+    {"code": "rnd_lab", "name": "R&D lab", "branch": "science", "tier": 2, "cost": 40000, "hours": 6, "req": {"level": 6}, "description": "Electronics labs; research 20% faster.", "effects": {"research.speed": 0.2}},
+    {"code": "credit_line", "name": "Banking relationships", "branch": "finance", "tier": 1, "cost": 5000, "hours": 1.5, "description": "Borrow 25% more, at 15% lower interest.", "effects": {"bank.limit": 0.25, "bank.rate": 0.15}},
+    {"code": "headhunting", "name": "Headhunting", "branch": "management", "tier": 2, "cost": 10000, "hours": 3, "req": {"research": "team_structure"}, "description": "Better candidates.", "effects": {"recruit.quality": 0.5}}
+  ],
+  "courses": [
+    {"code": "first_aid", "name": "First aid course", "cost": 300, "hours": 0.5, "description": "Endurance, and you stop fainting at blood.", "stat_xp": {"endurance": 60}},
+    {"code": "bookkeeping", "name": "Bookkeeping evening class", "cost": 1200, "hours": 1.5, "description": "Business sense.", "stat_xp": {"business": 120, "intelligence": 60}},
+    {"code": "sales_training", "name": "Sales training", "cost": 1500, "hours": 1.5, "description": "Charisma and negotiation.", "stat_xp": {"charisma": 100, "negotiation": 100}},
+    {"code": "driving_school", "name": "Commercial driving school", "cost": 4000, "hours": 3, "req": {"level": 3}, "description": "Driving, and a commercial licence for trucks.", "stat_xp": {"driving": 150}, "license": "commercial_driving"},
+    {"code": "bartending", "name": "Bartending and licensing", "cost": 3500, "hours": 2, "req": {"level": 4}, "description": "A liquor licence for bars and breweries.", "stat_xp": {"charisma": 60}, "license": "liquor"},
+    {"code": "logistics_cert", "name": "Logistics certificate", "cost": 6000, "hours": 4, "req": {"level": 5}, "description": "Logistics and planning.", "stat_xp": {"logistics": 200, "intelligence": 80}},
+    {"code": "construction_trade", "name": "Construction trade course", "cost": 5000, "hours": 4, "req": {"level": 4}, "description": "Building and repairs.", "stat_xp": {"construction": 220, "strength": 60}},
+    {"code": "management_degree", "name": "Management diploma", "cost": 30000, "hours": 12, "req": {"level": 8, "stats": {"business": 10}}, "description": "Leadership and business, and staff respect you.", "stat_xp": {"leadership": 400, "business": 300}, "effects": {"staff.morale": 4}},
+    {"code": "trade_law", "name": "Trade law", "cost": 20000, "hours": 8, "req": {"level": 8}, "description": "Import and export licence.", "stat_xp": {"negotiation": 200, "intelligence": 150}, "license": "import_export"}
+  ],
+  "licenses": [
+    {"code": "liquor", "name": "Liquor licence", "cost": 8000, "days": 30, "req": {"level": 4, "account": true}, "description": "Sell and make alcohol legally (bars, breweries, nightclubs)."},
+    {"code": "commercial_driving", "name": "Commercial driving licence", "cost": 0, "days": null, "buyable": false, "description": "Trucks and semis. From driving school."},
+    {"code": "import_export", "name": "Import/export licence", "cost": 50000, "days": 30, "req": {"level": 8, "account": true}, "description": "Broker trade deals; 20% lower market fees.", "effects": {"market.fee": 0.2}},
+    {"code": "gaming", "name": "Gaming licence", "cost": 500000, "days": 30, "req": {"rank": "boss", "account": true}, "description": "Run a casino."},
+    {"code": "security_firm", "name": "Security firm licence", "cost": 15000, "days": 30, "req": {"level": 6, "account": true}, "description": "Your guards and enforcers work 10% better.", "effects": {"staff.productivity": 0.05}}
+  ],
+  "hq": [
+    {"code": "office", "name": "Office", "max_level": 5, "cost": 8000, "cost_growth": 1.9, "description": "+1 staff and +1 reporting to you per level.", "effects": {"staff.max": 1, "staff.direct": 1}},
+    {"code": "vault", "name": "Vault", "max_level": 5, "cost": 10000, "cost_growth": 2, "description": "+50% stash per level.", "effects": {"storage.stash": 0.5}},
+    {"code": "storeroom", "name": "Storeroom", "max_level": 5, "cost": 5000, "cost_growth": 1.8, "description": "+50% home storage per level.", "effects": {"storage.goods": 0.5}},
+    {"code": "garage", "name": "Garage", "max_level": 4, "cost": 15000, "cost_growth": 2, "description": "+1 vehicle per level.", "effects": {"vehicle.slots": 1}},
+    {"code": "lab", "name": "Research room", "max_level": 5, "cost": 12000, "cost_growth": 1.9, "description": "+10% research speed per level.", "effects": {"research.speed": 0.1}},
+    {"code": "war_room", "name": "War room", "max_level": 3, "cost": 25000, "cost_growth": 2.2, "req": {"account": true}, "description": "+1 offline hour and +10% influence per level.", "effects": {"offline.hours": 1, "territory.gain": 0.1}}
+  ]
+}

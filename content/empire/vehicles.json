@@ -1,0 +1,20 @@
+{
+  "models": [
+    {"code": "bicycle", "name": "Bicycle", "class": "bike", "speed_kmh": 16, "cargo": 6, "fuel_per_km": 0, "price": 400, "upkeep_hour": 0.05, "wear": 0.3, "description": "Cheap, quiet, slow."},
+    {"code": "scooter", "name": "Scooter", "class": "bike", "speed_kmh": 30, "cargo": 8, "fuel_per_km": 0.04, "price": 2500, "upkeep_hour": 0.3, "wear": 0.4, "description": "Weaves through traffic."},
+    {"code": "hatchback", "name": "Hatchback", "class": "car", "speed_kmh": 40, "cargo": 20, "fuel_per_km": 0.1, "price": 9000, "upkeep_hour": 1, "wear": 0.4, "description": "A small car that does everything badly but cheaply.", "req": {"level": 2}},
+    {"code": "sedan", "name": "Sedan", "class": "car", "speed_kmh": 45, "cargo": 25, "fuel_per_km": 0.12, "price": 18000, "upkeep_hour": 1.6, "wear": 0.3, "description": "Comfortable and forgettable.", "req": {"level": 4}},
+    {"code": "van", "name": "Panel van", "class": "van", "speed_kmh": 38, "cargo": 80, "fuel_per_km": 0.18, "price": 32000, "upkeep_hour": 2.5, "wear": 0.4, "description": "Room for a crew or a lot of crates.", "req": {"level": 6}},
+    {"code": "box_truck", "name": "Box truck", "class": "truck", "speed_kmh": 34, "cargo": 260, "fuel_per_km": 0.3, "price": 70000, "upkeep_hour": 5, "wear": 0.5, "description": "Serious deliveries.", "req": {"license": "commercial_driving"}},
+    {"code": "semi", "name": "Semi-trailer", "class": "semi", "speed_kmh": 32, "cargo": 900, "fuel_per_km": 0.55, "price": 180000, "upkeep_hour": 11, "wear": 0.6, "description": "Moves a warehouse at a time.", "req": {"license": "commercial_driving", "rank": "boss"}},
+    {"code": "sports_car", "name": "Sports car", "class": "sports", "speed_kmh": 70, "cargo": 6, "fuel_per_km": 0.2, "price": 120000, "upkeep_hour": 6, "wear": 0.3, "description": "Fast, loud, impressive.", "req": {"rank": "operator"}},
+    {"code": "armored_van", "name": "Armored van", "class": "armored", "speed_kmh": 30, "cargo": 60, "fuel_per_km": 0.3, "price": 150000, "upkeep_hour": 8, "wear": 0.3, "description": "For moving what must not be lost.", "req": {"rank": "boss", "research": "security_2"}}
+  ],
+  "parts": [
+    {"code": "engine", "name": "Engine tune", "description": "Faster.", "max_level": 5, "cost_share": 0.12, "effects": {"speed": 0.06, "fuel": 0.04, "wear": 0.03}},
+    {"code": "cargo", "name": "Cargo fit-out", "description": "Shelves, racks and a roof box.", "max_level": 5, "cost_share": 0.1, "effects": {"cargo": 0.1}},
+    {"code": "efficiency", "name": "Fuel efficiency", "description": "Uses less fuel.", "max_level": 5, "cost_share": 0.08, "effects": {"fuel": -0.1}},
+    {"code": "suspension", "name": "Heavy-duty suspension", "description": "Wears out slower.", "max_level": 5, "cost_share": 0.08, "effects": {"wear": -0.12}},
+    {"code": "security", "name": "Security", "description": "Locks, tracker, reinforced panels.", "max_level": 3, "cost_share": 0.15, "effects": {"security": 1}}
+  ]
+}

@@ -345,6 +345,19 @@ function Route(app.App a, ref pg.Conn c, http.Request q) -> http.Response throws
             (CASE WHEN btrim($4) = '' THEN '{}' ELSE $4 END)::jsonb)::text""", p)
         return web.Json(200, answer.AsStr())
     }
+    if (path.StartsWith("/api/empire/") || path == "/api/empire") {
+        // the empire (migrations 043-048): activities, staff, businesses, market, research, bank, contracts, goals,
+        // territory, daily rewards and spins, written in SQL; every call settles the player's empire first
+        long me = try MaybePlayer(ref c, q)
+        pg.Params p = pg.Params()
+        p.Long(me)
+        p.Text(m)
+        p.Text(path)
+        p.Text(q.body.AsStr())
+        string answer = try app.SqlRule(ref c, """SELECT empire_request($1, $2, $3,
+            (CASE WHEN btrim($4) = '' THEN '{}' ELSE $4 END)::jsonb)::text""", p)
+        return web.Json(200, answer.AsStr())
+    }
     if (path.StartsWith("/api/phone/")) {
         // the phone (migration 031): models, battery, charging, repairs and the apps, written in SQL
         long me = try MaybePlayer(ref c, q)

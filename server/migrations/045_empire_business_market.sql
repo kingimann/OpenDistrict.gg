@@ -293,6 +293,9 @@ LANGUAGE sql STABLE AS $$
     FROM staff s WHERE s.assignment = 'business' AND s.assign_id = b.id
 $$;
 
+-- what happens to a business's income after it is paid (051 replaces this: franchise royalties)
+CREATE FUNCTION emp_business_income(b businesses, income bigint) RETURNS void LANGUAGE sql AS $$ SELECT $$;
+
 -- Settles a business from settled_at to now: production within the offline window, sales, restocking, laundering,
 -- running costs, reputation. Returns the report it also keeps.
 CREATE FUNCTION emp_business_settle(b businesses, until_at timestamptz) RETURNS jsonb
@@ -418,7 +421,7 @@ BEGIN
         cap := t.launder_rate * h * staff_factor * (1 + coalesce((eff->>'launder')::float8, 0) + emp_mod(b.player_id, 'launder.rate'));
         washed := least(coalesce(stash, 0), floor(cap))::bigint;
         IF washed > 0 THEN
-            UPDATE player_empire SET stash = stash - washed WHERE player_id = b.player_id;
+            UPDATE player_empire SET stash = player_empire.stash - washed WHERE player_id = b.player_id;
             PERFORM emp_credit(b.player_id, floor(washed * (1 - greatest(0.05, 0.2 - emp_mod(b.player_id, 'launder.fee')
                                                                            - (st->>'thrift')::float8)))::bigint, 'laundered', b.id);
             PERFORM emp_flow(b.player_id, 'dirty', -washed);
@@ -428,6 +431,7 @@ BEGIN
     IF revenue + autosold >= 1 THEN
         PERFORM emp_credit(b.player_id, floor(revenue + autosold)::bigint, 'business', b.id);
         PERFORM emp_track(b.player_id, 'earned_business', revenue + autosold);
+        PERFORM emp_business_income(b, floor(revenue + autosold)::bigint);   -- 051: franchise royalties and brand bonus
     END IF;
     operating := t.operating_hour * emp_index() * h
                  * greatest(0.3, 1 - coalesce((eff->>'cost')::float8, 0) - emp_mod(b.player_id, 'business.cost') - (st->>'thrift')::float8);
@@ -608,7 +612,7 @@ BEGIN
         cost := ceil(t.setup_cost * emp_index() * (1 - emp_mod(player, 'purchase.discount')));
         PERFORM emp_pay(player, cost, 'business_setup', p.id);
         INSERT INTO businesses (player_id, property_id, type, name, invested, prices)
-        VALUES (player, p.id, t.code, coalesce(nullif(clean_business_name(coalesce(body->>'name', '')), ''), made_up_name(p.id, p.category)), cost,
+        VALUES (player, p.id, t.code, CASE WHEN coalesce(btrim(body->>'name'), '') <> '' THEN clean_business_name(body->>'name') ELSE made_up_name(p.id, p.category) END, cost,
                 (SELECT coalesce(jsonb_object_agg(x, 1.2), '{}') FROM unnest(t.sells) x))
         RETURNING * INTO b;
         PERFORM emp_track(player, 'businesses_opened', 1);
