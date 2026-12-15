@@ -75,7 +75,19 @@ be 2.5 d", "I want it to be a pop up mini game not a full screen game".
   sheet and the teller says so.
 * **Phones:** the room is drawn closer and the camera follows the character; drag to look round. Esc, the × or a tap
   outside the pop-up leaves; so does walking out of the door.
+* **Talking:** anyone in the room can be tapped (tellers Maya, Theo and Priya, Ruth the banker, Dez on the door, the
+  customers Marcus and Lena): the character walks up, they face each other, and a conversation opens with a few things to
+  ask, answered in speech bubbles. Staff can also take the player to their service ("I'd like to bank some money" opens
+  that teller's window). What people say changes nothing in the game.
+* **A bank account and a debit card (migration 072):** money goes into or out of the bank only with an account, opened
+  free at a teller ("Open an account"), which hands over a **debit card**: an item in the pockets with the account's
+  number. The ATM needs the card on you; a teller does not. A lost or stolen card: a new one at a teller for
+  `bank.card_fee` ($5, from the account; free the first time for players who had money in the bank before 072, who keep
+  their account). Phone banking already sent cash moves to a counter, so the same rule holds there.
+* **Things to use (072):** the water cooler (thirst +15, once every 10 minutes) and the bench (energy +8, once every 15
+  minutes) are the server's (`POST /api/places/use` actions `water` and `rest`, in person; which places have them:
+  `inside.water_kinds`, `inside.rest_kinds`); the leaflet stand has the bank's leaflets.
 * **Next:** the store (shelves to the till) and the gym (equipment for each stat, the session shown as the workout).
 
-Test: `tests/browser/inside.js` (desktop and phone): the card's Go inside, walking to window 2 round the rope, a deposit,
+Tests: `tests/inside_test.sh` (072: cooler, bench, account, card, ATM). `tests/browser/inside.js` (desktop and phone): talking to the guard, a customer and a teller, opening an account and getting the card, the card's Go inside, walking to window 2 round the rope, a deposit,
 one refused, the ATM, the server's cash and bank after, the loans desk opening the Bank, leaving.

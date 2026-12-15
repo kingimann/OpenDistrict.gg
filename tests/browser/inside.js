@@ -80,9 +80,51 @@ PSQL("UPDATE settings SET value = '1' WHERE key = 'start.radius_m'");   // no st
         }
         return [box.x + t.x, box.y + t.y];
       };
+      // talking: anyone in the room can be tapped; the character walks up and the conversation opens
+      const person = async (name) => {
+        const l = JSON.parse(await p.$eval('#vi-stage', (e) => e.dataset.people || '[]'));
+        const t = l.find((x) => x.name === name);
+        if (!t) throw new Error(name + ' is not on screen: ' + l.map((x) => x.name).join(', '));
+        return [box.x + t.x, box.y + t.y];
+      };
+      const talkTo = async (name) => {
+        for (let i = 0; i < 4; i++) {   // (customers walk about: aim again if they moved away)
+          await tap(await person(name));
+          if (await p.waitForFunction((n) => { const h = document.querySelector('#vi-sheet:not([hidden]) h4'); return h && h.textContent.startsWith(n); }, name, { timeout: 8000 }).then(() => true, () => false)) return;
+        }
+        throw new Error('could not talk to ' + name);
+      };
+      await talkTo('Dez');
+      const asks = await p.$$eval('#vi-sheet [data-ask]', (l) => l.map((x) => x.textContent.trim()));
+      console.log(dev, 'the guard:', (await p.textContent('#vi-sheet .vi-said')).trim(), '|', asks.join(' / '));
+      if (!asks.includes('Any trouble lately?')) throw new Error('the guard should be asked about trouble');
+      await p.click('#vi-sheet [data-ask="0"]');
+      await p.waitForTimeout(700);
+      console.log(dev, 'guard answers:', (await p.textContent('#vi-sheet .vi-said')).trim());
+      await p.screenshot({ path: `${out}/inside-2b-talk-${dev}.png` });
+      await p.click('#vi-sheet [data-ask=bye]');
+      await talkTo('Lena');
+      await p.click('#vi-sheet [data-ask="2"]');
+      await p.waitForTimeout(700);
+      console.log(dev, 'a customer\'s tip:', (await p.textContent('#vi-sheet .vi-said')).trim());
+      await p.screenshot({ path: `${out}/inside-2c-customer-${dev}.png` });
+      await p.click('#vi-sheet [data-ask=bye]');
+      // a teller's "I'd like to bank some money" leads to their window
+      await talkTo('Theo');
+      await p.click('#vi-sheet [data-ask="2"]');
+      // a new player has no account: the counter opens one, and hands over a debit card
+      await p.waitForSelector('#vi-sheet:not([hidden]) [data-act=open_account]', { timeout: 5000 });
+      console.log(dev, 'Theo took us to', (await p.textContent('#vi-sheet h4')).trim(), '|', (await p.textContent('#vi-sheet .vi-line')).trim());
+      await p.screenshot({ path: `${out}/inside-2d-no-account-${dev}.png` });
+      await p.click('#vi-sheet [data-act=open_account]');
+      await p.waitForSelector('#vi-sheet .vi-acct', { timeout: 10000 });
+      console.log(dev, 'opened:', (await p.textContent('#vi-sheet .vi-line')).trim(), '|', (await p.textContent('#vi-sheet .vi-acct')).replace(/\s+/g, ' ').trim());
+      const card = PSQL(`SELECT count(*) FROM inv_items i JOIN inventories v ON v.id = i.inventory_id WHERE v.player_id = ${id} AND i.kind = 'debit_card'`);
+      if (card !== '1') throw new Error('the debit card should be in the pockets');
+      await p.screenshot({ path: `${out}/inside-2e-account-${dev}.png` });
+      await p.click('#vi-sheet [data-close]');
       // window 2: the character walks there first (round the rope), then the teller's sheet; pay in $50
       await tap(await thing('Window 2'));
-      await p.waitForFunction(() => JSON.parse(document.getElementById('vi-stage').dataset.me).walking, null, { timeout: 3000 });
       await p.waitForSelector('#vi-sheet:not([hidden]) [data-act=deposit]', { timeout: 10000 });
       await p.waitForFunction(() => !JSON.parse(document.getElementById('vi-stage').dataset.me).walking, null, { timeout: 5000 });
       const stood = JSON.parse(await p.$eval('#vi-stage', (e) => e.dataset.me));
@@ -108,6 +150,13 @@ PSQL("UPDATE settings SET value = '1' WHERE key = 'start.radius_m'");   // no st
       const money = PSQL(`SELECT cash || ',' || bank FROM players WHERE id = ${id}`);
       console.log(dev, 'server: cash,bank =', money);
       if (money !== '170,30') throw new Error('after paying in 50 and taking out 20: cash 170, bank 30, not ' + money);
+      // the water cooler: a cup of water (thirst, by the server)
+      PSQL(`UPDATE players SET thirst = 40, vitals_at = now() WHERE id = ${id}`);
+      await p.click('#vi-sheet [data-close]');
+      await tap(await thing('Water cooler'));
+      await p.waitForFunction(() => /cold water/.test(document.querySelector('#vi-sheet .vi-line')?.textContent || ''), null, { timeout: 10000 });
+      console.log(dev, 'water:', (await p.textContent('#vi-sheet .vi-line')).trim());
+      await p.screenshot({ path: `${out}/inside-4b-water-${dev}.png` });
       // the loans desk leads to the bank's offers in the game menu
       await p.click('#vi-sheet [data-close]');
       await tap(await thing('Loans & savings'));

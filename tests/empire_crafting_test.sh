@@ -139,6 +139,7 @@ ok "$(GET activities "$TA" | jq -r '.activities[] | select(.code == "flyers") | 
 ok "$(CODE activities/start "$TA" '{"code":"flyers"}')" "403" "a job is not started away from its place"
 at $A ${V[1]}
 ok "$(GET bank "$TA" | jq -r '.place.at.name')" "Test Bank" "at the bank"
+PSQL "INSERT INTO bank_accounts (player_id, number) SELECT id, lpad(id::text, 8, '0') FROM players ON CONFLICT DO NOTHING" >/dev/null   # (072: an account to bank with)
 R=$(POST bank/deposit "$TA" '{"amount":10}')
 ok "$(PSQL "SELECT bank >= 10 FROM players WHERE id = $A")" "t" "a deposit at the bank: $(echo "$R" | jq -r '.line // .error')"
 # each bank lends on its own terms, only in person (059)

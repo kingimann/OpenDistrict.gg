@@ -1101,6 +1101,7 @@ ok "$(curl -sS -XPOST $B/api/places/use -H "$J" -d "{\"place\":$FOOD,\"action\":
 # a bank: money in the bank is safe; the ledger still adds up
 PSQL "INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'bank', 2, 'Larkspur Trust', centroid, 'test' FROM properties WHERE id = 2" >/dev/null
 BANK=$(PSQL "SELECT id FROM venues WHERE property_id = 2")
+PSQL "INSERT INTO bank_accounts (player_id, number) SELECT id, lpad(id::text, 8, '0') FROM players ON CONFLICT DO NOTHING" >/dev/null   # (072: an account to bank with)
 C0=$(curl -s $B/api/me -H "$SA" | jq .cash)
 R=$(pl use "{\"place\":$BANK,\"action\":\"deposit\",\"amount\":100,\"key\":\"dep-$RANDOM-1\"}")
 ok "$(echo "$R" | jq -c "[.cash == $C0 - 100, .bank]")" "[true,100]" "deposit: cash into the bank"
@@ -1267,6 +1268,7 @@ ok "$(iv take "{\"inv\":$GR}" | jq .cash)" "1000" "and pick it up again"
 ok "$(iv move "{\"from\":{\"inv\":\"me\",\"slot\":$SLOT},\"to\":{\"inv\":$SHOP,\"slot\":20}}" | jq -r .error)" "A store does not buy money." "a store does not buy money"
 # the bank: deposit and withdraw round to the dollar
 PSQL "UPDATE venues SET kind = 'bank' WHERE id = $BANK; UPDATE settings SET value = '100000' WHERE key = 'places.reach_m'" >/dev/null
+PSQL "INSERT INTO bank_accounts (player_id, number) SELECT id, lpad(id::text, 8, '0') FROM players ON CONFLICT DO NOTHING" >/dev/null   # (072: an account to bank with)
 R=$(pl use "{\"place\":$BANK,\"action\":\"deposit\",\"amount\":777}")
 ok "$(echo "$R" | jq -r .error)" "null" "deposit at the bank ($(echo "$R" | jq -r '.line // .error'))"
 ok "$(PSQL "SELECT cash || ' ' || bank FROM players WHERE id = $SID") $(stacks cash)" "223 777 223" "\$777 in, \$223 left in the pocket"

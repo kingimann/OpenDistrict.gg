@@ -1,7 +1,7 @@
 // Going inside a place: a pop-up over the map with the place's 2.5D room (interior.ts). The player walks to a counter
 // and uses it there; every action is the server's (POST /api/places/use), which checks that the player is at the
 // place, that it is open and that they can afford it, exactly as from the place's card before.
-import { openScene, bankRoom, type Scene, type Thing } from "./interior.js";
+import { openScene, bankRoom, type Scene, type Thing, type Who } from "./interior.js";
 import type { KianLook } from "./kian.js";
 import type { PlaceUse } from "./generated/messages.js";
 
@@ -54,11 +54,12 @@ export function enterPlace(p: VisitPlace, h: VisitHooks): void {
   const scene = openScene(stage, room, {
     look: h.look(),
     onUse: (code, thing) => use(code, thing),
+    onTalk: (who) => talk(who),
     onLeave: () => leave(),
   });
   const keys = (e: KeyboardEvent): void => {
     if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
-    if (!sheet.hidden) sheet.hidden = true;
+    if (!sheet.hidden) { if (talking) endTalk(); else sheet.hidden = true; }
     else leave();
   };
   document.addEventListener("keydown", keys);
@@ -69,20 +70,24 @@ export function enterPlace(p: VisitPlace, h: VisitHooks): void {
 
   // a counter's sheet: what it says, an amount where one is needed, the buttons
   let who = 0;
-  async function act(action: string, amount?: number): Promise<void> {
+  interface Account { number: string; card: boolean; cardFee: number }
+  type Reply = PlaceUse & { account?: Account | null };
+  let via = "";   // "atm" at the cash machine (the card is needed there)
+  async function act(action: string, amount?: number, after?: (r: Reply) => void): Promise<void> {
     const line = sheet.querySelector<HTMLElement>(".vi-line");
     sheet.querySelectorAll<HTMLButtonElement>("button").forEach((b) => { b.disabled = true; });
     try {
-      const r = await h.post<PlaceUse>("/api/places/use", { place: p.id, action, amount, key: h.key() });
+      const r = await h.post<Reply>("/api/places/use", { place: p.id, action, amount, via: via || undefined, key: h.key() });
       h.onMoney(r.cash, r.bank);
       showMoney();
       if (line) { line.textContent = r.line; line.className = "vi-line good"; }
-      scene.staffSay(who, action === "balance" ? "There you are." : action === "deposit" ? "All safe with us." : "Here you go.");
+      if (who >= 0) scene.staffSay(who, action === "balance" ? "There you are." : action === "deposit" ? "All safe with us." : action === "open_account" ? "Welcome aboard!" : "Here you go.");
       const inp = sheet.querySelector<HTMLInputElement>("input");
       if (inp) inp.value = "";
+      after?.(r);
     } catch (err) {
       if (line) { line.textContent = h.message(err); line.className = "vi-line bad"; }
-      scene.staffSay(who, "Sorry, I can't do that.");
+      if (who >= 0) scene.staffSay(who, "Sorry, I can't do that.");
     } finally {
       sheet.querySelectorAll<HTMLButtonElement>("button").forEach((b) => { b.disabled = false; });
     }
@@ -108,26 +113,127 @@ export function enterPlace(p: VisitPlace, h: VisitHooks): void {
         void act(a, n);
       } else if (a.startsWith("cash:")) void act("withdraw", Number(a.slice(5)));
       else if (a === "menu") h.openMenu("bank");
+      else if (a === "open_account" || a === "new_card") void act(a, undefined, (r) => teller(r));
       else void act(a);
     }));
     sheet.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true });
   }
+  // ---- talking to anyone in the room: a few things to say, their answers in a bubble and in the sheet. Staff can
+  // also take the player straight to their counter's service. (What people say here changes nothing in the game.)
+  const pickOne = <T>(a: T[]): T => a[Math.floor(Math.random() * a.length)]!;
+  const LINES: Record<string, Array<{ ask: string; say: string[]; then?: string }>> = {
+    Teller: [
+      { ask: "How's your day going?", say: ["Busy, but I can't complain.", "Better now the queue's gone down.", "Long. The coffee machine's broken again."] },
+      { ask: "Is my money safe here?", say: ["Safer than in your pocket. Nobody mugs a vault.", "It's insured, and Dez watches the door."] },
+      { ask: "I'd like to bank some money.", say: ["Of course, step up to my window."], then: "teller" },
+    ],
+    Banker: [
+      { ask: "How's business?", say: ["People borrow more when rent goes up. So: good.", "Steady. Savings are up this month."] },
+      { ask: "How do I get a better rate?", say: ["Pay on time and your credit score climbs. Better score, cheaper loans.", "Keep some savings with us and don't miss payments."] },
+      { ask: "Let's talk about a loan.", say: ["Take a seat, let's look at your options."], then: "loans" },
+    ],
+    Security: [
+      { ask: "Any trouble lately?", say: ["Not on my watch.", "Someone tried a fake card last week. Didn't end well for him.", "Quiet. I like quiet."] },
+      { ask: "Where's the ATM?", say: ["By the left wall, next to the water cooler.", "Over there, by the window. Hard to miss."] },
+      { ask: "Is the street safe round here?", say: ["Keep your cash in the bank and you've nothing to lose.", "After dark? Walk fast and don't flash your money."] },
+    ],
+    Customer: [
+      { ask: "Hi there.", say: ["Hey.", "Oh, hi!", "Hello. Long queue today, huh?"] },
+      { ask: "Is this bank any good?", say: ["The rates are fair. The loans desk is friendly.", "I've been with them years. No complaints.", "Better than keeping cash under the bed."] },
+      { ask: "Got any tips?", say: ["Bank your cash before you walk home. Muggers love a full pocket.", "Buy property early. Rent pays while you sleep.", "Train at the gym. Strong people carry more."] },
+    ],
+  };
+  let talking: Who | null = null;
+  function talk(w: Who): void {
+    if (talking) scene.release(talking);
+    talking = w;
+    const lines = LINES[w.role] ?? LINES.Customer!;
+    scene.say(pickOne(["Hi!", "Hello.", "Excuse me…"]));
+    const hello = w.role === "Customer" ? pickOne(["Hm? Hi.", "Hello there.", "Yes?"]) : pickOne([`Hi, I'm ${w.name}. What can I do for you?`, `Hello! ${w.name}, at your service.`]);
+    window.setTimeout(() => scene.sayAs(w, hello), 400);
+    sheet.innerHTML = `<button type="button" class="vi-x small" data-close aria-label="Close">×</button>
+      <h4>${esc(w.name)} <small class="vi-role">${esc(w.role)}</small></h4>
+      <p class="vi-line vi-said">“${esc(hello)}”</p>
+      <div class="vi-talk">${lines.map((l, i) => `<button type="button" data-ask="${i}">${esc(l.ask)}</button>`).join("")}
+        <button type="button" data-ask="bye" class="vi-bye">Goodbye</button></div>`;
+    sheet.hidden = false;
+    sheet.querySelector("[data-close]")!.addEventListener("click", () => endTalk());
+    sheet.querySelectorAll<HTMLElement>("[data-ask]").forEach((b) => b.addEventListener("click", () => {
+      if (b.dataset.ask === "bye") {
+        scene.say("Bye!");
+        window.setTimeout(() => scene.sayAs(w, pickOne(["Take care.", "See you.", "Bye now."])), 350);
+        endTalk();
+        return;
+      }
+      const l = lines[Number(b.dataset.ask)]!, said = pickOne(l.say);
+      scene.say(l.ask);
+      window.setTimeout(() => scene.sayAs(w, said), 500);
+      const line = sheet.querySelector<HTMLElement>(".vi-said")!;
+      line.textContent = `“${said}”`;
+      if (l.then) window.setTimeout(() => {
+        const t = room.things.find((x) => x.use === l.then && (l.then !== "teller" || x.ref === w.index));
+        if (t) use(l.then!, t);
+      }, 900);
+    }));
+  }
+  function endTalk(): void {
+    if (talking) scene.release(talking);
+    talking = null;
+    sheet.hidden = true;
+  }
+
+  // the counter's screen: open an account first; then money in and out, and a new card when the old one is gone
+  let tellerLabel = "Teller";
+  function teller(r: Reply, fresh = false): void {
+    const a = r.account ?? null;
+    const said = fresh ? "" : r.line;
+    if (!a) {
+      showSheet(`<h4>${esc(tellerLabel)}</h4>
+        <p class="vi-line">${fresh ? "You don't have an account with us yet. Opening one is free, and you get a debit card for the ATM." : esc(said)}</p>
+        <div class="vi-acts"><button type="button" class="gold" data-act="open_account">Open an account</button></div>`);
+      if (fresh) window.setTimeout(() => scene.staffSay(who, "First time? Let's open you an account."), 900);
+      return;
+    }
+    const cardRow = a.card ? `<span class="vi-card ok">Card in your pockets</span>`
+      : `<span class="vi-card">No card on you</span><button type="button" data-act="new_card" class="vi-mini">${a.cardFee ? `New card · $${a.cardFee}` : "Get your card"}</button>`;
+    showSheet(`<h4>${esc(tellerLabel)}</h4>
+      <div class="vi-acct"><span>Account <b>${esc(a.number)}</b></span>${cardRow}</div>
+      <p class="vi-line${said ? " good" : ""}">${said ? esc(said) : "Money in the bank can't be stolen on the street."}</p>
+      <div class="vi-amt"><span>$</span><input inputmode="numeric" maxlength="12" placeholder="Amount" aria-label="Amount"></div>
+      <div class="vi-chips"><button type="button" data-chip="50">$50</button><button type="button" data-chip="100">$100</button><button type="button" data-chip="500">$500</button><button type="button" data-chip="all-cash">All my cash</button></div>
+      <div class="vi-acts"><button type="button" class="gold" data-act="deposit">Deposit</button><button type="button" data-act="withdraw">Withdraw</button><button type="button" data-act="balance">Balance</button></div>`);
+  }
+
   function use(code: string, thing: Thing): void {
+    if (talking) { scene.release(talking); talking = null; }
+    via = "";
     if (code === "teller") {
       who = thing.ref ?? 0;
+      tellerLabel = thing.label ?? "Teller";
       scene.say("Hello!");
       window.setTimeout(() => scene.staffSay(who, "Good day! How can I help?"), 450);
-      showSheet(`<h4>${esc(thing.label ?? "Teller")}</h4>
-        <p class="vi-line">Money in the bank can't be stolen on the street.</p>
-        <div class="vi-amt"><span>$</span><input inputmode="numeric" maxlength="12" placeholder="Amount" aria-label="Amount"></div>
-        <div class="vi-chips"><button type="button" data-chip="50">$50</button><button type="button" data-chip="100">$100</button><button type="button" data-chip="500">$500</button><button type="button" data-chip="all-cash">All my cash</button></div>
-        <div class="vi-acts"><button type="button" class="gold" data-act="deposit">Deposit</button><button type="button" data-act="withdraw">Withdraw</button><button type="button" data-act="balance">Balance</button></div>`);
+      showSheet(`<h4>${esc(tellerLabel)}</h4><p class="vi-line">One moment…</p>`);
+      void h.post<Reply>("/api/places/use", { place: p.id, action: "account", key: h.key() })
+        .then((r) => teller(r, true), (err) => showSheet(`<h4>${esc(tellerLabel)}</h4><p class="vi-line bad">${esc(h.message(err))}</p>`));
     } else if (code === "atm") {
       who = -1;
+      via = "atm";
       scene.say("Let's see…");
-      showSheet(`<h4>ATM</h4><p class="vi-line">Insert card… Choose an amount to take out.</p>
+      showSheet(`<h4>ATM</h4><p class="vi-line">Insert your card… Choose an amount to take out.</p>
         <div class="vi-chips atm"><button type="button" data-act="cash:20">$20</button><button type="button" data-act="cash:50">$50</button><button type="button" data-act="cash:100">$100</button><button type="button" data-act="cash:200">$200</button></div>
         <div class="vi-acts"><button type="button" data-act="balance">Show balance</button></div>`);
+    } else if (code === "water" || code === "rest") {
+      who = -1;
+      showSheet(`<h4>${code === "water" ? "Water cooler" : "Bench"}</h4><p class="vi-line">${code === "water" ? "Pouring a cup…" : "Sitting down…"}</p>`);
+      void act(code, undefined, () => scene.say(code === "water" ? "Ahh, that's better." : "Nice to sit for a minute."));
+    } else if (code === "leaflets") {
+      who = -1;
+      scene.say("What have we here…");
+      showSheet(`<h4>Leaflets</h4><div class="vi-leaf">
+        <details open><summary>Open an account today</summary><p>It's free. Talk to any of our tellers and you'll walk out with your own debit card.</p></details>
+        <details><summary>Your debit card</summary><p>Use it at the ATM, day or night. Lost it, or had it stolen? A teller will give you a new one for a small fee.</p></details>
+        <details><summary>Money in the bank is safe</summary><p>Cash in your pocket can be taken on the street. Money in your account can't.</p></details>
+        <details><summary>Borrow and save</summary><p>Ask at the loans desk: the better your credit score, the cheaper your loan.</p></details></div>`);
     } else if (code === "loans") {
       who = 3;
       scene.say("I'd like to talk about a loan.");
@@ -147,7 +253,7 @@ function injectStyles(): void {
 #visit { position: fixed; inset: 0; z-index: 29; display: grid; place-items: center; background: rgba(6, 8, 12, 0.55);
   backdrop-filter: blur(2px); animation: viIn 0.2s ease-out; }
 @keyframes viIn { from { opacity: 0; } }
-#visit .vi-box { position: relative; width: min(880px, 94vw); height: min(600px, 82vh); display: flex; flex-direction: column;
+#visit .vi-box { position: relative; width: min(1180px, 96vw); height: min(800px, 90vh); display: flex; flex-direction: column;
   background: #0f1217; border: 1px solid rgba(201, 168, 74, 0.55); border-radius: 18px; overflow: hidden;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); animation: viPop 0.25s cubic-bezier(.2, .9, .3, 1.2); }
 @keyframes viPop { from { transform: scale(0.94); } }
@@ -181,12 +287,27 @@ function injectStyles(): void {
 #visit .vi-chips.atm button { flex: 1; padding: 12px 0; border-radius: 10px; font-size: 15px; font-weight: 700; color: #bfe6ff;
   background: #10273a; border-color: #2f7fd0; }
 #visit .vi-acts { display: flex; gap: 8px; }
+#visit .vi-acct { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; font-size: 12px; color: #b9b2a2; }
+#visit .vi-acct b { color: #f2ead8; letter-spacing: 0.04em; }
+#visit .vi-card { padding: 3px 8px; border-radius: 999px; background: rgba(239, 138, 122, 0.14); color: #ef8a7a; }
+#visit .vi-card.ok { background: rgba(127, 211, 154, 0.14); color: #7fd39a; }
+#visit .vi-mini { padding: 4px 10px; border-radius: 999px; border: 1px solid #c9a84a; background: transparent; color: #e8cf7a; font-size: 12px; cursor: pointer; }
+#visit .vi-leaf details { border-top: 1px solid rgba(255, 255, 255, 0.08); padding: 8px 0; }
+#visit .vi-leaf summary { cursor: pointer; color: #e8cf7a; font-weight: 600; font-size: 14px; }
+#visit .vi-leaf p { margin: 6px 0 0; color: #b9b2a2; font-size: 13px; }
+#visit .vi-role { margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: rgba(201, 168, 74, 0.16); color: #e8cf7a; font-size: 11px; font-weight: 600; }
+#visit .vi-said { color: #f2ead8; font-style: italic; }
+#visit .vi-talk { display: flex; flex-direction: column; gap: 6px; }
+#visit .vi-talk button { text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05); color: #eee; font-size: 14px; cursor: pointer; }
+#visit .vi-talk button:hover { border-color: rgba(201, 168, 74, 0.6); }
+#visit .vi-talk .vi-bye { color: #9a958a; }
 #visit .vi-acts button { flex: 1; height: 40px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.07);
   color: #eee; font-weight: 600; cursor: pointer; }
 #visit .vi-acts button.gold { background: linear-gradient(#d9b85a, #b8952f); color: #1a1408; border-color: #e2c46c; }
 #visit button:disabled { opacity: 0.55; cursor: default; }
 @media (max-width: 640px) {
-  #visit .vi-box { width: 96vw; height: 80vh; border-radius: 16px; }
+  #visit .vi-box { width: 98vw; height: 88vh; border-radius: 16px; }
   #visit .vi-money { flex-direction: column; gap: 3px; }
   #visit .vi-title small { display: none; }
 }`;

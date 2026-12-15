@@ -18,9 +18,11 @@ export interface Thing {
   bare?: boolean;                                                      // no box: only paint (a rope, a lamp)
 }
 // People are the game's own characters (kian.ts: the man and the woman), staff with a name badge.
-export interface Staff { x: number; y: number; look: KianLook; badge?: string; badgeCol?: string }
+export interface Staff { x: number; y: number; look: KianLook; name: string; role: string; badge?: string; badgeCol?: string; stand?: [number, number] }
 // Other customers: they walk from stop to stop and wait a while at each.
-export interface Visitor { look: KianLook; stops: Array<[number, number]>; wait: [number, number] }
+export interface Visitor { look: KianLook; name: string; stops: Array<[number, number]>; wait: [number, number] }
+// Someone in the room the player can talk to: staff (by their place in room.staff) or a customer (in room.visitors).
+export interface Who { kind: "staff" | "visitor"; index: number; name: string; role: string }
 export interface Room {
   name: string; kind: string; w: number; d: number; wallH: number;
   floor: [string, string]; wall: string; wallLow: string; trim: string;
@@ -198,10 +200,15 @@ export function line(ctx: CanvasRenderingContext2D, pts: Array<[number, number]>
 export const unit = (): number => TH / 32;
 
 // ---- the scene
-export interface Scene { close(): void; say(text: string): void; staffSay(i: number, text: string): void; where(): { x: number; y: number; walking: boolean } }
+export interface Scene {
+  close(): void; say(text: string): void; staffSay(i: number, text: string): void; sayAs(who: Who, text: string): void;
+  release(who: Who): void;   // a customer the player was talking to goes on their way
+  where(): { x: number; y: number; walking: boolean };
+}
 export interface SceneHooks {
   look: KianLook;
   onUse(code: string, thing: Thing): void;
+  onTalk(who: Who): void;
   onLeave(): void;
 }
 
@@ -218,6 +225,7 @@ interface Body {
   x: number; y: number; side: number; path: Array<[number, number]>; walked: number; spr: Sprites | null;
   phase: number; said?: string; saidAt?: number; badge?: string | undefined; badgeCol?: string | undefined; speed: number;
   stops?: Array<[number, number]>; stop?: number; waitUntil?: number; wait?: [number, number];
+  who?: Who; stand?: [number, number] | undefined; hit?: [number, number, number, number];   // (x, y, w, h on the screen)
 }
 
 export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Scene {
@@ -232,10 +240,10 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
     return b;
   };
   const me = body(room.door[0], room.door[1] - 0.7, hooks.look);
-  let goal: Thing | null = null;
-  const staff = room.staff.map((s) => body(s.x, s.y, s.look, { badge: s.badge, badgeCol: s.badgeCol }));
+  let goal: Thing | null = null, talkTo: Body | null = null;
+  const staff = room.staff.map((s, i) => body(s.x, s.y, s.look, { badge: s.badge, badgeCol: s.badgeCol, stand: s.stand, who: { kind: "staff", index: i, name: s.name, role: s.role } }));
   const visitors = (room.visitors ?? []).map((v, i) => {
-    const b = body(v.stops[0]![0], v.stops[0]![1], v.look, { stops: v.stops, stop: 0, wait: v.wait, speed: 1.6 });
+    const b = body(v.stops[0]![0], v.stops[0]![1], v.look, { stops: v.stops, stop: 0, wait: v.wait, speed: 1.6, who: { kind: "visitor", index: i, name: v.name, role: "Customer" } });
     b.waitUntil = performance.now() + 1500 + i * 2500;
     return b;
   });
@@ -282,9 +290,32 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
   }
   // a tap walks (or uses what was tapped); a drag looks round the room (where it does not all fit: a phone)
   let drag: { x: number; cam: number; moved: boolean; id: number } | null = null;
+  // the person drawn at a point on the screen (the one in front, when two overlap)
+  function personAt(sx: number, sy: number): Body | null {
+    let best: Body | null = null;
+    for (const b of [...staff, ...visitors]) {
+      const h = b.hit;
+      if (!h || sx < h[0] || sx > h[0] + h[2] || sy < h[1] || sy > h[1] + h[3]) continue;
+      if (!best || b.x + b.y > best.x + best.y) best = b;
+    }
+    return best;
+  }
+  // walk up to someone: their counter for staff, else the free spot beside them nearest the player
+  function walkUpTo(b: Body): void {
+    let spot: [number, number] | null = b.stand ?? null;
+    if (!spot) {
+      const dx = me.x - b.x, dy = me.y - b.y, d = Math.hypot(dx, dy) || 1;
+      spot = [b.x + dx / d * 0.75, b.y + dy / d * 0.75];
+    }
+    if (b.stops) { b.path = []; b.waitUntil = Infinity; }   // a customer stops to talk
+    if (walkTo(me, spot)) { goal = null; talkTo = b; }
+  }
   function tapAt(sx: number, sy: number): void {
     follow = true;
+    const who = personAt(sx, sy);
+    if (who) { walkUpTo(who); return; }
     const t = thingAt(sx, sy);
+    talkTo = null;
     if (t) {
       if (walkTo(me, t.stand ?? [t.x + t.w / 2, t.y + t.d + 0.6])) goal = t;
       return;
@@ -308,7 +339,7 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
       return;
     }
     hover = thingAt(e.clientX - r.left, e.clientY - r.top);
-    cv.style.cursor = hover ? "pointer" : "default";
+    cv.style.cursor = hover || personAt(e.clientX - r.left, e.clientY - r.top) ? "pointer" : "default";
   });
   cv.addEventListener("pointerup", (e) => {
     const d = drag;
@@ -342,7 +373,16 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
         hooks.onUse(g.use, g);
       }
     }
+    if (!me.path.length && talkTo) {   // arrived beside them: face each other and talk
+      const b = talkTo;
+      talkTo = null;
+      const toB = (b.x - b.y) - (me.x - me.y);
+      if (Math.abs(toB) > 0.05) { me.side = toB > 0 ? 0 : 1; if (b.stops) b.side = toB > 0 ? 1 : 0; }
+      hooks.onTalk(b.who!);
+    }
     for (const v of visitors) {
+      // stopped to talk, and the player has walked off: on their way again
+      if (v.waitUntil === Infinity && talkTo !== v && Math.hypot(v.x - me.x, v.y - me.y) > 2) v.waitUntil = now + 800;
       move(v, dt);
       if (v.path.length || now < (v.waitUntil ?? 0)) continue;
       if (v.waitUntil !== -1) {   // arrived (or done waiting): on to the next stop
@@ -437,6 +477,7 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
     const img = set[f] ?? s.still[b.side]!;
     const h = ZH * 1.95, w = h * s.w / s.h, top = sy - h + TH * 0.06;
     ctx.drawImage(img, sx - w / 2, top, w, h);
+    b.hit = [sx - w * 0.32, top + h * 0.04, w * 0.64, h * 0.96];
     if (b.badge) {   // a name badge on the chest, and a lanyard
       const bw = Math.max(10, h * 0.11), bh = bw * 0.62, bx = sx + w * 0.06, by = top + h * 0.4;
       ctx.strokeStyle = b.badgeCol ?? "#2b5ea8"; ctx.lineWidth = Math.max(1, h * 0.008);
@@ -496,11 +537,12 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
         const [sx, sy] = P(t.x + t.w / 2, t.y + t.d / 2, (t.z ?? 0) + t.h * 0.6);
         return { use: t.use, label: t.label ?? t.use, x: Math.round(sx), y: Math.round(sy) };
       }));
+      host.dataset.people = JSON.stringify([...staff, ...visitors].filter((b) => b.hit).map((b) => ({ name: b.who!.name, role: b.who!.role, x: Math.round(b.hit![0] + b.hit![2] / 2), y: Math.round(b.hit![1] + b.hit![3] * 0.45) })));
       host.dataset.me = JSON.stringify({ x: +me.x.toFixed(2), y: +me.y.toFixed(2), walking: me.path.length > 0 });
     }
     room.over?.(ctx, room, now);
     for (const l of labels) l();
-    for (const b of staff) if (b.said && now - (b.saidAt ?? 0) < 4500) { const [sx, sy] = P(b.x, b.y, 2.75); tag(sx, sy, b.said, "#c9a84a"); }
+    for (const b of [...staff, ...visitors]) if (b.said && now - (b.saidAt ?? 0) < 4500) { const [sx, sy] = P(b.x, b.y, 2.75); tag(sx, sy, b.said, "#c9a84a"); }
     if (bubble && now - bubbleAt < 4000) {
       const [bx, by] = P(me.x, me.y, 2.75);
       tag(bx, by, bubble, "#7fb2ff");
@@ -513,6 +555,14 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
     close(): void { alive = false; cancelAnimationFrame(raf); ro.disconnect(); cv.remove(); },
     say(text: string): void { bubble = text; bubbleAt = performance.now(); },
     staffSay(i: number, text: string): void { const b = staff[i]; if (b) { b.said = text; b.saidAt = performance.now(); } },
+    sayAs(who: Who, text: string): void {
+      const b = (who.kind === "staff" ? staff : visitors)[who.index];
+      if (b) { b.said = text; b.saidAt = performance.now(); }
+    },
+    release(who: Who): void {
+      const b = who.kind === "visitor" ? visitors[who.index] : undefined;
+      if (b) b.waitUntil = performance.now() + 1200;
+    },
     where: () => ({ x: me.x, y: me.y, walking: me.path.length > 0 }),
   };
 }
@@ -636,12 +686,12 @@ export function bankRoom(name: string): Room {
         }
       } },
     // a bench by the left wall, a water cooler, a leaflet stand, a bin
-    { x: 0.55, y: 6.3, w: 0.65, d: 1.8, h: 0.1, z: 0.36, top: "#6b4a30", side: "#5a3d27", front: "#4a3220" },
+    { x: 0.55, y: 6.3, w: 0.65, d: 1.8, h: 0.1, z: 0.36, top: "#6b4a30", side: "#5a3d27", front: "#4a3220", use: "rest", label: "Bench", stand: [1.6, 7.2] },
     ...[[0.62, 6.38], [1.08, 6.38], [0.62, 7.98], [1.08, 7.98]].map(([x, y]): Thing => ({ x: x!, y: y!, w: 0.06, d: 0.06, h: 0.36, top: "#333", solid: false })),
     { x: 0.5, y: 6.3, w: 0.1, d: 1.8, h: 0.5, z: 0.46, top: "#6b4a30", side: "#5a3d27", front: "#4a3220", solid: false },
-    { x: 0.35, y: 5.2, w: 0.45, d: 0.45, h: 0.95, top: "#e8e8e4", side: "#d4d4cf", front: "#c4c4bf",
+    { x: 0.35, y: 5.2, w: 0.45, d: 0.45, h: 0.95, top: "#e8e8e4", side: "#d4d4cf", front: "#c4c4bf", use: "water", label: "Water cooler", stand: [1.3, 5.45],
       paint: (ctx) => { cyl(ctx, 0.575, 5.425, 0.17, 0.95, 1.4, "#8fd0f0"); fx(ctx, 0.8, 5.3, 5.38, 0.62, 0.7, "#3a8fd0"); fx(ctx, 0.8, 5.47, 5.55, 0.62, 0.7, "#d04a3a"); } },
-    { x: 10.2, y: 4.4, w: 0.5, d: 0.7, h: 1.4, top: "#3b3f46",
+    { x: 10.2, y: 4.4, w: 0.5, d: 0.7, h: 1.4, top: "#3b3f46", use: "leaflets", label: "Leaflets", stand: [9.7, 5.5],
       paint: (ctx) => {
         const cols = ["#d9a441", "#4a8fd0", "#58a86a", "#c85a5a"];
         for (let r = 0; r < 2; r++) for (let c = 0; c < 2; c++) fy(ctx, 5.1, 10.24 + c * 0.22, 10.42 + c * 0.22, 0.75 + r * 0.32, 1.0 + r * 0.32, cols[r * 2 + c]!);
@@ -668,15 +718,15 @@ export function bankRoom(name: string): Room {
     floor: ["#e8e2d6", "#d3cbba"], wall: "#ece5d5", wallLow: "#6e4d33", trim: gold,
     things,
     staff: [
-      { x: 3.1, y: 1.05, look: pick(1), badge: "teller" },
-      { x: 5.5, y: 1.05, look: pick(0), badge: "teller" },
-      { x: 7.9, y: 1.05, look: pick(1), badge: "teller" },
-      { x: 8.55, y: 5.18, look: pick(1), badge: "banker", badgeCol: "#a8862c" },
-      { x: 6.9, y: 8.35, look: pick(0), badge: "security", badgeCol: "#333" },
+      { x: 3.1, y: 1.05, look: pick(1), name: "Maya", role: "Teller", badge: "teller", stand: [3.1, 3.0] },
+      { x: 5.5, y: 1.05, look: pick(0), name: "Theo", role: "Teller", badge: "teller", stand: [5.5, 3.0] },
+      { x: 7.9, y: 1.05, look: pick(1), name: "Priya", role: "Teller", badge: "teller", stand: [7.9, 3.0] },
+      { x: 8.55, y: 5.18, look: pick(1), name: "Ruth", role: "Banker", badge: "banker", badgeCol: "#a8862c", stand: [8.85, 7.15] },
+      { x: 6.9, y: 8.35, look: pick(0), name: "Dez", role: "Security", badge: "security", badgeCol: "#333" },
     ],
     visitors: [
-      { look: pick(0), stops: [[7.9, 3.05], [1.4, 4.45], [1.55, 7.2]], wait: [4, 8] },
-      { look: pick(1), stops: [[1.55, 6.9], [5.6, 3.1], [9.9, 5.6]], wait: [5, 9] },
+      { look: pick(0), name: "Marcus", stops: [[7.9, 3.05], [1.4, 4.45], [1.55, 7.2]], wait: [4, 8] },
+      { look: pick(1), name: "Lena", stops: [[1.55, 6.9], [5.6, 3.1], [9.9, 5.6]], wait: [5, 9] },
     ],
     door: [5.5, 9],
     floorArt: (ctx) => {
