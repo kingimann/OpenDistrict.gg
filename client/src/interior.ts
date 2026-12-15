@@ -29,6 +29,7 @@ export interface Room {
   floor: [string, string]; wall: string; wallLow: string; trim: string;
   things: Thing[]; staff: Staff[]; visitors?: Visitor[];
   door: [number, number];                                              // the entrance, on the front edge
+  start?: [number, number];                                            // where the player appears (default: inside the door)
   walls?: (ctx: CanvasRenderingContext2D, r: Room) => void;           // signs, windows: drawn on the back walls
   floorArt?: (ctx: CanvasRenderingContext2D, r: Room) => void;        // rugs, light pools: drawn on the floor
   over?: (ctx: CanvasRenderingContext2D, r: Room, now: number) => void;   // what hangs from above (lamps)
@@ -38,10 +39,11 @@ export interface Room {
 let TW = 64, TH = 32, ZH = 34, OX = 0, OY = 0;
 // another scene's camera (walkgame.ts uses the same drawing helpers)
 export function setView(tw: number, th: number, zh: number, ox: number, oy: number): void { TW = tw; TH = th; ZH = zh; OX = ox; OY = oy; }
-// Draws with a model's own units: 1 of them is k tiles (a street drawing, streetart.ts, inside a room).
-export function scaled(k: number, fn: () => void): void {
+// Draws with a model's own units: 1 of them is k tiles (a street drawing, streetart.ts, inside a room); kz squashes
+// its height as well (the street's cars are drawn tall for their length: true to life they are a third as high).
+export function scaled(k: number, fn: () => void, kz = 1): void {
   const keep = [TW, TH, ZH] as const;
-  TW *= k; TH *= k; ZH *= k;
+  TW *= k; TH *= k; ZH *= k * kz;
   try { fn(); } finally { [TW, TH, ZH] = keep; }
 }
 // the current camera (room builders size text and glows by it)
@@ -291,6 +293,7 @@ export interface Scene {
   close(): void; say(text: string): void; staffSay(i: number, text: string): void; sayAs(who: Who, text: string): void;
   release(who: Who): void;   // a customer the player was talking to goes on their way
   where(): { x: number; y: number; walking: boolean };
+  walkTo?(t: Thing): void;   // walk the player up to a thing and use it there, as a tap on it does
 }
 export interface SceneHooks {
   look: KianLook;
@@ -326,7 +329,7 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
     void spritesFor(look).then((s) => { b.spr = s; }).catch(() => undefined);
     return b;
   };
-  const me = body(room.door[0], room.door[1] - 0.7, hooks.look);
+  const me = body(room.start?.[0] ?? room.door[0], room.start?.[1] ?? room.door[1] - 0.7, hooks.look);
   let goal: Thing | null = null, talkTo: Body | null = null;
   const staff = room.staff.map((s, i) => body(s.x, s.y, s.look, { badge: s.badge, badgeCol: s.badgeCol, stand: s.stand, who: { kind: "staff", index: i, name: s.name, role: s.role } }));
   const visitors = (room.visitors ?? []).map((v, i) => {
@@ -651,6 +654,7 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
       if (b) b.waitUntil = performance.now() + 1200;
     },
     where: () => ({ x: me.x, y: me.y, walking: me.path.length > 0 }),
+    walkTo(t: Thing): void { talkTo = null; if (walkTo(me, t.stand ?? [t.x + t.w / 2, t.y + t.d + 0.6])) goal = t; },
   };
 }
 
@@ -658,7 +662,7 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
 export function wallText(ctx: CanvasRenderingContext2D, wall: "back" | "left", u: number, v: number, text: string, size: number, col: string, font = "Georgia, serif", weight = 700): void {
   onWall(ctx, wall, () => {
     ctx.translate(u, v);
-    ctx.scale(1, -1);
+    ctx.scale(wall === "left" ? -1 : 1, -1);   // (along the left wall, u runs right to left on the screen: read it the right way round)
     ctx.scale(size / 40, size / 40);
     ctx.font = `${weight} 40px ${font}`;
     ctx.fillStyle = col; ctx.textAlign = "center"; ctx.textBaseline = "middle";

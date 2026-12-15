@@ -58,7 +58,7 @@ const EQUIP: Array<[number, string, string]> = [[-1, "head", "Head"], [-2, "body
   [-4, "feet", "Feet"], [-5, "back", "Back"], [-6, "hands", "Hands"]];
 
 // Our own small line drawings for things (24 x 24, stroked).
-const ICON: Record<string, string> = {
+export const ICON: Record<string, string> = {
   cap: "M4 15c0-5 3.5-8 8-8s8 3 8 8H4zM4 15h17l-2 2H4z",
   hoodie: "M8 4l4 3 4-3 4 4-2 3v9H6v-9L4 8zM10 4c0 2 1 3 2 3s2-1 2-3M10 14h4",
   jacket: "M8 4l4 2 4-2 4 4-2 3v9h-5V8M11 20H6v-9L4 8l4-4M11 8v12M8 13h2M14 13h2",
@@ -93,6 +93,17 @@ const ICON: Record<string, string> = {
   phone2: "M7 2h10v20H7zM9 4h6v6H9zM9 13h2M13 13h2M9 16h2M13 16h2M9 19h2M13 19h2",
   phone3: "M6 2h12v20H6zM8 5h8v12H8zM11 19h2",
   phone4: "M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM10 20h4",
+  // the gas station's (migration 078)
+  coffee: "M5 8h11v8a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 10h2a2 2 0 0 1 0 4h-2M8 3v3M11 3v3M14 3v3",
+  slushie: "M7 7h10l-1.5 14h-7zM6 7h12M12 7l2-5M9 12h6",
+  hotdog: "M3 13a9 4 0 0 0 18 0M4 12c2-2 14-2 16 0M6 12c3 1 9 1 12 0",
+  candy: "M7 8h10v8H7zM7 12H3l2-2M3 12l2 2M17 12h4l-2-2M21 12l-2 2",
+  donut: "M12 4a8 8 0 1 0 0.01 0zM12 9.5a2.5 2.5 0 1 0 0.01 0zM7 8l1 1M16 7l-1 1M17 14l-1-.5M8 16l1-1",
+  jerky: "M5 6c4-2 10 0 14 3l-2 9c-4-2-8-3-12-2zM8 9l6 2M7 13l6 2",
+  scratch: "M4 5h16v14H4zM7 9h4v4H7zM13 9h4v4h-4zM8 16h8",
+  lighter: "M8 9h8v12H8zM9 9V6h3v3M13 4c1 1.5 1 3-.5 4M8 13h8",
+  shades: "M3 10h7v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM14 10h7v4a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2zM10 11h4",
+  freshener: "M12 3v4M8 7h8l-1 4 3 3-6 7-6-7 3-3z",
 };
 const icon = (code: string): string =>
   `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[code] ?? "M5 5h14v14H5z"}"/></svg>`;

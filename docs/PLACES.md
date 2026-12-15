@@ -130,6 +130,27 @@ be 2.5 d", "I want it to be a pop up mini game not a full screen game".
   | Library, University, School | bookshelves, tables, a blackboard, desks | Training; rest at the library |
   | Social club | the bar, the dance floor, tables, a bench | Training (charisma, luck); rest |
 
+* **Shopping in the room (078):** the owner: "i want the buy and sell and interactions with items in mini game not in
+  inventory", "npc asks if you want to pay cash or card", "make the shelfs in store actually show items". Shelves and
+  fridges are stocked with products drawn as they look (bottles, cans, cereal boxes, crisp bags, jars, cups). Tapping
+  a shelf opens what that store has (`places/use counter`: the shelves with prices, the wallet, the pockets) with + and
+  − into a basket; **Pay at the till** walks the player to the till, where the cashier says "That's $X. Cash or card?":
+  cash from the pocket, the **debit card** (on you; chequing, overdraft included) or the **credit card** (on you, within
+  the limit). Each kind in the basket is one `places/use buy {kind, qty, pay}`. The till also has **Your pockets**
+  (eat, drink, scratch a scratch card there and then: `eat`) and, at a pawn shop, **Sell** (`sell`, the pawn share).
+* **Gas stations (078):** a visit opens on the **forecourt**: two pump islands under the canopy, the player's own vehicle
+  at pump 1, another customer's car, the shop's glass front with its door, a price board. A pump: pick the vehicle,
+  **hold to pump** (the tank gauge fills, slowing near full; keep holding and it overflows, and the spill is paid
+  for, up to `fuel.spill_max`), then pay: card at the pump or cash inside (`pump`, `fuel {vehicle, litres, spilled,
+  pay}`). The price of a litre (`fuel_price`) changes every day across the city (within `fuel.day_swing` of
+  `fuel.price_l`) and from station to station (`fuel.station_spread`); the board shows today's against yesterday's.
+  The shop through the door sells coffee, slushies, hot dogs, candy bars, donuts, jerky, scratch cards (usually
+  nothing, sometimes a few dollars, rarely $50 or the $1,000 jackpot: `scratch.*`), lighters, sunglasses and air
+  fresheners besides the usual snacks; walking out of the shop's door goes back to the forecourt.
+* **Fuel (078):** every vehicle model has a tank (`vehicle_models.tank_l`: a hatchback 40 L, a sedan 55 L, a van 75 L,
+  a semi 400 L; bicycles none), every vehicle its fuel (`vehicles.fuel_l`, full when bought). A job that needs a
+  vehicle burns `fuel.job_share` (12 %) of its tank and is refused on less ("your sedan is low on fuel: fill up at a
+  gas station").
   Shelves, notices and displays that only say something carry a `note`. Talking works in every room: cashiers,
   clerks, mechanics, the fixer, the nurse and the doctor, officers, the pawnbroker, the dealer, salespeople, coaches,
   the librarian, teachers and the bartender each have a few things to say, and some take the player to their service.
@@ -139,4 +160,6 @@ be 2.5 d", "I want it to be a pop up mini game not a full screen game".
 Tests: `tests/inside_test.sh` (072: cooler, bench, account, card, ATM). `tests/browser/inside.js` (desktop and phone): talking to the guard, a customer and a teller, opening an account and getting the card, the card's Go inside, walking to window 2 round the rope, a deposit,
 one refused, the ATM, the server's cash and bank after, the loans desk opening the Bank, leaving. `tests/browser/rooms.js`
 (desktop and phone): every other kind of place's room opens with someone in it, and each kind of thing in it, tapped,
-walks the player there and its main button calls its service (86 checks).
+walks the player there and its main button calls its service (90 checks). `tests/counter_test.sh` (078): the
+counter, cash, debit and credit (cards on you, the limit), eating there, selling only at a pawn shop, the pump (your
+own vehicle, not past full, spills paid), the daily and per-station price, the fuel check on driving jobs.

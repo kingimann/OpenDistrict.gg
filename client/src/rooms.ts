@@ -39,38 +39,80 @@ function counter(x: number, y: number, w: number, d: number, col: string, top: s
     paint: (ctx) => { fy(ctx, y + 0.52, x + w * 0.62 + 0.06, x + w * 0.62 + 0.39, 0.1, 0.18, "#7fd6a0"); } });
   return out;
 }
-// Shelves against a wall, full of goods in rows (or `bottles`: tall thin things).
-function shelves(x: number, y: number, w: number, d: number, h: number, face: Face, r: () => number, use?: string, label?: string, stand?: [number, number], col = "#8a6a4a"): Thing {
+// Products on a shelf's front, as they look: bottles with caps, cans, cereal boxes, crisp bags, jars, cups. Drawn in
+// the plane of the shelf's front (u along it from a to b, height z0 up): `face` draws one rectangle there.
+type Face_ = (a: number, b: number, z0: number, z1: number, col: string) => void;
+const PRODUCTS = ["bottle", "can", "box", "bag", "jar", "cup"] as const;
+function product(face: Face_, kind: typeof PRODUCTS[number], a: number, b: number, z0: number, h: number, col: string): void {
+  const w = b - a, m = (a + b) / 2;
+  if (kind === "bottle") {
+    face(a + w * 0.18, b - w * 0.18, z0, z0 + h * 0.62, col);                         // the body
+    face(a + w * 0.18, b - w * 0.18, z0 + h * 0.22, z0 + h * 0.42, "#f4f1e8");        // its label
+    face(m - w * 0.12, m + w * 0.12, z0 + h * 0.62, z0 + h * 0.88, shade(col, 0.15)); // the neck
+    face(m - w * 0.14, m + w * 0.14, z0 + h * 0.88, z0 + h, "#2a2a2a");               // the cap
+  } else if (kind === "can") {
+    face(a + w * 0.08, b - w * 0.08, z0, z0 + h * 0.55, col);
+    face(a + w * 0.08, b - w * 0.08, z0 + h * 0.5, z0 + h * 0.55, "#c9ccd0");
+    face(a + w * 0.08, b - w * 0.08, z0, z0 + h * 0.04, "#c9ccd0");
+    face(a + w * 0.3, b - w * 0.3, z0 + h * 0.18, z0 + h * 0.36, "#ffffff");
+  } else if (kind === "box") {
+    face(a + w * 0.04, b - w * 0.04, z0, z0 + h * 0.95, col);
+    face(a + w * 0.04, b - w * 0.04, z0 + h * 0.62, z0 + h * 0.8, "#fff4d8");
+    face(a + w * 0.3, b - w * 0.3, z0 + h * 0.15, z0 + h * 0.45, shade(col, 0.35));
+  } else if (kind === "bag") {
+    face(a + w * 0.06, b - w * 0.06, z0, z0 + h * 0.7, col);
+    for (let k = 0; k < 4; k++) face(a + w * (0.06 + k * 0.22), a + w * (0.17 + k * 0.22), z0 + h * 0.7, z0 + h * 0.76, col);   // the crimp
+    face(a + w * 0.22, b - w * 0.22, z0 + h * 0.2, z0 + h * 0.48, "#f7d14c");
+  } else if (kind === "jar") {
+    face(a + w * 0.12, b - w * 0.12, z0, z0 + h * 0.5, col);
+    face(a + w * 0.1, b - w * 0.1, z0 + h * 0.5, z0 + h * 0.6, "#b8a070");
+    face(a + w * 0.12, b - w * 0.12, z0 + h * 0.16, z0 + h * 0.34, "#f4f1e8");
+  } else {
+    face(a + w * 0.16, b - w * 0.16, z0, z0 + h * 0.45, "#f4f1e8");
+    face(a + w * 0.12, b - w * 0.12, z0 + h * 0.45, z0 + h * 0.52, col);
+    face(a + w * 0.16, b - w * 0.16, z0 + h * 0.12, z0 + h * 0.26, col);
+  }
+}
+// Shelves against a wall, stocked: each shelf a run of one kind of product (bottles, cans, boxes...), in its brands' colours.
+function shelves(x: number, y: number, w: number, d: number, h: number, face: Face, r: () => number, use?: string, label?: string, stand?: [number, number], col = "#8a6a4a", only?: Array<typeof PRODUCTS[number]>): Thing {
   const rows = Math.max(2, Math.floor(h / 0.42));
+  const len = face === "back" ? w : d;
+  // decided once (the same room every visit), drawn every frame
+  const plan = Array.from({ length: rows }, () => {
+    const kind = (only ?? PRODUCTS)[Math.floor(r() * (only ?? PRODUCTS).length)]!;
+    const size = kind === "box" ? 0.24 : kind === "bag" ? 0.22 : kind === "bottle" ? 0.12 : kind === "jar" ? 0.13 : 0.11;
+    const n = Math.max(2, Math.floor((len - 0.08) / size));
+    const brands = [GOODS[Math.floor(r() * GOODS.length)]!, GOODS[Math.floor(r() * GOODS.length)]!, GOODS[Math.floor(r() * GOODS.length)]!];
+    return { kind, n, items: Array.from({ length: n }, (_, k) => (r() < 0.08 ? null : brands[Math.floor(k / Math.max(1, Math.ceil(n / 3)))] ?? brands[0]!)) };
+  });
   return { x, y, w, d, h, top: shade(col, 0.1), side: col, front: shade(col, -0.18), use, label, stand,
     paint: (ctx) => {
-      const len = face === "back" ? w : d, n = Math.max(3, Math.round(len / 0.22));
+      const draw: Face_ = (a, b, z0, z1, c) => (face === "back" ? fy(ctx, y + d + 0.001, x + a, x + b, z0, z1, c) : fx(ctx, x + w + 0.001, y + a, y + b, z0, z1, c));
       for (let row = 0; row < rows; row++) {
         const z0 = 0.12 + row * (h - 0.2) / rows, z1 = z0 + (h - 0.2) / rows;
-        for (let k = 0; k < n; k++) {
-          if (r() < 0.12) continue;
-          const c = GOODS[Math.floor(r() * GOODS.length)]!, t = (z1 - z0) * (0.45 + r() * 0.4);
-          const a = 0.04 + k * len / n, b = a + len / n - 0.05;
-          if (face === "back") fy(ctx, y + d, x + a, x + b, z0, z0 + t, c);
-          else fx(ctx, x + w, y + a, y + b, z0, z0 + t, c);
-        }
-        if (face === "back") fy(ctx, y + d, x, x + w, z0 - 0.03, z0, shade(col, -0.3));
-        else fx(ctx, x + w, y, y + d, z0 - 0.03, z0, shade(col, -0.3));
+        draw(0, len, z0, z1, shade(col, -0.32));   // the dark back of the shelf
+        const pl = plan[row]!, step = (len - 0.08) / pl.n;
+        pl.items.forEach((c, k) => { if (c) product(draw, pl.kind, 0.04 + k * step, 0.04 + (k + 1) * step - 0.01, z0 + 0.01, (z1 - z0) * 0.86, c); });
+        draw(0, len, z0 - 0.035, z0, shade(col, 0.15));   // the shelf's edge, with price tags
+        for (let k = 0; k < pl.n; k += 3) draw(0.06 + k * step, 0.06 + k * step + 0.07, z0 - 0.03, z0 - 0.005, "#fffbe8");
       }
     } };
 }
-// A drinks fridge: a steel box with a lit glass door and bottles.
-function fridge(x: number, y: number, w: number, d: number, face: Face, r: () => number): Thing {
-  return { x, y, w, d, h: 1.95, top: "#cfd4d8", side: "#b8bec3", front: "#a8aeb4",
+// A drinks fridge: a steel box with a lit glass door, bottles and cans on its shelves.
+function fridge(x: number, y: number, w: number, d: number, face: Face, r: () => number, use?: string, label?: string, stand?: [number, number]): Thing {
+  const len = face === "back" ? w : d;
+  const rows = Array.from({ length: 4 }, (_, row) => ({ kind: (row % 2 ? "can" : "bottle") as typeof PRODUCTS[number], cols: Array.from({ length: Math.floor((len - 0.16) / 0.12) }, () => GOODS[Math.floor(r() * GOODS.length)]!) }));
+  return { x, y, w, d, h: 1.95, top: "#cfd4d8", side: "#b8bec3", front: "#a8aeb4", use, label, stand,
     paint: (ctx) => {
-      const len = face === "back" ? w : d;
-      const face_ = (a: number, b: number, z0: number, z1: number, c: string): void => (face === "back" ? fy(ctx, y + d, x + a, x + b, z0, z1, c) : fx(ctx, x + w, y + a, y + b, z0, z1, c));
-      face_(0.06, len - 0.06, 0.12, 1.85, "#dff3ff");
-      for (let row = 0; row < 4; row++) for (let k = 0; k < Math.round(len / 0.13); k++) {
-        const a = 0.1 + k * 0.13; if (a > len - 0.12) break;
-        face_(a, a + 0.08, 0.2 + row * 0.42, 0.2 + row * 0.42 + 0.3, GOODS[Math.floor(r() * GOODS.length)]!);
-      }
-      face_(0.06, len - 0.06, 1.65, 1.85, "#2f7fd0");
+      const draw: Face_ = (a, b, z0, z1, c) => (face === "back" ? fy(ctx, y + d + 0.001, x + a, x + b, z0, z1, c) : fx(ctx, x + w + 0.001, y + a, y + b, z0, z1, c));
+      draw(0.06, len - 0.06, 0.12, 1.85, "#dff3ff");
+      rows.forEach((row, ri) => {
+        const z0 = 0.18 + ri * 0.4;
+        draw(0.06, len - 0.06, z0 - 0.03, z0, "#9aa4ae");
+        row.cols.forEach((c, k) => product(draw, row.kind, 0.09 + k * 0.12, 0.2 + k * 0.12, z0, 0.34, c));
+      });
+      draw(0.06, len - 0.06, 1.65, 1.85, "#2f7fd0");
+      draw(0.06, len - 0.06, 0.12, 1.85, "rgba(255,255,255,.14)");   // the glass's shine
     } };
 }
 // A low glass case with things on show inside.
@@ -136,6 +178,7 @@ function crates(x: number, y: number, r: () => number, n = 3): Thing[] {
   }
   return out;
 }
+const CAR_KZ = 1.5 / (1.32 * 2.5);   // the street car's height to a real car's, at room scale
 // A street car (streetart.ts), drawn at room scale: its 1.75-tile body made about 4.5 m. `lift`: up on a lift.
 function car(x: number, y: number, col: string, kind: Art.VehicleKind = "car", lift = 0, use?: string, label?: string, stand?: [number, number], note?: string): Thing[] {
   const K = 2.5;
@@ -148,12 +191,13 @@ function car(x: number, y: number, col: string, kind: Art.VehicleKind = "car", l
   out.push({ x, y, w: 4.4, d: 2.3, h: 1.5, z: lift, top: col, bare: true, use, label, stand, note, solid: !lift,
     paint: (ctx) => {
       const v = view();
+      // the street car's 1.32-unit roof made a car's 1.5 m (its length stays 4.4 m), beside a 1.75 m person
       scaled(K, () => {
         const sv = view();
         if (lift) { ctx.save(); ctx.translate(0, -lift * v.ZH); }
         Art.vehicle({ ctx, TW: sv.TW, TH: sv.TH, ZH: sv.ZH, night: false, dusk: false, now: 0 }, (x + 0.1) / K, (y + 0.1) / K, 1, kind, col, false);
         if (lift) ctx.restore();
-      });
+      }, CAR_KZ);
     } });
   return out;
 }
@@ -323,13 +367,13 @@ function room(name: string, kind: string, w: number, d: number, t: Theme, things
 function store(name: string, kind: string, r: () => number): Room {
   const food = kind === "food";
   const things: Thing[] = [
-    ...counter(6.6, 5.4, 2.6, 0.8, "#4a6b8a", "#e8e4d8", "shop", "Till", [7.9, 6.9], 0),
-    shelves(0.3, 0.3, 3.0, 0.6, 2.0, "back", r, "shop", "Shelves", [1.8, 1.7]),
-    shelves(3.6, 0.3, 2.6, 0.6, 2.0, "back", r, "shop", "Shelves", [4.9, 1.7]),
-    food ? fridge(6.5, 0.3, 2.8, 0.7, "back", r) : shelves(6.5, 0.3, 2.8, 0.6, 2.0, "back", r, "shop", "Shelves", [7.9, 1.7]),
-    shelves(0.3, 2.4, 0.6, 3.6, 1.8, "left", r, "shop", "Shelves", [1.6, 4.2]),
-    shelves(3.0, 2.8, 1.0, 2.4, 1.4, "back", r, "shop", "Aisle", [3.5, 5.7]),
-    shelves(5.0, 2.8, 1.0, 2.4, 1.4, "back", r, "shop", "Aisle", [5.5, 5.7]),
+    ...counter(6.6, 5.4, 2.6, 0.8, "#4a6b8a", "#e8e4d8", "till", "Till", [7.9, 6.9], 0),
+    shelves(0.3, 0.3, 3.0, 0.6, 2.0, "back", r, "shelf", "Shelves", [1.8, 1.7]),
+    shelves(3.6, 0.3, 2.6, 0.6, 2.0, "back", r, "shelf", "Shelves", [4.9, 1.7]),
+    food ? fridge(6.5, 0.3, 2.8, 0.7, "back", r, "shelf", "Drinks fridge", [7.9, 1.8]) : shelves(6.5, 0.3, 2.8, 0.6, 2.0, "back", r, "shelf", "Shelves", [7.9, 1.7]),
+    shelves(0.3, 2.4, 0.6, 3.6, 1.8, "left", r, "shelf", "Shelves", [1.6, 4.2]),
+    shelves(3.0, 2.8, 1.0, 2.4, 1.4, "back", r, "shelf", "Aisle", [3.5, 5.7]),
+    shelves(5.0, 2.8, 1.0, 2.4, 1.4, "back", r, "shelf", "Aisle", [5.5, 5.7]),
     { x: 0.4, y: 6.2, w: 0.9, d: 0.6, h: 0.9, top: "#c0392b", side: "#a03020", front: "#8a2a1c", use: "info", label: "Newspapers", stand: [1.6, 6.5], note: "Today's papers. The front page is about rents going up again." },
     bin(9.4, 6.9), plant(9.3, 3.0, 4),
     ...lamps([[2.5, 2.5], [6.0, 4.0]]),
@@ -344,10 +388,10 @@ function store(name: string, kind: string, r: () => number): Room {
 
 function gasStation(name: string, r: () => number): Room {
   const things: Thing[] = [
-    ...counter(0.4, 3.4, 0.8, 3.2, "#c0392b", "#e8e4d8", "look", "Counter", [2.0, 5.0], 0),
-    shelves(3.2, 0.3, 2.6, 0.6, 1.8, "back", r, "look", "Snacks", [4.5, 1.6]),
-    fridge(6.2, 0.3, 3.4, 0.7, "back", r),
-    shelves(4.0, 3.0, 1.0, 2.2, 1.3, "back", r, "look", "Aisle", [4.5, 5.8]),
+    ...counter(0.4, 3.4, 0.8, 3.2, "#c0392b", "#e8e4d8", "till", "Till", [2.0, 5.0], 0),
+    shelves(3.2, 0.3, 2.6, 0.6, 1.8, "back", r, "shelf", "Snacks", [4.5, 1.6], "#8a6a4a", ["bag", "box", "jar"]),
+    fridge(6.2, 0.3, 3.4, 0.7, "back", r, "shelf", "Drinks fridge", [7.9, 1.8]),
+    shelves(4.0, 3.0, 1.0, 2.2, 1.3, "back", r, "shelf", "Aisle", [4.5, 5.8]),
     { x: 0.4, y: 0.4, w: 0.9, d: 0.6, h: 1.1, top: "#3a3e45", side: "#2b2f36", front: "#22252b", use: "info", label: "Coffee", stand: [1.0, 1.8], note: "Fresh coffee, said the sign. It is not fresh." },
     { x: 7.4, y: 4.4, w: 1.2, d: 0.7, h: 0.8, top: "#2f7fd0", side: "#2468a8", front: "#1e5a90", use: "info", label: "Ice", stand: [8.0, 5.8], note: "A chest freezer full of bags of ice." },
     bin(9.4, 7.1),
@@ -448,15 +492,15 @@ function pawn(name: string, kind: string, r: () => number): Room {
   const things: Thing[] = black ? [
     ...crates(0.4, 0.4, r, 4), ...crates(7.8, 0.4, r, 3),
     ...table(3.6, 3.0, 2.6, 1.2, "#5a4636", r),
-    { x: 3.8, y: 3.15, w: 2.2, d: 0.9, h: 0.04, z: 0.78, top: "#2a2420", solid: false, use: "shop", label: "Goods on the table", stand: [4.9, 4.9] },
+    { x: 3.8, y: 3.15, w: 2.2, d: 0.9, h: 0.04, z: 0.78, top: "#2a2420", solid: false, use: "look", label: "Goods on the table", stand: [4.9, 4.9] },
     ...chair(4.6, 2.3, "#3a3632", "y"),
     { x: 0.4, y: 5.4, w: 1.2, d: 1.6, h: 0.9, top: "#3a3632", side: "#2a2622", front: "#22201c", use: "info", label: "Tarp", stand: [2.0, 6.2], note: "Something big under a tarp. You decide not to look." },
     ...lamps([[4.9, 3.6]], "#1e1e1e", "255,220,150"),
   ] : [
-    ...glassCase(2.6, 2.2, 3.2, 0.8, r, "shop", "Display case", [4.2, 3.7]),
-    ...glassCase(6.2, 2.2, 2.4, 0.8, r, "shop", "Display case", [7.4, 3.7]),
-    ...counter(6.6, 5.6, 2.4, 0.7, "#5a4636", "#2a2420", "shop", "Counter", [7.8, 7.0], 0),
-    shelves(0.3, 0.3, 2.6, 0.6, 2.0, "back", r, "shop", "Shelves", [1.6, 1.6], "#5a4636"),
+    ...glassCase(2.6, 2.2, 3.2, 0.8, r, "shelf", "Display case", [4.2, 3.7]),
+    ...glassCase(6.2, 2.2, 2.4, 0.8, r, "shelf", "Display case", [7.4, 3.7]),
+    ...counter(6.6, 5.6, 2.4, 0.7, "#5a4636", "#2a2420", "till", "Counter", [7.8, 7.0], 0),
+    shelves(0.3, 0.3, 2.6, 0.6, 2.0, "back", r, "shelf", "Shelves", [1.6, 1.6], "#5a4636", ["box", "jar"]),
     { x: 0.5, y: 4.4, w: 0.9, d: 0.9, h: 1.3, top: "#3a3e45", side: "#2b2f36", front: "#22252b", use: "info", label: "Safe", stand: [1.9, 4.8], note: "A heavy old safe. The dial has been polished by a lot of nervous fingers.",
       paint: (ctx) => { const [sx, sy] = P(1.4, 4.85, 0.75); ctx.fillStyle = "#9aa4ae"; ctx.beginPath(); ctx.arc(sx, sy, view().TW * 0.08, 0, Math.PI * 2); ctx.fill(); } },
     { x: 9.0, y: 0.5, w: 0.6, d: 0.6, h: 1.0, top: "#7a5234", bare: true, use: "info", label: "Stuffed owl", stand: [8.9, 1.7], note: "A stuffed owl, glaring. Not for sale, says the tag. Make an offer, says another.",
@@ -642,6 +686,92 @@ function socialClub(name: string, r: () => number): Room {
     });
 }
 
+// A pump: the column with its screen and price, a hose to the nozzle in its holster.
+function pumpThing(x: number, y: number, n: number, stand: [number, number]): Thing {
+  return { x, y, w: 0.7, d: 0.5, h: 1.8, top: "#e8e4d8", side: "#c0392b", front: "#a03020", use: "pump", label: `Pump ${n}`, stand,
+    paint: (ctx) => {
+      fy(ctx, y + 0.5, x + 0.08, x + 0.62, 1.15, 1.55, "#1e2a3e"); fy(ctx, y + 0.5, x + 0.13, x + 0.57, 1.22, 1.48, "#7fd6a0");
+      fy(ctx, y + 0.5, x + 0.08, x + 0.62, 1.62, 1.8, "#e8b23a");
+      fy(ctx, y + 0.5, x + 0.2, x + 0.34, 0.55, 0.9, "#2a2a2a");
+      fx(ctx, x + 0.7, y + 0.08, y + 0.42, 1.2, 1.5, "#2a2a2a");
+      line(ctx, [P(x + 0.27, y + 0.5, 0.75), P(x + 0.1, y + 0.85, 0.3), P(x + 0.5, y + 0.95, 0.12), P(x + 0.68, y + 0.55, 0.6)], "#1e1e1e", 2.5);
+      const [sx, sy] = P(x + 0.35, y + 0.5, 1.7);
+      ctx.fillStyle = "#1a1408"; ctx.font = `800 ${Math.round(view().TH * 0.22)}px system-ui`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(n), sx, sy);
+    } };
+}
+// The forecourt of a gas station: the pumps under the canopy, cars at them, the shop's front with its door, the price
+// on a board. `mine`: the player's own vehicle, parked at pump 1 (null: they came on foot). `price`: today's, a litre.
+export function forecourtRoom(name: string, mine: { kind: Art.VehicleKind; col: string } | null, price: number | null): Room {
+  const r = rng("forecourt:" + name);
+  const things: Thing[] = [
+    // the islands: kerbed concrete with two pumps each, and a bin
+    { x: 4.2, y: 3.9, w: 4.6, d: 0.9, h: 0.15, top: "#cfcac0", side: "#e8b23a", front: "#d4a030" },
+    pumpThing(4.6, 4.1, 1, [5.0, 5.6]), pumpThing(7.4, 4.1, 2, [7.8, 5.6]),
+    { x: 4.2, y: 8.0, w: 4.6, d: 0.9, h: 0.15, top: "#cfcac0", side: "#e8b23a", front: "#d4a030" },
+    pumpThing(4.6, 8.2, 3, [5.0, 7.6]), pumpThing(7.4, 8.2, 4, [7.8, 7.6]),
+    bin(6.5, 4.35), bin(6.5, 8.45),
+    // the canopy's posts (its roof is drawn overhead)
+    ...[[3.6, 3.6], [9.2, 3.6], [3.6, 8.9], [9.2, 8.9]].map(([x, y]): Thing => ({ x: x!, y: y!, w: 0.3, d: 0.3, h: 4.2, top: "#f4f4f2", side: "#d8d8d4", front: "#c8c8c4" })),
+    // the shop's door in its glass front (back wall)
+    { x: 9.9, y: 0.05, w: 1.4, d: 0.25, h: 2.3, top: "#bfe3f5", side: "#9fc8de", front: "#8fb8ce", use: "inside", label: "Shop", stand: [10.6, 1.2],
+      paint: (ctx) => { fy(ctx, 0.3, 10.6, 10.62, 0.05, 2.25, "#5a6068"); fy(ctx, 0.3, 10.45, 10.5, 1.0, 1.3, "#c9ccd0"); fy(ctx, 0.3, 10.7, 10.75, 1.0, 1.3, "#c9ccd0"); } },
+    // the air and water machine, an ice chest, gas bottles in a cage, cones
+    { x: 0.5, y: 2.2, w: 0.6, d: 0.5, h: 1.3, top: "#2f7fd0", side: "#2468a8", front: "#1e5a90", use: "info", label: "Air & water", stand: [1.6, 2.5],
+      note: "Air for your tyres, $1. The water's free, says a handwritten note, and the hose is missing." },
+    { x: 12.0, y: 0.5, w: 1.4, d: 0.8, h: 0.9, top: "#ffffff", side: "#e4e4e0", front: "#2f7fd0", use: "info", label: "Ice", stand: [12.7, 1.9],
+      note: "A chest freezer of ice bags. Pay inside.", paint: (ctx) => fy(ctx, 1.3, 12.2, 13.2, 0.4, 0.7, "#ffffff") },
+    { x: 0.4, y: 6.0, w: 0.9, d: 1.6, h: 1.4, top: "#9aa4ae", side: "#8a939c", front: "#7d848c", use: "info", label: "Gas bottles", stand: [1.8, 6.8],
+      note: "A locked cage of propane bottles for barbecues. Ask inside.",
+      paint: (ctx) => { for (let k = 0; k < 6; k++) fx(ctx, 1.3, 6.08 + k * 0.25, 6.12 + k * 0.25, 0, 1.4, "#5a6068"); } },
+    ...[[11.5, 7.0], [12.4, 7.6]].map(([x, y]): Thing => ({ x: x! - 0.2, y: y! - 0.2, w: 0.4, d: 0.4, h: 0.7, top: "#e8692a", bare: true,
+      paint: (ctx) => { const [cx, cy] = P(x!, y!, 0); const t = view(); ctx.fillStyle = "#e8692a"; ctx.beginPath(); ctx.moveTo(cx, cy - t.ZH * 0.7); ctx.lineTo(cx + t.TW * 0.12, cy); ctx.lineTo(cx - t.TW * 0.12, cy); ctx.fill(); ctx.fillStyle = "#fff"; ctx.fillRect(cx - t.TW * 0.06, cy - t.ZH * 0.4, t.TW * 0.12, t.ZH * 0.08); } })),
+    // someone else's car at pump 4
+    ...car(4.4, 9.0, GOODS[Math.floor(r() * GOODS.length)]!, "car"),
+  ];
+  // the player's own, at pump 1
+  if (mine) things.push(...car(4.3, 1.4, mine.col, mine.kind, 0, "pump", "Your car", [5.0, 3.5]));
+  const room: Room = {
+    name, kind: "gas_forecourt", w: 14, d: 11.5, wallH: 3,
+    floor: ["#5a5e66", "#53575e"], wall: "#e8e4dc", wallLow: "#c0392b", trim: "#e8b23a",
+    things,
+    staff: [],
+    visitors: [{ look: woman, name: "Kay", stops: [[9.8, 7.4], [10.6, 1.4], [9.8, 7.4]], wait: [6, 10] }],
+    door: [11.6, 11.5],   // the way out to the road, clear of the cars
+    floorArt: (ctx) => {
+      // bays painted on the tarmac, oil stains, the road beyond
+      for (const y of [1.2, 5.2, 7.2, 9.2]) ft(ctx, 3.6, y, 9.4, y + 0.08, 0.002, "rgba(240,240,230,.5)");
+      for (let k = 0; k < 5; k++) ft(ctx, 4.5 + r() * 4, 2 + r() * 8, 4.9 + r() * 4, 2.3 + r() * 8, 0.002, "rgba(20,20,24,.25)");
+      ft(ctx, 0, 10.6, 14, 11.5, 0.001, "#cfcac0");
+      pools(ctx, [[5, 3], [8, 3], [5, 7], [8, 7]], "255,250,235");
+    },
+    walls: (ctx) => {
+      // the shop's front: glass, a sign over it, offers in the windows
+      wallRect(ctx, "back", 3.0, 0.15, 9.0, 2.1, "rgba(180,220,240,.55)", "#9aa4ae");
+      for (let u = 4.5; u < 12; u += 1.5) wallRect(ctx, "back", u, 0.15, 0.06, 2.1, "#9aa4ae");
+      wallRect(ctx, "back", 3.0, 2.3, 9.0, 0.6, "#c0392b", "#8a2a1c");
+      wallText(ctx, "back", 7.5, 2.6, name.toUpperCase(), 0.34, "#ffffff");
+      poster(ctx, "back", 3.4, 0.6, 1.0, 0.8, "#e8b23a", "#222", "COFFEE $3");
+      poster(ctx, "back", 6.2, 0.6, 1.0, 0.8, "#2f7fd0", "#fff", "SCRATCH & WIN");
+      // the price board on the side wall
+      wallRect(ctx, "left", 2.6, 0.4, 2.4, 2.4, "#1a1a1a", "#e8b23a");
+      wallText(ctx, "left", 3.8, 2.45, "REGULAR", 0.22, "#e8b23a", "system-ui, sans-serif");
+      wallText(ctx, "left", 3.8, 1.55, price !== null ? "$" + price.toFixed(2) : "$-.--", 0.6, "#ff5a4a", "ui-monospace, Menlo, monospace");
+      wallText(ctx, "left", 3.8, 0.75, "PER LITRE · CHANGES DAILY", 0.13, "#cfcac0", "system-ui, sans-serif");
+      wallRect(ctx, "left", 6.4, 0.2, 4.8, 1.2, "#3a6a3a", "#2a4a2a");   // a hedge along the fence
+      wallRect(ctx, "left", 6.4, 1.4, 4.8, 0.05, "#9aa4ae");
+    },
+  };
+  // the canopy, overhead: a fascia in the station's colours on its edges, and lights under it
+  room.over = (ctx) => {
+    const z = 4.2;
+    for (const [a, b] of [[[3.4, 3.4], [9.7, 3.4]], [[3.4, 3.4], [3.4, 9.4]]] as Array<[[number, number], [number, number]]>) {
+      line(ctx, [P(a[0], a[1], z), P(b[0], b[1], z)], "#c0392b", Math.max(4, view().TH * 0.28));
+    }
+    ft(ctx, 3.4, 3.4, 9.7, 9.4, z + 0.05, "rgba(244,244,242,.18)");
+  };
+  return room;
+}
+
 // The rooms there are, by kind of place (the bank's is interior.ts: bankRoom).
 const ROOMS: Record<string, (name: string, r: () => number, kind: string) => Room> = {
   food: (n, r, k) => store(n, k, r), shop: (n, r, k) => store(n, k, r), gas: (n, r) => gasStation(n, r),
@@ -663,7 +793,7 @@ export const ROOM_LINES: Record<string, Array<{ ask: string; say: string[]; then
   Cashier: [
     { ask: "How's business?", say: ["Steady. People always need milk.", "Busy mornings, quiet afternoons.", "Can't complain. Well, I can, but I won't."] },
     { ask: "Anything on offer?", say: ["Two for one on crisps, while they last.", "Check the end of the aisles, that's where the deals are."] },
-    { ask: "I'd like to buy something.", say: ["Sure, have a look round."], then: "shop" },
+    { ask: "I'd like to pay.", say: ["Sure, what have you got?"], then: "till" },
   ],
   Clerk: [
     { ask: "Busy today?", say: ["On and off.", "You're the first person I've seen in an hour.", "Too busy to chat, honestly."] },
@@ -695,10 +825,10 @@ export const ROOM_LINES: Record<string, Array<{ ask: string; say: string[]; then
   ],
   Pawnbroker: [
     { ask: "What's worth the most here?", say: ["The watches. Don't touch the watches.", "The owl. Sentimental value."] },
-    { ask: "Will you buy from me?", say: ["Depends what you've got.", "Show me. I'll make you an offer."], then: "shop" },
+    { ask: "Will you buy from me?", say: ["Depends what you've got.", "Show me. I'll make you an offer."], then: "till" },
   ],
   Dealer: [
-    { ask: "What have you got?", say: ["Depends who's asking.", "Things you can't buy anywhere else."], then: "shop" },
+    { ask: "What have you got?", say: ["Depends who's asking.", "Things you can't buy anywhere else."], then: "look" },
     { ask: "Is this safe?", say: ["Safer than talking too much.", "Nothing's safe. That's why it costs."] },
   ],
   Salesperson: [

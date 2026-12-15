@@ -276,9 +276,9 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   // true isometric (30°), as the art is drawn: U screen pixels per metre up; a metre along x is (cos 30°, sin 30°)·U
   let TW = 52, TH = 30, ZH = 30, W = 0, H = 0, OX = 0, OY = 0;
   // draws with a model's own units: 1 of them is k metres (the drawings below were made at that scale)
-  function scaled(k: number, fn: () => void): void {
+  function scaled(k: number, fn: () => void, kz = 1): void {
     const keep = [TW, TH, ZH];
-    TW *= k; TH *= k; ZH *= k;
+    TW *= k; TH *= k; ZH *= k * kz;
     setView(TW, TH, ZH, OX, OY);
     try { fn(); } finally { [TW, TH, ZH] = keep as [number, number, number]; setView(TW, TH, ZH, OX, OY); }
   }
@@ -664,7 +664,8 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       return;
     }
     // drawn, as a model at 1:VK (its y is the lane-side edge of a 0.95-wide car)
-    scaled(VK, () => Art.vehicle(A(now), x / VK, y / VK - 0.475, dir, kind as Art.VehicleKind, col, moving));
+    // (a street car's roof is 1.32 of its units up: made 1.5 m, beside the 1.75 m people, its length kept)
+    scaled(VK, () => Art.vehicle(A(now), x / VK, y / VK - 0.475, dir, kind as Art.VehicleKind, col, moving), 1.5 / (1.32 * VK));
   }
   function bubble(x: number, y: number, t: string): void {
     ctx.font = `700 ${Math.max(12, TH * 0.42)}px system-ui, sans-serif`;
