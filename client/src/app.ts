@@ -20,6 +20,7 @@ import { initPhone } from "./phone.js";
 import { initSocial } from "./social.js";
 import { initTraining } from "./training.js";
 import { initEmpire } from "./empire.js";
+import { initSideRail } from "./siderail.js";
 import { initTabBar } from "./tabbar.js";
 import { hostRoot, onPick } from "./gamemenu.js";
 import type {
@@ -1519,6 +1520,7 @@ initSocial({ toast, key: newKey, route: (d) => void openTravelSheet(d), refresh:
 initTraining({ toast, key: newKey, refresh: () => void loadMe(), name: () => me?.username ?? "", route: (d) => void openTravelSheet(d) });
 initEmpire({ toast, key: newKey, refresh: () => void loadMe(), route: (d) => void openTravelSheet(d) });
 // a phone: the tab bar along the bottom (client/src/tabbar.ts), over the buttons and sections above
+initSideRail();
 initTabBar();
 // at the place: the errand's mini-game (client/src/errands.ts), checked and paid by the server
 $("errand-done").addEventListener("click", () => void runErrand({ toast, key: newKey, done: () => {
