@@ -97,6 +97,7 @@ button.icon { padding: 8px; width: 40px; height: 40px; display: inline-flex; ali
   background: var(--surface); border: 1px solid var(--line-soft); min-width: 74px; position: relative; }
 .stat small { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; }
 .stat b { font-size: 16px; white-space: nowrap; }
+.stat b .lvl-title { font-style: normal; font-size: 12px; font-weight: 600; color: var(--gold-hi, #e8c46a); margin-left: 3px; }
 #stat-cash { color: var(--gold); transition: color 0.3s; }
 .stat.up #stat-cash { color: var(--green-text); }
 .stat.down #stat-cash { color: var(--red-text); }
@@ -226,9 +227,21 @@ button.icon { padding: 8px; width: 40px; height: 40px; display: inline-flex; ali
 #hotbar .thing svg { width: 60%; height: 60%; fill: none; stroke: var(--text); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 #hotbar .thing b { position: absolute; right: 4px; bottom: 2px; font-size: 11px; color: var(--gold-hi); }
 #hotbar .thing.lifted { opacity: 0.3; }
-#hotbar .hb-energy { height: 4px; border-radius: 2px; background: var(--surface-3); margin: 0 1px 5px; overflow: hidden; }
-#hotbar .hb-energy i { display: block; height: 100%; background: #6fbf73; }
-#hotbar .hb-energy i.low { background: #d6743b; }
+#hotbar .hb-vitals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0 2px 6px; }
+#hotbar .hb-vital { display: flex; align-items: center; gap: 5px; min-width: 0; }
+#hotbar .hb-vital svg { flex: none; width: 14px; height: 14px; fill: currentColor; stroke: none; }
+#hotbar .hb-vital.hunger svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#hotbar .hb-vital .bar { flex: 1; height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+#hotbar .hb-vital .bar i { display: block; height: 100%; background: currentColor; transition: width 0.4s; }
+#hotbar .hb-vital b { flex: none; min-width: 20px; font: 600 11px var(--mono, monospace); color: var(--muted); text-align: right; }
+#hotbar .hb-vital.health { color: #e0525a; }
+#hotbar .hb-vital.hunger { color: #e59a45; }
+#hotbar .hb-vital.thirst { color: #4ea3e0; }
+#hotbar .hb-vital.energy { color: #6fbf73; }
+#hotbar .hb-vital.low b { color: currentColor; }
+#hotbar .hb-vital.low .bar i { animation: hb-low 1.2s ease-in-out infinite; }
+@keyframes hb-low { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { #hotbar .hb-vital.low .bar i { animation: none; } }
 #hotbar .hb-name { position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); white-space: nowrap; padding: 3px 9px;
   border-radius: 99px; background: rgba(13, 15, 18, 0.9); font-size: 13px; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
 #hotbar .hb-name.on { opacity: 1; }
@@ -584,7 +597,8 @@ body:has(#travelbar:not([hidden])) #toasts { bottom: 116px; }
     bottom: calc(44px + env(safe-area-inset-bottom, 0px)); background: none; border: 0; box-shadow: none; }
   #hotbar[hidden] { display: none; }
   #hotbar .hb-slots { padding: 4px; border-radius: var(--r2); background: rgba(13, 15, 18, 0.88); border: 1px solid var(--line); }
-  #hotbar .hb-energy { width: 100%; max-width: 280px; }
+  #hotbar .hb-vitals { width: 100%; max-width: 300px; gap: 6px; padding: 4px 6px; border-radius: var(--r1); background: rgba(13, 15, 18, 0.78); }
+  #hotbar .hb-vital b { display: none; }
   #hotbar .slot { width: 42px; height: 42px; }
   body:has(#hotbar:not([hidden])) #toasts { bottom: calc(122px + env(safe-area-inset-bottom, 0px)); right: 62px; }   /* clear of the buttons */
   body:has(#hotbar:not([hidden])) #travelbar, body:has(#hotbar:not([hidden])) #zoom-hint { bottom: calc(122px + env(safe-area-inset-bottom, 0px)); }

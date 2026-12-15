@@ -31,7 +31,7 @@ const usd = (n: number): string => {
   return `${n < 0 ? "-" : ""}$${s}`;
 };
 const num = (n: number, d = 1): string => (Math.round(n * 10 ** d) / 10 ** d).toLocaleString();
-const pct = (n: number): string => `${Math.round(n * 100)}%`;
+const pct = (n: number): string => { const v = n * 100; return `${Math.abs(v) < 10 && v !== Math.round(v) ? +v.toFixed(2) : Math.round(v)}%`; };
 const missing = (m: J[] | undefined): string => (m && m.length ? `<small class="em-miss">Needs ${m.map((x) => esc(x.text ?? x.key)).join(", ")}</small>` : "");
 const until = (iso: string | null | undefined): string => {
   if (!iso) return "";
@@ -574,6 +574,9 @@ function activitiesHtml(d: J): string {
 }
 
 // ---------- going places ----------
+function phoneIcon(): string {
+  return '<svg class="em-pin" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg>';
+}
 function placeIcon(): string {
   return '<svg class="em-pin" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 21s-6.5-6.1-6.5-11a6.5 6.5 0 0 1 13 0c0 4.9-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>';
 }
@@ -637,13 +640,15 @@ function businessesHtml(d: J): string {
 // the illegal ones. Away from one, the market shows where to go instead.
 function marketHtml(d: J): string {
   const pl = d.place ?? {};
-  if (!pl.shop && !pl.fence) {
+  const online = !pl.shop && !pl.fence && d.online;
+  if (!pl.shop && !pl.fence && !online) {
     return awayHtml("You're not at a store", "Walk to a store to buy and sell goods. Illegal goods go through a pawn shop.", [
       { n: pl.nearest, kind: "shop", label: "General store" }, { n: pl.nearestFence, kind: "pawn", label: "Pawn shop" }]);
   }
-  const goods = d.goods.filter((g: J) => (pl.shop && g.legal) || (pl.fence && !g.legal));
+  const goods = d.goods.filter((g: J) => ((pl.shop || online) && g.legal) || (pl.fence && !g.legal));
   return `
-    ${atHtml(pl.shop ?? pl.fence, pl.shop ? "the city's goods" : "no questions asked")}
+    ${online ? `<p class="em-at em-online">${phoneIcon()} Trading online on your <b>${esc(d.phone ?? "phone")}</b> · legal goods only: contraband goes through a pawn shop</p>`
+      : atHtml(pl.shop ?? pl.fence, pl.shop ? "the city's goods" : "no questions asked")}
     <p class="muted">${esc(d.regionName || "")} · fee ${pct(d.fee)}</p>
     <ul class="em-rows">${goods.map((g: J) => `
       <li><div><b>${esc(g.name)}</b> ${g.legal ? "" : '<small class="em-tag bad">illegal</small>'}
@@ -659,9 +664,16 @@ function vehiclesHtml(d: J): string {
     <p class="muted">${d.owned.length}/${d.slots} vehicles</p>
     <ul class="em-rows">${d.owned.map((v: J) => `<li><div><b>${esc(v.name)}</b><small>${esc(v.class)} · ${num(v.speed, 0)} km/h · cargo ${num(v.cargo, 0)} · condition ${num(v.condition, 0)}%${v.onRoute ? " · on a route" : ""}</small></div>
       ${v.condition < 90 ? `<button type="button" class="ghost" data-act="vehicles/repair" data-id="${v.id}">Repair ${usd(v.repairCost)}</button>` : ""}</li>`).join("") || "<li class='muted'>You have no vehicles.</li>"}</ul>
-    <h4>Dealer</h4>
-    <ul class="em-rows">${d.models.map((m: J) => `<li><div><b>${esc(m.name)}</b><small>${esc(m.description)} ${num(m.speed, 0)} km/h, cargo ${m.cargo}.</small>${missing(m.missing)}</div>
-      <button type="button" data-act="vehicles/buy" data-model="${esc(m.code)}" ${m.missing.length ? "disabled" : ""}>${usd(m.price)}</button></li>`).join("")}</ul>`;
+    ${["bikes", "cars"].map((kind) => {
+      const here = d.place?.[kind]?.at, near = d.place?.[kind]?.nearest;
+      const models = d.models.filter((m: J) => (m.soldAt ?? "cars") === kind);
+      if (!models.length) return "";
+      return `<h4>${kind === "bikes" ? "Bike shop" : "Car dealer"}</h4>
+        ${here ? atHtml(here, "buy here") : `<p class="em-miss">${placeIcon()} Bought at a ${kind === "bikes" ? "bike shop" : "car dealer"}${near ? ` · nearest: ${esc(near.name)}, ${dist(near.metres)}` : ""} ${goButton(near, kind)}</p>`}
+        <ul class="em-rows">${models.map((m: J) => `<li><div><b>${esc(m.name)}</b><small>${esc(m.description)} ${num(m.speed, 0)} km/h, cargo ${m.cargo}.</small>${missing(m.missing)}</div>
+        ${here ? `<button type="button" data-act="vehicles/buy" data-model="${esc(m.code)}" ${m.missing.length || !here.open ? "disabled" : ""}>${usd(m.price)}</button>`
+          : `<span class="em-price">${usd(m.price)}</span>`}</li>`).join("")}</ul>`;
+    }).join("")}`;
 }
 
 // ---------- research ----------
@@ -697,26 +709,46 @@ function hqHtml(d: J): string {
 // ---------- bank ----------
 // In a bank only (server 055): deposits, withdrawals, loans. Away from one, where the nearest is.
 function bankHtml(d: J): string {
-  const pl = d.place ?? {};
-  if (!pl.at) {
-    return awayHtml("You're not at a bank", `Walk into a bank to deposit, withdraw or borrow. You have ${usd(d.bank)} in the bank and ${usd(d.cash)} on you.`,
-      [{ n: pl.nearest, kind: "bank", label: "Bank" }]);
-  }
+  // Every bank lends on its own terms (server 059), and only in person; a smartphone does the rest from anywhere (058).
+  const pl = d.place ?? {}, here = pl.at, online = !here && d.online;
   const open = d.loans.filter((l: J) => l.status === "open");
-  return `
-    ${atHtml(pl.at, pl.at.opens === 0 && pl.at.closes === 24 ? "open 24 hours" : `open ${pl.at.opens}:00–${pl.at.closes % 24}:00`)}
+  const banks: J[] = d.banks ?? [];
+  const compare = banks.length ? `<h4>Banks nearby</h4><ul class="em-rows em-banks">${banks.map((b: J) => {
+    const atThis = here && here.id === b.id;
+    return `<li class="${atThis ? "on" : ""}"><div><b>${esc(b.name)}</b> <small class="em-tag">${esc(b.profile)}</small>
+      <small>${pct(b.rateDay)} a day · lends you up to ${usd(b.limit)} · ${b.days} days${b.minCredit ? ` · credit ${b.minCredit}+` : " · no credit check"}${b.lends ? "" : ' · <span class="bad">won\'t lend to you yet</span>'}</small>
+      <small>${atThis ? "You're here" : `${dist(b.metres)} away`} · ${b.open ? "open now" : `closed (opens ${b.opens}:00)`}</small></div>
+      ${atThis ? "" : goButton(b)}</li>`;
+  }).join("")}</ul>` : "";
+  if (!here && !online) {
+    return awayHtml("You're not at a bank", `Walk into a bank to deposit, withdraw or borrow: each bank lends on its own terms. With a smartphone (not a flip phone) you can check your balance and repay loans from anywhere. You have ${usd(d.bank)} in the bank and ${usd(d.cash)} on you.`,
+      [{ n: pl.nearest, kind: "bank", label: "Bank" }]) + compare;
+  }
+  const t = d.terms;
+  const loans = `<h4>Your loans</h4><ul class="em-rows">${open.map((l: J) => `
+      <li><div><b>${usd(l.balance)}</b> owed of ${usd(l.principal)}${l.bank ? ` <small class="em-tag">${esc(l.bank)}</small>` : ""}<small>${pct(l.rateDay)} a day · due in ${until(l.dueAt)}${l.late ? " · LATE" : ""}</small></div>
+      <button type="button" data-act="bank/repay" data-id="${l.id}" data-amount="${Math.ceil(l.balance)}">Repay all</button></li>`).join("") || "<li class='muted'>No open loans.</li>"}</ul>`;
+  if (online) {
+    return `<p class="em-at em-online">${phoneIcon()} Online banking on your <b>${esc(d.phone ?? "phone")}</b> · balance and repayments here; cash and new loans at a bank</p>
     <div class="em-grid"><div><small>Cash</small><b>${usd(d.cash)}</b></div><div><small>Bank</small><b>${usd(d.bank)}</b></div>
-      <div><small>Credit score</small><b>${num(d.credit, 0)}</b></div><div><small>Can borrow</small><b>${usd(d.limit)}</b></div></div>
+      <div><small>Credit score</small><b>${num(d.credit, 0)}</b></div></div>${loans}${compare}`;
+  }
+  return `
+    ${atHtml(here, here.opens === 0 && here.closes === 24 ? "open 24 hours" : `open ${here.opens}:00–${here.closes % 24}:00`)}
+    ${t ? `<section class="em-card em-terms"><div><small>${esc(t.profile)}</small><b>${esc(here.name)}</b><p class="muted">${esc(t.blurb)}</p></div>
+      <dl><div><dt>Rate</dt><dd>${pct(t.rateDay)} a day</dd></div><div><dt>Lends you</dt><dd>up to ${usd(t.limit)}</dd></div>
+        <div><dt>Term</dt><dd>${t.days} days</dd></div><div><dt>Credit</dt><dd>${t.minCredit ? `${t.minCredit}+` : "no check"}</dd></div></dl></section>` : ""}
+    <div class="em-grid"><div><small>Cash</small><b>${usd(d.cash)}</b></div><div><small>Bank</small><b>${usd(d.bank)}</b></div>
+      <div><small>Credit score</small><b>${num(d.credit, 0)}</b></div><div><small>This bank lends</small><b>${usd(d.limit)}</b></div></div>
     <div class="em-bank-forms">
       <form class="em-form" data-form="bank/deposit"><input name="amount" type="number" min="1" step="1" placeholder="Amount" aria-label="Deposit amount">
         <button type="submit">Deposit</button></form>
       <form class="em-form" data-form="bank/withdraw"><input name="amount" type="number" min="1" step="1" placeholder="Amount" aria-label="Withdraw amount">
         <button type="submit" class="ghost">Withdraw</button></form></div>
-    <form class="em-form" data-form="bank/borrow"><input name="amount" type="number" min="100" step="100" placeholder="Amount" aria-label="Amount">
-      <button type="submit">Borrow</button><small>${pct(d.rateDay)} a day, due in ${d.days} days; late ${pct(d.lateRateDay)} a day</small></form>
-    <h4>Loans</h4><ul class="em-rows">${open.map((l: J) => `
-      <li><div><b>${usd(l.balance)}</b> owed of ${usd(l.principal)}<small>${pct(l.rateDay)} a day · due in ${until(l.dueAt)}${l.late ? " · LATE" : ""}</small></div>
-      <button type="button" data-act="bank/repay" data-id="${l.id}" data-amount="${Math.ceil(l.balance)}">Repay all</button></li>`).join("") || "<li class='muted'>No open loans.</li>"}</ul>`;
+    <form class="em-form" data-form="bank/borrow"><input name="amount" type="number" min="100" step="100" placeholder="Amount" aria-label="Amount" ${t && !t.lends ? "disabled" : ""}>
+      <button type="submit" ${t && !t.lends ? "disabled" : ""}>Borrow</button><small>${t && !t.lends ? `This bank wants a credit score of ${t.minCredit}: try another, or repay loans on time to raise yours.`
+        : `${pct(d.rateDay)} a day, due in ${d.days} days; late ${pct(d.lateRateDay)} a day`}</small></form>
+    ${loans}${compare}`;
 }
 
 // ---------- contracts ----------

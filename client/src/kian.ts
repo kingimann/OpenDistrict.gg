@@ -224,6 +224,28 @@ export async function sprites(look: KianLook, h: number, frames = 8): Promise<Sp
   }
 }
 
+// The frames of one loop (facing as drawn, or mirrored), `h` pixels tall: for scenes that need more than walking.
+export async function clipFrames(look: KianLook, h: number, clip: Clip, frames = 8, facing = 1): Promise<HTMLCanvasElement[]> {
+  const k = new Kian();
+  try {
+    await k.ready();
+    const w = Math.round(h * FIGURE_BOX.w / FIGURE_BOX.h);
+    k.facing = facing;
+    k.set(look, clip);
+    const out: HTMLCanvasElement[] = [];
+    for (let i = 0; i < frames; i++) {
+      k.render(i / frames);
+      const cv = layer(w, h), cx = cv.getContext("2d")!;
+      cx.imageSmoothingQuality = "high";
+      cx.drawImage(k.canvas, FIGURE_BOX.x, FIGURE_BOX.y, FIGURE_BOX.w, FIGURE_BOX.h, 0, 0, w, h);
+      out.push(cv);
+    }
+    return out;
+  } finally {
+    k.destroy();
+  }
+}
+
 // ---- the signed-in player's look: loaded from the server once, saved (a moment after the last change) when changed
 let mine: KianLook | null = null;
 let loading: Promise<KianLook> | null = null;

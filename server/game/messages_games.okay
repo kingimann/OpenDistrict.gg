@@ -340,6 +340,7 @@ public struct TrainingSession : json.Fields {
     @json(required) public long xp
     @json(required) public string startedAt
     @json(required) public string endsAt
+    @json(required) public double? pushed    // seconds taken off by working at it (migration 056)
 }
 
 // A session that has just finished (applied by the server, whether or not the player was there).
@@ -396,4 +397,27 @@ public struct TrainingStatus : json.Fields {
     @json(required) public List<TrainingPlace> places
     @json(required) public TrainingHome? home
     @json(required) public string? line
+    @json(required) public TrainingNearest nearest
+}
+
+// The nearest gym (body) and school (mind) when not at one (migration 055).
+@json(strict)
+public struct TrainingNearest : json.Fields {
+    @json(required) public PlaceNear? physical
+    @json(required) public PlaceNear? mental
+}
+
+// A place of a kind, the nearest to the player (migration 055's go_nearest): where it is, its hours and how far.
+@json(strict)
+public struct PlaceNear : json.Fields {
+    @json(required) public long id
+    @json(required) public string kind
+    @json(required) public string name
+    @json(required) public double lon
+    @json(required) public double lat
+    @json(required) public long opens
+    @json(required) public long closes
+    @json(required) public bool open
+    @json(required) public string label
+    @json(required) public double metres
 }
