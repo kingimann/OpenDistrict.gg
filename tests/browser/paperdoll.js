@@ -65,8 +65,9 @@ const check = (cond, what) => { if (!cond) { console.error('FAIL', what); proces
   await A.p.click('#inv-style'); await A.p.waitForSelector('#inv-style-panel select[data-look="body"]');
   check((await A.p.$$('#inv-style-panel select[data-look]')).length === 1, 'no drawn-on styles: only the body');
   await A.p.selectOption('select[data-look="body"]', '1');
-  await A.p.waitForFunction(async () => (await (await fetch('/api/empire/look', { headers: { Authorization: 'Bearer ' + localStorage.getItem('openwar.token') } })).json()).look.body === 1, null, { timeout: 8000, polling: 500 });
-  const saved = await look(A.p);
+  // (the save goes a moment after the last change: poll for it)
+  let saved = {};
+  for (let i = 0; i < 16 && saved.body !== 1; i++) { await A.p.waitForTimeout(500); saved = await look(A.p); }
   check(saved.body === 1, 'the look is saved: ' + JSON.stringify(saved));
   check((await frame(A.p)) !== before, 'and she is drawn');
   await A.p.screenshot({ path: `${out}/doll-2-style.png` });

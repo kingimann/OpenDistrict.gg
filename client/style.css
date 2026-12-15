@@ -376,7 +376,7 @@ dialog.start input { display: block; width: 100%; margin: var(--s3) 0 var(--s2);
 #inv #inv-doll.kian { position: relative; display: flex; justify-content: center; width: 100%; }
 #inv #inv-doll.kian::after { content: ""; position: absolute; bottom: 2%; left: 50%; width: 150px; height: 16px; transform: translateX(-50%);
   border-radius: 50%; background: rgba(0, 0, 0, 0.45); filter: blur(8px); z-index: 0; }
-#inv .kian-canvas { position: relative; z-index: 1; display: block; height: min(470px, 52vh); width: auto; aspect-ratio: 3 / 4; }
+#inv .kian-canvas { position: relative; z-index: 1; display: block; height: min(470px, 52vh); width: auto; aspect-ratio: 1 / 2; }
 #inv .doll { min-height: min(540px, 60vh); }
 #inv .doll figcaption b { font-size: 15px; }
 #inv .doll figcaption small { font-size: 12px; }
