@@ -1,12 +1,22 @@
-// Friends and parties (server: migrations 035_friends.sql and 037_party.sql). A button opens a panel with two tabs:
-// Friends (add by name, requests, the list with who is online, profile cards, direct messages, blocking, whether
+// Friends and parties (server: migrations 035_friends.sql, 037_party.sql and 060_party_bonus.sql). Two sections of the
+// game menu (client/src/gamemenu.ts), "Social": Friends (add by name, requests, the list with who is online, profile cards, direct messages, blocking, whether
 // friends see your city) and Party (invites, members, chat, a shared meeting point, "meet up" routes, giving cash or a
 // thing in person). Party members and the meeting point are drawn over the map on a layer of their own, placed from the
 // map's centre and zoom. Every rule is the server's; this file only shows its answers.
 import * as Api from "./api.js";
 import { injectGameStyles } from "./gamestyle.js";
+import { closeMenu, hostRoot, onPick, setActive, setBadge } from "./gamemenu.js";
 import { latToY, lonToX, TILE } from "./geo.js";
 import type { FriendProfile, FriendsList, FriendThread, PartyStatus } from "./generated/messages.js";
+
+const pct = (n: number): string => `${Math.round(n * 100)}%`;
+// metres between two points (for the party's "how far")
+function metres(a: { lon: number; lat: number }, b: { lon: number; lat: number }): number {
+  const r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
+  return 12742000 * Math.asin(Math.sqrt(h));
+}
+const far = (m: number): string => (m < 1000 ? `${Math.round(m / 5) * 5} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`);
 
 export interface SocialHooks {
   toast(text: string, tone?: boolean | "good" | "bad"): void;
@@ -35,12 +45,15 @@ const ago = (iso: string): string => {
   if (s < 86400) return `${Math.round(s / 3600)} h ago`;
   return `${Math.round(s / 86400)} d ago`;
 };
-const ICON_PEOPLE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.8"/><path d="M15.5 14.2A5.5 5.5 0 0 1 21.5 19"/></svg>';
 
 let hooks: SocialHooks;
 let view: View = { tab: "friends" };
 let friends: FriendsList | null = null;
 let party: PartyStatus | null = null;
+// crew jobs (061): what the party can do together, the job running and the last result
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type J = any;
+let crew: J | null = null;
 let timer = 0;
 let busy = false;
 
@@ -51,29 +64,30 @@ function el<T extends HTMLElement = HTMLElement>(id: string): T {
 export function initSocial(h: SocialHooks): void {
   hooks = h;
   injectGameStyles();
-  const btn = document.createElement("button");
-  btn.id = "btn-social";
-  btn.type = "button";
-  btn.className = "ghost icon";
-  btn.title = "Friends and party";
-  btn.setAttribute("aria-label", "Friends and party");
-  btn.hidden = true;
-  btn.innerHTML = `${ICON_PEOPLE}<b id="social-badge" hidden></b>`;
-  btn.addEventListener("click", () => void open());
-  document.body.appendChild(btn);
   const box = document.createElement("div");
   box.id = "social";
   box.hidden = true;
-  box.setAttribute("role", "dialog");
-  box.setAttribute("aria-label", "Friends and party");
-  document.body.appendChild(box);
+  hostRoot(box, close, () => view.tab);
+  onPick("friends", () => void open("friends"));
+  onPick("party", () => void open("party"));
+  // the party at a glance, over the map
+  const hud = document.createElement("div");
+  hud.id = "party-hud";
+  hud.hidden = true;
+  hud.addEventListener("click", (e) => {
+    const m = (e.target as HTMLElement).closest<HTMLElement>("[data-hud-meet]");
+    const mem = m ? party?.party?.members.find((x) => x.id === Number(m.dataset.hudMeet)) : undefined;
+    if (mem && mem.lon !== null && mem.lat !== null) hooks.route({ lon: mem.lon, lat: mem.lat, label: mem.name });
+    else void open("party");
+  });
+  document.body.appendChild(hud);
   const layer = document.createElement("div");
   layer.id = "party-layer";
   document.body.appendChild(layer);
   const stats = document.getElementById("stats");
   const sync = (): void => {
-    btn.hidden = !stats || stats.hidden || !Api.signedIn() || hooks.guest();
-    if (!btn.hidden) void poll();
+    if (canUse()) void poll();
+    else drawHud();
   };
   if (stats) new MutationObserver(sync).observe(stats, { attributes: true, attributeFilter: ["hidden"] });
   sync();
@@ -88,11 +102,21 @@ export function initSocial(h: SocialHooks): void {
   requestAnimationFrame(drawLayer);
 }
 
+// friends and parties are for signed-in accounts, in the game (not on the sign-in screen)
+function canUse(): boolean {
+  const stats = document.getElementById("stats");
+  return !!hooks && !!stats && !stats.hidden && Api.signedIn() && !hooks.guest();
+}
+
 async function poll(): Promise<void> {
-  el("btn-social").hidden = !Api.signedIn() || hooks.guest() || !!document.getElementById("stats")?.hidden;
-  if (el("btn-social").hidden) return;
+  if (!canUse()) {
+    party = null;
+    drawHud();
+    return;
+  }
   try {
     [friends, party] = await Promise.all([Api.get<FriendsList>("/api/friends/list"), Api.get<PartyStatus>("/api/party/status")]);
+    crew = party?.party && !el("social").hidden && view.tab === "party" ? await Api.get<J>("/api/empire/crew").catch(() => crew) : null;
   } catch {
     return;   // a guest (refused), offline, or an older server
   }
@@ -113,19 +137,18 @@ function typing(): boolean {
 }
 
 function badge(): void {
-  const n = (friends?.unread ?? 0) + (friends?.incoming.length ?? 0) + (party?.invites.length ?? 0);
-  const b = el("social-badge");
-  b.hidden = n === 0;
-  b.textContent = String(n);
+  setBadge("friends", (friends?.unread ?? 0) + (friends?.incoming.length ?? 0) > 0);
+  setBadge("party", (party?.invites.length ?? 0) > 0);
+  drawHud();
 }
 
-async function open(): Promise<void> {
+async function open(tab: Tab): Promise<void> {
   const box = el("social");
-  if (!box.hidden) return close();
-  box.hidden = false;
-  view = { tab: party?.invites.length || party?.party ? "party" : "friends" };
+  view = { tab };
+  if (box.hidden) box.hidden = false;
+  else setActive(tab);
   draw();
-  await poll();
+  if (canUse()) await poll();
   draw();
 }
 function close(): void {
@@ -169,19 +192,20 @@ async function partyDo(action: string, body: Record<string, unknown> = {}): Prom
 
 function draw(): void {
   const box = el("social");
-  const head = `<div class="so-head"><div class="so-tabs">
-      <button type="button" data-tab="friends" class="${view.tab === "friends" ? "on" : ""}">Friends${count(friends ? friends.unread + friends.incoming.length : 0)}</button>
-      <button type="button" data-tab="party" class="${view.tab === "party" ? "on" : ""}">Party${count(party?.invites.length ?? 0)}</button></div>
-    <button type="button" class="ghost icon small" data-close aria-label="Close">×</button></div>`;
-  let body = "";
-  if (view.thread) body = threadHtml(view.thread);
-  else if (view.card) body = cardHtml(view.card);
-  else if (view.give) body = giveHtml(view.give);
-  else body = view.tab === "friends" ? friendsHtml() : partyHtml();
-  box.innerHTML = head + `<div class="so-body" id="so-body">${body}</div>`;
+  let body: string;
+  if (!canUse()) {
+    body = `<div class="so-empty"><b>Friends and parties are for accounts</b><p class="muted">Create an account (or sign in) to add friends, message them and play together in a party.</p></div>`;
+  } else if (view.tab === "friends") {
+    const detail = view.thread ? threadHtml(view.thread) : view.card ? cardHtml(view.card)
+      : `<div class="so-empty"><b>Pick a friend</b><p class="muted">Their card shows up here: message them, invite them to your party, or see how they are doing.</p></div>`;
+    body = `<div class="so-cols"><section class="so-col">${friendsHtml()}</section><section class="so-col so-detail">${detail}</section></div>`;
+  } else {
+    body = view.give ? `<div class="so-cols"><section class="so-col">${giveHtml(view.give)}</section><section class="so-col so-detail">${partyChatHtml()}</section></div>`
+      : partyHtml();
+  }
+  box.innerHTML = `<div class="so-body" id="so-body">${body}</div>`;
   wire();
-  const list = box.querySelector(".so-thread");
-  if (list) list.scrollTop = list.scrollHeight;
+  for (const list of box.querySelectorAll(".so-thread")) list.scrollTop = list.scrollHeight;
 }
 const count = (n: number): string => (n > 0 ? ` <b class="so-n">${n}</b>` : "");
 
@@ -234,14 +258,25 @@ function partyHtml(): string {
       <span><button type="button" class="gold small" data-join="${i.party}">Join</button> <button type="button" class="ghost small" data-nojoin="${i.party}">No</button></span></li>`).join("")}</ul>` : "";
   const p = st.party;
   if (!p) {
-    return invites + `<p class="muted">Play together: up to 5 friends see each other on the map, chat, meet up and hand each other cash or things in person.</p>
-      <button type="button" class="gold" data-create>Start a party</button>`;
+    return `<div class="so-cols"><section class="so-col">${invites}
+      <div class="so-hero"><b>Play together</b>
+        <ul class="so-perks"><li>Up to ${5} friends see each other on the map</li><li>Party chat and a shared meeting point</li>
+          <li>Hand each other cash or things in person</li><li>Work side by side: jobs pay more and go better with party members close by</li></ul>
+        <button type="button" class="gold" data-create>Start a party</button></div></section>
+      <section class="so-col so-detail"><div class="so-empty"><b>No party yet</b><p class="muted">Start one and invite your friends, or accept an invite.</p></div></section></div>`;
   }
   const me = hooks.me(), lead = p.leader === me;
   const leader = p.members.find((m) => m.leader);
   const others = (friends?.friends ?? []).filter((f) => !p.members.some((m) => m.id === f.id) && !p.invited.some((i) => i.id === f.id));
-  return invites + `<h4>Party (${p.members.length}/${p.max})</h4><ul class="so-list">${p.members.map((m) => `<li>
-      <i class="so-dot${m.online ? " on" : ""}"></i><div><b>${m.leader ? "★ " : ""}${esc(m.name)}${m.id === me ? " (you)" : ""}</b><small>level ${m.level}</small></div>
+  const b = st.bonus;
+  const bonus = b ? `<div class="so-bonus${b.nearby ? " on" : ""}"><b>Together bonus${b.nearby ? `: +${pct(b.reward)} pay` : ""}</b>
+      <span>${b.nearby ? `${b.nearby} party member${b.nearby > 1 ? "s" : ""} within ${b.metres} m: jobs pay +${pct(b.reward)} and succeed +${pct(b.success)} more often.`
+        : `Stand within ${b.metres} m of a party member: jobs pay +${pct(b.perMember)} for each one (up to ${b.max}).`}</span></div>` : "";
+  const mine = p.members.find((m) => m.id === me);
+  const dist = (m: (typeof p.members)[number]): string =>
+    mine && mine.lon !== null && mine.lat !== null && m.lon !== null && m.lat !== null ? " · " + far(metres(mine as { lon: number; lat: number }, m as { lon: number; lat: number })) : "";
+  return `<div class="so-cols"><section class="so-col">` + invites + bonus + crewHtml() + `<h4>Party (${p.members.length}/${p.max})</h4><ul class="so-list">${p.members.map((m) => `<li>
+      <i class="so-dot${m.online ? " on" : ""}"></i><div><b>${m.leader ? "★ " : ""}${esc(m.name)}${m.id === me ? " (you)" : ""}</b><small>level ${m.level}${m.id !== me ? dist(m) : ""}</small></div>
       ${m.id !== me ? `<span class="so-row-acts">${m.lon !== null ? `<button type="button" class="ghost small" data-meet="${m.id}">Meet</button>` : ""}
         <button type="button" class="ghost small" data-give="${m.id}">Give</button>
         ${lead ? `<button type="button" class="ghost small" data-lead="${m.id}">Lead</button><button type="button" class="ghost small bad" data-kick="${m.id}">Kick</button>` : ""}</span>` : ""}</li>`).join("")}
@@ -252,9 +287,62 @@ function partyHtml(): string {
       <button type="button" class="ghost small" data-goway>Go there</button><button type="button" class="ghost small" data-clearway>Clear</button>`
       : `<span class="muted">No meeting point</span>`}<button type="button" class="ghost small" data-setway>Set it at the map's centre</button></div>
     ${leader && leader.id !== me ? `<button type="button" class="gold small" data-meet="${leader.id}">Meet up with ${esc(leader.name)}</button>` : ""}
-    <div class="so-thread party">${p.chat.map((c) => c.name ? `<p class="so-msg${c.mine ? " mine" : ""}"><b>${esc(c.name)}</b> ${esc(c.body)}</p>` : `<p class="so-sys">${esc(c.body)}</p>`).join("")}</div>
-    <form class="so-send" id="so-pchat"><input id="so-ptext" maxlength="300" placeholder="Party chat" autocomplete="off"><button type="submit" class="gold small">Send</button></form>
-    <button type="button" class="ghost small bad" data-leave>Leave the party</button>`;
+    <button type="button" class="ghost small bad so-leave" data-leave>Leave the party</button></section>
+    <section class="so-col so-detail">${partyChatHtml()}</section></div>`;
+}
+
+const left = (iso: string): string => {
+  const s = Math.max(0, Math.round((Date.parse(iso) - Date.now()) / 1000));
+  return s >= 60 ? `${Math.ceil(s / 60)} min` : `${s} s`;
+};
+function crewHtml(): string {
+  const c = crew;
+  if (!c) return `<h4>Crew jobs</h4><p class="muted">Loading…</p>`;
+  const r = c.run, last = c.last;
+  const running = r ? `<div class="so-crew-run"><b>${esc(r.name)}</b><small>at ${esc(r.place ?? "")} with ${r.members.map(esc).join(", ")}</small>
+      <div class="so-bar"><i style="width:${Math.min(100, ((Date.now() - Date.parse(r.startedAt)) / Math.max(1, Date.parse(r.endsAt) - Date.parse(r.startedAt))) * 100).toFixed(1)}%"></i></div>
+      <small>back in ${left(r.endsAt)}</small></div>` : "";
+  const done = !r && last?.result ? `<div class="so-crew-done ${last.result.ok ? "ok" : "bad"}"><b>${esc(last.name)}: ${last.result.ok ? "it went well" : "it went wrong"}</b>
+      <small>${(last.result.members as J[]).map((m) => `${esc(m.name)} ${m.jailed ? "arrested" : money(m.pay)}`).join(" · ")}${last.result.war ? " · counted in the war" : ""}</small></div>` : "";
+  const row = (j: J): string => {
+    let act: string;
+    if (r) act = "";
+    else if (!j.levelOk) act = `<small class="muted">level ${j.level}</small>`;
+    else if (j.here) act = c.leader ? (j.present >= j.min ? `<button type="button" class="gold small" data-crew="${esc(j.code)}">Start</button>`
+        : `<small class="muted">${j.present}/${j.min} here</small>`) : `<small class="muted">the leader starts it</small>`;
+    else if (j.nearest) act = `<button type="button" class="ghost small" data-crew-go="${esc(j.code)}">Go there</button>`;
+    else act = `<small class="muted">no ${esc(String(j.kindLabels?.[0] ?? "place").toLowerCase())} near</small>`;
+    return `<li><div><b>${esc(j.name)}${j.crime ? ' <em class="so-crime">crime</em>' : ""}</b>
+      <small>${j.min}–${j.max} people · ${j.minutes} min · ${money(j.pay)} each · ${(j.kindLabels as string[]).map(esc).join(" / ")}${j.here ? " · you're here" : ""}</small></div>${act}</li>`;
+  };
+  return `<h4>Crew jobs</h4>${running}${done}
+    <ul class="so-list so-crew">${(c.jobs as J[]).map(row).join("")}</ul>`;
+}
+
+function partyChatHtml(): string {
+  const p = party?.party;
+  if (!p) return "";
+  return `<h4>Party chat</h4><div class="so-thread party">${p.chat.map((c) => c.name ? `<p class="so-msg${c.mine ? " mine" : ""}"><b>${esc(c.name)}</b> ${esc(c.body)}</p>` : `<p class="so-sys">${esc(c.body)}</p>`).join("") || '<p class="muted">Say hello to your party.</p>'}</div>
+    <form class="so-send" id="so-pchat"><input id="so-ptext" maxlength="300" placeholder="Party chat" autocomplete="off"><button type="submit" class="gold small">Send</button></form>`;
+}
+
+// the party over the map: who is in it, how far, and the bonus for being together
+function drawHud(): void {
+  const hud = document.getElementById("party-hud");
+  if (!hud) return;
+  const p = party?.party;
+  if (!p || !canUse()) {
+    hud.hidden = true;
+    return;
+  }
+  const me = hooks.me(), mine = p.members.find((m) => m.id === me), b = party?.bonus;
+  const rows = p.members.filter((m) => m.id !== me).map((m) => {
+    const d = mine && mine.lon !== null && mine.lat !== null && m.lon !== null && m.lat !== null ? far(metres(mine as { lon: number; lat: number }, m as { lon: number; lat: number })) : "";
+    return `<li data-hud-meet="${m.id}" title="Route to ${esc(m.name)}"><i class="so-dot${m.online ? " on" : ""}"></i><b>${m.leader ? "★ " : ""}${esc(m.name)}</b><small>${d}</small></li>`;
+  }).join("");
+  hud.innerHTML = `<header><span>Party ${p.members.length}/${p.max}</span>${b && b.nearby ? `<em>+${pct(b.reward)} together</em>` : ""}</header>
+    <ul>${rows || '<li class="muted">Invite friends to your party</li>'}</ul>`;
+  hud.hidden = false;
 }
 
 let pockets: Array<{ slot: number; kind: string; qty: number }> = [];
@@ -275,8 +363,6 @@ function wire(): void {
   const on = (sel: string, f: (b: HTMLElement) => void): void => {
     for (const b of box.querySelectorAll<HTMLElement>(sel)) b.addEventListener("click", () => f(b));
   };
-  on("[data-close]", () => close());
-  on("[data-tab]", (b) => { view = { tab: b.dataset.tab as Tab }; draw(); });
   on("[data-back]", () => { view = { tab: view.tab }; draw(); });
   on("[data-accept]", (b) => void friendsDo("accept", { id: Number(b.dataset.accept) }));
   on("[data-decline]", (b) => void friendsDo("decline", { id: Number(b.dataset.decline) }));
@@ -287,7 +373,7 @@ function wire(): void {
   on("[data-request]", (b) => void friendsDo("request", { name: b.dataset.request }));
   on("[data-card]", (b) => void card(Number(b.dataset.card)));
   on("[data-chat]", (b) => void thread(Number(b.dataset.chat)));
-  on("[data-invite]", (b) => void partyDo("invite", { id: Number(b.dataset.invite) }).then(() => { view = { tab: "party" }; draw(); }));
+  on("[data-invite]", (b) => void partyDo("invite", { id: Number(b.dataset.invite) }).then(() => void open("party")));
   on("[data-invite-sel]", () => void partyDo("invite", { id: Number(el<HTMLSelectElement>("so-invitee").value) }));
   on("[data-create]", () => void partyDo("create"));
   on("[data-join]", (b) => void partyDo("accept", { party: Number(b.dataset.join) }));
@@ -299,13 +385,18 @@ function wire(): void {
   on("[data-clearway]", () => void partyDo("waypoint", {}));
   on("[data-goway]", () => {
     const w = party?.party?.waypoint;
-    if (w) { close(); hooks.route({ lon: w.lon, lat: w.lat, label: w.label ?? "Meeting point" }); }
+    if (w) { closeMenu(); hooks.route({ lon: w.lon, lat: w.lat, label: w.label ?? "Meeting point" }); }
   });
   on("[data-meet]", (b) => {
     const m = party?.party?.members.find((x) => x.id === Number(b.dataset.meet));
-    if (m && m.lon !== null && m.lat !== null) { close(); hooks.route({ lon: m.lon, lat: m.lat, label: m.name }); }
+    if (m && m.lon !== null && m.lat !== null) { closeMenu(); hooks.route({ lon: m.lon, lat: m.lat, label: m.name }); }
   });
   on("[data-give]", (b) => void giveTo(Number(b.dataset.give)));
+  on("[data-crew]", (b) => void crewStart(b.dataset.crew!));
+  on("[data-crew-go]", (b) => {
+    const j = (crew?.jobs as J[] | undefined)?.find((x) => x.code === b.dataset.crewGo);
+    if (j?.nearest) { closeMenu(); hooks.route({ lon: j.nearest.lon, lat: j.nearest.lat, label: j.nearest.name }); }
+  });
   on("[data-giveslot]", (b) => void partyDo("give", { to: view.give, slot: Number(b.dataset.giveslot) }));
   const share = el<HTMLInputElement>("so-share");
   share?.addEventListener("change", () => void friendsDo("privacy", { shareLocation: share.checked }));
@@ -331,6 +422,15 @@ function wire(): void {
     const n = Math.floor(Number(el<HTMLInputElement>("so-amount").value));
     if (n > 0) void partyDo("give", { to: view.give, cash: n });
   });
+}
+
+async function crewStart(job: string): Promise<void> {
+  const r = await call<J>("/api/empire/crew/start", { job });
+  if (!r) return;
+  crew = r;
+  if (r.line) hooks.toast(r.line, "good");
+  await poll();
+  draw();
 }
 
 async function card(id: number): Promise<void> {

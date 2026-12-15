@@ -312,6 +312,19 @@ public struct PartyStatus : json.Fields {
     @json(required) public List<PartyInvite> invites
     @json(required) public string? line
     @json(required) public long cash
+    @json(required) public PartyBonus? bonus
+}
+
+// What being together is worth now (060): other members online within `metres`, at most `max` counted; reward and
+// success are the shares added to what jobs pay and to their chance of going well.
+@json(strict)
+public struct PartyBonus : json.Fields {
+    @json(required) public long nearby
+    @json(required) public long metres
+    @json(required) public double reward
+    @json(required) public double success
+    @json(required) public double perMember
+    @json(required) public long max
 }
 
 // ---- character training (039_training.sql)

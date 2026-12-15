@@ -745,11 +745,20 @@ export interface PartyInvite {
   members: number;
   expiresAt: string;
 }
+export interface PartyBonus {
+  nearby: number;
+  metres: number;
+  reward: number;
+  success: number;
+  perMember: number;
+  max: number;
+}
 export interface PartyStatus {
   party: Party | null;
   invites: PartyInvite[];
   line: string | null;
   cash: number;
+  bonus: PartyBonus | null;
 }
 export interface TrainingStat {
   stat: string;
