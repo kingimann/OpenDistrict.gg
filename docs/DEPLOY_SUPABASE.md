@@ -69,6 +69,8 @@ SELECT cron.schedule('openwar-street-cleanup', '53 4 * * *',
     $job$SET search_path TO openwar, public, extensions; SELECT street_cleanup()$job$);   -- after migration 025
 SELECT cron.schedule('openwar-training-settle', '* * * * *',
     $job$SET search_path TO openwar, public, extensions; SELECT training_settle_all()$job$);   -- after migration 039
+SELECT cron.schedule('openwar-anticheat', '*/10 * * * *',
+    $job$SET search_path TO openwar, public, extensions; SELECT ac_tick()$job$);   -- after migration 071 (it tries itself)
 ```
 
 The browser then needs `client/config.json`: `{"realtime": {"url": "wss://<ref>.supabase.co/realtime/v1/websocket",

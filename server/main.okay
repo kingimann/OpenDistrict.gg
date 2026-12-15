@@ -115,6 +115,7 @@ function Worker(own sync.Shared<sync.Channel<net.TcpStream>> conns, own app.App 
 function Jobs(own app.App a) {
     pg.Conn c = pg.Conn()
     long lastIncome = 0
+    long lastAc = 0
     while (true) {
         if (!c.IsOpen()) {
             try {
@@ -132,6 +133,13 @@ function Jobs(own app.App a) {
             long tick = (try app.Setting(ref c, "economy.tick_seconds", 60.0)) as long
             if (tick < 5) {
                 tick = 5
+            }
+            // the anti-cheat's periodic detectors (migration 071), every 10 minutes
+            if (lastAc == 0 || now - lastAc >= 600000) {
+                lastAc = now
+                pg.Params none = pg.Params()
+                string found = try app.SqlRule(ref c, "SELECT coalesce(ac_tick()::text, '')", none)
+                a.Info($"anti-cheat: {found.AsStr()}")
             }
             if (lastIncome == 0 || now - lastIncome >= tick * 1000) {
                 lastIncome = now

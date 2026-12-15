@@ -173,6 +173,13 @@ export function linkAuth<T>(accessToken: string, body: unknown): Promise<T> {
   return call<T>("POST", "/api/auth/link", body, true, accessToken, supa ?? rpc);
 }
 
+// An appeal against a suspension (server migration 071), from the sign-in screen: a suspended account has no session, so
+// it goes with the player name and password, or an email account's Supabase Auth sign-in (always through Supabase's
+// REST layer, which checks that token).
+export function appeal<T>(body: unknown, accessToken = ""): Promise<T> {
+  return accessToken ? call<T>("POST", "/api/ac/appeal", body, true, accessToken, supa ?? rpc) : call<T>("POST", "/api/ac/appeal", body, false);
+}
+
 // A block of map tiles (server migration 017): the same for everyone, so it is a plain GET the browser may cache. On
 // Supabase it is the public GET function openwar_tiles beside openwar_api; else the server's /api/map/block.
 export async function getBlock<T>(layer: string, z: number, bx: number, by: number, detail: number, fresh = false): Promise<T> {

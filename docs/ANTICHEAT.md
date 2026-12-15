@@ -102,3 +102,93 @@ Nothing that matters is in the client, so nothing is obfuscated; the page is nev
 * **B:** reports, bans, appeals, audit, the admin page, `ShadowRestrict`, `Kick` and `BanRequest` (with the two-rule
   safeguard).
 * **C:** multi-accounting and transfer detectors once trading exists; timing detectors; client signals.
+
+Phases A, B and C are built: A in migration 020, B and C in 071. Where 071 differs from the plan above, 071 wins; the
+differences are listed below.
+
+## 6. What migration 071 built
+
+Owner, 2026-12-15: "Look at okayengine at anticheat and add some anti cheat measures so people can't cheat".
+
+Built from OkaySpaceGameEngine's `engine/include/okay/AntiCheat`:
+* `CheatDetect.hpp` gave the evidence kinds, the risk model and the DetectAction ladder.
+* `Enforcement.hpp` gave the safeguards.
+
+Everything is in SQL (`server/migrations/071_anticheat.sql`), so the native server and the Supabase SQL API enforce the
+same rules. Every number is a setting.
+
+**The gate.** Both servers call `ac_gate(player, ip, method, path)` before every signed-in action, in place of 020's
+`ac_before`. It does four things:
+* spends the request budget;
+* notes the player's network, as an HMAC of the address under a random key (`ac_secret`), never the address itself;
+* refuses money actions on ShadowRestrict;
+* times player actions.
+
+**The ladder, all of it.**
+
+| risk ≥ | rung | effect |
+|---|---|---|
+| 40 | RateLimit | half the request budget (from this rung up) |
+| 60 | ShadowRestrict | the paths in `detect.shadowPaths` (street crime, jobs, the empire, gifts, property) answer "busy, try again later" |
+| 90 | Kick | every session deleted |
+| 140 | BanRequest | an automatic ban |
+
+Automatic bans follow Enforcement.hpp's rule 4:
+* They need server evidence from **two different detectors** in the last day, or one listed in `detect.proofKinds`
+  (empty by default). Without that the ladder stops at Kick.
+* They are **temporary**, `detect.banHours` and never more than 24 hours. A CHECK constraint (`ac_bans_auto_short`)
+  enforces this.
+* They are queued for review.
+* The reason is in plain words ("Automatic, for impossible movement and money that did not add up").
+
+**Bans.** `ac_bans` drives `players.banned_until` and `ban_reason`, which sign-in and every session already obey.
+* Only an admin bans for longer, or for good.
+* Lifting a ban (by an admin, or by an accepted appeal) puts the player back.
+* Every ban, lift, review, report decision and appeal decision, and every rung from ShadowRestrict up, goes into
+  `ac_audit`. A trigger refuses any UPDATE or DELETE on it.
+
+**New detectors.**
+
+| kind | signal | weight |
+|---|---|---|
+| `InputRegularity` | the last 20 player actions (`detect.regularityPaths`: crimes, jobs, travel, gifts, the empire's actions; never the page's own polling) are spaced too evenly: spread under 4 %, average gap 0.3-120 s | 6 |
+| `InputRegularity` | actions in 20 of the last 24 hours (`ac_tick`, once a day) | 6 |
+| `MultiAccount` | a gift (`party_gives`) between two accounts seen on the same network in the last 7 days (`ac_tick`); the evidence goes on the account that received it | 5 |
+| `PlayerReports` | 3 different players reported someone within a day; never counts towards a ban | 4 |
+| `Client` | the page's signals: `navigator.webdriver`, automation markers, 10 clicks made by a script with no real input in the half second before. Once an hour each. **Never takes risk past Flag** (Enforcement.hpp rule 1), and never counts towards a ban | 2 |
+
+`ac_tick()` runs every 10 minutes:
+* on Supabase, from the pg_cron job `openwar-anticheat`. The migration schedules it where it may; otherwise see
+  DEPLOY_SUPABASE.md;
+* on the native server, from its job loop.
+
+Besides the detectors above, it runs 020's earnings scan and clears old rows.
+
+**Players.**
+* **Report:** a player reports someone with the Report button on their profile card (`POST /api/ac/report`). There are
+  six reasons and an optional note. The limits are 20 reports an hour, 60 a day, and one open report per player
+  reported. Guests can't report.
+* **Appeal:** a suspended player sees on the sign-in screen until when, why, and what became of earlier appeals, and can
+  appeal there (`POST /api/ac/appeal`).
+  * A suspended account has no session, so the appeal is checked with the password: bcrypt (SQL API) or PBKDF2-SHA256
+    (native server), verified in SQL. Email accounts use their Supabase sign-in instead.
+  * There is one open appeal per ban and three in all. Tries are limited to 10 an hour per name.
+
+**Admins** (`players.is_admin`) get an **Anti-cheat** page in the game menu (`/api/ac/admin/*`). Other players never
+see it. On it, admins can:
+* review open appeals and accept them (which lifts the ban) or turn them down;
+* review open reports: look at the player, dismiss the report, or ban on it (the report is closed as actioned);
+* see players by current risk with their latest evidence;
+* see a player's evidence, reports, bans and the other accounts on their network (names only);
+* see this week's bans, lift them and mark automatic ones reviewed.
+
+**Tests:**
+* `tests/anticheat_test.sh`: 69 checks. It tries each rung, the safeguards, the append-only audit, appeals, reports,
+  signals, bot timing, round-the-clock play, gifts between accounts on one network and the admin's decisions.
+* `tests/browser/anticheat.js`: reporting from a profile card, the webdriver signal, the suspension and appeal on a
+  phone, the admin page, and signing in again after the appeal is accepted.
+
+Still to come:
+* device fingerprints, beyond networks;
+* item hand-overs (only cash gifts are checked);
+* a public transparency count of bans.

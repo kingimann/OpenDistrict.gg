@@ -18,6 +18,7 @@ import { findRoute, estimate, durationText, distanceText, metersBetween } from "
 import { errandText, runErrand } from "./errands.js";
 import { initPhone } from "./phone.js";
 import { initSocial } from "./social.js";
+import { initGuard, guardSignedIn, setAdmin, showSuspended } from "./guard.js";
 import { initTraining } from "./training.js";
 import { initEmpire } from "./empire.js";
 import { initSideRail } from "./siderail.js";
@@ -210,6 +211,8 @@ function showPlayer(p: Player | null): void {
   map.setPlayer(p ? p.id : 0, p ? spendable(p) : 0, p ? p.level : 0);   // what you could buy: cash and the bank (040)
   if (p) void inventory.peek();
   else inventory.hide();
+  setAdmin(!!p && p.isAdmin);   // the anti-cheat review page (071)
+  if (p) guardSignedIn(p.id);
   $("stats").hidden = !p;
   $("btn-inv").hidden = !p;
   $("btn-signin").hidden = !!p;
@@ -359,7 +362,10 @@ function authFailed(err: unknown): void {
     return;
   }
   const status = err instanceof Api.ApiError || err instanceof Email.AuthError ? err.status : 0;
-  if (status === 429) {
+  if (status === 403 && /^this account is suspended/.test(message(err))) {
+    // the suspension, and an appeal (071): a suspended account has no session, so the appeal takes the password
+    void showSuspended($("auth-error"), { username: $<HTMLInputElement>("auth-user").value.trim(), password: $<HTMLInputElement>("auth-pass").value }, message(err));
+  } else if (status === 429) {
     authError("Too many tries.", " Wait a minute, then try again.");
   } else if (status >= 500) {
     authError("The server had a problem.", ` Please try again in a moment (error ${status}).`);
@@ -535,6 +541,10 @@ async function emailSignIn(email: string, password: string): Promise<void> {
     const r = await Api.linkAuth<TokenReply>(access, {});
     signedIn(r, `Welcome back, ${r.player.username}.`);
   } catch (err) {
+    if (err instanceof Api.ApiError && err.status === 403) {
+      void showSuspended($("auth-error"), { access }, err.message);   // an email account: its sign-in says who it is
+      return;
+    }
     if (!(err instanceof Api.ApiError) || err.status !== 404) throw err;
     // an email account with no player yet (made elsewhere on this project): choose a username to start
     openAuth(true);
@@ -1543,6 +1553,7 @@ $("errand-text").addEventListener("click", () => {
 // the phone (client/src/phone.ts): its own button and overlay; routes to places open the travel sheet here
 initPhone({ toast, key: newKey, route: (d) => void openTravelSheet(d), refresh: () => void loadMe() });
 // friends and parties (client/src/social.ts): their own button, panel and a map layer for party members
+initGuard({ toast });
 initSocial({ toast, key: newKey, route: (d) => void openTravelSheet(d), refresh: () => void loadMe(),
   view: () => ({ lon: map.centre[0], lat: map.centre[1], zoom: map.currentZoom }), me: () => me?.id ?? 0, guest: () => !me || me.guest });
 // character and training (client/src/training.ts): the stats screen and sessions at training places

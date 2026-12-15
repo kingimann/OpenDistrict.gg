@@ -94,9 +94,13 @@ function Run(app.App a, ref pg.Conn c, http.Request q, string_view ip) -> http.R
                 me = try auth.PlayerOf(ref c, token.AsStr())
             }
             if (me > 0) {
+                // the request budget, the player's network (hashed), ShadowRestrict and action timing (migration 071)
                 pg.Params p = pg.Params()
                 p.Long(me)
-                try app.SqlRule(ref c, "SELECT coalesce(ac_before($1)::text, '')", p)
+                p.Text(ip)
+                p.Text(q.method.AsStr())
+                p.Text(q.Path())
+                try app.SqlRule(ref c, "SELECT coalesce(ac_gate($1, $2, $3, $4)::text, '')", p)
                 key = RequestKey(q.body.AsStr())
                 if (key.Length() > 0) {
                     pg.Params k = pg.Params()
@@ -316,6 +320,18 @@ function Route(app.App a, ref pg.Conn c, http.Request q) -> http.Response throws
         p.Text(path)
         p.Text(q.body.AsStr())
         string answer = try app.SqlRule(ref c, """SELECT places_request($1, $2, $3,
+            (CASE WHEN btrim($4) = '' THEN '{}' ELSE $4 END)::jsonb)::text""", p)
+        return web.Json(200, answer.AsStr())
+    }
+    if (path.StartsWith("/api/ac/") || path == "/api/ac/admin") {
+        // anti-cheat (migration 071): reports, appeals from the sign-in screen, the page's signals, the admin's review
+        long me = try MaybePlayer(ref c, q)
+        pg.Params p = pg.Params()
+        p.Long(me)
+        p.Text(m)
+        p.Text(path)
+        p.Text(q.body.AsStr())
+        string answer = try app.SqlRule(ref c, """SELECT ac_request($1, $2, $3,
             (CASE WHEN btrim($4) = '' THEN '{}' ELSE $4 END)::jsonb)::text""", p)
         return web.Json(200, answer.AsStr())
     }
