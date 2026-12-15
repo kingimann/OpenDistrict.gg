@@ -25,3 +25,18 @@ have, and follow what is showing to light the right tab. A desktop is unchanged.
 Tests: `tests/browser/tabbar.js` (the five tabs, each screen and its lit tab, More's sections and account items, the
 back arrow and the phone's Back, everything above the bar, a desktop without it). The other phone browser tests go
 through the tab bar or More where a phone has no button.
+
+## The buttons on the side (`client/src/siderail.ts`)
+
+The round buttons along the right of the map are one column (`#siderail`), packed from the bottom. From top to bottom:
+
+* the game's: empire, training, phone, bag;
+* a gap;
+* the map's: zoom, go home, map key, find me.
+
+A hidden button takes no room, so there are no holes. With the side panel open on a wide screen, the column moves to
+the panel's left instead of showing through it. On a phone, the tab bar stands in for the game's buttons, and the
+bottom sheet covers the map's.
+
+Before, each button was fixed at its own height on the screen. Hidden ones left holes, they came in no order, and the
+zoom buttons alone moved aside for the panel.
