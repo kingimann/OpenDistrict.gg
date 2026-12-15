@@ -41,7 +41,9 @@ const { chromium } = require('playwright');
     await p.mouse.click(box[0], box[1]);
     await p.waitForSelector('#panel:not([hidden]) h2');
     console.log(name, 'map click opened', await p.textContent('#panel h2'));
-    await p.click('#btn-menu'); await p.click('[data-view=properties]'); await p.waitForTimeout(400);
+    if (await p.isVisible('#tabbar')) { await p.click('#tabbar [data-tab=more]'); await p.click('#more [data-view=properties]'); }   // a phone: More
+    else { await p.click('#btn-menu'); await p.click('#menu [data-view=properties]'); }
+    await p.waitForTimeout(400);
     console.log(name, 'menu', (await p.textContent('#panel .sub')));
     await p.screenshot({ path: `${out}/${name}-3.png` });
     console.log(name, 'errors', JSON.stringify(errs));

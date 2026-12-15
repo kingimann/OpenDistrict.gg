@@ -12,6 +12,9 @@ const check = (cond, what) => { if (!cond) { console.error('FAIL', what); proces
 (async () => {
   const b = await chromium.launch();
   const errs = [];
+  // a phone has the tab bar (client/src/tabbar.ts) in place of the bag button and the menu's close button
+  const invBtn = async (p) => (await p.isVisible('#tabbar')) ? '#tabbar [data-tab=bag]' : '#btn-inv';
+  const closeBtn = async (p) => (await p.isVisible('#tabbar')) ? '#tabbar [data-tab=map]' : '#gm-close';
   const page = async (opts, name) => {
     const ctx = await b.newContext(opts);
     const p = await ctx.newPage();
@@ -31,8 +34,8 @@ const check = (cond, what) => { if (!cond) { console.error('FAIL', what); proces
   };
   // the player's character (client/src/kian.ts, a man or a woman): a canvas that plays the idle loop; until the art loads, the drawn figure
   const open = async (p) => {
-    if (await p.isVisible('#inv')) await p.click('#gm-close');
-    await p.click('#btn-inv'); await p.waitForSelector('#inv-doll .kian-canvas', { timeout: 20000 });
+    if (await p.isVisible('#inv')) await p.click(await closeBtn(p));
+    await p.click(await invBtn(p)); await p.waitForSelector('#inv-doll .kian-canvas', { timeout: 20000 });
   };
   const frame = (p) => p.$eval('#inv-doll .kian-canvas', (c) => c.toDataURL('image/png').length + ':' + c.toDataURL('image/png').slice(-200));
   const look = (p) => p.evaluate(async () => (await (await fetch('/api/empire/look', { headers: { Authorization: 'Bearer ' + localStorage.getItem('openwar.token') } })).json()).look);

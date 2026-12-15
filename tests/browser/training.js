@@ -31,8 +31,9 @@ const PSQL = (q) => execFileSync('psql', ['-qtA', '-h', '127.0.0.1', '-U', 'open
   const A = await page({ viewport: { width: 1280, height: 800 } }, 'lifter' + n);
   PSQL(`UPDATE players SET loc = (SELECT centroid FROM properties WHERE id = 3), cash = 1000 WHERE id = ${A.id};
         INSERT INTO player_stats (player_id, stat, xp) VALUES (${A.id}, 'strength', 2400), (${A.id}, 'charisma', 600), (${A.id}, 'speed', 180)`);
-  await A.p.reload(); await A.p.waitForSelector('#btn-train:not([hidden])');
-  await A.p.click('#btn-train'); await A.p.waitForSelector('#training .tr-stats');
+  await A.p.reload(); await A.p.waitForSelector('#btn-train:not([hidden])', { state: 'attached' });
+  if (await A.p.isVisible('#tabbar')) { await A.p.click('#tabbar [data-tab=more]'); await A.p.click('#more [data-sec=training]'); } else await A.p.click('#btn-train');
+  await A.p.waitForSelector('#training .tr-stats');
   console.log('stats:', await A.p.$$eval('#training .tr-name', (l) => l.map((x) => x.textContent.replace(/\s+/g, ' ').trim()).join(', ')));
   console.log('places:', await A.p.$$eval('#training .tr-place b', (l) => l.map((x) => x.textContent).join(', ')));
   await A.p.click('[data-pick$="|strength"]'); await A.p.waitForSelector('[data-int=normal]');
@@ -50,8 +51,9 @@ const PSQL = (q) => execFileSync('psql', ['-qtA', '-h', '127.0.0.1', '-U', 'open
   // a player on a phone, at home
   const B = await page({ ...devices['iPhone 13'] }, 'homebody' + n);
   PSQL(`UPDATE players SET home_property_id = 2, loc = (SELECT centroid FROM properties WHERE id = 2) WHERE id = ${B.id}`);
-  await B.p.reload(); await B.p.waitForSelector('#btn-train:not([hidden])');
-  await B.p.click('#btn-train'); await B.p.waitForSelector('#training .tr-place');
+  await B.p.reload(); await B.p.waitForSelector('#btn-train:not([hidden])', { state: 'attached' });
+  if (await B.p.isVisible('#tabbar')) { await B.p.click('#tabbar [data-tab=more]'); await B.p.click('#more [data-sec=training]'); } else await B.p.click('#btn-train');
+  await B.p.waitForSelector('#training .tr-place');
   await B.p.click('[data-pick="home|intelligence"]'); await B.p.click('[data-int=light]');
   await B.p.waitForSelector('.tr-session');
   console.log('home:', (await B.p.textContent('.tr-session')).replace(/\s+/g, ' ').trim());

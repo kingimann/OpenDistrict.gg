@@ -33,6 +33,9 @@ const ICONS: Record<string, string> = {
   party: "M8 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 19a6 6 0 0 1 12 0M10 19a6 6 0 0 1 12 0",
 };
 
+// a section's icon (the tab bar's More sheet draws the same ones)
+export const navIcon = (id: string): string => svg(ICONS[id] ?? "");
+
 export interface NavItem { id: string; label: string; group: string }
 // the sidebar, in order: what the player is, then the empire grouped by what it is for
 export const NAV: NavItem[] = [

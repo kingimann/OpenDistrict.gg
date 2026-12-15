@@ -127,6 +127,12 @@ async function open(): Promise<void> {
   draw();
 }
 
+// for the tab bar: whether the phone is up, and putting it away
+export const phoneOpen = (): boolean => !(document.getElementById("phone")?.hidden ?? true);
+export function closePhone(): void {
+  if (phoneOpen()) close();
+}
+
 function close(): void {
   el("phone").hidden = true;
 }

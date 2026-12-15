@@ -20,6 +20,7 @@ import { initPhone } from "./phone.js";
 import { initSocial } from "./social.js";
 import { initTraining } from "./training.js";
 import { initEmpire } from "./empire.js";
+import { initTabBar } from "./tabbar.js";
 import { hostRoot, onPick } from "./gamemenu.js";
 import type {
   ActionReply, Credentials, GameEvent, Inspection, PlaceOffer, PropertyBills, StartCity, TravelMode, TravelState, TileLoaded, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
@@ -1500,6 +1501,8 @@ initSocial({ toast, key: newKey, route: (d) => void openTravelSheet(d), refresh:
 // character and training (client/src/training.ts): the stats screen and sessions at training places
 initTraining({ toast, key: newKey, refresh: () => void loadMe(), name: () => me?.username ?? "", route: (d) => void openTravelSheet(d) });
 initEmpire({ toast, key: newKey, refresh: () => void loadMe(), route: (d) => void openTravelSheet(d) });
+// a phone: the tab bar along the bottom (client/src/tabbar.ts), over the buttons and sections above
+initTabBar();
 // at the place: the errand's mini-game (client/src/errands.ts), checked and paid by the server
 $("errand-done").addEventListener("click", () => void runErrand({ toast, key: newKey, done: () => {
   $("errand").hidden = true;

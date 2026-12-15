@@ -31,7 +31,7 @@ const check = (cond, what) => { if (!cond) { console.error('FAIL', what); proces
   };
   const toast = (p) => p.evaluate(() => document.getElementById('toasts').textContent.replace(/\s+/g, ' ').trim());
   const openTab = async (p) => {
-    if (await p.isHidden('#empire')) await p.click('#btn-empire');
+    if (await p.isHidden('#empire')) await p.click(((await p.isVisible('#tabbar')) ? '#tabbar [data-tab=empire]' : '#btn-empire'));
     await p.waitForSelector('#gm:not([hidden]) [data-tab=property]');
     await p.click('[data-tab=property]');
     await p.waitForSelector('[data-tab=property].on');
