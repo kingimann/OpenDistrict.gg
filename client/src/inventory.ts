@@ -1,8 +1,12 @@
-// The inventory (server migration 032): your pockets as a grid of slots (more from clothes with pockets and from
-// bags), what you wear beside it, and a container on the other side when you open one (a store's shelves, things on
+// The inventory (server migrations 032, 067): a grid, rob-run style. Things take up cells (a laptop 2×1, a backpack
+// 2×2) and can be turned (R while dragging, or the right-click menu). Your pockets are one section of the grid (the
+// hotbar); each worn thing with room (a hoodie, a jacket, jeans, a backpack) adds a section of its own. What you
+// wear sits beside it, and a container on the other side when you open one (a store's shelves, things on
 // the ground, a robbed person's pockets). Drag things between slots and panels: with a mouse, press and drag; on a
-// touch screen, hold for a moment, then drag. Double-click or double-tap moves a thing across in one go (or puts on /
-// takes off what you can wear). "Half" moves half a stack; drop on the strip at the bottom to leave it on the ground.
+// touch screen, hold for a moment, then drag; where it would land lights up, green if it fits. Double-click or
+// double-tap moves a thing across in one go (or puts on / takes off what you can wear). Right-click (or a long press
+// that is not dragged) opens a menu: split a stack, turn, use or wear, drop. "Half" moves half a stack; drop on the
+// strip at the bottom to leave it on the ground.
 // The page only shows and asks: every move is one request the server checks (reach, slot, weight, price).
 //
 // The hotbar (migration 036; owner: "show the inventory bar at the bottom middle like minecraft does"): the first 9
@@ -10,7 +14,7 @@
 // a slot, so does a tap; tapping (or pressing the number of) the picked slot again uses what is in it: food and drink
 // are eaten (energy back), clothes and bags are put on. Things drag between the bar and the open inventory. Above
 // the slots: health, food, water (server 057) and energy (they run down; low energy or health slows walking).
-import type { InvView, Inventory, ItemKind } from "./generated/messages.js";
+import type { InvView, Inventory, InvItem, InvSection, ItemKind } from "./generated/messages.js";
 import { show as showFigure, lookOf, type Look, type Who } from "./figures.js";
 import { Kian, CLIP_SECONDS, LOOK_PARTS, LOOK_TONES, LOOK_LABEL, PRESETS, cleanLook, randomLook, sameLook, myLook, loadMyLook,
   setMyLook, type KianLook } from "./kian.js";
@@ -96,6 +100,40 @@ const amount = (n: number): string => (n >= 10000 ? `$${Math.round(n / 1000)}k` 
 const kg = (g: number): string => (g / 1000).toFixed(g < 10000 ? 1 : 0).replace(/\.0$/, "") + " kg";
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+// ---- the grid (server 067): a thing's slot is its top-left cell; each section is its own grid
+const cellsOf = (sec: InvSection): number => sec.cols * sec.rows;
+const secOf = (inv: Inventory, slot: number): InvSection | undefined =>
+  inv.sections.find((q) => slot >= q.offset && slot < q.offset + cellsOf(q));
+// its size where it is: in a player's grid its own (turned or not); a container shows each thing in one cell
+const shownDims = (inv: Inventory, it: InvItem): [number, number] => (inv.kind === "player" && it.slot >= 0 ? [it.w, it.h] : [1, 1]);
+function fitsAt(inv: Inventory, slot: number, w: number, h: number, ignore: number | null): boolean {
+  const sec = secOf(inv, slot);
+  if (!sec) return false;
+  if (inv.kind !== "player") return !inv.items.some((i) => i.slot === slot && i.slot !== ignore);
+  const c = (slot - sec.offset) % sec.cols, r = Math.floor((slot - sec.offset) / sec.cols);
+  if (c + w > sec.cols || r + h > sec.rows) return false;
+  return !inv.items.some((i) => {
+    if (i.slot === ignore || i.slot < sec.offset || i.slot >= sec.offset + cellsOf(sec)) return false;
+    const oc = (i.slot - sec.offset) % sec.cols, or = Math.floor((i.slot - sec.offset) / sec.cols);
+    return c < oc + i.w && oc < c + w && r < or + i.h && or < r + h;
+  });
+}
+function firstFit(inv: Inventory, w: number, h: number, ignore: number | null): number | null {
+  for (const sec of inv.sections) for (let i = 0; i < cellsOf(sec); i++) if (fitsAt(inv, sec.offset + i, w, h, ignore)) return sec.offset + i;
+  return null;
+}
+// the thing covering a cell (its top-left may be elsewhere)
+function covering(inv: Inventory, slot: number): InvItem | undefined {
+  const sec = secOf(inv, slot);
+  if (!sec || inv.kind !== "player") return inv.items.find((i) => i.slot === slot);
+  const c = (slot - sec.offset) % sec.cols, r = Math.floor((slot - sec.offset) / sec.cols);
+  return inv.items.find((i) => {
+    if (i.slot < sec.offset || i.slot >= sec.offset + cellsOf(sec)) return false;
+    const oc = (i.slot - sec.offset) % sec.cols, or = Math.floor((i.slot - sec.offset) / sec.cols);
+    return c >= oc && c < oc + i.w && r >= or && r < or + i.h;
+  });
+}
+
 export function setupInventory(deps: Deps): { open: (target?: { inv?: number; venue?: number }) => Promise<void>; close: () => void; peek: () => Promise<void>; hide: () => void } {
   let kinds = new Map<string, ItemKind>();
   let view: InvView | null = null;
@@ -110,7 +148,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     // no storage: start at the first slot
   }
   const phone = window.matchMedia("(max-width: 640px)");
-  const barSize = (): number => (phone.matches ? 6 : 9);
+  const barSize = (): number => (view ? cellsOf(pocketsOf(view.me)) : 6);   // the pockets are the hotbar
 
   async function loadKinds(): Promise<void> {
     if (kinds.size) return;
@@ -128,9 +166,32 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     const money = !!it && isMoney(it.kind);
     const tip = k ? (money ? `${k.label}: $${it!.qty.toLocaleString("en-US")}` : `${k.label}${it!.qty > 1 ? ` × ${it!.qty}` : ""} · ${kg(k.weightG * it!.qty)}${it!.price != null ? ` · $${it!.price}` : ""}`) : label;
     return `<div class="slot${slot < 0 ? " eq" : ""}${extra}" data-inv="${inv.kind === "player" ? "me" : inv.id}" data-slot="${slot}" title="${esc(tip)}">
-      ${it && k ? `<div class="thing${money ? " money" : ""}" data-kind="${it.kind}">${icon(k.icon)}${money ? `<b>${amount(it.qty)}</b>` : it.qty > 1 ? `<b>${it.qty}</b>` : ""}${it.price != null ? `<i>$${it.price}</i>` : ""}</div>`
+      ${it && k ? `<div class="thing${money ? " money" : ""}" data-kind="${it.kind}" data-inv="${inv.kind === "player" ? "me" : inv.id}" data-slot="${slot}" data-w="${it.w}" data-h="${it.h}" data-rot="${it.rot ? 1 : 0}">${icon(k.icon)}${money ? `<b>${amount(it.qty)}</b>` : it.qty > 1 ? `<b>${it.qty}</b>` : ""}${it.price != null ? `<i>$${it.price}</i>` : ""}</div>`
         : label && !extra ? `<span>${label}</span>` : ""}${extra ? `<u>${slot + 1}</u>` : ""}</div>`;
   }
+
+  // A section as a grid: its cells, and on top of them the things, each spanning its size.
+  function gridHtml(inv: Inventory, sec: InvSection, hotbar = false): string {
+    const key = inv.kind === "player" ? "me" : String(inv.id);
+    let html = "";
+    for (let i = 0; i < cellsOf(sec); i++) {
+      const c = i % sec.cols, r = Math.floor(i / sec.cols), slot = sec.offset + i;
+      html += `<div class="slot${hotbar ? ` hb${i === picked ? " picked" : ""}` : ""}" data-inv="${key}" data-slot="${slot}" style="grid-column:${c + 1};grid-row:${r + 1}">${hotbar ? `<u>${i + 1}</u>` : ""}</div>`;
+    }
+    for (const it of inv.items) {
+      if (it.slot < sec.offset || it.slot >= sec.offset + cellsOf(sec)) continue;
+      const k = kinds.get(it.kind);
+      if (!k) continue;
+      const [w, h] = shownDims(inv, it), i = it.slot - sec.offset, c = i % sec.cols, r = Math.floor(i / sec.cols);
+      const money = isMoney(it.kind);
+      const tip = money ? `${k.label}: $${it.qty.toLocaleString("en-US")}` : `${k.label}${it.qty > 1 ? ` × ${it.qty}` : ""} · ${kg(k.weightG * it.qty)} · ${it.w}×${it.h}${it.price != null ? ` · $${it.price}` : ""}`;
+      const pick = hotbar && picked >= i && picked < i + w ? " picked" : "";
+      html += `<div class="thing${money ? " money" : ""}${w > 1 || h > 1 ? " big" : ""}${it.rot && w !== h ? " rot" : ""}${pick}" data-kind="${it.kind}" data-inv="${key}" data-slot="${it.slot}"
+        data-w="${it.w}" data-h="${it.h}" data-rot="${it.rot ? 1 : 0}" title="${esc(tip)}" style="grid-column:${c + 1} / span ${w};grid-row:${r + 1} / span ${h}">${icon(k.icon)}${money ? `<b>${amount(it.qty)}</b>` : it.qty > 1 ? `<b>${it.qty}</b>` : ""}${it.price != null ? `<i>$${it.price}</i>` : ""}</div>`;
+    }
+    return `<div class="grid g" data-inv="${key}" data-off="${sec.offset}" data-cols="${sec.cols}" data-rows="${sec.rows}" style="--cols:${sec.cols}">${html}</div>`;
+  }
+  const pocketsOf = (me: Inventory): InvSection => me.sections[0] ?? { offset: 0, cols: 6, rows: 1, equip: null, label: "Pockets" };
 
   // ---- the hotbar
   let nameTimer = 0;
@@ -150,12 +211,12 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
         + meter("hunger", "Food", vit.hunger, vit.hunger < 25 ? ": hungry, eat something" : "")
         + meter("thirst", "Water", vit.thirst, vit.thirst < 25 ? ": thirsty, drink something" : "") : ""}
         ${meter("energy", "Energy", energy, slow ? `: tired, walking at ${Math.round((view.energySpeed ?? 1) * 100)}%` : "")}</div>
-      <div class="hb-slots">${Array.from({ length: n }, (_, i) => cell(me, i, "", ` hb${i === picked ? " picked" : ""}${i >= me.slots ? " locked" : ""}`)).join("")}</div>`;
+      <div class="hb-slots">${gridHtml(me, pocketsOf(me), true)}</div>`;
     bar.dataset.energy = String(energy);
     bar.hidden = false;
   }
   function showName(): void {
-    const it = view?.me.items.find((i) => i.slot === picked), k = it ? kinds.get(it.kind) : undefined;
+    const it = view ? covering(view.me, picked) : undefined, k = it ? kinds.get(it.kind) : undefined;
     const el = document.getElementById("hb-name");
     if (!el) return;
     el.textContent = k ? `${k.label}${it!.qty > 1 ? ` × ${it!.qty}` : ""}${k.use ? ` · tap again to ${k.use}` : k.equip ? " · tap again to wear" : ""}` : "";
@@ -165,9 +226,10 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
   }
   function pick(i: number): void {
     if (!view) return;
-    if (i >= view.me.slots) return;   // no pocket there (wear something with more)
+    if (i >= barSize()) return;
     if (i === picked) {
-      if (view.me.items.some((it) => it.slot === i)) void send("/api/inv/use", { slot: i });
+      const it = covering(view.me, i);
+      if (it) void send("/api/inv/use", { slot: it.slot });
       return;
     }
     picked = i;
@@ -258,7 +320,10 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
               <button type="button" class="ghost small doll-style-btn" id="inv-style" aria-pressed="${styling}">${styling ? "Done" : "Style"}</button>
               ${styling ? styleHtml() : ""}</figure>
             <div class="eqs">${EQUIP.slice(3).map(([s, , l]) => cell(me, s, l)).join("")}</div></div>
-          <div class="grid">${Array.from({ length: me.slots }, (_, i) => cell(me, i)).join("")}</div></section>`;
+          <div class="inv-bag"><div class="inv-secs">${me.sections.map((q) => `<div class="inv-sec${q.equip ? "" : " pockets"}"><h5>${esc(q.label)}<small>${q.cols}×${q.rows}</small></h5>${gridHtml(me, q)}</div>`).join("")}</div>
+          <p class="inv-tip">Drag to move · <kbd>R</kbd> while dragging turns it · right-click for more</p>
+          <div class="inv-drop" data-drop="ground">Drop here to leave it on the ground</div>
+          <p class="inv-line" id="inv-line">${esc(view.line ?? "")}</p></div></section>`;
     if (other) {
       const st = other.store;
       const lvl = st ? Math.round((st.priceLevel - 1) * 100) : 0;
@@ -266,14 +331,13 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
           ${st ? `<p class="inv-store"><span class="tag ${esc(st.tier)}">${esc(st.tierLabel)}</span>
             <span class="${lvl < 0 ? "good" : lvl > 0 ? "bad" : ""}">${lvl === 0 ? "usual prices" : `prices ${lvl > 0 ? "+" : ""}${lvl}%`}</span>
             · buys back at ${Math.round(st.buyback * 100)}%${st.deal ? ` · <b class="deal">Deal: ${esc(st.deal.label)} −${Math.round(st.deal.off * 100)}%</b>` : ""}</p>` : ""}
-          <div class="grid">${Array.from({ length: other.slots }, (_, i) => cell(other, i)).join("")}</div>
+          ${other.sections.map((q) => gridHtml(other, q)).join("")}
           ${other.kind !== "shop" ? '<button type="button" class="gold small" id="inv-takeall">Take all</button>' : ""}</section>`;
     }
     if (!other && nearby.length) {
       html += `<section class="inv-near"><h3>Nearby</h3>${nearby.map((c) => `<button type="button" class="ghost small" data-open="${c.id}">${esc(c.label)}</button>`).join("")}</section>`;
     }
-    html += `</div><div class="inv-drop" data-drop="ground">Drop here to leave it on the ground</div>
-      <p class="inv-line" id="inv-line">${esc(view.line ?? "")}</p>`;
+    html += `</div>`;
     root.innerHTML = html;
     drawDoll(me);
   }
@@ -318,13 +382,13 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
   const invOf = (key: string): Inventory | null => (key === "me" ? view?.me ?? null : view?.other && String(view.other.id) === key ? view.other : null);
   const keyOf = (inv: Inventory): string => (inv.kind === "player" ? "me" : String(inv.id));
 
-  function move(fromInv: string, fromSlot: number, toInv: string, toSlot: number, all = false): void {
+  function move(fromInv: string, fromSlot: number, toInv: string, toSlot: number, all = false, rot?: boolean, n?: number): void {
     const src = invOf(fromInv)?.items.find((i) => i.slot === fromSlot);
     if (!src) return;
     // off a store's shelf one at a time (each is paid for); otherwise the whole stack, or half of it
-    const qty = invOf(fromInv)?.kind === "shop" ? 1 : !all && half && src.qty > 1 ? Math.ceil(src.qty / 2) : src.qty;
+    const qty = n ?? (invOf(fromInv)?.kind === "shop" ? 1 : !all && half && src.qty > 1 ? Math.ceil(src.qty / 2) : src.qty);
     void send("/api/inv/move", { from: { inv: fromInv === "me" ? "me" : Number(fromInv), slot: fromSlot },
-      to: { inv: toInv === "me" ? "me" : Number(toInv), slot: toSlot }, qty });
+      to: { inv: toInv === "me" ? "me" : Number(toInv), slot: toSlot }, qty, ...(rot === undefined || rot === src.rot ? {} : { rot }) });
   }
 
   // Double-click: across to the other side (or on/off when it can be worn)
@@ -343,10 +407,13 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
       const free = (inv: Inventory): number | null => {
         const same = inv.items.find((i) => i.slot >= 0 && i.kind === src.kind && i.qty < (k?.stackMax ?? 1) && !(inv === invOf(fromInv) && i.slot === fromSlot));
         if (same) return same.slot;
-        for (let s = 0; s < inv.slots; s++) if (!inv.items.some((i) => i.slot === s)) return s;
-        return null;
+        const ign = inv === invOf(fromInv) ? fromSlot : null;
+        return firstFit(inv, src.w, src.h, ign) ?? (src.w !== src.h && inv.kind === "player" ? firstFit(inv, src.h, src.w, ign) : null);
       };
       slot = free(target);
+      // no room in the grid for it, but it can be worn and that place is free: put it on (a backpack off the shelf)
+      const wear = k?.equip ? EQUIP.find(([, e]) => e === k.equip)?.[0] : undefined;
+      if (slot === null && target === view.me && wear !== undefined && !view.me.items.some((i) => i.slot === wear)) slot = wear;
     }
     if (target === null || slot === null) {
       const line = document.getElementById("inv-line");
@@ -363,54 +430,119 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
 
   // ---- dragging (pointer events: mouse, pen and touch alike)
   const dragging = (): boolean => !!drag?.armed;
-  let drag: { inv: string; slot: number; el: HTMLElement; ghost: HTMLElement | null; x: number; y: number; id: number; timer: number; armed: boolean } | null = null;
+  interface Target { inv: string; slot: number; ok: boolean }
+  let drag: { inv: string; slot: number; el: HTMLElement; ghost: HTMLElement | null; x: number; y: number; id: number; timer: number; armed: boolean;
+    w: number; h: number; rot: boolean; gx: number; gy: number; target: Target | null; sx: number; sy: number; touch: boolean } | null = null;
   let lastTap = { at: 0, key: "" };
   let barTap: number | null = null;   // a press on a hotbar slot that has not become a drag (a tap: pick or use)
   const down = (host: HTMLElement) => (e: PointerEvent): void => {
     if (e.button > 0) return;
-    const hbSlot = host === bar ? (e.target as HTMLElement).closest<HTMLElement>(".slot") : null;
-    if (hbSlot) {
+    const hbHit = host === bar ? (e.target as HTMLElement).closest<HTMLElement>(".slot, .thing") : null;
+    if (hbHit) {
       e.preventDefault();
-      barTap = Number(hbSlot.dataset.slot);
+      // a thing lying over several cells: the cell under the finger
+      const w = hbHit.classList.contains("thing") ? Number(hbHit.dataset.w) || 1 : 1, r = hbHit.getBoundingClientRect();
+      barTap = Number(hbHit.dataset.slot) + Math.max(0, Math.min(w - 1, Math.floor((e.clientX - r.left) / (r.width / w))));
     }
     const thing = (e.target as HTMLElement).closest<HTMLElement>(".thing");
-    const slot = thing?.parentElement;
-    if (!thing || !slot) return;
+    if (!thing?.dataset.inv) return;
     e.preventDefault();
-    const key = `${slot.dataset.inv}/${slot.dataset.slot}`;
+    menuClose();
+    const key = `${thing.dataset.inv}/${thing.dataset.slot}`;
     const now = performance.now();
     if (host === root && now - lastTap.at < 350 && lastTap.key === key) {
       lastTap = { at: 0, key: "" };
-      quick(slot.dataset.inv!, Number(slot.dataset.slot));
+      quick(thing.dataset.inv!, Number(thing.dataset.slot));
       return;
     }
     lastTap = { at: now, key };
-    drag = { inv: slot.dataset.inv!, slot: Number(slot.dataset.slot), el: thing, ghost: null, x: e.clientX, y: e.clientY, id: e.pointerId, timer: 0,
-      armed: e.pointerType === "mouse" };
-    // touch: hold a moment before it lifts (so a quick swipe is not a drag)
+    // where in the thing it was picked up (in cells), so it lands where it is shown
+    const w = Number(thing.dataset.w) || 1, h = Number(thing.dataset.h) || 1, r = thing.getBoundingClientRect();
+    const shownW = thing.closest(".grid.g[data-inv='me']") ? w : 1, shownH = thing.closest(".grid.g[data-inv='me']") ? h : 1;
+    const gx = Math.max(0, Math.min(shownW - 1, Math.floor((e.clientX - r.left) / (r.width / shownW))));
+    const gy = Math.max(0, Math.min(shownH - 1, Math.floor((e.clientY - r.top) / (r.height / shownH))));
+    drag = { inv: thing.dataset.inv!, slot: Number(thing.dataset.slot), el: thing, ghost: null, x: e.clientX, y: e.clientY, id: e.pointerId, timer: 0,
+      armed: e.pointerType === "mouse", w, h, rot: thing.dataset.rot === "1", gx, gy, target: null, sx: e.clientX, sy: e.clientY, touch: e.pointerType !== "mouse" };
+    // touch: hold a moment before it lifts (so a quick swipe is not a drag); held still longer, the menu opens
     if (!drag.armed) drag.timer = window.setTimeout(() => { if (drag) { drag.armed = true; barTap = null; lift(drag.x, drag.y); } }, 180);
     host.setPointerCapture(e.pointerId);
   };
   root.addEventListener("pointerdown", down(root));
   bar.addEventListener("pointerdown", down(bar));
+  const CELL = 52;
+  function sizeGhost(): void {
+    if (!drag?.ghost) return;
+    drag.ghost.style.width = `${drag.w * CELL}px`;
+    drag.ghost.style.height = `${drag.h * CELL}px`;
+    drag.ghost.classList.toggle("rot", drag.rot && drag.w !== drag.h);
+  }
   function lift(x: number, y: number): void {
     if (!drag || drag.ghost) return;
     const g = drag.el.cloneNode(true) as HTMLElement;
-    g.classList.add("ghost-thing");
+    g.className = "ghost-thing" + (drag.el.classList.contains("money") ? " money" : "");
+    g.removeAttribute("style");
     document.body.appendChild(g);
     drag.ghost = g;
     drag.el.classList.add("lifted");
+    sizeGhost();
     place(x, y);
+  }
+  // Where it would land: in a player's grid, the cells it would cover (green if it fits, red if not); onto a thing of
+  // the same kind, that stack; otherwise the cell (a worn slot, a container's cell) or the drop strip.
+  interface Foot { grid: HTMLElement; c: number; r: number; w: number; h: number }
+  function aim(x: number, y: number): { target: Target | null; foot: Foot | null; over: HTMLElement | null } {
+    const none = { target: null, foot: null, over: null };
+    if (!drag || !view) return none;
+    const el = document.elementFromPoint(x, y) as HTMLElement | null;
+    const hit = el?.closest<HTMLElement>(".slot, .thing, .inv-drop");
+    if (!hit) return none;
+    if (hit.classList.contains("inv-drop")) return { target: null, foot: null, over: hit };
+    const toKey = hit.dataset.inv!, to = invOf(toKey), from = invOf(drag.inv);
+    if (!to || !from) return none;
+    const src = from.items.find((i) => i.slot === drag!.slot);
+    // onto a thing: a stack of the same kind takes it
+    if (hit.classList.contains("thing")) {
+      const t = to.items.find((i) => i.slot === Number(hit.dataset.slot));
+      if (t && src && t.kind === src.kind && !(toKey === drag.inv && t.slot === drag.slot) && t.qty < (kinds.get(t.kind)?.stackMax ?? 1)) {
+        return { target: { inv: toKey, slot: t.slot, ok: true }, foot: null, over: hit };
+      }
+    }
+    const slot = Number(hit.dataset.slot);
+    if (slot < 0 || !hit.closest(".grid.g")) return { target: { inv: toKey, slot, ok: true }, foot: null, over: hit };   // worn
+    const grid = hit.closest<HTMLElement>(".grid.g")!;
+    if (to.kind !== "player") {
+      const at = hit.classList.contains("thing") ? Number(hit.dataset.slot) : slot;
+      return { target: { inv: toKey, slot: at, ok: true }, foot: null, over: hit };
+    }
+    // the cell under the pointer, less where in the thing it was picked up
+    const off = Number(grid.dataset.off), cols = Number(grid.dataset.cols), rows = Number(grid.dataset.rows);
+    const gr = grid.getBoundingClientRect(), pitchX = gr.width / cols, pitchY = gr.height / rows;
+    const c0 = Math.floor((x - gr.left) / pitchX) - drag.gx, r0 = Math.floor((y - gr.top) / pitchY) - drag.gy;
+    const c = Math.max(0, Math.min(cols - 1, c0)), r = Math.max(0, Math.min(rows - 1, r0));
+    const top = off + r * cols + c;
+    const whole = !src || from.kind === "shop" ? false : !(half && src.qty > 1);
+    const ok = c0 >= 0 && r0 >= 0 && fitsAt(to, top, drag.w, drag.h, whole && toKey === drag.inv ? drag.slot : null);
+    return { target: { inv: toKey, slot: top, ok }, foot: { grid, c, r, w: Math.min(drag.w, cols - c), h: Math.min(drag.h, rows - r) }, over: null };
   }
   function place(x: number, y: number): void {
     if (!drag?.ghost) return;
-    drag.ghost.style.left = `${x - 26}px`;
-    drag.ghost.style.top = `${y - 26}px`;
+    drag.ghost.style.left = `${x - (drag.gx + 0.5) * CELL}px`;
+    drag.ghost.style.top = `${y - (drag.gy + 0.5) * CELL}px`;
     document.querySelectorAll(".over").forEach((n) => n.classList.remove("over"));
+    document.querySelectorAll(".foot").forEach((n) => n.remove());
     drag.ghost.hidden = true;
-    const under = document.elementFromPoint(x, y)?.closest<HTMLElement>(".slot, .inv-drop");
+    const a = aim(x, y);
     drag.ghost.hidden = false;
-    under?.classList.add("over");
+    drag.target = a.target;
+    a.over?.classList.add("over");
+    if (a.foot) {
+      // the cells it would cover, over what is there: green if it fits, red if not
+      const f = document.createElement("div");
+      f.className = `foot ${a.target?.ok ? "fit" : "nofit"}`;
+      f.style.gridColumn = `${a.foot.c + 1} / span ${a.foot.w}`;
+      f.style.gridRow = `${a.foot.r + 1} / span ${a.foot.h}`;
+      a.foot.grid.appendChild(f);
+    }
   }
   const moveTo = (e: PointerEvent): void => {
     if (!drag || e.pointerId !== drag.id) return;
@@ -437,8 +569,87 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     drag.ghost?.remove();
     drag.el.classList.remove("lifted");
     document.querySelectorAll(".over").forEach((n) => n.classList.remove("over"));
+    document.querySelectorAll(".foot").forEach((n) => n.remove());
     drag = null;
   }
+  // R while dragging turns it (a thing wider than tall, or taller than wide)
+  function turn(): void {
+    if (!drag?.ghost || drag.w === drag.h) return;
+    [drag.w, drag.h] = [drag.h, drag.w];
+    [drag.gx, drag.gy] = [Math.min(drag.gy, drag.w - 1), Math.min(drag.gx, drag.h - 1)];
+    drag.rot = !drag.rot;
+    sizeGhost();
+    place(drag.x, drag.y);
+  }
+
+  // ---- the right-click menu: split a stack, turn, use or wear, drop
+  let menu: HTMLElement | null = null;
+  function menuClose(): void {
+    menu?.remove();
+    menu = null;
+  }
+  function openMenu(thing: HTMLElement, x: number, y: number): void {
+    menuClose();
+    if (!view) return;
+    const key = thing.dataset.inv!, inv = invOf(key), slot = Number(thing.dataset.slot);
+    const it = inv?.items.find((i) => i.slot === slot), k = it ? kinds.get(it.kind) : undefined;
+    if (!inv || !it || !k) return;
+    const shop = inv.kind === "shop", mine = key === "me";
+    const rows: string[] = [`<header>${esc(k.label)}${it.qty > 1 ? ` × ${isMoney(it.kind) ? `$${it.qty.toLocaleString("en-US")}` : it.qty}` : ""}<small>${it.w}×${it.h} · ${kg(k.weightG * it.qty)}</small></header>`];
+    if (it.qty > 1 && !shop) {
+      const d = Math.floor(it.qty / 2);
+      rows.push(`<form class="inv-split" data-split><label>Split off <input type="number" name="n" min="1" max="${it.qty - 1}" value="${d}" aria-label="How many"></label>
+        <input type="range" min="1" max="${it.qty - 1}" value="${d}" aria-label="How many"><button type="submit" class="gold small">Split</button></form>`);
+    }
+    if (mine && slot >= 0 && it.w !== it.h) rows.push(`<button type="button" data-m="turn">Turn</button>`);
+    if (mine && slot >= 0 && k.use) rows.push(`<button type="button" data-m="use">${esc(k.use.charAt(0).toUpperCase() + k.use.slice(1))}</button>`);
+    if (mine && k.equip) rows.push(`<button type="button" data-m="wear">${slot < 0 ? "Take off" : "Wear"}</button>`);
+    if (!mine || view.other) rows.push(`<button type="button" data-m="quick">${shop ? `Buy for $${it.price ?? "?"}` : mine ? "Move across" : "Take"}</button>`);
+    if (mine) rows.push(`<button type="button" data-m="drop" class="bad">Drop</button>`);
+    if (rows.length < 2) return;
+    menu = document.createElement("div");
+    menu.className = "inv-menu";
+    menu.innerHTML = rows.join("");
+    document.body.appendChild(menu);
+    const r = menu.getBoundingClientRect();
+    menu.style.left = `${Math.min(x, window.innerWidth - r.width - 8)}px`;
+    menu.style.top = `${Math.min(y, window.innerHeight - r.height - 8)}px`;
+    const range = menu.querySelector<HTMLInputElement>("input[type=range]"), num = menu.querySelector<HTMLInputElement>("input[name=n]");
+    range?.addEventListener("input", () => { if (num) num.value = range.value; });
+    num?.addEventListener("input", () => { if (range) range.value = num.value; });
+    menu.querySelector("form")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const n = Math.max(1, Math.min(it.qty - 1, Math.floor(Number(num?.value) || 1)));
+      const at = firstFit(inv, it.w, it.h, null);
+      menuClose();
+      if (at === null) {
+        const line = document.getElementById("inv-line");
+        if (line) line.textContent = "No room to split it.";
+        return;
+      }
+      move(key, slot, key, at, false, undefined, n);
+    });
+    menu.addEventListener("click", (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>("[data-m]");
+      if (!b) return;
+      const m = b.dataset.m;
+      menuClose();
+      if (m === "turn") move(key, slot, key, slot, true, !it.rot);
+      else if (m === "use") void send("/api/inv/use", { slot });
+      else if (m === "wear" || m === "quick") quick(key, slot);
+      else if (m === "drop") void send("/api/inv/drop", { slot, qty: it.qty });
+    });
+  }
+  const onMenu = (e: MouseEvent): void => {
+    const thing = (e.target as HTMLElement).closest<HTMLElement>(".thing");
+    if (!thing?.dataset.inv) return;
+    e.preventDefault();
+    end();
+    openMenu(thing, e.clientX, e.clientY);
+  };
+  root.addEventListener("contextmenu", onMenu);
+  bar.addEventListener("contextmenu", onMenu);
+  document.addEventListener("pointerdown", (e) => { if (menu && !menu.contains(e.target as Node)) menuClose(); }, true);
   const up = (e: PointerEvent): void => {
     if (barTap !== null && !drag?.ghost) {
       const i = barTap;
@@ -452,8 +663,14 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     const d = drag;
     const lifted = !!d.ghost;
     if (d.ghost) d.ghost.hidden = true;
-    const under = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>(".slot, .inv-drop");
+    const under = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>(".slot, .thing, .inv-drop");
+    const a = lifted ? aim(e.clientX, e.clientY) : null;
     end();
+    // a touch held and let go without moving: the menu (what right-click does with a mouse)
+    if (lifted && d.touch && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 8) {
+      openMenu(d.el, e.clientX, e.clientY);
+      return;
+    }
     if (!lifted || !under) return;
     if (under.classList.contains("inv-drop")) {
       if (d.inv !== "me") return;
@@ -461,9 +678,18 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
       void send("/api/inv/drop", { slot: d.slot, qty: half && src && src.qty > 1 ? Math.ceil(src.qty / 2) : src?.qty });
       return;
     }
-    const toInv = under.dataset.inv!, toSlot = Number(under.dataset.slot);
-    if (toInv === d.inv && toSlot === d.slot) return;
-    move(d.inv, d.slot, toInv, toSlot);
+    const t = a?.target;
+    if (!t) return;
+    if (!t.ok) {
+      const line = document.getElementById("inv-line");
+      if (line) line.textContent = "It does not fit there.";
+      return;
+    }
+    if (t.inv === d.inv && t.slot === d.slot) {
+      if (d.rot !== (invOf(d.inv)?.items.find((i) => i.slot === d.slot)?.rot ?? false)) move(d.inv, d.slot, t.inv, t.slot, true, d.rot);   // turned where it is
+      return;
+    }
+    move(d.inv, d.slot, t.inv, t.slot, false, d.rot);
   };
   root.addEventListener("pointerup", up);
   bar.addEventListener("pointerup", up);
@@ -476,7 +702,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
   bar.addEventListener("wheel", (e) => {
     if (!view) return;
     e.preventDefault();
-    const n = Math.min(barSize(), view.me.slots);
+    const n = barSize();
     if (n < 1) return;
     picked = (picked + (e.deltaY > 0 ? 1 : -1) + n) % n;
     try {
@@ -509,7 +735,13 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     if (s) setLook({ ...current(), [s.dataset.look!]: Number(s.value) });
   });
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && menu) { menuClose(); return; }
     if (e.key === "Escape" && !root.hidden) close();
+    if ((e.key === "r" || e.key === "R") && drag?.ghost) {
+      e.preventDefault();
+      turn();
+      return;
+    }
     // 1-9 pick a hotbar slot (the picked one again: use it); not while typing or with a dialog up
     const t = e.target as HTMLElement | null;
     if (!view || bar.hidden || e.ctrlKey || e.metaKey || e.altKey || !/^[1-9]$/.test(e.key)) return;
@@ -524,6 +756,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
   function close(): void {
     root.hidden = true;
     end();
+    menuClose();
   }
 
   async function open(target?: { inv?: number; venue?: number }): Promise<void> {

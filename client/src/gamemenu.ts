@@ -270,6 +270,7 @@ body:has(#gm:not([hidden])) #hotbar { z-index: 31; }   /* the bar stays usable o
   #gm #inv .inv-body:not(.two) .inv-me .doll-wrap { margin-bottom: 0; }
   #gm #inv .inv-body:not(.two) .inv-me .grid { align-content: start; }
   #gm #inv .kian-canvas { height: min(470px, calc(100vh - 360px)); }
+  #gm #inv .inv-body.two .kian-canvas { height: min(230px, calc(100vh - 560px)); min-height: 150px; }
 }
 #gm #training .tr-head { padding: 14px 26px; }
 #gm #training .tr-head [data-close] { display: none; }
