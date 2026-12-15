@@ -7,6 +7,13 @@ const out = process.argv[2] || '.';
 const PSQL = (q) => execFileSync('psql', ['-qtA', '-h', '127.0.0.1', '-U', 'openwar', 'openwar_test', '-c', q],
   { env: { ...process.env, PGPASSWORD: process.env.CHECK_PASSWORD || 'openwar_dev', PGOPTIONS: '-c search_path=openwar,public' } }).toString().trim();
 const AT = [-79.3852, 43.6498];
+// friends and parties are sections of the game menu (060): open the menu on one of them, or close it
+const tab = async (p, t) => {
+  if (!(await p.isVisible('#gm'))) await p.$eval('#btn-empire', (e) => e.click());
+  await p.$eval(`#gm [data-tab=${t}]`, (e) => e.click());
+  await p.waitForSelector('#social:not([hidden])');
+};
+const shut = (p) => p.$eval('#gm-close', (e) => e.click());
 
 (async () => {
   const b = await chromium.launch();
@@ -31,20 +38,20 @@ const AT = [-79.3852, 43.6498];
   // ben stands 8 m from ana; both accounts a month old, with cash
   PSQL(`UPDATE players SET loc = ST_SetSRID(ST_MakePoint(${AT[0]}, ${AT[1]}), 4326), cash = 2000, created_at = now() - interval '30 days' WHERE id = ${A.id};
         UPDATE players SET loc = ST_SetSRID(ST_MakePoint(${AT[0] + 0.0001}, ${AT[1]}), 4326), cash = 2000, created_at = now() - interval '30 days' WHERE id = ${B.id}`);
-  for (const x of [A, B]) { await x.p.reload(); await x.p.waitForSelector('#btn-social:not([hidden])', { timeout: 10000 }); }
+  for (const x of [A, B]) { await x.p.reload(); await x.p.waitForSelector('#stats:not([hidden])', { timeout: 10000 }); }
   // ana adds ben by name
-  await A.p.click('#btn-social'); await A.p.waitForSelector('#so-add');
+  await tab(A.p, 'friends'); await A.p.waitForSelector('#so-add');
   await A.p.fill('#so-name', 'ben' + n); await A.p.click('#so-add button');
   await A.p.waitForFunction(() => /Friend request sent/.test(document.getElementById('toasts').textContent)).catch(async (e) => { console.log('DEBUG toasts:', await A.p.textContent('#toasts')); throw e; });
   console.log('ana:', (await A.p.textContent('#toasts')).match(/Friend request sent[^.]*\./)[0]);
   // ben sees it (the badge), accepts
-  await B.p.waitForSelector('#social-badge:not([hidden])', { timeout: 40000 });
-  await B.p.click('#btn-social'); await B.p.waitForSelector('[data-accept]');
+  await B.p.waitForSelector('#gm [data-tab=friends] .gm-dot:not([hidden])', { state: 'attached', timeout: 40000 });
+  await tab(B.p, 'friends'); await B.p.waitForSelector('[data-accept]');
   await B.p.screenshot({ path: `${out}/social-1-request-phone.png` });
   await B.p.click('[data-accept]'); await B.p.waitForSelector('#social [data-card]');
   console.log('ben friends:', await B.p.$$eval('#social [data-card] b', (l) => l.map((x) => x.textContent).join(', ')));
   // ana opens ben's card and sends a message
-  await A.p.click('[data-tab=friends]'); await A.p.waitForSelector('#social [data-card]', { timeout: 10000 });
+  await tab(A.p, 'friends'); await A.p.waitForSelector('#social [data-card]', { timeout: 10000 });
   await A.p.click('#social [data-card]'); await A.p.waitForSelector('.so-card');
   console.log('card:', (await A.p.textContent('.so-kv')).replace(/\s+/g, ' ').trim());
   await A.p.screenshot({ path: `${out}/social-2-card.png` });
@@ -58,21 +65,26 @@ const AT = [-79.3852, 43.6498];
   await B.p.fill('#so-text', 'On my way'); await B.p.click('#so-send button'); await B.p.waitForSelector('.so-msg.mine');
   await B.p.screenshot({ path: `${out}/social-3-messages-phone.png` });
   // ana starts a party and invites ben
-  await A.p.click('[data-back]'); await A.p.click('[data-tab=party]'); await A.p.click('[data-create]');
+  await A.p.click('[data-back]'); await tab(A.p, 'party'); await A.p.click('[data-create]');
   await A.p.waitForSelector('[data-invite-sel]'); await A.p.click('[data-invite-sel]');
   await A.p.waitForFunction(() => /Invited/.test(document.getElementById('toasts').textContent));
-  await B.p.click('[data-back]'); await B.p.click('[data-tab=party]');
+  await B.p.click('[data-back]'); await tab(B.p, 'party');
   await B.p.waitForSelector('[data-join]', { timeout: 15000 }); await B.p.click('[data-join]');
   await B.p.waitForSelector('#so-pchat');
   console.log('ben in the party:', await B.p.$$eval('#social .so-list b', (l) => l.map((x) => x.textContent).join(', ')));
   await B.p.fill('#so-ptext', 'Here!'); await B.p.click('#so-pchat button');
   // ana sees ben on the map and sets a meeting point
-  await A.p.click('#social [data-close]');
+  // together (8 m apart): the bonus shows on the party screen
+  await A.p.waitForSelector('#social .so-bonus.on', { timeout: 15000 });
+  console.log('bonus:', (await A.p.textContent('#social .so-bonus b')).trim());
+  await shut(A.p);
   await A.p.evaluate(() => document.getElementById('btn-findme')?.click());
   await A.p.waitForTimeout(1500);
   await A.p.waitForSelector('#party-layer .pl-mark', { timeout: 15000 });
   console.log('on ana\'s map:', await A.p.$$eval('#party-layer .pl-mark span', (l) => l.map((x) => x.textContent).join(', ')));
-  await A.p.click('#btn-social'); await A.p.waitForSelector('[data-setway]'); await A.p.click('[data-setway]');
+  await A.p.waitForSelector('#party-hud:not([hidden]) li[data-hud-meet]', { timeout: 15000 });
+  console.log('party hud:', (await A.p.textContent('#party-hud')).replace(/\s+/g, ' ').trim());
+  await tab(A.p, 'party'); await A.p.waitForSelector('[data-setway]'); await A.p.click('[data-setway]');
   await A.p.waitForSelector('[data-goway]');
   // ana gives ben $100 in person
   await A.p.click(`[data-give="${B.id}"]`); await A.p.fill('#so-amount', '100'); await A.p.click('#so-cash button');
@@ -80,7 +92,7 @@ const AT = [-79.3852, 43.6498];
   console.log('gave:', (await A.p.textContent('#toasts')).match(/You gave[^.]*\./)[0]);
   await A.p.waitForTimeout(600);
   await A.p.screenshot({ path: `${out}/social-4-party.png` });
-  await A.p.click('#social [data-close]'); await A.p.waitForTimeout(400);
+  await shut(A.p); await A.p.waitForTimeout(400);
   await A.p.screenshot({ path: `${out}/social-5-map.png` });
   await B.p.waitForFunction(() => /gave/.test(document.querySelector('.so-thread.party')?.textContent || ''), null, { timeout: 15000 });
   console.log('ben\'s party chat:', (await B.p.$$eval('.so-thread.party p', (l) => l.map((x) => x.textContent.trim()))).join(' | '));

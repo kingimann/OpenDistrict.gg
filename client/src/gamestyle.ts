@@ -221,15 +221,36 @@ body:has(#phone:not([hidden])) #toasts { top: 12px; bottom: auto; z-index: 36; }
   font-size: 10px; line-height: 17px; }
 @media (max-height: 700px) { .ph-stage { transform: scale(0.86); transform-origin: top center; margin-bottom: -60px; } }
 /* ---- friends and parties (client/src/social.ts) */
-#btn-social { position: fixed; right: var(--s4); bottom: 426px; z-index: 4; background: var(--surface); width: 44px; height: 44px; }
-#btn-social svg { width: 22px; height: 22px; color: var(--gold); }
-#btn-social b { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
-  background: var(--blood-hi); color: #fff; font-size: 11px; line-height: 18px; }
-@media (max-width: 640px), (pointer: coarse) { #btn-social { right: 10px; bottom: 280px; } }
-body:has(#panel:not([hidden])) #btn-social { display: none; }
-#social { position: fixed; top: 76px; right: 72px; bottom: 16px; z-index: 30; width: min(380px, calc(100vw - 32px)); display: flex; flex-direction: column;
-  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r3); box-shadow: var(--shadow); overflow: hidden; }
-@media (max-width: 640px) { #social { top: auto; left: 0; right: 0; bottom: 0; width: 100%; height: 78vh; border-radius: var(--r3) var(--r3) 0 0; } }
+#gm .gm-content > #social { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#social .so-body { padding: 18px 26px 22px; }
+.so-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 22px; align-items: start; }
+.so-col { min-width: 0; }
+.so-detail { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r3); padding: 14px 16px; min-height: 260px; position: sticky; top: 0; }
+.so-empty { display: grid; place-items: center; text-align: center; gap: 6px; min-height: 220px; padding: 20px; }
+.so-empty b { font-size: 16px; }
+.so-hero { background: linear-gradient(140deg, rgba(212,168,74,.12), transparent 70%), var(--surface-2); border: 1px solid var(--line); border-radius: var(--r3); padding: 16px 18px; }
+.so-hero > b { font-size: 18px; display: block; margin-bottom: 6px; }
+.so-perks { margin: 0 0 14px; padding-left: 18px; color: var(--muted); font-size: 14px; line-height: 1.7; }
+.so-bonus { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 10px; padding: 10px 12px; border-radius: 10px; border: 1px dashed var(--line); font-size: 13px; color: var(--muted); }
+.so-bonus b { color: var(--text); }
+.so-bonus.on { border-style: solid; border-color: rgba(76,154,98,.6); background: rgba(76,154,98,.12); }
+.so-bonus.on b { color: var(--ok); }
+.so-leave { margin-top: 14px; }
+.so-detail .so-thread { max-height: 52vh; }
+.so-detail .so-thread.party { max-height: 52vh; margin-top: 0; border-top: 0; padding-top: 0; min-height: 200px; }
+@media (max-width: 760px) { .so-cols { grid-template-columns: 1fr; } .so-detail { position: static; min-height: 0; } #social .so-body { padding: 10px 12px 14px; } }
+#party-hud { position: fixed; left: var(--s4); top: 92px; z-index: 4; width: 210px; background: rgba(18,19,23,.92); border: 1px solid var(--line);
+  border-radius: 12px; box-shadow: var(--shadow); font-size: 13px; cursor: pointer; overflow: hidden; backdrop-filter: blur(6px); }
+#party-hud header { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 7px 10px; border-bottom: 1px solid var(--line-soft);
+  font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--gold); }
+#party-hud header em { font-style: normal; text-transform: none; letter-spacing: 0; color: var(--ok); font-weight: 600; }
+#party-hud ul { list-style: none; margin: 0; padding: 4px 0; }
+#party-hud li { display: flex; align-items: center; gap: 6px; padding: 4px 10px; }
+#party-hud li:hover { background: var(--surface-3); }
+#party-hud li b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+#party-hud li small { color: var(--muted); }
+body:has(#gm:not([hidden])) #party-hud { display: none; }
+@media (max-width: 640px) { #party-hud { top: 70px; left: 8px; width: 170px; } }
 .so-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-bottom: 1px solid var(--line); }
 .so-tabs { display: flex; gap: 4px; }
 .so-tabs button { border: 0; background: none; color: var(--muted); font-weight: 600; padding: 6px 10px; border-radius: 8px; cursor: pointer; }

@@ -28,6 +28,8 @@ const ICONS: Record<string, string> = {
   hq: "M4 21V6l8-3 8 3v15M9 21v-5h6v5M8 9h2M14 9h2M8 13h2M14 13h2",
   territory: "M4 5l5-2 6 2 5-2v16l-5 2-6-2-5 2zM9 3v16M15 5v16",
   alliances: "M8 12l3 3 5-5M3 12l4-4 3 1 2-2 3 1 6 4-4 5-3-2-2 2-3-1z",
+  friends: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6",
+  party: "M8 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 19a6 6 0 0 1 12 0M10 19a6 6 0 0 1 12 0",
 };
 
 export interface NavItem { id: string; label: string; group: string }
@@ -52,6 +54,8 @@ export const NAV: NavItem[] = [
   { id: "hq", label: "Headquarters", group: "Assets" },
   { id: "territory", label: "Turf", group: "Power" },
   { id: "alliances", label: "Diplomacy", group: "Power" },
+  { id: "friends", label: "Friends", group: "Social" },
+  { id: "party", label: "Party", group: "Social" },
 ];
 const SUB: Record<string, string> = {
   inventory: "What you carry and wear", training: "Your stats and where to train", daily: "Come back every day: rewards and a free spin",
@@ -60,6 +64,7 @@ const SUB: Record<string, string> = {
   franchise: "Your brand and others' franchises", market: "Buy and sell goods", bank: "Loans and credit", contracts: "Jobs from your contacts",
   property: "Tenants, auctions and insurance", research: "Research, courses and licences", hq: "Your headquarters",
   territory: "Influence and your organisation", alliances: "Pacts between organisations",
+  friends: "Add friends, see who is online and message them", party: "Play together: meet up, chat, share and earn more",
 };
 
 interface Root { el: HTMLElement; close: () => void; section: () => string }

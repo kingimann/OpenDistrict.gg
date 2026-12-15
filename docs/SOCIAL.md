@@ -59,3 +59,15 @@ create, invite, accept, decline, members' places, chat, the meeting point, givin
 caps, in person only, party only, a new account flagged, the daily cap, lead, kick, the last to leave; blocking;
 row level security). `tests/browser/social.js`: two players (a desktop and a phone) add each other, message, party,
 see each other on the map, set a meeting point, chat and give cash.
+
+## In the game menu, and the together bonus (060)
+
+Friends and Party are the "Social" sections of the game menu (`client/src/gamemenu.ts`), with a dot on each when
+something waits (a request, an unread message, an invite). Each is two columns: the list (friends; the party, its
+members with how far they are, invites, the meeting point) and the detail (a friend's card or your messages; party chat).
+A party shows on the map as a small panel (members, online, distance; click one for a route to them).
+
+Being together pays: each other party member online within `party.bonus_m` (75 m) adds `party.bonus_reward` (10%) to
+what jobs pay and `party.bonus_success` (5%) to their chance of going well, up to `party.bonus_max` (2) members. It is an
+empire modifier (`emp_mod` 'activity.reward' / 'activity.success'), so everything reading those gets it; the party
+status carries `bonus` ({nearby, metres, reward, success, perMember, max}).
