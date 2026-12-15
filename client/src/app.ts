@@ -13,6 +13,7 @@ import { PLACE_KINDS, placeSvg, type PlaceKindInfo } from "./places.js";
 import { setupInventory } from "./inventory.js";
 import { forgetMyLook, loadMyLook, onMyLook, sprites, myLook } from "./kian.js";
 import { enterPlace, canGoInside } from "./visit.js";
+import { openWalk, walkOpen, closeWalk, type WalkHooks } from "./walkgame.js";
 import { show as showFigure, whoOf } from "./figures.js";
 import type { MapPlace } from "./map.js";
 import { findRoute, estimate, durationText, distanceText, metersBetween } from "./travel.js";
@@ -1007,6 +1008,10 @@ function applyTravel(st: TravelState | null): void {
     }
     jobTimes = null;
   }
+  // the walk as a mini-game (walkgame.ts, server 075): it opens as a walk starts; the bar's button opens it again
+  watchBtn().hidden = !trip || trip.mode !== "walk";
+  if (trip && trip.mode === "walk" && (!before?.trip || before.trip.id !== trip.id) && walkOpen() !== trip.id) void openWalk(walkHooks);
+  if (!trip && walkOpen() !== null && !before?.trip) closeWalk();
   if (trip && st) {
     $("travel-to").textContent = `Walking to ${trip.toLabel}`;
     const wait = perfOf(trip.arriveAt, st.now, received) - performance.now();
@@ -1016,6 +1021,27 @@ function applyTravel(st: TravelState | null): void {
     toast(`You arrived at ${before.trip.toLabel}.`, "good");
     if (shownProperty && !$("panel").hidden && openProperty === shownProperty.id) openPanel(propertyHtml(shownProperty));
   }
+}
+
+const walkHooks: WalkHooks = {
+  get: Api.get,
+  post: Api.post,
+  look: () => myLook() ?? { body: 0 },
+  onCash: (cash) => { if (me && me.cash !== cash) showPlayer({ ...me, cash }); },
+  message,
+};
+let watchEl: HTMLButtonElement | null = null;
+function watchBtn(): HTMLButtonElement {
+  if (watchEl) return watchEl;
+  watchEl = document.createElement("button");
+  watchEl.type = "button";
+  watchEl.id = "travel-watch";
+  watchEl.className = "ghost small";
+  watchEl.textContent = "Play the walk";
+  watchEl.hidden = true;
+  watchEl.addEventListener("click", () => void openWalk(walkHooks));
+  $("travelbar").insertBefore(watchEl, $("travel-cancel"));
+  return watchEl;
 }
 
 async function loadTravel(): Promise<void> {
