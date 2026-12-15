@@ -409,7 +409,7 @@ function gasStation(name: string, r: () => number): Room {
   ];
   return room(name, "gas", 10, 8, { floor: ["#e4e4e0", "#cfcfca"], wall: "#f4f4f2", wallLow: "#c0392b", trim: "#e8b23a" }, things,
     [{ x: 0.75, y: 2.6, look: man, name: "Vic", role: "Clerk", badge: "clerk", stand: [2.0, 5.0] }],
-    [{ look: man, name: "Joe", stops: [[4.5, 1.6], [8.0, 5.8], [2.0, 5.4]], wait: [3, 7] }],
+    [{ look: woman, name: "Jo", stops: [[4.5, 1.6], [8.0, 5.8], [2.0, 5.4]], wait: [3, 7] }],
     (ctx) => { sign(ctx, 3.2, 3.4, name, "#c0392b", "#ffffff"); wallWindow(ctx, "left", 0.6, 1.2, 1.8, 1.4); poster(ctx, "back", 0.4, 1.3, 1.0, 0.7, "#e8b23a", "#222", "2 FOR $3"); },
     (ctx) => pools(ctx, [[3.0, 4.0], [7.0, 4.0]], "240,250,255"));
 }
@@ -520,7 +520,7 @@ function pawn(name: string, kind: string, r: () => number): Room {
   return room(name, kind, 10, 8, black ? { floor: ["#4a4642", "#3e3a36"], wall: "#5a544c", wallLow: "#2a2622", trim: "#7a3a8c" } : { floor: ["#8a6a4a", "#7a5c3e"], wall: "#e4d4b8", wallLow: "#5a4636", trim: "#c9a84a" }, things,
     black ? [{ x: 4.9, y: 2.5, look: man, name: "Mr. Grey", role: "Dealer", badge: "dealer", badgeCol: "#7a3a8c", stand: [4.9, 4.9] }]
       : [{ x: 7.8, y: 5.0, look: man, name: "Abe", role: "Pawnbroker", badge: "pawn", stand: [7.8, 7.0] }],
-    black ? [] : [{ look: man, name: "Ted", stops: [[4.2, 3.7], [7.4, 3.7], [7.4, 7.0]], wait: [4, 8] }],
+    black ? [] : [{ look: woman, name: "Tess", stops: [[4.2, 3.7], [7.4, 3.7], [7.4, 7.0]], wait: [4, 8] }],
     (ctx) => {
       if (!black) {
         sign(ctx, 3.2, 3.4, name, "#5a4636", "#e8cf7a");
@@ -577,7 +577,7 @@ function phoneShop(name: string, r: () => number): Room {
   ].map((t) => (t.use === "info" ? { ...t, note: "Cases, chargers and screen protectors, all very expensive." } : t));
   return room(name, "phone", 10, 8, { floor: ["#f0f0ee", "#e2e2de"], wall: "#ffffff", wallLow: "#4fa3e0", trim: "#4fa3e0" }, things,
     [{ x: 8.5, y: 5.0, look: man, name: "Jun", role: "Salesperson", badge: "sales", badgeCol: "#4fa3e0", stand: [8.5, 7.0] }],
-    [{ look: man, name: "Nick", stops: [[2.3, 4.2], [6.3, 4.2], [4.3, 6.6]], wait: [4, 8] }],
+    [{ look: woman, name: "Nia", stops: [[2.3, 4.2], [6.3, 4.2], [4.3, 6.6]], wait: [4, 8] }],
     (ctx) => { sign(ctx, 6.6, 3.0, name, "#4fa3e0", "#ffffff"); poster(ctx, "left", 2.0, 1.2, 2.0, 1.3, "#1e1e1e", "#ffffff", "THE NEW ONE"); },
     (ctx) => pools(ctx, [[2.3, 4.0], [6.3, 4.0]], "240,250,255"));
 }
@@ -670,7 +670,7 @@ function study(name: string, kind: string, r: () => number): Room {
   return room(name, kind, 10, 8, { floor: lib ? ["#8a6a4a", "#7a5c3e"] : ["#d8d0bc", "#c8c0ac"], wall: "#efe8da", wallLow: col, trim: "#c9a84a" }, things,
     [lib ? { x: 8.4, y: 4.8, look: woman, name: "Mrs. Hale", role: "Librarian", badge: "library", badgeCol: col, stand: [8.4, 6.9] }
          : { x: 4.5, y: 0.8, look: man, name: uni ? "Prof. Lin" : "Mr. Brook", role: "Teacher", badge: uni ? "faculty" : "teacher", badgeCol: col, stand: [4.5, 2.4] }],
-    lib ? [{ look: man, name: "Ravi", stops: [[1.8, 1.5], [4.0, 5.2], [5.1, 1.5]], wait: [6, 12] }] : [{ look: man, name: "Andy", stops: [[2.2, 4.4], [6.6, 6.2]], wait: [8, 14] }],
+    lib ? [{ look: man, name: "Ravi", stops: [[1.8, 1.5], [4.0, 5.2], [5.1, 1.5]], wait: [6, 12] }] : [{ look: woman, name: "Ana", stops: [[2.2, 4.4], [6.6, 6.2]], wait: [8, 14] }],
     (ctx) => { if (!lib) { wallText(ctx, "back", 8.2, 2.4, name, 0.18, col); clock(ctx, 8.2, 1.7); } else sign(ctx, 7.0, 2.8, name, col, "#ffffff"); wallWindow(ctx, "left", 3.4, 1.0, 1.4, 1.5); wallWindow(ctx, "left", 5.6, 1.0, 1.4, 1.5); },
     (ctx) => pools(ctx, lib ? [[4.2, 4.7]] : [[3.0, 5.3], [6.6, 5.3]]));
 }
@@ -687,7 +687,7 @@ function socialClub(name: string, r: () => number): Room {
   ];
   return room(name, "social", 10, 8, { floor: ["#3a2a2e", "#32242a"], wall: "#4a2a3a", wallLow: "#2a1820", trim: "#d68ab7" }, things,
     [{ x: 2.8, y: 0.85, look: man, name: "Lou", role: "Bartender", badge: "bar", badgeCol: "#d68ab7", stand: [2.8, 3.4] }],
-    [{ look: man, name: "Gino", stops: [[2.3, 5.9], [6.6, 3.4], [2.0, 3.4]], wait: [5, 10] }, { look: man, name: "Al", stops: [[6.6, 3.2], [8.0, 3.5]], wait: [6, 12] }],
+    [{ look: woman, name: "Gina", stops: [[2.3, 5.9], [6.6, 3.4], [2.0, 3.4]], wait: [5, 10] }, { look: man, name: "Al", stops: [[6.6, 3.2], [8.0, 3.5]], wait: [6, 12] }],
     (ctx) => { onWall(ctx, "back", () => { ctx.fillStyle = "rgba(214,138,183,.25)"; ctx.fillRect(5.6, 1.7, 3.6, 0.8); }); wallText(ctx, "back", 7.4, 2.1, name, 0.26, "#ffb8e0"); },
     (ctx) => {
       const t = Date.now() / 700;
@@ -745,7 +745,7 @@ export function forecourtRoom(name: string, mine: { kind: Art.VehicleKind; col: 
     floor: ["#5a5e66", "#53575e"], wall: "#e8e4dc", wallLow: "#c0392b", trim: "#e8b23a",
     things,
     staff: [],
-    visitors: [{ look: man, name: "Kai", stops: [[9.8, 7.4], [10.6, 1.4], [9.8, 7.4]], wait: [6, 10] }],
+    visitors: [{ look: woman, name: "Kay", stops: [[9.8, 7.4], [10.6, 1.4], [9.8, 7.4]], wait: [6, 10] }],
     door: [11.6, 11.5],   // the way out to the road, clear of the cars
     floorArt: (ctx) => {
       // bays painted on the tarmac, oil stains, the road beyond

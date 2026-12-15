@@ -824,7 +824,7 @@ export function bankRoom(name: string): Room {
     ],
     visitors: [
       { look: pick(0), name: "Marcus", stops: [[7.9, 3.05], [1.4, 4.45], [1.55, 7.2]], wait: [4, 8] },
-      { look: pick(0), name: "Leon", stops: [[1.55, 6.9], [5.6, 3.1], [9.9, 5.6]], wait: [5, 9] },
+      { look: pick(1), name: "Lena", stops: [[1.55, 6.9], [5.6, 3.1], [9.9, 5.6]], wait: [5, 9] },
     ],
     door: [5.5, 9],
     floorArt: (ctx) => {
