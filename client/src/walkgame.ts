@@ -6,7 +6,7 @@
 // dropped cash, a lost wallet to hand in, a tourist who needs directions, a dog to pet (the server checks each and
 // pays it: POST /api/travel/claim), and dodges puddles and road works. (Bikes and umbrellas wait for their own art.)
 import { P, setView, box, poly, shade, disc, cyl, leaves, line, ft, fy, spritesFor, pathOn, type Thing } from "./interior.js";
-import type { KianLook, Sprites } from "./kian.js";
+import { dir8, sideOfRow, pose, type KianLook, type Sprites } from "./kian.js";
 import * as Art from "./streetart.js";
 import { loadObjects, drawObject, objectDef, preloadObjects, pixelsPerMetre, PLAYER_HEIGHT } from "./objects.js";
 import { loadCars, pickCar, drawCar } from "./carsprites.js";
@@ -230,7 +230,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   // the player walks where they like (the keys, or a tapped spot): on the pavements, and over the road at a crossing
   // as in a shop or the bank (interior.ts): tap where to go and the player walks there round what is in the way;
   // tap a person or a thing and they walk up to it. The same pace as indoors.
-  const me = { x: xOf(0), y: LANE.right, walked: 0, face: 0, path: [] as Array<[number, number]>, after: null as Ev | null, talk: null as Ped | null };
+  const me = { x: xOf(0), y: LANE.right, walked: 0, face: 0, row: 0, path: [] as Array<[number, number]>, after: null as Ev | null, talk: null as Ped | null };
   const WALK = 2.8;   // m/s, as indoors (the server's walk.max_speed is above this)
   let found = 0, items = 0, dodged = 0, bumps = 0, said = "", saidAt = 0, raf = 0, last = performance.now(), dpr = 1, alive = true, arrivedAt = 0;
   const say = (t: string): void => { said = t; saidAt = performance.now(); };
@@ -258,8 +258,9 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   function newPed(x: number): Ped {
     const dir: 1 | -1 = Math.random() < 0.6 ? -1 : 1;
     return { x, y: (Math.random() < 0.5 ? LANE.left - 0.25 : LANE.right + 0.3) + (Math.random() - 0.5) * 0.2, dir, speed: 1.1 + Math.random() * 0.5,
-      spr: null, sprK: Math.floor(Math.random() * 2), walked: Math.random() * 3,
+      spr: null, sprK: 0, walked: Math.random() * 3,
       umbrella: null,   // (umbrellas wait for their own art)
+      // (sprK 0: the man, the body with the real 8-way walk; the woman stands in places until her walk art comes)
       dog: Math.random() < 0.18 ? DOG_COLS[Math.floor(Math.random() * DOG_COLS.length)]! : null, stopUntil: 0, said: "", saidAt: 0, hit: null };
   }
   function spawn(dt: number): void {
@@ -562,14 +563,12 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     }
     void now;
   }
-  function person(x: number, y: number, s: Sprites | null, walking: boolean, side: number, walked: number, now: number, scale = 1): void {
+  function person(x: number, y: number, s: Sprites | null, walking: boolean, side: number, walked: number, now: number, scale = 1, row = side ? 6 : 2): void {
     const [px, py] = sx(x, y);
     ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.22, TH * 0.22, 0, 0, Math.PI * 2); ctx.fill();
     if (!s) return;
-    const set = walking ? s.walk[side]! : s.idle[side]!;
-    const f = walking ? Math.floor(walked / 0.16) % set.length : Math.floor(now / 1000 * s.idleFps) % set.length;
-    const img = set[f] ?? s.still[side]!;
-    const hh = ZH * PLAYER_HEIGHT * scale, ww = hh * s.w / s.h;   // the player's 1.75 m, as the library's scale
+    const hh = ZH * PLAYER_HEIGHT * scale;   // the player's 1.75 m, as the library's scale
+    const { img, w: ww } = pose(s, walking, row, side, walked / 0.16, now / 1000, hh);
     ctx.drawImage(img, px - ww / 2, py - hh, ww, hh);
   }
   function eventArt(e: Ev, now: number): void {
@@ -605,7 +604,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     } else if (e.kind === "wallet" && !e.done) {
       box(ctx, { x: e.x - 0.15, y: e.y - 0.1, w: 0.3, d: 0.2, h: 0.06, top: "#6b3f24" } as Thing);
     } else if (e.kind === "tourist" || e.kind === "busker") {
-      person(e.x, e.y + 0.1, pedSprites[e.spr] ?? null, false, 1, 0, now);
+      person(e.x, e.y + 0.1, pedSprites[e.spr] ?? null, false, 1, 0, now, 1, 0);
       hitY = ey - ZH; r = TW * 0.6;
       if (e.kind === "tourist" && !e.done) {
         const [mx, my] = sx(e.x - 0.25, e.y, 1.25);
@@ -721,13 +720,17 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   }
   const PED_LINES = ["Nice day for it.", "Mind the puddles!", "You're not from round here, are you?", "Have you tried the bakery? Best rolls in town.",
     "Busy today.", "Sorry, can't stop!", "Lovely dog, isn't it?", "They're digging up the road again.", "Evening!", "Watch your wallet round here."];
+  function turn(dx: number, dy: number): void {
+    const r = dir8(dx - dy, (dx + dy) / 2);   // the step on the screen (2:1)
+    if (r !== null) { me.row = r; me.face = sideOfRow(r, me.face); }
+  }
   function move(dt: number): void {
     // along the path, as indoors (interior.ts move)
     let left = WALK * dt;
     while (left > 0 && me.path.length) {
       const [tx, ty] = me.path[0]!;
       const dx = tx - me.x, dy = ty - me.y, d = Math.hypot(dx, dy);
-      if (Math.abs(dx - dy) > 0.01) me.face = dx - dy > 0 ? 0 : 1;   // the screen's right or left
+      if (d > 0.01) turn(dx, dy);   // one of 8 ways on the screen
       if (d <= left) { me.x = tx; me.y = ty; me.path.shift(); left -= d; } else { me.x += dx / d * left; me.y += dy / d * left; left = 0; }
       me.walked += WALK * dt;
     }
@@ -737,7 +740,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     if (me.after) { const e = me.after; me.after = null; if (Math.hypot(e.x - me.x, e.y - me.y) <= 3) void use(e, true); }
     if (me.talk) {
       const q = me.talk; me.talk = null;
-      me.face = q.x - q.y > me.x - me.y ? 0 : 1;
+      turn(q.x - me.x, q.y - me.y);
       q.dir = q.x > me.x ? -1 : 1;
       q.said = PED_LINES[Math.floor(Math.random() * PED_LINES.length)]!; q.saidAt = performance.now();
       q.stopUntil = performance.now() + 3500;
@@ -814,7 +817,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     }
     for (const q of peds) {
       add(q.x - 0.18, q.x + 0.18, q.y - 0.18, q.y + 0.18, () => {
-        person(q.x, q.y, pedSprites[q.sprK] ?? null, now > q.stopUntil, q.dir > 0 ? 0 : 1, q.walked, now);
+        person(q.x, q.y, pedSprites[q.sprK] ?? null, now > q.stopUntil, q.dir > 0 ? 0 : 1, q.walked, now, 1, now > q.stopUntil ? (q.dir > 0 ? 1 : 5) : 0);
         const [qx, qy] = sx(q.x, q.y), hh = ZH * PLAYER_HEIGHT;
         q.hit = [qx - hh * 0.25, qy - hh, hh * 0.5, hh];
         if (q.said && now - q.saidAt < 3200) { const [bx, by] = sx(q.x, q.y, 2.3); bubble(bx, by, q.said); }
@@ -854,7 +857,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       const [mx, my] = sx(me.x, me.y);
       ctx.strokeStyle = "rgba(232,207,122,.9)"; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.ellipse(mx, my, TW * 0.3, TH * 0.3, 0, 0, Math.PI * 2); ctx.stroke();
-      person(me.x, me.y, mySpr, me.path.length > 0, me.face, me.walked, now);
+      person(me.x, me.y, mySpr, me.path.length > 0, me.face, me.walked, now, 1, me.row);
       const [tx, ty] = sx(me.x, me.y, 2.05 + Math.sin(now / 300) * 0.05);
       ctx.fillStyle = "#e8cf7a"; ctx.beginPath(); ctx.moveTo(tx - 6, ty - 8); ctx.lineTo(tx + 6, ty - 8); ctx.lineTo(tx, ty); ctx.closePath(); ctx.fill();
     });

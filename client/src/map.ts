@@ -8,7 +8,7 @@ import { TILE, boundsOf, inRing, latToY, lonToX, project, tileBox, xToLon, yToLa
 import { STREET_Z, Street, drawPerson, type Person, type TileInfo } from "./street.js";
 import { drawCluster, drawPlace } from "./places.js";
 import { RasterCache } from "./rastercache.js";
-import type { Sprites } from "./kian.js";
+import { dir8, sideOfRow, pose, type Sprites } from "./kian.js";
 
 // A place on the map (server migration 029), in world units.
 export interface MapPlace {
@@ -176,6 +176,7 @@ export class GameMap {
   // the player's character for close zooms (kian.ts sprites), which way they last moved (0 right, 1 left)
   private sprites: Sprites | null = null;
   private facing = 0;
+  private row = 0;   // the 8-way facing on the screen (kian.ts dir8)
   private lastAt: { x: number; y: number } | null = null;
   private cash = 0;
   private level = 0;
@@ -1300,17 +1301,16 @@ export class GameMap {
     const sp = this.sprites;
     if (sp && this.zoom >= 17) {
       if (this.lastAt) {
-        const dx = at.x - this.lastAt.x;
-        if (Math.abs(dx) > 1e-12) this.facing = dx > 0 ? 0 : 1;
+        // the step on the screen: one of 8 ways (the man's real walk), and the old left or right
+        const r = dir8(this.sx(at.x) - this.sx(this.lastAt.x), this.sy(at.y) - this.sy(this.lastAt.y));
+        if (r !== null && Math.hypot(at.x - this.lastAt.x, at.y - this.lastAt.y) > 1e-12) { this.row = r; this.facing = sideOfRow(r, this.facing); }
       }
       this.lastAt = at;
-      const h = Math.round(Math.min(110, 56 + (this.zoom - 17) * 22)), w = Math.round(h * sp.w / sp.h);
+      const h = Math.round(Math.min(110, 56 + (this.zoom - 17) * 22));
       const walking = !!this.journey;
-      const idle = sp.idle[this.facing]!;
-      const img = walking ? sp.walk[this.facing]![Math.floor(now / (1150 / sp.walk[this.facing]!.length)) % sp.walk[this.facing]!.length]!
-        : idle.length ? idle[Math.floor(now / 1000 * sp.idleFps) % idle.length]! : sp.still[this.facing]!;
+      const { img, w: wf } = pose(sp, walking, this.row, this.facing, now / (1150 / 8), now / 1000, h), w = Math.round(wf), rw = h * sp.w / sp.h;
       ctx.beginPath();
-      ctx.ellipse(x, y, w * 0.42, w * 0.13, 0, 0, Math.PI * 2);
+      ctx.ellipse(x, y, rw * 0.42, rw * 0.13, 0, 0, Math.PI * 2);
       ctx.fillStyle = "rgba(212, 168, 67, 0.22)";
       ctx.fill();
       ctx.lineWidth = 2;
