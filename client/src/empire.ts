@@ -18,11 +18,11 @@ export interface EmpireHooks {
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type J = any;
-type Tab = "daily" | "overview" | "activities" | "staff" | "businesses" | "market" | "vehicles" | "research" | "hq" | "bank"
+type Tab = "daily" | "overview" | "activities" | "staff" | "businesses" | "market" | "vehicles" | "research" | "hq" | "bank" | "stocks"
   | "contracts" | "goals" | "territory" | "alliances" | "crafting" | "franchise" | "property";
 const TABS: [Tab, string][] = [["daily", "Daily"], ["overview", "Empire"], ["activities", "Jobs"], ["staff", "Staff"],
   ["businesses", "Business"], ["market", "Market"], ["vehicles", "Vehicles"], ["research", "Research"], ["hq", "HQ"],
-  ["bank", "Bank"], ["contracts", "Contracts"], ["goals", "Goals"], ["territory", "Turf"], ["alliances", "Diplomacy"], ["crafting", "Craft"], ["franchise", "Franchise"], ["property", "Property"]];
+  ["bank", "Bank"], ["stocks", "Stocks"], ["contracts", "Contracts"], ["goals", "Goals"], ["territory", "Turf"], ["alliances", "Diplomacy"], ["crafting", "Craft"], ["franchise", "Franchise"], ["property", "Property"]];
 
 const esc = (s: unknown): string => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const usd = (n: number): string => {
@@ -272,6 +272,7 @@ function html(t: Tab, d: J): string {
     case "research": return researchHtml(d);
     case "hq": return hqHtml(d);
     case "bank": return bankHtml(d);
+    case "stocks": return stocksHtml(d);
     case "contracts": return contractsHtml(d);
     case "goals": return goalsHtml(d);
     case "territory": return territoryHtml(d);
@@ -732,6 +733,45 @@ function hqHtml(d: J): string {
       ${p.level < p.max ? `<button type="button" data-act="hq/upgrade" data-part="${esc(p.code)}" ${!d.property || p.missing.length ? "disabled" : ""}>${usd(p.cost)}</button>` : "<span>max</span>"}</li>`).join("")}</ul>`;
 }
 
+// ---------- stocks (server 066): prices change once a day; traded at a bank or online on a smartphone with the market app
+function spark(h: number[], up: boolean): string {
+  if (!h || h.length < 2) return "";
+  const lo = Math.min(...h), hi = Math.max(...h), span = hi - lo || 1;
+  const pts = h.map((v, i) => `${(i / (h.length - 1) * 120).toFixed(1)},${(34 - (v - lo) / span * 30).toFixed(1)}`).join(" ");
+  return `<svg class="em-spark ${up ? "up" : "down"}" viewBox="0 0 120 36" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/></svg>`;
+}
+const signed = (n: number, d = 2): string => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(d)}`;
+function stocksHtml(d: J): string {
+  const pl = d.place ?? {}, here = pl.at, online = !here && pl.online;
+  const pf = d.portfolio ?? {}, gain = pf.value - pf.cost;
+  const where = here ? atHtml(here, "trade shares here")
+    : online ? `<p class="em-at em-online">${phoneIcon()} Trading online on your <b>${esc(pl.phone ?? "phone")}</b></p>`
+    : `<p class="em-miss">${placeIcon()} Shares are traded at a bank, or online on a smartphone with the market app${pl.nearest ? ` · nearest bank: ${esc(pl.nearest.name)}, ${dist(pl.nearest.metres)}` : ""} ${goButton(pl.nearest, "bank")}</p>`;
+  const cards = (d.companies as J[]).map((c) => {
+    const up = c.change >= 0, held = c.shares > 0, g = c.value - c.cost;
+    const h: number[] = c.history ?? [];
+    return `<li class="em-stock"><div class="em-stock-top"><div><b>${esc(c.name)}</b> <small class="em-tag">${esc(c.code)}</small><small>${esc(c.sector)} · ${esc(c.blurb)}</small></div>
+        <div class="em-quote"><b>$${Number(c.price).toFixed(2)}</b><small class="${up ? "good" : "bad"}">${signed(c.change)} (${signed(c.changePct)}%)</small></div></div>
+      ${spark(h, (h[h.length - 1] ?? 0) >= (h[0] ?? 0))}
+      <small class="em-stock-meta">30 days $${Number(c.low).toFixed(2)}–$${Number(c.high).toFixed(2)} · ${c.yieldDay > 0 ? `dividend $${Number(c.dividendShare).toFixed(3)} a share a day` : "no dividend"}</small>
+      ${c.news ? `<small class="em-stock-news">${esc(c.news)}</small>` : ""}
+      ${held ? `<small class="em-stock-held">You hold <b>${num(c.shares, 0)}</b> · worth ${usd(c.value)} · <span class="${g >= 0 ? "good" : "bad"}">${g >= 0 ? "+" : "−"}${usd(Math.abs(g))}</span></small>` : ""}
+      ${d.canTrade ? `<form class="em-form em-inline" data-form="stocks/buy"><input type="hidden" name="code" value="${esc(c.code)}">
+        <input name="shares" type="number" min="1" step="1" value="10" aria-label="Shares">
+        <button type="submit">Buy</button><button type="submit" name="sell" value="1" class="ghost" ${held ? "" : "disabled"}>Sell</button></form>` : ""}</li>`;
+  }).join("");
+  return `${where}
+    <section class="em-card em-portfolio"><div><small>Portfolio</small><b>${usd(pf.value)}</b></div>
+      <div><small>Gain</small><b class="${gain >= 0 ? "good" : "bad"}">${gain >= 0 ? "+" : "−"}${usd(Math.abs(gain))}</b></div>
+      <div><small>Dividends a day</small><b>${usd(pf.dividendsDay)}</b></div>
+      <div><small>Dividends paid</small><b>${usd(pf.dividendsPaid)}</b></div>
+      <div><small>Prices change in</small><b data-until="${esc(d.nextAt)}">${until(d.nextAt)}</b></div></section>
+    <p class="muted">Prices change once a day. Each trade costs a ${pct(d.fee)} broker's fee (at least ${usd(d.minFee)}). Dividends are paid into your bank every day you hold the shares.</p>
+    <ul class="em-rows em-stocks">${cards}</ul>
+    ${d.news?.length ? `<h4>Market news</h4><ul class="em-news">${(d.news as J[]).map((n) => `<li><small>${esc(n.day)}</small> ${esc(n.line)} <b class="${n.pct >= 0 ? "good" : "bad"}">${signed(n.pct, 1)}%</b></li>`).join("")}</ul>` : ""}
+    ${d.trades?.length ? `<h4>Your trades</h4><ul class="em-news">${(d.trades as J[]).map((t) => `<li><small>${new Date(t.at).toLocaleDateString()}</small> ${t.shares > 0 ? "Bought" : "Sold"} ${num(Math.abs(t.shares), 0)} ${esc(t.code)} at $${Number(t.price).toFixed(2)} · ${usd(Math.abs(t.total))}</li>`).join("")}</ul>` : ""}`;
+}
+
 // The credit score (server 063): 300 to 850, a gauge, the five factors and the loan record.
 function creditHtml(d: J): string {
   const r = d.creditReport;
@@ -996,6 +1036,7 @@ async function onSubmit(e: Event): Promise<void> {
   propertyFormBody(path, body);
   const sub = (e as SubmitEvent).submitter as HTMLButtonElement | null;
   if (path === "market/buy" && sub?.name === "sell") path = "market/sell";
+  if (path === "stocks/buy" && sub?.name === "sell") path = "stocks/sell";
   await act(path, body);
 }
 

@@ -9,6 +9,9 @@ Every request settles the player first (`emp_settle`): staff, vehicles, business
 courses, territory, loans, contracts, achievements and rank catch up to now, but never further than the offline window
 (`offline.hours` plus modifiers) after the player was last active.
 
+Money and finance (paying from the bank, the credit score, bank loans and savings, insurance, store prices and the stock
+market) are in `docs/FINANCE.md`.
+
 ## Files
 
 | What | Where |

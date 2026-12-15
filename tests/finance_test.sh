@@ -6,6 +6,7 @@
 # scores, the credit builder), and savings (opened at a bank, interest at the bank's own rate up to the cap, moved on a
 # smartphone, counted in net worth).
 # Stores (065): each shop its own tier, price level, stock, buyback and daily deal, at the shelf and the goods counter.
+# Stocks (066): daily prices from a secret seed, trading at a bank or online, fees, dividends, net worth.
 # Usage: DB=openwar_test_f PORT=18095 tests/finance_test.sh
 set -u
 cd "$(dirname "$0")/.."
@@ -234,9 +235,72 @@ away "$A"
 MO=$(GET market "$TA")
 ok "$(echo "$MO" | jq -c '[.counter, (.goods[] | select(.code == "'$G'") | .counter)]')" "[null,null]" "online there is no counter: the city's price"
 
+echo "the stock market (066)"
+SG() { curl -s "$B/api/empire/stocks" -H "Authorization: Bearer $1"; }
+SP() { curl -s -XPOST "$B/api/empire/stocks/$1" -H "$J" -H "Authorization: Bearer $2" -d "$3"; }
+SC() { curl -s -o /dev/null -w '%{http_code}' -XPOST "$B/api/empire/stocks/$1" -H "$J" -H "Authorization: Bearer $2" -d "$3"; }
+at "$A" "$BANK"
+PSQL "UPDATE players SET cash = 0, bank = 100000 WHERE id = $A" >/dev/null
+R=$(SG "$TA")
+ok "$(echo "$R" | jq -c '[(.companies | length), .canTrade, (.companies[0].history | length), (.place.at.id)]')" "[10,true,30,$BANK]" "ten companies, a month of prices, tradeable at a bank"
+ok "$(PSQL "SELECT count(DISTINCT day) FROM stock_prices WHERE day = stock_today()")" "1" "today's prices are made the first time they are asked for"
+N0=$(PSQL "SELECT count(*) FROM stock_prices"); SG "$TA" >/dev/null
+ok "$(PSQL "SELECT count(*) FROM stock_prices")" "$N0" "and only once: everyone sees the same prices"
+ok "$(PSQL "SELECT bool_and(abs(ret) <= 0.25 + 1e-9) AND bool_and(price > 0) FROM stock_prices")" "t" "no day moves a price more than the cap"
+ok "$(PSQL "SELECT count(DISTINCT round(ret::numeric, 6)) > 200 FROM stock_prices")" "t" "prices move differently each day and company"
+ok "$(PSQL "SELECT count(*) FROM stock_prices WHERE news IS NOT NULL AND abs(ret) < 0.06")" "0" "headlines only for big moves"
+# the same seed and day give the same move: no one can work it out without the seed
+ok "$(PSQL "SELECT stock_z('own:LNBG:2027-01-01') = stock_z('own:LNBG:2027-01-01') AND stock_z('own:LNBG:2027-01-01') <> stock_z('own:LNBG:2027-01-02')")" "t" "the day's move comes from the secret seed"
+PRICE=$(echo "$R" | jq '.companies[] | select(.code == "BRWP") | .price')
+EXP=$(python3 -c "import math; v=100*$PRICE; print(math.ceil(v) + max(1, math.ceil(v*0.01)))")
+R=$(SP buy "$TA" '{"code":"brwp","shares":100}')
+ok "$(echo "$R" | jq -r '.line' | grep -c "^Bought 100 shares of Brightwell Power")" "1" "shares bought at a bank: $(echo "$R" | jq -r '.line // .error')"
+ok "$(( 100000 - $(PSQL "SELECT bank FROM players WHERE id = $A") ))" "$EXP" "the price plus the 1% fee, paid from the bank"
+ok "$(PSQL "SELECT shares || '|' || cost || '|' || (paid_to = stock_today()) FROM stock_holdings WHERE player_id = $A AND code = 'BRWP'")" "100|$EXP|true" "the holding and what it cost"
+ok "$(echo "$R" | jq '[.portfolio.value, (.companies[] | select(.code == "BRWP") | .shares)]' | jq -c .)" "[$(python3 -c "print(int(100*$PRICE))"),100]" "the portfolio at today's price"
+NW=$(PSQL "SELECT emp_net_worth($A) - emp_net_worth_066($A)")
+ok "$NW" "$(python3 -c "print(int(100*$PRICE))")" "shares count in net worth"
+B1=$(PSQL "SELECT bank FROM players WHERE id = $A")
+R=$(SP sell "$TA" '{"code":"BRWP","shares":40}')
+GOT=$(( $(PSQL "SELECT bank FROM players WHERE id = $A") - B1 ))
+ok "$GOT" "$(python3 -c "import math; v=40*$PRICE; print(math.floor(v) - max(1, math.ceil(v*0.01)))")" "selling pays the price less the fee into the bank"
+ok "$(( GOT < EXP * 40 / 100 ))" "1" "so a same-day round trip loses the fees"
+ok "$(PSQL "SELECT shares FROM stock_holdings WHERE player_id = $A AND code = 'BRWP'")" "60" "60 shares left"
+ok "$(SC sell "$TA" '{"code":"BRWP","shares":61}')" "409" "not more than you hold"
+ok "$(SC buy "$TA" '{"code":"NOPE","shares":1}')" "404" "no such company"
+ok "$(SC buy "$TA" '{"code":"BRWP","shares":0}')" "400" "how many shares?"
+ok "$(SC buy "$TA" '{"code":"MSBP","shares":5000}')" "402" "not more than you can pay"
+ok "$(SC buy "$TA" '{"code":"HRTF","shares":100001}')" "409" "not more than the most one may hold"
+ok "$(PSQL "SELECT count(*) FROM stock_trades WHERE player_id = $A")" "2" "the trades are recorded"
+echo "  dividends"
+PSQL "UPDATE stock_holdings SET paid_to = stock_today() - 3 WHERE player_id = $A" >/dev/null
+DIV=$(PSQL "SELECT floor(sum(price) * 0.0018 * 60) FROM stock_prices WHERE code = 'BRWP' AND day > stock_today() - 3 AND day <= stock_today()")
+B2=$(PSQL "SELECT bank FROM players WHERE id = $A")
+GET overview "$TA" >/dev/null
+ok "$(( $(PSQL "SELECT bank FROM players WHERE id = $A") - B2 ))" "$DIV" "three days of dividends paid into the bank when the empire settles"
+ok "$(PSQL "SELECT paid_to = stock_today() FROM stock_holdings WHERE player_id = $A")" "t" "and paid up to today"
+GET overview "$TA" >/dev/null
+ok "$(( $(PSQL "SELECT bank FROM players WHERE id = $A") - B2 ))" "$DIV" "only once"
+PSQL "UPDATE stock_holdings SET paid_to = stock_today() - 400 WHERE player_id = $A" >/dev/null
+DIV=$(PSQL "SELECT floor(sum(price) * 0.0018 * 60) FROM stock_prices WHERE code = 'BRWP' AND day > stock_today() - 14 AND day <= stock_today()")
+B2=$(PSQL "SELECT bank FROM players WHERE id = $A"); GET overview "$TA" >/dev/null
+ok "$(( $(PSQL "SELECT bank FROM players WHERE id = $A") - B2 ))" "$DIV" "at most 14 days missed are paid"
+echo "  where shares are traded"
+away "$A"
+ok "$(SG "$TA" | jq -c '[.canTrade, .place.online, (.place.nearest.id)]')" "[false,false,$BANK]" "away from a bank: prices only, and the way to the nearest bank"
+ok "$(SC buy "$TA" '{"code":"BRWP","shares":1}')" "403" "no trading"
+PSQL "UPDATE player_phones SET tier = 4 WHERE player_id = $A" >/dev/null
+ok "$(SG "$TA" | jq -c '[.canTrade, .place.online]')" "[true,true]" "on a smartphone with the market app: trading online"
+ok "$(SP buy "$TA" '{"code":"LNBG","shares":10}' | jq -r .line | grep -c 'Lanternbyte')" "1" "bought online"
+PSQL "UPDATE players SET jailed_until = now() + interval '1 hour' WHERE id = $A" >/dev/null
+ok "$(SC buy "$TA" '{"code":"LNBG","shares":1}')" "423" "not from jail"
+ok "$(SG "$TA" | jq '.companies | length')" "10" "but the prices can be looked at"
+PSQL "UPDATE players SET jailed_until = NULL WHERE id = $A" >/dev/null
+ok "$(curl -s -o /dev/null -w '%{http_code}' "$B/api/empire/stocks")" "401" "signed in only"
+
 echo "housekeeping"
-ok "$(PSQL "SELECT count(*) FROM pg_proc WHERE (proname LIKE 'credit\_%' OR proname LIKE 'savings\_%' OR proname LIKE 'ins\_%' OR proname LIKE 'store\_%' OR proname IN ('money_out', 'api_debit', 'bank_product_offer', 'go_hospital')) AND has_function_privilege('public', oid, 'EXECUTE')")" "0" "functions not executable by PUBLIC"
-ok "$(PSQL "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'openwar' AND c.relname IN ('bank_products','savings_accounts','store_tiers','store_stock','store_profiles') AND c.relrowsecurity")" "5" "row level security on the new tables"
+ok "$(PSQL "SELECT count(*) FROM pg_proc WHERE (proname LIKE 'credit\_%' OR proname LIKE 'savings\_%' OR proname LIKE 'ins\_%' OR proname LIKE 'store\_%' OR proname LIKE 'stock\_%' OR proname IN ('money_out', 'api_debit', 'bank_product_offer', 'go_hospital')) AND has_function_privilege('public', oid, 'EXECUTE')")" "0" "functions not executable by PUBLIC"
+ok "$(PSQL "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'openwar' AND c.relname IN ('bank_products','savings_accounts','store_tiers','store_stock','store_profiles','stock_companies','stock_seed','stock_prices','stock_holdings','stock_trades') AND c.relrowsecurity")" "10" "row level security on the new tables"
 ok "$(grep -c 'ERROR\|panic' "$LOG")" "0" "no server errors in the log"
 
 echo

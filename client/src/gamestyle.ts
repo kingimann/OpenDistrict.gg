@@ -379,6 +379,18 @@ p.em-miss button { margin-left: auto; }
 @media (max-width: 720px) { #empire section.em-terms, .em-terms { grid-template-columns: 1fr; } .em-terms dl { grid-template-columns: repeat(2, auto); } }
 .em-banks li.on { border-color: var(--gold-dark, #8a6d2a); }
 .em-tag.good { color: #7fd49a; border-color: rgba(127,212,154,.4); }
+.em-card.em-portfolio { flex-direction: row; flex-wrap: wrap; gap: 10px 36px; }
+.em-portfolio > div { display: flex; flex-direction: column; }
+.em-portfolio small { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 1px; }
+.em-portfolio b { font-size: 18px; }
+.em-portfolio .good, .em-stock .good, .em-news .good { color: #7fd49a; } .em-portfolio .bad, .em-stock .bad, .em-news .bad { color: #f08a7a; }
+.em-stocks .em-stock { flex-direction: column; align-items: stretch; gap: 6px; }
+.em-stock-top { display: flex; justify-content: space-between; gap: 12px; }
+.em-quote { text-align: right; white-space: nowrap; } .em-quote b { font-size: 18px; display: block; }
+.em-spark { width: 100%; height: 36px; } .em-spark polyline { fill: none; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.em-spark.up polyline { stroke: #7fd49a; } .em-spark.down polyline { stroke: #f08a7a; }
+.em-stock-meta, .em-stock-held { color: var(--muted); } .em-stock-news { color: #e8c46a; }
+.em-news { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; } .em-news li { display: block; } .em-news small { color: var(--muted); margin-right: 6px; }
 .em-tag.store-budget { color: #7fd49a; } .em-tag.store-premium { color: #e8c46a; border-color: rgba(232,196,106,.45); }
 .em-store .em-deal { margin: 6px 0 0; font-size: 13px; color: #e8c46a; }
 .em-tag.bad { color: #f08a7a; border-color: rgba(240,138,122,.4); }
