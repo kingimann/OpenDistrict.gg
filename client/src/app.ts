@@ -2611,6 +2611,10 @@ $("placecard").addEventListener("click", async (e) => {
       openMenu: (id) => selectMenu(id),
       look: () => myLook() ?? { body: 0 },
       message,
+      openShop: (venue) => void inventory.open({ venue }),
+      openPhone: () => document.getElementById("btn-phone")?.click(),
+      onTask: (task) => showStreet(0, null, task as StreetReply["task"]),
+      refresh: () => void loadMe(),
     });
     return;
   }

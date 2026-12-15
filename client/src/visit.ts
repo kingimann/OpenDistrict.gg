@@ -2,6 +2,7 @@
 // and uses it there; every action is the server's (POST /api/places/use), which checks that the player is at the
 // place, that it is open and that they can afford it, exactly as from the place's card before.
 import { openScene, bankRoom, type Scene, type Thing, type Who } from "./interior.js";
+import { placeRoom, hasRoom, ROOM_LINES } from "./rooms.js";
 import type { KianLook } from "./kian.js";
 import type { PlaceUse } from "./generated/messages.js";
 
@@ -14,6 +15,10 @@ export interface VisitHooks {
   openMenu(id: string): void;
   look(): KianLook;
   message(err: unknown): string;
+  openShop?(venue: number): void;     // the place's shop (the inventory's shop pane)
+  openPhone?(): void;                 // the player's phone (to buy one at a phone shop)
+  onTask?(task: unknown): void;       // an errand taken at a job board
+  refresh?(): void;                   // load the player again (after a payment that changes more than cash)
 }
 export interface VisitPlace { id: number; name: string; kind: string }
 
@@ -22,7 +27,7 @@ const money = (n: number): string => (n < 0 ? "−$" : "$") + Math.floor(Math.ab
 let open: { scene: Scene; box: HTMLElement; keys: (e: KeyboardEvent) => void } | null = null;
 
 export const visiting = (): boolean => open !== null;
-export const canGoInside = (kind: string): boolean => kind === "bank";
+export const canGoInside = (kind: string): boolean => kind === "bank" || hasRoom(kind);
 
 export function leave(): void {
   if (!open) return;
@@ -51,7 +56,7 @@ export function enterPlace(p: VisitPlace, h: VisitHooks): void {
     box.querySelector("#vi-money")!.innerHTML = `<span>Cash <b>${money(m.cash)}</b></span><span>Bank <b>${money(m.bank)}</b></span>`;
   };
   showMoney();
-  const room = bankRoom(p.name);
+  const room = p.kind === "bank" ? bankRoom(p.name) : placeRoom(p.kind, p.name) ?? bankRoom(p.name);
   const scene = openScene(stage, room, {
     look: h.look(),
     onUse: (code, thing) => use(code, thing),
@@ -67,7 +72,9 @@ export function enterPlace(p: VisitPlace, h: VisitHooks): void {
   open = { scene, box, keys };
   box.querySelector("#vi-leave")!.addEventListener("click", () => leave());
   box.addEventListener("pointerdown", (e) => { if (e.target === box) leave(); });   // a tap outside the window
-  window.setTimeout(() => scene.staffSay(4, "Welcome in."), 600);
+  const GREET: Record<string, string> = { hospital: "Hello, how can we help?", police: "Can I help you?", black: "...", chop: "Who sent you?", social: "Evening! What'll it be?",
+    library: "Welcome. Quietly, please.", school: "Come in, come in.", university: "Welcome.", gym: "Ready to sweat?", boxing: "Gloves on!", track: "Lace up!" };
+  window.setTimeout(() => scene.staffSay(p.kind === "bank" ? 4 : 0, GREET[p.kind] ?? "Welcome in."), 600);
 
   // a counter's sheet: what it says, an amount where one is needed, the buttons
   let who = 0;
@@ -118,6 +125,7 @@ export function enterPlace(p: VisitPlace, h: VisitHooks): void {
       else if (a === "open_account" || a === "new_card") void act(a, undefined, (r) => { bankView = null; teller(r); });
       else void act(a);
     }));
+    sheet.querySelectorAll<HTMLElement>("[data-go]").forEach((b) => b.addEventListener("click", () => void go(b.dataset.go!)));
     sheet.querySelectorAll<HTMLElement>("[data-tab]").forEach((b) => b.addEventListener("click", () => { tab = b.dataset.tab!; said = ""; redraw(); }));
     sheet.querySelectorAll<HTMLElement>("[data-bank]").forEach((b) => b.addEventListener("click", () => {
       const a = b.dataset.bank!, n = amountOf();
@@ -141,7 +149,7 @@ export function enterPlace(p: VisitPlace, h: VisitHooks): void {
   // ---- talking to anyone in the room: a few things to say, their answers in a bubble and in the sheet. Staff can
   // also take the player straight to their counter's service. (What people say here changes nothing in the game.)
   const pickOne = <T>(a: T[]): T => a[Math.floor(Math.random() * a.length)]!;
-  const LINES: Record<string, Array<{ ask: string; say: string[]; then?: string }>> = {
+  const BANK_LINES: Record<string, Array<{ ask: string; say: string[]; then?: string }>> = {
     Teller: [
       { ask: "How's your day going?", say: ["Busy, but I can't complain.", "Better now the queue's gone down.", "Long. The coffee machine's broken again."] },
       { ask: "Is my money safe here?", say: ["Safer than in your pocket. Nobody mugs a vault.", "It's insured, and Dez watches the door."] },
@@ -163,6 +171,7 @@ export function enterPlace(p: VisitPlace, h: VisitHooks): void {
       { ask: "Got any tips?", say: ["Bank your cash before you walk home. Muggers love a full pocket.", "Buy property early. Rent pays while you sleep.", "Train at the gym. Strong people carry more."] },
     ],
   };
+  const LINES = p.kind === "bank" ? { ...ROOM_LINES, ...BANK_LINES } : ROOM_LINES;
   let talking: Who | null = null;
   function talk(w: Who): void {
     if (talking) scene.release(talking);
@@ -411,6 +420,51 @@ export function enterPlace(p: VisitPlace, h: VisitHooks): void {
       scene.say("I'd like to talk about borrowing.");
       window.setTimeout(() => scene.staffSay(3, "Take a seat, let's look at your options."), 450);
       desk();
+    } else other(code, thing);
+  }
+
+  // ---- every other place's counters (rooms.ts): each opens what the server already offers for that kind of place
+  const SHOP_LINE: Record<string, string> = { food: "Snacks, drinks and the week's shopping.", shop: "A bit of everything on the shelves.", pawn: "Watches, guitars, gold. Buy, or sell what you've got.", black: "Things you won't find in any shop." };
+  const sheetFor = (title: string, line: string, acts: Array<[string, string, boolean?]>): void =>
+    showSheet(`<h4>${esc(title)}</h4><p class="vi-line">${esc(line)}</p>${acts.length ? `<div class="vi-acts">${acts.map(([g, l, gold]) => `<button type="button" data-go="${g}" class="${gold ? "gold" : ""}">${esc(l)}</button>`).join("")}</div>` : ""}`);
+  function other(code: string, thing: Thing): void {
+    who = thing.ref ?? -1;
+    const title = thing.label ?? p.name;
+    const hello = (t: string): void => { if (who >= 0) window.setTimeout(() => scene.staffSay(who, t), 400); };
+    if (code === "shop") { scene.say("Let's have a look."); hello("Take your time."); sheetFor(title, SHOP_LINE[p.kind] ?? "Have a look round.", [["shop", p.kind === "pawn" ? "Buy and sell" : "Browse and buy", true], ["look", "Look around"]]); }
+    else if (code === "look") { scene.say("Hi there."); hello("What can I do for you?"); sheetFor(title, "…", []); void act("look"); }
+    else if (code === "pay") { scene.say("I need to sort something out."); hello("What is it?"); sheetFor(title, "Clear your wanted level here: the fine is per star.", [["pay", "Pay off wanted level", true], ["look", "Look around"]]); }
+    else if (code === "errand") { scene.say("Let's see what's going."); sheetFor(title, "Notes pinned all over: parcels to take, boxes to move. Each pays when it's done.", [["errand", "Take an errand", true]]); }
+    else if (code === "jobs") { scene.say("Need a hand?"); hello("Always."); sheetFor(title, "The jobs you can do at a place like this are in your Jobs list.", [["menu:activities", "Open my jobs", true]]); }
+    else if (code === "train") { scene.say("Let's get to it."); hello("Let's go!"); sheetFor(title, "Start a session from Training: you get better at what this place teaches.", [["menu:training", "Open training", true]]); }
+    else if (code === "vehicles") { scene.say("Just looking…"); hello("Anything catch your eye?"); sheetFor(title, p.kind === "bikes" ? "Bikes and scooters, ready to ride away." : "Cars, vans and trucks, every one with a price on the windscreen.", [["menu:vehicles", "See what's for sale", true]]); }
+    else if (code === "phone") { scene.say("Show me the phones."); hello("Great choice of models today."); sheetFor(title, "Phones behind glass, from flip phones up. Buy one from your phone screen while you're here.", [["phone", "Open my phone", true]]); }
+    else if (code === "treat") {
+      scene.say("I'm not feeling great."); hello("Let's have a look at you.");
+      sheetFor(title, "One moment…", []);
+      void h.get<{ cost: number; vitals?: { health?: number } }>("/api/empire/hospital").then((r) => {
+        const hp = Math.round(r.vitals?.health ?? 100);
+        sheetFor(title, hp >= 100 ? `Health ${hp}. You're in good shape: nothing to treat.` : `Health ${hp}. Treatment brings you back to 100.`,
+          hp >= 100 ? [] : [["treat", `Get treated (${money(r.cost)})`, true]]);
+      }, (err) => sheetFor(title, h.message(err), []));
+    } else if (code === "info") { scene.say(pickOne(["Hm.", "Interesting.", "Let's see…"])); sheetFor(title, thing.note ?? "Nothing much to see.", []); }
+  }
+  async function go(g: string): Promise<void> {
+    if (g === "shop") { leave(); h.openShop?.(p.id); return; }
+    if (g === "phone") { leave(); h.openPhone?.(); return; }
+    if (g.startsWith("menu:")) { leave(); h.openMenu(g.slice(5)); return; }
+    if (g === "look") { void act("look"); return; }
+    if (g === "pay") { void act("pay", undefined, () => h.refresh?.()); return; }
+    if (g === "errand") { void act("errand", undefined, (r) => { if (r.task) h.onTask?.(r.task); scene.say("I'm on it."); }); return; }
+    if (g === "treat") {
+      const line = sheet.querySelector<HTMLElement>(".vi-line");
+      try {
+        const r = await h.post<{ line: string }>("/api/empire/hospital/treat", { key: h.key() });
+        if (line) { line.textContent = r.line; line.className = "vi-line good"; }
+        sheet.querySelector(".vi-acts")?.remove();
+        if (who >= 0) scene.staffSay(who, "All patched up.");
+        h.refresh?.();
+      } catch (err) { if (line) { line.textContent = h.message(err); line.className = "vi-line bad"; } }
     }
   }
 }
