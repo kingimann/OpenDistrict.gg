@@ -223,6 +223,8 @@ async function load(quiet = false): Promise<void> {
   let d: J;
   try {
     d = await Api.get<J>(`/api/empire/${t}`);
+    // the turf screen also shows the organisation's gang wars (061)
+    if (t === "territory") d.gangWars = await Api.get<J>("/api/empire/wars").catch(() => null);
   } catch (e) {
     if (n === loadSeq && t === tab && !data) {
       body().innerHTML = `<p class="em-err">${esc((e as Error).message)}</p>`;
@@ -784,10 +786,11 @@ function goalsHtml(d: J): string {
 function territoryHtml(d: J): string {
   const o = d.org;
   return `
-    ${d.here?.hood ? `<section class="em-card"><small>You are in</small><b>${esc(d.here.hood)}</b><small>${esc([d.here.street, d.here.district].filter(Boolean).join(", "))}</small>
+    ${d.here?.hood ? `<section class="em-card"><small>You are in</small><b>${esc(d.here.hoodName || d.here.hood)}</b><small>${esc([d.here.street, d.here.districtName || d.here.district].filter(Boolean).join(", "))}</small>
       <small>Your influence here ${num(d.mine ?? 0, 0)} · ${d.holder?.controls ? `held by ${esc(d.holder.name)}` : d.holder ? `${esc(d.holder.name)} leads, nobody holds it` : "nobody holds it"}</small></section>` : ""}
     <p class="muted">Hold an area with ${d.controlMin} influence and ${num(d.lead, 2)}× the next group: +${pct(d.bonus)} to your businesses there.</p>
     <ul class="em-rows">${d.areas.map((a: J) => `<li><div><b>${esc(a.name || a.area)}</b><small>Influence ${num(a.points, 0)}${a.holder?.controls ? ` · held by ${esc(a.holder.name)}` : a.holder ? ` · ${esc(a.holder.name)} leads` : ""}</small></div>${a.controls ? '<span class="em-tag good">yours</span>' : ""}</li>`).join("") || "<li class='muted'>Do jobs and run businesses to build influence.</li>"}</ul>
+    ${warsHtml(d.gangWars)}
     <h4>Organisation</h4>
     ${o.org ? `<section class="em-card"><b>[${esc(o.org.tag)}] ${esc(o.org.name)}</b><small>You are ${esc(o.org.role)} · ${o.org.members.length}/${o.maxMembers} members</small>
         <small>${o.org.members.map((m: J) => `${esc(m.username)} (${esc(m.role)})`).join(", ")}</small>
@@ -796,6 +799,44 @@ function territoryHtml(d: J): string {
       : `<form class="em-form" data-form="org/create"><input name="name" placeholder="Name" maxlength="32"><input name="tag" placeholder="TAG" maxlength="5" style="width:80px">
         <button type="submit">Found (${usd(o.cost)})</button></form>
         ${o.invites.length ? `<ul class="em-rows">${o.invites.map((i: J) => `<li><div><b>[${esc(i.tag)}] ${esc(i.name)}</b><small>invited you</small></div><button type="button" data-act="org/join" data-org="${i.org}">Join</button></li>`).join("")}</ul>` : ""}`}`;
+}
+
+// a neighbourhood's key is a map tile (zoom/x/y): its middle, for "go there"
+function tileMiddle(key: string): { lon: number; lat: number } | null {
+  const m = /^(\d+)\/(\d+)\/(\d+)$/.exec(key);
+  if (!m) return null;
+  const z = 2 ** Number(m[1]), x = Number(m[2]) + 0.5, y = Number(m[3]) + 0.5;
+  return { lon: (x / z) * 360 - 180, lat: (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / z))) * 180) / Math.PI };
+}
+
+// gang wars (061): the organisation's wars (score, time left, fight where it is), and declaring one where you stand
+function warsHtml(w: J | null): string {
+  if (!w) return "";
+  if (!w.org) return `<h4>Gang wars</h4><p class="muted">Join or found an organisation to fight other gangs over turf.</p>`;
+  const cooling = w.nextHitAt && Date.parse(w.nextHitAt) > Date.now();
+  const war = (x: J): string => {
+    const a = x.attacker, d = x.defender, total = Math.max(1, a.points + d.points);
+    const mine = x.side === "attacker" ? a : d, theirs = x.side === "attacker" ? d : a;
+    const here = w.here === x.area, mid = tileMiddle(x.area);
+    return `<section class="em-card em-war">
+      <div class="em-war-head"><b>War for ${esc(x.areaName)}</b><small>ends in <b data-until="${esc(x.endsAt)}">${until(x.endsAt)}</b> · stake ${usd(x.stake)}</small></div>
+      <div class="em-war-score"><span class="us">[${esc(mine.tag)}] ${num(mine.points, 0)}</span>
+        <i style="--us:${((mine.points / total) * 100).toFixed(1)}%"></i><span class="them">${num(theirs.points, 0)} [${esc(theirs.tag)}]</span></div>
+      <small>${x.side === "attacker" ? "You attack" : "You defend"} · your points ${num(x.myPoints, 0)} · ${x.fighters} fighting${x.top.length ? " · top: " + x.top.slice(0, 3).map((t: J) => `${esc(t.name)} ${num(t.points, 0)}`).join(", ") : ""}</small>
+      <div class="em-btns">${here
+        ? `<button type="button" class="gold" data-act="wars/hit" data-war="${x.id}" ${cooling ? "disabled" : ""}>${cooling ? `Catch your breath <b data-until="${esc(w.nextHitAt)}">${until(w.nextHitAt)}</b>` : `Fight (−${w.hitEnergy} energy)`}</button>`
+        : mid ? `<button type="button" class="ghost" data-go-lon="${mid.lon}" data-go-lat="${mid.lat}" data-go-name="${esc(x.areaName)}">Go there to fight</button>` : ""}
+        <small class="muted">Crime crew jobs done there count too.</small></div></section>`;
+  };
+  const targets = (w.targets as J[]).map((t) => `<li><div><b>[${esc(t.tag)}] ${esc(t.name)}</b><small>influence here ${num(t.points, 0)}${t.pact ? " · you have a pact" : ""}</small></div>
+      ${t.atWar ? '<span class="em-tag bad">at war here</span>' : w.canDeclare ? `<button type="button" class="ghost bad" data-act="wars/declare" data-org="${t.id}" ${t.pact || t.atWar ? "disabled" : ""}
+        data-confirm="Declare war on ${esc(t.name)} over ${esc(w.hereName)}? It costs ${usd(w.stake)} and lasts ${w.hours} hours.">Declare war</button>` : ""}</li>`).join("");
+  return `<h4>Gang wars</h4>
+    ${(w.wars as J[]).map(war).join("") || `<p class="muted">No wars right now. Stand in a neighbourhood another gang holds to declare one${w.canDeclare ? "" : " (a leader or officer declares)"}.</p>`}
+    ${w.here && targets ? `<h5 class="em-sub">Gangs in ${esc(w.hereName)}</h5><ul class="em-rows">${targets}</ul>` : ""}
+    ${(w.past as J[]).length ? `<h5 class="em-sub">Past wars</h5><ul class="em-rows">${(w.past as J[]).map((x) => `<li><div><b>${esc(x.areaName)}</b>
+      <small>[${esc(x.attacker.tag)}] ${num(x.attacker.points, 0)} – ${num(x.defender.points, 0)} [${esc(x.defender.tag)}]</small></div>
+      <span class="em-tag ${x.winner === w.org.id ? "good" : "bad"}">${x.winner === w.org.id ? "won" : "lost"}</span></li>`).join("")}</ul>` : ""}`;
 }
 
 // ---------- events ----------

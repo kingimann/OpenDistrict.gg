@@ -50,6 +50,10 @@ let hooks: SocialHooks;
 let view: View = { tab: "friends" };
 let friends: FriendsList | null = null;
 let party: PartyStatus | null = null;
+// crew jobs (061): what the party can do together, the job running and the last result
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type J = any;
+let crew: J | null = null;
 let timer = 0;
 let busy = false;
 
@@ -112,6 +116,7 @@ async function poll(): Promise<void> {
   }
   try {
     [friends, party] = await Promise.all([Api.get<FriendsList>("/api/friends/list"), Api.get<PartyStatus>("/api/party/status")]);
+    crew = party?.party && !el("social").hidden && view.tab === "party" ? await Api.get<J>("/api/empire/crew").catch(() => crew) : null;
   } catch {
     return;   // a guest (refused), offline, or an older server
   }
@@ -270,7 +275,7 @@ function partyHtml(): string {
   const mine = p.members.find((m) => m.id === me);
   const dist = (m: (typeof p.members)[number]): string =>
     mine && mine.lon !== null && mine.lat !== null && m.lon !== null && m.lat !== null ? " · " + far(metres(mine as { lon: number; lat: number }, m as { lon: number; lat: number })) : "";
-  return `<div class="so-cols"><section class="so-col">` + invites + bonus + `<h4>Party (${p.members.length}/${p.max})</h4><ul class="so-list">${p.members.map((m) => `<li>
+  return `<div class="so-cols"><section class="so-col">` + invites + bonus + crewHtml() + `<h4>Party (${p.members.length}/${p.max})</h4><ul class="so-list">${p.members.map((m) => `<li>
       <i class="so-dot${m.online ? " on" : ""}"></i><div><b>${m.leader ? "★ " : ""}${esc(m.name)}${m.id === me ? " (you)" : ""}</b><small>level ${m.level}${m.id !== me ? dist(m) : ""}</small></div>
       ${m.id !== me ? `<span class="so-row-acts">${m.lon !== null ? `<button type="button" class="ghost small" data-meet="${m.id}">Meet</button>` : ""}
         <button type="button" class="ghost small" data-give="${m.id}">Give</button>
@@ -284,6 +289,34 @@ function partyHtml(): string {
     ${leader && leader.id !== me ? `<button type="button" class="gold small" data-meet="${leader.id}">Meet up with ${esc(leader.name)}</button>` : ""}
     <button type="button" class="ghost small bad so-leave" data-leave>Leave the party</button></section>
     <section class="so-col so-detail">${partyChatHtml()}</section></div>`;
+}
+
+const left = (iso: string): string => {
+  const s = Math.max(0, Math.round((Date.parse(iso) - Date.now()) / 1000));
+  return s >= 60 ? `${Math.ceil(s / 60)} min` : `${s} s`;
+};
+function crewHtml(): string {
+  const c = crew;
+  if (!c) return `<h4>Crew jobs</h4><p class="muted">Loading…</p>`;
+  const r = c.run, last = c.last;
+  const running = r ? `<div class="so-crew-run"><b>${esc(r.name)}</b><small>at ${esc(r.place ?? "")} with ${r.members.map(esc).join(", ")}</small>
+      <div class="so-bar"><i style="width:${Math.min(100, ((Date.now() - Date.parse(r.startedAt)) / Math.max(1, Date.parse(r.endsAt) - Date.parse(r.startedAt))) * 100).toFixed(1)}%"></i></div>
+      <small>back in ${left(r.endsAt)}</small></div>` : "";
+  const done = !r && last?.result ? `<div class="so-crew-done ${last.result.ok ? "ok" : "bad"}"><b>${esc(last.name)}: ${last.result.ok ? "it went well" : "it went wrong"}</b>
+      <small>${(last.result.members as J[]).map((m) => `${esc(m.name)} ${m.jailed ? "arrested" : money(m.pay)}`).join(" · ")}${last.result.war ? " · counted in the war" : ""}</small></div>` : "";
+  const row = (j: J): string => {
+    let act: string;
+    if (r) act = "";
+    else if (!j.levelOk) act = `<small class="muted">level ${j.level}</small>`;
+    else if (j.here) act = c.leader ? (j.present >= j.min ? `<button type="button" class="gold small" data-crew="${esc(j.code)}">Start</button>`
+        : `<small class="muted">${j.present}/${j.min} here</small>`) : `<small class="muted">the leader starts it</small>`;
+    else if (j.nearest) act = `<button type="button" class="ghost small" data-crew-go="${esc(j.code)}">Go there</button>`;
+    else act = `<small class="muted">no ${esc(String(j.kindLabels?.[0] ?? "place").toLowerCase())} near</small>`;
+    return `<li><div><b>${esc(j.name)}${j.crime ? ' <em class="so-crime">crime</em>' : ""}</b>
+      <small>${j.min}–${j.max} people · ${j.minutes} min · ${money(j.pay)} each · ${(j.kindLabels as string[]).map(esc).join(" / ")}${j.here ? " · you're here" : ""}</small></div>${act}</li>`;
+  };
+  return `<h4>Crew jobs</h4>${running}${done}
+    <ul class="so-list so-crew">${(c.jobs as J[]).map(row).join("")}</ul>`;
 }
 
 function partyChatHtml(): string {
@@ -359,6 +392,11 @@ function wire(): void {
     if (m && m.lon !== null && m.lat !== null) { closeMenu(); hooks.route({ lon: m.lon, lat: m.lat, label: m.name }); }
   });
   on("[data-give]", (b) => void giveTo(Number(b.dataset.give)));
+  on("[data-crew]", (b) => void crewStart(b.dataset.crew!));
+  on("[data-crew-go]", (b) => {
+    const j = (crew?.jobs as J[] | undefined)?.find((x) => x.code === b.dataset.crewGo);
+    if (j?.nearest) { closeMenu(); hooks.route({ lon: j.nearest.lon, lat: j.nearest.lat, label: j.nearest.name }); }
+  });
   on("[data-giveslot]", (b) => void partyDo("give", { to: view.give, slot: Number(b.dataset.giveslot) }));
   const share = el<HTMLInputElement>("so-share");
   share?.addEventListener("change", () => void friendsDo("privacy", { shareLocation: share.checked }));
@@ -384,6 +422,15 @@ function wire(): void {
     const n = Math.floor(Number(el<HTMLInputElement>("so-amount").value));
     if (n > 0) void partyDo("give", { to: view.give, cash: n });
   });
+}
+
+async function crewStart(job: string): Promise<void> {
+  const r = await call<J>("/api/empire/crew/start", { job });
+  if (!r) return;
+  crew = r;
+  if (r.line) hooks.toast(r.line, "good");
+  await poll();
+  draw();
 }
 
 async function card(id: number): Promise<void> {

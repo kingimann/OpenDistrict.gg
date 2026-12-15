@@ -235,6 +235,15 @@ body:has(#phone:not([hidden])) #toasts { top: 12px; bottom: auto; z-index: 36; }
 .so-bonus b { color: var(--text); }
 .so-bonus.on { border-style: solid; border-color: rgba(76,154,98,.6); background: rgba(76,154,98,.12); }
 .so-bonus.on b { color: var(--ok); }
+.so-crew-run, .so-crew-done { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; margin: 4px 0 8px; border-radius: 10px;
+  background: var(--surface-2); border: 1px solid var(--line); font-size: 13px; }
+.so-crew-run small, .so-crew-done small { color: var(--muted); }
+.so-crew-done.ok { border-color: rgba(76,154,98,.6); } .so-crew-done.bad { border-color: rgba(201,74,74,.6); }
+.so-bar { height: 6px; border-radius: 4px; background: var(--surface-3); overflow: hidden; }
+.so-bar i { display: block; height: 100%; background: var(--gold); }
+.so-crime { font-style: normal; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: #e07a7a; border: 1px solid rgba(201,74,74,.5);
+  border-radius: 4px; padding: 0 4px; margin-left: 4px; vertical-align: 2px; }
+.so-crew li small { white-space: normal; }
 .so-leave { margin-top: 14px; }
 .so-detail .so-thread { max-height: 52vh; }
 .so-detail .so-thread.party { max-height: 52vh; margin-top: 0; border-top: 0; padding-top: 0; min-height: 200px; }
@@ -354,6 +363,13 @@ p.em-miss button { margin-left: auto; }
 .em-online { border-color: rgba(108, 91, 209, 0.5); background: rgba(108, 91, 209, 0.12); }
 .em-online .em-pin { color: #9d8cf0; }
 #empire section.em-terms, .em-terms { display: grid; text-align: left; justify-items: start; grid-template-columns: 1fr auto; gap: 14px 24px; align-items: center; margin-bottom: 12px; }
+.em-war { display: flex; flex-direction: column; gap: 8px; border-color: rgba(201,74,74,.45); }
+.em-war-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.em-war-head > b { font-size: 16px; }
+.em-war-score { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; font-weight: 700; }
+.em-war-score i { height: 10px; border-radius: 6px; background: linear-gradient(90deg, var(--gold) var(--us), #a03a3a var(--us)); }
+.em-war-score .us { color: var(--gold-hi); } .em-war-score .them { color: #e07a7a; }
+.em-sub { margin: 14px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
 .em-terms small { color: var(--gold); text-transform: uppercase; letter-spacing: .1em; font-size: 11px; }
 .em-terms b { display: block; font-size: 18px; }
 .em-terms p { margin: 4px 0 0; }
