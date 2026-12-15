@@ -806,19 +806,6 @@ export function bankRoom(name: string): Room {
       paint: (ctx) => { cyl(ctx, 9.8, 6.7, 0.14, 0, 0.42, "#6d7378"); disc(ctx, 9.8, 6.7, 0.42, 0.11, "#2a2c30"); } },
     plant(1.0, 2.9, 3), plant(10.4, 3.2, 7), plant(0.8, 8.6, 11), plant(10.4, 8.4, 5),
   ];
-  const lamps: Array<[number, number]> = [[4.3, 2.05], [6.7, 2.05]];
-  // pendant lamps over the counter: drawn in their place, so whoever stands in front of one hides it
-  for (const [x, y] of lamps) things.push({ x: x - 0.25, y: y - 0.25, w: 0.5, d: 0.5, h: 0.3, z: 2.55, top: "#1f3a2e", bare: true, solid: false,
-    paint: (ctx) => {
-      line(ctx, [P(x, y, 3.4), P(x, y, 2.8)], "#3a3a3a", 1);
-      const [sx, sy] = P(x, y, 2.8), r = TW * 0.2;
-      const g = ctx.createRadialGradient(sx, sy + r * 0.3, 0, sx, sy + r * 0.3, r * 2.2);
-      g.addColorStop(0, "rgba(255,236,180,.45)"); g.addColorStop(1, "rgba(255,236,180,0)");
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy + r * 0.3, r * 2.2, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(sx - r * 0.25, sy); ctx.lineTo(sx + r * 0.25, sy); ctx.lineTo(sx + r, sy + r * 0.55); ctx.lineTo(sx - r, sy + r * 0.55); ctx.closePath();
-      ctx.fillStyle = "#1f3a2e"; ctx.fill();
-      ctx.beginPath(); ctx.ellipse(sx, sy + r * 0.55, r, r * 0.22, 0, 0, Math.PI * 2); ctx.fillStyle = "#fff2c8"; ctx.fill();
-    } });
   return {
     name, kind: "bank", w: 11, d: 9, wallH: 3,
     floor: ["#e8e2d6", "#d3cbba"], wall: "#ece5d5", wallLow: "#6e4d33", trim: gold,
@@ -841,8 +828,8 @@ export function bankRoom(name: string): Room {
       ft(ctx, 4.65, 4.1, 6.35, 7.95, 0, gold);
       ft(ctx, 4.72, 4.17, 6.28, 7.88, 0, "#7d2a38");
       for (let k = 0; k < 4; k++) ft(ctx, 5.35, 4.6 + k * 0.85, 5.65, 4.9 + k * 0.85, 0, "rgba(201,168,74,.55)");
-      // light pools under the lamps
-      for (const [x, y] of [...lamps.map(([a, b]): [number, number] => [a, b + 1.0]), [8.55, 6.0] as [number, number]]) {
+      // a pool of light by the loans desk
+      for (const [x, y] of [[8.55, 6.0] as [number, number]]) {
         const [sx, sy] = P(x, y);
         const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, TW * 1.1);
         g.addColorStop(0, "rgba(255,236,190,.22)"); g.addColorStop(1, "rgba(255,236,190,0)");
