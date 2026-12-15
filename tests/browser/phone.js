@@ -26,9 +26,11 @@ const PSQL = (q) => execFileSync('psql', ['-qtA', '-h', '127.0.0.1', '-U', 'open
   PSQL(`UPDATE players SET cash = 10000, loc = (SELECT centroid FROM properties WHERE id = 4), home_property_id = 2 WHERE id = ${me.id};
         INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'phone', 4, 'Handset Line', centroid, 'test' FROM properties WHERE id = 4
         ON CONFLICT (property_id) DO UPDATE SET kind = 'phone'; UPDATE venue_kinds SET opens = 0, closes = 24 WHERE code = 'phone'`);
-  await p.waitForSelector('#btn-phone:not([hidden])', { timeout: 10000 });
+  await p.reload(); await p.waitForSelector('#stats:not([hidden])');   // with a start place: no start dialog
+  await p.waitForSelector('#splash', { state: 'detached', timeout: 20000 });
+  await p.waitForSelector('#btn-phone:not([hidden])', { state: 'attached', timeout: 10000 });   // (a phone: the tab bar's Phone tab instead)
   const shot = (name) => p.screenshot({ path: `${out}/phone-${size}-${name}.png` });
-  await p.click('#btn-phone'); await p.waitForSelector('#phone:not([hidden]) .ph-models');
+  await p.click(((await p.isVisible('#tabbar')) ? '#tabbar [data-tab=phone]' : '#btn-phone')); await p.waitForSelector('#phone:not([hidden]) .ph-models');
   const models = await p.$$eval('.ph-models li b', (l) => l.map((x) => x.textContent));
   console.log('no phone: models', models.join(', '));
   await shot('0-none');
@@ -68,13 +70,13 @@ const PSQL = (q) => execFileSync('psql', ['-qtA', '-h', '127.0.0.1', '-U', 'open
   await p.click('.ph-under [data-k=charge]');
   await p.waitForFunction(() => /charge it/.test(document.getElementById('toasts').textContent), null, { timeout: 5000 });
   PSQL(`UPDATE player_phones SET battery = 0 WHERE player_id = ${me.id} AND state = 'held'`);
-  await p.click('.ph-under [data-k=close]'); await p.click('#btn-phone'); await p.waitForSelector('.ph-msg.dead');
+  await p.click('.ph-under [data-k=close]'); await p.click(((await p.isVisible('#tabbar')) ? '#tabbar [data-tab=phone]' : '#btn-phone')); await p.waitForSelector('.ph-msg.dead');
   await shot('7-dead');
   PSQL(`UPDATE players SET loc = (SELECT centroid FROM properties WHERE id = 2) WHERE id = ${me.id}`);
   await p.click('.ph-under [data-k=charge]'); await p.waitForSelector('.ph-under [data-k=unplug]');
   console.log('charging at home:', (await p.textContent('.ph-info')).trim());
   PSQL(`UPDATE player_phones SET battery = 60, condition = 0, state = 'broken', charging_since = NULL WHERE player_id = ${me.id} AND state = 'held'`);
-  await p.click('.ph-under [data-k=close]'); await p.click('#btn-phone'); await p.waitForSelector('.ph-crack');
+  await p.click('.ph-under [data-k=close]'); await p.click(((await p.isVisible('#tabbar')) ? '#tabbar [data-tab=phone]' : '#btn-phone')); await p.waitForSelector('.ph-crack');
   await shot('8-broken');
   console.log('broken:', (await p.textContent('.ph-msg')).trim().replace(/\s+/g, ' '));
   await p.click('.ph-under [data-k=close]');

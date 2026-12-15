@@ -36,6 +36,9 @@ const centre = async (p, sel) => { const b = await (await p.$(sel)).boundingBox(
       await p.touchscreen.tap(x, y); await p.waitForTimeout(120); await p.touchscreen.tap(x, y);
     };
     const line = () => p.textContent('#inv-line');
+    // a phone has the tab bar (client/src/tabbar.ts) in place of the bag button and the menu's close button
+    const invBtn = async () => (await p.isVisible('#tabbar')) ? '#tabbar [data-tab=bag]' : '#btn-inv';
+    const closeBtn = async () => (await p.isVisible('#tabbar')) ? '#tabbar [data-tab=map]' : '#gm-close';
     try {
       await p.goto((process.env.BASE || 'http://127.0.0.1:18080') + '/?street=off'); await p.waitForSelector('#auth[open]');
       await p.fill('#auth-user', 'packer' + Date.now() % 100000); await p.fill('#auth-pass', 'packer-password-1');
@@ -44,9 +47,9 @@ const centre = async (p, sel) => { const b = await (await p.$(sel)).boundingBox(
       await p.evaluate(async (t) => fetch('/api/travel/place', { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify({ lon: -79.38395, lat: 43.6499 }) }), token);
       await p.reload(); await p.waitForSelector('#stats:not([hidden])');
       // your own inventory: what you stand up in, the pockets that gives
-      await p.click('#btn-inv'); await p.waitForSelector('#inv:not([hidden]) .grid');
+      await p.click(await invBtn()); await p.waitForSelector('#inv:not([hidden]) .grid');
       console.log(dev, 'own:', await p.$$eval('#inv .inv-me .grid .slot', (l) => l.length), 'slots |', (await p.textContent('#inv .inv-weight')).trim());
-      await p.click('#gm-close');
+      await p.click(await closeBtn());
       // the store's card: Shop
       await p.fill('#search-input', 'P-2'); await p.waitForSelector('#search-results li[data-kind]'); await p.click('#search-results li[data-kind]');
       await p.waitForSelector('#panel .prop-head'); await p.click('#panel-close');
@@ -74,13 +77,13 @@ const centre = async (p, sel) => { const b = await (await p.$(sel)).boundingBox(
       await p.waitForSelector('#inv .inv-me .thing[data-kind=water]', { timeout: 10000 });
       await p.waitForTimeout(400);
       await p.screenshot({ path: `${out}/inventory-2-bought-${dev}.png` });
-      await p.click('#gm-close');
+      await p.click(await closeBtn());
       // drop it on the ground, then pick it up again from "Nearby"
-      await p.click('#btn-inv'); await p.waitForSelector('#inv:not([hidden]) .inv-me .thing[data-kind=water]');
+      await p.click(await invBtn()); await p.waitForSelector('#inv:not([hidden]) .inv-me .thing[data-kind=water]');
       await p.$eval('#inv .inv-sec.pockets', (e) => e.scrollIntoView({ block: 'start' }));   // (a phone: scrolled to the grid)
       await dragTo('#inv .inv-me .thing[data-kind=water]', '#inv .inv-drop');
       await p.waitForFunction(() => !document.querySelector('#inv .inv-me .thing[data-kind=water]'), null, { timeout: 10000 });
-      await p.click('#gm-close'); await p.click('#btn-inv');
+      await p.click(await closeBtn()); await p.click(await invBtn());
       await p.waitForSelector('#inv [data-open]', { timeout: 10000 });
       await p.click('#inv [data-open]'); await p.waitForSelector('#inv .inv-other .thing[data-kind=water]');
       await p.click('#inv-takeall');

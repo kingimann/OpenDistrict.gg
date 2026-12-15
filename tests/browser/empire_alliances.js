@@ -36,10 +36,15 @@ const check = (cond, what) => { if (!cond) { console.error('FAIL', what); proces
     method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json(), [P.token, path, body]);
   const toast = (p) => p.evaluate(() => document.getElementById('toasts').textContent.replace(/\s+/g, ' ').trim());
   const openTab = async (p) => {
-    if (await p.isHidden('#empire')) await p.click('#btn-empire');
-    await p.waitForSelector('#gm:not([hidden]) [data-tab=alliances]', { timeout: 15000 });
-    await p.click('[data-tab=overview]');
-    await p.click('[data-tab=alliances]'); await p.waitForSelector('[data-tab=alliances].on');
+    if (await p.isVisible('#tabbar')) {   // a phone: the section from More (client/src/tabbar.ts)
+      await p.click('#tabbar [data-tab=more]'); await p.click('#more [data-sec=alliances]');
+      await p.waitForSelector('#gm:not([hidden])[data-section=alliances]', { timeout: 15000 });
+    } else {
+      if (await p.isHidden('#empire')) await p.click('#btn-empire');
+      await p.waitForSelector('#gm:not([hidden]) [data-tab=alliances]', { timeout: 15000 });
+      await p.click('[data-tab=overview]');
+      await p.click('[data-tab=alliances]'); await p.waitForSelector('[data-tab=alliances].on');
+    }
     await p.waitForFunction(() => !/Loading/.test(document.querySelector('#empire .em-body')?.textContent || 'Loading'));
   };
   const n = Date.now() % 100000;

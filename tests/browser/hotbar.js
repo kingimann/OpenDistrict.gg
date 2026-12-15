@@ -16,6 +16,9 @@ const fail = (m) => { throw new Error(m); };
   const b = await chromium.launch();
   for (const [dev, vp, o] of [['desktop', { width: 1280, height: 800 }, {}], ['phone', { width: 390, height: 844 }, { isMobile: true, hasTouch: true }]]) {
     const p = await b.newPage({ viewport: vp, ...o });
+    // a phone has the tab bar (client/src/tabbar.ts) in place of the bag button and the menu's close button
+    const invBtn = async () => (await p.isVisible('#tabbar')) ? '#tabbar [data-tab=bag]' : '#btn-inv';
+    const closeBtn = async () => (await p.isVisible('#tabbar')) ? '#tabbar [data-tab=map]' : '#gm-close';
     const errs = []; p.on('pageerror', e => errs.push(e.message));
     p.on('console', m => { if (m.type() === 'error' && !/40[0-9]/.test(m.text())) errs.push(m.text()); });
     p.on('dialog', d => { errs.push('browser dialog: ' + d.message()); d.dismiss().catch(() => {}); });
@@ -91,7 +94,7 @@ const fail = (m) => { throw new Error(m); };
       console.log(dev, 'cap worn:', item(id, -1));
       if (item(id, -1) !== 'cap 1') fail('the cap was not put on');
       // drag from the bar into the open inventory, and back
-      await p.click('#btn-inv'); await p.waitForSelector('#inv:not([hidden]) .grid');
+      await p.click(await invBtn()); await p.waitForSelector('#inv:not([hidden]) .grid');
       const last = 5;   // the last pocket, in the open inventory (067: the pockets are the hotbar)
       await dragTo('#hotbar .thing[data-slot="0"]', `#inv .inv-me .grid .slot[data-slot="${last}"]`);
       await p.waitForFunction((s) => !!document.querySelector(`#inv .inv-me .grid .thing[data-slot="${s}"]`), last, { timeout: 10000 });
@@ -104,8 +107,8 @@ const fail = (m) => { throw new Error(m); };
       if (item(id, 2) !== 'water 2') fail('the drag back onto the hotbar did not move it');
       // (a phone: Chrome's touch emulation drops the first click after these two scripted drags in a row; each drag on
       // its own, followed by a tap, clicks normally, checked separately, so a second tap here is the emulation's)
-      await tap('#gm-close'); await p.waitForTimeout(600);
-      if (cdp && !(await p.$eval('#gm', (e) => e.hidden))) await tap('#gm-close');
+      await tap(await closeBtn()); await p.waitForTimeout(600);
+      if (cdp && !(await p.$eval('#gm', (e) => e.hidden))) await tap(await closeBtn());
       await p.waitForSelector('#inv', { state: 'hidden' });
       // the colour key: in the map key panel now
       await tap('#btn-legend');
