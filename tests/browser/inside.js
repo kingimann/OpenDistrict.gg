@@ -1,6 +1,7 @@
 // Browser test of going inside a place (client/src/visit.ts, interior.ts): at a bank, its card offers "Go inside",
 // which opens a pop-up over the map with the bank's 2.5D room. Tapping a counter walks the character there first (round
-// the queue rope); the teller takes a deposit, the ATM pays out cash and the loans desk leads to the bank's offers. All
+// the queue rope); the teller takes a deposit, the ATM pays out cash (debit) or an advance (credit), the loans desk lends and
+// issues credit cards, and the teller takes the card's payment and moves savings. All
 // the money moves are the server's (POST /api/places/use). Screenshots go to the folder given as the first argument
 // (desktop, and a phone with "phone" as the second). Fails on any page error.
 const { chromium } = require('playwright');
@@ -157,16 +158,66 @@ PSQL("UPDATE settings SET value = '1' WHERE key = 'start.radius_m'");   // no st
       await p.waitForFunction(() => /cold water/.test(document.querySelector('#vi-sheet .vi-line')?.textContent || ''), null, { timeout: 10000 });
       console.log(dev, 'water:', (await p.textContent('#vi-sheet .vi-line')).trim());
       await p.screenshot({ path: `${out}/inside-4b-water-${dev}.png` });
-      // the loans desk leads to the bank's offers in the game menu
+      // the loans desk: this bank's loans (borrow one), then a credit card (approved on the score: an item, and a limit)
       await p.click('#vi-sheet [data-close]');
-      await tap(await thing('Loans & savings'));
-      await p.waitForSelector('#vi-sheet:not([hidden]) [data-act=menu]', { timeout: 10000 });
+      await tap(await thing('Loans & credit'));
+      await p.waitForSelector('#vi-sheet:not([hidden]) .vi-tabs [data-tab=loans].on', { timeout: 10000 });
+      await p.waitForSelector('#vi-sheet [data-borrow]', { timeout: 10000 });
+      const offers = await p.$$eval('#vi-sheet .vi-offer b', (l) => l.map((x) => x.textContent.trim()));
+      console.log(dev, 'loans here:', offers.join(', '));
+      await p.fill('#vi-sheet input', '500');
+      await p.click('#vi-sheet [data-borrow]:not([disabled])');
+      await p.waitForFunction(() => /\$500 at /.test(document.querySelector('#vi-sheet .vi-line')?.textContent || ''), null, { timeout: 10000 });
+      console.log(dev, 'borrowed:', (await p.textContent('#vi-sheet .vi-line')).trim());
       await p.screenshot({ path: `${out}/inside-5-loans-${dev}.png` });
-      await p.click('#vi-sheet [data-act=menu]');
-      await p.waitForSelector('#gm:not([hidden])', { timeout: 5000 });
-      console.log(dev, 'loans desk opened the menu at:', (await p.textContent('#gm-title')).trim());
-      await p.keyboard.press('Escape');
-      await p.waitForSelector('#gm', { state: 'hidden', timeout: 5000 }).catch(() => {});
+      await p.click('#vi-sheet [data-tab=card]');
+      await p.waitForSelector('#vi-sheet [data-bank=card_apply]');
+      console.log(dev, 'card offer:', (await p.textContent('#vi-sheet .vi-line')).trim());
+      await p.click('#vi-sheet [data-bank=card_apply]');
+      await p.waitForFunction(() => /^Approved!/.test(document.querySelector('#vi-sheet .vi-line')?.textContent || ''), null, { timeout: 10000 });
+      console.log(dev, 'card:', (await p.textContent('#vi-sheet .vi-line')).trim(), '|', (await p.textContent('#vi-sheet .vi-acct')).replace(/\s+/g, ' ').trim());
+      if (PSQL(`SELECT count(*) FROM inv_items i JOIN inventories v ON v.id = i.inventory_id WHERE v.player_id = ${id} AND i.kind = 'credit_card'`) !== '1') throw new Error('the credit card should be in the pockets');
+      await p.screenshot({ path: `${out}/inside-6-card-${dev}.png` });
+      // a cash advance at the ATM, on the card
+      await p.click('#vi-sheet [data-close]');
+      await tap(await thing('ATM'));
+      await p.waitForSelector('#vi-sheet:not([hidden]) [data-tab=credit]', { timeout: 10000 });
+      await p.click('#vi-sheet [data-tab=credit]');
+      await p.click('#vi-sheet [data-adv="20"]');
+      await p.waitForFunction(() => /Cash advance: \$20/.test(document.querySelector('#vi-sheet .vi-line')?.textContent || ''), null, { timeout: 10000 });
+      console.log(dev, 'ATM credit:', (await p.textContent('#vi-sheet .vi-line')).trim());
+      // the teller: the card's bill paid from chequing; savings
+      await p.click('#vi-sheet [data-close]');
+      await tap(await thing('Window 1'));
+      await p.waitForSelector('#vi-sheet:not([hidden]) [data-tab=card]', { timeout: 10000 });
+      await p.click('#vi-sheet [data-tab=card]');
+      await p.waitForSelector('#vi-sheet [data-bank=card_pay]', { timeout: 10000 });
+      console.log(dev, 'the bill:', (await p.textContent('#vi-sheet .vi-acct')).replace(/\s+/g, ' ').trim());
+      await p.click('#vi-sheet [data-chip]:nth-child(2)');   // all of it
+      await p.click('#vi-sheet [data-bank=card_pay]');
+      await p.waitForFunction(() => /Paid \$/.test(document.querySelector('#vi-sheet .vi-line')?.textContent || ''), null, { timeout: 10000 });
+      console.log(dev, 'paid:', (await p.textContent('#vi-sheet .vi-line')).trim());
+      await p.click('#vi-sheet [data-tab=savings]');
+      await p.waitForSelector('#vi-sheet .vi-acct', { timeout: 10000 });
+      console.log(dev, 'savings:', (await p.textContent('#vi-sheet .vi-line')).trim());
+      await p.screenshot({ path: `${out}/inside-7-savings-${dev}.png` });
+      // the statement: every move on chequing, newest first
+      await p.click('#vi-sheet [data-tab=history]');
+      await p.waitForSelector('#vi-sheet .vi-hist > div', { timeout: 10000 });
+      const hist = await p.$$eval('#vi-sheet .vi-hist > div', (l) => l.map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
+      console.log(dev, 'history:', hist.slice(0, 5).join(' | '));
+      for (const want of ['Deposit', 'Withdrawal', 'Loan', 'Credit card payment']) if (!hist.some((h) => h.startsWith(want))) throw new Error('no ' + want + ' on the statement');
+      await p.screenshot({ path: `${out}/inside-8-history-${dev}.png` });
+      // an overdraft, applied for at the desk (the score decides)
+      await p.click('#vi-sheet [data-close]');
+      await tap(await thing('Loans & credit'));
+      await p.waitForSelector('#vi-sheet:not([hidden]) [data-tab=od]', { timeout: 10000 });
+      await p.click('#vi-sheet [data-tab=od]');
+      PSQL(`UPDATE player_empire SET credit = 85 WHERE player_id = ${id}`);   // a good score, for a yes
+      await p.click('#vi-sheet [data-bank=od_apply]');
+      await p.waitForFunction(() => /^Approved! You can go up to/.test(document.querySelector('#vi-sheet .vi-line')?.textContent || ''), null, { timeout: 10000 });
+      console.log(dev, 'overdraft:', (await p.textContent('#vi-sheet .vi-line')).trim(), '|', (await p.textContent('#vi-sheet .vi-acct')).replace(/\s+/g, ' ').trim());
+      await p.screenshot({ path: `${out}/inside-9-overdraft-${dev}.png` });
       // leaving closes the pop-up and the map is back
       await p.click('#vi-leave');
       await p.waitForSelector('#visit', { state: 'detached' });

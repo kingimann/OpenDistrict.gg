@@ -657,7 +657,7 @@ export function bankRoom(name: string): Room {
         fx(ctx, 0.81, 4.15, 4.8, 0.55, 0.6, "#0b0d10");
       } },
     // the loans desk: a top, a modesty panel, a screen, a keyboard, papers, a lamp and a name plate
-    { x: 7.6, y: 5.6, w: 1.9, d: 0.8, h: 0.72, top: shade(wood, -0.1), side: dark, front: shade(dark, -0.2), use: "loans", label: "Loans & savings", stand: [8.85, 7.15],
+    { x: 7.6, y: 5.6, w: 1.9, d: 0.8, h: 0.72, top: shade(wood, -0.1), side: dark, front: shade(dark, -0.2), use: "loans", label: "Loans & credit", stand: [8.85, 7.15],
       paint: (ctx) => { fy(ctx, 6.4, 7.75, 9.35, 0.12, 0.6, shade(dark, 0.1)); } },
     { x: 7.55, y: 5.55, w: 2.0, d: 0.9, h: 0.06, z: 0.72, top: "#8f6440", side: "#6f4b2f", front: "#5e3f27", solid: false },
     { x: 8.3, y: 5.7, w: 0.6, d: 0.08, h: 0.4, z: 0.86, top: "#2b2f36", side: "#22252b", front: "#1a1c21", solid: false },

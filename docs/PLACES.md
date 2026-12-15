@@ -87,6 +87,24 @@ be 2.5 d", "I want it to be a pop up mini game not a full screen game".
 * **Things to use (072):** the water cooler (thirst +15, once every 10 minutes) and the bench (energy +8, once every 15
   minutes) are the server's (`POST /api/places/use` actions `water` and `rest`, in person; which places have them:
   `inside.water_kinds`, `inside.rest_kinds`); the leaflet stand has the bank's leaflets.
+* **The whole bank, in the room (073, 074):** the teller has tabs: **Chequing** (deposit, withdraw, balance, a new
+  debit card), **Savings** (between chequing and this bank's savings, when it keeps them), **Card** (the credit card's
+  bill: pay the minimum or all of it from chequing) and **History** (the statement: every move on chequing with what
+  it was for, newest first). The loans desk: **Loans** (this bank's offers with rate, term and limit; borrow; repay),
+  **Credit card** (apply; limit, owed, available; replace; cancel) and **Overdraft** (apply; limit, used; cancel). The
+  ATM: **Debit** (cash out with the debit card) and **Credit** (a cash advance on the credit card).
+  * Credit cards (073): approved at `card.min_score` (580) and up, the limit growing with the score
+    (`card.limit_base` + `card.limit_per_point` × points over, at most `card.limit_max`); an item in the pockets.
+    A purchase that cash and chequing cannot cover goes on the card when it is on you (`money_pay`); a cash advance
+    costs `card.advance_fee` (5 %). Interest `card.rate_day` (0.4 %) a day; a statement every `card.statement_days`
+    (7) with a minimum (`card.min_pay_share` 10 %, at least `card.min_pay` $20); missing it adds `card.late_fee`
+    ($25) and costs `card.late_credit` (4) credit; paying it off builds credit.
+  * Overdrafts (074): approved at `od.min_score` (600) and up, limit `od.limit_base` + `od.limit_per_point` × points
+    over (at most `od.limit_max`). Withdrawals and purchases may take chequing below zero down to the limit (a trigger
+    replaces the old `bank >= 0` check with "not below minus your overdraft"); `od.rate_day` (0.3 %) a day on what is
+    overdrawn. Cancelled only when back at zero or above.
+  * The statement (074): a trigger keeps every change to chequing in `bank_txns` (amount, balance after, time); what it
+    was for comes from the ledger lines of the same transaction.
 * **Next:** the store (shelves to the till) and the gym (equipment for each stat, the session shown as the workout).
 
 Tests: `tests/inside_test.sh` (072: cooler, bench, account, card, ATM). `tests/browser/inside.js` (desktop and phone): talking to the guard, a customer and a teller, opening an account and getting the card, the card's Go inside, walking to window 2 round the rope, a deposit,
