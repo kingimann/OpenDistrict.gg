@@ -426,6 +426,19 @@ export interface InvItem {
   qty: number;
   price: number | null;
 }
+export interface StoreDeal {
+  kind: string;
+  label: string;
+  off: number;
+}
+export interface StoreInfo {
+  tier: string;
+  tierLabel: string;
+  blurb: string;
+  priceLevel: number;
+  buyback: number;
+  deal: StoreDeal | null;
+}
 export interface Inventory {
   id: number;
   kind: string;
@@ -435,6 +448,7 @@ export interface Inventory {
   weightG: number;
   speed: number | null;
   items: InvItem[];
+  store: StoreInfo | null;
 }
 export interface Vitals {
   health: number;

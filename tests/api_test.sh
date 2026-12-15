@@ -389,7 +389,8 @@ PH=$(echo "$BL" | field '["perHour"]')
 PSQL "UPDATE properties SET bills_paid_until = now() - interval '2 hours' WHERE id = 2" >/dev/null
 CASH1=$(PSQL "SELECT cash FROM players WHERE id = $LID"); PSQL "SELECT run_bills(100)" >/dev/null; PSQL "SELECT run_bills(100)" >/dev/null
 ok "$(python3 -c "print(abs(($CASH1 - $(PSQL "SELECT cash FROM players WHERE id = $LID")) - 2 * $PH) <= 2)")|$(PSQL "SELECT count(*) FROM ledger WHERE player_id = $LID AND kind = 'bills'")" "True|1" "two hours of bills are paid from cash, once (a second run charges nothing)"
-PSQL "UPDATE players SET cash = 0 WHERE id = $LID; UPDATE properties SET bills_paid_until = now() - interval '3 hours' WHERE id = 2" >/dev/null
+# nothing in the pockets or the bank (bills are paid from either: 062)
+PSQL "UPDATE players SET cash = 0, bank = 0 WHERE id = $LID; UPDATE properties SET bills_paid_until = now() - interval '3 hours' WHERE id = 2" >/dev/null
 PSQL "SELECT run_bills(100)" >/dev/null
 ok "$(PSQL "SELECT bills_owed > 0, overdue_since IS NOT NULL, condition FROM properties WHERE id = 2")|$(PSQL "SELECT count(*) FROM events WHERE player_id = $LID AND kind = 'bills.overdue'")" "t|t|94|1" "unpaid: the bill is owed, the condition falls (2 an hour) and the owner is warned"
 PSQL "UPDATE properties SET overdue_since = now() - interval '7 hours', bills_paid_until = now() - interval '2 minutes' WHERE id = 2" >/dev/null
@@ -403,7 +404,7 @@ ok "$(PSQL "SELECT lien FROM properties WHERE id = 2")|$(code "$(bpost /api/prop
 PSQL "UPDATE players SET cash = 1000000 WHERE id = $LID" >/dev/null
 R=$(bpost /api/properties/2/pay '{"key":"bills-pay-00001"}')
 ok "$(code "$R")|$(body "$R" | python3 -c "import sys,json; b=json.load(sys.stdin); print(b['owed'], b['lien'], b['utilitiesOff'])")" "200|0 False False" "paying what is owed lifts the lien and turns the utilities back on"
-PSQL "UPDATE players SET cash = 0 WHERE id = $LID; UPDATE properties SET bills_owed = 500, overdue_since = now() - interval '73 hours', bills_paid_until = now() - interval '2 minutes' WHERE id = 2" >/dev/null
+PSQL "UPDATE players SET cash = 0, bank = 0 WHERE id = $LID; UPDATE properties SET bills_owed = 500, overdue_since = now() - interval '73 hours', bills_paid_until = now() - interval '2 minutes' WHERE id = 2" >/dev/null
 PSQL "SELECT run_bills(100)" >/dev/null
 ok "$(PSQL "SELECT owner_player_id IS NULL FROM properties WHERE id = 2")|$(PSQL "SELECT count(*) FROM property_seizures WHERE player_id = $LID")|$(PSQL "SELECT count(*) FROM events WHERE player_id = $LID AND kind = 'property.seized'")" "t|1|1" "72 hours overdue: the city seizes it"
 # repair and renovate: in person, cost money and time
@@ -1121,6 +1122,9 @@ ok "$(pl nearest '{"kind":"hospital"}' | jq -r .error)" "none near here" "none o
 echo "the inventory (032): pockets, clothes and bags, weight, buying and selling, dropping and taking"
 iv() { curl -sS -XPOST "$B/api/inv/$1" -H "$J" -H "$SA" -d "$2"; }
 PSQL "UPDATE settings SET value = '300' WHERE key = 'places.reach_m'; UPDATE venue_kinds SET opens = 0, closes = 24; UPDATE venues SET kind = 'shop' WHERE id = $BANK" >/dev/null
+# a store at the usual prices with no per-item difference and no deal (each store has its own: 065, checked in finance_test)
+PSQL "INSERT INTO store_profiles (venue_id, tier, price_mult, buyback) VALUES ($BANK, 'regular', 1, 1) ON CONFLICT (venue_id) DO UPDATE SET tier = 'regular', price_mult = 1, buyback = 1;
+      UPDATE settings SET value = '0' WHERE key IN ('store.item_spread', 'store.deal_off')" >/dev/null
 R=$(iv kinds '{}'); echo "$R" | keep ItemKinds
 ok "$(echo "$R" | jq -c '[(.kinds | length > 20), ([.kinds[] | select(.equip == "back") | .code] | join(","))]')" '[true,"small_backpack,large_backpack"]' "our own kinds of things, bags worn on the back"
 R=$(iv me '{}'); echo "$R" | keep InvView

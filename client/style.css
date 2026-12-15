@@ -419,6 +419,12 @@ dialog.start input { display: block; width: 100%; margin: var(--s3) 0 var(--s2);
 #inv .inv-drop.over { border-color: var(--blood-hi); color: var(--red-text); }
 #inv .inv-near { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 #inv .inv-near h3 { width: 100%; }
+#inv .inv-store { margin: -4px 0 8px; font-size: 12px; color: var(--muted); }
+#inv .inv-store .tag { display: inline-block; padding: 1px 7px; border-radius: 9px; border: 1px solid var(--line, rgba(255,255,255,.18)); margin-right: 4px; color: var(--text, #eee); }
+#inv .inv-store .tag.budget { color: #7fd49a; border-color: rgba(127,212,154,.45); }
+#inv .inv-store .tag.premium { color: #e8c46a; border-color: rgba(232,196,106,.5); }
+#inv .inv-store .good { color: #7fd49a; } #inv .inv-store .bad { color: #f08a7a; }
+#inv .inv-store .deal { color: #e8c46a; font-weight: 600; }
 #inv #inv-takeall { margin-top: var(--s3); width: 100%; }
 #inv .inv-line { margin: var(--s2) 0 0; font-size: 13px; color: var(--muted); min-height: 1em; }
 #btn-legend { position: fixed; right: var(--s4); bottom: 118px; z-index: 4; background: var(--surface); width: 44px; height: 44px; }

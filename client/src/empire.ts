@@ -18,11 +18,11 @@ export interface EmpireHooks {
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type J = any;
-type Tab = "daily" | "overview" | "activities" | "staff" | "businesses" | "market" | "vehicles" | "research" | "hq" | "bank"
+type Tab = "daily" | "overview" | "activities" | "staff" | "businesses" | "market" | "vehicles" | "research" | "hq" | "bank" | "stocks"
   | "contracts" | "goals" | "territory" | "alliances" | "crafting" | "franchise" | "property";
 const TABS: [Tab, string][] = [["daily", "Daily"], ["overview", "Empire"], ["activities", "Jobs"], ["staff", "Staff"],
   ["businesses", "Business"], ["market", "Market"], ["vehicles", "Vehicles"], ["research", "Research"], ["hq", "HQ"],
-  ["bank", "Bank"], ["contracts", "Contracts"], ["goals", "Goals"], ["territory", "Turf"], ["alliances", "Diplomacy"], ["crafting", "Craft"], ["franchise", "Franchise"], ["property", "Property"]];
+  ["bank", "Bank"], ["stocks", "Stocks"], ["contracts", "Contracts"], ["goals", "Goals"], ["territory", "Turf"], ["alliances", "Diplomacy"], ["crafting", "Craft"], ["franchise", "Franchise"], ["property", "Property"]];
 
 const esc = (s: unknown): string => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const usd = (n: number): string => {
@@ -272,6 +272,7 @@ function html(t: Tab, d: J): string {
     case "research": return researchHtml(d);
     case "hq": return hqHtml(d);
     case "bank": return bankHtml(d);
+    case "stocks": return stocksHtml(d);
     case "contracts": return contractsHtml(d);
     case "goals": return goalsHtml(d);
     case "territory": return territoryHtml(d);
@@ -651,13 +652,37 @@ function marketHtml(d: J): string {
   return `
     ${online ? `<p class="em-at em-online">${phoneIcon()} Trading online on your <b>${esc(d.phone ?? "phone")}</b> · legal goods only: contraband goes through a pawn shop</p>`
       : atHtml(pl.shop ?? pl.fence, pl.shop ? "the city's goods" : "no questions asked")}
+    ${storeCard(pl.shop ? d.counter : d.fenceCounter)}
     <p class="muted">${esc(d.regionName || "")} · fee ${pct(d.fee)}</p>
     <ul class="em-rows">${goods.map((g: J) => `
       <li><div><b>${esc(g.name)}</b> ${g.legal ? "" : '<small class="em-tag bad">illegal</small>'}
         <small>Buy ${usd(g.ask)} · sell ${usd(g.bid)} · you have ${num(g.mine)}</small></div>
         <form class="em-form em-inline" data-form="market/buy" data-good="${esc(g.code)}">
           <input name="qty" type="number" min="1" step="1" value="10" aria-label="Quantity">
-          <button type="submit">Buy</button><button type="submit" name="sell" value="1" class="ghost" ${g.mine > 0 ? "" : "disabled"}>Sell</button></form></li>`).join("") || "<li class='muted'>Nothing for sale here.</li>"}</ul>`;
+          <button type="submit">Buy</button><button type="submit" name="sell" value="1" class="ghost" ${g.mine > 0 ? "" : "disabled"}>Sell</button></form></li>`).join("") || "<li class='muted'>Nothing for sale here.</li>"}</ul>
+    ${storesNearby(d.stores, (pl.shop ?? pl.fence)?.id)}`;
+}
+
+// A store's character (server 065): its tier, its price level, what its counter pays for goods, today's deal.
+export function storeTag(st: J): string {
+  if (!st) return "";
+  const lvl = Math.round((Number(st.priceLevel) - 1) * 100);
+  return `<small class="em-tag store-${esc(st.tier)}">${esc(st.tierLabel)}</small>
+    <small class="em-tag ${lvl < 0 ? "good" : lvl > 0 ? "bad" : ""}" title="Prices against the usual">${lvl === 0 ? "usual prices" : `prices ${lvl > 0 ? "+" : ""}${lvl}%`}</small>`;
+}
+function storeCard(st: J): string {
+  if (!st) return "";
+  return `<section class="em-card em-store"><div><b>${esc(st.name ?? "This store")}</b> ${storeTag(st)}<small>${esc(st.blurb)}
+      Buys goods at ${Math.round(Number(st.buyback) * 100)}% of the city's price.</small></div>
+    ${st.deal ? `<p class="em-deal">Today's deal: <b>${esc(st.deal.label)}</b> ${Math.round(st.deal.off * 100)}% off</p>` : ""}</section>`;
+}
+function storesNearby(list: J[] | undefined, here?: number): string {
+  const others = (list ?? []).filter((s) => s.id !== here);
+  if (!others.length) return "";
+  return `<h4>Stores nearby</h4><ul class="em-rows em-stores">${others.map((s: J) => `
+      <li><div><b>${esc(s.name)}</b> ${storeTag(s.store)}<small>${esc(s.kind === "pawn" ? "Pawn shop" : s.kind === "food" ? "Grocer" : "Store")} · ${dist(s.metres)}
+        · buys goods at ${Math.round(Number(s.store?.buyback ?? 1) * 100)}%${s.store?.deal ? ` · deal: ${esc(s.store.deal.label)} −${Math.round(s.store.deal.off * 100)}%` : ""}${s.open ? "" : " · closed"}</small></div>
+      ${goButton(s)}</li>`).join("")}</ul>`;
 }
 
 // ---------- vehicles ----------
@@ -708,6 +733,124 @@ function hqHtml(d: J): string {
       ${p.level < p.max ? `<button type="button" data-act="hq/upgrade" data-part="${esc(p.code)}" ${!d.property || p.missing.length ? "disabled" : ""}>${usd(p.cost)}</button>` : "<span>max</span>"}</li>`).join("")}</ul>`;
 }
 
+// ---------- stocks (server 066): prices change once a day; traded at a bank or online on a smartphone with the market app
+function spark(h: number[], up: boolean): string {
+  if (!h || h.length < 2) return "";
+  const lo = Math.min(...h), hi = Math.max(...h), span = hi - lo || 1;
+  const pts = h.map((v, i) => `${(i / (h.length - 1) * 120).toFixed(1)},${(34 - (v - lo) / span * 30).toFixed(1)}`).join(" ");
+  return `<svg class="em-spark ${up ? "up" : "down"}" viewBox="0 0 120 36" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/></svg>`;
+}
+const signed = (n: number, d = 2): string => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(d)}`;
+function stocksHtml(d: J): string {
+  const pl = d.place ?? {}, here = pl.at, online = !here && pl.online;
+  const pf = d.portfolio ?? {}, gain = pf.value - pf.cost;
+  const where = here ? atHtml(here, "trade shares here")
+    : online ? `<p class="em-at em-online">${phoneIcon()} Trading online on your <b>${esc(pl.phone ?? "phone")}</b></p>`
+    : `<p class="em-miss">${placeIcon()} Shares are traded at a bank, or online on a smartphone with the market app${pl.nearest ? ` · nearest bank: ${esc(pl.nearest.name)}, ${dist(pl.nearest.metres)}` : ""} ${goButton(pl.nearest, "bank")}</p>`;
+  const cards = (d.companies as J[]).map((c) => {
+    const up = c.change >= 0, held = c.shares > 0, g = c.value - c.cost;
+    const h: number[] = c.history ?? [];
+    return `<li class="em-stock"><div class="em-stock-top"><div><b>${esc(c.name)}</b> <small class="em-tag">${esc(c.code)}</small><small>${esc(c.sector)} · ${esc(c.blurb)}</small></div>
+        <div class="em-quote"><b>$${Number(c.price).toFixed(2)}</b><small class="${up ? "good" : "bad"}">${signed(c.change)} (${signed(c.changePct)}%)</small></div></div>
+      ${spark(h, (h[h.length - 1] ?? 0) >= (h[0] ?? 0))}
+      <small class="em-stock-meta">30 days $${Number(c.low).toFixed(2)}–$${Number(c.high).toFixed(2)} · ${c.yieldDay > 0 ? `dividend $${Number(c.dividendShare).toFixed(3)} a share a day` : "no dividend"}</small>
+      ${c.news ? `<small class="em-stock-news">${esc(c.news)}</small>` : ""}
+      ${held ? `<small class="em-stock-held">You hold <b>${num(c.shares, 0)}</b> · worth ${usd(c.value)} · <span class="${g >= 0 ? "good" : "bad"}">${g >= 0 ? "+" : "−"}${usd(Math.abs(g))}</span></small>` : ""}
+      ${d.canTrade ? `<form class="em-form em-inline" data-form="stocks/buy"><input type="hidden" name="code" value="${esc(c.code)}">
+        <input name="shares" type="number" min="1" step="1" value="10" aria-label="Shares">
+        <button type="submit">Buy</button><button type="submit" name="sell" value="1" class="ghost" ${held ? "" : "disabled"}>Sell</button></form>` : ""}</li>`;
+  }).join("");
+  return `${where}
+    <section class="em-card em-portfolio"><div><small>Portfolio</small><b>${usd(pf.value)}</b></div>
+      <div><small>Gain</small><b class="${gain >= 0 ? "good" : "bad"}">${gain >= 0 ? "+" : "−"}${usd(Math.abs(gain))}</b></div>
+      <div><small>Dividends a day</small><b>${usd(pf.dividendsDay)}</b></div>
+      <div><small>Dividends paid</small><b>${usd(pf.dividendsPaid)}</b></div>
+      <div><small>Prices change in</small><b data-until="${esc(d.nextAt)}">${until(d.nextAt)}</b></div></section>
+    <p class="muted">Prices change once a day. Each trade costs a ${pct(d.fee)} broker's fee (at least ${usd(d.minFee)}). Dividends are paid into your bank every day you hold the shares.</p>
+    <ul class="em-rows em-stocks">${cards}</ul>
+    ${d.news?.length ? `<h4>Market news</h4><ul class="em-news">${(d.news as J[]).map((n) => `<li><small>${esc(n.day)}</small> ${esc(n.line)} <b class="${n.pct >= 0 ? "good" : "bad"}">${signed(n.pct, 1)}%</b></li>`).join("")}</ul>` : ""}
+    ${d.trades?.length ? `<h4>Your trades</h4><ul class="em-news">${(d.trades as J[]).map((t) => `<li><small>${new Date(t.at).toLocaleDateString()}</small> ${t.shares > 0 ? "Bought" : "Sold"} ${num(Math.abs(t.shares), 0)} ${esc(t.code)} at $${Number(t.price).toFixed(2)} · ${usd(Math.abs(t.total))}</li>`).join("")}</ul>` : ""}`;
+}
+
+// The credit score (server 063): 300 to 850, a gauge, the five factors and the loan record.
+function creditHtml(d: J): string {
+  const r = d.creditReport;
+  if (!r) return "";
+  const score = Number(r.score), k = Math.max(0, Math.min(1, (score - 300) / 550));
+  const a = Math.PI * (1 - k), x = 60 + 48 * Math.cos(a), y = 58 - 48 * Math.sin(a);
+  const tone = score >= 740 ? "good" : score >= 670 ? "ok" : score >= 580 ? "fair" : "bad";
+  const factors = (r.factors as J[]).map((f) => `<li><span>${esc(f.name)} <small>${Math.round(f.weight * 100)}%</small></span>
+      <i class="em-cbar"><b style="width:${Math.round(f.value * 100)}%" class="${f.value >= 0.75 ? "good" : f.value >= 0.45 ? "ok" : "bad"}"></b></i><small>${esc(f.note)}</small></li>`).join("");
+  const record = (r.record as J[]).map((l) => `<li><b>${usd(l.principal)}</b> ${esc(l.product ?? "loan")}${l.bank ? ` · ${esc(l.bank)}` : ""}
+      <span class="em-tag ${l.status === "open" ? "" : l.late ? "bad" : "good"}">${l.status === "open" ? (l.late ? "late" : "open") : l.late ? "collected late" : "repaid on time"}</span></li>`).join("");
+  return `<section class="em-card em-credit em-${tone}">
+    <div class="em-gauge"><svg viewBox="0 0 120 66" aria-hidden="true"><path d="M12 58a48 48 0 0 1 96 0" class="track"/>
+      <path d="M12 58a48 48 0 0 1 96 0" class="fill" pathLength="1" stroke-dasharray="${k.toFixed(3)} 1"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5"/></svg>
+      <b>${score}</b><small>${esc(r.band)}</small><span class="em-scale"><i>300</i><i>850</i></span></div>
+    <div class="em-cfactors"><h4>Credit score</h4><ul>${factors}</ul>
+      ${record ? `<details><summary>Loan record</summary><ul class="em-record">${record}</ul></details>` : ""}</div></section>`;
+}
+
+// The bank's loan products (server 063), each with its own terms and a borrow form.
+function offersHtml(t: J): string {
+  const offers: J[] = t.offers ?? [];
+  return `<h4>Loans at this bank</h4><ul class="em-rows em-offers">${offers.map((o: J) => `<li class="${o.lends ? "" : "off"}">
+    <div><b>${esc(o.name)}</b>${o.builder ? ' <small class="em-tag good">builds credit</small>' : ""}<small>${esc(o.blurb)}</small>
+      <small>${pct(o.rateDay)} a day · up to ${usd(o.limit)} · ${o.days} day${o.days === 1 ? "" : "s"} · ${o.minScore > 300 ? `score ${o.minScore}+` : "no credit check"}</small></div>
+    <form class="em-form" data-form="bank/borrow"><input type="hidden" name="product" value="${esc(o.code)}">
+      <input name="amount" type="number" min="100" step="100" max="${o.limit}" placeholder="Amount" aria-label="${esc(o.name)} amount" ${o.lends && o.limit >= 100 ? "" : "disabled"}>
+      <button type="submit" ${o.lends && o.limit >= 100 ? "" : "disabled"}>Borrow</button></form></li>`).join("")}</ul>
+    <small class="muted">Late loans cost ${pct(t.lateRateDay ?? 0.04)} a day and hurt your score. Every new loan counts against it for 30 days.</small>`;
+}
+
+// Savings (server 063): at a bank, its account; online, every account.
+function savingsHtml(d: J, here: J | null, t: J | null): string {
+  const list: J[] = d.savings ?? [];
+  const mine = here ? list.find((a) => a.venue === here.id) : null;
+  const rate = t?.savingsRateDay ?? 0;
+  const head = `<h4>Savings <small class="muted">${usd(d.savingsTotal ?? 0)} saved · interest on up to ${usd(d.savingsCap)}</small></h4>`;
+  const rows = list.filter((a) => !here || a.venue !== here.id).map((a) => `<li><div><b>${usd(a.balance)}</b> at ${esc(a.bank)}<small>${pct(a.rateDay)} a day</small></div>
+    ${here ? "" : `<form class="em-form" data-form="bank/unsave"><input type="hidden" name="venue" value="${a.venue}"><input name="amount" type="number" min="1" placeholder="Amount" aria-label="Take out">
+      <button type="submit" class="ghost">Take out</button></form>`}</li>`).join("");
+  if (!here) return head + (rows ? `<ul class="em-rows">${rows}</ul>` : `<p class="muted">Open a savings account at a bank: each pays its own rate.</p>`);
+  const here_ = rate > 0 ? `<section class="em-card em-save"><div><small>Savings here</small><b>${usd(mine?.balance ?? 0)}</b><small>${pct(rate)} a day, paid daily</small></div>
+      <form class="em-form" data-form="bank/save"><input name="amount" type="number" min="50" placeholder="From your bank balance" aria-label="Save amount"><button type="submit">Save</button></form>
+      ${mine ? `<form class="em-form" data-form="bank/unsave"><input name="amount" type="number" min="1" placeholder="Amount" aria-label="Take out amount"><button type="submit" class="ghost">Take out</button></form>` : ""}</section>`
+    : `<p class="muted">This bank keeps no savings accounts.</p>`;
+  return head + here_ + (rows ? `<ul class="em-rows">${rows}</ul>` : "");
+}
+
+// Insurance from the banks (server 064): your policies, quotes here (or by smartphone from a bank nearby), and each
+// nearby bank's price against the standard one.
+function insuranceHtml(d: J, here: J | null, online: boolean): string {
+  const ins = d.insurance;
+  if (!ins) return "";
+  const kinds: Record<string, string> = { health: "Health", property: "Property", business: "Business", vehicle: "Vehicle" };
+  const per = ins.periodHours === 24 ? "a day" : `every ${ins.periodHours} h`;
+  const banks: J[] = ins.banks ?? [];
+  const policies = (ins.policies as J[]).map((c) => `<li><div><b>${esc(c.label)}</b> <small class="em-tag">${esc(kinds[c.kind] ?? c.kind)}</small>
+      <small>${esc(c.insurer)} · ${Math.round(c.coverage * 100)}% cover, ${usd(c.deductible)} deductible · ${usd(c.premium)} ${per}${c.claims ? ` · ${c.claims} claim${c.claims > 1 ? "s" : ""}, ${usd(c.paidOut)} paid` : ""}</small></div>
+      <button type="button" class="ghost" data-act="bank/uninsure" data-policy="${c.id}" data-confirm="Cancel this policy? The period already paid is not refunded.">Cancel</button></li>`).join("");
+  const canBuy = here || (online && banks.length);
+  const sel = (name: string, opts: number[], def: number, fmt: (n: number) => string): string =>
+    `<select name="${name}" aria-label="${name}">${opts.map((o) => `<option value="${o}" ${o === def ? "selected" : ""}>${fmt(o)}</option>`).join("")}</select>`;
+  const quotes = (ins.quotes as J[]).map((q) => {
+    const price = q.premium ?? q.standard;
+    return `<li><div><b>${esc(q.label)}</b> <small class="em-tag">${esc(kinds[q.kind] ?? q.kind)}</small>
+      <small>${q.kind === "health" ? `Pays hospital bills up to ${usd(q.value)} each` : `Insured value ${usd(q.value)}`} · ${here ? `<b class="em-price">${usd(price)}</b> ${per} here` : `${usd(q.standard)} ${per} standard`}${here && q.premium !== q.standard ? ` <s>${usd(q.standard)}</s>` : ""} <span class="muted">(75% cover, 10% deductible)</span></small></div>
+      ${canBuy ? `<form class="em-form em-insure" data-form="bank/insure"><input type="hidden" name="kind" value="${esc(q.kind)}"><input type="hidden" name="id" value="${q.id}">
+        ${sel("coverage", ins.coverages, 0.75, (n) => `${Math.round(n * 100)}% cover`)}${sel("deductible", ins.deductibles, 0.1, (n) => `${Math.round(n * 100)}% deductible`)}
+        ${here ? "" : `<select name="insurer" aria-label="Bank">${banks.map((b) => `<option value="${b.id}">${esc(b.name)} ×${b.mult.toFixed(2)}</option>`).join("")}</select>`}
+        <button type="submit">Insure</button></form>` : ""}</li>`;
+  }).join("");
+  const compare = banks.length ? `<p class="em-ins-compare">${banks.map((b) => `<span class="${here && b.id === here.id ? "on" : ""}">${esc(b.name)} <b>${b.mult < 1 ? "−" : "+"}${Math.abs(Math.round((b.mult - 1) * 100))}%</b></span>`).join("")}<small>against the standard price, for your credit</small></p>` : "";
+  return `<h4>Insurance</h4>
+    ${policies ? `<ul class="em-rows">${policies}</ul>` : ""}
+    ${quotes ? `${here ? `<p class="muted">Quotes from <b>${esc(here.name)}</b>. Better credit gets a cheaper price; each bank prices differently.</p>` : online ? `<p class="muted">Insure by phone with a bank nearby.</p>` : `<p class="muted">Buy insurance at a bank: each quotes its own price.</p>`}
+      <ul class="em-rows em-quotes">${quotes}</ul>` : `<p class="muted">Everything you own is insured.</p>`}
+    ${compare}`;
+}
+
 // ---------- bank ----------
 // In a bank only (server 055): deposits, withdrawals, loans. Away from one, where the nearest is.
 function bankHtml(d: J): string {
@@ -718,7 +861,7 @@ function bankHtml(d: J): string {
   const compare = banks.length ? `<h4>Banks nearby</h4><ul class="em-rows em-banks">${banks.map((b: J) => {
     const atThis = here && here.id === b.id;
     return `<li class="${atThis ? "on" : ""}"><div><b>${esc(b.name)}</b> <small class="em-tag">${esc(b.profile)}</small>
-      <small>${pct(b.rateDay)} a day · lends you up to ${usd(b.limit)} · ${b.days} days${b.minCredit ? ` · credit ${b.minCredit}+` : " · no credit check"}${b.lends ? "" : ' · <span class="bad">won\'t lend to you yet</span>'}</small>
+      <small>Loans from ${pct(b.rateDay)} a day · up to ${usd(b.limit)} · ${b.days} days${b.minCredit > 300 ? ` · score ${b.minCredit}+` : ""}${b.lends ? "" : ' · <span class="bad">won\'t lend to you yet</span>'} · savings ${b.savingsRateDay ? `${pct(b.savingsRateDay)} a day` : "none"}</small>
       <small>${atThis ? "You're here" : `${dist(b.metres)} away`} · ${b.open ? "open now" : `closed (opens ${b.opens}:00)`}</small></div>
       ${atThis ? "" : goButton(b)}</li>`;
   }).join("")}</ul>` : "";
@@ -733,23 +876,24 @@ function bankHtml(d: J): string {
   if (online) {
     return `<p class="em-at em-online">${phoneIcon()} Online banking on your <b>${esc(d.phone ?? "phone")}</b> · balance and repayments here; cash and new loans at a bank</p>
     <div class="em-grid"><div><small>Cash</small><b>${usd(d.cash)}</b></div><div><small>Bank</small><b>${usd(d.bank)}</b></div>
-      <div><small>Credit score</small><b>${num(d.credit, 0)}</b></div></div>${loans}${compare}`;
+      <div><small>Saved</small><b>${usd(d.savingsTotal ?? 0)}</b></div></div>${creditHtml(d)}${loans}${savingsHtml(d, null, null)}${insuranceHtml(d, null, true)}${compare}`;
   }
   return `
     ${atHtml(here, here.opens === 0 && here.closes === 24 ? "open 24 hours" : `open ${here.opens}:00–${here.closes % 24}:00`)}
     ${t ? `<section class="em-card em-terms"><div><small>${esc(t.profile)}</small><b>${esc(here.name)}</b><p class="muted">${esc(t.blurb)}</p></div>
-      <dl><div><dt>Rate</dt><dd>${pct(t.rateDay)} a day</dd></div><div><dt>Lends you</dt><dd>up to ${usd(t.limit)}</dd></div>
-        <div><dt>Term</dt><dd>${t.days} days</dd></div><div><dt>Credit</dt><dd>${t.minCredit ? `${t.minCredit}+` : "no check"}</dd></div></dl></section>` : ""}
+      <dl><div><dt>Loans from</dt><dd>${pct(t.rateDay)} a day</dd></div><div><dt>Lends you</dt><dd>up to ${usd(t.limit)}</dd></div>
+        <div><dt>Savings</dt><dd>${t.savingsRateDay ? `${pct(t.savingsRateDay)} a day` : "none"}</dd></div><div><dt>Your score</dt><dd>${num(d.credit, 0)} · ${esc(d.creditBand ?? "")}</dd></div></dl></section>` : ""}
     <div class="em-grid"><div><small>Cash</small><b>${usd(d.cash)}</b></div><div><small>Bank</small><b>${usd(d.bank)}</b></div>
-      <div><small>Credit score</small><b>${num(d.credit, 0)}</b></div><div><small>This bank lends</small><b>${usd(d.limit)}</b></div></div>
+      <div><small>Saved</small><b>${usd(d.savingsTotal ?? 0)}</b></div><div><small>Owed</small><b>${usd(open.reduce((n: number, l: J) => n + Number(l.balance), 0))}</b></div></div>
     <div class="em-bank-forms">
       <form class="em-form" data-form="bank/deposit"><input name="amount" type="number" min="1" step="1" placeholder="Amount" aria-label="Deposit amount">
         <button type="submit">Deposit</button></form>
       <form class="em-form" data-form="bank/withdraw"><input name="amount" type="number" min="1" step="1" placeholder="Amount" aria-label="Withdraw amount">
         <button type="submit" class="ghost">Withdraw</button></form></div>
-    <form class="em-form" data-form="bank/borrow"><input name="amount" type="number" min="100" step="100" placeholder="Amount" aria-label="Amount" ${t && !t.lends ? "disabled" : ""}>
-      <button type="submit" ${t && !t.lends ? "disabled" : ""}>Borrow</button><small>${t && !t.lends ? `This bank wants a credit score of ${t.minCredit}: try another, or repay loans on time to raise yours.`
-        : `${pct(d.rateDay)} a day, due in ${d.days} days; late ${pct(d.lateRateDay)} a day`}</small></form>
+    ${creditHtml(d)}
+    ${t ? offersHtml({ ...t, lateRateDay: d.lateRateDay }) : ""}
+    ${savingsHtml(d, here, t)}
+    ${insuranceHtml(d, here, false)}
     ${loans}${compare}`;
 }
 
@@ -892,6 +1036,7 @@ async function onSubmit(e: Event): Promise<void> {
   propertyFormBody(path, body);
   const sub = (e as SubmitEvent).submitter as HTMLButtonElement | null;
   if (path === "market/buy" && sub?.name === "sell") path = "market/sell";
+  if (path === "stocks/buy" && sub?.name === "sell") path = "stocks/sell";
   await act(path, body);
 }
 
