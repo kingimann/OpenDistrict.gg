@@ -1,0 +1,120 @@
+// The game's object art (client/art/objects, from the OpenDistrict asset library; docs/ASSETS.md): a registry of
+// sprites with their foot anchor, scale, footprint (floor tiles: what they cover, for collision and depth order), what
+// can be done with them and where they belong; and one way to place them in any 2.5D scene (the street, the walk, a
+// bank, a shop, a flat, a workplace), in the projection the scenes share (interior.ts: P).
+//
+//   await loadObjects();                          // once (the registry; pictures load as they are first drawn)
+//   const box = footprintOf("props.bench", x, y); // where it stands, for depth order and walking round it
+//   drawObject(ctx, "props.bench", x, y, view);   // false until its picture has loaded (draw a stand-in then)
+import { P } from "./interior.js";
+
+// World units are metres (the player is 1.75 m tall): a scene's view says how many screen pixels a metre is (TW/2
+// across along the floor's x, TH/2 down; ZH up).
+export interface ObjectDef {
+  file: string; w: number; h: number;
+  anchor: [number, number];               // the foot point in the picture: the front corner of its ground diamond
+  fit: "ground" | "height"; height: number | null;   // scaled so its ground diamond is `ground`, or to `height` metres
+  ground: [number, number];               // the picture's ground diamond in metres (x along, y across): its visual base
+  footprint: [number, number];            // the physical footprint (collision, depth order), metres, centred like it
+  solid: boolean;
+  interact: string | null;                // "sit", "search", "use", "buy", "enter"...
+  places: string[];                       // "street", "bank", "store", "apartment", "workplace"
+  faces: string;                          // which way the picture looks (camera directions)
+  views: string[];                        // the directions there is art for (no faked views)
+  flags: string[];                        // what the art cannot do
+}
+export interface View { TW: number; TH: number; ZH: number }
+export interface Box { x0: number; x1: number; y0: number; y1: number }
+
+export const PLAYER_HEIGHT = 1.75;   // metres: everything is measured against the player
+let defs: Record<string, ObjectDef> | null = null;
+let loading: Promise<void> | null = null;
+let base = "art/objects/";
+const pictures = new Map<string, HTMLImageElement>();
+
+export function loadObjects(from = "art/objects/"): Promise<void> {
+  if (loading) return loading;
+  base = from;
+  loading = fetch(base + "objects.json").then((r) => r.json()).then((j: { objects: Record<string, ObjectDef> }) => { defs = j.objects; })
+    .catch(() => { loading = null; });
+  return loading;
+}
+export const objectDef = (id: string): ObjectDef | null => defs?.[id] ?? null;
+export const objectIds = (place?: string): string[] => Object.keys(defs ?? {}).filter((k) => !place || defs![k]!.places.includes(place));
+
+function picture(d: ObjectDef): HTMLImageElement | null {
+  let im = pictures.get(d.file);
+  if (!im) {
+    im = new Image();
+    im.decoding = "async";
+    im.src = base + d.file;
+    pictures.set(d.file, im);
+  }
+  return im.complete && im.naturalWidth > 0 ? im : null;
+}
+
+// The floor an object covers when it stands centred on (x, y) (or `size`, to stretch it over another footprint).
+export function footprintOf(id: string, x: number, y: number): Box {
+  const d = objectDef(id);
+  const [fw, fd] = d?.footprint ?? [0.4, 0.4];
+  return { x0: x - fw / 2, x1: x + fw / 2, y0: y - fd / 2, y1: y + fd / 2 };
+}
+// The ground the picture covers (its visual base), centred on (x, y): bigger than the footprint for a tree's crown.
+export function groundOf(id: string, x: number, y: number): Box {
+  const d = objectDef(id);
+  const [gw, gd] = d?.ground ?? [0.4, 0.4];
+  return { x0: x - gw / 2, x1: x + gw / 2, y0: y - gd / 2, y1: y + gd / 2 };
+}
+// The picture's scale (screen pixels per picture pixel) in a view.
+export function scaleOf(d: ObjectDef, v: View): number {
+  return d.fit === "ground" ? (d.ground[0] * v.TW / 2) / Math.max(1, d.anchor[0]) : ((d.height ?? 1) * v.ZH) / d.h;
+}
+
+// How sharp a picture is: its own pixels per metre (at the scale its registry entry sets). Drawn with more screen
+// pixels per metre than this it is blown up and blurs: scenes use another drawing then (see walkgame's sharp()).
+export function pixelsPerMetre(d: ObjectDef): number {
+  return d.fit === "ground" ? d.anchor[0] / (d.ground[0] * Math.cos(Math.PI / 6)) : d.h / (d.height ?? 1);
+}
+
+// Draws object `id` standing centred on floor point (x, y), at its own size (never stretched), with a soft contact
+// shadow on the ground under it. False when it is not known or its picture has not loaded yet.
+export function drawObject(ctx: CanvasRenderingContext2D, id: string, x: number, y: number, v: View,
+  opt: { flip?: boolean; alpha?: number; shadow?: boolean } = {}): boolean {
+  const d = objectDef(id);
+  if (!d) return false;
+  const im = picture(d);
+  if (!im) return false;
+  const [fw, fd] = d.ground;
+  const s = scaleOf(d, v);
+  if (opt.shadow !== false) {
+    // a soft shadow the size of what touches the ground (a pole's base, not its lamp's reach)
+    const [sw, sd] = d.footprint;
+    const [cx, cy] = P(x, y);
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(sw, sd) * v.TW * 0.45 + 4);
+    g.addColorStop(0, "rgba(0,0,0,.28)"); g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, (sw + sd) * v.TW * 0.3 + 3, (sw + sd) * v.TH * 0.3 + 1.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const [fx, fy] = P(x + fw / 2, y + fd / 2);   // the ground diamond's front corner: where the picture's foot point goes
+  const w = d.w * s, h = d.h * s;
+  ctx.save();
+  if (opt.alpha !== undefined) ctx.globalAlpha *= opt.alpha;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  if (opt.flip) {
+    ctx.translate(fx, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(im, -(d.w - d.anchor[0]) * s, fy - d.anchor[1] * s, w, h);
+  } else {
+    ctx.drawImage(im, fx - d.anchor[0] * s, fy - d.anchor[1] * s, w, h);
+  }
+  ctx.restore();
+  return true;
+}
+
+// Every picture of the objects for a place, started loading (so a scene opens with them ready).
+export function preloadObjects(place: string): void {
+  for (const id of objectIds(place)) picture(defs![id]!);
+}

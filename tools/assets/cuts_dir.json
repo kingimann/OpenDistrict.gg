@@ -1,0 +1,306 @@
+{
+ "vehicles.sedan": [
+  "directional_references/vehicle_building_directions.png",
+  391,
+  101,
+  461,
+  160
+ ],
+ "vehicles.suv": [
+  "directional_references/vehicle_building_directions.png",
+  828,
+  101,
+  897,
+  160,
+  10
+ ],
+ "vehicles.taxi": [
+  "directional_references/vehicle_building_directions.png",
+  1262,
+  101,
+  1332,
+  160
+ ],
+ "vehicles.van": [
+  "directional_references/vehicle_building_directions.png",
+  391,
+  197,
+  461,
+  259
+ ],
+ "vehicles.box_truck": [
+  "directional_references/vehicle_building_directions.png",
+  828,
+  195,
+  891,
+  259,
+  10
+ ],
+ "vehicles.pickup": [
+  "directional_references/vehicle_building_directions.png",
+  1262,
+  197,
+  1332,
+  259
+ ],
+ "vehicles.police": [
+  "directional_references/vehicle_building_directions.png",
+  296,
+  307,
+  343,
+  358,
+  10
+ ],
+ "vehicles.ambulance": [
+  "directional_references/vehicle_building_directions.png",
+  656,
+  307,
+  709,
+  358
+ ],
+ "buildings.bank": [
+  "directional_references/vehicle_building_directions.png",
+  22,
+  408,
+  181,
+  544
+ ],
+ "buildings.apartment": [
+  "directional_references/vehicle_building_directions.png",
+  189,
+  408,
+  316,
+  544
+ ],
+ "buildings.storefront": [
+  "directional_references/vehicle_building_directions.png",
+  318,
+  408,
+  456,
+  544
+ ],
+ "buildings.restaurant": [
+  "directional_references/vehicle_building_directions.png",
+  461,
+  408,
+  606,
+  544
+ ],
+ "buildings.garage": [
+  "directional_references/vehicle_building_directions.png",
+  606,
+  408,
+  742,
+  544
+ ],
+ "buildings.warehouse": [
+  "directional_references/vehicle_building_directions.png",
+  753,
+  408,
+  902,
+  544
+ ],
+ "buildings.office": [
+  "directional_references/vehicle_building_directions.png",
+  906,
+  408,
+  1044,
+  544
+ ],
+ "buildings.clinic": [
+  "directional_references/vehicle_building_directions.png",
+  1042,
+  408,
+  1187,
+  544
+ ],
+ "buildings.factory": [
+  "directional_references/vehicle_building_directions.png",
+  1185,
+  397,
+  1330,
+  544
+ ],
+ "props.streetlight": [
+  "directional_references/vehicle_building_directions.png",
+  22,
+  781,
+  68,
+  856
+ ],
+ "props.double_lamp": [
+  "directional_references/vehicle_building_directions.png",
+  72,
+  781,
+  121,
+  856
+ ],
+ "props.traffic_light": [
+  "directional_references/vehicle_building_directions.png",
+  127,
+  781,
+  169,
+  856
+ ],
+ "props.stop_sign": [
+  "directional_references/vehicle_building_directions.png",
+  176,
+  781,
+  224,
+  856
+ ],
+ "props.no_entry": [
+  "directional_references/vehicle_building_directions.png",
+  226,
+  781,
+  272,
+  856
+ ],
+ "props.parking_sign": [
+  "directional_references/vehicle_building_directions.png",
+  274,
+  781,
+  318,
+  856
+ ],
+ "props.bus_sign": [
+  "directional_references/vehicle_building_directions.png",
+  320,
+  781,
+  366,
+  856
+ ],
+ "props.bus_shelter": [
+  "directional_references/vehicle_building_directions.png",
+  371,
+  775,
+  459,
+  851
+ ],
+ "props.bench": [
+  "directional_references/vehicle_building_directions.png",
+  459,
+  794,
+  527,
+  847
+ ],
+ "props.trash_can": [
+  "directional_references/vehicle_building_directions.png",
+  529,
+  794,
+  571,
+  847
+ ],
+ "props.recycling_bin": [
+  "directional_references/vehicle_building_directions.png",
+  573,
+  792,
+  619,
+  847
+ ],
+ "props.dumpster": [
+  "directional_references/vehicle_building_directions.png",
+  621,
+  788,
+  696,
+  849
+ ],
+ "props.barrel": [
+  "directional_references/vehicle_building_directions.png",
+  698,
+  794,
+  739,
+  847
+ ],
+ "props.cone": [
+  "directional_references/vehicle_building_directions.png",
+  742,
+  790,
+  790,
+  847
+ ],
+ "props.barrier": [
+  "directional_references/vehicle_building_directions.png",
+  788,
+  788,
+  867,
+  847
+ ],
+ "props.bollards": [
+  "directional_references/vehicle_building_directions.png",
+  869,
+  790,
+  915,
+  847
+ ],
+ "props.fence": [
+  "directional_references/vehicle_building_directions.png",
+  922,
+  790,
+  987,
+  847
+ ],
+ "props.hydrant": [
+  "directional_references/vehicle_building_directions.png",
+  992,
+  786,
+  1040,
+  849
+ ],
+ "props.mailbox": [
+  "directional_references/vehicle_building_directions.png",
+  1042,
+  786,
+  1091,
+  849
+ ],
+ "props.newspaper_box": [
+  "directional_references/vehicle_building_directions.png",
+  1095,
+  781,
+  1145,
+  849
+ ],
+ "props.planter": [
+  "directional_references/vehicle_building_directions.png",
+  1152,
+  794,
+  1211,
+  849
+ ],
+ "props.tree_small": [
+  "directional_references/vehicle_building_directions.png",
+  1213,
+  781,
+  1264,
+  849
+ ],
+ "props.tree": [
+  "directional_references/vehicle_building_directions.png",
+  1264,
+  768,
+  1325,
+  851
+ ],
+ "props.pine": [
+  "directional_references/vehicle_building_directions.png",
+  1325,
+  768,
+  1380,
+  851
+ ],
+ "props.flower_planter": [
+  "directional_references/vehicle_building_directions.png",
+  1389,
+  794,
+  1464,
+  849
+ ],
+ "props.hedge": [
+  "directional_references/vehicle_building_directions.png",
+  1464,
+  794,
+  1518,
+  849
+ ]
+}

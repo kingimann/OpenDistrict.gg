@@ -5,9 +5,10 @@
 // taps the pavement (or presses ← →) to step between the wall side and the kerb, and taps what comes up: coins,
 // dropped cash, a lost wallet to hand in, a tourist who needs directions, a dog to pet (the server checks each and
 // pays it: POST /api/travel/claim), and dodges puddles and road works. (Bikes and umbrellas wait for their own art.)
-import { P, setView, box, poly, shade, disc, cyl, leaves, line, ft, fy, spritesFor, type Thing } from "./interior.js";
+import { P, setView, box, poly, shade, disc, cyl, leaves, line, ft, fy, spritesFor, pathOn, type Thing } from "./interior.js";
 import type { KianLook, Sprites } from "./kian.js";
 import * as Art from "./streetart.js";
+import { loadObjects, drawObject, objectDef, preloadObjects, pixelsPerMetre, PLAYER_HEIGHT } from "./objects.js";
 
 export interface WalkHooks {
   get<T>(path: string): Promise<T>;
@@ -15,6 +16,7 @@ export interface WalkHooks {
   look(): KianLook;
   onCash(cash: number): void;
   message(err: unknown): string;
+  hour?(): number;   // the time of day to show (default: the player's own clock)
 }
 interface WalkEvent { i: number; kind: string; at: number; side: "left" | "right"; amount: number }
 interface Walk {
@@ -49,8 +51,25 @@ const SHOP_WORDS = [["Corner", "Little", "Sunny", "Green", "Golden", "Blue", "Ol
 const DOG_COLS = ["#b07a44", "#2a2420", "#e8dcc0", "#8a5a30", "#c9a46a", "#6a6a6a"];
 const CAR_COLS = ["#c0392b", "#2c3e50", "#ecf0f1", "#27ae60", "#f1c40f", "#8e44ad", "#7f8c8d", "#d35400", "#1f6fb2"];
 
-// the street's layout across (y): buildings behind, the pavement (the player's two lanes), the kerb, the road
-const Y_WALL = 2.2, LANE: Record<"left" | "right", number> = { left: 2.85, right: 3.75 }, Y_KERB = 4.3, Y_ROAD0 = 4.45, Y_ROAD1 = 8.2;
+const BUILDINGS: Record<string, string[]> = {
+  "Brick terraces": ["buildings.apartment", "buildings.storefront", "buildings.restaurant", "buildings.apartment"],
+  "Downtown": ["buildings.office", "buildings.bank", "buildings.clinic", "buildings.office"],
+  "Pastel high street": ["buildings.storefront", "buildings.restaurant", "buildings.storefront", "buildings.bank"],
+  "Old warehouses": ["buildings.warehouse", "buildings.garage", "buildings.factory", "buildings.warehouse"],
+  "Leafy suburb": ["buildings.apartment", "buildings.storefront", "buildings.clinic", "buildings.apartment"],
+  "Old town": ["buildings.bank", "buildings.restaurant", "buildings.apartment", "buildings.storefront"],
+};
+
+// The scale: screen pixels per metre (up; a metre along the floor is cos 30° of it across, sin 30° down), and the
+// scales of the drawn models (1 of their units, in metres): buildings, vehicles, tall street furniture, small things
+const U_PX = 20, BK = 3, VK = 2.6, FK = 1.7, SK = 1.25;
+
+// The street's layout across (y), in metres (the world unit; the player is 1.75 m tall): the buildings' fronts on
+// their lots, a 3.4 m pavement (the player's two lanes), the kerb, a parking lane (2.4 m), two traffic lanes (3.3 m
+// each, one way: the art shows cars driving this way), the far pavement (3 m), then a park or a square.
+const Y_WALL = 3, LANE: Record<"left" | "right", number> = { left: 4.0, right: 5.5 }, Y_KERB = 6.4, Y_ROAD0 = 6.55;
+const Y_PARK = Y_ROAD0 + 1.2, Y_LANE1 = Y_ROAD0 + 2.4 + 1.65, Y_LANE2 = Y_ROAD0 + 2.4 + 3.3 + 1.65, Y_ROAD1 = Y_ROAD0 + 2.4 + 6.6;
+const Y_FAR = Y_ROAD1 + 3;   // the far pavement's back edge
 
 // Depth order for things with footprints (see the frame): a topological sort of "stands behind", only between things
 // whose screen spans overlap; otherwise nearer (x + y) is later.
@@ -91,6 +110,9 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   }
   if (!w.trip) return;
   injectStyles();
+  // the asset library's pictures (objects.ts): drawn where loaded; the drawn stand-ins until then
+  await loadObjects().catch(() => undefined);
+  preloadObjects("street");
   const recv = performance.now();
   const depart = recv + (Date.parse(w.departAt) - Date.parse(w.now)), arrive = recv + (Date.parse(w.arriveAt) - Date.parse(w.now));
   const progress = (): number => Math.max(0, Math.min(1, (performance.now() - depart) / Math.max(1, arrive - depart)));
@@ -103,7 +125,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       <div class="wg-score" id="wg-score"></div>
       <button type="button" class="wg-x" id="wg-close" aria-label="Close" title="Close (you keep walking)">×</button></div>
     <div class="wg-stage" id="wg-stage"><div class="wg-sign" id="wg-sign"></div><div class="wg-toast" id="wg-toast"></div></div>
-    <div class="wg-foot"><div class="wg-bar"><i id="wg-bar"></i></div><small>Tap the pavement or press ← → to change side · tap things to pick them up</small></div>
+    <div class="wg-foot"><div class="wg-bar"><i id="wg-bar"></i></div><small>Tap where to walk · tap people and things to go up to them</small></div>
   </div>`;
   document.body.appendChild(root);
   const stage = root.querySelector<HTMLElement>("#wg-stage")!;
@@ -112,78 +134,86 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   const ctx = cv.getContext("2d")!;
   const style = STYLES[w.style % STYLES.length]!;
   const R = rng(w.seed);
-  const hour = new Date().getHours();
+  const hour = h.hour?.() ?? new Date().getHours();
   const night = hour < 6 || hour >= 20, dusk = !night && (hour >= 18 || hour < 7);
-  const L = Math.max(40, Math.min(220, w.length / 10));   // the street's length in tiles
+  const L = Math.max(60, Math.min(320, w.length / 7));   // the street's length in metres (a stage, not the real trip)
   const xOf = (p: number): number => 3 + p * (L - 6);
 
   // ---- the street, made once from the trip's seed
-  interface Bld { x: number; w: number; h: number; col: string; shop: string | null; awning: string; lit: boolean[] }
+  // the buildings: each on its own lot (its footprint from the art, never stretched), an alley or a yard between
+  // Every picture is drawn at most a little bigger than it was painted (never blown up, never blurred): one whose
+  // pixels per metre fall short at this scale gives way to a drawing (sharp at any size), on the same metres.
+  const DPR = Math.min(2, window.devicePixelRatio || 1);
+  const sharp = (id: string | null): boolean => { const d = id ? objectDef(id) : null; return !!d && pixelsPerMetre(d) * 1.2 >= U_PX * DPR; };
+  interface Bld { id: string; art: boolean; x: number; w: number; d: number; h: number; col: string; shop: string | null; awning: string; lit: boolean[];
+    front: "balcony" | "escape" | null; roof: Array<{ dx: number; kind: "tank" | "ac" | "chimney" }> }
   const blds: Bld[] = [];
-  for (let x = -16; x < L + 16;) {
-    if (R() < style.gap) { x += 1 + R() * 1.5; continue; }   // a gap (a garden, a yard)
-    const bw = 2 + Math.floor(R() * 3), bh = style.h[0]! + R() * (style.h[1]! - style.h[0]!);
+  const kinds = BUILDINGS[style.name] ?? BUILDINGS["Brick terraces"]!;
+  for (let x = -30; x < L + 30;) {
+    const id = kinds[Math.floor(R() * kinds.length)]!, art = sharp(id), d = objectDef(id);
+    // the drawn ones: 3 m storeys, 7 to 13 m fronts, 10 m deep
+    const [bw, bd] = art && d ? d.footprint : [7 + Math.floor(R() * 4) * 2, 10];
+    const bh = art && d ? d.height ?? 10 : (style.h[0]! + R() * (style.h[1]! - style.h[0]!)) * BK;
     const shop = R() < style.shops ? `${SHOP_WORDS[0]![Math.floor(R() * 10)]!} ${SHOP_WORDS[1]![Math.floor(R() * 12)]!}` : null;
-    blds.push({ x, w: bw - 0.08, h: bh, col: style.walls[Math.floor(R() * style.walls.length)]!, shop, awning: AWNINGS[Math.floor(R() * AWNINGS.length)]!,
-      lit: Array.from({ length: 40 }, () => R() < 0.55) });
-    x += bw;
+    const roof: Bld["roof"] = [];
+    for (let q = Math.floor(R() * 3); q > 0; q--) roof.push({ dx: 0.3 + R() * (bw / BK - 0.8), kind: style.h[1]! > 4 ? (R() < 0.4 ? "tank" : "ac") : (R() < 0.6 ? "chimney" : "ac") });
+    blds.push({ id, art, x, w: bw, d: bd, h: bh, col: style.walls[Math.floor(R() * style.walls.length)]!, shop, awning: AWNINGS[Math.floor(R() * AWNINGS.length)]!,
+      lit: Array.from({ length: 60 }, () => R() < 0.55), roof,
+      front: style.name === "Old warehouses" && R() < 0.5 ? "escape" : bh > 3 * BK && R() < 0.35 ? "balcony" : null });
+    x += bw + 1.2 + R() * (1.5 + style.gap * 6);   // an alley; wider gaps (gardens, yards) on the quiet streets
   }
   interface Prop { x: number; y: number; kind: "lamp" | "tree" | "bin" | "hydrant" | "bench" | "meter" | "stop" | "booth" | "news" | "rack" | "signpost" | "planter" | "tlight" | "stopsign" | "oneway" | "cat"; seed: number }
   const props: Prop[] = [];
-  for (let x = -14; x < L + 14; x += 6) props.push({ x: x + R(), y: 4.05, kind: "lamp", seed: 0 });
-  for (let x = -12; x < L + 12; x += 2.5 + R() * 4) {
+  // the kerb's furniture stands 0.5 m in from the kerb, the shop side's 0.5 m out from the walls: the middle is clear
+  const KERBSIDE = Y_KERB - 0.5, WALLSIDE = Y_WALL + 0.45;
+  for (let x = -24; x < L + 24; x += 14) props.push({ x: x + R() * 2, y: KERBSIDE, kind: "lamp", seed: 0 });
+  for (let x = -20; x < L + 20; x += 4 + R() * 6) {
     const r = R();
-    if (r < style.trees * 0.6) props.push({ x, y: 4.0, kind: "tree", seed: Math.floor(R() * 100) });
-    else if (r < style.trees * 0.6 + 0.12) props.push({ x, y: 4.05, kind: "bin", seed: 0 });
-    else if (r < style.trees * 0.6 + 0.2) props.push({ x, y: 4.05, kind: "hydrant", seed: 0 });
-    else if (r < style.trees * 0.6 + 0.26) props.push({ x, y: 2.45, kind: "bench", seed: 0 });
-    else if (r < style.trees * 0.6 + 0.36 && style.shops > 0.3) props.push({ x, y: 4.1, kind: "meter", seed: 0 });
-    else if (r < style.trees * 0.6 + 0.42) props.push({ x, y: 2.4, kind: R() < 0.5 ? "planter" : "news", seed: Math.floor(R() * 100) });
-    else if (r < style.trees * 0.6 + 0.46) props.push({ x, y: 4.05, kind: "rack", seed: 0 });
+    if (r < style.trees * 0.6) props.push({ x, y: KERBSIDE - 0.1, kind: "tree", seed: Math.floor(R() * 100) });
+    else if (r < style.trees * 0.6 + 0.12) props.push({ x, y: KERBSIDE, kind: "bin", seed: 0 });
+    else if (r < style.trees * 0.6 + 0.2) props.push({ x, y: KERBSIDE, kind: "hydrant", seed: 0 });
+    else if (r < style.trees * 0.6 + 0.26) props.push({ x, y: WALLSIDE, kind: "bench", seed: 0 });
+    else if (r < style.trees * 0.6 + 0.36 && style.shops > 0.3) props.push({ x, y: KERBSIDE, kind: "meter", seed: 0 });
+    else if (r < style.trees * 0.6 + 0.42) props.push({ x, y: WALLSIDE, kind: R() < 0.5 ? "planter" : "news", seed: Math.floor(R() * 100) });
+    else if (r < style.trees * 0.6 + 0.46) props.push({ x, y: KERBSIDE, kind: "rack", seed: 0 });
   }
   // a bus stop, a phone booth, a street sign: one or two of each along the way
-  for (let k = 0; k < Math.max(1, Math.floor(L / 60)); k++) {
-    props.push({ x: 8 + R() * (L - 16), y: 3.95, kind: "stop", seed: 0 });
-    props.push({ x: 8 + R() * (L - 16), y: 2.45, kind: "booth", seed: 0 });
+  for (let k = 0; k < Math.max(1, Math.floor(L / 90)); k++) {
+    props.push({ x: 12 + R() * (L - 24), y: KERBSIDE - 0.3, kind: "stop", seed: 0 });
+    props.push({ x: 12 + R() * (L - 24), y: WALLSIDE + 0.1, kind: "booth", seed: 0 });
   }
-  for (let x = 12; x < L; x += 24 + R() * 10) props.push({ x, y: 4.1, kind: "signpost", seed: 0 });
-  for (let k = 0; k < 2; k++) props.push({ x: 6 + R() * (L - 12), y: 4.12, kind: "oneway", seed: R() < 0.5 ? 1 : -1 });
-  // cats on doorsteps and window ledges, now and then
-  for (let k = 0; k < 1 + Math.floor(R() * 3); k++) props.push({ x: 4 + R() * (L - 8), y: 2.32, kind: "cat", seed: Math.floor(R() * 100) });
+  for (let x = 18; x < L; x += 36 + R() * 14) props.push({ x, y: KERBSIDE, kind: "signpost", seed: 0 });
+  for (let k = 0; k < 2; k++) props.push({ x: 8 + R() * (L - 16), y: KERBSIDE + 0.1, kind: "oneway", seed: 1 });
+  // cats on doorsteps, now and then
+  for (let k = 0; k < 1 + Math.floor(R() * 3); k++) props.push({ x: 6 + R() * (L - 12), y: Y_WALL + 0.2, kind: "cat", seed: Math.floor(R() * 100) });
+  // the far side: trees and benches along the far pavement, lamps facing ours
+  for (let x = -22; x < L + 22; x += 7 + R() * 5) {
+    if (R() < 0.35 + style.trees * 0.6) props.push({ x, y: Y_FAR - 0.9, kind: "tree", seed: Math.floor(R() * 100) });
+    else if (R() < 0.5) props.push({ x, y: Y_FAR - 0.6, kind: "bench", seed: 0 });
+  }
+  for (let x = -17; x < L + 24; x += 14) props.push({ x: x + R() * 2, y: Y_ROAD1 + 0.5, kind: "lamp", seed: 1 });   // seed 1: the far side's
   // crossings over the road, manholes, cars parked along the kerb
   const crossings: number[] = [];
-  for (let x = 10 + R() * 8; x < L + 10; x += 22 + R() * 14) crossings.push(x);
+  for (let x = 16 + R() * 10; x < L + 16; x += 34 + R() * 20) crossings.push(x);
   // the crossings: traffic lights downtown and on busy streets, stop signs on quiet ones
   const lights = style.shops >= 0.5;
   for (const cx of crossings) {
-    props.push({ x: cx - 1.4, y: 4.15, kind: lights ? "tlight" : "stopsign", seed: 0 });
-    props.push({ x: cx + 1.4, y: Y_ROAD1 + 0.25, kind: lights ? "tlight" : "stopsign", seed: 1 });
+    props.push({ x: cx - 2.6, y: Y_KERB - 0.35, kind: lights ? "tlight" : "stopsign", seed: 0 });
+    props.push({ x: cx + 2.6, y: Y_ROAD1 + 0.4, kind: lights ? "tlight" : "stopsign", seed: 1 });
   }
   const manholes: Array<[number, number]> = [];
-  for (let x = -10; x < L + 10; x += 5 + R() * 9) manholes.push([x, 5.2 + R() * 2.6]);
+  for (let x = -20; x < L + 20; x += 8 + R() * 14) manholes.push([x, Y_ROAD0 + 3 + R() * 5.5]);
   interface Parked { x: number; col: string; kind: "car" | "van" | "taxi" }
   const parked: Parked[] = [];
-  for (let x = -12; x < L + 12; x += 2.2 + R() * 3) {
-    if (crossings.some((c) => Math.abs(c - x) < 2.5) || R() < 0.35) continue;
+  for (let x = -20; x < L + 20; x += 6 + R() * 2) {   // bays of 6 m; none by a crossing
+    if (crossings.some((c) => Math.abs(c - x) < 7) || R() < 0.55) continue;
     parked.push({ x, col: CAR_COLS[Math.floor(R() * CAR_COLS.length)]!, kind: R() < 0.15 ? "van" : R() < 0.08 ? "taxi" : "car" });
   }
-  // what is on the roofs: tanks, air conditioners, chimneys; balconies and fire escapes on the fronts
-  const roofs = new Map<number, Array<{ dx: number; kind: "tank" | "ac" | "chimney" }>>();
-  const fronts = new Map<number, "balcony" | "escape" | null>();
-  blds.forEach((b, k) => {
-    const items: Array<{ dx: number; kind: "tank" | "ac" | "chimney" }> = [];
-    const n = Math.floor(R() * 3);
-    for (let q = 0; q < n; q++) {
-      const kind = style.h[1]! > 4 ? (R() < 0.4 ? "tank" : "ac") : (R() < 0.6 ? "chimney" : "ac");
-      items.push({ dx: 0.3 + R() * (b.w - 0.8), kind });
-    }
-    roofs.set(k, items);
-    fronts.set(k, style.name === "Old warehouses" && R() < 0.5 ? "escape" : b.h > 3 && R() < 0.35 ? "balcony" : null);
-  });
   // traffic: cars, taxis, vans, buses and bikes on the road
   interface Car { x: number; dir: 1 | -1; speed: number; col: string; bus: boolean; kind: "car" | "taxi" | "van" | "bus"; spr: number }
   const cars: Car[] = [];
-  interface Ped { x: number; y: number; dir: 1 | -1; speed: number; spr: Sprites | null; walked: number; umbrella: string | null; sprK: number; dog: string | null }
+  interface Ped { x: number; y: number; dir: 1 | -1; speed: number; spr: Sprites | null; walked: number; umbrella: string | null; sprK: number; dog: string | null;
+    stopUntil: number; said: string; saidAt: number; hit: [number, number, number, number] | null }
   const peds: Ped[] = [];
   const pedSprites: Array<Sprites | null> = [null, null];
   void spritesFor({ body: 0 }).then((s) => { pedSprites[0] = s; }).catch(() => undefined);
@@ -195,7 +225,11 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   interface Ev extends WalkEvent { x: number; y: number; done: boolean; hit: boolean; spr: number; flyAt: number }
   const claimed = new Set(w.claimed);
   const evs: Ev[] = w.events.filter((e) => e.kind !== "cyclist").map((e) => ({ ...e, x: xOf(e.at), y: LANE[e.side], done: claimed.has(e.i), hit: false, spr: e.i % 2, flyAt: 0 }));
-  const me = { lane: "right" as "left" | "right", y: LANE.right, walked: 0, x: xOf(progress()) };
+  // the player walks where they like (the keys, or a tapped spot): on the pavements, and over the road at a crossing
+  // as in a shop or the bank (interior.ts): tap where to go and the player walks there round what is in the way;
+  // tap a person or a thing and they walk up to it. The same pace as indoors.
+  const me = { x: xOf(0), y: LANE.right, walked: 0, face: 0, path: [] as Array<[number, number]>, after: null as Ev | null, talk: null as Ped | null };
+  const WALK = 2.8;   // m/s, as indoors (the server's walk.max_speed is above this)
   let found = 0, items = 0, dodged = 0, bumps = 0, said = "", saidAt = 0, raf = 0, last = performance.now(), dpr = 1, alive = true, arrivedAt = 0;
   const say = (t: string): void => { said = t; saidAt = performance.now(); };
   const toast = (t: string, good = true): void => {
@@ -212,47 +246,59 @@ export async function openWalk(h: WalkHooks): Promise<void> {
 
   // ---- traffic and passers-by: made off screen ahead or behind, gone once far away
   function newCar(x: number): Car {
-    const r = Math.random(), dir: 1 | -1 = Math.random() < 0.5 ? 1 : -1;
+    const r = Math.random(), dir: 1 | -1 = 1;   // a one-way street (the art shows cars driving this way)
     const kind: Car["kind"] = r < 0.08 ? "bus" : r < 0.2 ? "taxi" : r < 0.32 ? "van" : "car";
-    return { x, dir, speed: kind === "bus" ? 3 + Math.random() : 4 + Math.random() * 5,
+    return { x, dir, speed: kind === "bus" ? 6 + Math.random() * 2 : 7 + Math.random() * 5,   // m/s
       col: kind === "taxi" ? "#f2c230" : kind === "bus" ? "#c0392b" : CAR_COLS[Math.floor(Math.random() * CAR_COLS.length)]!,
       bus: kind === "bus", kind, spr: Math.floor(Math.random() * 2) };
   }
   function newPed(x: number): Ped {
     const dir: 1 | -1 = Math.random() < 0.6 ? -1 : 1;
-    return { x, y: (Math.random() < 0.5 ? LANE.left - 0.15 : LANE.right + 0.2) + (Math.random() - 0.5) * 0.15, dir, speed: 0.8 + Math.random() * 0.7,
+    return { x, y: (Math.random() < 0.5 ? LANE.left - 0.25 : LANE.right + 0.3) + (Math.random() - 0.5) * 0.2, dir, speed: 1.1 + Math.random() * 0.5,
       spr: null, sprK: Math.floor(Math.random() * 2), walked: Math.random() * 3,
       umbrella: null,   // (umbrellas wait for their own art)
-      dog: Math.random() < 0.18 ? DOG_COLS[Math.floor(Math.random() * DOG_COLS.length)]! : null };
+      dog: Math.random() < 0.18 ? DOG_COLS[Math.floor(Math.random() * DOG_COLS.length)]! : null, stopUntil: 0, said: "", saidAt: 0, hit: null };
   }
   function spawn(dt: number): void {
     const busy = style.shops * 1.0 + 0.25;
     if (Math.random() < dt * (0.9 + busy)) {
-      const c = newCar(0); c.x = me.x + (c.dir > 0 ? -18 : 26);
-      if (!cars.some((o) => o.dir === c.dir && Math.abs(o.x - c.x) < 4)) cars.push(c);   // room to come in
+      const c = newCar(0); c.x = me.x - 34;
+      if (!cars.some((o) => o.spr % 2 === c.spr % 2 && Math.abs(o.x - c.x) < 12)) cars.push(c);   // room to come in
     }
-    if (Math.random() < dt * busy) { const q = newPed(0); q.x = me.x + (q.dir < 0 ? 22 : -14); peds.push(q); }
+    if (peds.length < MAX_PEDS && Math.random() < dt * busy * 0.3) { const q = newPed(0); q.x = me.x + (q.dir < 0 ? 34 : -22); peds.push(q); }
   }
-  for (let k = 0; k < 7; k++) { const c = newCar(me.x - 14 + k * 5.2 + Math.random()); cars.push(c); }
-  for (let k = 0; k < Math.round(3 + style.shops * 6); k++) peds.push(newPed(me.x - 10 + Math.random() * 30));
+  for (let k = 0; k < 6; k++) { const c = newCar(me.x - 30 + k * 11 + Math.random() * 3); c.spr = k % 2; cars.push(c); }
+  // a few passers-by, not a crowd: 2 on a quiet street to 5 on a busy one, about the screen at a time
+  const MAX_PEDS = Math.round(2 + style.shops * 3);
+  for (let k = 0; k < MAX_PEDS; k++) peds.push(newPed(me.x - 16 + Math.random() * 46));
 
   // ---- the camera
-  let TW = 64, TH = 32, ZH = 34, W = 0, H = 0;
+  // true isometric (30°), as the art is drawn: U screen pixels per metre up; a metre along x is (cos 30°, sin 30°)·U
+  let TW = 52, TH = 30, ZH = 30, W = 0, H = 0, OX = 0, OY = 0;
+  // draws with a model's own units: 1 of them is k metres (the drawings below were made at that scale)
+  function scaled(k: number, fn: () => void): void {
+    const keep = [TW, TH, ZH];
+    TW *= k; TH *= k; ZH *= k;
+    setView(TW, TH, ZH, OX, OY);
+    try { fn(); } finally { [TW, TH, ZH] = keep as [number, number, number]; setView(TW, TH, ZH, OX, OY); }
+  }
   function fit(): void {
     dpr = Math.min(2, window.devicePixelRatio || 1);
     W = stage.clientWidth; H = stage.clientHeight;
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
     cv.style.width = W + "px"; cv.style.height = H + "px";
     const s = Math.max(0.55, Math.min(1.25, Math.min(W / 900, H / 520))) * (W < 500 ? 1.15 : 1);
-    TW = 64 * s; TH = 32 * s; ZH = 34 * s;
+    void s;
+    TW = 2 * U_PX * Math.cos(Math.PI / 6); TH = U_PX; ZH = U_PX;
   }
   fit();
   const ro = new ResizeObserver(fit);
   ro.observe(stage);
   // the screen point of the character stays a little left of the middle, so more of the way ahead shows
   const camera = (): void => {
-    const cx = me.x + 2.5, cy = 4.6;
-    setView(TW, TH, ZH, W * 0.5 - (cx - cy) * TW / 2, H * 0.62 - (cx + cy) * TH / 2);
+    const cx = me.x + 3, cy = LANE.right + (me.y - LANE.right) * 0.7;
+    OX = W * 0.5 - (cx - cy) * TW / 2; OY = H * 0.6 - (cx + cy) * TH / 2;
+    setView(TW, TH, ZH, OX, OY);
   };
 
   // ---- input: tap a lane, tap a thing; the arrow keys
@@ -261,34 +307,56 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     for (const hh of hits) {
       if (Math.hypot(sx - hh.x, sy - hh.y) < hh.r) { void use(hh.e); return; }
     }
-    // a lane: from where the tap falls across the street
-    const a = (sx - (W * 0.5 - ((me.x + 2.5) - 4.6) * TW / 2)) / (TW / 2), b = (sy - (H * 0.62 - ((me.x + 2.5) + 4.6) * TH / 2)) / (TH / 2);
-    const y = (b - a) / 2;
-    if (y > Y_WALL - 0.5 && y < Y_KERB + 0.6) setLane(y < (LANE.left + LANE.right) / 2 ? "left" : "right");
+    // a passer-by: walk up to them, and they stop for a word
+    const q = pedAt(sx, sy);
+    if (q) {
+      const d = Math.sign(me.x - q.x) || 1;
+      q.stopUntil = performance.now() + 8000;
+      if (walkTo([q.x + d * 0.8, q.y])) { me.talk = q; me.after = null; }
+      return;
+    }
+    // a spot on the ground: walk there (to the nearest place one can stand, if it is the road or a wall)
+    const a = (sx - OX) / (TW / 2), b = (sy - OY) / (TH / 2);
+    if (walkTo([(a + b) / 2, (b - a) / 2])) { me.after = null; me.talk = null; }
   }
-  const setLane = (l: "left" | "right"): void => { me.lane = l; };
+  function pedAt(sx: number, sy: number): Ped | null {
+    let best: Ped | null = null;
+    for (const q of peds) {
+      const h = q.hit;
+      if (h && sx >= h[0] && sx <= h[0] + h[2] && sy >= h[1] && sy <= h[1] + h[3] && (!best || q.x + q.y > best.x + best.y)) best = q;
+    }
+    return best;
+  }
+  function walkTo(to: [number, number]): boolean {
+    const path = pathOn(free, Math.min(me.x, to[0]) - 12, Y_WALL, Math.max(me.x, to[0]) + 12, Y_FAR, [me.x, me.y], to);
+    if (!path) return false;
+    me.path = path;
+    return true;
+  }
+  cv.addEventListener("pointermove", (e) => {
+    const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    cv.style.cursor = hits.some((hh) => Math.hypot(x - hh.x, y - hh.y) < hh.r) || pedAt(x, y) ? "pointer" : "default";
+  });
   cv.addEventListener("pointerdown", (e) => {
     const r = cv.getBoundingClientRect();
     tapAt(e.clientX - r.left, e.clientY - r.top);
   });
-  const keys = (e: KeyboardEvent): void => {
-    if (e.key === "Escape") { close(); return; }
-    if (e.key === "ArrowLeft" || e.key === "ArrowUp" || e.key === "a" || e.key === "w") setLane("left");
-    if (e.key === "ArrowRight" || e.key === "ArrowDown" || e.key === "d" || e.key === "s") setLane("right");
-  };
+  const keys = (e: KeyboardEvent): void => { if (e.key === "Escape") close(); };
   document.addEventListener("keydown", keys);
 
   // ---- using what comes up: the server says yes (and pays) or no
   const PAYS = new Set(["coin", "cash", "wallet", "tourist", "dog", "bin", "item"]);
-  async function use(e: Ev): Promise<void> {
+  async function use(e: Ev, arrived = false): Promise<void> {
     if (e.done) return;
     if (!PAYS.has(e.kind)) {
       if (e.kind === "busker") say("♪ Nice tune! ♪");
       else if (e.kind === "pigeons") { e.flyAt = performance.now(); say("Shoo!"); }
       return;
     }
-    if (Math.abs(e.x - me.x) > 3.2) { say(e.x > me.x ? "Not there yet…" : "Too far back now."); return; }
-    setLane(e.side);
+    if (!arrived && Math.hypot(e.x - me.x, e.y - me.y) > 1.8) {   // walk over to it first, then use it
+      if (walkTo([e.x - (e.x > me.x ? 0.7 : -0.7), e.y])) { me.after = e; me.talk = null; }
+      return;
+    }
     try {
       if (e.kind === "bin") say("Let's have a look…");
       const r = await h.post<{ line: string; cash: number; item?: string | null }>("/api/travel/claim", { trip: w.trip, i: e.i });
@@ -317,92 +385,131 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   }
   function ground(x0: number, x1: number): void {
-    // the road, its lines, the kerb, the pavement in slabs, the far pavement
-    ft(ctx, x0, Y_ROAD0, x1, Y_ROAD1, 0, night ? "#24262b" : "#3d4046");
-    for (let x = Math.floor(x0); x < x1; x += 2) ft(ctx, x, 6.28, x + 1.1, 6.38, 0, "#e8e2c8");
-    ft(ctx, x0, Y_ROAD1, x1, Y_ROAD1 + 1.4, 0, shade(style.pave[0]!, -0.08));
-    // beyond the far pavement: a grass verge (leafy streets) or a paved square, out of the picture
-    const verge = style.trees >= 0.3 ? (night ? "#1f3324" : "#5f8f4e") : (night ? "#2a2a2e" : shade(style.pave[1]!, -0.15));
-    ft(ctx, x0, Y_ROAD1 + 1.4, x1, Y_ROAD1 + 30, 0, verge);
-    if (style.trees >= 0.3) for (let x = Math.floor(x0); x < x1; x += 3) ft(ctx, x, Y_ROAD1 + 1.5, x + 2.6, Y_ROAD1 + 1.75, 0.01, night ? "#16261a" : "#4a7a3c");
-    for (let x = Math.floor(x0); x < x1; x += 1.5) {   // a low railing along the far pavement
-      line(ctx, [sx(x, Y_ROAD1 + 1.3, 0), sx(x, Y_ROAD1 + 1.3, 0.45)], "#3a3d42", 1.5);
+    // behind the buildings: yards and alleys, continuous to the top of the picture (no sky down at street level)
+    const yard = style.trees >= 0.5 ? (night ? "#1f3324" : "#6a9a56") : (night ? "#2c2e33" : shade(style.pave[1]!, -0.18));
+    ft(ctx, x0 - 40, Y_WALL - 60, x1 + 40, Y_WALL, 0, yard);
+    for (const b of blds) if (b.x < x1 + 20 && b.x + b.w > x0 - 20) {   // a fence at the back of each lot
+      line(ctx, [sx(b.x - 0.6, Y_WALL - b.d - 0.6, 0.9), sx(b.x + b.w + 0.6, Y_WALL - b.d - 0.6, 0.9)], night ? "#3a3632" : "#8a7a64", 2);
     }
-    line(ctx, [sx(x0, Y_ROAD1 + 1.3, 0.45), sx(x1, Y_ROAD1 + 1.3, 0.45)], "#3a3d42", 1.5);
-    fy(ctx, Y_ROAD0, x0, x1, -0.12, 0, "#6d6d68");
-    ft(ctx, x0, Y_KERB, x1, Y_ROAD0, 0, "#cfcac0");
-    for (let x = Math.floor(x0); x < x1; x++) for (let j = 0; j < 2; j++) {
-      ft(ctx, x + 0.02, Y_WALL + j * 1.05 + 0.02, x + 0.98, Y_WALL + j * 1.05 + 1.03, 0, style.pave[(x + j) & 1]!);
+    // the road: asphalt, a parking lane's line, the dashed lane line, the kerbs
+    ft(ctx, x0 - 20, Y_ROAD0, x1 + 20, Y_ROAD1, 0, night ? "#24262b" : "#3d4046");
+    ft(ctx, x0 - 20, Y_ROAD0 + 2.38, x1 + 20, Y_ROAD0 + 2.48, 0.002, "#d8d4c4");
+    for (let x = Math.floor(x0 / 6) * 6 - 18; x < x1 + 20; x += 6) ft(ctx, x, Y_ROAD0 + 5.65, x + 3, Y_ROAD0 + 5.8, 0.002, "#e8e2c8");
+    for (let x = Math.floor(x0 / 6) * 6 - 18; x < x1 + 20; x += 6) ft(ctx, x - 0.05, Y_ROAD0 + 0.2, x + 0.05, Y_ROAD0 + 2.38, 0.002, "rgba(216,212,196,.7)");   // the bays
+    fy(ctx, Y_ROAD0, x0 - 20, x1 + 20, -0.15, 0, "#6d6d68");
+    ft(ctx, x0 - 20, Y_KERB, x1 + 20, Y_ROAD0, 0, "#cfcac0");
+    // the near pavement in 1 m slabs, the far pavement, then a park (leafy streets) or a square
+    for (let x = Math.floor(x0) - 20; x < x1 + 20; x++) for (let j = 0; j < 3; j++) {
+      const y0 = Y_WALL + j * (Y_KERB - Y_WALL) / 3;
+      ft(ctx, x + 0.02, y0 + 0.02, x + 0.98, y0 + (Y_KERB - Y_WALL) / 3 - 0.02, 0, style.pave[(x + j) & 1]!);
     }
-    for (const c of crossings) if (c > x0 - 3 && c < x1 + 3) {
-      for (let y = Y_ROAD0 + 0.2; y < Y_ROAD1 - 0.2; y += 0.55) ft(ctx, c - 1, y, c + 1, y + 0.3, 0.005, night ? "#9a9a92" : "#ecebe4");
+    ft(ctx, x0 - 20, Y_ROAD1, x1 + 20, Y_ROAD1 + 0.15, 0, "#cfcac0");
+    for (let x = Math.floor(x0) - 20; x < x1 + 20; x++) for (let j = 0; j < 3; j++) {
+      ft(ctx, x + 0.02, Y_ROAD1 + 0.15 + j * 0.95 + 0.02, x + 0.98, Y_ROAD1 + 0.15 + (j + 1) * 0.95 - 0.02, 0, shade(style.pave[(x + j) & 1]!, -0.05));
     }
-    for (const [mx, my] of manholes) if (mx > x0 && mx < x1) disc(ctx, mx, my, 0.004, 0.22, night ? "#1a1b1f" : "#2c2e33");
-    if (night || dusk) for (const pp of props) if (pp.kind === "lamp" && pp.x > x0 - 2 && pp.x < x1 + 2) Art.lampPool(A(performance.now()), pp.x, pp.y);
+    const verge = style.trees >= 0.3 ? (night ? "#1f3324" : "#5f8f4e") : (night ? "#2a2a2e" : shade(style.pave[1]!, -0.12));
+    ft(ctx, x0 - 20, Y_FAR, x1 + 30, Y_FAR + 40, 0, verge);
+    if (style.trees >= 0.3) for (let x = Math.floor(x0) - 20; x < x1 + 20; x += 4) ft(ctx, x, Y_FAR + 0.3, x + 3.4, Y_FAR + 0.8, 0.01, night ? "#16261a" : "#4a7a3c");   // a hedge
+    for (let x = Math.floor(x0) - 20; x < x1 + 20; x += 2) line(ctx, [sx(x, Y_FAR + 0.1, 0), sx(x, Y_FAR + 0.1, 0.9)], "#3a3d42", 1.5);   // a railing
+    line(ctx, [sx(x0 - 20, Y_FAR + 0.1, 0.9), sx(x1 + 20, Y_FAR + 0.1, 0.9)], "#3a3d42", 1.5);
+    for (const c of crossings) if (c > x0 - 25 && c < x1 + 25) {   // a zebra crossing, 4 m wide
+      for (let y = Y_ROAD0 + 0.3; y < Y_ROAD1 - 0.3; y += 1) ft(ctx, c - 2, y, c + 2, y + 0.5, 0.005, night ? "#9a9a92" : "#ecebe4");
+    }
+    for (const [mx, my] of manholes) if (mx > x0 - 20 && mx < x1 + 20) disc(ctx, mx, my, 0.004, 0.35, night ? "#1a1b1f" : "#2c2e33");
+    if (night || dusk) for (const pp of props) if (pp.kind === "lamp" && pp.x > x0 - 20 && pp.x < x1 + 20) scaled(FK, () => Art.lampPool(A(performance.now()), pp.x / FK, pp.y / FK, pp.seed ? -0.55 : 0.55));
+    // the moving cars' headlight beams on the road ahead of them
+    if (night || dusk) for (const c of cars) if (c.x > x0 - 10 && c.x < x1 + 10) {
+      Art.beam(A(performance.now()), c.x + c.dir * carLen(c.kind, c.spr, c.col) / 2, c.spr % 2 ? Y_LANE2 : Y_LANE1, c.dir, 9, 0.8);
+    }
     if (w.weather === "rain") {   // wet: a sheen on the pavement
-      ft(ctx, x0, Y_WALL, x1, Y_KERB, 0, "rgba(160,190,220,.12)");
-      ft(ctx, x0, Y_ROAD0, x1, Y_ROAD1, 0, "rgba(140,170,210,.10)");
+      ft(ctx, x0 - 20, Y_WALL, x1 + 20, Y_KERB, 0, "rgba(160,190,220,.12)");
+      ft(ctx, x0 - 20, Y_ROAD0, x1 + 20, Y_ROAD1, 0, "rgba(140,170,210,.10)");
     }
   }
-  function building(b: Bld, k0 = -1): void {
-    const top = b.col;
-    box(ctx, { x: b.x, y: 0, w: b.w, d: Y_WALL - 0.02, h: b.h, top: shade(top, -0.25), side: top, front: shade(top, -0.2) } as Thing);
-    // a cornice, windows on the upper floors, the ground floor: a shop front with an awning, or a door
-    fy(ctx, Y_WALL - 0.02, b.x, b.x + b.w, b.h - 0.16, b.h, style.trim);
-    const floors = Math.max(1, Math.floor((b.h - 1.2) / 0.85));
-    let k = 0;
-    for (let f = 0; f < floors; f++) for (let c = 0; c < Math.max(1, Math.round(b.w / 0.9)); c++) {
-      const wx = b.x + 0.25 + c * (b.w - 0.3) / Math.max(1, Math.round(b.w / 0.9));
-      const z = 1.35 + f * 0.85;
-      const lit = night || dusk ? b.lit[k++ % 40] : false;
-      fy(ctx, Y_WALL - 0.01, wx, wx + 0.42, z, z + 0.55, lit ? "#f4d68a" : night ? "#1c2333" : "#9cc0d8");
-      fy(ctx, Y_WALL - 0.01, wx - 0.03, wx + 0.45, z - 0.05, z, style.trim);
-    }
-    const front = fronts.get(k0) ?? null;
-    if (front === "balcony") for (let f = 1; f < floors; f += 2) {
-      const z = 1.3 + f * 0.85;
-      box(ctx, { x: b.x + 0.3, y: Y_WALL - 0.02, w: b.w - 0.6, d: 0.35, h: 0.05, z, top: style.trim } as Thing);
-      for (let q = b.x + 0.35; q < b.x + b.w - 0.3; q += 0.18) line(ctx, [sx(q, Y_WALL + 0.32, z), sx(q, Y_WALL + 0.32, z + 0.35)], "#3a3632", 1);
-      line(ctx, [sx(b.x + 0.3, Y_WALL + 0.32, z + 0.35), sx(b.x + b.w - 0.3, Y_WALL + 0.32, z + 0.35)], "#3a3632", 1.5);
-    }
-    if (front === "escape") for (let f = 1; f < floors + 1; f++) {
-      const z = 1.1 + f * 0.85, ex0 = b.x + b.w * 0.55;
-      ft(ctx, ex0, Y_WALL, ex0 + 0.9, Y_WALL + 0.3, z, "#2a2a2c");
-      line(ctx, [sx(ex0 + (f % 2 ? 0.1 : 0.8), Y_WALL + 0.15, z), sx(ex0 + (f % 2 ? 0.8 : 0.1), Y_WALL + 0.15, z - 0.85)], "#2a2a2c", 1.5);
-    }
-    for (const it of roofs.get(k0) ?? []) {
-      if (it.kind === "tank") { cyl(ctx, b.x + it.dx, 0.9, 0.3, b.h, b.h + 0.7, "#8a6a4a"); for (const lx of [-0.2, 0.2]) line(ctx, [sx(b.x + it.dx + lx, 0.9, b.h), sx(b.x + it.dx + lx, 0.9, b.h - 0.01)], "#333", 1); }
-      else if (it.kind === "ac") box(ctx, { x: b.x + it.dx, y: 0.6, w: 0.45, d: 0.45, h: 0.3, z: b.h, top: "#c4c8cc" } as Thing);
-      else box(ctx, { x: b.x + it.dx, y: 0.5, w: 0.25, d: 0.25, h: 0.55, z: b.h, top: shade(b.col, -0.3), side: shade(b.col, -0.1), front: shade(b.col, -0.35) } as Thing);
-    }
-    if (b.shop) {
-      fy(ctx, Y_WALL - 0.01, b.x + 0.15, b.x + b.w - 0.15, 0.1, 0.95, night ? "#f0d9a0" : "#b8d4e4");
-      fy(ctx, Y_WALL - 0.01, b.x + b.w * 0.42, b.x + b.w * 0.58, 0, 0.95, shade(b.col, -0.45));
-      // the awning, stripes and all, leaning over the pavement
-      const a0 = sx(b.x + 0.05, Y_WALL, 1.15), a1 = sx(b.x + b.w - 0.05, Y_WALL, 1.15), a2 = sx(b.x + b.w - 0.05, Y_WALL + 0.5, 0.95), a3 = sx(b.x + 0.05, Y_WALL + 0.5, 0.95);
-      poly(ctx, [a0, a1, a2, a3]); ctx.fillStyle = b.awning; ctx.fill();
-      for (let s = 0; s < b.w; s += 0.5) {
-        poly(ctx, [sx(b.x + s, Y_WALL, 1.15), sx(b.x + s + 0.25, Y_WALL, 1.15), sx(b.x + s + 0.25, Y_WALL + 0.5, 0.95), sx(b.x + s, Y_WALL + 0.5, 0.95)]);
-        ctx.fillStyle = "rgba(255,255,255,.22)"; ctx.fill();
+
+  function building(B: Bld): void {
+    // its lot: a paved forecourt to the pavement, a fence at the back (in ground())
+    ft(ctx, B.x - 0.6, Y_WALL - B.d - 0.6, B.x + B.w + 0.6, Y_WALL, 0, night ? "#2a2c30" : shade(style.pave[1]!, -0.06));
+    if (B.art && drawObject(ctx, B.id, B.x + B.w / 2, Y_WALL - B.d / 2, { TW, TH, ZH })) return;
+    // drawn: a model at 1:BK (a storey of 0.85 is 2.55 m), on the same metres
+    scaled(BK, () => {
+      const b = { ...B, x: B.x / BK, w: B.w / BK, d: B.d / BK, h: B.h / BK }, YW = Y_WALL / BK;
+      const top = b.col;
+      box(ctx, { x: b.x, y: YW - b.d, w: b.w, d: b.d - 0.02, h: b.h, top: shade(top, -0.25), side: top, front: shade(top, -0.2) } as Thing);
+      // a cornice, windows on the upper floors, the ground floor: a shop front with an awning, or a door
+      fy(ctx, YW - 0.02, b.x, b.x + b.w, b.h - 0.16, b.h, style.trim);
+      const floors = Math.max(1, Math.floor((b.h - 1.2) / 0.85));
+      let k = 0;
+      for (let f = 0; f < floors; f++) for (let c = 0; c < Math.max(1, Math.round(b.w / 0.9)); c++) {
+        const wx = b.x + 0.25 + c * (b.w - 0.3) / Math.max(1, Math.round(b.w / 0.9));
+        const z = 1.35 + f * 0.85;
+        const lit = night || dusk ? b.lit[k++ % 60] : false;
+        fy(ctx, YW - 0.01, wx, wx + 0.42, z, z + 0.55, lit ? "#f4d68a" : night ? "#1c2333" : "#9cc0d8");
+        fy(ctx, YW - 0.01, wx - 0.03, wx + 0.45, z - 0.05, z, style.trim);
       }
-      // the shop's name over the door
-      const [nx, ny] = sx(b.x + b.w / 2, Y_WALL - 0.01, 1.32);
-      ctx.save(); ctx.translate(nx, ny); ctx.transform(1, 0.5, 0, 1, 0, 0);
-      ctx.font = `700 ${Math.max(8, TH * 0.28)}px Georgia, serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      if (night || dusk) { ctx.restore(); Art.neon(A(performance.now()), b.x + b.w / 2, Y_WALL - 0.01, b.shop, b.awning); }
-      else { ctx.fillStyle = "#2a2420"; ctx.fillText(b.shop, 0, 0); ctx.restore(); }
-    } else {
-      fy(ctx, Y_WALL - 0.01, b.x + b.w / 2 - 0.22, b.x + b.w / 2 + 0.22, 0, 0.9, shade(b.col, -0.5));
-      fy(ctx, Y_WALL - 0.01, b.x + b.w / 2 - 0.3, b.x + b.w / 2 + 0.3, 0.9, 0.98, style.trim);
-    }
+      const front = B.front;
+      if (front === "balcony") for (let f = 1; f < floors; f += 2) {
+        const z = 1.3 + f * 0.85;
+        box(ctx, { x: b.x + 0.3, y: YW - 0.02, w: b.w - 0.6, d: 0.35, h: 0.05, z, top: style.trim } as Thing);
+        for (let q = b.x + 0.35; q < b.x + b.w - 0.3; q += 0.18) line(ctx, [sx(q, YW + 0.32, z), sx(q, YW + 0.32, z + 0.35)], "#3a3632", 1);
+        line(ctx, [sx(b.x + 0.3, YW + 0.32, z + 0.35), sx(b.x + b.w - 0.3, YW + 0.32, z + 0.35)], "#3a3632", 1.5);
+      }
+      if (front === "escape") for (let f = 1; f < floors + 1; f++) {
+        const z = 1.1 + f * 0.85, ex0 = b.x + b.w * 0.55;
+        ft(ctx, ex0, YW, ex0 + 0.9, YW + 0.3, z, "#2a2a2c");
+        line(ctx, [sx(ex0 + (f % 2 ? 0.1 : 0.8), YW + 0.15, z), sx(ex0 + (f % 2 ? 0.8 : 0.1), YW + 0.15, z - 0.85)], "#2a2a2c", 1.5);
+      }
+      for (const it of B.roof) {
+        if (it.kind === "tank") { cyl(ctx, b.x + it.dx, YW - b.d * 0.6, 0.3, b.h, b.h + 0.7, "#8a6a4a"); for (const lx of [-0.2, 0.2]) line(ctx, [sx(b.x + it.dx + lx, YW - b.d * 0.6, b.h), sx(b.x + it.dx + lx, YW - b.d * 0.6, b.h - 0.01)], "#333", 1); }
+        else if (it.kind === "ac") box(ctx, { x: b.x + it.dx, y: YW - b.d * 0.7, w: 0.45, d: 0.45, h: 0.3, z: b.h, top: "#c4c8cc" } as Thing);
+        else box(ctx, { x: b.x + it.dx, y: YW - b.d * 0.8, w: 0.25, d: 0.25, h: 0.55, z: b.h, top: shade(b.col, -0.3), side: shade(b.col, -0.1), front: shade(b.col, -0.35) } as Thing);
+      }
+      if (b.shop) {
+        fy(ctx, YW - 0.01, b.x + 0.15, b.x + b.w - 0.15, 0.1, 0.95, night ? "#f0d9a0" : "#b8d4e4");
+        fy(ctx, YW - 0.01, b.x + b.w * 0.42, b.x + b.w * 0.58, 0, 0.95, shade(b.col, -0.45));
+        // the awning, stripes and all, leaning over the pavement
+        const a0 = sx(b.x + 0.05, YW, 1.15), a1 = sx(b.x + b.w - 0.05, YW, 1.15), a2 = sx(b.x + b.w - 0.05, YW + 0.5, 0.95), a3 = sx(b.x + 0.05, YW + 0.5, 0.95);
+        poly(ctx, [a0, a1, a2, a3]); ctx.fillStyle = b.awning; ctx.fill();
+        for (let s = 0; s < b.w; s += 0.5) {
+          poly(ctx, [sx(b.x + s, YW, 1.15), sx(b.x + s + 0.25, YW, 1.15), sx(b.x + s + 0.25, YW + 0.5, 0.95), sx(b.x + s, YW + 0.5, 0.95)]);
+          ctx.fillStyle = "rgba(255,255,255,.22)"; ctx.fill();
+        }
+        // the shop's name over the door
+        const [nx, ny] = sx(b.x + b.w / 2, YW - 0.01, 1.32);
+        ctx.save(); ctx.translate(nx, ny); ctx.transform(1, 0.5, 0, 1, 0, 0);
+        ctx.font = `700 ${Math.max(8, TH * 0.28)}px Georgia, serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        if (night || dusk) { ctx.restore(); Art.neon(A(performance.now()), b.x + b.w / 2, YW - 0.01, b.shop, b.awning); }
+        else { ctx.fillStyle = "#2a2420"; ctx.fillText(b.shop, 0, 0); ctx.restore(); }
+      } else {
+        fy(ctx, YW - 0.01, b.x + b.w / 2 - 0.22, b.x + b.w / 2 + 0.22, 0, 0.9, shade(b.col, -0.5));
+        fy(ctx, YW - 0.01, b.x + b.w / 2 - 0.3, b.x + b.w / 2 + 0.3, 0.9, 0.98, style.trim);
+      }
+    });
   }
+
+
   const A = (now: number): Art.Art => ({ ctx, TW, TH, ZH, night, dusk, now });
   const lampKind: Art.LampKind = style.name === "Downtown" ? "modern" : style.name === "Brick terraces" || style.name === "Old town" || style.name === "Pastel high street" ? "classic" : "simple";
   const treeKind = (seed: number): Art.TreeKind => style.name === "Leafy suburb" ? (seed % 3 === 0 ? "blossom" : seed % 3 === 1 ? "pine" : "round")
     : style.name === "Pastel high street" && seed % 2 ? "blossom" : style.name === "Downtown" && seed % 3 === 0 ? "pine" : "round";
   // the road's lights: 9 s green, 2 s amber, 9 s red (the same for every crossing), and the pavement's opposite
   const roadLight = (now: number): "red" | "amber" | "green" => { const t = (now / 1000) % 20; return t < 9 ? "green" : t < 11 ? "amber" : "red"; };
+  const PROP_ART: Partial<Record<Prop["kind"], (p: Prop) => string>> = {
+    lamp: () => (lampKind === "classic" ? "props.double_lamp" : "props.streetlight"),
+    tree: (p) => (treeKind(p.seed) === "pine" ? "props.pine" : p.seed % 3 === 0 ? "props.tree_small" : "props.tree"),
+    bin: () => "props.trash_can", hydrant: () => "props.hydrant", tlight: () => "props.traffic_light",
+    stopsign: () => "props.stop_sign", stop: () => "props.bus_shelter", news: () => "props.newspaper_box",
+    planter: (p) => (p.seed % 2 ? "props.flower_planter" : "props.planter"), bench: () => "props.bench", rack: () => "props.bollards",
+  };
+  const propArt = (p: Prop): string | null => PROP_ART[p.kind]?.(p) ?? null;
   function prop(p: Prop, now: number): void {
+    const art = propArt(p);
+    if (art && sharp(art) && drawObject(ctx, art, p.x, p.y, { TW, TH, ZH })) return;
+    // drawn, as a model: tall street furniture at 1:FK, small things at 1:SK
+    const k = p.kind === "lamp" || p.kind === "tree" || p.kind === "tlight" || p.kind === "stopsign" || p.kind === "oneway" || p.kind === "signpost" || p.kind === "stop" ? FK : SK;
+    scaled(k, () => drawnProp({ ...p, x: p.x / k, y: p.y / k }, now));
+  }
+  function drawnProp(p: Prop, now: number): void {
     if (p.kind === "tlight") { Art.trafficLight(A(now), p.x, p.y, roadLight(now)); return; }
     if (p.kind === "stopsign") { Art.stopSign(A(now), p.x, p.y); return; }
     if (p.kind === "oneway") { Art.oneWay(A(now), p.x, p.y, p.seed); return; }
@@ -412,7 +519,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       const nm = w.streets.length ? w.streets[Math.floor(f * w.streets.length)]! : "";
       if (nm) { Art.nameSign(A(now), p.x, p.y, nm); return; }
     }
-    if (p.kind === "lamp") { Art.lamp(A(now), p.x, p.y, lampKind); return; }
+    if (p.kind === "lamp") { Art.lamp(A(now), p.x, p.y, lampKind, p.seed ? -0.55 : 0.55); return; }   // the arm over the road
     if (p.kind === "tree") { Art.tree(A(now), p.x, p.y, treeKind(p.seed), p.seed, style.name === "Old warehouses" ? "#6a7a4a" : "#3f8a4a"); return; }
     if (p.kind === "bin") {
       cyl(ctx, p.x, p.y, 0.15, 0, 0.5, "#3d5a40");
@@ -453,17 +560,17 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   }
   function person(x: number, y: number, s: Sprites | null, walking: boolean, side: number, walked: number, now: number, scale = 1): void {
     const [px, py] = sx(x, y);
-    ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.2, TH * 0.2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.22, TH * 0.22, 0, 0, Math.PI * 2); ctx.fill();
     if (!s) return;
     const set = walking ? s.walk[side]! : s.idle[side]!;
     const f = walking ? Math.floor(walked / 0.16) % set.length : Math.floor(now / 1000 * s.idleFps) % set.length;
     const img = set[f] ?? s.still[side]!;
-    const hh = ZH * 1.95 * scale, ww = hh * s.w / s.h;
-    ctx.drawImage(img, px - ww / 2, py - hh + TH * 0.06, ww, hh);
+    const hh = ZH * PLAYER_HEIGHT * scale, ww = hh * s.w / s.h;   // the player's 1.75 m, as the library's scale
+    ctx.drawImage(img, px - ww / 2, py - hh, ww, hh);
   }
   function eventArt(e: Ev, now: number): void {
     const [ex, ey] = sx(e.x, e.y);
-    const near = !e.done && PAYS.has(e.kind) && Math.abs(e.x - me.x) < 3.2;
+    const near = !e.done && PAYS.has(e.kind) && Math.hypot(e.x - me.x, e.y - me.y) < 2.2;
     let hitY = ey - TH * 0.3, r = TW * 0.45;
     if (e.kind === "coin" && !e.done) {
       for (let k = 0; k < 3; k++) disc(ctx, e.x + k * 0.12 - 0.12, e.y + (k % 2) * 0.1, 0.01, 0.09, "#d9b23a");
@@ -472,6 +579,9 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     } else if (e.kind === "cash" && !e.done) {
       ft(ctx, e.x - 0.18, e.y - 0.1, e.x + 0.18, e.y + 0.1, 0.01, "#5fa85f");
       ft(ctx, e.x - 0.08, e.y - 0.05, e.x + 0.08, e.y + 0.05, 0.012, "#8fd08f");
+    } else if (e.kind === "bin" && drawObject(ctx, "props.dumpster", e.x, e.y, { TW, TH, ZH }, { alpha: e.done ? 0.8 : 1 })) {
+      hitY = ey - ZH * 0.5;
+      if (!e.done && Math.hypot(e.x - me.x, e.y - me.y) < 3) bubble(ex, ey - ZH * 1.6, "Search");
     } else if (e.kind === "bin") {
       // a big wheelie bin by the wall: lid open once searched
       box(ctx, { x: e.x - 0.28, y: e.y - 0.22, w: 0.56, d: 0.44, h: 0.85, top: "#2f5a3a", side: "#3d6b48", front: "#2a4f33" } as Thing);
@@ -479,7 +589,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       else box(ctx, { x: e.x - 0.3, y: e.y - 0.24, w: 0.6, d: 0.48, h: 0.06, z: 0.85, top: "#244a2e" } as Thing);
       for (const dx of [-0.35, 0.32]) { const [gx, gy] = sx(e.x + dx, e.y + 0.25); ctx.fillStyle = "#d8d0b8"; ctx.beginPath(); ctx.ellipse(gx, gy, TW * 0.07, TH * 0.05, 0.3, 0, Math.PI * 2); ctx.fill(); }
       hitY = ey - ZH * 0.5;
-      if (!e.done && Math.abs(e.x - me.x) < 5) bubble(ex, ey - ZH * 1.4, "Search");
+      if (!e.done && Math.hypot(e.x - me.x, e.y - me.y) < 3) bubble(ex, ey - ZH * 1.4, "Search");
     } else if (e.kind === "item" && !e.done) {
       // a paper bag or a little box someone dropped, with a glint
       box(ctx, { x: e.x - 0.14, y: e.y - 0.1, w: 0.28, d: 0.2, h: 0.24, top: "#c9a46a", side: "#b88a5a", front: "#a8784e" } as Thing);
@@ -503,7 +613,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
         disc(ctx, e.x + 0.45, e.y + 0.2, 0.01, 0.16, "#3a2a1c");
         const [gx, gy] = sx(e.x + 0.2, e.y + 0.1, 0.9);
         ctx.fillStyle = "#b8742a"; ctx.beginPath(); ctx.ellipse(gx, gy, TW * 0.09, TH * 0.16, 0.5, 0, Math.PI * 2); ctx.fill();
-        if (Math.abs(e.x - me.x) < 5) { ctx.fillStyle = "#f2ead8"; ctx.font = `${Math.max(12, TH * 0.5)}px serif`; ctx.fillText(now % 1000 < 500 ? "♪" : "♫", ex + TW * 0.3, ey - ZH * 2 - (now % 1000) / 60); }
+        if (Math.hypot(e.x - me.x, e.y - me.y) < 3) { ctx.fillStyle = "#f2ead8"; ctx.font = `${Math.max(12, TH * 0.5)}px serif`; ctx.fillText(now % 1000 < 500 ? "♪" : "♫", ex + TW * 0.3, ey - ZH * 2 - (now % 1000) / 60); }
       }
     } else if (e.kind === "dog") {
       // a dog waiting by the wall with its lead tied to a post, wagging
@@ -514,6 +624,9 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       const [px, py] = sx(e.x, e.y);
       ctx.fillStyle = "rgba(90,130,170,.55)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.5, TH * 0.32, 0, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = "rgba(220,235,250,.5)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(px, py, TW * (0.2 + (now / 900 % 1) * 0.3), TH * (0.12 + (now / 900 % 1) * 0.18), 0, 0, Math.PI * 2); ctx.stroke();
+    } else if (e.kind === "works" && drawObject(ctx, "props.barrier", e.x, e.y - 0.05, { TW, TH, ZH })) {
+      drawObject(ctx, "props.cone", e.x - 0.75, e.y + 0.05, { TW, TH, ZH });
+      drawObject(ctx, "props.cone", e.x + 0.75, e.y + 0.05, { TW, TH, ZH });
     } else if (e.kind === "works") {
       for (const dx of [-0.6, 0, 0.6]) {
         const [cx, cy] = sx(e.x + dx, e.y);
@@ -537,9 +650,21 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     if (!e.done && (PAYS.has(e.kind) || e.kind === "busker" || e.kind === "pigeons")) hits.push({ e, x: ex, y: hitY, r });
   }
   // a vehicle on the road (moving) or parked at the kerb
+  const CARS = ["vehicles.sedan", "vehicles.suv", "vehicles.pickup"];
+  const carArt = (kind: string, spr: number, col: string): string =>
+    kind === "taxi" ? "vehicles.taxi" : kind === "van" ? "vehicles.van" : kind === "bus" ? (spr ? "vehicles.box_truck" : "vehicles.ambulance")
+      : CARS[(col.charCodeAt(2) + spr) % CARS.length]!;
+  const carLen = (kind: string, spr: number, col: string): number => {
+    const id = carArt(kind, spr, col);
+    return sharp(id) ? objectDef(id)!.footprint[0] : (kind === "bus" ? 3.4 : kind === "van" ? 2.1 : 1.75) * VK;
+  };
   function vehicle(x: number, y: number, dir: number, kind: string, col: string, moving: boolean, spr: number, now: number): void {
-    Art.vehicle(A(now), x, y, dir, kind as Art.VehicleKind, col, moving,
-      kind === "bike" || kind === "moto" ? { s: pedSprites[spr] ?? null, phase: now / 1000 } : undefined);
+    const id = carArt(kind, spr, col), d = objectDef(id);
+    if (d && dir > 0 && sharp(id) && drawObject(ctx, id, x, y, { TW, TH, ZH })) {   // centred on its lane
+      return;
+    }
+    // drawn, as a model at 1:VK (its y is the lane-side edge of a 0.95-wide car)
+    scaled(VK, () => Art.vehicle(A(now), x / VK, y / VK - 0.475, dir, kind as Art.VehicleKind, col, moving));
   }
   function bubble(x: number, y: number, t: string): void {
     ctx.font = `700 ${Math.max(12, TH * 0.42)}px system-ui, sans-serif`;
@@ -565,80 +690,122 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     if (night) { ctx.fillStyle = "rgba(10,14,35,.28)"; ctx.fillRect(0, 0, W, H); }
   }
 
+  // ---- walking: where one can stand, what is in the way
+  const SOLID = new Set(["lamp", "tree", "bin", "hydrant", "bench", "meter", "stop", "booth", "signpost", "tlight", "stopsign", "planter", "news", "rack", "oneway"]);
+  function free(x: number, y: number): boolean {
+    if (x < -20 || x > L + 20) return false;
+    const near = y >= Y_WALL + 0.3 && y <= Y_KERB - 0.15, far = y >= Y_ROAD1 + 0.15 && y <= Y_FAR - 0.25;
+    const road = y > Y_KERB - 0.15 && y < Y_ROAD1 + 0.15 && crossings.some((c) => Math.abs(x - c) < 1.8);
+    if (!near && !far && !road) return false;
+    for (const pp of props) {
+      if (!SOLID.has(pp.kind) || Math.abs(pp.x - x) > 3) continue;
+      const id = propArt(pp), fp = id && sharp(id) ? objectDef(id)?.footprint : null;
+      const hw = (fp ? fp[0] / 2 : pp.kind === "stop" ? 1.3 * FK : pp.kind === "bench" ? 0.5 * SK : 0.15) + 0.2;
+      const hd = (fp ? fp[1] / 2 : pp.kind === "stop" ? 0.4 * FK : pp.kind === "bench" ? 0.15 * SK : 0.15) + 0.2;
+      if (Math.abs(pp.x - x) < hw && Math.abs(pp.y - y) < hd) return false;
+    }
+    for (const e of evs) if ((e.kind === "works" || e.kind === "bin") && Math.abs(e.x - x) < (e.kind === "works" ? 1 : 0.75) && Math.abs(e.y - y) < 0.5) return false;
+    return true;
+  }
+  const PED_LINES = ["Nice day for it.", "Mind the puddles!", "You're not from round here, are you?", "Have you tried the bakery? Best rolls in town.",
+    "Busy today.", "Sorry, can't stop!", "Lovely dog, isn't it?", "They're digging up the road again.", "Evening!", "Watch your wallet round here."];
+  function move(dt: number): void {
+    // along the path, as indoors (interior.ts move)
+    let left = WALK * dt;
+    while (left > 0 && me.path.length) {
+      const [tx, ty] = me.path[0]!;
+      const dx = tx - me.x, dy = ty - me.y, d = Math.hypot(dx, dy);
+      if (Math.abs(dx - dy) > 0.01) me.face = dx - dy > 0 ? 0 : 1;   // the screen's right or left
+      if (d <= left) { me.x = tx; me.y = ty; me.path.shift(); left -= d; } else { me.x += dx / d * left; me.y += dy / d * left; left = 0; }
+      me.walked += WALK * dt;
+    }
+    if (me.path.length) return;
+    // arrived: use what was tapped, or talk to who was
+    // (from as near as one could get: something in the way, a phone booth, may keep the player a step further off)
+    if (me.after) { const e = me.after; me.after = null; if (Math.hypot(e.x - me.x, e.y - me.y) <= 3) void use(e, true); }
+    if (me.talk) {
+      const q = me.talk; me.talk = null;
+      me.face = q.x - q.y > me.x - me.y ? 0 : 1;
+      q.dir = q.x > me.x ? -1 : 1;
+      q.said = PED_LINES[Math.floor(Math.random() * PED_LINES.length)]!; q.saidAt = performance.now();
+      q.stopUntil = performance.now() + 3500;
+    }
+  }
+
   function frame(now: number): void {
     if (!alive) return;
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     const p = progress();
-    const nx = xOf(p);
-    me.walked += Math.max(0, nx - me.x);
-    me.x = nx;
-    me.y += (LANE[me.lane] - me.y) * Math.min(1, dt * 9);
+    move(dt);
     // traffic and passers-by, made as the view moves along
     spawn(dt);
     // each car keeps its distance from the one ahead in its lane (slowing to its pace)
     for (const c of cars) {
       let gap = Infinity, ahead: Car | null = null;
       for (const o of cars) {
-        if (o === c || o.dir !== c.dir) continue;
+        if (o === c || o.dir !== c.dir || o.spr % 2 !== c.spr % 2) continue;   // the car ahead in the same lane
         const d = (o.x - c.x) * c.dir;
         if (d > 0 && d < gap) { gap = d; ahead = o; }
       }
-      const need = (c.bus || ahead?.bus ? 2.4 : 1.4) + 0.9;
-      let v = ahead && gap < need + 1.5 ? Math.min(c.speed, gap < need ? 0 : ahead.speed) : c.speed;
-      // at a red (or amber) light, stop before the crossing
-      if (lights && roadLight(now) !== "green") for (const cx of crossings) {
-        const stopAt = cx - c.dir * 1.6, d = (stopAt - c.x) * c.dir;
-        if (d > 0 && d < 1.2 + (c.bus ? 1.7 : 0.9)) v = Math.min(v, Math.max(0, d - (c.bus ? 1.7 : 0.9)) * 2);
+      const need = (carLen(c.kind, c.spr, c.col) + (ahead ? carLen(ahead.kind, ahead.spr, ahead.col) : 0)) / 2 + 2;   // 2 m bumper to bumper
+      let v = ahead && gap < need + 4 ? Math.min(c.speed, gap < need ? 0 : ahead.speed) : c.speed;
+      // at a red (or amber) light, or for the player on the crossing, stop before it
+      const onRoad = me.y > Y_KERB && me.y < Y_ROAD1;
+      for (const cx of crossings) {
+        if (!(lights && roadLight(now) !== "green") && !(onRoad && Math.abs(me.x - cx) < 3)) continue;
+        const half = carLen(c.kind, c.spr, c.col) / 2, stopAt = cx - c.dir * 3, d = (stopAt - c.x) * c.dir;   // its nose 3 m short
+        if (d > 0 && d < half + 6) v = Math.min(v, Math.max(0, d - half) * 1.5);
       }
       c.x += c.dir * v * dt;
     }
-    for (const q of peds) { q.x += q.dir * q.speed * dt; q.walked += q.speed * dt; }
-    for (let k = cars.length - 1; k >= 0; k--) if (Math.abs(cars[k]!.x - me.x) > 30) cars.splice(k, 1);
-    for (let k = peds.length - 1; k >= 0; k--) if (peds[k]!.x < me.x - 16 || peds[k]!.x > me.x + 30) peds.splice(k, 1);
-    // obstacles passed: in their lane or not
+    for (const q of peds) if (now > q.stopUntil) { q.x += q.dir * q.speed * dt; q.walked += q.speed * dt; }
+    for (let k = cars.length - 1; k >= 0; k--) if (Math.abs(cars[k]!.x - me.x) > 45) cars.splice(k, 1);
+    for (let k = peds.length - 1; k >= 0; k--) if (peds[k]!.x < me.x - 26 || peds[k]!.x > me.x + 40) peds.splice(k, 1);
+    // a puddle walked through splashes (once); walked round, it counts as dodged once the player is past it
     for (const e of evs) {
-      if (e.hit || e.done || !["puddle", "works"].includes(e.kind) || me.x < e.x) continue;
-      e.hit = true;
-      if (me.lane === e.side) { bumps++; say(e.kind === "puddle" ? "Splash!" : e.kind === "works" ? "Squeezed past…" : "Watch it!"); }
-      else { dodged++; }
-      score();
+      if (e.hit || e.kind !== "puddle") continue;
+      if (Math.abs(e.x - me.x) < 0.6 && Math.abs(e.y - me.y) < 0.45) { e.hit = true; bumps++; say("Splash!"); score(); }
+      else if (me.x > e.x + 1 && Math.abs(e.y - me.y) < 3) { e.hit = true; dodged++; score(); }
     }
-    // missed: walked well past something to pick up
-    for (const e of evs) if (!e.done && !e.hit && PAYS.has(e.kind) && me.x - e.x > 3.2) { e.hit = true; }
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     camera();
     sky();
-    const x0 = me.x - 18, x1 = me.x + 24;
+    const x0 = me.x - 24, x1 = me.x + 34;
     ground(x0, x1);
     // puddles first (on the ground), then everything standing, back to front
     hits.length = 0;
     for (const e of evs) if (e.kind === "puddle" && e.x > x0 && e.x < x1) eventArt(e, now);
-    blds.forEach((b, k) => { if (b.x + b.w > x0 && b.x < x1) building(b, k); });
+    // the buildings: left to right (side by side along x, the one further along is nearer)
+    for (const b of blds) if (b.x + b.w > x0 - 20 && b.x < x1 + 20) building(b);
     // Everything standing, in depth order: each has its footprint on the ground (x0..x1 along, y0..y1 across); one is
     // drawn before another when it ends before the other begins in x or y (it stands behind), as in the rooms. Only
     // things whose pictures can overlap on the screen are compared; ties keep the nearer-is-later order.
     type It = { x0: number; x1: number; y0: number; y1: number; d: () => void };
     const items: It[] = [];
     const add = (x0: number, x1: number, y0: number, y1: number, d: () => void): void => { items.push({ x0, x1, y0, y1, d }); };
-    for (const pp of props) if (pp.x > x0 - 2 && pp.x < x1 + 2) {
-      const [hw, hd] = pp.kind === "stop" ? [1.3, 0.4] : pp.kind === "bench" ? [0.5, 0.15] : pp.kind === "booth" ? [0.3, 0.3] : pp.kind === "planter" || pp.kind === "rack" ? [0.4, 0.15] : [0.1, 0.1];
+    for (const pp of props) if (pp.x > x0 - 12 && pp.x < x1 + 12) {
+      const fp = propArt(pp) && sharp(propArt(pp)) ? objectDef(propArt(pp)!)?.footprint : null;
+      const [hw, hd] = fp ? [fp[0] / 2, fp[1] / 2] : pp.kind === "stop" ? [1.3 * FK, 0.4 * FK] : pp.kind === "bench" ? [0.5 * SK, 0.15 * SK] : pp.kind === "booth" ? [0.3 * SK, 0.3 * SK] : pp.kind === "planter" || pp.kind === "rack" ? [0.4 * SK, 0.15 * SK] : [0.15, 0.15];
       add(pp.x - hw, pp.x + hw, pp.y - hd, pp.y + hd, () => {
         // things in front of the character (a tree on the kerb) fade, so it is never hidden
-        const fade = pp.y > me.y && Math.abs(pp.x - me.x) < 1.8 && (pp.kind === "tree" || pp.kind === "lamp" || pp.kind === "stop" || pp.kind === "tlight" || pp.kind === "signpost");
+        const fade = pp.y > me.y && pp.y < Y_ROAD0 && Math.abs(pp.x - me.x) < 2 && (pp.kind === "tree" || pp.kind === "lamp" || pp.kind === "stop" || pp.kind === "tlight" || pp.kind === "signpost");
         if (fade) ctx.globalAlpha = 0.35;
         prop(pp, now);
         ctx.globalAlpha = 1;
       });
     }
     for (const e of evs) if (e.kind !== "puddle" && e.x > x0 - 2 && e.x < x1) {
-      const hw = e.kind === "works" ? 0.7 : e.kind === "bin" ? 0.3 : e.kind === "pigeons" ? 0.6 : 0.22;
+      const hw = e.kind === "works" ? 0.9 : e.kind === "bin" ? 0.65 : e.kind === "pigeons" ? 0.6 : 0.22;
       add(e.x - hw, e.x + hw, e.y - 0.2, e.y + 0.2, () => eventArt(e, now));
     }
     for (const q of peds) {
       add(q.x - 0.18, q.x + 0.18, q.y - 0.18, q.y + 0.18, () => {
-        person(q.x, q.y, pedSprites[q.sprK] ?? null, true, q.dir > 0 ? 0 : 1, q.walked, now);
+        person(q.x, q.y, pedSprites[q.sprK] ?? null, now > q.stopUntil, q.dir > 0 ? 0 : 1, q.walked, now);
+        const [qx, qy] = sx(q.x, q.y), hh = ZH * PLAYER_HEIGHT;
+        q.hit = [qx - hh * 0.25, qy - hh, hh * 0.5, hh];
+        if (q.said && now - q.saidAt < 3200) { const [bx, by] = sx(q.x, q.y, 2.3); bubble(bx, by, q.said); }
         if (q.umbrella) {
           const [ux, uy] = sx(q.x, q.y, 2.15);
           ctx.fillStyle = q.umbrella; ctx.beginPath(); ctx.ellipse(ux, uy, TW * 0.34, TH * 0.3, 0, Math.PI, 0); ctx.fill();
@@ -647,29 +814,34 @@ export async function openWalk(h: WalkHooks): Promise<void> {
         }
       });
       if (q.dog) {   // walked on a lead, a little behind and toward the kerb
-        const dx = q.x - q.dir * 0.55, dy = q.y + 0.28;
+        const dx = q.x - q.dir * 0.8, dy = q.y + 0.35;
         add(dx - 0.25, dx + 0.25, dy - 0.1, dy + 0.1, () => {
-          Art.dog(A(now), dx, dy, q.dog!, true, q.walked, q.dir, 0.85);
-          const [cx, cy] = Art.dogCollar(A(now), dx, dy, q.dir, 0.85), [hx, hy] = sx(q.x, q.y + 0.05, 0.95);
+          Art.dog(A(now), dx, dy, q.dog!, true, q.walked, q.dir, 0.75);
+          const [cx, cy] = Art.dogCollar(A(now), dx, dy, q.dir, 0.75), [hx, hy] = sx(q.x, q.y + 0.05, 0.8);
           ctx.strokeStyle = "#c0392b"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.quadraticCurveTo((hx + cx) / 2, Math.max(hy, cy) + 6, cx, cy); ctx.stroke();
         });
       }
     }
-    for (const pc of parked) if (pc.x > x0 - 2 && pc.x < x1 + 2) {
-      const len = pc.kind === "van" ? 2.1 : 1.75;
-      add(pc.x - len / 2, pc.x + len / 2, 4.6, 5.45, () => vehicle(pc.x, 4.6, 1, pc.kind, pc.col, false, 0, now));
+    // vehicles: their footprints from the art, centred on the parking lane or their traffic lane
+    const vbox = (kind: string, spr: number, col: string): [number, number] => {
+      const d = objectDef(carArt(kind, spr, col));
+      return d && sharp(carArt(kind, spr, col)) ? [d.footprint[0], d.footprint[1]] : [carLen(kind, spr, col), 0.95 * VK];
+    };
+    for (const pc of parked) if (pc.x > x0 - 12 && pc.x < x1 + 12) {
+      const [len, wd] = vbox(pc.kind, 0, pc.col);
+      add(pc.x - len / 2, pc.x + len / 2, Y_PARK - wd / 2, Y_PARK + wd / 2, () => vehicle(pc.x, Y_PARK, 1, pc.kind, pc.col, false, 0, now));
     }
     for (const c of cars) {
-      const len = c.kind === "bus" ? 3.4 : c.kind === "van" ? 2.1 : 1.75, y = c.dir > 0 ? 7.15 : 5.75;
-      add(c.x - len / 2, c.x + len / 2, y, y + 0.85, () => vehicle(c.x, y, c.dir, c.kind, c.col, true, c.spr, now));
+      const [len, wd] = vbox(c.kind, c.spr, c.col), y = c.spr % 2 ? Y_LANE2 : Y_LANE1;   // both lanes one way
+      add(c.x - len / 2, c.x + len / 2, y - wd / 2, y + wd / 2, () => vehicle(c.x, y, c.dir, c.kind, c.col, true, c.spr, now));
     }
-    add(me.x - 0.18, me.x + 0.18, me.y - 0.18, me.y + 0.18, () => {
+    add(me.x - 0.2, me.x + 0.2, me.y - 0.2, me.y + 0.2, () => {
       // the player: a gold ring at the feet and a marker overhead, so they stand out in a crowd
       const [mx, my] = sx(me.x, me.y);
       ctx.strokeStyle = "rgba(232,207,122,.9)"; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.ellipse(mx, my, TW * 0.3, TH * 0.3, 0, 0, Math.PI * 2); ctx.stroke();
-      person(me.x, me.y, mySpr, p < 1, 0, me.walked, now);
-      const [tx, ty] = sx(me.x, me.y, 2.15 + Math.sin(now / 300) * 0.05);
+      person(me.x, me.y, mySpr, me.path.length > 0, me.face, me.walked, now);
+      const [tx, ty] = sx(me.x, me.y, 2.05 + Math.sin(now / 300) * 0.05);
       ctx.fillStyle = "#e8cf7a"; ctx.beginPath(); ctx.moveTo(tx - 6, ty - 8); ctx.lineTo(tx + 6, ty - 8); ctx.lineTo(tx, ty); ctx.closePath(); ctx.fill();
     });
     for (const it of depthOrder(items)) it.d();
@@ -686,7 +858,10 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     // stage hooks for tests
     if (Math.floor(now / 400) !== Math.floor((now - dt * 1000) / 400)) {
       stage.dataset.events = JSON.stringify(hits.map((hh) => ({ i: hh.e.i, kind: hh.e.kind, x: Math.round(hh.x), y: Math.round(hh.y) })));
-      stage.dataset.me = JSON.stringify({ x: +me.x.toFixed(2), lane: me.lane, p: +p.toFixed(3) });
+      stage.dataset.me = JSON.stringify({ x: +me.x.toFixed(2), y: +me.y.toFixed(2), p: +p.toFixed(3), walking: me.path.length > 0 });
+      // (for tests: where on the screen a spot 8 m further along the pavement is)
+      const [ax, ay] = sx(me.x + 8, LANE.right);
+      stage.dataset.ahead = JSON.stringify({ x: Math.round(ax), y: Math.round(ay) });
     }
     if (p >= 1) {
       if (!arrivedAt) { arrivedAt = now; say("Made it!"); toast(`You arrived at ${w.to}.`); }

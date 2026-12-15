@@ -58,7 +58,7 @@ for k in $(seq 30); do
   [ -n "$E" ] && break
 done
 I=$(echo "$E" | jq .i); AT=$(echo "$E" | jq .at); AMT=$(echo "$E" | jq .amount)
-ok "$(claim $T $I | jq -r .error)" "you are not there yet" "not before reaching it"
+ok "$(claim $T $I | jq -r .error)" "you are not there yet" "not before one could have walked there"
 PSQL "UPDATE trips SET depart_at = now() - make_interval(secs => 600 * $AT), arrive_at = now() - make_interval(secs => 600 * $AT) + interval '600 seconds' WHERE id = $T" >/dev/null
 R=$(claim $T $I)
 ok "$(echo "$R" | jq -c "[.cash == 100 + $AMT, (.line | length > 0)]")" "[true,true]" "reached: paid ($(echo "$R" | jq -r '.line // .error'))"
@@ -69,7 +69,8 @@ O=$(PSQL "SELECT x->>'i' FROM trips t, jsonb_array_elements(walk_events(t)) x WH
 [ -n "$O" ] && ok "$(claim $T $O | jq -r .error)" "nothing there" "an obstacle pays nothing"
 PSQL "UPDATE trips SET depart_at = now() - interval '590 seconds', arrive_at = now() + interval '10 seconds' WHERE id = $T" >/dev/null
 J2=$(PSQL "SELECT x->>'i' FROM trips t, jsonb_array_elements(walk_events(t)) x WHERE t.id = $T AND x->>'kind' IN ('coin', 'cash', 'wallet', 'tourist', 'dog') AND (x->>'at')::float < 0.8 AND (x->>'i')::int <> $I LIMIT 1")
-[ -n "$J2" ] && ok "$(claim $T $J2 | jq -r .error)" "you walked past it" "walked past"
+# (076: walked freely) one passed earlier can be walked back to and taken, while the trip is under way
+[ -n "$J2" ] && ok "$(claim $T $J2 | jq -c '[.error, (.line | length > 0)]')" '[null,true]' "walked back for one passed earlier"
 ok "$(claim 999999 0 | jq -r .error)" "you are not on that walk any more" "not someone else's trip, nor an old one"
 T=$(trip 600 600 300 bus 2>/dev/null)
 [ -n "$T" ] && ok "$(claim $T 0 | jq -r .error)" "only on foot" "not on a bus"
