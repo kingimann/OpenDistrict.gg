@@ -285,8 +285,13 @@ function dumbbells(x: number, y: number, w: number, use: string, stand: [number,
   return out;
 }
 function punchBag(x: number, y: number, use: string, stand: [number, number]): Thing {
-  return { x: x - 0.25, y: y - 0.25, w: 0.5, d: 0.5, h: 2.2, top: "#8c1f2a", bare: true, use, label: "Punching bag", stand, solid: true,
-    paint: (ctx) => { line(ctx, [P(x, y, 2.9), P(x, y, 1.9)], "#555", 1.5); cyl(ctx, x, y, 0.22, 0.75, 1.9, "#8c1f2a"); disc(ctx, x, y, 1.9, 0.22, "#a8323f"); } };
+  return { x: x - 0.3, y: y - 0.3, w: 0.6, d: 0.6, h: 1.8, top: "#8c1f2a", bare: true, use, label: "Punching bag", stand, solid: true,
+    // a free-standing bag on a weighted base (nothing hangs from the ceiling: the rooms have none)
+    paint: (ctx) => {
+      cyl(ctx, x, y, 0.3, 0, 0.18, "#2a2c30"); disc(ctx, x, y, 0.18, 0.3, "#3a3d42");
+      cyl(ctx, x, y, 0.06, 0.18, 0.6, "#4a4d52");
+      cyl(ctx, x, y, 0.22, 0.6, 1.75, "#8c1f2a"); disc(ctx, x, y, 1.75, 0.22, "#a8323f");
+    } };
 }
 // A boxing ring: a raised canvas, posts and three ropes.
 function ring(x: number, y: number, s: number, use: string, stand: [number, number]): Thing[] {
@@ -348,20 +353,9 @@ function pools(ctx: CanvasRenderingContext2D, at: Array<[number, number]>, col =
     ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(sx, sy, TW * 1.1, TH * 1.1, 0, 0, Math.PI * 2); ctx.fill();
   }
 }
-// hanging lamps (drawn with the room, in depth order)
-function lamps(at: Array<[number, number]>, shadeCol = "#2a2a2a", glow = "255,236,180"): Thing[] {
-  return at.map(([x, y]): Thing => ({ x: x - 0.25, y: y - 0.25, w: 0.5, d: 0.5, h: 0.3, z: 2.55, top: shadeCol, bare: true, solid: false,
-    paint: (ctx) => {
-      line(ctx, [P(x, y, 3.4), P(x, y, 2.8)], "#3a3a3a", 1);
-      const [sx, sy] = P(x, y, 2.8), r = view().TW * 0.2;
-      const g = ctx.createRadialGradient(sx, sy + r * 0.3, 0, sx, sy + r * 0.3, r * 2.2);
-      g.addColorStop(0, `rgba(${glow},.4)`); g.addColorStop(1, `rgba(${glow},0)`);
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy + r * 0.3, r * 2.2, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(sx - r * 0.25, sy); ctx.lineTo(sx + r * 0.25, sy); ctx.lineTo(sx + r, sy + r * 0.55); ctx.lineTo(sx - r, sy + r * 0.55); ctx.closePath();
-      ctx.fillStyle = shadeCol; ctx.fill();
-      ctx.beginPath(); ctx.ellipse(sx, sy + r * 0.55, r, r * 0.22, 0, 0, Math.PI * 2); ctx.fillStyle = `rgb(${glow})`; ctx.fill();
-    } }));
-}
+// Hanging lamps: none (owner, 2026-12-15, "remove roof decoration, it doesnt make sense": the rooms have no ceiling for
+// them to hang from). The rooms still name where they were; nothing is drawn.
+function lamps(_at: Array<[number, number]>, _shadeCol?: string, _glow?: string): Thing[] { return []; }
 
 // ---------------------------------------------------------------- the rooms
 interface Theme { floor: [string, string]; wall: string; wallLow: string; trim: string }
