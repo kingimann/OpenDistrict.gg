@@ -378,6 +378,37 @@ p.em-miss button { margin-left: auto; }
 .em-terms dd { margin: 2px 0 0; font-weight: 600; white-space: nowrap; }
 @media (max-width: 720px) { #empire section.em-terms, .em-terms { grid-template-columns: 1fr; } .em-terms dl { grid-template-columns: repeat(2, auto); } }
 .em-banks li.on { border-color: var(--gold-dark, #8a6d2a); }
+.em-tag.good { color: #7fd49a; border-color: rgba(127,212,154,.4); }
+.em-tag.bad { color: #f08a7a; border-color: rgba(240,138,122,.4); }
+#empire section.em-credit, .em-credit { display: grid; grid-template-columns: 170px 1fr; gap: 22px; text-align: left; align-items: start; margin: 12px 0; }
+.em-gauge { position: relative; display: grid; justify-items: center; padding-top: 4px; }
+.em-gauge svg { width: 160px; height: 88px; overflow: visible; }
+.em-gauge path { fill: none; stroke-width: 10; stroke-linecap: round; }
+.em-gauge .track { stroke: rgba(255,255,255,.08); }
+.em-gauge .fill { stroke: var(--gauge, #d4a843); }
+.em-gauge circle { fill: #fff; stroke: rgba(0,0,0,.4); stroke-width: 1.5; }
+.em-gauge > b { margin-top: -46px; font-size: 34px; line-height: 1; font-variant-numeric: tabular-nums; }
+.em-gauge > small { margin-top: 4px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--gauge, #d4a843); font-weight: 700; }
+.em-scale { display: flex; justify-content: space-between; width: 150px; font-size: 10px; color: var(--muted); font-style: normal; }
+.em-scale i { font-style: normal; }
+.em-credit.em-good { --gauge: #6fcf8e; } .em-credit.em-ok { --gauge: #b9d36a; } .em-credit.em-fair { --gauge: #e3b04b; } .em-credit.em-bad { --gauge: #e6735f; }
+.em-cfactors h4 { margin: 0 0 8px; }
+.em-cfactors ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+.em-cfactors li { display: grid; grid-template-columns: 170px 1fr; grid-template-rows: auto auto; column-gap: 12px; align-items: center; }
+.em-cfactors li > span { font-size: 13px; } .em-cfactors li > span small { color: var(--muted); font-size: 11px; }
+.em-cfactors li > small { grid-column: 2; color: var(--muted); font-size: 11.5px; }
+.em-cbar { display: block; height: 7px; border-radius: 4px; background: rgba(255,255,255,.07); overflow: hidden; }
+.em-cbar b { display: block; height: 100%; border-radius: 4px; background: #d4a843; }
+.em-cbar b.good { background: #6fcf8e; } .em-cbar b.ok { background: #e3b04b; } .em-cbar b.bad { background: #e6735f; }
+.em-credit details { margin-top: 10px; font-size: 13px; } .em-credit summary { cursor: pointer; color: var(--gold); }
+.em-record { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 4px; }
+.em-offers li.off { opacity: .55; }
+.em-offers .em-form { flex-wrap: nowrap; } .em-offers .em-form input[name=amount] { width: 120px; }
+#empire section.em-save, .em-save { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; text-align: left; }
+.em-save small { display: block; color: var(--muted); font-size: 12px; } .em-save b { font-size: 20px; }
+@media (max-width: 720px) { #empire section.em-credit, .em-credit { grid-template-columns: 1fr; justify-items: stretch; }
+  .em-cfactors li { grid-template-columns: 1fr; } .em-cfactors li > small { grid-column: 1; }
+  #empire section.em-save, .em-save { grid-template-columns: 1fr; } }
 .em-bank-forms { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 @media (max-width: 640px) { .em-bank-forms { grid-template-columns: 1fr; } .em-away { margin: 12px 0; padding: 20px 16px 12px; } }
 .tr-place > div:first-child { display: flex; flex-direction: column; }
