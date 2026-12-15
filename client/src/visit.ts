@@ -132,7 +132,8 @@ export function enterPlace(p: VisitPlace, h: VisitHooks): void {
     const v = sheet.querySelector<HTMLInputElement>("input")?.value ?? "";
     return Math.floor(Number(v.replace(/[^0-9]/g, "")));
   }
-  function showSheet(html: string): void {
+  function showSheet(html: string, wide = false): void {
+    sheet.classList.toggle("wide", wide);
     sheet.innerHTML = `<button type="button" class="vi-x small" data-close aria-label="Close">×</button>${html}`;
     sheet.hidden = false;
     sheet.querySelector("[data-close]")!.addEventListener("click", () => { sheet.hidden = true; });
@@ -504,13 +505,13 @@ export function enterPlace(p: VisitPlace, h: VisitHooks): void {
       const c = counterData!;
       const deal = c.store?.deal ? ` Today: ${c.store.deal.label} ${Math.round(c.store.deal.off * 100)}% off.` : "";
       showSheet(`<h4>${esc(thing.label ?? "Shelves")}</h4>
-        <p class="vi-line${said ? (bad ? " bad" : " good") : ""}">${esc(said || (c.stock.length ? `Tap + to put things in your basket, then pay at the till.${deal}` : "The shelves are empty today."))}</p>
+        <p class="vi-line${said ? (bad ? " bad" : " good") : ""}">${esc(said || (c.stock.length ? `Add things to your basket, then pay at the till.${deal}` : "The shelves are empty today."))}</p>
         <div class="vi-shelf">${c.stock.map((it) => {
           const inB = basket.get(it.kind)?.n ?? 0;
-          return `<div class="vi-item${inB ? " in" : ""}"><span class="vi-ico">${svg(it.icon)}</span><b>${esc(it.label)}</b><small>${esc(effect(it) || " ")}</small>
-            <span class="vi-price">${money(it.price)}</span><span class="vi-qty">${inB ? `<button type="button" data-less="${it.kind}" aria-label="One less">−</button><i>${inB}</i>` : ""}<button type="button" data-more="${it.kind}" aria-label="Add one" ${inB >= Math.min(10, it.qty) ? "disabled" : ""}>+</button></span></div>`;
+          return `<div class="vi-item${inB ? " in" : ""}"><span class="vi-ico">${svg(it.icon)}</span><span class="vi-info"><b>${esc(it.label)}</b><small>${esc(effect(it) || (it.qty <= 3 ? `only ${it.qty} left` : ""))}</small></span>
+            <span class="vi-foot"><span class="vi-price">${money(it.price)}</span><span class="vi-qty">${inB ? `<button type="button" data-less="${it.kind}" aria-label="One less">−</button><i>${inB}</i>` : ""}<button type="button" class="${inB ? "" : "add"}" data-more="${it.kind}" aria-label="Add one" ${inB >= Math.min(10, it.qty) ? "disabled" : ""}>${inB ? "+" : "Add"}</button></span></span></div>`;
         }).join("")}</div>
-        <div class="vi-acts"><button type="button" data-go="till" class="gold" ${basketCount() ? "" : "disabled"}>Pay at the till${basketCount() ? ` · ${basketCount()} for ${money(basketTotal())}` : ""}</button></div>`);
+        <div class="vi-acts"><button type="button" data-go="till" class="gold" ${basketCount() ? "" : "disabled"}>${basketCount() ? `Pay at the till · ${basketCount()} item${basketCount() > 1 ? "s" : ""} · ${money(basketTotal())}` : "Your basket is empty"}</button></div>`, true);
       sheet.querySelectorAll<HTMLElement>("[data-more]").forEach((b) => b.addEventListener("click", () => {
         const it = c.stock.find((x) => x.kind === b.dataset.more)!;
         const cur = basket.get(it.kind);
@@ -552,16 +553,16 @@ export function enterPlace(p: VisitPlace, h: VisitHooks): void {
         </div>` : `<p class="vi-line">Your basket is empty: pick things off the shelves first.</p>`;
     } else if (counterTab === "pockets") {
       const usable = c.pockets.filter((x) => x.use);
-      body = usable.length ? `<div class="vi-shelf">${usable.map((x) => `<div class="vi-item"><span class="vi-ico">${svg(x.icon)}</span><b>${esc(x.label)}</b><small>× ${x.qty}</small>
-          <span class="vi-qty"><button type="button" class="wide" data-eat="${x.slot}">${x.use === "scratch" ? "Scratch" : x.use === "heal" ? "Use" : x.use === "drink" ? "Drink" : "Eat"}</button></span></div>`).join("")}</div>`
+      body = usable.length ? `<div class="vi-shelf">${usable.map((x) => `<div class="vi-item"><span class="vi-ico">${svg(x.icon)}</span><span class="vi-info"><b>${esc(x.label)}</b><small>× ${x.qty}</small></span>
+          <span class="vi-foot"><span></span><span class="vi-qty"><button type="button" class="wide" data-eat="${x.slot}">${x.use === "scratch" ? "Scratch" : x.use === "heal" ? "Use" : x.use === "drink" ? "Drink" : "Eat"}</button></span></span></div>`).join("")}</div>`
         : `<p class="vi-line">Nothing to eat or drink on you.</p>`;
     } else {
       const sellable = c.pockets.filter((x) => x.sell !== null);
-      body = sellable.length ? `<div class="vi-shelf">${sellable.map((x) => `<div class="vi-item"><span class="vi-ico">${svg(x.icon)}</span><b>${esc(x.label)}</b><small>× ${x.qty}</small>
-          <span class="vi-price">${money(x.sell!)}</span><span class="vi-qty"><button type="button" class="wide" data-sell="${x.slot}">Sell</button></span></div>`).join("")}</div>`
+      body = sellable.length ? `<div class="vi-shelf">${sellable.map((x) => `<div class="vi-item"><span class="vi-ico">${svg(x.icon)}</span><span class="vi-info"><b>${esc(x.label)}</b><small>× ${x.qty}</small></span>
+          <span class="vi-foot"><span class="vi-price">${money(x.sell!)}</span><span class="vi-qty"><button type="button" class="wide" data-sell="${x.slot}">Sell</button></span></span></div>`).join("")}</div>`
         : `<p class="vi-line">Nothing on you they'd buy.</p>`;
     }
-    showSheet(`<h4>${esc(tillThing?.label ?? "Till")}</h4>${tabRow2(tabs)}${said ? `<p class="vi-line ${bad ? "bad" : "good"}">${esc(said)}</p>` : ""}${body}`);
+    showSheet(`<h4>${esc(tillThing?.label ?? "Till")}</h4>${tabRow2(tabs)}${said ? `<p class="vi-line ${bad ? "bad" : "good"}">${esc(said)}</p>` : ""}${body}`, true);
     sheet.querySelectorAll<HTMLElement>("[data-ctab]").forEach((b) => b.addEventListener("click", () => { counterTab = b.dataset.ctab!; drawTill(); }));
     sheet.querySelectorAll<HTMLElement>("[data-drop]").forEach((b) => b.addEventListener("click", () => { basket.delete(b.dataset.drop!); drawTill(); }));
     sheet.querySelectorAll<HTMLElement>("[data-pay]").forEach((b) => b.addEventListener("click", () => void payBasket(b.dataset.pay!)));
@@ -782,21 +783,33 @@ function injectStyles(): void {
   color: #eee; font-weight: 600; cursor: pointer; }
 #visit .vi-acts button.gold { background: linear-gradient(#d9b85a, #b8952f); color: #1a1408; border-color: #e2c46c; }
 #visit .vi-acts button:disabled { opacity: .45; cursor: default; }
-#visit .vi-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; max-height: 46vh; overflow: auto; margin: 8px 0 10px; padding-right: 2px; }
-#visit .vi-item { display: grid; grid-template-columns: 36px 1fr auto; grid-template-rows: auto auto auto; column-gap: 8px; align-items: center; padding: 8px; border-radius: 10px;
+#visit .vi-sheet.wide { width: min(720px, calc(100% - 24px)); }
+#visit .vi-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; max-height: min(52vh, 420px); overflow: auto; margin: 8px 0 10px; padding-right: 2px; }
+#visit .vi-item { display: grid; grid-template-columns: 40px minmax(0, 1fr); grid-template-rows: auto auto; gap: 6px 10px; align-items: center; padding: 10px; border-radius: 12px;
   background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .1); }
 #visit .vi-item.in { border-color: #c9a84a; background: rgba(201, 168, 74, .1); }
-#visit .vi-item .vi-ico { grid-row: 1 / span 3; }
-#visit .vi-item b { font-size: 13px; color: #f2ead8; }
-#visit .vi-item small { grid-column: 2 / span 2; font-size: 11px; color: #a9a294; min-height: 14px; }
-#visit .vi-ico { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 8px; background: rgba(255, 255, 255, .08); }
-#visit .vi-ico svg { width: 22px; height: 22px; fill: none; stroke: #e8dcc0; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-#visit .vi-price { font-weight: 700; color: #e8cf7a; font-size: 13px; text-align: right; }
-#visit .vi-qty { grid-column: 2 / span 2; display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
-#visit .vi-qty i { font-style: normal; min-width: 16px; text-align: center; font-weight: 700; }
-#visit .vi-qty button { width: 30px; height: 28px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, .18); background: rgba(255, 255, 255, .08); color: #f2ead8; font-size: 16px; cursor: pointer; }
-#visit .vi-qty button.wide { width: auto; padding: 0 12px; font-size: 13px; background: linear-gradient(#d9b85a, #b8952f); color: #1a1408; border-color: #e2c46c; }
+#visit .vi-info { display: grid; gap: 2px; min-width: 0; }
+#visit .vi-info b { font-size: 14px; color: #f2ead8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#visit .vi-info small { font-size: 11.5px; color: #a9a294; min-height: 15px; }
+#visit .vi-foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#visit .vi-ico { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 10px; background: rgba(255, 255, 255, .08); }
+#visit .vi-ico svg { width: 24px; height: 24px; fill: none; stroke: #e8dcc0; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+#visit .vi-price { font-weight: 800; color: #e8cf7a; font-size: 15px; }
+#visit .vi-qty { display: flex; gap: 6px; align-items: center; }
+#visit .vi-qty i { font-style: normal; min-width: 18px; text-align: center; font-weight: 700; color: #f2ead8; }
+#visit .vi-qty button { display: grid; place-items: center; width: 34px; height: 32px; padding: 0; line-height: 1; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .2);
+  background: rgba(255, 255, 255, .1); color: #f2ead8; font: 700 18px/1 system-ui, sans-serif; cursor: pointer; }
+#visit .vi-qty button.add, #visit .vi-qty button.wide { width: auto; padding: 0 14px; font-size: 13px; background: linear-gradient(#d9b85a, #b8952f); color: #1a1408; border-color: #e2c46c; }
+#visit .vi-qty button:not(:disabled):hover { filter: brightness(1.12); }
 #visit .vi-qty button:disabled { opacity: .35; cursor: default; }
+@media (max-width: 560px) {
+  #visit .vi-shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; max-height: 48vh; }
+  #visit .vi-item { grid-template-columns: 30px minmax(0, 1fr); padding: 8px; gap: 4px 8px; }
+  #visit .vi-ico { width: 30px; height: 30px; border-radius: 8px; } #visit .vi-ico svg { width: 19px; height: 19px; }
+  #visit .vi-info b { font-size: 13px; } #visit .vi-info small { font-size: 10.5px; }
+  #visit .vi-price { font-size: 14px; }
+  #visit .vi-qty button { width: 30px; height: 30px; font-size: 16px; } #visit .vi-qty button.add, #visit .vi-qty button.wide { padding: 0 10px; font-size: 12px; }
+}
 #visit .vi-bill { margin: 8px 0; border-radius: 10px; background: #f4efe2; color: #2a2420; padding: 8px 10px; font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
 #visit .vi-bill > div { display: grid; grid-template-columns: 28px 1fr auto 24px; gap: 8px; align-items: center; padding: 3px 0; border-bottom: 1px dashed #c9bfa8; }
 #visit .vi-bill .vi-ico { width: 26px; height: 26px; background: #e4dccb; } #visit .vi-bill .vi-ico svg { stroke: #2a2420; width: 18px; height: 18px; }
