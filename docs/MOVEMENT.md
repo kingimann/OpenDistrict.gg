@@ -94,6 +94,11 @@ footprint.
 
 ## Walking (phase 1)
 
+* **Doors, and every street in between (2026-12-15):** a walk out of a building goes through its door (the point of its
+  outline nearest a street) and a walk into one goes in through its door, so the route no longer cuts across
+  neighbouring buildings; before planning, the map loads the street tiles covering both ends and everything between
+  (`GameMap.loadAround`), not only those on screen, so far destinations are found (before, a walk to somewhere off
+  screen often said "No way there"). Checked against the server's rules on 120 real routes in Toronto: none refused.
 * **The route the browser plans** (`client/src/travel.ts`, `findRoute`): from where the player stands to the nearest
   street, along the streets (A*), and, for a building or a place (`map.walkInPoint`: the point itself when it is in a
   building, else for a property the nearest point of its outline), the last leg in. If the streets in between are not
