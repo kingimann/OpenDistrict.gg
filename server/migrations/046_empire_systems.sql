@@ -1142,9 +1142,11 @@ BEGIN
     PERFORM emp_activity_settle(player);
     PERFORM emp_research_settle(player, until_at);
     PERFORM emp_course_settle(player);
+    PERFORM emp_craft_settle(player);   -- 051: finished crafting jobs
     PERFORM emp_territory_settle(player, until_at, e.settled_at);
     PERFORM emp_loans_settle(player);
     PERFORM emp_contracts_settle(player);
+    PERFORM emp_property_settle(player);   -- 049: tenants, insurance premiums, incidents, auctions
     PERFORM emp_achievements_check(player);
     PERFORM emp_rank_check(player);
     IF e.mods_at IS NULL OR e.mods_at < now() - interval '1 hour' THEN PERFORM emp_mods_refresh(player); END IF;
@@ -1178,6 +1180,7 @@ BEGIN
         PERFORM emp_economy_tick();
     END IF;
     UPDATE market_orders SET status = 'expired' WHERE status = 'open' AND expires_at < now();
+    PERFORM emp_auctions_settle();   -- 049
     RETURN n;
 END $$;
 
@@ -1218,6 +1221,7 @@ BEGIN
             FROM world_events w JOIN event_kinds k ON k.code = w.kind
             WHERE w.ends_at > now() AND (w.region_id IS NULL OR w.region_id = emp_region_of(player))),
         'daily', emp_daily_badge(player),   -- 047
+        'diplomacy', emp_alliance_badge(player),   -- 050
         'guest', p.is_guest);
 END $$;
 
@@ -1279,6 +1283,8 @@ BEGIN
     PERFORM emp_player(player);
     PERFORM emp_settle(player);
     UPDATE player_empire SET active_at = now() WHERE player_id = player;
+    IF sec IN ('crafting', 'franchise') THEN RETURN emp_craft_route(player, method, sec, act, b); END IF;   -- 051
+    IF sec = 'alliances' THEN RETURN CASE WHEN method = 'GET' OR act IS NULL THEN emp_alliances_view(player) ELSE emp_alliance_action(player, act, b) END; END IF;   -- 050
     IF method = 'GET' OR act IS NULL THEN
         IF sec = 'overview' THEN RETURN emp_overview(player);
         ELSIF sec = 'activities' THEN RETURN emp_activities_view(player);
@@ -1294,6 +1300,7 @@ BEGIN
         ELSIF sec = 'territory' THEN RETURN emp_territory_view(player);
         ELSIF sec = 'finance' THEN RETURN emp_finance(player);
         ELSIF sec = 'daily' THEN RETURN emp_daily_view(player);      -- 047
+        ELSIF sec IN ('property', 'auctions', 'insurance') THEN RETURN emp_property_view(player);   -- 049
         END IF;
         PERFORM api_fail(404, 'not found');
     END IF;
@@ -1304,6 +1311,7 @@ BEGIN
     IF sec = 'activities' AND act = 'start' THEN RETURN emp_activity_start(player, b);
     ELSIF sec = 'daily' AND act = 'claim' THEN RETURN emp_daily_claim(player);
     ELSIF sec = 'daily' AND act = 'spin' THEN RETURN emp_daily_spin(player, b);
+    ELSIF sec IN ('property', 'auctions', 'insurance') THEN RETURN emp_property_action(player, sec, act, b);   -- 049
     ELSIF sec = 'staff' THEN RETURN emp_staff_action(player, act, b);
     ELSIF sec = 'vehicles' THEN RETURN emp_vehicle_action(player, act, b);
     ELSIF sec = 'business' AND act = 'view' THEN RETURN emp_business_json(emp_business_get(player, b), true);

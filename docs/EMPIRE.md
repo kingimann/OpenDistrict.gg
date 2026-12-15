@@ -71,6 +71,189 @@ UI uses for the dot on its button. It also opens the daily screen once a day, af
 Achievements `daily_7`, `daily_30`, `daily_100` and `spins_50`, and the daily objective `obj_spin`, use the
 `daily_claims` and `spins` counters.
 
+## Alliances and diplomacy
+
+Migration `050_empire_alliances.sql`, UI `client/src/empire_alliances.ts` (the Diplomacy tab). Organisations (046)
+sign pacts with each other.
+
+- Kinds:
+  - `alliance`: allies can't take each other's turf. Influence gains in an area an ally holds are multiplied by
+    `alliance.ally_area_gain`, which is 0 by default. Each ally gets `alliance.shared_bonus` of the territory bonus in
+    areas the other holds.
+  - `nap` (non-aggression pact): contesting the partner's turf is allowed, but only `alliance.nap_area_gain` of the
+    gain counts. It costs `alliance.trust_contest` trust, at most once an hour, and goes in both logs.
+  - `trade`: player-to-player market trades (`market/fill`) between members of the two orgs get
+    `alliance.trade_fee_cut` of the market fee back. The buyer gets `alliance.trade_buyer_share` of it as a discount
+    and the seller gets the rest. Only the fee is refunded, so no money is created.
+- Rivals: a leader can name another org as a rival. Influence gains on a rival's turf get `alliance.rival_gain` more.
+  When an ally named the same rival (a joint war), they get `alliance.joint_war_gain` more on top. Rivals can't ally,
+  and signing a nap or an alliance ends rivalry between the two.
+- Ranks:
+  - Leaders propose, accept, decline and withdraw. Officers can too while `alliance.officers_negotiate` = 1.
+  - Only leaders break pacts and name rivals, unless `alliance.officers_break` = 1.
+  - Members can see everything, including the diplomacy log.
+- Limits:
+  - Active pacts per org: `alliance.max_allies`, `alliance.max_naps`, `alliance.max_trade`, and `alliance.max_rivals`
+    rivals. These are checked for both sides on accept.
+  - An unanswered offer expires after `alliance.proposal_hours`.
+  - After a break, the pair can't sign any new pact for `alliance.break_cooldown_hours`.
+- Trust per pair of orgs (`org_relations`, within ±`alliance.trust_max`):
+  - Goes up for a signed pact (`trust_accept`), per day for each active pact (`trust_per_day`), and per trade under an
+    agreement (`trust_per_trade`).
+  - Goes down for a declined offer (`trust_decline`), a break (`trust_break_alliance` / `_nap` / `_trade`), naming a
+    rival (`trust_rival`) and contested turf.
+  - An alliance needs `alliance.trust_min_alliance` trust, and a trade agreement needs `alliance.trust_min_trade`.
+- How it plugs in, without changing 045/046 logic:
+  - A BEFORE trigger on `influence` (turf effects).
+  - An AFTER trigger on `market_trades` (trade refunds).
+  - `emp_territory_bonus` is replaced (the shared bonus).
+- Tables: `org_pacts`, `org_relations`, `org_rivals`, `org_diplomacy_log`.
+- Counters and achievements: the `pacts_signed` and `alliances_formed` counters grow for every member of both orgs,
+  and `pact_trades` grows per refunded trade. They feed the achievements `diplomat` and `grand_alliance`.
+  `GET /api/empire/overview` carries a `diplomacy` badge (allies, naps, trade, rivals, incoming offers).
+- Routes:
+  - `GET /api/empire/alliances`: the org, the player's permissions, limits, effects, active pacts with trust, offers
+    in and out, other orgs (trust, pacts, rivalry, cooldown), rivals and joint wars, allied turf, and the last 30 log
+    lines.
+  - `POST /api/empire/alliances/propose {kind, tag|org, message?}`.
+  - `POST /api/empire/alliances/accept|decline|withdraw {pact}`.
+  - `POST /api/empire/alliances/break {pact}`.
+  - `POST /api/empire/alliances/rival|unrival {tag|org}`.
+- Tests: `tests/empire_alliances_test.sh` (`DB`/`PORT`, default `openwar_test_b`/18092) and
+  `BASE=… DB=… node tests/browser/empire_alliances.js`.
+
+## Crafting and franchises
+
+Migration `051_empire_crafting.sql`, UI `client/src/empire_crafting.ts` (the Craft and Franchise tabs).
+
+- Crafting: `craft_recipes` (seeded in 051) turn goods into goods worth more, or into equipment.
+  - 051 adds nine goods: tailored suit, gift hamper, craft gin, performance kit, smartphone, designer handbag (illegal),
+    and three `equipment` items (a new goods category): tool kit, burner phone, body armour. They sell on the market
+    like any other good.
+  - Where: a recipe with `stations` is made at one of your businesses of those types. The workshop's stock is used
+    first, then your storage. A recipe without stations is made at home and needs research.
+  - Research: 051 adds a `crafting` branch: `workshop_basics`, `artisanship`, `production_line`. Its effects are
+    `craft.queue`, `craft.quality`, `craft.fail` and `craft.speed`. Dexterity and intelligence add to quality and cut
+    failures (`stat_mods`).
+  - Jobs queue one after another (`craft.queue_base` + research) and are settled lazily in `emp_settle`.
+  - The result is rolled at the start and shown at the end:
+    - Failure: chance `fail_chance` × (1 − skill × `craft.fail_skill_cut`), floored at `craft.fail_min`. A failure
+      saves `craft.fail_refund` of the materials.
+    - Quality: the score is skill × `craft.skill_weight` + `craft.quality` + a tool kit bonus + random(0,
+      `craft.quality_spread`). The tier (crude, standard, fine, masterwork; thresholds `craft.tier_*`) multiplies the
+      output (`craft.mult_*`).
+  - Skill is the best available employee at the workshop. The recipe's `skill_role` counts in full, other roles by
+    half, scaled by morale. Skill also speeds jobs up (`craft.speed_staff`).
+  - Output goes to storage. When storage is full it goes to the workshop's stock; at home it waits until there is room.
+  - Cancelling a waiting job gives everything back. Stopping a running one gives `craft.cancel_refund` of the
+    materials back.
+- Franchises (`franchises`, `franchise_branches`):
+  - Creating a brand: you need a business of the type, the `franchising` research (while `franchise.need_research` = 1)
+    and a saved account. You set a royalty within `franchise.royalty_min`..`royalty_max` and a licence fee between
+    `franchise.fee_min` and `franchise.fee_max_share` × the setup cost.
+  - Joining: another player pays the fee to open a branch in a building they own (the normal business opening rules
+    and cost apply), or to bring a business of that type under the brand. `franchise.fee_tax` of the fee is a sink.
+  - Royalties: 045's `emp_business_settle` calls `emp_business_income(b, income)` after paying income (a stub in 045,
+    replaced in 051). A branch pays `royalty` × income plus any arrears with `emp_charge`. What it cannot pay is
+    arrears.
+  - Brand level: floor(sqrt(branches / `franchise.level_branches`)), up to `franchise.max_level`. Each level adds
+    `franchise.level_bonus` of income for branches and for the owner's own businesses of that type.
+  - Royalty changes: at most once per `franchise.royalty_cooldown_h`. A raise only binds new branches; a cut binds
+    every branch.
+  - Termination:
+    - A franchisee may leave any time. They pay their arrears, plus `franchise.exit_fee_share` of the fee inside
+      `franchise.min_days`.
+    - The owner may drop a branch. It is free when arrears are over `franchise.arrears_limit`; otherwise the owner
+      refunds `franchise.refund_share` of the fee.
+    - Closing a brand drops every branch by the same rule.
+    - A brand whose owner runs none of its type is suspended: no royalties, bonus or new branches.
+  - The franchisee always keeps the business.
+- Routes:
+  - `GET /api/empire/crafting`: recipes with materials on hand, time, cost, fail chance, tier odds, value, workshops
+    and what is missing; the queue and recent jobs.
+  - `POST /api/empire/crafting/start {recipe, batches?, business?}`, `crafting/cancel {id}`, `crafting/collect`.
+  - `GET /api/empire/franchise`: rules, my brands with branches, my branches, brands on offer, free buildings and
+    businesses that can join.
+  - `POST /api/empire/franchise/create {type, name, royalty, fee}`, `franchise/update {id, royalty?, fee?, open?}`,
+    `franchise/close {id}`, `franchise/join {franchise, property|business, name?}`, `franchise/leave {business}`,
+    `franchise/drop {business}`.
+  - Both are routed by one line in 046's router to `emp_craft_route`. POSTs are refused in jail.
+- Tests: `tests/empire_crafting_test.sh` (`DB`/`PORT`, default `openwar_test_c`/18093) and
+  `BASE=… DB=… node tests/browser/empire_crafting.js`.
+
+## Property: tenants, auctions, insurance
+
+Migration `049_empire_property.sql`, client `client/src/empire_property.ts` (the "Property" tab). Settled lazily by
+`emp_property_settle`, called from `emp_settle` (so on every empire request and by the sweep); `emp_sweep` also settles
+ended auctions.
+- Tenancy (`property_leases`, history in `property_lease_log`):
+  - An owned building can be listed at a rent per period (`property.rent_period_hours`, 12). Not allowed for a
+    building with a business, the HQ, your home, a city rental home, one with a tax lien, or one up for auction.
+  - While it is listed or let, its own income (`property_income`, wrapped by 049) is 0: rent replaces it, and an
+    empty listed building earns nothing.
+  - Market rent per period: floor area x category income x upgrades x income multiplier x the neighbourhood's
+    prosperity x `property.market_rent_factor`.
+  - NPC tenants arrive at random. The rate per hour is `property.arrival_hour` x (0.25 + 0.75 x quality) x
+    exp(-`property.rent_elasticity` x (rent / market - 1)). It is 0 above `property.max_rent_ratio`. Quality comes
+    from condition, utilities, works and upgrades.
+  - A tenant's reliability is `property.reliability_min` plus up to 0.45 at random, plus a bonus for cheap rent and a
+    good building.
+  - Each period the tenant pays with that probability, or falls behind. A tenant who is behind may catch up and pay
+    `property.late_fee` on the arrears. At `property.skip_periods` periods behind the tenant skips out and the arrears
+    are lost. Tenants also move out (`property.moveout_period`).
+  - Rent goes to the bank (flow `rent`).
+  - The owner can evict. That is free if the tenant is behind; otherwise it costs `property.evict_fee_periods`
+    periods of rent.
+  - The lease ends when the building changes hands.
+- Auctions (`property_auctions`, `auction_bids`):
+  - City auctions: `auction.system_open` unowned buildings per city, starting at `auction.system_start` of the value
+    and running about `auction.system_hours`.
+  - Player auctions: start at least `auction.min_start_share` of the value, for `auction.min_hours`–`auction.max_hours`
+    hours, with a listing fee of `auction.list_fee`.
+  - A bid must beat the high bid by `auction.min_increment` (at least `auction.min_increment_abs` x the price index).
+  - The bid's money is taken into escrow and given back to the bank when someone outbids it. Raising your own bid
+    takes only the difference.
+  - A bid in the last `auction.snipe_minutes` extends the auction to that much from now.
+  - When an auction ends, ownership transfers. The seller gets the price less `auction.seller_fee`, plus income due
+    up to the sale. A city auction's money leaves the game. With no bids it is unsold.
+  - If the property is no longer available (sold, lien, someone lives there), the auction is called off and the bid
+    refunded. A seller can call off an auction that has no bids.
+- Insurance (`insurance_policies`, every loss in `asset_incidents`):
+  - Policies cover a property, business or vehicle, with coverage 50/75/90% and a deductible of 5/10/20% of the
+    insured value.
+  - The premium per `insurance.period_hours` is value x `insurance.rate_<kind>` x coverage x
+    (1 - deductible x `insurance.deductible_discount`) x (1 + `insurance.claim_load` x paid claims in the last
+    `insurance.claim_memory_days`) x risk. Risk is higher for criminal businesses (`insurance.criminal_load`) and lower
+    with vehicle security parts and property security.
+  - Premiums are charged in advance, lazily. A premium that cannot be paid lapses the policy.
+  - A policy ends when the asset is sold or gone.
+  - Payout = (min(loss, insured value) - deductible) x coverage. Police raids are paid at `insurance.raid_cover`.
+    The payout goes to the bank (flow `insurance`).
+  - The old 021 `insured` flag counts as `insurance.legacy_coverage` cover, with `insurance.legacy_deductible`, for a
+    property with no policy.
+  - Losses: the older migrations had no fire, theft or raid losses to hook into, so 049 rolls incidents per asset
+    during settlement, at rates per day:
+    - fires `property.fire_day` (condition damage, half a business's stock);
+    - burglary `property.burglary_day` (less with property security);
+    - business robbery `property.robbery_day` (fewer with guards);
+    - police raids on criminal businesses `property.raid_day` x (1 + notoriety / 50): the stock is seized, plus a fine
+      `property.raid_fine`;
+    - vehicle theft `property.vehicle_theft_day` (not a vehicle in use);
+    - crashes `property.vehicle_crash_day`.
+  - World events raise some rates: heatwave (fires), crackdown (raids), recession (burglary).
+  - Any other system can report a loss with `emp_insurance_claim(player, kind, ref_id, loss, cause)`. It records the
+    loss, pays what is covered and returns the payout.
+- Routes:
+  - `GET /api/empire/property` (also `auctions`, `insurance`): owned buildings with market rent, quality and lease;
+    rent history; open and finished auctions; escrow; policies, insurable assets with quotes, and recent losses.
+  - `POST property/lease {property, rent}` (list, or change a vacant listing's rent), `property/unlist {property}`,
+    `property/evict {property}`.
+  - `POST auctions/list {property, start, hours}`, `auctions/bid {auction, amount}`, `auctions/cancel {auction}`.
+  - `POST insurance/buy {kind, id, coverage, deductible}`, `insurance/cancel {policy}`.
+  - POSTs are refused in jail.
+- Tests: `tests/empire_property_test.sh` (`DB`/`PORT`, default `openwar_test_a`/18091) and
+  `BASE=… DB=… node tests/browser/empire_property.js`.
+
 ## Testing
 
 - SQL end to end: the empire views and actions run through `empire_request` on `openwar_test`.

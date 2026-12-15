@@ -554,6 +554,7 @@ $$;
 -- Employees running activities: runs added up over the time since the last settlement, within the offline window.
 CREATE FUNCTION emp_automation_settle(player bigint, until_at timestamptz) RETURNS integer
 LANGUAGE plpgsql AS $$
+<<emp_automation_settle>>   -- labels this block, so emp_automation_settle.runs below names the variable, not the column
 DECLARE au activity_automations; a activities; s staff; calc jsonb; secs double precision; runs double precision; n integer;
         p double precision; wins integer; res jsonb; total integer := 0; t1 timestamptz;
 BEGIN
@@ -651,6 +652,7 @@ BEGIN
         PERFORM api_fail(409, 'stop walking first');
     END IF;
     IF (training_active(player)).id IS NOT NULL THEN PERFORM api_fail(409, 'you are training'); END IF;
+    PERFORM job_settle(player);   -- a finished job is paid first (job_settle_all runs only from pg_cron, if at all)
     IF EXISTS (SELECT 1 FROM jobs WHERE player_id = player AND status = 'working') THEN PERFORM api_fail(409, 'finish your job first'); END IF;
     IF a.category IN ('crime', 'crew', 'smuggling') AND NOT guest_can(player, 'street_crime') THEN
         PERFORM api_fail(403, guest_message('street_crime'));

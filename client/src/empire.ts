@@ -4,6 +4,9 @@
 // and sends what the player picks. The wheel spins to the prize the server already chose.
 import * as Api from "./api.js";
 import { injectGameStyles } from "./gamestyle.js";
+import { alliancesHtml } from "./empire_alliances.js";
+import { craftingHtml, franchiseHtml } from "./empire_crafting.js";
+import { propertyHtml, propertyFormBody } from "./empire_property.js";
 
 export interface EmpireHooks {
   toast(text: string, tone?: boolean | "good" | "bad"): void;
@@ -14,10 +17,10 @@ export interface EmpireHooks {
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type J = any;
 type Tab = "daily" | "overview" | "activities" | "staff" | "businesses" | "market" | "vehicles" | "research" | "hq" | "bank"
-  | "contracts" | "goals" | "territory";
+  | "contracts" | "goals" | "territory" | "alliances" | "crafting" | "franchise" | "property";
 const TABS: [Tab, string][] = [["daily", "Daily"], ["overview", "Empire"], ["activities", "Jobs"], ["staff", "Staff"],
   ["businesses", "Business"], ["market", "Market"], ["vehicles", "Vehicles"], ["research", "Research"], ["hq", "HQ"],
-  ["bank", "Bank"], ["contracts", "Contracts"], ["goals", "Goals"], ["territory", "Turf"]];
+  ["bank", "Bank"], ["contracts", "Contracts"], ["goals", "Goals"], ["territory", "Turf"], ["alliances", "Diplomacy"], ["crafting", "Craft"], ["franchise", "Franchise"], ["property", "Property"]];
 
 const esc = (s: unknown): string => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const usd = (n: number): string => {
@@ -190,6 +193,10 @@ function draw(): void {
     case "contracts": h = contractsHtml(d); break;
     case "goals": h = goalsHtml(d); break;
     case "territory": h = territoryHtml(d); break;
+    case "property": h = propertyHtml(d); break;
+    case "crafting": h = craftingHtml(d); break;
+    case "franchise": h = franchiseHtml(d); break;
+    case "alliances": h = alliancesHtml(d); break;
   }
   const body = el("empire").querySelector(".em-body");
   const scroll = body ? body.scrollTop : 0;
@@ -525,6 +532,7 @@ async function onSubmit(e: Event): Promise<void> {
     if (s !== "") body[k] = /^-?\d+(\.\d+)?$/.test(s) && k !== "name" && k !== "tag" && k !== "username" ? Number(s) : s;
   });
   if (f.dataset.good) body.good = f.dataset.good;
+  propertyFormBody(path, body);
   const sub = (e as SubmitEvent).submitter as HTMLButtonElement | null;
   if (path === "market/buy" && sub?.name === "sell") path = "market/sell";
   await act(path, body);
