@@ -4,6 +4,7 @@
 import { openScene, bankRoom, type Scene, type Thing, type Who, type Room } from "./interior.js";
 import { placeRoom, hasRoom, forecourtRoom, ROOM_LINES } from "./rooms.js";
 import { ICON } from "./inventory.js";
+import { loadCars, pickCar } from "./carsprites.js";
 import type { KianLook } from "./kian.js";
 import type { PlaceUse } from "./generated/messages.js";
 
@@ -58,6 +59,7 @@ export function enterPlace(p: VisitPlace, h: VisitHooks): void {
   };
   showMoney();
   // A gas station opens on its forecourt (the pumps, the player's car); its shop is through the door, and out again.
+  void loadCars();   // the owner's car pictures (garages, the forecourt, dealers): drawn once loaded
   const inside = p.kind === "bank" ? bankRoom(p.name) : placeRoom(p.kind, p.name) ?? bankRoom(p.name);
   let room: Room = p.kind === "gas" ? forecourtRoom(p.name, null, null) : inside;
   let forecourt: Room | null = null;
@@ -76,10 +78,12 @@ export function enterPlace(p: VisitPlace, h: VisitHooks): void {
     if (open) open.scene = scene;
   }
   function toForecourt(fromShop: boolean): void {
-    void h.post<{ priceL: number; vehicles: Array<{ class: string }> }>("/api/places/use", { place: p.id, action: "pump", key: h.key() })
+    void h.post<{ priceL: number; vehicles: Array<{ id: number; class: string }> }>("/api/places/use", { place: p.id, action: "pump", key: h.key() })
       .catch(() => null).then((pv) => {
         const v = pv?.vehicles[0];
-        forecourt = forecourtRoom(p.name, v ? { kind: v.class === "van" || v.class === "truck" || v.class === "armored" ? "van" : "car", col: "#2f7fd0" } : null, pv?.priceL ?? null);
+        const big = v && (v.class === "van" || v.class === "truck" || v.class === "armored" || v.class === "semi");
+        // the player's own car, nose to the shop (a picture of a sedan or an SUV, by their vehicle)
+        forecourt = forecourtRoom(p.name, v ? { kind: big ? "van" : "car", col: "#2f7fd0", pic: big ? null : pickCar("ul", v.id) } : null, pv?.priceL ?? null);
         forecourt.start = fromShop ? [10.6, 1.6] : [11.6, 10.4];   // out of the shop's door, or in off the road
         switchTo(forecourt);
         if (!fromShop) scene.say(pv?.vehicles.length ? "Right, fuel." : "Nice forecourt.");

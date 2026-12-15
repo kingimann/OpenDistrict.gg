@@ -5,6 +5,7 @@
 // `info` with a `note` to read. Rooms are tiles of about a metre; the door is on the front edge (y = d).
 import { P, shade, cyl, disc, leaves, line, ft, fx, fy, onWall, wallText, wallRect, wallWindow, scaled, view, type Room, type Thing, type Staff, type Visitor } from "./interior.js";
 import * as Art from "./streetart.js";
+import { drawCar, pickCar } from "./carsprites.js";
 import type { KianLook } from "./kian.js";
 
 const man: KianLook = { body: 0 }, woman: KianLook = { body: 1 };
@@ -181,7 +182,8 @@ function crates(x: number, y: number, r: () => number, n = 3): Thing[] {
 const CAR_K = 2.2;                    // a street car's units to the room's tiles: 3.9 long, 1.9 wide (beside a 1.9-tile person)
 const CAR_KZ = 1.4 / (1.32 * CAR_K);  // and its roof at 1.4, below the person's shoulders
 // A street car (streetart.ts), drawn at room scale: its 1.75-tile body made about 4.5 m. `lift`: up on a lift.
-function car(x: number, y: number, col: string, kind: Art.VehicleKind = "car", lift = 0, use?: string, label?: string, stand?: [number, number], note?: string): Thing[] {
+// `pic`: one of the owner's car pictures (carsprites.ts) by id, or "auto" (picked by the colour, nose to +x or -x).
+function car(x: number, y: number, col: string, kind: Art.VehicleKind = "car", lift = 0, use?: string, label?: string, stand?: [number, number], note?: string, pic: string | null = "auto"): Thing[] {
   const K = CAR_K, L = 1.75 * K, Wd = 0.95 * K;
   const out: Thing[] = [];
   if (lift) {
@@ -192,6 +194,13 @@ function car(x: number, y: number, col: string, kind: Art.VehicleKind = "car", l
   out.push({ x, y, w: L, d: Wd, h: 1.4, z: lift, top: col, bare: true, use, label, stand, note, solid: !lift,
     paint: (ctx) => {
       const v = view();
+      // the owner's picture of a car, when there is one for this kind and it has loaded
+      if (kind === "car" && pic) {
+        const seed = [...col].reduce((t, c) => t + c.charCodeAt(0), 0);
+        const id = pic === "auto" ? pickCar(seed % 2 ? "lr" : "ul", seed >> 1) : pic;
+        // (drawn a little inside its box, 3.6 by 1.8: the pictures are chunky cartoon cars)
+        if (id && drawCar(ctx, id, x + (L - 3.6) / 2, y + (Wd - 1.8) / 2, x + (L + 3.6) / 2, y + (Wd + 1.8) / 2, lift)) return;
+      }
       // the street car's 1.32-unit roof made 1.4 tiles high (its length 3.9), beside a 1.9-tile person
       scaled(K, () => {
         const sv = view();
@@ -702,7 +711,7 @@ function pumpThing(x: number, y: number, n: number, stand: [number, number]): Th
 }
 // The forecourt of a gas station: the pumps under the canopy, cars at them, the shop's front with its door, the price
 // on a board. `mine`: the player's own vehicle, parked at pump 1 (null: they came on foot). `price`: today's, a litre.
-export function forecourtRoom(name: string, mine: { kind: Art.VehicleKind; col: string } | null, price: number | null): Room {
+export function forecourtRoom(name: string, mine: { kind: Art.VehicleKind; col: string; pic?: string | null } | null, price: number | null): Room {
   const r = rng("forecourt:" + name);
   const things: Thing[] = [
     // the islands: kerbed concrete with two pumps each, and a bin
@@ -730,7 +739,7 @@ export function forecourtRoom(name: string, mine: { kind: Art.VehicleKind; col: 
     ...car(4.4, 9.0, GOODS[Math.floor(r() * GOODS.length)]!, "car"),
   ];
   // the player's own, at pump 1
-  if (mine) things.push(...car(4.3, 1.4, mine.col, mine.kind, 0, "pump", "Your car", [5.0, 3.5]));
+  if (mine) things.push(...car(4.3, 1.4, mine.col, mine.kind, 0, "pump", "Your car", [5.0, 3.5], undefined, mine.pic ?? "auto"));
   const room: Room = {
     name, kind: "gas_forecourt", w: 14, d: 11.5, wallH: 3,
     floor: ["#5a5e66", "#53575e"], wall: "#e8e4dc", wallLow: "#c0392b", trim: "#e8b23a",
