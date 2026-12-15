@@ -44,17 +44,21 @@ function loadArt(): Promise<Art[]> {
   return art;
 }
 
-// The man's real walk (owner, 2026-12-15, "FullBody-Walk"; tools/assets/fullbody_walk.py): male-walk.webp is 8 rows
-// (facing S, SE, E, NE, N, NW, W, SW on the screen) of 8 frames, male-stand.webp one standing pose per row. Cells are
-// 168 x 252 with the feet at (84, 237); the figure is 215 px from the top of the hair to the feet.
+// The real walks (owner, 2026-12-15, "FullBody-Walk" and "Female-Walk"; tools/assets/fullbody_walk.py): <body>-walk.webp
+// is 8 rows (facing S, SE, E, NE, N, NW, W, SW on the screen) of 8 frames, <body>-stand.webp one standing pose per row.
+// Cells are 168 x 252 with the feet at (84, 237); both bodies share one scale (the man is 215 px from hair to feet).
 const W8_CELL_W = 168, W8_CELL_H = 252, W8_FEET_X = 84, W8_FEET_Y = 236.9, W8_FIGURE = 215.2;
 const OLD_FIGURE = 586;   // the still's figure, hair to feet (28 .. 614), the scale both must share
 interface Walk8 { walk: HTMLImageElement; stand: HTMLImageElement }
-let walk8: Promise<Walk8> | null = null;
-function loadWalk8(): Promise<Walk8> {
-  walk8 ??= Promise.all([picture("male-walk"), picture("male-stand")]).then(([walk, stand]) => ({ walk, stand }));
-  walk8.catch(() => { walk8 = null; });
-  return walk8;
+const walk8 = new Map<string, Promise<Walk8>>();
+function loadWalk8(body: string): Promise<Walk8> {
+  let p = walk8.get(body);
+  if (!p) {
+    p = Promise.all([picture(`${body}-walk`), picture(`${body}-stand`)]).then(([walk, stand]) => ({ walk, stand }));
+    walk8.set(body, p);
+    p.catch(() => walk8.delete(body));
+  }
+  return p;
 }
 // The row for moving (dx, dy) on the screen (y down), or null when not moving.
 export function dir8(dx: number, dy: number): number | null {
@@ -166,8 +170,8 @@ export async function sprites(look: KianLook, h: number, frames = 8): Promise<Sp
       k.set(look, "idle");
       for (let i = 0; i < FRAMES; i++) { k.render(i / FRAMES); out.idle[side]!.push(snap()); }
     }
-    if (look.body !== 1) {
-      const a = await loadWalk8().catch(() => null);
+    {
+      const a = await loadWalk8(look.body === 1 ? "female" : "male").catch(() => null);
       if (a) {
         // the same scale and feet as the snaps: feet (FEET_Y - box top) down an h-tall picture, centred
         const sc = h / FIGURE_BOX.h, kk = OLD_FIGURE * sc / W8_FIGURE, w8 = Math.round(W8_CELL_W * kk);

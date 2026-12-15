@@ -259,9 +259,8 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   function newPed(x: number): Ped {
     const dir: 1 | -1 = Math.random() < 0.6 ? -1 : 1;
     return { x, y: (Math.random() < 0.5 ? LANE.left - 0.25 : LANE.right + 0.3) + (Math.random() - 0.5) * 0.2, dir, speed: 1.1 + Math.random() * 0.5,
-      spr: null, sprK: 0, walked: Math.random() * 3,
+      spr: null, sprK: Math.floor(Math.random() * 2), walked: Math.random() * 3,
       umbrella: null,   // (umbrellas wait for their own art)
-      // (sprK 0: the man, the body with the real 8-way walk; the woman stands in places until her walk art comes)
       dog: Math.random() < 0.18 ? DOG_COLS[Math.floor(Math.random() * DOG_COLS.length)]! : null, stopUntil: 0, said: "", saidAt: 0, hit: null };
   }
   function spawn(dt: number): void {
