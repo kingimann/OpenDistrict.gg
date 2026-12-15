@@ -8,6 +8,7 @@
 import { P, setView, box, poly, shade, disc, cyl, leaves, line, ft, fy, spritesFor, type Thing } from "./interior.js";
 import type { KianLook, Sprites } from "./kian.js";
 import * as Art from "./streetart.js";
+import { loadObjects, drawObject, objectDef, preloadObjects } from "./objects.js";
 
 export interface WalkHooks {
   get<T>(path: string): Promise<T>;
@@ -91,6 +92,9 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   }
   if (!w.trip) return;
   injectStyles();
+  // the asset library's pictures (objects.ts): drawn where loaded; the drawn stand-ins until then
+  await loadObjects().catch(() => undefined);
+  preloadObjects("street");
   const recv = performance.now();
   const depart = recv + (Date.parse(w.departAt) - Date.parse(w.now)), arrive = recv + (Date.parse(w.arriveAt) - Date.parse(w.now));
   const progress = (): number => Math.max(0, Math.min(1, (performance.now() - depart) / Math.max(1, arrive - depart)));
@@ -163,8 +167,8 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   for (let x = -10; x < L + 10; x += 5 + R() * 9) manholes.push([x, 5.2 + R() * 2.6]);
   interface Parked { x: number; col: string; kind: "car" | "van" | "taxi" }
   const parked: Parked[] = [];
-  for (let x = -12; x < L + 12; x += 2.2 + R() * 3) {
-    if (crossings.some((c) => Math.abs(c - x) < 2.5) || R() < 0.35) continue;
+  for (let x = -12; x < L + 12; x += 3 + R() * 3) {
+    if (crossings.some((c) => Math.abs(c - x) < 2.5) || R() < 0.6) continue;
     parked.push({ x, col: CAR_COLS[Math.floor(R() * CAR_COLS.length)]!, kind: R() < 0.15 ? "van" : R() < 0.08 ? "taxi" : "car" });
   }
   // what is on the roofs: tanks, air conditioners, chimneys; balconies and fire escapes on the fronts
@@ -212,7 +216,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
 
   // ---- traffic and passers-by: made off screen ahead or behind, gone once far away
   function newCar(x: number): Car {
-    const r = Math.random(), dir: 1 | -1 = Math.random() < 0.5 ? 1 : -1;
+    const r = Math.random(), dir: 1 | -1 = 1;   // a one-way street (the art shows cars driving this way)
     const kind: Car["kind"] = r < 0.08 ? "bus" : r < 0.2 ? "taxi" : r < 0.32 ? "van" : "car";
     return { x, dir, speed: kind === "bus" ? 3 + Math.random() : 4 + Math.random() * 5,
       col: kind === "taxi" ? "#f2c230" : kind === "bus" ? "#c0392b" : CAR_COLS[Math.floor(Math.random() * CAR_COLS.length)]!,
@@ -229,7 +233,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     const busy = style.shops * 1.0 + 0.25;
     if (Math.random() < dt * (0.9 + busy)) {
       const c = newCar(0); c.x = me.x + (c.dir > 0 ? -18 : 26);
-      if (!cars.some((o) => o.dir === c.dir && Math.abs(o.x - c.x) < 4)) cars.push(c);   // room to come in
+      if (!cars.some((o) => o.spr % 2 === c.spr % 2 && Math.abs(o.x - c.x) < 4)) cars.push(c);   // room to come in
     }
     if (Math.random() < dt * busy) { const q = newPed(0); q.x = me.x + (q.dir < 0 ? 22 : -14); peds.push(q); }
   }
@@ -318,6 +322,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   }
   function ground(x0: number, x1: number): void {
     // the road, its lines, the kerb, the pavement in slabs, the far pavement
+    ft(ctx, x0, -1.5, x1, Y_WALL, 0, night ? "#2c2e33" : shade(style.pave[1]!, -0.12));   // behind the pavement: yards between buildings
     ft(ctx, x0, Y_ROAD0, x1, Y_ROAD1, 0, night ? "#24262b" : "#3d4046");
     for (let x = Math.floor(x0); x < x1; x += 2) ft(ctx, x, 6.28, x + 1.1, 6.38, 0, "#e8e2c8");
     ft(ctx, x0, Y_ROAD1, x1, Y_ROAD1 + 1.4, 0, shade(style.pave[0]!, -0.08));
@@ -344,7 +349,18 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       ft(ctx, x0, Y_ROAD0, x1, Y_ROAD1, 0, "rgba(140,170,210,.10)");
     }
   }
+  const BUILDINGS: Record<string, string[]> = {
+    "Brick terraces": ["buildings.apartment", "buildings.storefront", "buildings.restaurant", "buildings.apartment"],
+    "Downtown": ["buildings.office", "buildings.bank", "buildings.clinic", "buildings.office"],
+    "Pastel high street": ["buildings.storefront", "buildings.restaurant", "buildings.storefront", "buildings.bank"],
+    "Old warehouses": ["buildings.warehouse", "buildings.garage", "buildings.factory", "buildings.warehouse"],
+    "Leafy suburb": ["buildings.apartment", "buildings.storefront", "buildings.clinic", "buildings.apartment"],
+    "Old town": ["buildings.bank", "buildings.restaurant", "buildings.apartment", "buildings.storefront"],
+  };
   function building(b: Bld, k0 = -1): void {
+    const list = BUILDINGS[style.name] ?? BUILDINGS["Brick terraces"]!;
+    const id = list[Math.abs(k0 * 7 + Math.floor(b.x)) % list.length]!;
+    if (drawObject(ctx, id, b.x + b.w / 2, (Y_WALL - 0.02) / 2, { TW, TH, ZH }, { size: [b.w, Y_WALL - 0.02] })) return;
     const top = b.col;
     box(ctx, { x: b.x, y: 0, w: b.w, d: Y_WALL - 0.02, h: b.h, top: shade(top, -0.25), side: top, front: shade(top, -0.2) } as Thing);
     // a cornice, windows on the upper floors, the ground floor: a shop front with an awning, or a door
@@ -402,7 +418,17 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     : style.name === "Pastel high street" && seed % 2 ? "blossom" : style.name === "Downtown" && seed % 3 === 0 ? "pine" : "round";
   // the road's lights: 9 s green, 2 s amber, 9 s red (the same for every crossing), and the pavement's opposite
   const roadLight = (now: number): "red" | "amber" | "green" => { const t = (now / 1000) % 20; return t < 9 ? "green" : t < 11 ? "amber" : "red"; };
+  const PROP_ART: Partial<Record<Prop["kind"], (p: Prop) => string>> = {
+    lamp: () => (lampKind === "classic" ? "props.double_lamp" : "props.streetlight"),
+    tree: (p) => (treeKind(p.seed) === "pine" ? "props.pine" : p.seed % 3 === 0 ? "props.tree_small" : "props.tree"),
+    bin: () => "props.trash_can", hydrant: () => "props.hydrant", tlight: () => "props.traffic_light",
+    stopsign: () => "props.stop_sign", stop: () => "props.bus_shelter", news: () => "props.newspaper_box",
+    planter: (p) => (p.seed % 2 ? "props.flower_planter" : "props.planter"), bench: () => "props.bench", rack: () => "props.bollards",
+  };
+  const propArt = (p: Prop): string | null => PROP_ART[p.kind]?.(p) ?? null;
   function prop(p: Prop, now: number): void {
+    const art = propArt(p);
+    if (art && drawObject(ctx, art, p.x, p.y, { TW, TH, ZH })) return;
     if (p.kind === "tlight") { Art.trafficLight(A(now), p.x, p.y, roadLight(now)); return; }
     if (p.kind === "stopsign") { Art.stopSign(A(now), p.x, p.y); return; }
     if (p.kind === "oneway") { Art.oneWay(A(now), p.x, p.y, p.seed); return; }
@@ -472,6 +498,9 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     } else if (e.kind === "cash" && !e.done) {
       ft(ctx, e.x - 0.18, e.y - 0.1, e.x + 0.18, e.y + 0.1, 0.01, "#5fa85f");
       ft(ctx, e.x - 0.08, e.y - 0.05, e.x + 0.08, e.y + 0.05, 0.012, "#8fd08f");
+    } else if (e.kind === "bin" && drawObject(ctx, "props.dumpster", e.x, e.y, { TW, TH, ZH }, { alpha: e.done ? 0.8 : 1 })) {
+      hitY = ey - ZH * 0.5;
+      if (!e.done && Math.abs(e.x - me.x) < 5) bubble(ex, ey - ZH * 1.6, "Search");
     } else if (e.kind === "bin") {
       // a big wheelie bin by the wall: lid open once searched
       box(ctx, { x: e.x - 0.28, y: e.y - 0.22, w: 0.56, d: 0.44, h: 0.85, top: "#2f5a3a", side: "#3d6b48", front: "#2a4f33" } as Thing);
@@ -514,6 +543,9 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       const [px, py] = sx(e.x, e.y);
       ctx.fillStyle = "rgba(90,130,170,.55)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.5, TH * 0.32, 0, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = "rgba(220,235,250,.5)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(px, py, TW * (0.2 + (now / 900 % 1) * 0.3), TH * (0.12 + (now / 900 % 1) * 0.18), 0, 0, Math.PI * 2); ctx.stroke();
+    } else if (e.kind === "works" && drawObject(ctx, "props.barrier", e.x, e.y - 0.05, { TW, TH, ZH })) {
+      drawObject(ctx, "props.cone", e.x - 0.75, e.y + 0.05, { TW, TH, ZH });
+      drawObject(ctx, "props.cone", e.x + 0.75, e.y + 0.05, { TW, TH, ZH });
     } else if (e.kind === "works") {
       for (const dx of [-0.6, 0, 0.6]) {
         const [cx, cy] = sx(e.x + dx, e.y);
@@ -537,7 +569,22 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     if (!e.done && (PAYS.has(e.kind) || e.kind === "busker" || e.kind === "pigeons")) hits.push({ e, x: ex, y: hitY, r });
   }
   // a vehicle on the road (moving) or parked at the kerb
+  const CARS = ["vehicles.sedan", "vehicles.suv", "vehicles.pickup"];
+  const carArt = (kind: string, spr: number, col: string): string =>
+    kind === "taxi" ? "vehicles.taxi" : kind === "van" ? "vehicles.van" : kind === "bus" ? (spr ? "vehicles.box_truck" : "vehicles.ambulance")
+      : CARS[(col.charCodeAt(2) + spr) % CARS.length]!;
+  const carLen = (kind: string, spr: number, col: string): number => objectDef(carArt(kind, spr, col))?.footprint[0] ?? (kind === "bus" ? 3.4 : kind === "van" ? 2.1 : 1.75);
   function vehicle(x: number, y: number, dir: number, kind: string, col: string, moving: boolean, spr: number, now: number): void {
+    const id = carArt(kind, spr, col), d = objectDef(id);
+    if (d && dir > 0 && drawObject(ctx, id, x, y + d.footprint[1] / 2, { TW, TH, ZH })) {
+      if ((night || dusk) && moving) {   // headlights ahead, at night
+        const [hx, hy] = sx(x + d.footprint[0] / 2 + 0.3, y + 0.45, 0.1);
+        const g = ctx.createRadialGradient(hx, hy, 0, hx, hy, TW * 1.2);
+        g.addColorStop(0, "rgba(255,240,190,.4)"); g.addColorStop(1, "rgba(255,240,190,0)");
+        ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(hx + TW * 0.5, hy + TH * 0.25, TW * 1.2, TH * 0.6, 0.45, 0, Math.PI * 2); ctx.fill();
+      }
+      return;
+    }
     Art.vehicle(A(now), x, y, dir, kind as Art.VehicleKind, col, moving,
       kind === "bike" || kind === "moto" ? { s: pedSprites[spr] ?? null, phase: now / 1000 } : undefined);
   }
@@ -580,11 +627,11 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     for (const c of cars) {
       let gap = Infinity, ahead: Car | null = null;
       for (const o of cars) {
-        if (o === c || o.dir !== c.dir) continue;
+        if (o === c || o.dir !== c.dir || o.spr % 2 !== c.spr % 2) continue;   // the car ahead in the same lane
         const d = (o.x - c.x) * c.dir;
         if (d > 0 && d < gap) { gap = d; ahead = o; }
       }
-      const need = (c.bus || ahead?.bus ? 2.4 : 1.4) + 0.9;
+      const need = (carLen(c.kind, c.spr, c.col) + (ahead ? carLen(ahead.kind, ahead.spr, ahead.col) : 0)) / 2 + 1.3;
       let v = ahead && gap < need + 1.5 ? Math.min(c.speed, gap < need ? 0 : ahead.speed) : c.speed;
       // at a red (or amber) light, stop before the crossing
       if (lights && roadLight(now) !== "green") for (const cx of crossings) {
@@ -623,7 +670,8 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     const items: It[] = [];
     const add = (x0: number, x1: number, y0: number, y1: number, d: () => void): void => { items.push({ x0, x1, y0, y1, d }); };
     for (const pp of props) if (pp.x > x0 - 2 && pp.x < x1 + 2) {
-      const [hw, hd] = pp.kind === "stop" ? [1.3, 0.4] : pp.kind === "bench" ? [0.5, 0.15] : pp.kind === "booth" ? [0.3, 0.3] : pp.kind === "planter" || pp.kind === "rack" ? [0.4, 0.15] : [0.1, 0.1];
+      const fp = propArt(pp) ? objectDef(propArt(pp)!)?.footprint : null;
+      const [hw, hd] = fp ? [fp[0] / 2, fp[1] / 2] : pp.kind === "stop" ? [1.3, 0.4] : pp.kind === "bench" ? [0.5, 0.15] : pp.kind === "booth" ? [0.3, 0.3] : pp.kind === "planter" || pp.kind === "rack" ? [0.4, 0.15] : [0.1, 0.1];
       add(pp.x - hw, pp.x + hw, pp.y - hd, pp.y + hd, () => {
         // things in front of the character (a tree on the kerb) fade, so it is never hidden
         const fade = pp.y > me.y && Math.abs(pp.x - me.x) < 1.8 && (pp.kind === "tree" || pp.kind === "lamp" || pp.kind === "stop" || pp.kind === "tlight" || pp.kind === "signpost");
@@ -633,7 +681,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       });
     }
     for (const e of evs) if (e.kind !== "puddle" && e.x > x0 - 2 && e.x < x1) {
-      const hw = e.kind === "works" ? 0.7 : e.kind === "bin" ? 0.3 : e.kind === "pigeons" ? 0.6 : 0.22;
+      const hw = e.kind === "works" ? 0.9 : e.kind === "bin" ? 0.65 : e.kind === "pigeons" ? 0.6 : 0.22;
       add(e.x - hw, e.x + hw, e.y - 0.2, e.y + 0.2, () => eventArt(e, now));
     }
     for (const q of peds) {
@@ -656,12 +704,12 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       }
     }
     for (const pc of parked) if (pc.x > x0 - 2 && pc.x < x1 + 2) {
-      const len = pc.kind === "van" ? 2.1 : 1.75;
+      const len = carLen(pc.kind, 0, pc.col);
       add(pc.x - len / 2, pc.x + len / 2, 4.6, 5.45, () => vehicle(pc.x, 4.6, 1, pc.kind, pc.col, false, 0, now));
     }
     for (const c of cars) {
-      const len = c.kind === "bus" ? 3.4 : c.kind === "van" ? 2.1 : 1.75, y = c.dir > 0 ? 7.15 : 5.75;
-      add(c.x - len / 2, c.x + len / 2, y, y + 0.85, () => vehicle(c.x, y, c.dir, c.kind, c.col, true, c.spr, now));
+      const len = carLen(c.kind, c.spr, c.col), y = c.spr % 2 ? 7.15 : 5.75;   // both lanes one way
+      add(c.x - len / 2, c.x + len / 2, y, y + 0.95, () => vehicle(c.x, y, c.dir, c.kind, c.col, true, c.spr, now));
     }
     add(me.x - 0.18, me.x + 0.18, me.y - 0.18, me.y + 0.18, () => {
       // the player: a gold ring at the feet and a marker overhead, so they stand out in a crowd

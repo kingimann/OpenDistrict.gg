@@ -1,0 +1,506 @@
+{
+ "street.streetlight": [
+  1,
+  1000,
+  636,
+  1068,
+  760
+ ],
+ "street.street_sign": [
+  1,
+  1402,
+  640,
+  1524,
+  760
+ ],
+ "decor.tree": [
+  1,
+  1192,
+  900,
+  1270,
+  1012
+ ],
+ "decor.planter": [
+  1,
+  1006,
+  926,
+  1088,
+  1012
+ ],
+ "decor.billboard": [
+  1,
+  1290,
+  900,
+  1374,
+  1004
+ ],
+ "vehicles.car_green": [
+  2,
+  14,
+  914,
+  108,
+  1004
+ ],
+ "vehicles.car_blue": [
+  2,
+  104,
+  914,
+  196,
+  1004
+ ],
+ "vehicles.taxi": [
+  2,
+  188,
+  914,
+  280,
+  1004
+ ],
+ "vehicles.van": [
+  2,
+  272,
+  898,
+  368,
+  1004
+ ],
+ "vehicles.truck": [
+  2,
+  362,
+  890,
+  462,
+  1004
+ ],
+ "vehicles.police": [
+  2,
+  456,
+  918,
+  548,
+  1004
+ ],
+ "bank.atm": [
+  2,
+  966,
+  200,
+  1046,
+  316
+ ],
+ "store.counter": [
+  2,
+  14,
+  210,
+  140,
+  314
+ ],
+ "store.glass_case": [
+  2,
+  140,
+  210,
+  240,
+  314
+ ],
+ "store.register_counter": [
+  2,
+  240,
+  205,
+  338,
+  314
+ ],
+ "store.bakery_case": [
+  2,
+  336,
+  205,
+  444,
+  314
+ ],
+ "store.display_case": [
+  2,
+  440,
+  205,
+  546,
+  314
+ ],
+ "store.fridge": [
+  2,
+  1062,
+  200,
+  1138,
+  320
+ ],
+ "store.double_fridge": [
+  2,
+  1134,
+  200,
+  1230,
+  320
+ ],
+ "store.freezer": [
+  2,
+  1224,
+  225,
+  1324,
+  320
+ ],
+ "store.vending": [
+  2,
+  1314,
+  200,
+  1400,
+  320
+ ],
+ "store.coffee_machine": [
+  2,
+  1394,
+  230,
+  1452,
+  318
+ ],
+ "store.microwave": [
+  2,
+  1448,
+  230,
+  1524,
+  300
+ ],
+ "street.trash_bag": [
+  2,
+  368,
+  490,
+  444,
+  576
+ ],
+ "street.dumpster_blue": [
+  2,
+  246,
+  478,
+  364,
+  578
+ ],
+ "street.newspaper_box": [
+  2,
+  812,
+  470,
+  884,
+  580
+ ],
+ "street.parking_meter": [
+  2,
+  1000,
+  470,
+  1050,
+  580
+ ],
+ "street.fence": [
+  2,
+  1400,
+  490,
+  1506,
+  570
+ ],
+ "lighting.globe_lamp": [
+  2,
+  108,
+  630,
+  186,
+  740
+ ],
+ "lighting.lantern": [
+  2,
+  188,
+  630,
+  250,
+  740
+ ],
+ "lighting.wall_lamp": [
+  2,
+  258,
+  650,
+  326,
+  725
+ ],
+ "building.wall_cream": [
+  2,
+  514,
+  630,
+  594,
+  725
+ ],
+ "building.wall_brick": [
+  2,
+  600,
+  630,
+  686,
+  725
+ ],
+ "building.window": [
+  2,
+  786,
+  640,
+  860,
+  725
+ ],
+ "building.window_cross": [
+  2,
+  874,
+  640,
+  950,
+  725
+ ],
+ "building.door": [
+  2,
+  962,
+  625,
+  1046,
+  725
+ ],
+ "building.door_glass": [
+  2,
+  1050,
+  625,
+  1146,
+  725
+ ],
+ "building.shutter": [
+  2,
+  1154,
+  625,
+  1246,
+  725
+ ],
+ "building.stairs": [
+  2,
+  1248,
+  625,
+  1340,
+  725
+ ],
+ "building.ladder": [
+  2,
+  1368,
+  625,
+  1426,
+  725
+ ],
+ "building.ac_unit": [
+  2,
+  1424,
+  640,
+  1512,
+  725
+ ],
+ "building.awning": [
+  2,
+  520,
+  790,
+  606,
+  850
+ ],
+ "building.door_wood": [
+  2,
+  826,
+  780,
+  884,
+  868
+ ],
+ "building.door_blue": [
+  2,
+  888,
+  780,
+  944,
+  868
+ ],
+ "building.door_red": [
+  2,
+  946,
+  780,
+  1006,
+  868
+ ],
+ "decor.plant_pot": [
+  2,
+  624,
+  910,
+  684,
+  1008
+ ],
+ "decor.hedge": [
+  2,
+  682,
+  930,
+  764,
+  1004
+ ],
+ "decor.tree_small": [
+  2,
+  756,
+  912,
+  834,
+  1008
+ ],
+ "storage.barrel": [
+  2,
+  1014,
+  940,
+  1066,
+  1008
+ ],
+ "street.sign_no_entry": [
+  2,
+  1200,
+  925,
+  1254,
+  1012
+ ],
+ "street.sign_arrow": [
+  2,
+  1252,
+  925,
+  1316,
+  1012
+ ],
+ "street.sign_warning": [
+  2,
+  1316,
+  920,
+  1364,
+  1012
+ ],
+ "street.sign_crossing": [
+  2,
+  1360,
+  920,
+  1414,
+  1012
+ ],
+ "street.aframe": [
+  2,
+  1472,
+  930,
+  1526,
+  1012
+ ],
+ "street.bench": [
+  1,
+  24,
+  664,
+  148,
+  764
+ ],
+ "street.bus_shelter": [
+  1,
+  144,
+  652,
+  266,
+  756
+ ],
+ "street.trash_can": [
+  1,
+  266,
+  664,
+  328,
+  752
+ ],
+ "street.recycling_bin": [
+  1,
+  326,
+  668,
+  392,
+  752
+ ],
+ "street.dumpster": [
+  1,
+  388,
+  650,
+  496,
+  750
+ ],
+ "street.mailbox_blue": [
+  1,
+  494,
+  662,
+  552,
+  752
+ ],
+ "street.mailbox_red": [
+  1,
+  554,
+  656,
+  616,
+  754
+ ],
+ "street.hydrant": [
+  1,
+  618,
+  664,
+  680,
+  754
+ ],
+ "street.cone": [
+  1,
+  684,
+  672,
+  752,
+  752
+ ],
+ "street.barrier": [
+  1,
+  746,
+  680,
+  834,
+  752
+ ],
+ "street.bollard": [
+  1,
+  828,
+  668,
+  866,
+  754
+ ],
+ "street.bike_rack": [
+  1,
+  862,
+  684,
+  946,
+  754
+ ],
+ "street.lamp": [
+  1,
+  944,
+  638,
+  990,
+  756
+ ],
+ "street.traffic_light": [
+  1,
+  1068,
+  648,
+  1116,
+  756
+ ],
+ "street.pedestrian_signal": [
+  1,
+  1134,
+  652,
+  1194,
+  756
+ ],
+ "street.stop_sign": [
+  1,
+  1210,
+  660,
+  1270,
+  756
+ ],
+ "street.bus_sign": [
+  1,
+  1280,
+  652,
+  1330,
+  756
+ ],
+ "street.parking_sign": [
+  1,
+  1340,
+  652,
+  1396,
+  756
+ ]
+}

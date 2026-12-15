@@ -1,0 +1,513 @@
+{
+ "furniture.sofa_coffee_table": [
+  1,
+  23,
+  48,
+  238,
+  197
+ ],
+ "furniture.armchair": [
+  1,
+  232,
+  48,
+  326,
+  170
+ ],
+ "furniture.dining_set": [
+  1,
+  320,
+  49,
+  508,
+  188
+ ],
+ "furniture.office_desk": [
+  1,
+  516,
+  45,
+  682,
+  195
+ ],
+ "furniture.office_chair": [
+  1,
+  676,
+  48,
+  742,
+  176
+ ],
+ "furniture.filing_cabinet": [
+  1,
+  757,
+  48,
+  819,
+  182
+ ],
+ "furniture.bookcase": [
+  1,
+  821,
+  45,
+  900,
+  194
+ ],
+ "furniture.bed_nightstand": [
+  1,
+  910,
+  45,
+  1067,
+  197
+ ],
+ "furniture.bunk_bed": [
+  1,
+  1082,
+  46,
+  1195,
+  192
+ ],
+ "furniture.wardrobe": [
+  1,
+  1215,
+  45,
+  1297,
+  191
+ ],
+ "furniture.dresser": [
+  1,
+  1291,
+  45,
+  1412,
+  179
+ ],
+ "furniture.plant": [
+  1,
+  1418,
+  46,
+  1513,
+  181
+ ],
+ "electronics.laptop": [
+  1,
+  20,
+  248,
+  118,
+  344
+ ],
+ "electronics.desktop": [
+  1,
+  117,
+  246,
+  209,
+  346
+ ],
+ "electronics.computer_tower": [
+  1,
+  218,
+  244,
+  281,
+  340
+ ],
+ "electronics.telephone": [
+  1,
+  275,
+  268,
+  352,
+  338
+ ],
+ "electronics.smartphone": [
+  1,
+  346,
+  249,
+  416,
+  331
+ ],
+ "electronics.tablet": [
+  1,
+  410,
+  272,
+  477,
+  339
+ ],
+ "electronics.television": [
+  1,
+  471,
+  237,
+  571,
+  355
+ ],
+ "electronics.speakers": [
+  1,
+  572,
+  269,
+  627,
+  346
+ ],
+ "electronics.camera": [
+  1,
+  621,
+  246,
+  700,
+  345
+ ],
+ "electronics.security_monitor": [
+  1,
+  707,
+  242,
+  794,
+  342
+ ],
+ "electronics.router": [
+  1,
+  795,
+  278,
+  857,
+  344
+ ],
+ "electronics.radio": [
+  1,
+  851,
+  250,
+  880,
+  339
+ ],
+ "electronics.headphones": [
+  1,
+  884,
+  255,
+  957,
+  342
+ ],
+ "storage.shelf": [
+  1,
+  994,
+  244,
+  1083,
+  358
+ ],
+ "storage.locker": [
+  1,
+  1077,
+  254,
+  1170,
+  357
+ ],
+ "storage.safe": [
+  1,
+  1164,
+  250,
+  1266,
+  346
+ ],
+ "storage.crate": [
+  1,
+  1274,
+  259,
+  1363,
+  341
+ ],
+ "storage.box": [
+  1,
+  1357,
+  257,
+  1443,
+  337
+ ],
+ "storage.pallet": [
+  1,
+  1437,
+  266,
+  1521,
+  331
+ ],
+ "inventory.cash": [
+  1,
+  18,
+  397,
+  112,
+  477
+ ],
+ "inventory.coins": [
+  1,
+  106,
+  402,
+  187,
+  469
+ ],
+ "inventory.money_bag": [
+  1,
+  181,
+  394,
+  260,
+  474
+ ],
+ "inventory.wallet": [
+  1,
+  263,
+  407,
+  332,
+  473
+ ],
+ "inventory.card": [
+  1,
+  340,
+  405,
+  425,
+  472
+ ],
+ "inventory.id_card": [
+  1,
+  419,
+  414,
+  495,
+  469
+ ],
+ "inventory.keys": [
+  1,
+  489,
+  396,
+  563,
+  472
+ ],
+ "inventory.usb": [
+  1,
+  557,
+  413,
+  623,
+  469
+ ],
+ "inventory.document": [
+  1,
+  617,
+  394,
+  698,
+  480
+ ],
+ "inventory.envelope": [
+  1,
+  692,
+  398,
+  771,
+  466
+ ],
+ "inventory.folder": [
+  1,
+  765,
+  401,
+  831,
+  472
+ ],
+ "inventory.notebook": [
+  1,
+  825,
+  402,
+  865,
+  473
+ ],
+ "food.burger": [
+  1,
+  892,
+  410,
+  980,
+  471
+ ],
+ "food.pizza": [
+  1,
+  974,
+  404,
+  1047,
+  466
+ ],
+ "food.fries": [
+  1,
+  1041,
+  396,
+  1113,
+  473
+ ],
+ "food.donut": [
+  1,
+  1107,
+  407,
+  1177,
+  467
+ ],
+ "food.coffee": [
+  1,
+  1171,
+  399,
+  1238,
+  472
+ ],
+ "food.soda": [
+  1,
+  1232,
+  394,
+  1293,
+  474
+ ],
+ "food.water": [
+  1,
+  1287,
+  394,
+  1347,
+  474
+ ],
+ "food.chips": [
+  1,
+  1341,
+  395,
+  1404,
+  475
+ ],
+ "food.can": [
+  1,
+  1398,
+  405,
+  1468,
+  468
+ ],
+ "food.takeout": [
+  1,
+  1462,
+  394,
+  1520,
+  473
+ ],
+ "street.bench": [
+  1,
+  27,
+  669,
+  152,
+  764
+ ],
+ "street.bus_shelter": [
+  1,
+  146,
+  660,
+  250,
+  762
+ ],
+ "street.trash_can": [
+  1,
+  244,
+  660,
+  318,
+  752
+ ],
+ "street.recycling_bin": [
+  1,
+  312,
+  671,
+  376,
+  755
+ ],
+ "street.dumpster": [
+  1,
+  370,
+  660,
+  473,
+  761
+ ],
+ "street.mailbox_blue": [
+  1,
+  467,
+  662,
+  530,
+  755
+ ],
+ "street.mailbox_red": [
+  1,
+  524,
+  662,
+  584,
+  756
+ ],
+ "street.hydrant": [
+  1,
+  578,
+  660,
+  650,
+  756
+ ],
+ "street.cone": [
+  1,
+  644,
+  666,
+  734,
+  755
+ ],
+ "street.barrier": [
+  1,
+  728,
+  688,
+  824,
+  755
+ ],
+ "street.bollard": [
+  1,
+  818,
+  672,
+  873,
+  754
+ ],
+ "street.bike_rack": [
+  1,
+  867,
+  686,
+  946,
+  758
+ ],
+ "street.lamp": [
+  1,
+  947,
+  660,
+  987,
+  757
+ ],
+ "street.streetlight": [
+  1,
+  1006,
+  660,
+  1060,
+  757
+ ],
+ "street.traffic_light": [
+  1,
+  1072,
+  660,
+  1115,
+  757
+ ],
+ "street.pedestrian_signal": [
+  1,
+  1137,
+  660,
+  1192,
+  757
+ ],
+ "street.stop_sign": [
+  1,
+  1212,
+  660,
+  1268,
+  757
+ ],
+ "street.bus_sign": [
+  1,
+  1262,
+  660,
+  1328,
+  755
+ ],
+ "street.parking_sign": [
+  1,
+  1322,
+  660,
+  1391,
+  756
+ ],
+ "street.street_sign": [
+  1,
+  1407,
+  660,
+  1518,
+  758
+ ]
+}
