@@ -1,5 +1,5 @@
 // Browser test of the inventory (server migration 032), dragging for real: open a store from its card, drag a backpack
-// off the shelf into a pocket (bought), drag it onto the back slot (worn: more slots), double-click to buy a bottle of
+// off the shelf onto the pockets (it does not fit: 2×2), then onto the back slot (bought and worn: a 3×2 section), double-click to buy a bottle of
 // water, drag it to the strip at the bottom (dropped on the ground), then open the ground from "Nearby" and take it
 // all back. Desktop with a mouse, then a phone with touch (hold, then drag). Screenshots go to the folder given as the
 // first argument. Fails on any page error or browser dialog.
@@ -56,16 +56,19 @@ const centre = async (p, sel) => { const b = await (await p.$(sel)).boundingBox(
       await p.waitForSelector('#placecard:not([hidden]) [data-place=shop]'); await p.click('#placecard [data-place=shop]');
       await p.waitForSelector('#inv:not([hidden]) .inv-other .thing');
       await p.screenshot({ path: `${out}/inventory-1-shop-${dev}.png` });
-      // drag a backpack off the shelf into the first pocket: bought
+      // a backpack (2×2) dropped on the row of pockets: it does not fit (067), nothing bought
       await dragTo('#inv .inv-other .thing[data-kind=small_backpack]', '#inv .inv-me .grid .slot[data-slot="0"]');
-      await p.waitForSelector('#inv .inv-me .grid .slot[data-slot="0"] .thing[data-kind=small_backpack]', { timeout: 10000 });
-      console.log(dev, 'dragged off the shelf:', (await line()).trim() || '(bought)', '| cash', (await p.textContent('#stat-cash')).trim());
-      // onto the back: worn, six more pockets
-      await dragTo('#inv .inv-me .grid .slot[data-slot="0"] .thing', '#inv .slot[data-slot="-5"]');
+      await p.waitForFunction(() => /does not fit/.test(document.getElementById('inv-line').textContent), null, { timeout: 10000 });
+      console.log(dev, 'on the pockets:', (await line()).trim());
+      // dragged off the shelf onto the back: bought and worn, a 3×2 section
+      await p.waitForTimeout(700);   // (not a double-click)
+      await dragTo('#inv .inv-other .thing[data-kind=small_backpack]', '#inv .slot[data-slot="-5"]');
       await p.waitForSelector('#inv .slot[data-slot="-5"] .thing[data-kind=small_backpack]', { timeout: 10000 });
+      console.log(dev, 'dragged onto the back:', (await line()).trim() || '(bought)', '| cash', (await p.textContent('#stat-cash')).trim());
       const slots = await p.$$eval('#inv .inv-me .grid .slot', (l) => l.length);
-      console.log(dev, 'wearing the backpack:', slots, 'slots');
-      if (slots !== 14) throw new Error('the backpack should add six slots');
+      console.log(dev, 'wearing the backpack:', slots, 'cells');
+      if (slots !== 16) throw new Error('the backpack should add six cells');
+      if (!(await p.$('#inv .inv-me .grid[data-off="500"][data-cols="3"]'))) throw new Error('no 3×2 section for the backpack');
       // double-click / double-tap: one bottle of water off the shelf
       await twice('#inv .inv-other .thing[data-kind=water]');
       await p.waitForSelector('#inv .inv-me .thing[data-kind=water]', { timeout: 10000 });
@@ -74,6 +77,7 @@ const centre = async (p, sel) => { const b = await (await p.$(sel)).boundingBox(
       await p.click('#gm-close');
       // drop it on the ground, then pick it up again from "Nearby"
       await p.click('#btn-inv'); await p.waitForSelector('#inv:not([hidden]) .inv-me .thing[data-kind=water]');
+      await p.$eval('#inv .inv-sec.pockets', (e) => e.scrollIntoView({ block: 'start' }));   // (a phone: scrolled to the grid)
       await dragTo('#inv .inv-me .thing[data-kind=water]', '#inv .inv-drop');
       await p.waitForFunction(() => !document.querySelector('#inv .inv-me .thing[data-kind=water]'), null, { timeout: 10000 });
       await p.click('#gm-close'); await p.click('#btn-inv');

@@ -759,7 +759,9 @@ ok "$(curl -s $B/api/phone/status -H "Authorization: Bearer $FT" | jq -c '[.phon
 ok "$(curl -s $B/api/phone/status -H "$PA" | jq -c '.phone')" "null" "and it is no longer the first owner's"
 PSQL "UPDATE players SET cash = 5000 WHERE id = $PID" >/dev/null
 INV=$(PSQL "SELECT id FROM inventories WHERE player_id = $PID")
-PSQL "INSERT INTO inv_items (inventory_id, slot, kind, qty) SELECT $INV, g, 'energy_bar', 1 FROM generate_series(0, 40) g ON CONFLICT DO NOTHING" >/dev/null
+# every free cell of the grid (067)
+PSQL "INSERT INTO inv_items (inventory_id, slot, kind, qty) SELECT $INV, q.off + g, 'energy_bar', 1 FROM inv_sections($INV) q, generate_series(0, q.cols * q.nrows - 1) g
+      WHERE NOT EXISTS (SELECT 1 FROM inv_items i WHERE i.inventory_id = $INV AND i.slot = q.off + g)" >/dev/null
 ok "$(ph buy '{"tier":1}' | jq -r .error)" "no room in your pockets for a phone: make some first" "full pockets: no phone bought ..."
 ok "$(curl -s $B/api/me -H "$PA" | jq .cash)" "5000" "... and nothing paid"
 PSQL "DELETE FROM inv_items WHERE inventory_id = $INV AND kind = 'energy_bar'" >/dev/null
@@ -1128,18 +1130,21 @@ PSQL "INSERT INTO store_profiles (venue_id, tier, price_mult, buyback) VALUES ($
 R=$(iv kinds '{}'); echo "$R" | keep ItemKinds
 ok "$(echo "$R" | jq -c '[(.kinds | length > 20), ([.kinds[] | select(.equip == "back") | .code] | join(","))]')" '[true,"small_backpack,large_backpack"]' "our own kinds of things, bags worn on the back"
 R=$(iv me '{}'); echo "$R" | keep InvView
-ok "$(echo "$R" | jq -c '[.me.slots, .me.carryG, .me.speed, ([.me.items[] | .kind] | join(","))]')" '[8,12000,1,"sneakers,jeans,hoodie,cash"]' "you start in a hoodie, jeans and sneakers: 4 pockets plus 2 and 2 (and your cash, in the last one: 040)"
+ok "$(echo "$R" | jq -c '[.me.slots, .me.carryG, .me.speed, ([.me.items[] | .kind] | join(","))]')" '[10,12000,1,"sneakers,jeans,hoodie,cash"]' "you start in a hoodie, jeans and sneakers: 6 pockets plus 2 and 2 (and your cash, in the last one: 040)"
+ok "$(echo "$R" | jq -c '[.me.sections[] | [.label, .offset, .cols, .rows]]')" '[["Pockets",0,6,1],["Hoodie",200,2,1],["Jeans",300,2,1]]' "the grid (067): the pockets, and a section for each worn thing with room"
 R=$(iv open "{\"venue\":$BANK}")
 SHOP=$(echo "$R" | jq .other.id)
 ok "$(echo "$R" | jq -c '[.other.kind, (.other.items | length > 5), ([.other.items[] | select(.kind == "small_backpack") | .price] | first)]')" '["shop",true,40]' "a store's shelves, with prices"
 BAGSLOT=$(echo "$R" | jq '[.other.items[] | select(.kind == "small_backpack") | .slot] | first')
 WATERSLOT=$(echo "$R" | jq '[.other.items[] | select(.kind == "water") | .slot] | first')
 C0=$(curl -s $B/api/me -H "$SA" | jq .cash)
-R=$(iv move "{\"from\":{\"inv\":$SHOP,\"slot\":$BAGSLOT},\"to\":{\"inv\":\"me\",\"slot\":0},\"qty\":1}")
-ok "$(echo "$R" | jq -c "[.cash == $C0 - 40, .line, (.me.items[] | select(.slot == 0) | .kind)]")" '[true,"Bought Small backpack for $40.","small_backpack"]' "drag it off the shelf: bought"
-ok "$(iv move '{"from":{"inv":"me","slot":0},"to":{"inv":"me","slot":-1}}' | jq -r .error)" "that is not worn there" "a bag is not a hat"
-R=$(iv move '{"from":{"inv":"me","slot":0},"to":{"inv":"me","slot":-5}}')
-ok "$(echo "$R" | jq -c '[.me.slots, .me.carryG]')" '[14,18000]' "wear the bag: six more slots, six more kilos"
+ok "$(iv move "{\"from\":{\"inv\":$SHOP,\"slot\":$BAGSLOT},\"to\":{\"inv\":\"me\",\"slot\":0},\"qty\":1}" | jq -r .error)" "it does not fit there" "a 2×2 backpack does not fit in a row of pockets (067)"
+ok "$(curl -s $B/api/me -H "$SA" | jq ".cash == $C0")" "true" "and nothing is paid"
+R=$(iv move "{\"from\":{\"inv\":$SHOP,\"slot\":$BAGSLOT},\"to\":{\"inv\":\"me\",\"slot\":-5},\"qty\":1}")
+ok "$(echo "$R" | jq -c "[.cash == $C0 - 40, .line, (.me.items[] | select(.slot == -5) | .kind)]")" '[true,"Bought Small backpack for $40.","small_backpack"]' "dragged off the shelf onto your back: bought and worn"
+ok "$(iv move '{"from":{"inv":"me","slot":-5},"to":{"inv":"me","slot":-1}}' | jq -r .error)" "that is not worn there" "a bag is not a hat"
+R=$(iv me '{}')
+ok "$(echo "$R" | jq -c '[.me.slots, .me.carryG, (.me.sections[] | select(.equip == "back") | [.offset, .cols, .rows])]')" '[16,18000,[500,3,2]]' "wearing the bag: a 3×2 section, six more kilos"
 R=$(iv move "{\"from\":{\"inv\":$SHOP,\"slot\":$WATERSLOT},\"to\":{\"inv\":\"me\",\"slot\":1},\"qty\":3}")
 ok "$(echo "$R" | jq -c '[.me.items[] | select(.slot == 1) | .qty]')" '[3]' "three bottles in one slot"
 ok "$(iv move '{"from":{"inv":"me","slot":1},"to":{"inv":"me","slot":2},"qty":1}' | jq -c '[.me.items[] | select(.slot == 1 or .slot == 2) | .qty]')" '[2,1]' "split a stack"
@@ -1158,16 +1163,17 @@ LOADED=$(walk "heavy-$RANDOM-1")
 PSQL "UPDATE settings SET value = '12000' WHERE key = 'inv.base_carry_g'" >/dev/null
 LIGHT=$(walk "light-$RANDOM-1")
 ok "$(python3 -c "print(abs($LOADED * $SPEED - $LIGHT) <= 0.3 and $LOADED > $LIGHT)")" "True" "a loaded walk takes longer, by the speed shown ($LIGHT s light, $LOADED s at $SPEED)"
-iv move '{"from":{"inv":"me","slot":1},"to":{"inv":"me","slot":10}}' >/dev/null
-ok "$(iv move '{"from":{"inv":"me","slot":-5},"to":{"inv":"me","slot":0}}' | jq -r .error)" "empty the bag first: there are things in it" "a bag with things in it stays on"
-ok "$(iv move "{\"from\":{\"inv\":\"me\",\"slot\":10},\"to\":{\"inv\":$SHOP,\"slot\":15}}" | jq -r .error)" "they do not buy things here: try a pawn shop" "a store does not buy"
+iv move '{"from":{"inv":"me","slot":1},"to":{"inv":"me","slot":500}}' >/dev/null
+ok "$(iv drop '{"slot":-5}' | jq -r .error)" "empty it first: there are things in it" "a bag with things in it stays on"
+ok "$(iv move '{"from":{"inv":"me","slot":500},"to":{"inv":"me","slot":506}}' | jq -r .error)" "no such slot" "no cell past the bag's"
+ok "$(iv move "{\"from\":{\"inv\":\"me\",\"slot\":500},\"to\":{\"inv\":$SHOP,\"slot\":15}}" | jq -r .error)" "they do not buy things here: try a pawn shop" "a store does not buy"
 PSQL "UPDATE venues SET kind = 'pawn' WHERE id = $BANK; INSERT INTO inv_items (inventory_id, slot, kind, qty) SELECT id, 5, 'watch', 1 FROM inventories WHERE player_id = $SID" >/dev/null
 C0=$(curl -s $B/api/me -H "$SA" | jq .cash)
 R=$(iv move "{\"from\":{\"inv\":\"me\",\"slot\":5},\"to\":{\"inv\":$SHOP,\"slot\":15}}")
 ok "$(echo "$R" | jq -c "[.cash == $C0 + 48, .line]")" '[true,"Sold Wristwatch for $48."]' "a pawn shop pays 40% of what it is worth"
 # the ground: dropped things stay a while; anyone near can take them
-R=$(iv drop '{"slot":10,"qty":2}')
-ok "$(echo "$R" | jq -c '[.other.kind, (.other.items[0].qty), ([.me.items[] | select(.slot == 10) | .qty] | first)]')" '["ground",2,1]' "drop two bottles on the ground"
+R=$(iv drop '{"slot":500,"qty":2}')
+ok "$(echo "$R" | jq -c '[.other.kind, (.other.items[0].qty), ([.me.items[] | select(.slot == 500) | .qty] | first)]')" '["ground",2,1]' "drop two bottles on the ground"
 R=$(iv near '{}'); echo "$R" | keep InvNear
 GROUND=$(echo "$R" | jq '[.containers[] | select(.kind == "ground") | .id] | first')
 ok "$(iv take "{\"inv\":$GROUND}" | jq -c '[(.other.items | length), ([.me.items[] | select(.kind == "water") | .qty] | add)]')" '[0,3]' "take all: back in your pockets"

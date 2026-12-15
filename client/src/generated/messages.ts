@@ -425,6 +425,16 @@ export interface InvItem {
   kind: string;
   qty: number;
   price: number | null;
+  w: number;
+  h: number;
+  rot: boolean;
+}
+export interface InvSection {
+  offset: number;
+  cols: number;
+  rows: number;
+  equip: string | null;
+  label: string;
 }
 export interface StoreDeal {
   kind: string;
@@ -448,6 +458,7 @@ export interface Inventory {
   weightG: number;
   speed: number | null;
   items: InvItem[];
+  sections: InvSection[];
   store: StoreInfo | null;
 }
 export interface Vitals {

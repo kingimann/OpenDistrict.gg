@@ -729,6 +729,19 @@ public struct InvItem : json.Fields {
     @json(required) public string kind
     @json(required) public long qty
     @json(required) public long? price
+    @json(required) public long w       // its size in cells in a player's grid (067), turned if rot
+    @json(required) public long h
+    @json(required) public bool rot
+}
+
+// A section of an inventory's grid (067): a player's pockets, or what a worn thing holds; a container has one.
+@json(strict)
+public struct InvSection : json.Fields {
+    @json(required) public long offset   // its first cell's number (a thing's slot is its top-left cell)
+    @json(required) public long cols
+    @json(required) public long rows
+    @json(required) public string? equip
+    @json(required) public string label
 }
 
 // An inventory: the player's (with what they can carry and how fast that lets them walk) or a container.
@@ -742,6 +755,7 @@ public struct Inventory : json.Fields {
     @json(required) public long weightG
     @json(required) public double? speed
     @json(required) public List<InvItem> items
+    @json(required) public List<InvSection> sections
     @json(required) public StoreInfo? store
 }
 

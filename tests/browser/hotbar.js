@@ -22,7 +22,10 @@ const fail = (m) => { throw new Error(m); };
     const cdp = dev === 'phone' ? await p.context().newCDPSession(p) : null;
     const tap = async (sel) => {
       const r = await box(p, sel); if (!r) fail('not shown: ' + sel);
-      const under = await p.evaluate(([x, y, s]) => { const e = document.elementFromPoint(x, y); return e && (e.closest(s) ? '' : `${e.tagName}#${e.id}.${e.className}`); }, [r.x + r.width / 2, r.y + r.height / 2, sel]);
+      const under = await p.evaluate(([x, y, s]) => { const e = document.elementFromPoint(x, y); if (!e) return 'nothing'; const at = document.querySelector(s); const cell = at && at.dataset.slot !== undefined ? e.closest(`.thing[data-slot]`) : null;
+        // a thing lying over a cell (067: things span cells) is the cell's own
+        const own = cell && cell.parentElement === at.parentElement && (() => { const a = at.getBoundingClientRect(), c = cell.getBoundingClientRect(); return a.left >= c.left - 1 && a.right <= c.right + 1; })();
+        return e.closest(s) || own ? '' : `${e.tagName}#${e.id}.${e.className}`; }, [r.x + r.width / 2, r.y + r.height / 2, sel]);
       if (under) fail(`${sel} is under ${under}`);
       if (cdp) await p.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2); else await p.mouse.click(r.x + r.width / 2, r.y + r.height / 2); };
     const dragTo = async (from, to) => {
@@ -47,6 +50,7 @@ const fail = (m) => { throw new Error(m); };
       await p.click('#auth-submit'); await p.waitForSelector('#stats:not([hidden])');
       const id = PSQL(`SELECT id FROM players WHERE username = '${name}'`);
       const token = await p.evaluate(() => localStorage.getItem('openwar.token'));
+      await p.evaluate(async (t) => fetch('/api/travel/place', { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify({ lon: -79.38395, lat: 43.6499 }) }), token);   // a start place: no start dialog
       await p.evaluate(async (t) => fetch('/api/inv/me', { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: '{}' }), token);
       // three bottles of water in the first pocket, a cap in the second; tired (energy 20)
       PSQL(`INSERT INTO inv_items (inventory_id, slot, kind, qty) SELECT id, 0, 'water', 3 FROM inventories WHERE player_id = ${id};
@@ -54,10 +58,11 @@ const fail = (m) => { throw new Error(m); };
             UPDATE players SET energy = 20, energy_at = now() WHERE id = ${id}; UPDATE settings SET value = '0' WHERE key = 'energy.use_gap_ms'`);
       await p.reload(); await p.waitForSelector('#stats:not([hidden])');
       await p.waitForSelector('#hotbar:not([hidden]) .hb-slots .slot');
+      await p.waitForSelector('#splash', { state: 'detached', timeout: 20000 });   // the first-load screen gone
       const n = await p.$$eval('#hotbar .hb-slots .slot', (l) => l.length);
       const locked = await p.$$eval('#hotbar .slot.locked', (l) => l.length);
       console.log(dev, 'hotbar slots:', n, '| no pocket for:', locked, '| energy', await p.$eval('#hotbar', (e) => e.dataset.energy));
-      if (n !== (dev === 'phone' ? 6 : 9)) fail('wrong number of hotbar slots');
+      if (n !== 6) fail('wrong number of hotbar slots: the pockets (067: 6×1)');
       // bottom middle; clear of the attribution, the toasts and the right-hand buttons
       const hb = await box(p, '#hotbar');
       console.log(dev, 'hotbar at', Math.round(hb.x), Math.round(hb.y), Math.round(hb.width), 'x', Math.round(hb.height), '| centre off by', Math.round(hb.x + hb.width / 2 - vp.width / 2), 'px');
@@ -82,18 +87,19 @@ const fail = (m) => { throw new Error(m); };
       else { const r = await box(p, '#hotbar .hb-slots'); await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.wheel(0, 100); }
       await p.waitForSelector('#hotbar .slot.picked[data-slot="1"]');
       if (cdp) await tap('#hotbar .slot[data-slot="1"]'); else await p.keyboard.press('2');
-      await p.waitForFunction(() => !document.querySelector('#hotbar .slot[data-slot="1"] .thing'), null, { timeout: 10000 });
+      await p.waitForFunction(() => !document.querySelector('#hotbar .thing[data-slot="1"]'), null, { timeout: 10000 });
       console.log(dev, 'cap worn:', item(id, -1));
       if (item(id, -1) !== 'cap 1') fail('the cap was not put on');
       // drag from the bar into the open inventory, and back
       await p.click('#btn-inv'); await p.waitForSelector('#inv:not([hidden]) .grid');
-      const last = await p.$$eval('#inv .inv-me .grid .slot', (l) => l.length - 1);
-      await dragTo('#hotbar .slot[data-slot="0"] .thing', `#inv .inv-me .grid .slot[data-slot="${last}"]`);
-      await p.waitForFunction((s) => !!document.querySelector(`#inv .inv-me .grid .slot[data-slot="${s}"] .thing`), last, { timeout: 10000 });
-      console.log(dev, 'dragged to the inventory:', item(id, last), '| hotbar slot 1 empty:', !(await p.$('#hotbar .slot[data-slot="0"] .thing')));
+      const last = 5;   // the last pocket, in the open inventory (067: the pockets are the hotbar)
+      await dragTo('#hotbar .thing[data-slot="0"]', `#inv .inv-me .grid .slot[data-slot="${last}"]`);
+      await p.waitForFunction((s) => !!document.querySelector(`#inv .inv-me .grid .thing[data-slot="${s}"]`), last, { timeout: 10000 });
+      console.log(dev, 'dragged to the inventory:', item(id, last), '| hotbar slot 1 empty:', !(await p.$('#hotbar .thing[data-slot="0"]')));
       await p.screenshot({ path: `${out}/hotbar-2-inventory-${dev}.png` });
-      await dragTo(`#inv .inv-me .grid .slot[data-slot="${last}"] .thing`, '#hotbar .slot[data-slot="2"]');
-      await p.waitForSelector('#hotbar .slot[data-slot="2"] .thing', { timeout: 10000 });
+      await p.$eval('#inv .inv-sec.pockets', (e) => e.scrollIntoView({ block: 'center' }));   // (a phone: clear of the hotbar)
+      await dragTo(`#inv .inv-me .grid .thing[data-slot="${last}"]`, '#hotbar .slot[data-slot="2"]');
+      await p.waitForSelector('#hotbar .thing[data-slot="2"]', { timeout: 10000 });
       console.log(dev, 'and back onto the bar:', item(id, 2));
       if (item(id, 2) !== 'water 2') fail('the drag back onto the hotbar did not move it');
       // (a phone: Chrome's touch emulation drops the first click after these two scripted drags in a row; each drag on
