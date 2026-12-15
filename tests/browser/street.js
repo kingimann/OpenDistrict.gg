@@ -8,7 +8,8 @@ const NOON = new Date('2026-06-10T16:30:00Z');   // 12:30 in Toronto by longitud
 async function page(b, w, h, name) {
   const p = await b.newPage({ viewport: { width: w, height: h } });
   await p.clock.install({ time: NOON });
-  const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+  await p.addInitScript(() => localStorage.setItem('ow.daily.shown', new Date().toISOString().slice(0, 10)));   // no daily reward box
+  const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/404/.test(m.text())) errs.push(m.text()); });   // (the dev server has no /api/online, /api/auth/check)
   p.on('dialog', d => { errs.push('browser dialog: ' + d.message()); d.dismiss().catch(() => {}); });
   p.errs = errs;
   await p.goto('http://127.0.0.1:18080/'); await p.waitForSelector('#auth[open]');

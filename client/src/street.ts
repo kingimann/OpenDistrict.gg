@@ -247,6 +247,27 @@ export class Street {
     if (r && this.report && this.report.id === r.id) return;
     this.report = r;
   }
+  // The player, when wanted (070): people near a wanted player keep their distance and look nervous; the more stars, the
+  // wider the berth. Gang members and police do not.
+  private wary: { x: number; y: number; stars: number } | null = null;
+  setWary(x: number, y: number, stars: number): void {
+    this.wary = stars > 0 ? { x, y, stars } : null;
+  }
+  private keepAway(out: Person[]): void {
+    const w = this.wary;
+    if (!w || w.stars < 2) return;
+    const mpu = EARTH * Math.cos(Math.atan(Math.sinh(Math.PI * (1 - 2 * w.y))));
+    const r = 14 + 6 * w.stars;   // metres
+    for (const p of out) {
+      if (p.kind !== "walker" || this.pins.get(p.id)?.holdSince != null) continue;
+      const dx = p.x - w.x, dy = p.y - w.y, d = Math.hypot(dx, dy) * mpu;
+      if (d > r || d < 0.01) continue;
+      const step = Math.min(3, (r - d) * 0.25) / mpu;   // a step or two aside, not off the street
+      p.x += (dx / (d / mpu)) * step;
+      p.y += (dy / (d / mpu)) * step;
+      p.mood = "scared";
+    }
+  }
   // A crime at (x, y): people nearby run from it.
   scare(x: number, y: number, now: number): void {
     this.scares = this.scares.filter((s) => now - s.at < LIFE_MS).slice(-4);
@@ -383,6 +404,7 @@ export class Street {
     this.follow(now);
     this.respond(now, out);
     this.flee(now, out);
+    this.keepAway(out);
     // forget paths not drawn for a while
     if (this.paths.size > 600) {
       for (const [k, v] of this.paths) if (now - v.seen > 5000) this.paths.delete(k);

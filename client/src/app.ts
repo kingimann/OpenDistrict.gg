@@ -1272,14 +1272,19 @@ function talkActs(): void {
     $("talk-line").textContent = `Too far away${far !== null ? ` (${distanceText(far)})` : ""}. Walk within ${TALK_M} m to talk.`;
     if (!travel.trip) html += b("walkover", "Walk over", "gold");
   } else if (p.kind === "police") {
-    html += b("talk", "Talk");
+    // officers (070): your standing, turning yourself in, reporting a crime you saw, informing on a gang
+    html += b("talk", "Talk") + b("record", "Am I in trouble?") + b("report", "Report a crime") + b("tip", "Tip off a gang")
+      + (wantedNow > 0 ? b("surrender", "Turn yourself in", "ghost crime") : "");
   } else if (p.kind === "gang") {
-    html += b("talk", "Talk") + b("compliment", "Show respect") + b("insult", "Insult") + b("recruit", "Recruit")
-      + b("pickpocket", me.guest ? "🔒 Pickpocket" : "Pickpocket", "ghost crime") + b("mug", me.guest ? "🔒 Mug" : "Mug", "ghost crime");
+    html += b("talk", "Talk") + b("compliment", "Show respect") + b("ask_police", "Seen any police?") + b("insult", "Insult") + b("recruit", "Recruit")
+      + b("pickpocket", me.guest ? "🔒 Pickpocket" : "Pickpocket", "ghost crime") + b("mug", me.guest ? "🔒 Mug" : "Mug", "ghost crime")
+      + b("threaten", me.guest ? "🔒 Threaten" : "Threaten", "ghost crime");
   } else {
     html += b("talk", "Talk") + b("directions", "Directions") + b("give", "Give money") + b("compliment", "Compliment")
+      + b("number", "Ask for their number") + b("sell", "Sell something") + b("ask_police", "Seen any police?")
       + b("insult", "Insult") + b("hire", "Ask for work") + b("recruit", "Recruit")
-      + b("pickpocket", me.guest ? "🔒 Pickpocket" : "Pickpocket", "ghost crime") + b("mug", me.guest ? "🔒 Mug" : "Mug", "ghost crime");
+      + b("pickpocket", me.guest ? "🔒 Pickpocket" : "Pickpocket", "ghost crime") + b("mug", me.guest ? "🔒 Mug" : "Mug", "ghost crime")
+      + b("threaten", me.guest ? "🔒 Threaten" : "Threaten", "ghost crime");
   }
   html += b("follow", "Follow") + b("ignore", "Ignore");
   $("talk-acts").innerHTML = html;
@@ -1370,7 +1375,8 @@ function streetBody(extra: Record<string, unknown>): Record<string, unknown> | n
     talkWith.lon = now.lon;
     talkWith.lat = now.lat;
   }
-  return { ped: talkWith.p.id, at: [talkWith.lon, talkWith.lat], name: talkWith.p.name, mood: talkWith.p.mood, key: newKey(), ...extra };
+  return { ped: talkWith.p.id, at: [talkWith.lon, talkWith.lat], name: talkWith.p.name, mood: talkWith.p.mood, key: newKey(),
+    ...(talkWith.p.kind === "police" ? { as: "police" } : {}), ...extra };
 }
 
 function placeButton(pl: StreetPlace, label: string): string {
@@ -1456,6 +1462,26 @@ $("talk").addEventListener("click", async (e) => {
     $("talk-line").textContent = "How much?";
     return;
   }
+  if (act === "sell") {
+    // what is in your pockets (not cash or your phone): pick one
+    try {
+      const v = await Api.post<{ me: { items: Array<{ kind: string; slot: number; qty: number }> } }>("/api/inv/me", {});
+      const items = v.me.items.filter((i) => i.slot >= 0 && i.kind !== "cash" && !i.kind.startsWith("phone_"));
+      const name = (k: string): string => k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+      $("talk-extra").innerHTML = items.length
+        ? items.map((i) => `<button type="button" class="ghost small" data-street="sellslot" data-slot="${i.slot}">${esc(name(i.kind))}${i.qty > 1 ? ` ×${i.qty}` : ""}</button>`).join("")
+        : "";
+      $("talk-line").textContent = items.length ? "What are you selling?" : "You have nothing in your pockets to sell.";
+    } catch (err) {
+      $("talk-line").textContent = message(err);
+    }
+    return;
+  }
+  if (act === "sellslot") {
+    await streetAct("sell", { slot: Number(t.dataset.slot) });
+    void inventory.peek();
+    return;
+  }
   if (act === "giveamt") {
     await streetAct("give", { amount: Number(t.dataset.amount) });
     return;
@@ -1475,7 +1501,10 @@ map.onStreet(() => {
 // ---- wanted stars, jail and the errand under way
 
 let errandTimer = 0;
+let wantedNow = 0;
 function showStreet(wanted: number, jailedUntil: string | null, task: StreetReply["task"] | undefined): void {
+  wantedNow = wanted;
+  map.setWanted(wanted);
   const w = $("wanted");
   if (jailedUntil && new Date(jailedUntil).getTime() > Date.now()) {
     w.textContent = `In jail until ${new Date(jailedUntil).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
