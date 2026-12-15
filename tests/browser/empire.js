@@ -106,20 +106,29 @@ const check = (cond, what) => { if (!cond) { console.error('FAIL', what); proces
     await A.p.waitForFunction(() => !/Loading/.test(document.querySelector('#empire .em-body')?.textContent || 'Loading'));
     check(!(await A.p.$('#empire .em-err')), `tab ${t} draws`);
   }
-  await A.p.click('[data-tab=activities]'); await A.p.waitForSelector('[data-act="activities/start"][data-code=flyers]');
-  await A.p.click('[data-act="activities/start"][data-code=flyers]');
-  await A.p.waitForSelector('.em-busy');
-  check(/Hand out flyers/.test(await A.p.textContent('.em-busy')), 'a job under way');
+  // jobs, the market and the bank are done in person (migration 055): away from a job board, flyers says Go there
+  const atProp = (prop) => PSQL(`UPDATE players SET loc = (SELECT centroid FROM properties WHERE id = ${prop}), loc_at = now() WHERE id = ${A.id}`);
+  PSQL(`UPDATE players SET loc = ST_SetSRID(ST_MakePoint(-79.5, 43.5), 4326), loc_at = now() WHERE id = ${A.id}`);
+  await A.p.click('[data-tab=market]'); await A.p.waitForSelector('#empire .em-away');
+  check(!(await A.p.$('[data-form="market/buy"]')), 'no market away from a shop');
+  await A.p.click('[data-tab=activities]'); await A.p.waitForSelector('#empire .em-rows li');
+  check(await A.p.evaluate(() => [...document.querySelectorAll('#empire .em-rows li')].some(li => /Hand out flyers/.test(li.textContent) && /Go there/.test(li.querySelector('button')?.textContent || ''))), 'flyers says Go there away from a job board');
+  check(!(await A.p.$('[data-act="activities/start"][data-code=flyers]')), 'flyers cannot start away from a job board');
   await A.p.click('[data-tab=staff]'); await A.p.waitForSelector('[data-act="staff/hire"]');
   await A.p.click('[data-act="staff/hire"]');
   await A.p.waitForFunction(() => /joined you/.test(document.getElementById('toasts').textContent));
   check(Number(PSQL(`SELECT count(*) FROM staff WHERE player_id = ${A.id}`)) === 1, 'hired one');
-  // (a crate from the wheel can already have put some flour in storage)
+  // at the grocer (venue on property 1): buy flour, then bake
+  atProp(1);
   const flour0 = Number(PSQL(`SELECT coalesce(sum(qty), 0) FROM player_goods WHERE player_id = ${A.id} AND good = 'flour'`));
   await A.p.click('[data-tab=market]'); await A.p.waitForSelector('[data-form="market/buy"][data-good=flour]');
   await A.p.click('[data-form="market/buy"][data-good=flour] button[type=submit]:not([name])');
   await A.p.waitForFunction(() => /Bought/.test(document.getElementById('toasts').textContent));
   check(Number(PSQL(`SELECT qty FROM player_goods WHERE player_id = ${A.id} AND good = 'flour'`)) - flour0 === 10, 'bought 10 flour');
+  await A.p.click('[data-tab=activities]'); await A.p.waitForSelector('[data-act="activities/start"][data-code=home_baking]');
+  await A.p.click('[data-act="activities/start"][data-code=home_baking]');
+  await A.p.waitForSelector('.em-busy');
+  check(/Bake at home/.test(await A.p.textContent('.em-busy')), 'a job under way');
   await A.p.click('[data-tab=research]'); await A.p.waitForSelector('[data-act="research/start"]');
   await A.p.screenshot({ path: `${out}/empire-4-research.png` });
 

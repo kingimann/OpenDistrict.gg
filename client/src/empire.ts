@@ -13,6 +13,7 @@ export interface EmpireHooks {
   toast(text: string, tone?: boolean | "good" | "bad"): void;
   key(): string;
   refresh(): void;
+  route(dest: { lon: number; lat: number; label: string }): void;   // plan a trip there on the map
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -547,6 +548,15 @@ function overviewHtml(d: J): string {
 }
 
 // ---------- activities ----------
+// Every job is done at a kind of place (server 055): the list shows them all, with where; Start only works there,
+// and "Go there" plans the walk to the nearest such place.
+function whereHtml(a: J): string {
+  if (!a.places?.length) return "";
+  const kinds = a.places.map((p: J) => p.label).join(" or ");
+  if (a.nearOk) return `<small class="em-here">${placeIcon()} You're at a ${esc(kinds.toLowerCase())}</small>`;
+  const n = a.nearest;
+  return `<small class="em-miss">${placeIcon()} Done at a ${esc(kinds.toLowerCase())}${n ? ` · nearest: ${esc(n.name)}, ${dist(n.metres)}` : ""}</small>`;
+}
 function activitiesHtml(d: J): string {
   const last = d.last ? `<section class="em-card"><b>${esc(d.last.name)}</b>: ${d.last.wins ? `${d.last.wins} done` : "it went wrong"}${d.last.amount ? `, ${usd(d.last.amount)}` : ""}${d.last.found ? `, found ${esc(d.last.found)}` : ""}${d.last.jailed ? " — arrested!" : ""}</section>` : "";
   return `
@@ -556,9 +566,36 @@ function activitiesHtml(d: J): string {
       <li><div><b>${esc(a.name)}</b> <small class="em-tag">${esc(a.category)}</small>
         <small>${esc(a.description)}</small>
         <small>${a.rewardMax ? `${usd(a.rewardMin)}–${usd(a.rewardMax)} · ` : ""}${a.seconds}s · ${a.energy}⚡ · ${pct(a.success)} success · mastery ${a.mastery.level}/${a.mastery.max}${a.automation ? " · automated" : ""}</small>
-        ${missing(a.missing)}${!a.nearOk ? `<small class="em-miss">Go near: ${esc(a.near.join(", "))}</small>` : ""}</div>
-        <button type="button" data-act="activities/start" data-code="${esc(a.code)}" ${a.missing.length || !a.nearOk || d.run ? "disabled" : ""}>Go</button>
+        ${missing(a.missing)}${whereHtml(a)}</div>
+        ${a.nearOk || !a.places?.length
+          ? `<button type="button" data-act="activities/start" data-code="${esc(a.code)}" ${a.missing.length || d.run ? "disabled" : ""}>Start</button>`
+          : goButton(a.nearest, a.places[0]?.kind)}
       </li>`).join("")}</ul>`;
+}
+
+// ---------- going places ----------
+function placeIcon(): string {
+  return '<svg class="em-pin" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 21s-6.5-6.1-6.5-11a6.5 6.5 0 0 1 13 0c0 4.9-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>';
+}
+function dist(m: number): string {
+  return m < 950 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`;
+}
+// a button that plans the trip: to a known place, or (none known yet) to the nearest of a kind, asked for on the click
+function goButton(n: J, kind?: string, label = "Go there"): string {
+  if (n) return `<button type="button" class="gold" data-go-lon="${n.lon}" data-go-lat="${n.lat}" data-go-name="${esc(n.name)}">${label}</button>`;
+  return kind ? `<button type="button" class="gold" data-go-kind="${esc(kind)}">${label}</button>` : "";
+}
+// the screen a place's menu shows when the player is not there: where the nearest one is, and the way there
+function awayHtml(title: string, line: string, options: Array<{ n: J; kind: string; label: string }>): string {
+  return `<section class="em-away">
+      <div class="em-away-icon">${placeIcon()}</div>
+      <h3>${esc(title)}</h3><p>${esc(line)}</p>
+      <ul>${options.map((o) => `<li><div><b>${o.n ? esc(o.n.name) : `The nearest ${esc(o.label.toLowerCase())}`}</b>
+        <small>${esc(o.label)}${o.n ? ` · ${dist(o.n.metres)} away · ${o.n.open ? "open now" : `closed (opens ${o.n.opens}:00)`}` : ""}</small></div>
+        ${goButton(o.n, o.kind)}</li>`).join("")}</ul></section>`;
+}
+function atHtml(p: J, what: string): string {
+  return `<p class="em-at">${placeIcon()} At <b>${esc(p.name)}</b> · ${esc(what)}${p.open ? "" : ` · <span class="bad">closed until ${p.opens}:00</span>`}</p>`;
 }
 
 // ---------- staff ----------
@@ -596,15 +633,24 @@ function businessesHtml(d: J): string {
 }
 
 // ---------- market ----------
+// Goods are bought and sold over a counter (server 055): a store (or a diner) for the city's goods, a pawn shop for
+// the illegal ones. Away from one, the market shows where to go instead.
 function marketHtml(d: J): string {
+  const pl = d.place ?? {};
+  if (!pl.shop && !pl.fence) {
+    return awayHtml("You're not at a store", "Walk to a store to buy and sell goods. Illegal goods go through a pawn shop.", [
+      { n: pl.nearest, kind: "shop", label: "General store" }, { n: pl.nearestFence, kind: "pawn", label: "Pawn shop" }]);
+  }
+  const goods = d.goods.filter((g: J) => (pl.shop && g.legal) || (pl.fence && !g.legal));
   return `
+    ${atHtml(pl.shop ?? pl.fence, pl.shop ? "the city's goods" : "no questions asked")}
     <p class="muted">${esc(d.regionName || "")} · fee ${pct(d.fee)}</p>
-    <ul class="em-rows">${d.goods.map((g: J) => `
+    <ul class="em-rows">${goods.map((g: J) => `
       <li><div><b>${esc(g.name)}</b> ${g.legal ? "" : '<small class="em-tag bad">illegal</small>'}
         <small>Buy ${usd(g.ask)} · sell ${usd(g.bid)} · you have ${num(g.mine)}</small></div>
         <form class="em-form em-inline" data-form="market/buy" data-good="${esc(g.code)}">
           <input name="qty" type="number" min="1" step="1" value="10" aria-label="Quantity">
-          <button type="submit">Buy</button><button type="submit" name="sell" value="1" class="ghost" ${g.mine > 0 ? "" : "disabled"}>Sell</button></form></li>`).join("")}</ul>`;
+          <button type="submit">Buy</button><button type="submit" name="sell" value="1" class="ghost" ${g.mine > 0 ? "" : "disabled"}>Sell</button></form></li>`).join("") || "<li class='muted'>Nothing for sale here.</li>"}</ul>`;
 }
 
 // ---------- vehicles ----------
@@ -649,11 +695,23 @@ function hqHtml(d: J): string {
 }
 
 // ---------- bank ----------
+// In a bank only (server 055): deposits, withdrawals, loans. Away from one, where the nearest is.
 function bankHtml(d: J): string {
+  const pl = d.place ?? {};
+  if (!pl.at) {
+    return awayHtml("You're not at a bank", `Walk into a bank to deposit, withdraw or borrow. You have ${usd(d.bank)} in the bank and ${usd(d.cash)} on you.`,
+      [{ n: pl.nearest, kind: "bank", label: "Bank" }]);
+  }
   const open = d.loans.filter((l: J) => l.status === "open");
   return `
+    ${atHtml(pl.at, pl.at.opens === 0 && pl.at.closes === 24 ? "open 24 hours" : `open ${pl.at.opens}:00–${pl.at.closes % 24}:00`)}
     <div class="em-grid"><div><small>Cash</small><b>${usd(d.cash)}</b></div><div><small>Bank</small><b>${usd(d.bank)}</b></div>
       <div><small>Credit score</small><b>${num(d.credit, 0)}</b></div><div><small>Can borrow</small><b>${usd(d.limit)}</b></div></div>
+    <div class="em-bank-forms">
+      <form class="em-form" data-form="bank/deposit"><input name="amount" type="number" min="1" step="1" placeholder="Amount" aria-label="Deposit amount">
+        <button type="submit">Deposit</button></form>
+      <form class="em-form" data-form="bank/withdraw"><input name="amount" type="number" min="1" step="1" placeholder="Amount" aria-label="Withdraw amount">
+        <button type="submit" class="ghost">Withdraw</button></form></div>
     <form class="em-form" data-form="bank/borrow"><input name="amount" type="number" min="100" step="100" placeholder="Amount" aria-label="Amount">
       <button type="submit">Borrow</button><small>${pct(d.rateDay)} a day, due in ${d.days} days; late ${pct(d.lateRateDay)} a day</small></form>
     <h4>Loans</h4><ul class="em-rows">${open.map((l: J) => `
@@ -716,6 +774,10 @@ async function onClick(e: Event): Promise<void> {
     await spin();
     return;
   }
+  if (t.dataset.goLon || t.dataset.goKind) {
+    await goThere(t);
+    return;
+  }
   const path = t.dataset.act;
   if (!path) return;
   if (t.dataset.confirm && !window.confirm(t.dataset.confirm)) return;
@@ -725,6 +787,23 @@ async function onClick(e: Event): Promise<void> {
     body[k] = v === "true" ? true : v === "false" ? false : /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v;
   }
   await act(path, body);
+}
+
+// plan the trip on the map (the menu closes so the map shows); for a kind with no known place yet, ask for the nearest
+async function goThere(t: HTMLButtonElement): Promise<void> {
+  let dest: { lon: number; lat: number; label: string };
+  if (t.dataset.goLon) dest = { lon: Number(t.dataset.goLon), lat: Number(t.dataset.goLat), label: t.dataset.goName ?? "There" };
+  else {
+    try {
+      const p = await Api.post<J>("/api/places/nearest", { kind: t.dataset.goKind });
+      dest = { lon: p.lon, lat: p.lat, label: p.name };
+    } catch (e) {
+      hooks.toast((e as Error).message, "bad");
+      return;
+    }
+  }
+  closeMenu();
+  hooks.route(dest);
 }
 
 async function onSubmit(e: Event): Promise<void> {

@@ -4,7 +4,7 @@
 // upgrade the equipment and hire a trainer from here too. All the rules are the server's.
 import * as Api from "./api.js";
 import { injectGameStyles } from "./gamestyle.js";
-import { hostRoot, onPick } from "./gamemenu.js";
+import { hostRoot, onPick, closeMenu } from "./gamemenu.js";
 import type { TrainingPlace, TrainingStatus } from "./generated/messages.js";
 
 export interface TrainingHooks {
@@ -12,6 +12,7 @@ export interface TrainingHooks {
   key(): string;
   refresh(): void;
   name(): string;
+  route(dest: { lon: number; lat: number; label: string }): void;   // plan a trip there on the map
 }
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -149,12 +150,45 @@ function placesHtml(s: TrainingStatus): string {
     note: `${p.open ? (p.mine ? "yours · free for you" : p.fee > 0 ? `$${p.fee} a session` : "free") : "closed"}${p.equipment > 1 ? ` · kit ${p.equipment}` : ""}${p.trainer ? " · trainer" : ""}`,
   }));
   if (s.home) places.push({ id: "home", name: "Home", stats: s.home.stats, note: s.home.kit?.length ? `with your ${s.home.kit.join(" and ").replace(/_/g, " ")}` : "basic (dumbbells or study books help)" });
-  if (!places.length) return `<p class="muted tr-where">Train at a gym, boxing club, running track, library, university or social club (the places button finds them), or at home.</p>`;
+  if (!places.length) return awayHtml(s);
   return `<h4>Train here</h4>${places.map((pl) => `<div class="tr-place"><div><b>${esc(pl.name)}</b><small>${esc(pl.note)}</small></div>
       <div class="tr-chips">${pl.stats.map((x) => `<button type="button" class="${pick?.place === pl.id && pick.stat === x ? "on" : ""}" data-pick="${pl.id}|${x}">${esc(label(x))}</button>`).join("")}</div>
       ${pick?.place === pl.id ? `<div class="tr-int">${s.intensities.map((i) => `<button type="button" class="${s.energy >= i.energy ? "gold" : "ghost"} small" data-int="${i.code}" ${s.energy >= i.energy ? "" : "disabled"}>
           <b>${esc(i.label)}</b><span>${i.minutes} min · ${i.energy} energy · ${i.xp} XP</span></button>`).join("")}</div>` : ""}
       ${pl.p?.mine ? ownerHtml(pl.p) : ""}</div>`).join("")}`;
+}
+
+// Not at a training place (server 055): the body trains at a gym, the mind at a school. Where the nearest of each is,
+// and the way there (the specialists, boxing clubs to universities, and home with the right kit, work too).
+type Near = { id: number; name: string; lon: number; lat: number; metres: number; open: boolean; opens: number } | null;
+function awayHtml(s: TrainingStatus): string {
+  const near = (s as unknown as { nearest?: { physical: Near; mental: Near } }).nearest ?? { physical: null, mental: null };
+  const dist = (m: number): string => (m < 950 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
+  const row = (n: Near, kind: string, title: string, what: string): string => `<li><div><b>${esc(title)}</b>
+      <small>${n ? `${esc(n.name)} · ${dist(n.metres)} away · ${n.open ? "open now" : `opens ${n.opens}:00`}` : `Trains ${esc(what)}`}</small></div>
+      ${n ? `<button type="button" class="gold" data-go-lon="${n.lon}" data-go-lat="${n.lat}" data-go-name="${esc(n.name)}">Go there</button>`
+          : `<button type="button" class="gold" data-go-kind="${kind}">Find one</button>`}</li>`;
+  return `<section class="tr-away"><h4>Go somewhere to train</h4>
+    <p class="muted">You train in person: physical stats at a gym, mental stats at a school.</p>
+    <ul>${row(near.physical, "gym", "Gym", "strength, speed, stamina and the rest of the body")}
+      ${row(near.mental, "school", "School", "intelligence, charisma, business and the rest of the mind")}</ul></section>`;
+}
+
+async function goThere(b: HTMLElement): Promise<void> {
+  let dest: { lon: number; lat: number; label: string };
+  if (b.dataset.goLon) dest = { lon: Number(b.dataset.goLon), lat: Number(b.dataset.goLat), label: b.dataset.goName ?? "There" };
+  else {
+    try {
+      const p = await Api.post<{ lon: number; lat: number; name: string }>("/api/places/nearest", { kind: b.dataset.goKind });
+      dest = { lon: p.lon, lat: p.lat, label: p.name };
+    } catch (err) {
+      hooks.toast(err instanceof Error ? err.message : String(err), true);
+      return;
+    }
+  }
+  el("training").hidden = true;
+  closeMenu();
+  hooks.route(dest);
 }
 
 function ownerHtml(p: TrainingPlace): string {
@@ -171,6 +205,7 @@ function wire(): void {
   };
   on("[data-close]", () => { box.hidden = true; });
   on("[data-stop]", () => void act("stop", {}));
+  on("[data-go-lon], [data-go-kind]", (b) => void goThere(b));
   on("[data-pick]", (b) => {
     const [place, stat] = b.dataset.pick!.split("|") as [string, string];
     pick = pick?.place === place && pick.stat === stat ? null : { place, stat };

@@ -309,6 +309,26 @@ body:has(#panel:not([hidden])) #btn-train { display: none; }
 .tr-session b { flex: 1 1 100%; }
 .tr-session button { margin-left: auto; }
 .tr-place { padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
+/* going places (055): a place's menu away from it, and where a job is done */
+.em-away, .tr-away { max-width: 560px; margin: 26px auto; padding: 28px 28px 20px; text-align: center; border: 1px solid #2d2a24;
+  border-radius: 14px; background: radial-gradient(ellipse at top, rgba(212,168,67,.08), transparent 70%), rgba(255,255,255,.015); }
+.tr-away { margin: 6px 0 18px; text-align: left; padding: 18px 20px 12px; max-width: none; }
+.em-away-icon { display: grid; place-items: center; width: 54px; height: 54px; margin: 0 auto 10px; border-radius: 50%;
+  background: rgba(212,168,67,.12); color: var(--gold); }
+.em-away-icon .em-pin { width: 26px; height: 26px; }
+.em-away h3 { margin: 0 0 6px; font-family: var(--serif); font-size: 21px; font-weight: 400; color: var(--text); }
+.tr-away h4 { margin-top: 0; }
+.em-away p { margin: 0 auto 16px; max-width: 420px; color: var(--muted); line-height: 1.5; }
+.em-away ul, .tr-away ul { list-style: none; margin: 0; padding: 0; text-align: left; }
+.em-away li, .tr-away li { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 11px 0; border-top: 1px solid var(--line-soft); }
+.em-away li small, .tr-away li small { display: block; color: var(--muted); margin-top: 2px; }
+.em-at { display: flex; align-items: center; gap: 6px; margin: 0 0 12px; padding: 9px 12px; border-radius: 9px;
+  background: rgba(95,191,143,.08); border: 1px solid rgba(95,191,143,.25); color: var(--text); }
+.em-at .em-pin, .em-here .em-pin { color: #5fbf8f; }
+.em-here { display: flex !important; align-items: center; gap: 5px; color: #7fd3a8 !important; }
+.em-miss .em-pin { vertical-align: -2px; margin-right: 3px; }
+.em-bank-forms { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 640px) { .em-bank-forms { grid-template-columns: 1fr; } .em-away { margin: 12px 0; padding: 20px 16px 12px; } }
 .tr-place > div:first-child { display: flex; flex-direction: column; }
 .tr-place small { color: var(--muted); font-size: 12px; }
 .tr-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }

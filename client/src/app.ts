@@ -1475,8 +1475,8 @@ initPhone({ toast, key: newKey, route: (d) => void openTravelSheet(d), refresh: 
 initSocial({ toast, key: newKey, route: (d) => void openTravelSheet(d), refresh: () => void loadMe(),
   view: () => ({ lon: map.centre[0], lat: map.centre[1], zoom: map.currentZoom }), me: () => me?.id ?? 0, guest: () => !me || me.guest });
 // character and training (client/src/training.ts): the stats screen and sessions at training places
-initTraining({ toast, key: newKey, refresh: () => void loadMe(), name: () => me?.username ?? "" });
-initEmpire({ toast, key: newKey, refresh: () => void loadMe() });
+initTraining({ toast, key: newKey, refresh: () => void loadMe(), name: () => me?.username ?? "", route: (d) => void openTravelSheet(d) });
+initEmpire({ toast, key: newKey, refresh: () => void loadMe(), route: (d) => void openTravelSheet(d) });
 // at the place: the errand's mini-game (client/src/errands.ts), checked and paid by the server
 $("errand-done").addEventListener("click", () => void runErrand({ toast, key: newKey, done: () => {
   $("errand").hidden = true;

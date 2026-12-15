@@ -25,6 +25,10 @@ export const PLACE_ICON: Record<string, string> = {
   cars: "M3 16v-3l2.5-5h13l2.5 5v3H3zM3 13h18M6 16a2 2 0 1 0 4 0M14 16a2 2 0 1 0 4 0",
   chop: "M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22M4.9 4.9l2.5 2.5M16.6 16.6l2.5 2.5M4.9 19.1l2.5-2.5M16.6 7.4l2.5-2.5",
   black: "M3 10c3-3.5 15-3.5 18 0-1 5.5-5 6.5-9 6.5S4 15.5 3 10zM7.5 11h3M13.5 11h3",
+  gym: "M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12",
+  school: "M2 9l10-5 10 5-10 5-10-5zM6 11v5c3 2.5 9 2.5 12 0v-5M22 9v6",
+  library: "M4 4h5v16H4zM9 4h5v16H9zM15 5l4-1 3 15-4 1z",
+  university: "M3 10h18L12 4 3 10zM5 10v8M9.7 10v8M14.3 10v8M19 10v8M3 20h18M12 6.5v1",
 };
 
 // The kinds as the server sends them (POST /api/places/kinds); these are the fallback until then.

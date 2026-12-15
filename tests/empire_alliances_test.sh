@@ -106,6 +106,11 @@ P4=$(PSQL "SELECT id FROM org_pacts WHERE kind = 'trade' AND status = 'proposed'
 post lead_d alliances/accept "{\"pact\":$P4}" >/dev/null
 ok "$(PSQL "SELECT status FROM org_pacts WHERE id = $P4")" "active" "trade agreement signed"
 PSQL "SELECT emp_goods_put(${ID[lead_d]}, 'flour', 50)" >/dev/null
+# trading happens at a shop counter (migration 055): open a store all day and walk the traders there
+SHOP=$(PSQL "UPDATE venue_kinds SET opens = 0, closes = 24 WHERE code = 'shop'; INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'shop', id, 'Test Store', centroid, 'test' FROM properties ORDER BY id LIMIT 1 RETURNING id")
+ok "$(code lead_d market/list '{"good":"flour","qty":1,"price":1}')" "403" "nobody trades away from a shop"
+PSQL "UPDATE players SET loc = (SELECT place FROM venues WHERE id = $SHOP), loc_at = now() WHERE id IN (${ID[lead_a]}, ${ID[lead_c]}, ${ID[lead_d]})" >/dev/null
+ok "$(get lead_d market | python3 -c "import sys,json; print(json.load(sys.stdin)['place']['shop']['name'])")" "Test Store" "the market knows the trader is at a shop"
 MID=$(get lead_d market | python3 -c "import sys,json; print([g['mid'] for g in json.load(sys.stdin)['goods'] if g['code']=='flour'][0])")
 post lead_d market/list "{\"good\":\"flour\",\"qty\":40,\"price\":$MID}" >/dev/null
 ORD=$(PSQL "SELECT id FROM market_orders WHERE seller_id = ${ID[lead_d]} AND status = 'open'")

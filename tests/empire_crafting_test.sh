@@ -125,6 +125,28 @@ GET crafting "$TA" >/dev/null
 ok "$(PSQL "SELECT round(emp_stock($SA, 'craft_gin')::numeric, 1)")" "3.2" "a masterwork (x1.6) and no room at home: into the still's stock"
 PSQL "UPDATE settings SET value = '40' WHERE key = 'storage.base'" >/dev/null
 
+echo "going there (migration 055)"
+PSQL "UPDATE venue_kinds SET opens = 0, closes = 24 WHERE code IN ('shop', 'bank', 'jobs')" >/dev/null
+mapfile -t V < <(PSQL "INSERT INTO venues (kind, property_id, name, place, tile) SELECT k, p.id, n, p.centroid, 'test' FROM (SELECT id, centroid, row_number() OVER (ORDER BY id DESC) r FROM properties) p JOIN (VALUES (1, 'shop', 'Test Store'), (2, 'bank', 'Test Bank'), (3, 'jobs', 'Test Job Board')) x(r, k, n) ON x.r = p.r ORDER BY p.r RETURNING id")
+ok "${#V[@]}" "3" "a store, a bank and a job board"
+at() { PSQL "UPDATE players SET loc = (SELECT place FROM venues WHERE id = $2), loc_at = now() WHERE id = $1" >/dev/null; }
+PSQL "UPDATE players SET loc = ST_SetSRID(ST_MakePoint(-79.41, 43.63), 4326), loc_at = now() WHERE id = $A" >/dev/null
+ok "$(CODE market/sell "$TA" '{"good":"tool_kit","qty":1}')" "403" "nothing sold away from a shop"
+ok "$(CODE bank/deposit "$TA" '{"amount":10}')" "403" "no deposits away from a bank"
+ok "$(GET bank "$TA" | jq -r '.place.nearest.name')" "Test Bank" "the bank screen points to the nearest bank"
+ok "$(GET activities "$TA" | jq -r '.activities[] | select(.code == "flyers") | .nearest.name')" "Test Job Board" "a job says where it is done"
+ok "$(CODE activities/start "$TA" '{"code":"flyers"}')" "403" "a job is not started away from its place"
+at $A ${V[1]}
+ok "$(GET bank "$TA" | jq -r '.place.at.name')" "Test Bank" "at the bank"
+R=$(POST bank/deposit "$TA" '{"amount":10}')
+ok "$(PSQL "SELECT bank >= 10 FROM players WHERE id = $A")" "t" "a deposit at the bank: $(echo "$R" | jq -r '.line // .error')"
+at $A ${V[2]}
+ok "$(CODE activities/start "$TA" '{"code":"flyers"}')" "200" "a job started at the job board"
+PSQL "UPDATE venues SET kind = 'school', name = 'Test School' WHERE id = ${V[2]}" >/dev/null   # three buildings in the fixture
+ok "$(curl -s "$B/api/train/status" -H "Authorization: Bearer $TA" | jq -r '.nearest.mental.name')" "Test School" "training points to a school for the mind"
+ok "$(PSQL "SELECT count(*) FROM training_kinds WHERE place = 'school'")" "1" "schools train"
+at $A ${V[0]}
+
 echo "selling crafted goods"
 R=$(POST market/sell "$TA" '{"good":"tool_kit","qty":1}')
 ok "$(echo "$R" | jq -r .line | grep -c '^Sold 1.0 Tool kit')" "1" "a tool kit sold on the market: $(echo "$R" | jq -r .line)"
