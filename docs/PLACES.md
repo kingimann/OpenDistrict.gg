@@ -55,3 +55,27 @@ The owner: "add a legend to the map, i want npc locations like stores, banks, et
 Tests: `tests/api_test.sh` (kinds, made the same every time on the right buildings, hidden until found and only for
 the finder, closed hours, reach, sign-in, bank, police fine, job board, nearest), `tests/browser/places.js` (legend,
 switching a kind off, nearest, a bank deposit; desktop and phone).
+
+## Going inside (interiors, 2026-12-15)
+
+The owner: "for bank, jobs, gym, i want to make it so its like there actually going inside store etc", "I want it to
+be 2.5 d", "I want it to be a pop up mini game not a full screen game".
+
+* **The bank first.** In person (within reach, open), a bank's card offers **Go inside** instead of the old Balance,
+  Deposit and Withdraw buttons. It opens a pop-up over the dimmed map (`client/src/visit.ts`) with the bank's room drawn
+  in 2.5D (`client/src/interior.ts`): an isometric room on a canvas, two back walls, furniture as solid boxes, all drawn
+  from shapes (no pictures of real places; the name on the wall is the place's own made-up name).
+* **People** are the game's own characters (the man and the woman of `kian.ts`): the player's look walks where they tap,
+  round the furniture (A* on a half-tile grid, then straightened); tellers, a banker and a guard wear name badges;
+  two customers wander between the counters, the ATM and the bench.
+* **Using things:** tapping a counter walks the character up to it first, then opens its sheet in the pop-up. Window 1–3
+  (teller): deposit, withdraw, balance, with an amount and quick chips. ATM: $20/$50/$100/$200 out, balance. Loans
+  desk: "See offers" opens the game menu's Bank (loans, savings, credit; migrations 063–064). Every move is still
+  `POST /api/places/use`, so the server checks reach, opening hours and money exactly as before; refusals show in the
+  sheet and the teller says so.
+* **Phones:** the room is drawn closer and the camera follows the character; drag to look round. Esc, the × or a tap
+  outside the pop-up leaves; so does walking out of the door.
+* **Next:** the store (shelves to the till) and the gym (equipment for each stat, the session shown as the workout).
+
+Test: `tests/browser/inside.js` (desktop and phone): the card's Go inside, walking to window 2 round the rope, a deposit,
+one refused, the ATM, the server's cash and bank after, the loans desk opening the Bank, leaving.

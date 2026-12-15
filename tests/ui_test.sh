@@ -48,6 +48,8 @@ node tests/browser/street2.js "$OUT" mug
 PSQL "DELETE FROM street_peds" >/dev/null
 node tests/browser/street3.js "$OUT"         # 070: a number, selling, the police; officers: your record, reporting
 node tests/browser/street3.js "$OUT" phone
+node tests/browser/inside.js "$OUT"          # interiors: the bank as a pop-up 2.5D room (teller, ATM, loans desk)
+node tests/browser/inside.js "$OUT" phone
 node tests/browser/anticheat.js "$OUT"       # 071: a report, the webdriver signal, a suspension and its appeal, the admin page
 # places (029): a bank beside the restaurant, everything open (the usual reach: the walk there ends inside, 068)
 PSQL "DELETE FROM venue_found; DELETE FROM venues; DELETE FROM venue_tiles; UPDATE venue_kinds SET opens = 0, closes = 24, per_tile = abs(per_tile); UPDATE settings SET value = '40' WHERE key = 'places.reach_m';

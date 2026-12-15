@@ -1,0 +1,133 @@
+// Browser test of going inside a place (client/src/visit.ts, interior.ts): at a bank, its card offers "Go inside",
+// which opens a pop-up over the map with the bank's 2.5D room. Tapping a counter walks the character there first (round
+// the queue rope); the teller takes a deposit, the ATM pays out cash and the loans desk leads to the bank's offers. All
+// the money moves are the server's (POST /api/places/use). Screenshots go to the folder given as the first argument
+// (desktop, and a phone with "phone" as the second). Fails on any page error.
+const { chromium } = require('playwright');
+const { execFileSync } = require('child_process');
+const out = process.argv[2] || '.';
+const phone = process.argv[3] === 'phone';
+const dev = phone ? 'phone' : 'desktop';
+const PSQL = (q) => execFileSync('psql', ['-qtA', '-h', '127.0.0.1', '-U', 'openwar', 'openwar_test', '-c', q],
+  { env: { ...process.env, PGOPTIONS: '-c search_path=openwar,public,extensions', PGPASSWORD: process.env.CHECK_PASSWORD || 'openwar_dev' } }).toString().trim();
+const NOON = new Date('2026-06-10T16:30:00Z');
+const RADIUS = PSQL("SELECT value FROM settings WHERE key = 'start.radius_m'");
+const WAS = PSQL("SELECT kind || '|' || name FROM venues WHERE property_id = 2");
+PSQL("UPDATE settings SET value = '1' WHERE key = 'start.radius_m'");   // no start-city screen
+(async () => {
+  const b = await chromium.launch();
+  try {
+    const p = await b.newPage(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
+    await p.clock.install({ time: NOON });
+    await p.addInitScript(() => localStorage.setItem('ow.daily.shown', new Date().toISOString().slice(0, 10)));   // no daily reward box
+    const errs = []; p.on('pageerror', e => errs.push(e.message));
+    p.on('console', m => { if (m.type() === 'error' && !/40[0-9]|429/.test(m.text())) errs.push(m.text()); });
+    p.on('dialog', d => { errs.push('browser dialog: ' + d.message()); d.dismiss().catch(() => {}); });
+    const tap = async ([x, y]) => (phone ? p.touchscreen.tap(x, y) : p.mouse.click(x, y));
+    try {
+      const name = 'saver' + Date.now() % 100000;
+      await p.goto('http://127.0.0.1:18080/?street=off'); await p.waitForSelector('#auth[open]');
+      await p.fill('#auth-user', name); await p.fill('#auth-pass', 'saver-password-1');
+      await p.click('#auth-submit'); await p.waitForSelector('#stats:not([hidden])');
+      const id = PSQL(`SELECT id FROM players WHERE username = '${name}'`);
+      const look = async () => {   // the map on the bank's building
+        await p.fill('#search-input', 'P-2'); await p.waitForSelector('#search-results li[data-kind]'); await p.click('#search-results li[data-kind]');
+        await p.waitForSelector('#panel .prop-head'); await p.click('#panel-close');
+        await p.waitForFunction(() => JSON.parse(document.getElementById('map').dataset.places || '[]').some((m) => m.kind === 'bank'), null, { timeout: 15000 });
+      };
+      // stand in the bank, with $200 in cash and nothing in the bank
+      // a bank on property 2, as the API test puts there (what was there comes back after)
+      PSQL("INSERT INTO venues (kind, property_id, name, place, tile) SELECT 'bank', 2, 'Larkspur Trust', centroid, 'test' FROM properties WHERE id = 2 ON CONFLICT (property_id) DO UPDATE SET kind = 'bank', name = 'Larkspur Trust'");
+      const v = PSQL("SELECT id || ',' || ST_X(place) || ',' || ST_Y(place) FROM venues WHERE kind = 'bank' AND property_id = 2").split(',');
+      if (v.length !== 3) throw new Error('no bank on property 2');
+      PSQL(`UPDATE players SET loc = ST_SetSRID(ST_MakePoint(${v[1]}, ${v[2]}), 4326), cash = 200, bank = 0 WHERE id = ${id}`);
+      await p.reload(); await p.waitForSelector('#stats:not([hidden])');
+      await look();
+      for (let tries = 0; ; tries++) {
+        await p.waitForTimeout(700);
+        const bank = JSON.parse(await p.$eval('#map', (c) => c.dataset.places)).find((m) => m.kind === 'bank');
+        await tap([bank.x, bank.y]);
+        if (await p.waitForSelector('#placecard:not([hidden])', { timeout: 3000 }).then(() => true, () => false)) break;
+        if (tries === 3) throw new Error('the bank card did not open');
+      }
+      const acts = await p.$$eval('#pc-acts button', (l) => l.map((x) => x.textContent.trim()));
+      console.log(dev, 'card:', (await p.textContent('#pc-name')).trim(), '|', acts.join(', '));
+      if (!acts.includes('Go inside')) throw new Error('the bank card should offer Go inside');
+      await p.screenshot({ path: `${out}/inside-1-card-${dev}.png` });
+
+      // inside: the pop-up, over the map
+      await p.click('#pc-acts [data-place=inside]');
+      await p.waitForSelector('#visit .vi-stage canvas');
+      await p.waitForFunction(() => JSON.parse(document.getElementById('vi-stage').dataset.things || '[]').length >= 5, null, { timeout: 10000 });
+      await p.waitForTimeout(1500);   // the characters' pictures
+      await p.screenshot({ path: `${out}/inside-2-room-${dev}.png` });
+      const box = await p.$eval('#vi-stage', (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+      const find = async (label) => {
+        const t = JSON.parse(await p.$eval('#vi-stage', (e) => e.dataset.things)).find((x) => x.label === label);
+        if (!t) throw new Error('nothing called ' + label + ' inside');
+        return t;
+      };
+      // where a thing is on the screen; off the edge (a phone), drag the room until it shows, as a player would
+      const thing = async (label) => {
+        let t = await find(label);
+        for (let i = 0; i < 4 && (t.x < 30 || t.x > box.w - 30); i++) {
+          const by = Math.min(box.w * 0.6, Math.abs(box.w / 2 - t.x)) * Math.sign(box.w / 2 - t.x), y = box.y + box.h * 0.85;
+          await p.mouse.move(box.x + box.w / 2, y); await p.mouse.down();
+          await p.mouse.move(box.x + box.w / 2 + by / 2, y, { steps: 4 }); await p.mouse.move(box.x + box.w / 2 + by, y, { steps: 4 });
+          await p.mouse.up(); await p.waitForTimeout(500);
+          t = await find(label);
+          console.log(dev, 'dragged the room to see', label);
+        }
+        return [box.x + t.x, box.y + t.y];
+      };
+      // window 2: the character walks there first (round the rope), then the teller's sheet; pay in $50
+      await tap(await thing('Window 2'));
+      await p.waitForFunction(() => JSON.parse(document.getElementById('vi-stage').dataset.me).walking, null, { timeout: 3000 });
+      await p.waitForSelector('#vi-sheet:not([hidden]) [data-act=deposit]', { timeout: 10000 });
+      await p.waitForFunction(() => !JSON.parse(document.getElementById('vi-stage').dataset.me).walking, null, { timeout: 5000 });
+      const stood = JSON.parse(await p.$eval('#vi-stage', (e) => e.dataset.me));
+      console.log(dev, 'walked to the teller:', JSON.stringify(stood));
+      if (Math.hypot(stood.x - 5.5, stood.y - 3) > 0.3) throw new Error('the character should stand at window 2');
+      await p.fill('#vi-sheet input', '50'); await p.click('#vi-sheet [data-act=deposit]');
+      await p.waitForFunction(() => /Deposited \$50/.test(document.querySelector('#vi-sheet .vi-line').textContent), null, { timeout: 10000 });
+      console.log(dev, 'teller:', (await p.textContent('#vi-sheet .vi-line')).trim(), '|', (await p.textContent('#vi-money')).replace(/\s+/g, ' ').trim());
+      await p.waitForTimeout(400);
+      await p.screenshot({ path: `${out}/inside-3-teller-${dev}.png` });
+      // more than they have: refused by the server, said in the sheet
+      await p.fill('#vi-sheet input', '5000'); await p.click('#vi-sheet [data-act=deposit]');
+      await p.waitForSelector('#vi-sheet .vi-line.bad', { timeout: 10000 });
+      console.log(dev, 'too much:', (await p.textContent('#vi-sheet .vi-line')).trim());
+      // the ATM: take out $20
+      await p.click('#vi-sheet [data-close]');
+      await tap(await thing('ATM'));
+      await p.waitForSelector('#vi-sheet:not([hidden]) [data-act="cash:20"]', { timeout: 10000 });
+      await p.click('#vi-sheet [data-act="cash:20"]');
+      await p.waitForFunction(() => /\$20/.test(document.querySelector('#vi-sheet .vi-line').textContent), null, { timeout: 10000 });
+      console.log(dev, 'ATM:', (await p.textContent('#vi-sheet .vi-line')).trim(), '|', (await p.textContent('#vi-money')).replace(/\s+/g, ' ').trim());
+      await p.screenshot({ path: `${out}/inside-4-atm-${dev}.png` });
+      const money = PSQL(`SELECT cash || ',' || bank FROM players WHERE id = ${id}`);
+      console.log(dev, 'server: cash,bank =', money);
+      if (money !== '170,30') throw new Error('after paying in 50 and taking out 20: cash 170, bank 30, not ' + money);
+      // the loans desk leads to the bank's offers in the game menu
+      await p.click('#vi-sheet [data-close]');
+      await tap(await thing('Loans & savings'));
+      await p.waitForSelector('#vi-sheet:not([hidden]) [data-act=menu]', { timeout: 10000 });
+      await p.screenshot({ path: `${out}/inside-5-loans-${dev}.png` });
+      await p.click('#vi-sheet [data-act=menu]');
+      await p.waitForSelector('#gm:not([hidden])', { timeout: 5000 });
+      console.log(dev, 'loans desk opened the menu at:', (await p.textContent('#gm-title')).trim());
+      await p.keyboard.press('Escape');
+      await p.waitForSelector('#gm', { state: 'hidden', timeout: 5000 }).catch(() => {});
+      // leaving closes the pop-up and the map is back
+      await p.click('#vi-leave');
+      await p.waitForSelector('#visit', { state: 'detached' });
+      console.log(dev, 'left the bank');
+      console.log(dev, 'errors', JSON.stringify(errs));
+      if (errs.length) throw new Error('page errors: ' + errs.join('; '));
+    } catch (e) { await p.screenshot({ path: `${out}/inside-fail-${dev}.png` }); throw e; }
+  } finally {
+    PSQL(`UPDATE settings SET value = '${RADIUS}' WHERE key = 'start.radius_m'`);
+    if (WAS) { const [k, n] = WAS.split('|'); PSQL(`UPDATE venues SET kind = '${k}', name = '${n.replace(/'/g, "''")}' WHERE property_id = 2`); }
+    await b.close();
+  }
+})().catch(e => { console.error(e); process.exit(1); });
