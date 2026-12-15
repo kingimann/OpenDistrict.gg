@@ -67,6 +67,10 @@ territory see less competition than a full city would (noted where it matters).
 
 ## Findings (the 365-day run below: 12 players, seed 0.42)
 
+The run used migrations 001–055. Migrations 056–061, added since, redefine none of the functions behind the
+findings (`api_buy`, `run_rent`, the bill charge, `emp_economy_tick`, activities). A 2-day run against 001–061
+completes with zero errors.
+
 The numbers are from the generated tables at the end of this file. Two players per style means p50/p90 are
 ranges, not statistics. An earlier run with the same seed, which was interrupted at day 304, showed the same
 shape: automation dominant, the index pinned at its maximum and then at its minimum, and the same evictions.
