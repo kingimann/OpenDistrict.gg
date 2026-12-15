@@ -1,8 +1,12 @@
 // Browser test of places players can visit (server migration 029): the legend lists every kind with its icon and
-// hours; a kind turned off leaves the map; a place's marker opens its card; in person, a bank takes a deposit (the
-// amount asked in the game's own box); "Nearest" plans the way to the nearest of a kind. Desktop, then a phone.
+// hours; a kind turned off leaves the map; a place's marker opens its card; "Nearest" plans the way to the nearest of a kind,
+// and walking it ends inside (server 068), near enough to use it; in person, a bank takes a deposit (the amount asked
+// in the game's own box). Desktop, then a phone.
 // Screenshots go to the folder given as the first argument. Fails on any page error or browser dialog.
 const { chromium } = require('playwright');
+const { execFileSync } = require('child_process');
+const PSQL = (q) => execFileSync('psql', ['-qtA', '-h', '127.0.0.1', '-U', 'openwar', 'openwar_test', '-c', q],
+  { env: { ...process.env, PGPASSWORD: process.env.CHECK_PASSWORD || 'openwar_dev', PGOPTIONS: '-c search_path=openwar,public' } }).toString().trim();
 const out = process.argv[2] || '.';
 const NOON = new Date('2026-06-10T16:30:00Z');
 (async () => {
@@ -31,22 +35,30 @@ const NOON = new Date('2026-06-10T16:30:00Z');
     await p.click('#btn-legend'); await p.waitForSelector('#placelegend:not([hidden])', { timeout: 5000 }).catch(async () => { await p.screenshot({ path: out + '/places-fail.png' }); throw new Error('legend did not open; errors: ' + errs.join('; ') + ' at ' + await p.evaluate(() => { const r = document.getElementById('btn-legend').getBoundingClientRect(); return JSON.stringify([r.x, r.y, r.width, document.elementFromPoint(r.x + 20, r.y + 20)?.id]); })); });
     const rows = await p.$$eval('#placelegend li', (l) => l.map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
     console.log(dev, 'legend:', rows.length, 'kinds |', rows.slice(0, 3).join(' | '));
-    if (rows.length !== 19) throw new Error('the legend should list 19 kinds (13, and six training places from 039)');
+    if (rows.length !== 21) throw new Error('the legend should list 21 kinds (13, six training places from 039, dealers and a social club)');
     await p.screenshot({ path: `${out}/places-1-legend-${dev}.png` });
     await p.click('#placelegend input[data-kind=food]');
     await p.waitForFunction(() => !JSON.parse(document.getElementById('map').dataset.places || '[]').some((m) => m.kind === 'food'));
     console.log(dev, 'food turned off: gone from the map');
     await p.click('#placelegend input[data-kind=food]');
     await p.waitForFunction(() => JSON.parse(document.getElementById('map').dataset.places || '[]').some((m) => m.kind === 'food' || m.kind === 'group'));
-    // "Nearest": the way to the nearest bank
+    // "Nearest": walk to the nearest bank, from the far end of Test Street, into the building (server 068)
+    const me = await p.evaluate(async (t) => (await fetch('/api/me', { headers: { Authorization: 'Bearer ' + t } })).json(), token);
+    PSQL(`UPDATE players SET loc = ST_SetSRID(ST_MakePoint(-79.3852, 43.6498), 4326) WHERE id = ${me.id}`);
+    await p.reload(); await p.waitForSelector('#stats:not([hidden])');
+    await p.waitForSelector('#splash', { state: 'detached', timeout: 20000 }).catch(() => {});
+    await p.click('#btn-legend'); await p.waitForSelector('#placelegend:not([hidden])');
     await p.click('#placelegend [data-nearest=bank]');
     await p.waitForSelector('#panel .modes', { timeout: 10000 });
     console.log(dev, 'nearest bank:', (await p.textContent('#panel .sub')).trim());
-    await p.click('#panel-close');
+    await p.click('#panel [data-act=go]');
+    await p.waitForFunction(() => document.getElementById('toasts').textContent.includes('You arrived'), null, { timeout: 20000 });
+    const at = await p.evaluate(async (t) => (await (await fetch('/api/travel', { headers: { Authorization: 'Bearer ' + t } })).json()).loc, token);
+    const inBank = PSQL(`SELECT ST_DWithin(ST_SetSRID(ST_MakePoint(${at[0]}, ${at[1]}), 4326)::geography, v.place::geography, 40) FROM venues v WHERE v.kind = 'bank' AND v.property_id = 2`);
+    console.log(dev, 'walked to', at.join(', '), '| within reach of the bank:', inBank);
+    if (inBank !== 't') throw new Error('the walk should end in the bank');
+    await p.screenshot({ path: `${out}/places-1b-arrived-${dev}.png` });
     // the bank's card, in person: a deposit
-    // go to the bank's building (P-2)
-    await p.fill('#search-input', 'P-2'); await p.waitForSelector('#search-results li[data-kind]'); await p.click('#search-results li[data-kind]');
-    await p.waitForSelector('#panel .prop-head'); await p.click('#panel-close');
     await p.waitForFunction(() => JSON.parse(document.getElementById('map').dataset.places || '[]').some((m) => m.kind === 'bank'), null, { timeout: 10000 });
     // (the map may still be moving there: read the marker again before each try)
     for (let tries = 0; tries < 4; tries++) {

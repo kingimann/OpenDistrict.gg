@@ -11,11 +11,14 @@ import { latToY, lonToX, xToLon, yToLat } from "./geo.js";
 export interface RoutePlan {
   points: number[];   // flat lon, lat pairs, from the start to the destination
   meters: number;
+  into: boolean;      // it ends with a leg from the street into the destination building
 }
 
 const EARTH = 40075016.686;     // metres around the equator
 const JOIN_M = 4;               // road ends this close to another road are joined to it
 const ATTACH_M = 120;           // the start and the destination may be this far from a street
+const DOOR_M = 140;             // a leg into or out of a building at either end (travel.door_m on the server: 150)
+const ON_ROAD_M = 6;            // an end this near a street is on it: no leg
 
 interface Graph {
   xs: number[];
@@ -106,8 +109,9 @@ function attach(g: Graph, s: Segment, x: number, y: number): number {
 }
 
 // The walking route from `from` to `to` (degrees) over `lines`, or null when the loaded streets do not connect them.
+// `into`: `to` is a building to walk into (the route ends there, not on the street outside).
 export function findRoute(lines: Array<{ k: string; pts: Float64Array }>, from: [number, number], to: [number, number],
-                          maxMeters: number): RoutePlan | null {
+                          maxMeters: number, into = false): RoutePlan | null {
   const mPerUnit = EARTH * Math.cos((from[1] * Math.PI) / 180);
   const g: Graph = { xs: [], ys: [], adj: [], key: new Map() };
   const grid = new SegmentGrid(40 / mPerUnit);
@@ -144,17 +148,34 @@ export function findRoute(lines: Array<{ k: string; pts: Float64Array }>, from: 
   const goal = attach(g, b.s, b.x, b.y);
   const path = astar(g, start, goal, (maxMeters * 1.05) / mPerUnit);
   if (!path) return null;
-  const points: number[] = [from[0], from[1]];
+  // From where the player stands (inside a building after walking into one, or on a street) to the street, along
+  // it, and (with `into`) from the street into the destination building. The server checks each leg (068).
+  const points: number[] = [];
+  const add = (lon: number, lat: number): void => {
+    const n = points.length;
+    if (n >= 2 && Math.abs(points[n - 2]! - lon) < 2e-7 && Math.abs(points[n - 1]! - lat) < 2e-7) return;
+    points.push(lon, lat);
+  };
+  add(from[0], from[1]);
   let meters = Math.hypot(g.xs[start]! - fx, g.ys[start]! - fy) * mPerUnit;
   let px = g.xs[start]!, py = g.ys[start]!;
+  add(round7(xToLon(px)), round7(yToLat(py)));
   for (const i of path) {
     const x = g.xs[i]!, y = g.ys[i]!;
     meters += Math.hypot(x - px, y - py) * mPerUnit;
     px = x;
     py = y;
-    points.push(round7(xToLon(x)), round7(yToLat(y)));
+    add(round7(xToLon(x)), round7(yToLat(y)));
   }
-  return { points, meters };
+  const last = Math.hypot(tx - px, ty - py) * mPerUnit;
+  const walkIn = into && last > ON_ROAD_M && last <= DOOR_M;
+  if (walkIn) {
+    meters += last;
+    add(round7(to[0]), round7(to[1]));
+  }
+  // a route needs two points: standing on the street the destination is on
+  if (points.length < 4) add(round7(xToLon(px)) + 3e-7, round7(yToLat(py)));
+  return { points, meters, into: walkIn };
 }
 
 const round7 = (v: number): number => Math.round(v * 1e7) / 1e7;
