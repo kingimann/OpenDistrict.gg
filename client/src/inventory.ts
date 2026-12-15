@@ -217,10 +217,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     const sel = (k: string, opts: string[]): string => `<label><span>${esc(LOOK_LABEL[k] ?? k)}</span><select data-look="${k}">${
       opts.map((o, i) => `<option value="${i}"${l[k] === i ? " selected" : ""}>${esc(o)}</option>`).join("")}</select></label>`;
     return `<div class="inv-style" id="inv-style-panel">
-        <div class="presets">${Object.keys(PRESETS).map((n) => `<button type="button" class="ghost small" data-preset="${esc(n)}">${esc(n)}</button>`).join("")}
-          <button type="button" class="ghost small" data-preset="">Shuffle</button></div>
-        <h4>Style</h4><div class="picks">${Object.entries(LOOK_PARTS).map(([k, o]) => sel(k, o)).join("")}</div>
-        <h4>Colours</h4><div class="picks">${Object.entries(LOOK_TONES).map(([k, o]) => sel(k, o)).join("")}</div></div>`;
+        <div class="picks">${Object.entries(LOOK_PARTS).map(([k, o]) => sel(k, o)).join("")}</div></div>`;
   }
   function syncStyle(): void {
     const l = current();
