@@ -9,6 +9,7 @@ import { P, setView, box, poly, shade, disc, cyl, leaves, line, ft, fy, spritesF
 import type { KianLook, Sprites } from "./kian.js";
 import * as Art from "./streetart.js";
 import { loadObjects, drawObject, objectDef, preloadObjects, pixelsPerMetre, PLAYER_HEIGHT } from "./objects.js";
+import { loadCars, pickCar, drawCar } from "./carsprites.js";
 
 export interface WalkHooks {
   get<T>(path: string): Promise<T>;
@@ -112,6 +113,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   injectStyles();
   // the asset library's pictures (objects.ts): drawn where loaded; the drawn stand-ins until then
   await loadObjects().catch(() => undefined);
+  void loadCars();   // the owner's car pictures (both ways along the street); the drawn cars until they load
   preloadObjects("street");
   const recv = performance.now();
   const depart = recv + (Date.parse(w.departAt) - Date.parse(w.now)), arrive = recv + (Date.parse(w.arriveAt) - Date.parse(w.now));
@@ -245,12 +247,13 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   sub.textContent = `${style.name} · ${night ? "night" : dusk ? "dusk" : "day"}${w.weather !== "clear" ? " · " + w.weather : ""}`;
 
   // ---- traffic and passers-by: made off screen ahead or behind, gone once far away
-  function newCar(x: number): Car {
-    const r = Math.random(), dir: 1 | -1 = 1;   // a one-way street (the art shows cars driving this way)
+  // two-way traffic: the near lane drives along +x, the far lane back (the owner's car pictures show both ways)
+  function newCar(x: number, lane = Math.floor(Math.random() * 2)): Car {
+    const r = Math.random(), dir: 1 | -1 = lane % 2 ? -1 : 1;
     const kind: Car["kind"] = r < 0.08 ? "bus" : r < 0.2 ? "taxi" : r < 0.32 ? "van" : "car";
     return { x, dir, speed: kind === "bus" ? 6 + Math.random() * 2 : 7 + Math.random() * 5,   // m/s
       col: kind === "taxi" ? "#f2c230" : kind === "bus" ? "#c0392b" : CAR_COLS[Math.floor(Math.random() * CAR_COLS.length)]!,
-      bus: kind === "bus", kind, spr: Math.floor(Math.random() * 2) };
+      bus: kind === "bus", kind, spr: lane % 2 };
   }
   function newPed(x: number): Ped {
     const dir: 1 | -1 = Math.random() < 0.6 ? -1 : 1;
@@ -262,12 +265,12 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   function spawn(dt: number): void {
     const busy = style.shops * 1.0 + 0.25;
     if (Math.random() < dt * (0.9 + busy)) {
-      const c = newCar(0); c.x = me.x - 34;
+      const c = newCar(0); c.x = me.x + (c.dir > 0 ? -34 : 44);
       if (!cars.some((o) => o.spr % 2 === c.spr % 2 && Math.abs(o.x - c.x) < 12)) cars.push(c);   // room to come in
     }
     if (peds.length < MAX_PEDS && Math.random() < dt * busy * 0.3) { const q = newPed(0); q.x = me.x + (q.dir < 0 ? 34 : -22); peds.push(q); }
   }
-  for (let k = 0; k < 6; k++) { const c = newCar(me.x - 30 + k * 11 + Math.random() * 3); c.spr = k % 2; cars.push(c); }
+  for (let k = 0; k < 6; k++) { const c = newCar(me.x - 30 + k * 11 + Math.random() * 3, k % 2); cars.push(c); }
   // a few passers-by, not a crowd: 2 on a quiet street to 5 on a busy one, about the screen at a time
   const MAX_PEDS = Math.round(2 + style.shops * 3);
   for (let k = 0; k < MAX_PEDS; k++) peds.push(newPed(me.x - 16 + Math.random() * 46));
@@ -276,9 +279,9 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   // true isometric (30°), as the art is drawn: U screen pixels per metre up; a metre along x is (cos 30°, sin 30°)·U
   let TW = 52, TH = 30, ZH = 30, W = 0, H = 0, OX = 0, OY = 0;
   // draws with a model's own units: 1 of them is k metres (the drawings below were made at that scale)
-  function scaled(k: number, fn: () => void): void {
+  function scaled(k: number, fn: () => void, kz = 1): void {
     const keep = [TW, TH, ZH];
-    TW *= k; TH *= k; ZH *= k;
+    TW *= k; TH *= k; ZH *= k * kz;
     setView(TW, TH, ZH, OX, OY);
     try { fn(); } finally { [TW, TH, ZH] = keep as [number, number, number]; setView(TW, TH, ZH, OX, OY); }
   }
@@ -289,7 +292,8 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     cv.style.width = W + "px"; cv.style.height = H + "px";
     const s = Math.max(0.55, Math.min(1.25, Math.min(W / 900, H / 520))) * (W < 500 ? 1.15 : 1);
     void s;
-    TW = 2 * U_PX * Math.cos(Math.PI / 6); TH = U_PX; ZH = U_PX;
+    // 2:1, as the owner's car pictures and the rooms are drawn (a floor metre about as long on screen as before)
+    TW = 2 * U_PX * 0.8944; TH = TW / 2; ZH = U_PX;
   }
   fit();
   const ro = new ResizeObserver(fit);
@@ -654,17 +658,25 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   const carArt = (kind: string, spr: number, col: string): string =>
     kind === "taxi" ? "vehicles.taxi" : kind === "van" ? "vehicles.van" : kind === "bus" ? (spr ? "vehicles.box_truck" : "vehicles.ambulance")
       : CARS[(col.charCodeAt(2) + spr) % CARS.length]!;
+  // the owner's pictures: cars and taxis (a taxi as a car: its picture faces across the street), 4.6 m by 1.9 m
+  const PIC_L = 4.2, PIC_W = 1.8;   // (a touch under a real sedan: the pictures are chunky cartoon cars)
+  const picFor = (kind: string, col: string, dir: number): string | null =>
+    kind === "car" || kind === "taxi" ? pickCar(dir > 0 ? "lr" : "ul", [...col].reduce((t, c) => t + c.charCodeAt(0), 0)) : null;
   const carLen = (kind: string, spr: number, col: string): number => {
+    if (kind === "car" || kind === "taxi") return PIC_L;
     const id = carArt(kind, spr, col);
     return sharp(id) ? objectDef(id)!.footprint[0] : (kind === "bus" ? 3.4 : kind === "van" ? 2.1 : 1.75) * VK;
   };
   function vehicle(x: number, y: number, dir: number, kind: string, col: string, moving: boolean, spr: number, now: number): void {
+    const pic = picFor(kind, col, dir);
+    if (pic && drawCar(ctx, pic, x - PIC_L / 2, y - PIC_W / 2, x + PIC_L / 2, y + PIC_W / 2)) return;
     const id = carArt(kind, spr, col), d = objectDef(id);
     if (d && dir > 0 && sharp(id) && drawObject(ctx, id, x, y, { TW, TH, ZH })) {   // centred on its lane
       return;
     }
     // drawn, as a model at 1:VK (its y is the lane-side edge of a 0.95-wide car)
-    scaled(VK, () => Art.vehicle(A(now), x / VK, y / VK - 0.475, dir, kind as Art.VehicleKind, col, moving));
+    // (a street car's roof is 1.32 of its units up: made 1.5 m, beside the 1.75 m people, its length kept)
+    scaled(VK, () => Art.vehicle(A(now), x / VK, y / VK - 0.475, dir, kind as Art.VehicleKind, col, moving), 1.5 / (1.32 * VK));
   }
   function bubble(x: number, y: number, t: string): void {
     ctx.font = `700 ${Math.max(12, TH * 0.42)}px system-ui, sans-serif`;
@@ -825,14 +837,16 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     // vehicles: their footprints from the art, centred on the parking lane or their traffic lane
     const vbox = (kind: string, spr: number, col: string): [number, number] => {
       const d = objectDef(carArt(kind, spr, col));
+      if (kind === "car" || kind === "taxi") return [PIC_L, PIC_W];
       return d && sharp(carArt(kind, spr, col)) ? [d.footprint[0], d.footprint[1]] : [carLen(kind, spr, col), 0.95 * VK];
     };
     for (const pc of parked) if (pc.x > x0 - 12 && pc.x < x1 + 12) {
       const [len, wd] = vbox(pc.kind, 0, pc.col);
-      add(pc.x - len / 2, pc.x + len / 2, Y_PARK - wd / 2, Y_PARK + wd / 2, () => vehicle(pc.x, Y_PARK, 1, pc.kind, pc.col, false, 0, now));
+      const pd = (Math.floor(pc.x * 7) % 2) ? 1 : -1;   // parked either way round
+      add(pc.x - len / 2, pc.x + len / 2, Y_PARK - wd / 2, Y_PARK + wd / 2, () => vehicle(pc.x, Y_PARK, pd, pc.kind, pc.col, false, 0, now));
     }
     for (const c of cars) {
-      const [len, wd] = vbox(c.kind, c.spr, c.col), y = c.spr % 2 ? Y_LANE2 : Y_LANE1;   // both lanes one way
+      const [len, wd] = vbox(c.kind, c.spr, c.col), y = c.spr % 2 ? Y_LANE2 : Y_LANE1;   // the near lane +x, the far lane -x
       add(c.x - len / 2, c.x + len / 2, y - wd / 2, y + wd / 2, () => vehicle(c.x, y, c.dir, c.kind, c.col, true, c.spr, now));
     }
     add(me.x - 0.2, me.x + 0.2, me.y - 0.2, me.y + 0.2, () => {

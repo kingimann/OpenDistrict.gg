@@ -1,8 +1,10 @@
 // Going inside a place: a pop-up over the map with the place's 2.5D room (interior.ts). The player walks to a counter
 // and uses it there; every action is the server's (POST /api/places/use), which checks that the player is at the
 // place, that it is open and that they can afford it, exactly as from the place's card before.
-import { openScene, bankRoom, type Scene, type Thing, type Who } from "./interior.js";
-import { placeRoom, hasRoom, ROOM_LINES } from "./rooms.js";
+import { openScene, bankRoom, type Scene, type Thing, type Who, type Room } from "./interior.js";
+import { placeRoom, hasRoom, forecourtRoom, ROOM_LINES } from "./rooms.js";
+import { ICON } from "./inventory.js";
+import { loadCars, pickCar } from "./carsprites.js";
 import type { KianLook } from "./kian.js";
 import type { PlaceUse } from "./generated/messages.js";
 
@@ -56,13 +58,37 @@ export function enterPlace(p: VisitPlace, h: VisitHooks): void {
     box.querySelector("#vi-money")!.innerHTML = `<span>Cash <b>${money(m.cash)}</b></span><span>Bank <b>${money(m.bank)}</b></span>`;
   };
   showMoney();
-  const room = p.kind === "bank" ? bankRoom(p.name) : placeRoom(p.kind, p.name) ?? bankRoom(p.name);
-  const scene = openScene(stage, room, {
+  // A gas station opens on its forecourt (the pumps, the player's car); its shop is through the door, and out again.
+  void loadCars();   // the owner's car pictures (garages, the forecourt, dealers): drawn once loaded
+  const inside = p.kind === "bank" ? bankRoom(p.name) : placeRoom(p.kind, p.name) ?? bankRoom(p.name);
+  let room: Room = p.kind === "gas" ? forecourtRoom(p.name, null, null) : inside;
+  let forecourt: Room | null = null;
+  const hooks = {
     look: h.look(),
-    onUse: (code, thing) => use(code, thing),
-    onTalk: (who) => talk(who),
-    onLeave: () => leave(),
-  });
+    onUse: (code: string, thing: Thing) => use(code, thing),
+    onTalk: (w: Who) => talk(w),
+    onLeave: () => { if (p.kind === "gas" && room === inside) toForecourt(true); else leave(); },
+  };
+  let scene: Scene = openScene(stage, room, hooks);
+  function switchTo(r: Room): void {
+    sheet.hidden = true;
+    scene.close();
+    room = r;
+    scene = openScene(stage, room, hooks);
+    if (open) open.scene = scene;
+  }
+  function toForecourt(fromShop: boolean): void {
+    void h.post<{ priceL: number; vehicles: Array<{ id: number; class: string }> }>("/api/places/use", { place: p.id, action: "pump", key: h.key() })
+      .catch(() => null).then((pv) => {
+        const v = pv?.vehicles[0];
+        const big = v && (v.class === "van" || v.class === "truck" || v.class === "armored" || v.class === "semi");
+        // the player's own car, nose to the shop (a picture of a sedan or an SUV, by their vehicle)
+        forecourt = forecourtRoom(p.name, v ? { kind: big ? "van" : "car", col: "#2f7fd0", pic: big ? null : pickCar("ul", v.id) } : null, pv?.priceL ?? null);
+        forecourt.start = fromShop ? [10.6, 1.6] : [11.6, 10.4];   // out of the shop's door, or in off the road
+        switchTo(forecourt);
+        if (!fromShop) scene.say(pv?.vehicles.length ? "Right, fuel." : "Nice forecourt.");
+      });
+  }
   const keys = (e: KeyboardEvent): void => {
     if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
     if (!sheet.hidden) { if (talking) endTalk(); else sheet.hidden = true; }
@@ -70,6 +96,7 @@ export function enterPlace(p: VisitPlace, h: VisitHooks): void {
   };
   document.addEventListener("keydown", keys);
   open = { scene, box, keys };
+  if (p.kind === "gas") toForecourt(false);
   box.querySelector("#vi-leave")!.addEventListener("click", () => leave());
   box.addEventListener("pointerdown", (e) => { if (e.target === box) leave(); });   // a tap outside the window
   const GREET: Record<string, string> = { hospital: "Hello, how can we help?", police: "Can I help you?", black: "...", chop: "Who sent you?", social: "Evening! What'll it be?",
@@ -429,6 +456,10 @@ export function enterPlace(p: VisitPlace, h: VisitHooks): void {
     showSheet(`<h4>${esc(title)}</h4><p class="vi-line">${esc(line)}</p>${acts.length ? `<div class="vi-acts">${acts.map(([g, l, gold]) => `<button type="button" data-go="${g}" class="${gold ? "gold" : ""}">${esc(l)}</button>`).join("")}</div>` : ""}`);
   function other(code: string, thing: Thing): void {
     who = thing.ref ?? -1;
+    if (code === "shelf") { shelf(thing); return; }
+    if (code === "till") { till(thing); return; }
+    if (code === "pump") { pump(thing); return; }
+    if (code === "inside") { inside.start = [inside.door[0], inside.door[1] - 0.7]; switchTo(inside); scene.say("Let's grab a snack."); window.setTimeout(() => scene.staffSay(0, "Welcome in."), 500); return; }
     const title = thing.label ?? p.name;
     const hello = (t: string): void => { if (who >= 0) window.setTimeout(() => scene.staffSay(who, t), 400); };
     if (code === "shop") { scene.say("Let's have a look."); hello("Take your time."); sheetFor(title, SHOP_LINE[p.kind] ?? "Have a look round.", [["shop", p.kind === "pawn" ? "Buy and sell" : "Browse and buy", true], ["look", "Look around"]]); }
@@ -449,8 +480,213 @@ export function enterPlace(p: VisitPlace, h: VisitHooks): void {
       }, (err) => sheetFor(title, h.message(err), []));
     } else if (code === "info") { scene.say(pickOne(["Hm.", "Interesting.", "Let's see…"])); sheetFor(title, thing.note ?? "Nothing much to see.", []); }
   }
+  // ---- the shop in the room (078): browse the shelves into a basket, pay at the till (cash or card), eat and drink
+  // there and then, sell at a pawn shop. Every move is the server's (POST /api/places/use: counter, buy, sell, eat).
+  interface Stock { kind: string; label: string; icon: string; qty: number; price: number; use: string | null; hunger: number; thirst: number; energy: number; health: number }
+  interface Pocket { slot: number; kind: string; label: string; icon: string; qty: number; use: string | null; sell: number | null }
+  interface Wallet { cash: number; debit: number | null; credit: number | null }
+  interface Counter { line: string; cash: number; bank: number; stock: Stock[]; pockets: Pocket[]; wallet: Wallet; store: { tierLabel?: string; blurb?: string; deal?: { label: string; off: number } | null } | null }
+  const svg = (code: string): string => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[code] ?? "M5 5h14v14H5z"}"/></svg>`;
+  const basket = new Map<string, { item: Stock; n: number }>();
+  let counterData: Counter | null = null, tillWho = 0, tillThing: Thing | null = null, counterTab = "pay";
+  const effect = (s: Stock): string => [s.hunger ? `+${s.hunger} food` : "", s.thirst ? `+${s.thirst} drink` : "", s.energy ? `+${s.energy} energy` : "", s.health ? `+${s.health} health` : "", s.use === "scratch" ? "win up to $1,000" : ""].filter(Boolean).join(" · ");
+  const basketTotal = (): number => [...basket.values()].reduce((t, b) => t + b.item.price * b.n, 0);
+  const basketCount = (): number => [...basket.values()].reduce((t, b) => t + b.n, 0);
+  async function loadCounter(): Promise<Counter> {
+    counterData = await h.post<Counter>("/api/places/use", { place: p.id, action: "counter", key: h.key() });
+    h.onMoney(counterData.cash, counterData.bank); showMoney();
+    return counterData;
+  }
+  function shelf(thing: Thing): void {
+    scene.say(pickOne(["Let's see what they've got.", "Hmm…", "Ooh, snacks."]));
+    showSheet(`<h4>${esc(thing.label ?? "Shelves")}</h4><p class="vi-line">One moment…</p>`);
+    const draw = (said = "", bad = false): void => {
+      const c = counterData!;
+      const deal = c.store?.deal ? ` Today: ${c.store.deal.label} ${Math.round(c.store.deal.off * 100)}% off.` : "";
+      showSheet(`<h4>${esc(thing.label ?? "Shelves")}</h4>
+        <p class="vi-line${said ? (bad ? " bad" : " good") : ""}">${esc(said || (c.stock.length ? `Tap + to put things in your basket, then pay at the till.${deal}` : "The shelves are empty today."))}</p>
+        <div class="vi-shelf">${c.stock.map((it) => {
+          const inB = basket.get(it.kind)?.n ?? 0;
+          return `<div class="vi-item${inB ? " in" : ""}"><span class="vi-ico">${svg(it.icon)}</span><b>${esc(it.label)}</b><small>${esc(effect(it) || " ")}</small>
+            <span class="vi-price">${money(it.price)}</span><span class="vi-qty">${inB ? `<button type="button" data-less="${it.kind}" aria-label="One less">−</button><i>${inB}</i>` : ""}<button type="button" data-more="${it.kind}" aria-label="Add one" ${inB >= Math.min(10, it.qty) ? "disabled" : ""}>+</button></span></div>`;
+        }).join("")}</div>
+        <div class="vi-acts"><button type="button" data-go="till" class="gold" ${basketCount() ? "" : "disabled"}>Pay at the till${basketCount() ? ` · ${basketCount()} for ${money(basketTotal())}` : ""}</button></div>`);
+      sheet.querySelectorAll<HTMLElement>("[data-more]").forEach((b) => b.addEventListener("click", () => {
+        const it = c.stock.find((x) => x.kind === b.dataset.more)!;
+        const cur = basket.get(it.kind);
+        basket.set(it.kind, { item: it, n: (cur?.n ?? 0) + 1 });
+        if (!cur) scene.say(pickOne(["This one.", "And this.", "Ooh, " + it.label.toLowerCase() + "."]));
+        draw();
+      }));
+      sheet.querySelectorAll<HTMLElement>("[data-less]").forEach((b) => b.addEventListener("click", () => {
+        const cur = basket.get(b.dataset.less!);
+        if (cur) { if (cur.n > 1) cur.n--; else basket.delete(b.dataset.less!); }
+        draw();
+      }));
+    };
+    void loadCounter().then(() => draw(), (err) => showSheet(`<h4>${esc(thing.label ?? "Shelves")}</h4><p class="vi-line bad">${esc(h.message(err))}</p>`));
+  }
+  function till(thing: Thing): void {
+    tillThing = thing; tillWho = thing.ref ?? 0; who = tillWho;
+    counterTab = basketCount() ? "pay" : p.kind === "pawn" ? "sell" : "pockets";
+    scene.say(basketCount() ? "I'd like to pay for these." : "Hi.");
+    showSheet(`<h4>${esc(thing.label ?? "Till")}</h4><p class="vi-line">One moment…</p>`);
+    void loadCounter().then(() => {
+      if (basketCount()) window.setTimeout(() => scene.staffSay(tillWho, `That's ${money(basketTotal())}. Cash or card?`), 400);
+      else window.setTimeout(() => scene.staffSay(tillWho, p.kind === "pawn" ? "Buying or selling?" : "What can I get you?"), 400);
+      drawTill();
+    }, (err) => showSheet(`<h4>${esc(thing.label ?? "Till")}</h4><p class="vi-line bad">${esc(h.message(err))}</p>`));
+  }
+  function drawTill(said = "", bad = false): void {
+    const c = counterData!, w = c.wallet, total = basketTotal();
+    const tabs: Array<[string, string]> = [["pay", `Basket${basketCount() ? ` (${basketCount()})` : ""}`], ["pockets", "Your pockets"], ...(p.kind === "pawn" ? [["sell", "Sell"] as [string, string]] : [])];
+    let body = "";
+    if (counterTab === "pay") {
+      body = basketCount() ? `<div class="vi-bill">${[...basket.values()].map((b) => `<div><span class="vi-ico">${svg(b.item.icon)}</span><span>${b.n} × ${esc(b.item.label)}</span><b>${money(b.item.price * b.n)}</b><button type="button" data-drop="${b.item.kind}" aria-label="Put it back">×</button></div>`).join("")}
+          <div class="vi-total"><span>Total</span><b>${money(total)}</b></div></div>
+        <p class="vi-ask">“${esc(`That's ${money(total)}. Cash or card?`)}”</p>
+        <div class="vi-pay">
+          <button type="button" data-pay="cash" ${w.cash >= total ? "" : "disabled"}><b>Cash</b><small>${money(w.cash)} on you</small></button>
+          <button type="button" data-pay="debit" ${w.debit !== null && w.debit >= total ? "" : "disabled"}><b>Debit card</b><small>${w.debit === null ? "not on you" : money(w.debit) + " in the bank"}</small></button>
+          <button type="button" data-pay="credit" ${w.credit !== null && w.credit >= total ? "" : "disabled"}><b>Credit card</b><small>${w.credit === null ? "not on you" : money(w.credit) + " available"}</small></button>
+        </div>` : `<p class="vi-line">Your basket is empty: pick things off the shelves first.</p>`;
+    } else if (counterTab === "pockets") {
+      const usable = c.pockets.filter((x) => x.use);
+      body = usable.length ? `<div class="vi-shelf">${usable.map((x) => `<div class="vi-item"><span class="vi-ico">${svg(x.icon)}</span><b>${esc(x.label)}</b><small>× ${x.qty}</small>
+          <span class="vi-qty"><button type="button" class="wide" data-eat="${x.slot}">${x.use === "scratch" ? "Scratch" : x.use === "heal" ? "Use" : x.use === "drink" ? "Drink" : "Eat"}</button></span></div>`).join("")}</div>`
+        : `<p class="vi-line">Nothing to eat or drink on you.</p>`;
+    } else {
+      const sellable = c.pockets.filter((x) => x.sell !== null);
+      body = sellable.length ? `<div class="vi-shelf">${sellable.map((x) => `<div class="vi-item"><span class="vi-ico">${svg(x.icon)}</span><b>${esc(x.label)}</b><small>× ${x.qty}</small>
+          <span class="vi-price">${money(x.sell!)}</span><span class="vi-qty"><button type="button" class="wide" data-sell="${x.slot}">Sell</button></span></div>`).join("")}</div>`
+        : `<p class="vi-line">Nothing on you they'd buy.</p>`;
+    }
+    showSheet(`<h4>${esc(tillThing?.label ?? "Till")}</h4>${tabRow2(tabs)}${said ? `<p class="vi-line ${bad ? "bad" : "good"}">${esc(said)}</p>` : ""}${body}`);
+    sheet.querySelectorAll<HTMLElement>("[data-ctab]").forEach((b) => b.addEventListener("click", () => { counterTab = b.dataset.ctab!; drawTill(); }));
+    sheet.querySelectorAll<HTMLElement>("[data-drop]").forEach((b) => b.addEventListener("click", () => { basket.delete(b.dataset.drop!); drawTill(); }));
+    sheet.querySelectorAll<HTMLElement>("[data-pay]").forEach((b) => b.addEventListener("click", () => void payBasket(b.dataset.pay!)));
+    sheet.querySelectorAll<HTMLElement>("[data-eat]").forEach((b) => b.addEventListener("click", () => void counterAct("eat", { slot: Number(b.dataset.eat) })));
+    sheet.querySelectorAll<HTMLElement>("[data-sell]").forEach((b) => b.addEventListener("click", () => void counterAct("sell", { slot: Number(b.dataset.sell) })));
+  }
+  const tabRow2 = (tabs: Array<[string, string]>): string => `<div class="vi-tabs">${tabs.map(([k, l]) => `<button type="button" data-ctab="${k}" class="${k === counterTab ? "on" : ""}">${l}</button>`).join("")}</div>`;
+  async function counterAct(action: string, body: Record<string, unknown>): Promise<void> {
+    sheet.querySelectorAll<HTMLButtonElement>("button").forEach((b) => { b.disabled = true; });
+    try {
+      counterData = await h.post<Counter>("/api/places/use", { place: p.id, action, ...body, key: h.key() });
+      h.onMoney(counterData.cash, counterData.bank); showMoney();
+      scene.say(action === "sell" ? "Pleasure doing business." : /JACKPOT|win/.test(counterData.line) ? "YES!" : action === "eat" ? "Mmm." : "OK.");
+      if (action === "sell") scene.staffSay(tillWho, "Here's your money.");
+      drawTill(counterData.line);
+    } catch (err) { drawTill(h.message(err), true); }
+  }
+  async function payBasket(how: string): Promise<void> {
+    sheet.querySelectorAll<HTMLButtonElement>("button").forEach((b) => { b.disabled = true; });
+    scene.say(how === "cash" ? "Cash." : "Card, please.");
+    const lines: string[] = [];
+    try {
+      for (const [kind, b] of [...basket.entries()]) {
+        counterData = await h.post<Counter>("/api/places/use", { place: p.id, action: "buy", kind, qty: b.n, pay: how, key: h.key() });
+        lines.push(counterData.line);
+        basket.delete(kind);
+        h.onMoney(counterData.cash, counterData.bank); showMoney();
+      }
+      window.setTimeout(() => scene.staffSay(tillWho, pickOne(["Thank you! Have a good one.", "Cheers! Bag?", "Thanks, come again."])), 300);
+      drawTill(lines.join(" "));
+    } catch (err) {
+      const m = h.message(err);
+      window.setTimeout(() => scene.staffSay(tillWho, /declined/.test(m) ? "Sorry, your card's been declined." : "Hmm, that didn't work."), 300);
+      drawTill((lines.length ? lines.join(" ") + " " : "") + m, true);
+    }
+  }
+
+  // ---- the pump (078): pick a vehicle, hold to pump, let go before it spills; pay by card at the pump or cash inside
+  interface PumpView { priceL: number; yesterday: number; spillMax: number; wallet: Wallet; vehicles: Array<{ id: number; name: string; class: string; tank: number; fuel: number }> }
+  let pumping = 0;
+  function pump(thing: Thing): void {
+    scene.say("Time to fill up.");
+    showSheet(`<h4>${esc(thing.label ?? "Pump")}</h4><p class="vi-line">One moment…</p>`);
+    void h.post<PumpView>("/api/places/use", { place: p.id, action: "pump", key: h.key() }).then((pv) => {
+      const up = pv.priceL - pv.yesterday;
+      const board = `<div class="vi-board"><span>Today</span><b>$${pv.priceL.toFixed(2)}<small>/L</small></b><em class="${up > 0 ? "up" : up < 0 ? "down" : ""}">${up > 0 ? "▲" : up < 0 ? "▼" : "="} $${Math.abs(up).toFixed(2)} on yesterday</em></div>`;
+      if (!pv.vehicles.length) { showSheet(`<h4>${esc(thing.label ?? "Pump")}</h4>${board}<p class="vi-line">You have no vehicle to fill up. Cars and vans are sold at car dealers.</p>`); return; }
+      const pick = (): void => {
+        showSheet(`<h4>${esc(thing.label ?? "Pump")}</h4>${board}<p class="vi-line">Which one are you filling up?</p>
+          <div class="vi-pay">${pv.vehicles.map((v) => `<button type="button" data-veh="${v.id}" ${v.fuel >= v.tank - 0.5 ? "disabled" : ""}><b>${esc(v.name)}</b><small>${v.fuel} of ${v.tank} L${v.fuel >= v.tank - 0.5 ? " · full" : ""}</small></button>`).join("")}</div>`);
+        sheet.querySelectorAll<HTMLElement>("[data-veh]").forEach((b) => b.addEventListener("click", () => fill(pv, pv.vehicles.find((v) => v.id === Number(b.dataset.veh))!, board)));
+      };
+      pick();
+    }, (err) => showSheet(`<h4>${esc(thing.label ?? "Pump")}</h4><p class="vi-line bad">${esc(h.message(err))}</p>`));
+  }
+  function fill(pv: PumpView, v: PumpView["vehicles"][number], board: string): void {
+    const room = v.tank - v.fuel, rate = Math.max(2.5, v.tank / 7);   // litres a second: an empty tank in about 7 s
+    let litres = 0, spilled = 0, holding = false, last = 0, done = false;
+    showSheet(`<h4>${esc(v.name)}</h4>${board}
+      <div class="vi-pump"><div class="vi-tank"><i class="had" style="width:${(v.fuel / v.tank) * 100}%"></i><i class="new" style="left:${(v.fuel / v.tank) * 100}%;width:0"></i><span class="full">FULL</span></div>
+        <div class="vi-meter"><div><small>Litres</small><b id="pm-l">0.0</b></div><div><small>Cost</small><b id="pm-c">$0.00</b></div></div>
+        <p class="vi-line" id="pm-say">Hold the nozzle to pump. Let go before it overflows!</p>
+        <button type="button" class="vi-hold" id="pm-hold">Hold to pump</button></div>`);
+    const holdBtn = sheet.querySelector<HTMLButtonElement>("#pm-hold")!, say = sheet.querySelector<HTMLElement>("#pm-say")!;
+    const newBar = sheet.querySelector<HTMLElement>(".vi-tank .new")!, tank = sheet.querySelector<HTMLElement>(".vi-tank")!;
+    const show = (): void => {
+      newBar.style.width = `${(Math.min(litres, room) / v.tank) * 100}%`;
+      sheet.querySelector("#pm-l")!.textContent = (litres + spilled).toFixed(1);
+      sheet.querySelector("#pm-c")!.textContent = "$" + ((litres + spilled) * pv.priceL).toFixed(2);
+    };
+    const tick = (now: number): void => {
+      if (!holding || done) return;
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      if (litres < room) { litres = Math.min(room, litres + rate * dt * (room - litres < rate * 0.6 ? 0.45 : 1)); }   // it slows as the tank fills
+      else { spilled = Math.min(pv.spillMax, spilled + rate * dt * 0.8); tank.classList.add("spill"); say.textContent = "It's overflowing! Let go!"; say.className = "vi-line bad"; }
+      show();
+      pumping = requestAnimationFrame(tick);
+    };
+    const start = (e: Event): void => { e.preventDefault(); if (done) return; holding = true; last = performance.now(); holdBtn.classList.add("on"); holdBtn.textContent = "Pumping…"; pumping = requestAnimationFrame(tick); };
+    const stop = (): void => {
+      if (!holding || done) return;
+      holding = false; cancelAnimationFrame(pumping); holdBtn.classList.remove("on"); holdBtn.textContent = "Hold to pump";
+      if (litres < 0.5) return;
+      done = true;
+      const full = litres >= room - 0.3;
+      const verdict = spilled > 0.05 ? `Oops: ${spilled.toFixed(1)} L on the ground, and you pay for it.` : full ? "Full tank, and not a drop spilled. Perfect!" : `${litres.toFixed(1)} L in. Good enough.`;
+      scene.say(spilled > 0.05 ? "Whoops." : full ? "Nailed it." : "That'll do.");
+      const cost = Math.max(1, Math.ceil((litres + spilled) * pv.priceL)), w = pv.wallet;
+      holdBtn.remove();
+      say.className = spilled > 0.05 ? "vi-line bad" : "vi-line good"; say.textContent = verdict;
+      sheet.querySelector(".vi-pump")!.insertAdjacentHTML("beforeend", `<p class="vi-ask">${money(cost)} to pay. Card at the pump, or cash inside?</p>
+        <div class="vi-pay">
+          <button type="button" data-fpay="debit" ${w.debit !== null && w.debit >= cost ? "" : "disabled"}><b>Debit card</b><small>${w.debit === null ? "not on you" : money(w.debit)}</small></button>
+          <button type="button" data-fpay="credit" ${w.credit !== null && w.credit >= cost ? "" : "disabled"}><b>Credit card</b><small>${w.credit === null ? "not on you" : money(w.credit) + " available"}</small></button>
+          <button type="button" data-fpay="cash" ${w.cash >= cost ? "" : "disabled"}><b>Cash inside</b><small>${money(w.cash)} on you</small></button></div>`);
+      sheet.querySelectorAll<HTMLButtonElement>("[data-fpay]").forEach((b) => b.addEventListener("click", async () => {
+        sheet.querySelectorAll<HTMLButtonElement>("[data-fpay]").forEach((x) => { x.disabled = true; });
+        try {
+          const r = await h.post<{ line: string; cash: number; bank: number }>("/api/places/use", { place: p.id, action: "fuel", vehicle: v.id, litres: +litres.toFixed(2), spilled: +spilled.toFixed(2), pay: b.dataset.fpay, key: h.key() });
+          h.onMoney(r.cash, r.bank); showMoney();
+          say.className = "vi-line good"; say.textContent = r.line;
+          if (b.dataset.fpay === "cash") window.setTimeout(() => scene.staffSay(0, "Pump paid, thanks!"), 300);
+          sheet.querySelector(".vi-ask")!.textContent = "Paid. Drive safe!";
+          sheet.querySelector(".vi-pay")?.remove();
+        } catch (err) {
+          say.className = "vi-line bad"; say.textContent = h.message(err);
+          sheet.querySelectorAll<HTMLButtonElement>("[data-fpay]").forEach((x) => { x.disabled = false; });
+        }
+      }));
+    };
+    holdBtn.addEventListener("pointerdown", start);
+    holdBtn.addEventListener("pointerup", stop);
+    holdBtn.addEventListener("pointerleave", stop);
+    holdBtn.addEventListener("pointercancel", stop);
+    holdBtn.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) start(e); });
+    holdBtn.addEventListener("keyup", (e) => { if (e.key === " " || e.key === "Enter") stop(); });
+  }
+
   async function go(g: string): Promise<void> {
     if (g === "shop") { leave(); h.openShop?.(p.id); return; }
+    if (g === "till") {   // from the shelves to the till: walk over, then pay
+      const t = room.things.find((x) => x.use === "till");
+      if (t) { sheet.hidden = true; scene.walkTo?.(t); }
+      return;
+    }
     if (g === "phone") { leave(); h.openPhone?.(); return; }
     if (g.startsWith("menu:")) { leave(); h.openMenu(g.slice(5)); return; }
     if (g === "look") { void act("look"); return; }
@@ -545,6 +781,44 @@ function injectStyles(): void {
 #visit .vi-acts button { flex: 1; height: 40px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.07);
   color: #eee; font-weight: 600; cursor: pointer; }
 #visit .vi-acts button.gold { background: linear-gradient(#d9b85a, #b8952f); color: #1a1408; border-color: #e2c46c; }
+#visit .vi-acts button:disabled { opacity: .45; cursor: default; }
+#visit .vi-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; max-height: 46vh; overflow: auto; margin: 8px 0 10px; padding-right: 2px; }
+#visit .vi-item { display: grid; grid-template-columns: 36px 1fr auto; grid-template-rows: auto auto auto; column-gap: 8px; align-items: center; padding: 8px; border-radius: 10px;
+  background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .1); }
+#visit .vi-item.in { border-color: #c9a84a; background: rgba(201, 168, 74, .1); }
+#visit .vi-item .vi-ico { grid-row: 1 / span 3; }
+#visit .vi-item b { font-size: 13px; color: #f2ead8; }
+#visit .vi-item small { grid-column: 2 / span 2; font-size: 11px; color: #a9a294; min-height: 14px; }
+#visit .vi-ico { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 8px; background: rgba(255, 255, 255, .08); }
+#visit .vi-ico svg { width: 22px; height: 22px; fill: none; stroke: #e8dcc0; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+#visit .vi-price { font-weight: 700; color: #e8cf7a; font-size: 13px; text-align: right; }
+#visit .vi-qty { grid-column: 2 / span 2; display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
+#visit .vi-qty i { font-style: normal; min-width: 16px; text-align: center; font-weight: 700; }
+#visit .vi-qty button { width: 30px; height: 28px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, .18); background: rgba(255, 255, 255, .08); color: #f2ead8; font-size: 16px; cursor: pointer; }
+#visit .vi-qty button.wide { width: auto; padding: 0 12px; font-size: 13px; background: linear-gradient(#d9b85a, #b8952f); color: #1a1408; border-color: #e2c46c; }
+#visit .vi-qty button:disabled { opacity: .35; cursor: default; }
+#visit .vi-bill { margin: 8px 0; border-radius: 10px; background: #f4efe2; color: #2a2420; padding: 8px 10px; font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+#visit .vi-bill > div { display: grid; grid-template-columns: 28px 1fr auto 24px; gap: 8px; align-items: center; padding: 3px 0; border-bottom: 1px dashed #c9bfa8; }
+#visit .vi-bill .vi-ico { width: 26px; height: 26px; background: #e4dccb; } #visit .vi-bill .vi-ico svg { stroke: #2a2420; width: 18px; height: 18px; }
+#visit .vi-bill button { border: 0; background: none; color: #8c1f2a; font-size: 16px; cursor: pointer; }
+#visit .vi-bill .vi-total { display: flex; justify-content: space-between; border: 0; padding-top: 6px; font-size: 15px; }
+#visit .vi-ask { margin: 8px 0 6px; font-style: italic; color: #e8dcc0; }
+#visit .vi-pay { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+#visit .vi-pay button { display: grid; gap: 2px; padding: 10px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .16); background: rgba(255, 255, 255, .07); color: #f2ead8; cursor: pointer; text-align: left; }
+#visit .vi-pay button:not(:disabled):hover { border-color: #c9a84a; background: rgba(201, 168, 74, .14); }
+#visit .vi-pay button small { color: #a9a294; font-size: 11px; } #visit .vi-pay button:disabled { opacity: .4; cursor: default; }
+#visit .vi-board { display: flex; align-items: baseline; gap: 10px; margin: 6px 0 8px; padding: 8px 12px; border-radius: 10px; background: #111; border: 2px solid #e8b23a; font-family: ui-monospace, Menlo, monospace; }
+#visit .vi-board span { color: #e8b23a; font-size: 12px; text-transform: uppercase; } #visit .vi-board b { color: #ff5a4a; font-size: 22px; } #visit .vi-board b small { font-size: 12px; color: #ff9a8a; }
+#visit .vi-board em { font-style: normal; font-size: 12px; color: #a9a294; } #visit .vi-board em.up { color: #ff8a7a; } #visit .vi-board em.down { color: #7fd6a0; }
+#visit .vi-pump { display: grid; gap: 10px; }
+#visit .vi-tank { position: relative; height: 34px; border-radius: 10px; background: #1a1d23; border: 2px solid #3a3e45; overflow: hidden; }
+#visit .vi-tank i { position: absolute; top: 0; bottom: 0; } #visit .vi-tank .had { left: 0; background: #5a6068; } #visit .vi-tank .new { background: linear-gradient(90deg, #3fae6a, #7fd6a0); }
+#visit .vi-tank .full { position: absolute; right: 6px; top: 8px; font-size: 11px; font-weight: 700; color: #a9a294; }
+#visit .vi-tank.spill { border-color: #d04a3a; animation: vi-spill .3s infinite alternate; } @keyframes vi-spill { to { box-shadow: 0 0 12px rgba(208, 74, 58, .8); } }
+#visit .vi-meter { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } #visit .vi-meter div { padding: 8px 10px; border-radius: 10px; background: #0d1a12; font-family: ui-monospace, Menlo, monospace; }
+#visit .vi-meter small { display: block; color: #6fa883; font-size: 11px; } #visit .vi-meter b { color: #7fffaa; font-size: 22px; }
+#visit .vi-hold { height: 56px; border-radius: 14px; border: 2px solid #e2c46c; background: linear-gradient(#d9b85a, #b8952f); color: #1a1408; font-weight: 800; font-size: 16px; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
+#visit .vi-hold.on { background: linear-gradient(#7fd6a0, #3fae6a); border-color: #9fe6b8; transform: scale(.98); }
 #visit button:disabled { opacity: 0.55; cursor: default; }
 @media (max-width: 640px) {
   #visit .vi-box { width: 98vw; height: 88vh; border-radius: 16px; }

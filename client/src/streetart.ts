@@ -148,7 +148,9 @@ export function vehicle(a: Art, x: number, y: number, dir: number, kind: Vehicle
   poly(c, [P(x1, y0 + 0.05, base), P(x1, y1 - 0.05, base), P(x1, y1 - 0.05, base + 0.1), P(x1, y0 + 0.05, base + 0.1)]); c.fillStyle = "#2a2a2c"; c.fill();
   for (const k of kind === "bus" ? [0.18, 0.78] : [0.22, 0.78]) {
     const [wx, wy] = P(x0 + k * len, y1, base);
-    const rx = a.TW * (kind === "bus" ? 0.13 : 0.11), ry = a.TH * 0.2;
+    // (a car drawn squashed to its true height, rooms.ts and walkgame.ts, has wheels in proportion)
+    const squash = Math.sqrt(Math.min(1, (a.ZH / a.TH) / (34 / 32)));
+    const rx = a.TW * (kind === "bus" ? 0.13 : 0.11) * squash, ry = a.TH * 0.2 * squash;
     c.fillStyle = "#121214"; c.beginPath(); c.ellipse(wx, wy, rx, ry, 0, 0, Math.PI * 2); c.fill();
     c.fillStyle = "#a8aeb4"; c.beginPath(); c.ellipse(wx, wy, rx * 0.45, ry * 0.45, 0, 0, Math.PI * 2); c.fill();
   }
