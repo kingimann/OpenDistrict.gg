@@ -8,6 +8,7 @@ export OPENWAR_DB_PASSWORD=${OPENWAR_DB_PASSWORD:-openwar_dev} OPENWAR_DB_NAME=o
        OPENWAR_AUTH_BURST=100 OPENWAR_STATIC=client OPENWAR_MIGRATIONS=server/migrations OPENWAR_WORKERS=96   # many pages, each holding a live stream
 OUT=${UI_TEST_OUT:-$(mktemp -d)}
 PSQL() { PGOPTIONS="-c search_path=openwar,public" PGPASSWORD=${CHECK_PASSWORD:-openwar_dev} psql -qtA -h 127.0.0.1 -U openwar openwar_test -c "$1"; }
+PSQL "UPDATE settings SET value = '0' WHERE key = 'phone.starter_tier'" >/dev/null   # no starter phone (069): the browser tests start from no phone
 ./build/openwar-server > "$OUT/server.log" 2>&1 & SERVER=$!
 trap 'kill $SERVER 2>/dev/null' EXIT
 for i in $(seq 50); do curl -s -m1 http://127.0.0.1:18080/healthz >/dev/null && break; sleep 0.1; done

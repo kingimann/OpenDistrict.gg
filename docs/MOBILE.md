@@ -40,3 +40,10 @@ bottom sheet covers the map's.
 
 Before, each button was fixed at its own height on the screen. Hidden ones left holes, they came in no order, and the
 zoom buttons alone moved aside for the panel.
+
+## The inventory on a phone
+
+The pockets are the hotbar's cells, so the floating hotbar is hidden while the inventory is open. Before, it covered
+the pockets. The figure is smaller (at most 240 px, 30% of the height), so the pockets and the clothes with room show
+without scrolling, even with Safari's bars. The tip names what a touch screen does: hold, then drag to move; hold
+still for the menu (turn, split, drop).

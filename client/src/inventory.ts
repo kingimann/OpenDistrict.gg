@@ -321,7 +321,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
               ${styling ? styleHtml() : ""}</figure>
             <div class="eqs">${EQUIP.slice(3).map(([s, , l]) => cell(me, s, l)).join("")}</div></div>
           <div class="inv-bag"><div class="inv-secs">${me.sections.map((q) => `<div class="inv-sec${q.equip ? "" : " pockets"}"><h5>${esc(q.label)}<small>${q.cols}×${q.rows}</small></h5>${gridHtml(me, q)}</div>`).join("")}</div>
-          <p class="inv-tip">Drag to move · <kbd>R</kbd> while dragging turns it · right-click for more</p>
+          <p class="inv-tip">${matchMedia("(pointer: coarse)").matches ? "Hold, then drag to move · hold still for more (turn, split, drop)" : "Drag to move · <kbd>R</kbd> while dragging turns it · right-click for more"}</p>
           <div class="inv-drop" data-drop="ground">Drop here to leave it on the ground</div>
           <p class="inv-line" id="inv-line">${esc(view.line ?? "")}</p></div></section>`;
     if (other) {

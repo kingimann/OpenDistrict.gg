@@ -93,23 +93,31 @@ const fail = (m) => { throw new Error(m); };
       await p.waitForFunction(() => !document.querySelector('#hotbar .thing[data-slot="1"]'), null, { timeout: 10000 });
       console.log(dev, 'cap worn:', item(id, -1));
       if (item(id, -1) !== 'cap 1') fail('the cap was not put on');
-      // drag from the bar into the open inventory, and back
-      await p.click(await invBtn()); await p.waitForSelector('#inv:not([hidden]) .grid');
-      const last = 5;   // the last pocket, in the open inventory (067: the pockets are the hotbar)
-      await dragTo('#hotbar .thing[data-slot="0"]', `#inv .inv-me .grid .slot[data-slot="${last}"]`);
-      await p.waitForFunction((s) => !!document.querySelector(`#inv .inv-me .grid .thing[data-slot="${s}"]`), last, { timeout: 10000 });
-      console.log(dev, 'dragged to the inventory:', item(id, last), '| hotbar slot 1 empty:', !(await p.$('#hotbar .thing[data-slot="0"]')));
-      await p.screenshot({ path: `${out}/hotbar-2-inventory-${dev}.png` });
-      await p.$eval('#inv .inv-sec.pockets', (e) => e.scrollIntoView({ block: 'center' }));   // (a phone: clear of the hotbar)
-      await dragTo(`#inv .inv-me .grid .thing[data-slot="${last}"]`, '#hotbar .slot[data-slot="2"]');
-      await p.waitForSelector('#hotbar .thing[data-slot="2"]', { timeout: 10000 });
-      console.log(dev, 'and back onto the bar:', item(id, 2));
-      if (item(id, 2) !== 'water 2') fail('the drag back onto the hotbar did not move it');
-      // (a phone: Chrome's touch emulation drops the first click after these two scripted drags in a row; each drag on
-      // its own, followed by a tap, clicks normally, checked separately, so a second tap here is the emulation's)
-      await tap(await closeBtn()); await p.waitForTimeout(600);
-      if (cdp && !(await p.$eval('#gm', (e) => e.hidden))) await tap(await closeBtn());
-      await p.waitForSelector('#inv', { state: 'hidden' });
+      // drag from the bar into the open inventory, and back (a desktop: on a phone the floating bar is hidden in the
+      // inventory, whose pockets are its cells, so there is nothing to drag between)
+      if (dev === 'phone') {
+        await p.click(await invBtn()); await p.waitForSelector('#inv:not([hidden]) .grid');
+        if (await p.isVisible('#hotbar')) fail('the floating hotbar should be hidden in the inventory on a phone');
+        console.log(dev, 'in the inventory: the floating hotbar is hidden (the pockets are its cells)');
+        await tap(await closeBtn()); await p.waitForSelector('#inv', { state: 'hidden' });
+      } else {
+        await p.click(await invBtn()); await p.waitForSelector('#inv:not([hidden]) .grid');
+        const last = 5;   // the last pocket, in the open inventory (067: the pockets are the hotbar)
+        await dragTo('#hotbar .thing[data-slot="0"]', `#inv .inv-me .grid .slot[data-slot="${last}"]`);
+        await p.waitForFunction((s) => !!document.querySelector(`#inv .inv-me .grid .thing[data-slot="${s}"]`), last, { timeout: 10000 });
+        console.log(dev, 'dragged to the inventory:', item(id, last), '| hotbar slot 1 empty:', !(await p.$('#hotbar .thing[data-slot="0"]')));
+        await p.screenshot({ path: `${out}/hotbar-2-inventory-${dev}.png` });
+        await p.$eval('#inv .inv-sec.pockets', (e) => e.scrollIntoView({ block: 'center' }));   // (a phone: clear of the hotbar)
+        await dragTo(`#inv .inv-me .grid .thing[data-slot="${last}"]`, '#hotbar .slot[data-slot="2"]');
+        await p.waitForSelector('#hotbar .thing[data-slot="2"]', { timeout: 10000 });
+        console.log(dev, 'and back onto the bar:', item(id, 2));
+        if (item(id, 2) !== 'water 2') fail('the drag back onto the hotbar did not move it');
+        // (a phone: Chrome's touch emulation drops the first click after these two scripted drags in a row; each drag on
+        // its own, followed by a tap, clicks normally, checked separately, so a second tap here is the emulation's)
+        await tap(await closeBtn()); await p.waitForTimeout(600);
+        if (cdp && !(await p.$eval('#gm', (e) => e.hidden))) await tap(await closeBtn());
+        await p.waitForSelector('#inv', { state: 'hidden' });
+      }
       // the colour key: in the map key panel now
       await tap('#btn-legend');
       await p.waitForSelector('#placelegend:not([hidden]) #legend');

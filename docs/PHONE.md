@@ -19,6 +19,15 @@ phone's name within two letters of a brand.
 The keypad phones show a menu list: tap a row, or use the keypad (up, down, OK; Back; the red key goes home) or the
 keyboard's arrows, Enter and Escape. The smartphones show a grid of apps.
 
+## A starter phone (migration 069)
+
+Every new player starts with a flip phone. It is free, sits in the first pocket, and comes with its own number and a
+welcome text from the network. It is given once: by `phone_starter`, when the player's inventory is first made
+(`inv_player`), which a trigger on `players` does at sign-up. Players who never had a phone got one when 069 was
+applied. A player with no room in their pockets gets none, and can still buy one. The model is a setting:
+`phone.starter_tier` is 1 (the flip phone), and 0 turns starter phones off. The tests that start from no phone set
+it to 0.
+
 ## Rules (all on the server)
 
 * **Buying** in person at a phone shop (029's places of kind `phone`, within `places.reach_m` and open; migration 033).

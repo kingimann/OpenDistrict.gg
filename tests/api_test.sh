@@ -23,6 +23,7 @@ PSQL "DROP SCHEMA IF EXISTS openwar CASCADE" 2>/dev/null
 [ -x build/openwar-mapper ] || { echo "build build/openwar-mapper first"; exit 1; }
 PUBLIC_BEFORE=$(PSQL "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public'")
 ./build/openwar-server migrate >/dev/null || { echo "migrate failed"; exit 1; }
+PSQL "UPDATE settings SET value = '0' WHERE key = 'phone.starter_tier'" >/dev/null   # no starter phone (069): these start from no phone
 # The older economy checks below were written for the first economy ($250,000 to start, buying from level 1). Migration
 # 018 (the start: $5,000, renting first, buying unlocks later) is checked in its own section, which puts its values back.
 OLD_LEVELS="UPDATE categories SET min_level = CASE code WHEN 'house' THEN 1 WHEN 'retail' THEN 1 WHEN 'vacant' THEN 1 WHEN 'apartment' THEN 2 WHEN 'restaurant' THEN 2 WHEN 'office' THEN 3 WHEN 'warehouse' THEN 3 WHEN 'factory' THEN 4 WHEN 'hotel' THEN 5 WHEN 'nightclub' THEN 6 WHEN 'complex' THEN 7 WHEN 'casino' THEN 8 END"
