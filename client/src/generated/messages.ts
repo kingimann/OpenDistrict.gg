@@ -784,6 +784,7 @@ export interface PartyStatus {
   line: string | null;
   cash: number;
   bonus: PartyBonus | null;
+  giftable: number;
 }
 export interface TrainingStat {
   stat: string;

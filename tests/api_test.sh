@@ -833,10 +833,20 @@ ok "$(pt "$A1" waypoint '{"lon":-79.384,"lat":43.6501,"label":"The <b>corner</b>
 ok "$(curl -s $B/api/party/status -H "$A2" | jq -c '.party.waypoint.lon')" "-79.384" "the others see it"
 # giving, in person
 PSQL "UPDATE players SET cash = 1000 WHERE id IN ($I1, $I2); UPDATE players SET created_at = now() - interval '30 days' WHERE id IN ($I1, $I2)" >/dev/null
+# 081: only money earned can be given, never the starting money
+ok "$(PSQL "SELECT earned FROM players WHERE id = $I1")" "0" "the starting money is not counted as earned"
+ok "$(pt "$A1" give "{\"to\":$I2,\"cash\":10}" | jq -r .error)" "you can only give money you have earned: the money you started with stays yours" "the starting money cannot be given away"
+PSQL "SELECT api_credit($I1, 600, 'job', NULL); SELECT money_to_bank($I1, 400, 'income', NULL); SELECT money_to_bank($I1, 900, 'loan', NULL); SELECT api_credit($I1, 50, 'gift_in', NULL); UPDATE players SET cash = 1000 WHERE id = $I1" >/dev/null
+ok "$(PSQL "SELECT earned FROM players WHERE id = $I1")" "1000" "wages and income count as earned (cash and bank), a loan and a gift do not"
+ok "$(curl -s $B/api/party/status -H "$A1" | jq .giftable)" "1000" "the party says how much may be given"
+ok "$(pt "$A1" give "{\"to\":$I2,\"cash\":1001}" | jq -r .error)" 'you can only give money you have earned: $1000 more at most (the money you started with stays yours)' "no more than was earned"
+PSQL "UPDATE players SET earned = 6000 WHERE id = $I1" >/dev/null
 R=$(pt "$A1" give "{\"to\":$I2,\"cash\":250}"); echo "$R" | keep PartyStatus
 ok "$(echo "$R" | jq -c '[.line, .cash]')" '["You gave amigo2 $250.",750]' "cash to a party member in person"
 ok "$(curl -s $B/api/me -H "$A2" | jq .cash)" "1250" "they have it"
 ok "$(PSQL "SELECT count(*) FROM party_gives WHERE from_id = $I1 AND to_id = $I2 AND cash = 250")" "1" "every gift is logged"
+ok "$(echo "$R" | jq .giftable)" "5750" "what was given comes off what may be given"
+ok "$(PSQL "SELECT earned FROM players WHERE id = $I2")" "0" "money received is not earned: it cannot be passed on"
 ok "$(pt "$A1" give "{\"to\":$I2,\"cash\":5001}" | jq -r .error)" 'at most $5000 at a time' "capped per gift"
 ok "$(pt "$A1" give "{\"to\":$I2,\"cash\":800}" | jq -r .error)" "you do not have that much on you" "only what you have"
 PSQL "UPDATE players SET loc = ST_SetSRID(ST_MakePoint(-79.3830, 43.6498), 4326) WHERE id = $I2" >/dev/null
@@ -846,7 +856,7 @@ PSQL "UPDATE players SET loc = ST_SetSRID(ST_MakePoint(-79.3852, 43.6498), 4326)
 INV1=$(PSQL "SELECT inv_player($I1)"); PSQL "INSERT INTO inv_items (inventory_id, slot, kind, qty) VALUES ($INV1, 0, 'watch', 1)" >/dev/null
 ok "$(pt "$A1" give "{\"to\":$I2,\"slot\":0}" | jq -r .line)" "You gave amigo2 Wristwatch." "a thing from your pockets"
 ok "$(PSQL "SELECT count(*) FROM inv_items i JOIN inventories v ON v.id = i.inventory_id WHERE v.player_id = $I2 AND i.kind = 'watch'")" "1" "now in theirs"
-PSQL "UPDATE settings SET value = '100' WHERE key = 'give.new_account_flag'; UPDATE players SET created_at = now() WHERE id = $I2" >/dev/null
+PSQL "UPDATE settings SET value = '100' WHERE key = 'give.new_account_flag'; UPDATE players SET created_at = now(), earned = 1000 WHERE id = $I2" >/dev/null
 pt "$A2" give "{\"to\":$I1,\"cash\":150}" >/dev/null
 ok "$(PSQL "SELECT count(*) FROM ac_evidence WHERE player_id = $I2 AND kind = 'EconomyDelta' AND detail LIKE 'new account gave%'")" "1" "a new account handing out money: noted for anti-cheat"
 PSQL "UPDATE settings SET value = '2000' WHERE key = 'give.new_account_flag'; UPDATE settings SET value = '300' WHERE key = 'give.daily_cash'" >/dev/null
