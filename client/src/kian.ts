@@ -16,6 +16,7 @@ export const FIGURE_BOX = { x: 22, y: 10, w: 276, h: 626 };
 import { LOOK_PARTS, LOOK_TONES, LOOK_LABEL, PRESETS, KEYS, choices, cleanLook as clean, type Look } from "./wardrobe.js";
 export { LOOK_PARTS, LOOK_TONES, LOOK_LABEL, PRESETS };
 export type KianLook = Look;
+import { applyWear, worn, wearKey, type Wear } from "./wear.js";
 export const cleanLook = (x: unknown): KianLook => clean(x);
 export function randomLook(): KianLook {
   const out: KianLook = {};
@@ -193,6 +194,73 @@ export interface Sprites {
   walk8?: HTMLCanvasElement[][] | undefined; stand8?: HTMLCanvasElement[] | undefined; w8?: number | undefined;
   clips?: Partial<Record<string, HTMLImageElement>> | undefined;   // the combat and action sheets loaded for this body
   body?: string | undefined;                                         // "male", "female" or "zombie" (which sheets)
+  // the clothes' wear (wear.ts): masks by clip, the wear and its cache key; the walk's source sheets, to cut again
+  wear?: Wear | null | undefined; wearK?: string | undefined; masks?: Partial<Record<string, HTMLImageElement>> | undefined;
+  src8?: { walk: HTMLImageElement | HTMLCanvasElement; stand: HTMLImageElement | HTMLCanvasElement; walk0: HTMLImageElement; stand0: HTMLImageElement; h: number } | undefined;
+}
+
+// ---- wear (owner's "OpenDistrict-Wear" pack): a worn character's clips are drawn from cells made once for each wear
+// (the sheet's cell and its mask's, through applyWear), at two thirds of the sheet's size, the most recent kept
+const WEAR_CELL = 196, wornCells = new Map<string, HTMLCanvasElement>(), WEAR_KEEP = 320;
+function wornCell(s: Sprites, clip: string, im: CanvasImageSource, mask: HTMLImageElement, col: number, row: number): HTMLCanvasElement {
+  const key = `${s.body}:${clip}:${row}:${col}:${s.wearK}`;
+  let cv = wornCells.get(key);
+  if (cv) { wornCells.delete(key); wornCells.set(key, cv); return cv; }   // (most recently used last)
+  cv = layer(WEAR_CELL, WEAR_CELL);
+  const cx = cv.getContext("2d", { willReadFrequently: true })!;
+  cx.imageSmoothingQuality = "high";
+  cx.drawImage(im, col * C8_CELL, row * C8_CELL, C8_CELL, C8_CELL, 0, 0, WEAR_CELL, WEAR_CELL);
+  const mk = layer(WEAR_CELL, WEAR_CELL), mx = mk.getContext("2d", { willReadFrequently: true })!;
+  mx.imageSmoothingEnabled = false;   // (the mask is data: nearest)
+  mx.drawImage(mask, col * C8_CELL, row * C8_CELL, C8_CELL, C8_CELL, 0, 0, WEAR_CELL, WEAR_CELL);
+  const px = cx.getImageData(0, 0, WEAR_CELL, WEAR_CELL);
+  px.data.set(applyWear(px.data, mx.getImageData(0, 0, WEAR_CELL, WEAR_CELL).data, s.wear!));
+  cx.putImageData(px, 0, 0);
+  wornCells.set(key, cv);
+  if (wornCells.size > WEAR_KEEP) wornCells.delete(wornCells.keys().next().value!);
+  return cv;
+}
+// A whole sheet worn (the walk and the stand: small, cut into frames afterwards)
+function wornSheet(im: HTMLImageElement, mask: HTMLImageElement, w: Wear): HTMLCanvasElement {
+  const cv = layer(im.naturalWidth, im.naturalHeight), cx = cv.getContext("2d", { willReadFrequently: true })!;
+  cx.drawImage(im, 0, 0);
+  const mk = layer(im.naturalWidth, im.naturalHeight), mx = mk.getContext("2d", { willReadFrequently: true })!;
+  mx.imageSmoothingEnabled = false; mx.drawImage(mask, 0, 0, im.naturalWidth, im.naturalHeight);
+  const px = cx.getImageData(0, 0, cv.width, cv.height);
+  px.data.set(applyWear(px.data, mx.getImageData(0, 0, cv.width, cv.height).data, w));
+  cx.putImageData(px, 0, 0);
+  return cv;
+}
+// Puts wear on a character's clothes (null: as new). Loads the masks it needs (once); the walk and stand are cut
+// again from worn sheets; the clips are worn as they are drawn.
+export async function setWear(s: Sprites, w: Wear | null): Promise<void> {
+  if (!worn(w)) { if (s.wear && s.src8) slice8(s, s.src8.walk0, s.src8.stand0); s.wear = null; s.wearK = undefined; return; }
+  const k = wearKey(w!);
+  if (k === s.wearK) return;
+  const body = s.body ?? "male";
+  const names = [...Object.keys(s.clips ?? {}), "walk", "stand"].filter((n) => !(s.masks && n in s.masks));
+  const got = await Promise.all(names.map((n) => picture(`${body}-${n}-wear`).catch(() => null)));
+  s.masks ??= {};
+  names.forEach((n, i) => { if (got[i]) s.masks![n] = got[i]!; });
+  s.wear = w; s.wearK = k;
+  if (s.src8 && s.masks.walk && s.masks.stand) slice8(s, wornSheet(s.src8.walk0, s.masks.walk, w!), wornSheet(s.src8.stand0, s.masks.stand, w!));
+}
+function slice8(s: Sprites, walk: HTMLImageElement | HTMLCanvasElement, stand: HTMLImageElement | HTMLCanvasElement): void {
+  if (!s.src8) return;
+  const h = s.src8.h, sc = h / FIGURE_BOX.h, kk = OLD_FIGURE * sc / W8_FIGURE, w8 = Math.round(W8_CELL_W * kk);
+  const feetY = (FEET_Y - FIGURE_BOX.y) * sc;
+  const cell = (im: HTMLImageElement | HTMLCanvasElement, col: number, row: number): HTMLCanvasElement => {
+    const cv = layer(w8, h), cx = cv.getContext("2d")!;
+    cx.imageSmoothingQuality = "high";
+    cx.drawImage(im, col * W8_CELL_W, row * W8_CELL_H, W8_CELL_W, W8_CELL_H, w8 / 2 - W8_FEET_X * kk, feetY - W8_FEET_Y * kk, W8_CELL_W * kk, W8_CELL_H * kk);
+    return cv;
+  };
+  s.walk8 = []; s.stand8 = []; s.w8 = w8;
+  for (let r = 0; r < 8; r++) {
+    s.walk8.push(Array.from({ length: 8 }, (_, c) => cell(walk, c, r)));
+    s.stand8.push(cell(stand, 0, r));
+  }
+  s.src8.walk = walk; s.src8.stand = stand;
 }
 
 // Draws frame `frame` of a combat clip facing `row`, for a figure drawn h tall whose picture's top-left is at
@@ -204,7 +272,9 @@ export function drawClip(ctx: CanvasRenderingContext2D, s: Sprites, clip: string
   const f = Math.max(0, Math.min(n - 1, Math.floor(frame)));
   const k = OLD_FIGURE * h / (FIGURE_BOX.h * W8_FIGURE);           // sheet pixels to the screen
   const feetY = top + (FEET_Y - FIGURE_BOX.y) * h / FIGURE_BOX.h;   // where the walk's feet are drawn
-  ctx.drawImage(im, f * C8_CELL, row * C8_CELL, C8_CELL, C8_CELL, cx - C8_FEET_X * k, feetY - C8_FEET_Y * k, C8_CELL * k, C8_CELL * k);
+  const mask = s.wear ? s.masks?.[clip] : undefined;
+  if (mask && mask.naturalWidth) ctx.drawImage(wornCell(s, clip, im, mask, f, row), cx - C8_FEET_X * k, feetY - C8_FEET_Y * k, C8_CELL * k, C8_CELL * k);
+  else ctx.drawImage(im, f * C8_CELL, row * C8_CELL, C8_CELL, C8_CELL, cx - C8_FEET_X * k, feetY - C8_FEET_Y * k, C8_CELL * k, C8_CELL * k);
   return true;
 }
 export async function sprites(look: KianLook, h: number, frames = 8): Promise<Sprites> {
@@ -234,6 +304,7 @@ export async function sprites(look: KianLook, h: number, frames = 8): Promise<Sp
       out.clips = {};
       names.forEach((n, i) => { if (got[i]) out.clips![n] = got[i]!; });
       const a = await loadWalk8(body).catch(() => null);
+      if (a) out.src8 = { walk: a.walk, stand: a.stand, walk0: a.walk, stand0: a.stand, h };
       if (a) {
         // the same scale and feet as the snaps: feet (FEET_Y - box top) down an h-tall picture, centred
         const sc = h / FIGURE_BOX.h, kk = OLD_FIGURE * sc / W8_FIGURE, w8 = Math.round(W8_CELL_W * kk);
