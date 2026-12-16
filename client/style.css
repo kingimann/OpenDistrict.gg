@@ -845,3 +845,7 @@ html body #more { background: rgba(14, 18, 26, 0.72); -webkit-backdrop-filter: b
 html body #more header { background: rgba(20, 26, 36, 0.6); border-bottom: 1px solid rgba(255, 255, 255, 0.12); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
 html body #more h2 { font-family: var(--sans); font-weight: 700; color: #fff; }
 html body #game.errand { background: rgba(10, 14, 20, 0.8); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+/* the XP bar under the level (090): how far to the next level */
+#stat-level { position: relative; }
+#stat-level .lvl-bar { position: absolute; left: 0; right: 0; bottom: -5px; height: 3px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+#stat-level .lvl-bar u { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--gold), var(--gold-hi)); }
