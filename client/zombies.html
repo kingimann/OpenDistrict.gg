@@ -40,6 +40,31 @@ html, body { margin: 0; height: 100%; background: #0d0f13; }
 #bd-loading .bl-bar span { display: block; height: 100%; width: 4%; border-radius: 4px; background: linear-gradient(90deg, #c99a2e, #ecc865); transition: width .4s; }
 #bd-loading .bl-tip { font-size: 12px; color: #b9b2a2; text-align: left; min-height: 3em; }
 #bd-loading .bl-tip b { color: #ff9a90; letter-spacing: .08em; font-size: 10px; margin-right: 4px; }
+/* the lobby (extract/zombielobby.ts): the map, the mode, who you play with */
+.zl { position: fixed; inset: 0; z-index: 110; display: grid; place-items: center; overflow: auto; padding: 18px 12px; box-sizing: border-box;
+  background: radial-gradient(ellipse at 50% 20%, #2a1d1d, #0d0f13 70%); color: #f2ead8; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.zl-card { width: min(760px, 100%); background: rgba(14,16,21,.92); border: 1px solid rgba(212,168,67,.35); border-radius: 18px; padding: 18px 18px 16px; box-sizing: border-box; }
+.zl header { display: flex; gap: 12px; align-items: flex-start; }
+.zl-icon { font-size: 34px; line-height: 1; }
+.zl h1 { margin: 0; font: 700 24px Georgia, serif; letter-spacing: .04em; }
+.zl header p { margin: 2px 0 0; color: #b9b2a2; font-size: 13px; }
+.zl-x { margin-left: auto; color: #b9b2a2; text-decoration: none; font-size: 26px; line-height: 1; padding: 0 4px; }
+.zl h2 { margin: 16px 0 8px; font-size: 11px; letter-spacing: .22em; text-transform: uppercase; color: #ff9a90; }
+.zl button { font: inherit; color: inherit; cursor: pointer; }
+.zl-maps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.zl-map { display: grid; gap: 3px; text-align: left; padding: 8px; border-radius: 12px; border: 2px solid rgba(255,255,255,.08); background: rgba(255,255,255,.03); }
+.zl-map img { width: 100%; height: auto; aspect-ratio: 480 / 307; object-fit: cover; border-radius: 8px; display: block; margin-bottom: 4px; }
+.zl-map b { font-size: 15px; } .zl-map small { color: #b9b2a2; font-size: 12px; } .zl-map em { font-style: normal; color: #e8cf7a; font-size: 12px; }
+.zl-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+.zl-opt { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 12px; border: 2px solid rgba(255,255,255,.08); background: rgba(255,255,255,.03); }
+.zl-opt small { color: #b9b2a2; font-size: 12px; }
+.zl-opt:disabled { opacity: .45; cursor: default; }
+.zl-map.on, .zl-opt.on { border-color: #d4a843; background: rgba(212,168,67,.12); }
+.zl-link { display: flex; gap: 8px; margin-top: 10px; }
+.zl-link input { flex: 1; min-width: 0; background: #0b0d11; color: #d8d0bf; border: 1px solid rgba(255,255,255,.14); border-radius: 10px; padding: 8px 10px; font: 12px ui-monospace, monospace; }
+.zl-link button { border: 1px solid rgba(212,168,67,.5); background: transparent; border-radius: 10px; padding: 0 14px; }
+.zl-go { width: 100%; margin-top: 16px; padding: 13px; border: 0; border-radius: 12px; background: linear-gradient(90deg, #c99a2e, #ecc865); color: #1b1408 !important; font-weight: 800 !important; font-size: 16px !important; letter-spacing: .04em; }
+@media (max-width: 560px) { .zl-maps { grid-template-columns: 1fr 1fr; } .zl-map small { display: none; } .zl h1 { font-size: 20px; } .zl-card { padding: 14px 12px; } }
 </style>
 </head>
 <body>

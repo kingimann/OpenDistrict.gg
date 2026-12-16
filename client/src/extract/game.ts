@@ -461,7 +461,8 @@ export interface RaidServer {
 export interface ExtractHooks { look: KianLook; name: string; onClose(): void; onDone?(result: { extracted: boolean; loot: Item[] }): void; server?: RaidServer | null; mode?: "raid" | "waves" | "duel"; sandbox?: boolean;
   // multiplayer (owner: "improve the multiplayer"): the live room this scene shares (room.ts), the yard's shared seed, your party
   room?: LiveRoom | null; roomSeed?: string; party?: number;
-  map?: MapId }   // which map (the yard unless "farm")
+  map?: MapId;   // which map (the yard unless "farm")
+  onLobby?(): void }   // zombie mode: back to its lobby (another map or mode)
 // ---- zombie mode's shop: weapons (your punch hits harder and further), items, and base parts (all configurable)
 interface Weapon { id: string; label: string; icon: string; price: number; damage: number; reach: number; arc: number }
 const WEAPONS: Weapon[] = [
@@ -1208,7 +1209,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const owned = new Set<string>(["fists"]);
   const kit: Record<string, number> = { bandage: 0, medkit: 0, drink: 0 };
   let placing: { good: Good; rot: boolean } | null = null, mouseW: [number, number] | null = null;
-  const best = (): number => { try { return Number(localStorage.getItem("openwar.zombies.best") ?? 0) || 0; } catch { return 0; } };
+  const BEST_KEY = MAP === "farm" ? "openwar.zombies.best.farm" : "openwar.zombies.best";   // (the best wave, per map)
+  const best = (): number => { try { return Number(localStorage.getItem(BEST_KEY) ?? 0) || 0; } catch { return 0; } };
   // where zombies come from: the gaps in the fence and wall, and along the edges
   const EDGE: Array<[number, number]> = MAP === "farm" ? [[21, 0.8], [N - 0.8, 35], [0.8, 20], [30, 0.8], [N - 0.8, 10], [0.8, 40], [30, N - 0.8], [10, N - 0.8], [N - 0.8, 20], [0.8, 30]] : [[21.5, 0.8], [0.8, 31], [N - 0.8, RAIL_Y], [8, 0.8], [36, 0.8], [0.8, 8], [0.8, 40], [N - 0.8, 30], [12, N - 0.8], [32, N - 0.8]];
   function zroll(n: number): Item[] {
@@ -1550,11 +1552,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   function gameOver(): void {
     over = true; closeShop(); placing = null;
     const b = best(), isBest = wave > b;
-    try { if (isBest) localStorage.setItem("openwar.zombies.best", String(wave)); } catch { /* not kept */ }
+    try { if (isBest) localStorage.setItem(BEST_KEY, String(wave)); } catch { /* not kept */ }
     play("no");
     $("xr-over").innerHTML = `<div class="xr-overbox lost"><h2>Overrun</h2><p>You held out to <b>wave ${wave}</b> with ${kills} kill${kills === 1 ? "" : "s"}.</p>
       <p>${isBest ? "A new best!" : `Your best: wave ${Math.max(b, wave)}.`}</p>
-      <div class="xr-btns"><button type="button" class="xr-gold" data-x="again">Play again</button><button type="button" class="xr-ghost" data-x="leave">Leave</button></div></div>`;
+      <div class="xr-btns"><button type="button" class="xr-gold" data-x="again">Play again</button>${hooks.onLobby ? `<button type="button" class="xr-ghost" data-x="lobby">Change map or mode</button>` : ""}<button type="button" class="xr-ghost" data-x="leave">Leave</button></div></div>`;
     $("xr-over").hidden = false;
   }
 
@@ -2725,7 +2727,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     clearTimeout(flashTimer); flashTimer = window.setTimeout(() => { pr.classList.remove("hot"); pr.textContent = HELP; }, 2200);
   }
   function finish(extracted: boolean, died = false): void {
-    if (live()) { const b2 = best(); try { if (wave > b2) localStorage.setItem("openwar.zombies.best", String(wave)); } catch { /* not kept */ } void finishRaid(extracted, died); return; }
+    if (live()) { const b2 = best(); try { if (wave > b2) localStorage.setItem(BEST_KEY, String(wave)); } catch { /* not kept */ } void finishRaid(extracted, died); return; }
     if (waves) { gameOver(); return; }
     if (srv && raidId) { void finishRaid(extracted, died); return; }
     over = true; open = null; inZone = null; drawLoot();
@@ -2735,7 +2737,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       <p>${extracted ? `You got out with ${bag.length} thing${bag.length === 1 ? "" : "s"} (${kgText(bagKg())}), worth about $${total}.` : died ? (timedOut ? "Time ran out before you found the way out. Everything in the bag is lost." : `${killedBy ? `${killedBy} knocked you out` : "The zombies got you"}. Everything in the bag is lost.`) : "The raid clock ran out before you got out. Everything in the bag is lost."}</p>
       ${extracted && bag.length ? `<ul>${bag.map((l) => `<li style="--rc:${RARITY[l.rarity].col}">${l.icon} ${l.label} <small>$${l.value}</small></li>`).join("")}</ul>` : ""}
       <p class="xr-note">Playing as a guest: sign in and what you find goes into your real inventory.</p>
-      <div class="xr-btns"><button type="button" class="xr-gold" data-x="again">Raid again</button><button type="button" class="xr-ghost" data-x="leave">Leave</button></div></div>`;
+      <div class="xr-btns"><button type="button" class="xr-gold" data-x="again">${waves ? "Play again" : "Raid again"}</button>${waves && hooks.onLobby ? `<button type="button" class="xr-ghost" data-x="lobby">Change map or mode</button>` : ""}<button type="button" class="xr-ghost" data-x="leave">Leave</button></div></div>`;
     $("xr-over").hidden = false;
     hooks.onDone?.({ extracted, loot: [...bag] });
   }
@@ -2766,7 +2768,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
           <button type="button" class="xr-gold" data-x="cash">${total ? `Sell for ${money(total)}, keep the rest` : "Keep everything"}</button></div>` : endBtns()}</div>`;
     $("xr-over").hidden = false;
   }
-  const endBtns = (): string => `<div class="xr-btns"><button type="button" class="xr-gold" data-x="again">Raid again</button><button type="button" class="xr-ghost" data-x="leave">Leave</button></div>`;
+  const endBtns = (): string => `<div class="xr-btns"><button type="button" class="xr-gold" data-x="again">${waves ? "Play again" : "Raid again"}</button>${waves && hooks.onLobby ? `<button type="button" class="xr-ghost" data-x="lobby">Change map or mode</button>` : ""}<button type="button" class="xr-ghost" data-x="leave">Leave</button></div>`;
   $("xr-over").addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     const keep = t.closest<HTMLElement>("[data-keep]"), sell = t.closest<HTMLElement>("[data-sell]");
@@ -2783,7 +2785,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     } else if (x === "stay") { $("xr-over").hidden = true; }
     else if (x === "quit") { $("xr-over").hidden = true; finish(false); }
     else if (x === "leaverun") { $("xr-over").hidden = true; finish(true); }
-    else if (x === "again") { close(); openExtraction(host, hooks); } else if (x === "leave") hooks.onClose();
+    else if (x === "again") { close(); openExtraction(host, hooks); } else if (x === "leave") hooks.onClose(); else if (x === "lobby") (hooks.onLobby ?? hooks.onClose)();
   });
 
   drawBag();
