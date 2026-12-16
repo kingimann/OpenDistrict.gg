@@ -306,6 +306,31 @@ button.bad { color: var(--red-text); }
 .pl-mark.off { opacity: .55; }
 .pl-mark span, .pl-way span { margin-top: 3px; padding: 1px 6px; border-radius: 6px; background: rgba(10,12,15,.85); color: #fff; font-size: 11px; font-weight: 600; white-space: nowrap; }
 .pl-way i { width: 0; height: 0; border-left: 10px solid transparent; border-right: 10px solid transparent; border-top: 18px solid #e0567a; filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
+/* other players, live (maplive.ts): a dot that moves along their trip, their name, a chat bubble or an emote over them */
+#live-layer { position: fixed; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
+.lv-mark { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; margin: -7px 0 0 -60px; width: 120px; pointer-events: auto; cursor: pointer; }
+.lv-mark.me { pointer-events: none; }
+.lv-mark i { width: 14px; height: 14px; border-radius: 50%; background: #b48cff; border: 3px solid #241a3a; box-shadow: 0 0 0 3px rgba(180,140,255,.3); }
+.lv-mark.mate i { background: #3fb6c9; border-color: #0d2a30; box-shadow: 0 0 0 3px rgba(63,182,201,.35); }
+.lv-mark.moving i { animation: lv-step .5s ease-in-out infinite alternate; } @keyframes lv-step { to { transform: translateY(-2px); } }
+.lv-mark.far { margin-top: -5px; } .lv-mark.far i { width: 9px; height: 9px; border-width: 2px; }
+.lv-mark span { margin-top: 3px; padding: 1px 7px; border-radius: 99px; background: rgba(12,14,20,.8); color: #e9e1ff; font: 700 11px system-ui; white-space: nowrap; }
+.lv-mark span small { color: #b9b2a2; font-weight: 600; margin-left: 2px; }
+.lv-mark.mate span { color: #9fe7f2; }
+.lv-mark q { position: absolute; bottom: calc(100% - 4px); max-width: 180px; padding: 5px 9px; border-radius: 10px; background: #fff; color: #17130a; font: 600 12px/1.25 system-ui; quotes: none; box-shadow: 0 3px 10px rgba(0,0,0,.35); text-align: center; overflow-wrap: anywhere; animation: lv-pop .2s ease-out; }
+.lv-mark q::after { content: ""; position: absolute; left: 50%; bottom: -6px; margin-left: -6px; border: 6px solid transparent; border-bottom: 0; border-top-color: #fff; }
+.lv-mark .lv-emote { position: absolute; bottom: calc(100% + 2px); font-size: 26px; font-style: normal; animation: lv-pop .25s ease-out, lv-float 4s ease-out forwards; }
+.lv-mark q + * { } .lv-mark .lv-emote + q { bottom: calc(100% + 34px); }
+@keyframes lv-pop { from { transform: scale(.6); opacity: 0; } } @keyframes lv-float { to { transform: translateY(-10px); opacity: .2; } }
+#live-bar { position: fixed; left: 12px; bottom: calc(86px + env(safe-area-inset-bottom, 0px)); z-index: 6; display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 6px; }
+#live-bar[hidden] { display: none; }
+#live-bar .lb-toggle { position: relative; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line, rgba(255,255,255,.15)); background: var(--surface, #15171c); font-size: 20px; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+#live-bar .lb-toggle b { position: absolute; right: -4px; top: -4px; min-width: 18px; padding: 0 4px; border-radius: 99px; background: #b48cff; color: #17102a; font: 800 11px/18px system-ui; }
+#live-bar .lb-toggle b:empty { display: none; }
+#live-bar .lb-box { display: grid; gap: 6px; padding: 8px; border-radius: 12px; background: var(--surface, #15171c); border: 1px solid var(--line, rgba(255,255,255,.12)); box-shadow: 0 6px 20px rgba(0,0,0,.4); width: min(330px, calc(100vw - 24px)); }
+#live-bar .lb-box[hidden] { display: none; }
+#live-bar .lb-emotes { display: flex; gap: 4px; } #live-bar .lb-emotes button { flex: 1; font-size: 20px; padding: 4px 0; border-radius: 8px; border: 1px solid var(--line, rgba(255,255,255,.12)); background: var(--surface-2, #1d2027); cursor: pointer; }
+#live-bar .lb-say { display: flex; gap: 6px; } #live-bar .lb-say input { flex: 1; min-width: 0; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line, rgba(255,255,255,.12)); background: var(--surface-2, #1d2027); color: inherit; font: 14px system-ui; }
 /* ---- character and training (client/src/training.ts) */
 #btn-train { position: fixed; right: var(--s4); bottom: 480px; z-index: 4; background: var(--surface); width: 44px; height: 44px; }
 #btn-train svg { width: 22px; height: 22px; color: var(--gold); }

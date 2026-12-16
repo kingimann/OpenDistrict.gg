@@ -7,6 +7,7 @@ import * as Api from "./api.js";
 import { injectGameStyles } from "./gamestyle.js";
 import { closeMenu, hostRoot, onPick, setActive, setBadge } from "./gamemenu.js";
 import { reportPlayer } from "./guard.js";
+import { liveHas } from "./maplive.js";
 import { latToY, lonToX, TILE } from "./geo.js";
 import type { FriendProfile, FriendsList, FriendThread, PartyStatus } from "./generated/messages.js";
 
@@ -483,7 +484,7 @@ function drawLayer(): void {
     marks.push(`<div class="pl-way" style="transform:translate(${x.toFixed(1)}px,${y.toFixed(1)}px)"><i></i><span>${esc(p.waypoint.label ?? "Meeting point")}</span></div>`);
   }
   for (const m of p.members) {
-    if (m.id === me || m.lon === null || m.lat === null) continue;
+    if (m.id === me || m.lon === null || m.lat === null || liveHas(m.id)) continue;   // (shown live by maplive.ts instead)
     const [x, y] = at(m.lon, m.lat);
     if (x < -60 || y < -60 || x > w + 60 || y > h + 60) continue;
     marks.push(`<div class="pl-mark${m.leader ? " lead" : ""}${m.online ? "" : " off"}" style="transform:translate(${x.toFixed(1)}px,${y.toFixed(1)}px)"><i></i><span>${esc(m.name)}</span></div>`);
@@ -494,6 +495,9 @@ function drawLayer(): void {
     lastKey = key;
   }
 }
+
+// the other members of my party (maplive.ts marks them in the party's colour)
+export function partyIds(): Set<number> { return new Set((party?.party?.members ?? []).map((m) => m.id)); }
 
 export function stopSocial(): void {
   window.clearInterval(timer);

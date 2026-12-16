@@ -6,6 +6,7 @@
 import * as Api from "../api.js";
 import { openExtraction } from "./game.js";
 import { raidServer } from "./raidserver.js";
+import { joinRoom, roomConfigFrom } from "./joinroom.js";
 import { mockRaidServer } from "./mockserver.js";
 
 async function main(): Promise<void> {
@@ -16,14 +17,14 @@ async function main(): Promise<void> {
   step("Getting ready…", 15);
   try {
     const r = await fetch("config.json");
-    if (r.ok) { const cfg = await r.json() as { api?: string; rpc?: { url: string; key: string }; supabase?: { url: string; key: string } }; if (cfg.api) Api.setBase(cfg.api); if (cfg.supabase) Api.setSupabase(cfg.supabase.url, cfg.supabase.key); if (cfg.rpc) Api.setRpc(cfg.rpc); }
+    if (r.ok) { const cfg = await r.json() as { api?: string; rpc?: { url: string; key: string }; supabase?: { url: string; key: string }; realtime?: { url: string; key: string } }; roomConfigFrom(cfg); if (cfg.api) Api.setBase(cfg.api); if (cfg.supabase) Api.setSupabase(cfg.supabase.url, cfg.supabase.key); if (cfg.rpc) Api.setRpc(cfg.rpc); }
   } catch { /* the same site */ }
   step("Finding your character…", 40);
-  let look = { body: 0 }, name = "You", level = 1;
+  let look = { body: 0 }, name = "You", level = 1, myId: number | null = null;
   if (Api.signedIn()) {
-    const [l, me] = await Promise.allSettled([Api.get<{ look: { body?: number } }>("/api/empire/look"), Api.get<{ username: string; level?: number }>("/api/me")]);
+    const [l, me] = await Promise.allSettled([Api.get<{ look: { body?: number } }>("/api/empire/look"), Api.get<{ id?: number; username: string; level?: number }>("/api/me")]);
     if (l.status === "fulfilled" && l.value.look?.body === 1) look = { body: 1 };
-    if (me.status === "fulfilled") { name = me.value.username; level = me.value.level ?? 1; }
+    if (me.status === "fulfilled") { name = me.value.username; level = me.value.level ?? 1; myId = me.value.id ?? null; }
   }
   step("Boarding up the yard…", 70);
   const back = (): void => { location.href = new URL("./", document.baseURI).href; };
@@ -31,7 +32,9 @@ async function main(): Promise<void> {
   // signed in (and not the test zone): a real run with your own inventory (088); a guest plays with the run's own cash
   // the test zone: the same inventory, its own copy in the page (never the account's)
   const server = sandbox ? await mockRaidServer(name).catch(() => null) : Api.signedIn() ? raidServer(name, level, "waves") : null;
-  const x = openExtraction(document.body, { look, name, onClose: back, mode: "waves", sandbox, server });
+  // co-op: your party's room (joinroom.ts)
+  const mp = await joinRoom("zombies", { id: myId, name: name === "You" ? "Survivor" : name }, sandbox);
+  const x = openExtraction(document.body, { look, name, onClose: back, mode: "waves", sandbox, server, room: mp.room, roomSeed: mp.seed, party: mp.party });
   await x.ready;
   step("Here they come", 100);
   const el = document.getElementById("bd-loading");
