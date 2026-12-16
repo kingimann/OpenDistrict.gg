@@ -733,3 +733,9 @@ body:has(#travelbar:not([hidden])) #toasts { bottom: 116px; }
 #talk-extra .talk-trade > small { color: var(--muted, #b9b2a2); font-size: 11px; min-width: 64px; }
 #talk-extra .talk-trade button b { color: var(--gold-hi, #e8cf7a); margin-left: 4px; }
 #talk-extra .talk-trade button:disabled { opacity: .45; }
+
+/* worn and held things wear in fights (085): a condition bar along the bottom, red when broken */
+.thing .inv-cond { position: absolute; left: 6%; right: 6%; bottom: 3px; height: 4px; border-radius: 3px; background: rgba(0,0,0,.45); overflow: hidden; text-decoration: none; }
+.thing .inv-cond span { display: block; height: 100%; background: hsl(calc(var(--c) * 1.2), 70%, 50%); }
+.thing .inv-cond.broken { background: #b3362c; }
+.inv-menu .inv-broken { margin: 4px 8px; color: #ff8a7e; font-size: 12px; font-weight: 700; }

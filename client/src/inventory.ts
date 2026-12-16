@@ -15,6 +15,7 @@
 // are eaten (energy back), clothes and bags are put on. Things drag between the bar and the open inventory. Above
 // the slots: health, food, water (server 057) and energy (they run down; low energy or health slows walking).
 import type { InvView, Inventory, InvItem, InvSection, ItemKind } from "./generated/messages.js";
+import { ask } from "./ui.js";
 import { show as showFigure, lookOf, type Look, type Who } from "./figures.js";
 import { Kian, CLIP_SECONDS, LOOK_PARTS, LOOK_TONES, LOOK_LABEL, PRESETS, cleanLook, randomLook, sameLook, myLook, loadMyLook,
   setMyLook, type KianLook } from "./kian.js";
@@ -59,6 +60,12 @@ const EQUIP: Array<[number, string, string]> = [[-1, "head", "Head"], [-2, "body
 
 // Our own small line drawings for things (24 x 24, stroked).
 export const ICON: Record<string, string> = {
+  // weapons and the padded vest (085): held in the hands, worn on the body
+  knuckles: "M5 10h14v5a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3zM5 10V8a1.5 1.5 0 0 1 3 0v2M8 10V7a1.5 1.5 0 0 1 3 0v3M11 10V7a1.5 1.5 0 0 1 3 0v3M14 10V8a1.5 1.5 0 0 1 3 0v2",
+  bat: "M4 20l2 0 11-11a3 3 0 0 0-4-4L4 16zM4 20l-1 1",
+  pipe: "M5 19L19 5M4 18l2 2M18 4l2 2",
+  slingshot: "M12 21v-8M12 13L7 4M12 13l5-9M7 4c2 3 8 3 10 0",
+  vest: "M8 3l4 2 4-2 3 3v15H5V6zM5 11h14M12 5v16",
   cap: "M4 15c0-5 3.5-8 8-8s8 3 8 8H4zM4 15h17l-2 2H4z",
   hoodie: "M8 4l4 3 4-3 4 4-2 3v9H6v-9L4 8zM10 4c0 2 1 3 2 3s2-1 2-3M10 14h4",
   jacket: "M8 4l4 2 4-2 4 4-2 3v9h-5V8M11 20H6v-9L4 8l4-4M11 8v12M8 13h2M14 13h2",
@@ -147,6 +154,17 @@ function covering(inv: Inventory, slot: number): InvItem | undefined {
   });
 }
 
+// A worn or held thing's condition (085): a bar along its bottom when it is not new, red when broken.
+function condBar(k: ItemKind, it: InvItem): string {
+  const c = it.cond ?? 100;
+  if (!k.equip || c >= 100) return "";
+  return `<s class="inv-cond${c <= 0 ? " broken" : ""}" style="--c:${c}"><span style="width:${Math.max(4, c)}%"></span></s>`;
+}
+function condText(k: ItemKind, it: InvItem): string {
+  const c = it.cond ?? 100;
+  return !k.equip || c >= 100 ? "" : c <= 0 ? " · broken" : ` · ${c}% condition`;
+}
+
 export function setupInventory(deps: Deps): { open: (target?: { inv?: number; venue?: number }) => Promise<void>; close: () => void; peek: () => Promise<void>; hide: () => void } {
   let kinds = new Map<string, ItemKind>();
   let view: InvView | null = null;
@@ -179,7 +197,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     const money = !!it && isMoney(it.kind);
     const tip = k ? (money ? `${k.label}: $${it!.qty.toLocaleString("en-US")}` : `${k.label}${it!.qty > 1 ? ` × ${it!.qty}` : ""} · ${kg(k.weightG * it!.qty)}${it!.price != null ? ` · $${it!.price}` : ""}`) : label;
     return `<div class="slot${slot < 0 ? " eq" : ""}${extra}" data-inv="${inv.kind === "player" ? "me" : inv.id}" data-slot="${slot}" title="${esc(tip)}">
-      ${it && k ? `<div class="thing${money ? " money" : ""}" data-kind="${it.kind}" data-inv="${inv.kind === "player" ? "me" : inv.id}" data-slot="${slot}" data-w="${it.w}" data-h="${it.h}" data-rot="${it.rot ? 1 : 0}">${icon(k.icon)}${money ? `<b>${amount(it.qty)}</b>` : it.qty > 1 ? `<b>${it.qty}</b>` : ""}${it.price != null ? `<i>$${it.price}</i>` : ""}</div>`
+      ${it && k ? `<div class="thing${money ? " money" : ""}" data-kind="${it.kind}" data-inv="${inv.kind === "player" ? "me" : inv.id}" data-slot="${slot}" data-w="${it.w}" data-h="${it.h}" data-rot="${it.rot ? 1 : 0}" title="${esc(k.label + condText(k, it))}">${icon(k.icon)}${money ? `<b>${amount(it.qty)}</b>` : it.qty > 1 ? `<b>${it.qty}</b>` : ""}${it.price != null ? `<i>$${it.price}</i>` : ""}${condBar(k, it)}</div>`
         : label && !extra ? `<span>${label}</span>` : ""}${extra ? `<u>${slot + 1}</u>` : ""}</div>`;
   }
 
@@ -197,10 +215,10 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
       if (!k) continue;
       const [w, h] = shownDims(inv, it), i = it.slot - sec.offset, c = i % sec.cols, r = Math.floor(i / sec.cols);
       const money = isMoney(it.kind);
-      const tip = money ? `${k.label}: $${it.qty.toLocaleString("en-US")}` : `${k.label}${it.qty > 1 ? ` × ${it.qty}` : ""} · ${kg(k.weightG * it.qty)} · ${it.w}×${it.h}${it.price != null ? ` · $${it.price}` : ""}`;
+      const tip = money ? `${k.label}: $${it.qty.toLocaleString("en-US")}` : `${k.label}${it.qty > 1 ? ` × ${it.qty}` : ""} · ${kg(k.weightG * it.qty)} · ${it.w}×${it.h}${it.price != null ? ` · $${it.price}` : ""}${condText(k, it)}`;
       const pick = hotbar && picked >= i && picked < i + w ? " picked" : "";
       html += `<div class="thing${money ? " money" : ""}${w > 1 || h > 1 ? " big" : ""}${it.rot && w !== h ? " rot" : ""}${pick}" data-kind="${it.kind}" data-inv="${key}" data-slot="${it.slot}"
-        data-w="${it.w}" data-h="${it.h}" data-rot="${it.rot ? 1 : 0}" title="${esc(tip)}" style="grid-column:${c + 1} / span ${w};grid-row:${r + 1} / span ${h}">${icon(k.icon)}${money ? `<b>${amount(it.qty)}</b>` : it.qty > 1 ? `<b>${it.qty}</b>` : ""}${it.price != null ? `<i>$${it.price}</i>` : ""}</div>`;
+        data-w="${it.w}" data-h="${it.h}" data-rot="${it.rot ? 1 : 0}" title="${esc(tip)}" style="grid-column:${c + 1} / span ${w};grid-row:${r + 1} / span ${h}">${icon(k.icon)}${money ? `<b>${amount(it.qty)}</b>` : it.qty > 1 ? `<b>${it.qty}</b>` : ""}${it.price != null ? `<i>$${it.price}</i>` : ""}${condBar(k, it)}</div>`;
     }
     return `<div class="grid g" data-inv="${key}" data-off="${sec.offset}" data-cols="${sec.cols}" data-rows="${sec.rows}" style="--cols:${sec.cols}">${html}</div>`;
   }
@@ -375,6 +393,18 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     if (cap) cap.innerHTML = `<b>${esc(who.name)}</b><small>Level ${who.level} · ${me.items.filter((i) => i.slot < 0).length}/6 worn</small>`;
   }
 
+  // Mend a worn thing (085): the price first, then pay and it is as good as new.
+  async function mend(slot: number, label: string): Promise<void> {
+    try {
+      const q = await deps.post<{ cost: number; cond: number }>("/api/empire/repair", { slot, quote: true });
+      if (!(await ask(`Mend your ${label.toLowerCase()}?`, `It is at ${q.cond}%. Mending it costs $${q.cost.toLocaleString("en-US")}.`, `Mend for $${q.cost.toLocaleString("en-US")}`))) return;
+      const r = await deps.post<{ line: string }>("/api/empire/repair", { slot });
+      deps.toast(r.line, "good");
+      await send("/api/inv/me", {});
+    } catch (err) {
+      deps.toast(deps.message(err), "bad");
+    }
+  }
   async function send(path: string, body: unknown): Promise<void> {
     try {
       const r = await deps.post<InvView>(path, body);
@@ -617,6 +647,8 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     if (mine && slot >= 0 && it.w !== it.h) rows.push(`<button type="button" data-m="turn">Turn</button>`);
     if (mine && slot >= 0 && k.use) rows.push(`<button type="button" data-m="use">${esc(k.use.charAt(0).toUpperCase() + k.use.slice(1))}</button>`);
     if (mine && k.equip) rows.push(`<button type="button" data-m="wear">${slot < 0 ? "Take off" : "Wear"}</button>`);
+    // mending (085): worn and held things wear in fights; a broken one can only be replaced
+    if (mine && k.equip && (it.cond ?? 100) < 100) rows.push((it.cond ?? 100) > 0 ? `<button type="button" data-m="repair">Mend (${it.cond}%)</button>` : `<p class="inv-broken">Broken: buy a new one</p>`);
     if (!mine || view.other) rows.push(`<button type="button" data-m="quick">${shop ? `Buy for $${it.price ?? "?"}` : mine ? "Move across" : "Take"}</button>`);
     if (mine) rows.push(`<button type="button" data-m="drop" class="bad">Drop</button>`);
     if (rows.length < 2) return;
@@ -651,6 +683,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
       else if (m === "use") void send("/api/inv/use", { slot });
       else if (m === "wear" || m === "quick") quick(key, slot);
       else if (m === "drop") void send("/api/inv/drop", { slot, qty: it.qty });
+      else if (m === "repair") void mend(slot, k.label);
     });
   }
   const onMenu = (e: MouseEvent): void => {

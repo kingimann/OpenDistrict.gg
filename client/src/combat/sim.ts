@@ -60,6 +60,7 @@ export interface FighterSpec {
   look: { body: number };
   stats: Record<StatKey, number>;
   equipped: string[];                              // item codes worn or held (bonuses count only for these)
+  condition?: Record<string, number> | undefined;  // each worn or held thing's condition, 0 (broken) to 100 (085)
   carried: Array<{ code: string; qty: number }>;   // consumables in the pockets (each a usable action)
   effects: string[];                               // active effects (combat.json effects), e.g. starving
   style?: string | undefined;                      // how an AI unit fights (combat.json styles; ai.ts)
@@ -81,7 +82,9 @@ export interface Unit {
   spec: FighterSpec; d: Derived;
   x: number; y: number; facing: number;   // facing: 0..7 on the screen (kian.ts rows), for the picture
   hp: number; stamina: number; armour: number;
-  ap: number; moved: number; rested: boolean; attacks: number; defending: boolean; alive: boolean; surrendered: boolean;
+  ap: number; moved: number; rested: boolean; attacks: number;
+  defending: boolean; alive: boolean; surrendered: boolean;
+  blows: number; hits: number;   // blows landed and taken this battle (what wears weapons and clothing, 085)
   carried: Array<{ code: string; qty: number }>;
 }
 
@@ -129,11 +132,17 @@ export function derive(spec: FighterSpec, data: CombatData, extraEffects: string
   for (const code of spec.equipped) {
     const it = data.items[code];
     if (!it || !it.slot) continue;   // only things worn or held count, and only known ones
+    // worn things give less as they wear (40 % of their bonus at the last scrap, all of it new); broken: nothing
+    const cond = spec.condition?.[code] ?? 100;
+    if (cond <= 0) { bonuses.push({ from: it.label, text: "broken: no use until replaced" }); continue; }
+    const f = 0.4 + 0.6 * Math.min(100, cond) / 100;
+    const part = (v: number): number => (v > 0 ? Math.max(1, Math.round(v * f)) : v);   // (a drawback stays whole)
     const parts: string[] = [];
-    if (it.armour) { armour += it.armour; parts.push(`${sign(it.armour)} armour`); }
+    if (it.armour) { const a = part(it.armour); armour += a; parts.push(`${sign(a)} armour`); }
     if (it.move) { move += it.move; parts.push(`${sign(it.move)} move`); }
-    for (const k of STAT_KEYS) if (it.stats?.[k]) { add[k] += it.stats[k]!; parts.push(`${sign(it.stats[k]!)} ${STAT_LABEL[k].toLowerCase()}`); }
-    if (it.weapon && !weapon) { weapon = { ...it.weapon, label: it.label }; parts.push(`${sign(it.weapon.attack)} attack, range ${it.weapon.range}`); }
+    for (const k of STAT_KEYS) if (it.stats?.[k]) { const v = part(it.stats[k]!); add[k] += v; parts.push(`${sign(v)} ${STAT_LABEL[k].toLowerCase()}`); }
+    if (it.weapon && !weapon) { const at = part(it.weapon.attack); weapon = { ...it.weapon, attack: at, label: it.label }; parts.push(`${sign(at)} attack, range ${it.weapon.range}`); }
+    if (cond < 100) parts.push(`${cond}% condition`);
     if (parts.length) bonuses.push({ from: it.label, text: parts.join(", ") });
   }
   for (const e of [...spec.effects, ...extraEffects]) {
@@ -177,7 +186,7 @@ export function createBattle(data: CombatData, specs: FighterSpec[], obstacles: 
       id: s.id, name: s.name, team: s.team, control: s.control, look: s.look, spec: s, d,
       x: s.at[0], y: s.at[1], facing: s.team === 0 ? 3 : 7,
       hp: clamp(Math.round(s.health ?? d.maxHealth), 1, d.maxHealth), stamina: d.maxStamina, armour: d.armour,
-      ap: 0, moved: 0, rested: false, attacks: 0, defending: false, alive: true, surrendered: false, carried: s.carried.filter((c) => c.qty > 0 && data.items[c.code]?.use).map((c) => ({ ...c })),
+      ap: 0, moved: 0, rested: false, attacks: 0, blows: 0, hits: 0, defending: false, alive: true, surrendered: false, carried: s.carried.filter((c) => c.qty > 0 && data.items[c.code]?.use).map((c) => ({ ...c })),
     };
   });
   for (const u of units) blocked[u.y * size + u.x] = false;   // never a unit standing in a wall
@@ -387,6 +396,7 @@ export function apply(b: Battle, data: CombatData, a: Action): BattleEvent[] {
     t.armour = p.armourAfter;
     t.hp = p.hpAfter;
     u.ap -= 1; u.attacks += 1;
+    u.blows += 1; t.hits += 1;
     b.lastHit = b.round;
     if (t.hp <= 0) { t.alive = false; t.defending = false; }
     ev.push({ t: "attack", unit: u.id, target: t.id, ability: u.d.ability, damage: p.damage, toArmour: p.toArmour, toHealth: p.toHealth, tired: p.tired, killed: !t.alive });
@@ -398,7 +408,7 @@ export function apply(b: Battle, data: CombatData, a: Action): BattleEvent[] {
     u.stamina -= data.rules.push!.costs[pw - 1]!;
     u.ap -= 1;
     if (p.to) { t.x = p.to[0]; t.y = p.to[1]; }
-    if (p.slam) { t.hp = Math.max(0, t.hp - p.slam); if (t.hp <= 0) { t.alive = false; t.defending = false; } b.lastHit = b.round; }
+    if (p.slam) { t.hits += 1; t.hp = Math.max(0, t.hp - p.slam); if (t.hp <= 0) { t.alive = false; t.defending = false; } b.lastHit = b.round; }
     ev.push({ t: "push", unit: u.id, target: t.id, to: p.to, slam: p.slam, killed: !t.alive, tiles: p.tiles });
     const them = t.name === "You" ? "you" : t.name;
     const back = p.tiles ? `${p.tiles} tile${p.tiles === 1 ? "" : "s"} back` : "";

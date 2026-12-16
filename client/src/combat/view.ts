@@ -18,7 +18,7 @@ export type Outcome = "won" | "lost" | "surrendered";
 export interface BattleHooks {
   onRestart?(): void; onClose?(): void; title?: string; extra?: { label: string; onClick(): void };
   stake?: number;                                       // money on the fight (shown; the server holds it)
-  onOver?(result: Outcome): Promise<string | null>;     // the fight is over: a line to show (what the money did)
+  onOver?(result: Outcome, blows: number, hits: number): Promise<string | null>;   // the fight is over: what the money did, what wore out
   // before the player uses an item: take it from their real pockets (the server); a reason when it cannot be done
   onUseItem?(code: string): Promise<string | null>;
 }
@@ -370,7 +370,10 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
         ${STAT_KEYS.map((k) => `<div><dt>${STAT_LABEL[k]}</dt><dd>${u.d.stats[k]}${u.d.stats[k] !== Math.round(u.spec.stats[k]) ? ` <small>(${Math.round(u.spec.stats[k])})</small>` : ""}</dd></div>`).join("")}
       </dl>
       <h5>Weapon: ${esc(u.d.weaponLabel)}</h5>
-      <ul class="bt-eq">${eq.length ? eq.map((i) => `<li>${icon(i!.icon)}<span>${esc(i!.label)}</span></li>`).join("") : '<li class="muted">Nothing worn that helps</li>'}</ul>
+      <ul class="bt-eq">${eq.length ? u.spec.equipped.filter((c) => data.items[c]?.slot).map((c) => {
+        const i = data.items[c]!, cond = u.spec.condition?.[c] ?? 100;
+        return `<li class="${cond <= 0 ? "broken" : ""}">${icon(i.icon)}<span>${esc(i.label)}</span>${cond < 100 ? `<em class="bt-cond" style="--c:${cond}">${cond <= 0 ? "broken" : `${cond}%`}</em>` : ""}</li>`;
+      }).join("") : '<li class="muted">Nothing worn that helps</li>'}</ul>
       ${u.d.bonuses.length ? `<ul class="bt-bon">${u.d.bonuses.map((x) => `<li><b>${esc(x.from)}</b> ${esc(x.text)}</li>`).join("")}</ul>` : ""}
       ${u.carried.length ? `<h5>Items</h5><ul class="bt-eq">${u.carried.map((c) => `<li>${icon(data.items[c.code]?.icon)}<span>${esc(data.items[c.code]?.label ?? c.code)} ×${c.qty}</span></li>`).join("")}</ul>` : ""}`;
   }
@@ -641,7 +644,8 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     overEl.hidden = false;
     if (!reported && hooks.onOver) {
       reported = true;
-      void hooks.onOver(outcome).then((line) => { const m = root.querySelector("#bt-money"); if (line && m) m.textContent = line; }).catch(() => undefined);
+      const me = b.units.find(mine);
+      void hooks.onOver(outcome, me?.blows ?? 0, me?.hits ?? 0).then((line) => { const m = root.querySelector("#bt-money"); if (line && m) m.innerHTML = line; }).catch(() => undefined);
     }
   }
   // whether the battle is over, for a page that asks before leaving an unfinished fight
@@ -890,6 +894,8 @@ function injectStyles(): void {
 .bt-stats dt { color: #b9b2a2; } .bt-stats dd { margin: 0; font-weight: 700; } .bt-stats dd small { color: #8e887a; font-weight: 500; }
 .bt-eq { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
 .bt-eq li { display: flex; align-items: center; gap: 4px; background: rgba(255,255,255,.06); border-radius: 8px; padding: 3px 7px 3px 4px; font-size: 12px; }
+.bt-cond { font-style: normal; font-size: 10px; font-weight: 800; margin-left: 2px; color: hsl(calc(var(--c) * 1.2), 70%, 60%); }
+.bt-eq li.broken { opacity: .55; text-decoration: line-through; }
 .bt-ico { width: 18px; height: 18px; fill: none; stroke: #e8dcc0; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .bt-bon { margin: 6px 0 0; padding-left: 16px; font-size: 11.5px; color: #cfc7b5; }
 .bt-log { display: flex; flex-direction: column; overflow: hidden; }

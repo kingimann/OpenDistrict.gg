@@ -203,6 +203,18 @@ for (const style of Object.keys(data.styles)) {
   console.log(`      in 20 NPC fights: ${pushes} pushes in ${actions} actions`);
   ok(pushes > 0, true, 'NPCs use Push in their fights');
 }
+// ---- wear (085): worn things give less as they wear; broken, nothing
+{
+  const fresh = sim.derive(spec({ equipped: ['baseball_bat', 'jacket'] }), data);
+  const worn = sim.derive(spec({ equipped: ['baseball_bat', 'jacket'], condition: { baseball_bat: 50, jacket: 50 } }), data);
+  const broken = sim.derive(spec({ equipped: ['baseball_bat', 'jacket'], condition: { baseball_bat: 0, jacket: 0 } }), data);
+  ok([worn.attack < fresh.attack, worn.armour < fresh.armour, worn.attack > broken.attack], [true, true, true], 'a worn bat hits softer and a worn jacket guards less');
+  ok([broken.weaponLabel, broken.armour, broken.attack], ['Fists', 0, sim.derive(spec({}), data).attack], 'broken: the bat is no use (fists) and the jacket gives nothing');
+  // blows and hits are counted for the wear
+  const bt = mk({ at: [3, 3] }, { at: [4, 3] });
+  sim.apply(bt, data, { type: 'attack', unit: 'a', target: 'b' });
+  ok([sim.unit(bt, 'a').blows, sim.unit(bt, 'b').hits], [1, 1], 'blows landed and hits taken are counted');
+}
 // ---- variety: the same fight goes differently with another seed, and exactly the same with the same one
 {
   const play = (seed) => {

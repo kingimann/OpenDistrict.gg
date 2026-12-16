@@ -428,6 +428,7 @@ export interface InvItem {
   w: number;
   h: number;
   rot: boolean;
+  cond: number;
 }
 export interface InvSection {
   offset: number;
