@@ -53,6 +53,31 @@ while (sim.current(b).id !== 'b') sim.apply(b, data, { type: 'end', unit: sim.cu
 const from = [sim.unit(b, 'b').x, sim.unit(b, 'b').y];
 const step = (() => { for (let k = 0; k < 4 && sim.current(b).id === 'b'; k++) { const a = decide(b, data); sim.apply(b, data, a); if (a.type === 'move') return a.to; } return null; })();
 ok(step !== null && sim.walkSteps(b, step[0], step[1], 2, 5) < sim.walkSteps(b, from[0], from[1], 2, 5) + 0, true, 'the NPC steps round the crate, nearer on foot');
+// energy: a move and an attack cost it; without it there is no move and no blow; Rest gives it back
+const E = data.rules.stamina;
+b = mk({ at: [3, 3] }, { at: [4, 3] });
+const e0 = sim.unit(b, 'a').stamina;
+sim.apply(b, data, { type: 'attack', unit: 'a', target: 'b' });
+ok(sim.unit(b, 'a').stamina, e0 - E.attackCost, 'an attack costs energy');
+b = mk({ at: [3, 3] }, { at: [5, 3] });
+sim.apply(b, data, { type: 'move', unit: 'a', to: [4, 4] });
+ok(sim.unit(b, 'a').stamina, sim.unit(b, 'a').d.maxStamina - E.moveCost, 'a move costs energy');
+b = mk({ at: [3, 3] }, { at: [4, 3] }); sim.unit(b, 'a').stamina = E.attackCost - 1;
+ok([sim.check(b, data, { type: 'attack', unit: 'a', target: 'b' }), sim.check(b, data, { type: 'move', unit: 'a', to: [3, 4] }) === null],
+  ['not enough energy to attack: rest first', true], 'too tired to hit (a step still possible)');
+sim.unit(b, 'a').stamina = E.moveCost - 1;
+ok(sim.check(b, data, { type: 'move', unit: 'a', to: [3, 4] }), 'not enough energy to move: rest first', 'too tired to walk');
+sim.apply(b, data, { type: 'rest', unit: 'a' });
+ok(sim.unit(b, 'a').stamina, E.moveCost - 1 + E.restGain, 'Rest gives energy back');
+b = mk({ at: [3, 3] }, { at: [4, 3] });
+let blows = 0;
+for (let k = 0; k < 20; k++) { const u = sim.current(b); if (u.id === 'a') { if (!sim.check(b, data, { type: 'attack', unit: 'a', target: 'b' })) { sim.apply(b, data, { type: 'attack', unit: 'a', target: 'b' }); blows++; } else sim.apply(b, data, { type: 'end', unit: 'a' }); } else sim.apply(b, data, { type: 'end', unit: 'b' }); if (b.winner !== null) break; }
+ok(blows < 10, true, `no spamming: without resting, ${blows} blows in 10 turns`);
+// the NPC rests when it is out of breath next to someone
+b = mk({ at: [3, 3] }, { at: [4, 3] });
+while (sim.current(b).id !== 'b') sim.apply(b, data, { type: 'end', unit: sim.current(b).id });
+sim.unit(b, 'b').stamina = 0;
+ok(decide(b, data).type, 'rest', 'the NPC rests when too tired to hit');
 // items
 b = mk({ carried: [{ code: 'bandage', qty: 1 }] }); sim.unit(b, 'a').hp = 20;
 sim.apply(b, data, { type: 'item', unit: 'a', code: 'bandage' });

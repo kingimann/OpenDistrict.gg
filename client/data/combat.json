@@ -1,5 +1,5 @@
 {
-  "_about": "Tactical combat (client/src/combat). Every number here is a balancing value, not a fixed decision. rules: the formulas' coefficients. items: what an item does in a fight, keyed by item_kinds code (the real items) or by a combat-only code (test weapons, until weapons are real items). A worn item gives its bonuses only while equipped; a consumable gives a usable action while carried. opponents: NPCs for the dev battle page (each has its own stats and kit; they fight by the same rules). Movement (owner, 2026-12-15): one tile per move and one move a turn, like a chess piece; rules.move and rules.movesPerTurn can widen it again. Armour (owner, 2026-12-16: hits must always hurt): it lowers every hit (rules.defense.perArmour), it is not a pool that soaks whole hits.",
+  "_about": "Tactical combat (client/src/combat). Every number here is a balancing value, not a fixed decision. rules: the formulas' coefficients. items: what an item does in a fight, keyed by item_kinds code (the real items) or by a combat-only code (test weapons, until weapons are real items). A worn item gives its bonuses only while equipped; a consumable gives a usable action while carried. opponents: NPCs for the dev battle page (each has its own stats and kit; they fight by the same rules). Movement (owner, 2026-12-15): one tile per move and one move a turn, like a chess piece; rules.move and rules.movesPerTurn can widen it again. Armour (owner, 2026-12-16: hits must always hurt): it lowers every hit (rules.defense.perArmour), it is not a pool that soaks whole hits. Energy (owner, 2026-12-16: no spamming attacks): rules.stamina is the battle's energy; an attack costs attackCost and a move moveCost, neither without enough; Rest (1 AP) gives restGain back, and a turn starts with regenPerTurn more.",
   "rules": {
     "board": 8,
     "apPerTurn": 2,
@@ -10,11 +10,12 @@
       "perEndurance": 1.4
     },
     "stamina": {
-      "base": 30,
-      "perStamina": 0.7,
-      "regenPerTurn": 8,
-      "attackCost": 10,
-      "tiredAttackMult": 0.5
+      "base": 40,
+      "perStamina": 0.8,
+      "regenPerTurn": 5,
+      "attackCost": 15,
+      "moveCost": 5,
+      "restGain": 25
     },
     "attack": {
       "base": 5,
@@ -35,7 +36,7 @@
     },
     "defend": {
       "damageMult": 0.6,
-      "staminaRegen": 6
+      "staminaRegen": 0
     },
     "statLevelCap": 100
   },
