@@ -291,8 +291,11 @@ const WAVE_BREAK_S = 20;      // between waves
 // The pistol (owner: "add the gun, cause its hard to kill zombies with no gun"): bought at the supply truck, fired the
 // way you face (left click) at the first zombie in line within range (a little aim help), walls stop the shot; up
 // close it strikes with the butt instead (no ammo); R reloads, X switches between it and your melee weapon.
-// where a shot leaves the gun: this far ahead and to the gun hand's side (tiles), this high (the figure is about 1.95)
-const MUZZLE = { fwd: 0.55, side: 0.12, z: 1.2 };
+// where a shot leaves the gun, measured on the pistol art (tools: the cyan light on the gun in pistolhold, walk, run and
+// fire, all alike): for each facing row, sheet pixels right of and above the feet (the figure stands about 221 px tall),
+// pushed a little further along the barrel. Facing the camera or away, the gun is in front of or behind the body.
+const GUN_AT: Array<[number, number]> = [[-6, 114], [31, 118], [76, 126], [76, 138], [6, 141], [-77, 138], [-77, 126], [-32, 118]];
+const FIG_PX = 221, BARREL_PX = 14;
 const GUN = { price: 500, mag: 12, damage: 45, range: 9, help: 0.22, cooldown: 0.28, reloadS: 1.0, ammoPrice: 40, ammoBox: 24, bash: 30, bashReach: 1.05 };
 const KILL_CASH = (wave: number): number => 10 + wave * 3;
 // what stashes, cars, rooms and bodies hold in zombie mode (owner: "i cant loot in zombie mode, search buildings or see
@@ -839,7 +842,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   let wave = 0, waveLeft = 0, breakT = 5, cash = 0, kills = 0, boostUntil = 0, buildId = 0;
   let weapon: Weapon = WEAPONS[0]!;
   let hasGun = false, gunOut = false, mag = 0, ammo = 0, reloadUntil = 0, lastShot = -9;
-  const tracers: Array<{ x0: number; y0: number; x1: number; y1: number; t: number }> = [];
+  const tracers: Array<{ x0: number; y0: number; row: number; x1: number; y1: number; t: number }> = [];
   // the way you face, on the ground
   const facingVec = (): [number, number] => { const a = me.row * Math.PI / 4, sx = Math.sin(a), sy = Math.cos(a); const gx = sx / 2 + sy, gy = -sx / 2 + sy, m = Math.hypot(gx, gy); return [gx / m, gy / m]; };
   function hitZed(z: Zed, dmg: number, shove: number, stun: number, col: string): void {
@@ -890,9 +893,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const x = me.x + gx * t, y = me.y + gy * t;
       if (solids.some((o) => (HEIGHT[o.kind] ?? 1) > 0.8 && o.kind !== "lamp" && o.kind !== "bollard" && o.kind !== "fence" && x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.d) || builds.some((b) => b.solid && x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.d)) { end = t; best = null; break; }
     }
-    // from the gun: out in front at arm's height, a little to the gun hand's side (the right hand)
-    const mx0 = me.x + gx * MUZZLE.fwd - gy * MUZZLE.side, my0 = me.y + gy * MUZZLE.fwd + gx * MUZZLE.side;
-    tracers.push({ x0: mx0, y0: my0, x1: me.x + gx * end, y1: me.y + gy * end, t: now });
+    // from the gun as it is drawn (GUN_AT, by the row you face)
+    tracers.push({ x0: me.x, y0: me.y, row: me.row, x1: me.x + gx * end, y1: me.y + gy * end, t: now });
     if (best) hitZed(best, GUN.damage, 0.5, 0.3, "#ff9f43");
     if (mag <= 0 && ammo > 0) setTimeout(reload, 250);
   }
@@ -1449,7 +1451,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     for (let i = tracers.length - 1; i >= 0; i--) {
       const tr = tracers[i]!, age = now / 1000 - tr.t;
       if (age > 0.12) { tracers.splice(i, 1); continue; }
-      const [ax, ay] = P(tr.x0, tr.y0, MUZZLE.z), [bx, by] = P(tr.x1, tr.y1, MUZZLE.z - 0.05), a = 1 - age / 0.12;
+      const hh = TW * 0.56 * 1.95, k = hh / FIG_PX, [g0x, g0y] = GUN_AT[tr.row]!, [fx0, fy0] = P(tr.x0, tr.y0);
+      const ra = tr.row * Math.PI / 4, ux = Math.sin(ra), uy = Math.cos(ra) * 0.5;   // (along the barrel, on the screen)
+      const ax = fx0 + (g0x + ux * BARREL_PX) * k, ay = fy0 - g0y * k + uy * BARREL_PX * k, zz = g0y / FIG_PX * 1.95;
+      const [bx, by] = P(tr.x1, tr.y1, zz), a = 1 - age / 0.12;
       ctx.strokeStyle = `rgba(255,230,150,${0.85 * a})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
       if (age < 0.05) { const g = ctx.createRadialGradient(ax, ay, 0, ax, ay, TW * 0.3); g.addColorStop(0, "rgba(255,240,180,.95)"); g.addColorStop(1, "rgba(255,180,60,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ax, ay, TW * 0.3, 0, Math.PI * 2); ctx.fill(); }
     }
