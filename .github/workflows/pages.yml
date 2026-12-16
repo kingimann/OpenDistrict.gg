@@ -58,6 +58,9 @@ jobs:
           # the extraction scene (client/src/extract)
           sed -e "s#src=\"dist/extract/extractdemo.js\"#src=\"v/$SHA/dist/extract/extractdemo.js\"#" client/extraction.html > _site/extraction.html
           grep -q "v/$SHA/dist/extract/extractdemo.js" _site/extraction.html
+          # zombie mode (the same scene, its waves)
+          sed -e "s#src=\"dist/extract/zombiesdemo.js\"#src=\"v/$SHA/dist/extract/zombiesdemo.js\"#" client/zombies.html > _site/zombies.html
+          grep -q "v/$SHA/dist/extract/zombiesdemo.js" _site/zombies.html
           printf '{"version": "%s", "sha": "%s", "built": "%s", "title": %s}\n' "$VERSION" "$SHA" "$(date -u +%FT%TZ)" "$TITLE" > _site/version.json
           cp deploy/pages-config.json _site/config.json
       - uses: actions/configure-pages@v5

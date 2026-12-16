@@ -38,7 +38,7 @@ const PUNCH = { cooldown: 0.45, reach: 1.2, arc: 1.2, damage: 22, shove: 1.3, im
 const KICK = { cooldown: 0.6, reach: 1.45, arc: 1.0, damage: 34, shove: 2.3, impact: 0.28, still: 0.25 };
 
 type Kind = "wall" | "fence" | "warehouse" | "container" | "car" | "crates" | "barrel" | "pallet" | "skip" | "lamp" | "tyres" | "forklift" | "drums"
-  | "office" | "tank" | "boxcar" | "dock" | "generator" | "shed" | "bollard" | "iwall" | "rack" | "bench" | "desk" | "cabinet" | "plant";
+  | "office" | "tank" | "boxcar" | "dock" | "generator" | "shed" | "bollard" | "iwall" | "rack" | "bench" | "desk" | "cabinet" | "plant" | "kiosk";
 interface Obj { x: number; y: number; w: number; d: number; kind: Kind; col?: string; seed: number; car?: string | null; round?: boolean; solid: boolean; tall?: boolean; low?: boolean; enter?: boolean }
 type Rarity = "common" | "uncommon" | "rare" | "epic";
 interface Item { id: number; label: string; value: number; kg: number; icon: string; rarity: Rarity }
@@ -255,7 +255,28 @@ export interface RaidServer {
   body(raid: number, zombie: number): Promise<{ inv: number; count: number }>;   // a fallen zombie's pockets (087)
   icon(code: string): string;              // an inventory icon (svg)
 }
-export interface ExtractHooks { look: KianLook; name: string; onClose(): void; onDone?(result: { extracted: boolean; loot: Item[] }): void; server?: RaidServer | null }
+export interface ExtractHooks { look: KianLook; name: string; onClose(): void; onDone?(result: { extracted: boolean; loot: Item[] }): void; server?: RaidServer | null; mode?: "raid" | "waves" }
+// ---- zombie mode's shop: weapons (your punch hits harder and further), items, and base parts (all configurable)
+interface Weapon { id: string; label: string; icon: string; price: number; damage: number; reach: number; arc: number }
+const WEAPONS: Weapon[] = [
+  { id: "fists", label: "Fists", icon: "👊", price: 0, damage: 22, reach: 1.2, arc: 1.2 },
+  { id: "knuckles", label: "Brass knuckles", icon: "🥊", price: 150, damage: 32, reach: 1.2, arc: 1.2 },
+  { id: "bat", label: "Baseball bat", icon: "🏏", price: 400, damage: 42, reach: 1.55, arc: 1.6 },
+  { id: "pipe", label: "Lead pipe", icon: "🔧", price: 650, damage: 55, reach: 1.5, arc: 1.4 },
+  { id: "axe", label: "Fire axe", icon: "🪓", price: 1100, damage: 80, reach: 1.6, arc: 1.5 },
+];
+interface Good { id: string; label: string; icon: string; price: number; about: string; kind: "item" | "build"; hp?: number; w?: number; d?: number }
+const GOODS: Good[] = [
+  { id: "bandage", label: "Bandage", icon: "🩹", price: 60, about: "+30 health (key 1)", kind: "item" },
+  { id: "medkit", label: "Medkit", icon: "🧰", price: 180, about: "Full health (key 2)", kind: "item" },
+  { id: "drink", label: "Energy drink", icon: "🥤", price: 100, about: "Faster for 20 s (key 3)", kind: "item" },
+  { id: "wood", label: "Wooden barricade", icon: "🪵", price: 90, about: "Blocks zombies until they break it", kind: "build", hp: 160, w: 1.6, d: 0.35 },
+  { id: "metal", label: "Metal barricade", icon: "🧱", price: 260, about: "Much tougher", kind: "build", hp: 480, w: 1.6, d: 0.35 },
+  { id: "spikes", label: "Spike strip", icon: "📍", price: 140, about: "Hurts zombies that cross it", kind: "build", hp: 1, w: 1.4, d: 0.9 },
+];
+interface Build { id: number; kind: "wood" | "metal" | "spikes"; x: number; y: number; w: number; d: number; hp: number; max: number; solid: boolean; hitT: number }
+const WAVE_BREAK_S = 20;      // between waves
+const KILL_CASH = (wave: number): number => 10 + wave * 3;
 const SEARCH_S = 1.2;
 const FIND_R = 8, FLARE_R = 15;   // you have found the way out within FIND_R; its flare shows within FLARE_R
 const BODY_S = 90;             // a fallen zombie lies this long (search its pockets)          // searching a stash before it opens (on the server raid)
@@ -263,6 +284,16 @@ const BODY_S = 90;             // a fallen zombie lies this long (search its poc
 export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(): void; ready: Promise<void> } {
   injectStyles();
   const { objs, stashes, zones, spawn, decor, doors } = buildYard(Math.floor(Math.random() * 2 ** 31));
+  // ---- zombie mode (owner, 2026-12-16: "do a zombie mode, where its endless zombie waves, where you can go to shop to buy
+  // weapons, items, and build a base. and you earn money by killing zombies"): the same yard, no stashes, rooms or
+  // ways out; waves that keep coming, harder each time; cash for each kill (this mode's own, for this game) spent at
+  // the supply truck on weapons, items and base parts you place yourself
+  const waves = hooks.mode === "waves";
+  const ZZ = { ...Z };
+  if (waves) { stashes.length = 0; doors.length = 0; zones.length = 0; objs.push({ x: 13.6, y: 14.6, w: 2.6, d: 1.4, kind: "kiosk", seed: 999, solid: true }); spawn[0] = 14.9; spawn[1] = 17.2; }
+  const builds: Build[] = [];
+  const HELP = waves ? "WASD to move · Shift to sprint · left click punch · right click kick · E shop / repair · 1-3 use items"
+    : "WASD or arrows to move · Shift to sprint · E to search · left click to punch · right click to kick · find the way out before the clock runs out";   // what you have built: barricades (solid, zombies break them) and spike strips
   const solids = objs.filter((o) => o.solid && o.w > 0.01 && o.d > 0.01);
   const stashBox = (st: Stash): { x: number; y: number; w: number; d: number } => st.box ?? ({ x: st.x - 0.3, y: st.y - 0.25, w: 0.6, d: 0.5 });
 
@@ -286,6 +317,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         } else pushOut(o);
       }
       for (const st of stashes) pushOut(stashBox(st));
+      for (const bd of builds) if (bd.solid && bd.hp > 0) pushOut(bd);
       const rm = roomAt(px, py);
       if (rm) { x = Math.max(rm.x + rad, Math.min(rm.x + rm.w - rad, x)); y = Math.max(rm.y + rad, Math.min(rm.y + rm.d - rad, y)); }
       else { x = Math.max(rad, Math.min(N - rad, x)); y = Math.max(rad, Math.min(N - rad, y)); }
@@ -296,13 +328,13 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const root = document.createElement("div");
   root.className = "xr";
   root.innerHTML = `<canvas></canvas>
-    <header class="xr-top"><div class="xr-title"><b>Extraction</b><span>Night shift · the yard</span></div>
+    <header class="xr-top"><div class="xr-title"><b>${hooks.mode === "waves" ? "Zombie mode" : "Extraction"}</b><span>${hooks.mode === "waves" ? "Hold the yard" : "Night shift · the yard"}</span></div>
       <div class="xr-clock" id="xr-clock">6:00</div>
       <button type="button" class="xr-x" id="xr-close" aria-label="Leave">×</button></header>
-    <div class="xr-bag" id="xr-bag"></div>
+    <div class="xr-bag" id="xr-bag"${hooks.mode === "waves" ? " hidden" : ""}></div><div class="xr-wave" id="xr-wave"${hooks.mode === "waves" ? "" : " hidden"}></div><div class="xr-shop" id="xr-shop" hidden></div>
     <div class="xr-compass" id="xr-compass"></div>
     <div class="xr-prompt" id="xr-prompt" hidden></div>
-    <div class="xr-help${hooks.server ? " top" : ""}" id="xr-help">WASD or arrows to move · Shift to sprint · E to search · left click to punch · right click to kick · find the way out before the clock runs out</div>
+    <div class="xr-help${hooks.server ? " top" : ""}" id="xr-help">${HELP}</div>
     <div class="xr-loot" id="xr-loot" hidden></div>
     <div class="xr-stick" id="xr-stick"><i></i></div><button type="button" class="xr-use" id="xr-use">E</button><button type="button" class="xr-fist" id="xr-fist" aria-label="Punch">👊</button>
     <div class="xr-hp" id="xr-hp"><span>Health</span><div><i></i></div><b></b></div><canvas class="xr-mini" id="xr-mini" width="150" height="150"></canvas>
@@ -319,7 +351,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   let face = 0;   // the row the punch faces
   const kb = { x: 0, y: 0, t: 0 };   // being shoved: a push that fades over kb.t seconds
   interface Zed { id: number; x: number; y: number; hp: number; row: number; walked: number; state: "wander" | "chase" | "windup" | "stunned" | "dead";
-    t: number; cd: number; dir: [number, number]; kb: { x: number; y: number; t: number }; hitT: number; stuckT: number; lx: number; ly: number; body?: Stash }
+    t: number; cd: number; dir: [number, number]; kb: { x: number; y: number; t: number }; hitT: number; stuckT: number; lx: number; ly: number; body?: Stash; max?: number; tgt?: Build | null; paid?: boolean }
   const zs: Zed[] = [];
   let zid = 0, respawnT = 0;
   const zr = rng(Math.floor(Math.random() * 2 ** 31));
@@ -328,9 +360,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     for (let tries = 0; tries < 60; tries++) {
       const x = 2 + zr() * (N - 4), y = 2 + zr() * (N - 4);
       if (Math.hypot(x - farFrom[0], y - farFrom[1]) < 12) continue;
-      const [rx, ry] = resolve(x, y, Z.r);
+      const [rx, ry] = resolve(x, y, ZZ.r);
       if (Math.hypot(rx - x, ry - y) > 0.01) continue;   // (not inside something)
-      zs.push({ id: ++zid, x, y, hp: Z.hp, row: 0, walked: 0, state: "wander", t: zr() * 3, cd: 0, dir: [zr() - 0.5, zr() - 0.5], kb: { x: 0, y: 0, t: 0 }, hitT: -9, stuckT: 0, lx: x, ly: y });
+      zs.push({ id: ++zid, x, y, hp: ZZ.hp, max: ZZ.hp, row: 0, walked: 0, state: "wander", t: zr() * 3, cd: 0, dir: [zr() - 0.5, zr() - 0.5], kb: { x: 0, y: 0, t: 0 }, hitT: -9, stuckT: 0, lx: x, ly: y });
       return;
     }
   }
@@ -347,7 +379,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     });
     srv!.onStash((inv, count) => { for (const [, v] of srvStash) if (v.inv === inv) v.count = count; });
   }).catch(() => { srv = null; }) : Promise.resolve();
-  for (let k = 0; k < Z.count; k++) spawnZed(spawn);
+  if (!waves) for (let k = 0; k < ZZ.count; k++) spawnZed(spawn);
   const ready = Promise.all([spritesFor(hooks.look).then((s) => { spr = s; }).catch(() => undefined),
     spritesFor({ body: 0 }).then((s) => { zspr = s; }).catch(() => undefined), loadCars().catch(() => undefined), startRaid]).then(() => undefined);
   const bag: Item[] = [];
@@ -361,8 +393,13 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // ---- input
   const onKey = (e: KeyboardEvent, down: boolean): void => {
     const k = e.key.toLowerCase();
-    if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift", "e", "escape", "f"].includes(k)) e.preventDefault();
+    if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift", "e", "escape", "f", "q", " "].includes(k)) e.preventDefault();
     if (down) keys.add(k); else keys.delete(k);
+    if (waves && down && !e.repeat) {
+      if (k === "1") useItem("bandage"); else if (k === "2") useItem("medkit"); else if (k === "3") useItem("drink");
+      else if (k === "r" && placing) placing.rot = !placing.rot;
+      else if (k === "escape") { if (placing) { placing = null; flash("Cancelled"); } else if (shopOpen()) closeShop(); }
+    }
     if (down && !e.repeat && k === "e") use();
     if (down && !e.repeat && (k === "i" || k === "tab") && srv && !over) { e.preventDefault(); if (srv.isOpen()) srv.close(); else void srv.open(); }
     if (down && k === "escape" && open) closeLoot();
@@ -434,7 +471,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // the way out (owner: "make it hard to find extraction point"): one of the exits is open each raid, the others are
   // shut; nothing points at it until you have seen it yourself (within FIND_R); its flare shows from a little further
   let timedOut = false, found = false;
-  function pickExit(seed: number): void { const keep = zones[Math.abs(seed) % zones.length]!; zones.splice(0, zones.length, keep); }
+  function pickExit(seed: number): void { if (!zones.length) return; const keep = zones[Math.abs(seed) % zones.length]!; zones.splice(0, zones.length, keep); }
   pickExit(Math.floor(Math.random() * 1000));
   function goThrough(d: Door): void {
     [me.x, me.y] = resolve(d.to[0], d.to[1]);
@@ -445,6 +482,17 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   }
   function use(): void {
     if (over) return;
+    if (waves) {
+      if (shopOpen()) { closeShop(); return; }
+      if (nearKiosk()) { drawShop(); play("open"); return; }
+      const bd = nearRepair();
+      if (bd) {
+        const need = Math.ceil((bd.max - bd.hp) / 4), pay = Math.min(need, cash);
+        if (pay <= 0) { play("no"); flash("No cash to repair it"); return; }
+        cash -= pay; bd.hp = Math.min(bd.max, bd.hp + pay * 4); play("coin"); return;
+      }
+      return;
+    }
     {
       const d = nearDoor(), st = nearStash();
       if (d && !open && !srv?.isOpen() && (!st || Math.hypot(d.x - me.x, d.y - me.y) <= rectDist(stashBox(st), me.x, me.y) + 0.35)) { goThrough(d); return; }
@@ -529,8 +577,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // ---- the loop (other actors, zombies later, would move here too, through the same resolve())
   function step(dt: number): void {
     if (over) return;
-    clock -= dt;
-    if (clock <= 0) { clock = 0; timedOut = true; finish(false, true); return; }   // (owner: "if time runs out they die. and lose everything")
+    if (waves) stepWaves(dt);
+    else { clock -= dt; if (clock <= 0) { clock = 0; timedOut = true; finish(false, true); return; } }   // (owner: "if time runs out they die. and lose everything")
     let sx = 0, sy = 0;
     if (keys.has("w") || keys.has("arrowup")) sy -= 1;
     if (keys.has("s") || keys.has("arrowdown")) sy += 1;
@@ -558,7 +606,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const tm = Math.hypot(tx, ty); tx /= tm; ty /= tm;
       const lf = srv ? { f: srv.speed(), sprint: srv.speed() >= 0.75, label: "" } : loadFactor(bagKg());
       me.sprinting = keys.has("shift") && lf.sprint;
-      const dist = (me.sprinting ? SPRINT : WALK) * lf.f * Math.min(1, m) * dt;
+      const dist = (me.sprinting ? SPRINT : WALK) * lf.f * Math.min(1, m) * dt * (performance.now() / 1000 < boostUntil ? 1.3 : 1);
       const ox = me.x, oy = me.y;
       const n = Math.max(1, Math.ceil(dist / 0.08));
       for (let k = 0; k < n; k++) [me.x, me.y] = resolve(me.x + tx * dist / n, me.y + ty * dist / n);
@@ -597,7 +645,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       z.cd = Math.max(0, z.cd - dt);
       if (z.kb.t > 0) {
         const f = Math.min(dt, z.kb.t) / 0.25;
-        [z.x, z.y] = resolve(z.x + z.kb.x * f, z.y + z.kb.y * f, Z.r);
+        [z.x, z.y] = resolve(z.x + z.kb.x * f, z.y + z.kb.y * f, ZZ.r);
         z.kb.t -= dt;
       }
       const dx = me.x - z.x, dy = me.y - z.y, d = Math.hypot(dx, dy);
@@ -605,30 +653,33 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       if (z.state === "windup") {
         z.t -= dt;
         if (z.t <= 0) {
-          z.state = "chase"; z.cd = Z.cooldown;
-          if (d < Z.reach + 0.35 && hp > 0 && !over) hurtMe(dx / Math.max(d, 1e-3), dy / Math.max(d, 1e-3));
+          z.state = "chase"; z.cd = ZZ.cooldown;
+          if (z.tgt) { const bd = z.tgt; z.tgt = null; if (bd.hp > 0 && rectDist(bd, z.x, z.y) < ZZ.reach + 0.3) hitBuild(bd, ZZ.damage * 2); }
+          else if (d < ZZ.reach + 0.35 && hp > 0 && !over) hurtMe(dx / Math.max(d, 1e-3), dy / Math.max(d, 1e-3));
         }
         continue;
       }
-      if (hp > 0 && !over && (d < Z.see || (z.state === "chase" && d < Z.lose))) z.state = "chase";
+      if (hp > 0 && !over && (d < ZZ.see || (z.state === "chase" && d < ZZ.lose))) z.state = "chase";
       else if (z.state === "chase") { z.state = "wander"; z.t = 0; }
       let vx = 0, vy = 0, sp = 0;
       if (z.state === "chase") {
-        if (d < Z.reach && z.cd <= 0) { z.state = "windup"; z.t = Z.windup; continue; }
-        if (d > Z.reach * 0.7) { vx = dx / d; vy = dy / d; sp = Z.chase; }
+        if (d < ZZ.reach && z.cd <= 0) { z.state = "windup"; z.t = ZZ.windup; continue; }
+        if (d > ZZ.reach * 0.7) { vx = dx / d; vy = dy / d; sp = ZZ.chase; }
         // stuck on something: sidestep for a moment
         if (z.stuckT > 0) { vx = z.dir[0]; vy = z.dir[1]; z.stuckT -= dt; }
       } else {
         z.t -= dt;
         if (z.t <= 0) { const a = zr() * Math.PI * 2; z.dir = zr() < 0.35 ? [0, 0] : [Math.cos(a), Math.sin(a)]; z.t = 1.5 + zr() * 2.5; }
-        vx = z.dir[0]; vy = z.dir[1]; sp = Z.walk;
+        vx = z.dir[0]; vy = z.dir[1]; sp = ZZ.walk;
       }
       if (sp > 0 && (vx || vy)) {
         const ox = z.x, oy = z.y, n2 = Math.max(1, Math.ceil(sp * dt / 0.08));
-        for (let k = 0; k < n2; k++) [z.x, z.y] = resolve(z.x + vx * sp * dt / n2, z.y + vy * sp * dt / n2, Z.r);
+        for (let k = 0; k < n2; k++) [z.x, z.y] = resolve(z.x + vx * sp * dt / n2, z.y + vy * sp * dt / n2, ZZ.r);
         const moved = Math.hypot(z.x - ox, z.y - oy);
         z.walked += moved;
         const sxv = (vx - vy), syv = (vx + vy) / 2, r = dir8(sxv, syv); if (r !== null) z.row = r;
+        const wall = z.state === "chase" && moved < sp * dt * 0.5 ? builds.find((bd) => bd.solid && bd.hp > 0 && rectDist(bd, z.x, z.y) < ZZ.r + 0.25) : undefined;
+        if (wall && z.cd <= 0) { z.state = "windup"; z.t = ZZ.windup; z.tgt = wall; continue; }
         if (z.state === "chase" && moved < sp * dt * 0.25 && z.stuckT <= 0) { const a = Math.atan2(vy, vx) + (zr() < 0.5 ? 1.6 : -1.6); z.dir = [Math.cos(a), Math.sin(a)]; z.stuckT = 0.7; }
         if (z.state === "wander" && moved < sp * dt * 0.25) z.t = 0;
       }
@@ -639,30 +690,184 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       for (const b of zs) {
         if (b === a || b.state === "dead") continue;
         const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
-        if (d < Z.r * 2 && d > 1e-4) { const push = (Z.r * 2 - d) / 2; [a.x, a.y] = resolve(a.x - dx / d * push, a.y - dy / d * push, Z.r); [b.x, b.y] = resolve(b.x + dx / d * push, b.y + dy / d * push, Z.r); }
+        if (d < ZZ.r * 2 && d > 1e-4) { const push = (ZZ.r * 2 - d) / 2; [a.x, a.y] = resolve(a.x - dx / d * push, a.y - dy / d * push, ZZ.r); [b.x, b.y] = resolve(b.x + dx / d * push, b.y + dy / d * push, ZZ.r); }
       }
       const dx = me.x - a.x, dy = me.y - a.y, d = Math.hypot(dx, dy);
-      if (d < Z.r + R && d > 1e-4) { const push = Z.r + R - d; [a.x, a.y] = resolve(a.x - dx / d * push, a.y - dy / d * push, Z.r); }
+      if (d < ZZ.r + R && d > 1e-4) { const push = ZZ.r + R - d; [a.x, a.y] = resolve(a.x - dx / d * push, a.y - dy / d * push, ZZ.r); }
     }
-    // the dead fade away; a new one turns up now and then, far from you, while there are fewer than Z.count
+    // the dead fade away; a new one turns up now and then, far from you, while there are fewer than ZZ.count
     for (let i = zs.length - 1; i >= 0; i--) if (zs[i]!.state === "dead" && zs[i]!.t > BODY_S) zs.splice(i, 1);   // (the body lies a while: search it)
-    if (zs.filter((z) => z.state !== "dead").length < Z.count) { respawnT += dt; if (respawnT >= Z.respawnS) { respawnT = 0; spawnZed([me.x, me.y]); } }
+    if (!waves && zs.filter((z) => z.state !== "dead").length < ZZ.count) { respawnT += dt; if (respawnT >= ZZ.respawnS) { respawnT = 0; spawnZed([me.x, me.y]); } }
     void now;
   }
   function hurtMe(nx: number, ny: number): void {
-    hp = Math.max(0, hp - Z.damage);
-    kb.x = nx * Z.shove; kb.y = ny * Z.shove; kb.t = 0.25;
+    hp = Math.max(0, hp - ZZ.damage);
+    kb.x = nx * ZZ.shove; kb.y = ny * ZZ.shove; kb.t = 0.25;
     hurtT = performance.now() / 1000;
-    floats.push({ x: me.x, y: me.y, text: `-${Z.damage}`, col: "#ff6b5e", t: hurtT });
+    floats.push({ x: me.x, y: me.y, text: `-${ZZ.damage}`, col: "#ff6b5e", t: hurtT });
     play("no");
     if (searching) searching = null;
     if (srv?.isOpen()) srv.close();
     if (open) closeLoot();
     if (hp <= 0) { deadT = hurtT; setTimeout(() => { if (!over) finish(false, true); }, 1300); }
   }
+  // ---- zombie mode: waves, cash, the shop, building
+  let wave = 0, waveLeft = 0, breakT = 5, cash = 0, kills = 0, boostUntil = 0, buildId = 0;
+  let weapon: Weapon = WEAPONS[0]!;
+  const owned = new Set<string>(["fists"]);
+  const kit: Record<string, number> = { bandage: 0, medkit: 0, drink: 0 };
+  let placing: { good: Good; rot: boolean } | null = null, mouseW: [number, number] | null = null;
+  const best = (): number => { try { return Number(localStorage.getItem("openwar.zombies.best") ?? 0) || 0; } catch { return 0; } };
+  // where zombies come from: the gaps in the fence and wall, and along the edges
+  const EDGE: Array<[number, number]> = [[21.5, 0.8], [0.8, 31], [N - 0.8, RAIL_Y], [8, 0.8], [36, 0.8], [0.8, 8], [0.8, 40], [N - 0.8, 30], [12, N - 0.8], [32, N - 0.8]];
+  function startWave(): void {
+    wave++;
+    ZZ.hp = Math.round(Z.hp * (1 + 0.15 * (wave - 1))); ZZ.chase = Math.min(3.1, Z.chase + 0.06 * wave); ZZ.damage = Z.damage + Math.floor(wave / 2);
+    ZZ.see = 999; ZZ.lose = 999;
+    waveLeft = 4 + wave * 2;
+    spawnQ = waveLeft; spawnT = 0;
+    flash(`Wave ${wave}: ${waveLeft} zombies`); play("no");
+  }
+  let spawnQ = 0, spawnT = 0;
+  function stepWaves(dt: number): void {
+    // spikes hurt what crosses them
+    for (const bd of builds) if (bd.kind === "spikes" && bd.hp > 0) for (const z of zs) {
+      if (z.state === "dead" || rectDist(bd, z.x, z.y) > 0.05) continue;
+      z.hp -= 18 * dt; z.hitT = performance.now() / 1000;
+      if (z.hp <= 0) { z.state = "dead"; z.t = 0; killed(z); }
+    }
+    if (spawnQ > 0) {
+      spawnT -= dt;
+      if (spawnT <= 0) {
+        spawnT = Math.max(0.35, 1.4 - wave * 0.06);
+        const [ex, ey] = EDGE[Math.floor(zr() * EDGE.length)]!, [x, y] = resolve(ex + (zr() - 0.5) * 2, ey + (zr() - 0.5) * 2, ZZ.r);
+        zs.push({ id: ++zid, x, y, hp: ZZ.hp, max: ZZ.hp, row: 0, walked: 0, state: "chase", t: 0, cd: 0, dir: [0, 0], kb: { x: 0, y: 0, t: 0 }, hitT: -9, stuckT: 0, lx: x, ly: y });
+        spawnQ--;
+      }
+    }
+    if (wave > 0 && waveLeft <= 0 && spawnQ <= 0 && breakT <= 0) { breakT = WAVE_BREAK_S; cash += 50 + wave * 10; flash(`Wave ${wave} cleared! +$${50 + wave * 10}. Next wave in ${WAVE_BREAK_S} s: shop at the supply truck (E)`); play("coin"); }
+    if (breakT > 0) { breakT -= dt; if (breakT <= 0) { breakT = 0; startWave(); } }
+    drawWaveHud();
+  }
+  function killed(z: Zed): void {
+    if (!waves || z.paid) return;
+    z.paid = true; kills++; waveLeft = Math.max(0, waveLeft - 1);
+    const pay = KILL_CASH(wave); cash += pay;
+    floats.push({ x: z.x, y: z.y, text: `+$${pay}`, col: "#7fe39a", t: performance.now() / 1000 + 0.15 });
+  }
+  function hitBuild(bd: Build, dmg: number): void {
+    bd.hp = Math.max(0, bd.hp - dmg); bd.hitT = performance.now() / 1000; play("click");
+    if (bd.hp <= 0) { builds.splice(builds.indexOf(bd), 1); flash(`A ${bd.kind === "metal" ? "metal" : "wooden"} barricade broke!`); }
+  }
+  // the supply truck: within reach, E opens the shop (it works mid-wave too: at your own risk)
+  const kiosk = objs.find((o) => o.kind === "kiosk");
+  const nearKiosk = (): boolean => !!kiosk && rectDist(kiosk, me.x, me.y) < 1.1;
+  const nearRepair = (): Build | null => builds.find((bd) => bd.kind !== "spikes" && bd.hp < bd.max && rectDist(bd, me.x, me.y) < 0.9) ?? null;
+  function drawShop(): void {
+    const el = $("xr-shop");
+    const wbtn = (w: Weapon): string => owned.has(w.id) ? `<button type="button" class="xr-good${weapon.id === w.id ? " on" : ""}" data-equip="${w.id}"><span>${w.icon}</span><b>${w.label}</b><small>${weapon.id === w.id ? "In hand" : "Owned: tap to hold"}</small><em>${w.damage} dmg</em></button>`
+      : `<button type="button" class="xr-good" data-buyw="${w.id}" ${cash < w.price ? "disabled" : ""}><span>${w.icon}</span><b>${w.label}</b><small>$${w.price}</small><em>${w.damage} dmg · reach ${w.reach}</em></button>`;
+    const gbtn = (g: Good): string => `<button type="button" class="xr-good" data-buyg="${g.id}" ${cash < g.price ? "disabled" : ""}><span>${g.icon}</span><b>${g.label}</b><small>$${g.price}</small><em>${g.about}${g.kind === "item" ? ` · have ${kit[g.id] ?? 0}` : ""}</em></button>`;
+    el.innerHTML = `<div class="xr-shopbox"><header><b>Supply truck</b><span class="xr-cash">$${cash}</span><button type="button" class="xr-lx" data-sclose aria-label="Close">×</button></header>
+      <h5>Weapons</h5><div class="xr-goods">${WEAPONS.slice(1).map(wbtn).join("")}</div>
+      <h5>Items</h5><div class="xr-goods">${GOODS.filter((g) => g.kind === "item").map(gbtn).join("")}</div>
+      <h5>Build your base <small>buy one, then click where it goes (R turns it, Esc cancels)</small></h5><div class="xr-goods">${GOODS.filter((g) => g.kind === "build").map(gbtn).join("")}</div></div>`;
+    el.hidden = false;
+  }
+  const shopOpen = (): boolean => !$("xr-shop").hidden;
+  function closeShop(): void { $("xr-shop").hidden = true; }
+  $("xr-shop").addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest("[data-sclose]")) { closeShop(); return; }
+    const eq = t.closest<HTMLElement>("[data-equip]")?.dataset.equip, bw = t.closest<HTMLElement>("[data-buyw]")?.dataset.buyw, bg = t.closest<HTMLElement>("[data-buyg]")?.dataset.buyg;
+    if (eq) { weapon = WEAPONS.find((w) => w.id === eq)!; play("click"); }
+    else if (bw) { const w = WEAPONS.find((x) => x.id === bw)!; if (cash >= w.price) { cash -= w.price; owned.add(w.id); weapon = w; play("coin"); } }
+    else if (bg) {
+      const g = GOODS.find((x) => x.id === bg)!;
+      if (cash < g.price) return;
+      if (g.kind === "item") { cash -= g.price; kit[g.id] = (kit[g.id] ?? 0) + 1; play("coin"); }
+      else { placing = { good: g, rot: false }; closeShop(); flash(`Click where the ${g.label.toLowerCase()} goes (R turns it, Esc cancels)`); return; }
+    }
+    drawShop();
+  });
+  function useItem(id: string): void {
+    if (!waves || (kit[id] ?? 0) <= 0 || hp <= 0 || over) return;
+    if ((id === "bandage" || id === "medkit") && hp >= ME_HP) { flash("You are at full health"); return; }
+    kit[id]!--;
+    if (id === "bandage") hp = Math.min(ME_HP, hp + 30);
+    else if (id === "medkit") hp = ME_HP;
+    else boostUntil = performance.now() / 1000 + 20;
+    floats.push({ x: me.x, y: me.y, text: id === "drink" ? "Fast!" : `+${id === "medkit" ? "full" : 30}`, col: "#7fe39a", t: performance.now() / 1000 });
+    play("coin"); hpShown = -1;
+  }
+  // where the mouse is on the ground (for placing what you build)
+  function groundAtScreen(sx: number, sy: number): [number, number] {
+    const ox = W / 2 - (me.x - me.y) * TW / 2, oy = H * 0.56 - (me.x + me.y) * TW / 4;
+    const a = (sx - ox) / (TW / 2), b = (sy - oy) / (TW / 4);
+    return [(a + b) / 2, (b - a) / 2];
+  }
+  function placeBox(): Build | null {
+    if (!placing || !mouseW) return null;
+    const g = placing.good, w = placing.rot ? g.d! : g.w!, d = placing.rot ? g.w! : g.d!;
+    const x = Math.round((mouseW[0] - w / 2) * 4) / 4, y = Math.round((mouseW[1] - d / 2) * 4) / 4;
+    return { id: 0, kind: g.id as Build["kind"], x, y, w, d, hp: g.hp!, max: g.hp!, solid: g.id !== "spikes", hitT: -9 };
+  }
+  function placeOk(b: Build): boolean {
+    if (b.x < 0.5 || b.y < 0.5 || b.x + b.w > N - 0.5 || b.y + b.d > N - 0.5) return false;
+    if (Math.hypot(b.x + b.w / 2 - me.x, b.y + b.d / 2 - me.y) > 6) return false;
+    const over2 = (o: { x: number; y: number; w: number; d: number }): boolean => o.x < b.x + b.w && o.x + o.w > b.x && o.y < b.y + b.d && o.y + o.d > b.y;
+    if (solids.some(over2) || builds.some(over2)) return false;
+    if (b.solid && (rectDist(b, me.x, me.y) < R || zs.some((z) => z.state !== "dead" && rectDist(b, z.x, z.y) < ZZ.r))) return false;
+    return true;
+  }
+  function place(): void {
+    const b = placeBox();
+    if (!b || !placing) return;
+    if (!placeOk(b)) { play("no"); flash("Can't build there: clear ground, near you"); return; }
+    if (cash < placing.good.price) { placing = null; return; }
+    cash -= placing.good.price; b.id = ++buildId; builds.push(b); play("coin");
+    if (cash < placing.good.price) placing = null;   // (keep placing while you can pay)
+  }
+  let waveHtml = "";
+  function drawWaveHud(): void {
+    const alive = zs.filter((z) => z.state !== "dead").length;
+    const html = `<b>${wave ? `Wave ${wave}` : "Get ready"}</b><span>${breakT > 0 ? `Next wave in ${Math.ceil(breakT)} s` : `${waveLeft} zombie${waveLeft === 1 ? "" : "s"} left`}</span>`
+      + `<span class="xr-cash">$${cash}</span><small>${weapon.icon} ${weapon.label} · 🩹${kit.bandage} 🧰${kit.medkit} 🥤${kit.drink} · kills ${kills}${alive ? "" : ""}</small>`;
+    if (html !== waveHtml) { waveHtml = html; $("xr-wave").innerHTML = html; }
+  }
+  function drawBuild(bd: Build, now: number): void {
+    const hit = now / 1000 - bd.hitT < 0.15;
+    if (bd.kind === "spikes") {
+      ft(ctx, bd.x, bd.y, bd.x + bd.w, bd.y + bd.d, 0.01, "#3a3d42");
+      for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) { const sx = bd.x + 0.12 + i * (bd.w - 0.24) / 5, sy = bd.y + 0.15 + j * (bd.d - 0.3) / 2; line(ctx, [P(sx - 0.05, sy, 0.02), P(sx, sy, 0.25), P(sx + 0.05, sy, 0.02)], "#c9ccd0", 1.5); }
+      return;
+    }
+    const metal = bd.kind === "metal", f = bd.hp / bd.max;
+    if (metal) {
+      box(ctx, { x: bd.x, y: bd.y, w: bd.w, d: bd.d, h: 1.1, top: hit ? "#ffffff" : "#7c8288", side: "#6a7076", front: "#5a6066" } as Thing);
+      for (let k = 1; k < 4; k++) { const u = k / 4; if (bd.w > bd.d) fy(ctx, bd.y + bd.d + 0.002, bd.x + bd.w * u - 0.02, bd.x + bd.w * u + 0.02, 0.05, 1.05, "#4a4e54"); else fx(ctx, bd.x + bd.w + 0.002, bd.y + bd.d * u - 0.02, bd.y + bd.d * u + 0.02, 0.05, 1.05, "#4a4e54"); }
+    } else {
+      // planks across two posts, with nails
+      const along = bd.w > bd.d;
+      for (const t of [0.12, 0.88]) { const px = along ? bd.x + bd.w * t - 0.06 : bd.x, py = along ? bd.y : bd.y + bd.d * t - 0.06; box(ctx, { x: px, y: py, w: along ? 0.12 : bd.w, d: along ? bd.d : 0.12, h: 1.1, top: "#5a3e24" } as Thing); }
+      for (let k = 0; k < 3; k++) { const z = 0.2 + k * 0.32; if (f < 0.34 && k === 2) continue; box(ctx, { x: along ? bd.x : bd.x + 0.05, y: along ? bd.y + 0.05 : bd.y, w: along ? bd.w : bd.w - 0.1, d: along ? bd.d - 0.1 : bd.d, h: 0.22, z, top: hit ? "#ffffff" : k % 2 ? "#a07a4a" : "#b98a52" } as Thing); }
+    }
+    if (f < 1) { const [hx, hy] = P(bd.x + bd.w / 2, bd.y + bd.d / 2, 1.5), w = TW * 0.6; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(hx - w / 2, hy, w, 4); ctx.fillStyle = f > 0.5 ? "#7fe39a" : f > 0.25 ? "#ffd27a" : "#e0584c"; ctx.fillRect(hx - w / 2, hy, w * f, 4); }
+  }
+  function gameOver(): void {
+    over = true; closeShop(); placing = null;
+    const b = best(), isBest = wave > b;
+    try { if (isBest) localStorage.setItem("openwar.zombies.best", String(wave)); } catch { /* not kept */ }
+    play("no");
+    $("xr-over").innerHTML = `<div class="xr-overbox lost"><h2>Overrun</h2><p>You held out to <b>wave ${wave}</b> with ${kills} kill${kills === 1 ? "" : "s"}.</p>
+      <p>${isBest ? "A new best!" : `Your best: wave ${Math.max(b, wave)}.`}</p>
+      <div class="xr-btns"><button type="button" class="xr-gold" data-x="again">Play again</button><button type="button" class="xr-ghost" data-x="leave">Leave</button></div></div>`;
+    $("xr-over").hidden = false;
+  }
+
   // ---- punching: towards where you clicked (or the way you face), a short arc in front; it lands a beat later
   function punch(dirX?: number, dirY?: number, kind: "punch" | "kick" = "punch"): void {
-    const now = performance.now() / 1000, A = kind === "kick" ? KICK : PUNCH;
+    const now = performance.now() / 1000, A = kind === "kick" ? KICK : { ...PUNCH, damage: weapon.damage, reach: weapon.reach, arc: weapon.arc };
     if (over || hp <= 0 || now - punchT < PUNCH.cooldown || now - kickT < (kind === "kick" ? KICK.cooldown : 0.45)) return;
     // the aim on the ground: where you clicked (a screen direction), else the way you face; a zombie close to that
     // line within reach is turned to (a little help)
@@ -674,7 +879,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     for (const z of zs) {
       if (z.state === "dead") continue;
       const dx = z.x - me.x, dy = z.y - me.y, d = Math.hypot(dx, dy);
-      if (d > A.reach + Z.r + 0.2 || d < 1e-4) continue;
+      if (d > A.reach + ZZ.r + 0.2 || d < 1e-4) continue;
       const ang = Math.acos(Math.max(-1, Math.min(1, (dx * aim[0] + dy * aim[1]) / d)));
       if (ang < bestA) { bestA = ang; best = z; }
     }
@@ -691,18 +896,24 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       for (const z of zs) {
         if (z.state === "dead") continue;
         const dx = z.x - me.x, dy = z.y - me.y, d = Math.hypot(dx, dy);
-        if (d > A.reach + Z.r || d < 1e-4) continue;
+        if (d > A.reach + ZZ.r || d < 1e-4) continue;
         if (Math.acos(Math.max(-1, Math.min(1, (dx * gx + dy * gy) / d))) > A.arc / 2 + 0.25) continue;
         hit = true;
         z.hp -= A.damage; z.hitT = performance.now() / 1000;
         z.kb = { x: dx / d * A.shove, y: dy / d * A.shove, t: kind === "kick" ? 0.32 : 0.25 };
         floats.push({ x: z.x, y: z.y, text: `-${A.damage}`, col: kind === "kick" ? "#ff9f43" : "#ffd27a", t: z.hitT });
-        if (z.hp <= 0) { z.state = "dead"; z.t = 0; } else { z.state = "stunned"; z.t = kind === "kick" ? 0.9 : 0.55; }
+        if (z.hp <= 0) { z.state = "dead"; z.t = 0; killed(z); } else { z.state = "stunned"; z.t = kind === "kick" ? 0.9 : 0.55; }
       }
       if (hit) play("coin");
     }, A.impact * 1000);
   }
+  cv.addEventListener("pointermove", (e) => { const r = cv.getBoundingClientRect(); mouseW = groundAtScreen(e.clientX - r.left, e.clientY - r.top); });
   cv.addEventListener("pointerdown", (e) => {
+    if (placing) {
+      const r = cv.getBoundingClientRect(); mouseW = groundAtScreen(e.clientX - r.left, e.clientY - r.top);
+      if (e.button === 2) { placing = null; flash("Cancelled"); } else place();
+      return;
+    }
     if ((e.button !== 0 && e.button !== 2) || e.pointerType === "touch") return;
     const [px, py] = P(me.x, me.y, 0.6);
     const r = cv.getBoundingClientRect();
@@ -727,7 +938,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // back to front: a is behind b when its footprint ends before b's starts along x or along y (ties by the middle)
   interface Drawn { x0: number; y0: number; x1: number; y1: number; draw: () => void; tall?: boolean; h?: number }
   // how tall each kind stands (tiles): what can hide you
-  const HEIGHT: Partial<Record<Kind, number>> = { iwall: 2.6, rack: 2.2, bench: 0.9, desk: 0.8, cabinet: 1.4, plant: 1.2, warehouse: 3.2, office: 4.6, container: 1.3, tank: 2.8, boxcar: 1.9, shed: 2.3, wall: 1.6, fence: 2, forklift: 1.7, lamp: 3.4, car: 1.1, crates: 1.2, skip: 0.9, dock: 0.9, generator: 1, drums: 0.9, tyres: 0.9, barrel: 0.9, pallet: 0.75 };
+  const HEIGHT: Partial<Record<Kind, number>> = { kiosk: 1.8, iwall: 2.6, rack: 2.2, bench: 0.9, desk: 0.8, cabinet: 1.4, plant: 1.2, warehouse: 3.2, office: 4.6, container: 1.3, tank: 2.8, boxcar: 1.9, shed: 2.3, wall: 1.6, fence: 2, forklift: 1.7, lamp: 3.4, car: 1.1, crates: 1.2, skip: 0.9, dock: 0.9, generator: 1, drums: 0.9, tyres: 0.9, barrel: 0.9, pallet: 0.75 };
   // whether a thing's picture (its footprint raised to its height) covers a screen rectangle
   function overlapsScreen(i: Drawn, sx0: number, sy0: number, sx1: number, sy1: number): boolean {
     const h = i.h ?? 0;
@@ -851,6 +1062,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       items.push({ x0: o.x, y0: o.y, x1: o.x + o.w, y1: o.y + o.d, draw: () => drawObj(o, now), tall: h >= 1.25 && o.kind !== "lamp", h });
     }
     for (const s of stashes) if (near(s.x, s.y) && s.kind !== "car") { const b = stashBox(s); items.push({ x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.d, draw: () => drawStash(s, now) }); }
+    for (const bd of builds) if (near(bd.x, bd.y)) items.push({ x0: bd.x, y0: bd.y, x1: bd.x + bd.w, y1: bd.y + bd.d, draw: () => drawBuild(bd, now), tall: bd.solid, h: bd.solid ? 1.1 : 0.2 });
     const meItem: Drawn = { x0: me.x - 0.2, y0: me.y - 0.2, x1: me.x + 0.2, y1: me.y + 0.2, draw: () => drawMe(now) };
     items.push(meItem);
     for (const z of zs) if (near(z.x, z.y)) items.push({ x0: z.x - 0.2, y0: z.y - 0.2, x1: z.x + 0.2, y1: z.y + 0.2, draw: () => drawZed(z, now) });
@@ -862,6 +1074,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (after.some((i) => i.tall && overlapsScreen(i, mpx - TW * 0.2, mpy - mh, mpx + TW * 0.2, mpy))) {
       ctx.save(); ctx.globalAlpha = 0.38; drawMe(now); ctx.restore();
       ctx.save(); ctx.strokeStyle = "rgba(255,210,122,.7)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(mpx, mpy, TW * 0.26, TW * 0.13, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    }
+    // placing something: its outline where it would go, green if it can, red if not
+    if (placing) {
+      const b = placeBox();
+      if (b) { const ok = placeOk(b); ft(ctx, b.x, b.y, b.x + b.w, b.y + b.d, 0.02, ok ? "rgba(93,255,154,.35)" : "rgba(255,90,78,.35)"); if (b.solid) box(ctx, { x: b.x, y: b.y, w: b.w, d: b.d, h: 1.1, top: ok ? "rgba(93,255,154,.3)" : "rgba(255,90,78,.3)", glass: true } as Thing); }
     }
     // the cars you can search: a glint over the roof, the search ring
     for (const s of stashes) if (s.kind === "car" && near(s.x, s.y)) {
@@ -1141,6 +1358,21 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         return;
       }
       case "bollard": cyl(ctx, o.x + o.w / 2, o.y + o.d / 2, 0.11, 0, 0.8, "#d9a62c"); cyl(ctx, o.x + o.w / 2, o.y + o.d / 2, 0.115, 0.55, 0.65, "#1d1f22"); disc(ctx, o.x + o.w / 2, o.y + o.d / 2, 0.8, 0.11, "#e8b23a"); return;
+      case "kiosk": {
+        // the supply truck: a van with its side hatch up, a lit counter and a sign
+        B(o.x, o.y, o.w, o.d, 0.25, 0.25, "#1d1f22");
+        for (const wx of [o.x + 0.45, x1 - 0.45]) disc(ctx, wx, y1 - 0.02, 0.22, 0.2, "#1a1a1a");
+        B(o.x, o.y, o.w, o.d, 1.35, 0.4, "#d6d1c4", "#c9c2b0", "#b8b1a0");
+        B(x1 - 0.7, o.y + 0.05, 0.7, o.d - 0.1, 0.9, 0.4, "#2f6b8f");
+        fx(ctx, x1 + 0.002, o.y + 0.2, y1 - 0.2, 0.85, 1.25, "#7fb8d8");
+        fy(ctx, y1 + 0.002, o.x + 0.2, o.x + 1.6, 0.75, 1.5, "#1d2330"); fy(ctx, y1 + 0.003, o.x + 0.25, o.x + 1.55, 0.8, 1.45, "#ffd98a");
+        B(o.x + 0.15, y1, 1.5, 0.35, 0.06, 0.75, "#8a6234");
+        B(o.x + 0.15, y1, 1.5, 0.55, 0.05, 1.6, "#c0392b");
+        faceText("y", o.x + 0.2, y1 + 0.56, 1.58, "SUPPLIES", 0.2, "#fff");
+        const [lx, ly] = P(o.x + 0.9, y1 + 0.6, 1.1), g = ctx.createRadialGradient(lx, ly, 0, lx, ly, TW * 1.2);
+        g.addColorStop(0, "rgba(255,220,150,.35)"); g.addColorStop(1, "rgba(255,220,150,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(lx, ly, TW * 1.2, 0, Math.PI * 2); ctx.fill();
+        return;
+      }
       case "iwall": {
         // inside walls: tall at the back, a low sill at the front so you see in
         const h = o.low ? 0.3 : 2.6, col = o.col ?? "#5d6670";
@@ -1277,7 +1509,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const h = TW * 0.56 * 1.9, moving = z.state === "chase" || (z.state === "wander" && (z.dir[0] || z.dir[1]) !== 0);
     // the wind-up: a shake and a warning over the head
     const shake = z.state === "windup" ? Math.sin(t * 60) * 2 : 0;
-    figure(zspr, px + shake, py, h, z.row, moving, z.walked * 0.7, now, z.state === "windup" ? (Z.windup - z.t) * 0.6 : -1,
+    figure(zspr, px + shake, py, h, z.row, moving, z.walked * 0.7, now, z.state === "windup" ? (ZZ.windup - z.t) * 0.6 : -1,
       z.state === "dead" ? z.t : -1, t - z.hitT, true);
     if (z.state === "dead" && z.body && searching?.st === z.body) {
       const [gx, gy] = P(z.x, z.y, 0.9), f = Math.min(1, searching.t / SEARCH_S);
@@ -1289,7 +1521,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }
     if (z.state === "windup") { ctx.fillStyle = "#ff5a4e"; ctx.font = `900 ${Math.max(14, TW * 0.26)}px system-ui`; ctx.textAlign = "center"; ctx.fillText("!", px, py - h - 6); }
     else if (z.state === "chase") { ctx.fillStyle = "rgba(255,90,78,.8)"; ctx.beginPath(); ctx.arc(px, py - h - 8, 3, 0, Math.PI * 2); ctx.fill(); }
-    if (z.state !== "dead" && z.hp < Z.hp) { const w = TW * 0.5; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(px - w / 2, py - h - 2, w, 4); ctx.fillStyle = "#e0584c"; ctx.fillRect(px - w / 2, py - h - 2, w * z.hp / Z.hp, 4); }
+    if (z.state !== "dead" && z.hp < ZZ.hp) { const w = TW * 0.5; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(px - w / 2, py - h - 2, w, 4); ctx.fillStyle = "#e0584c"; ctx.fillRect(px - w / 2, py - h - 2, w * z.hp / ZZ.hp, 4); }
     ctx.restore();
   }
   function label(x: number, y: number, text: string, col: string): void {
@@ -1327,7 +1559,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }
     mctx.drawImage(miniBase, 0, 0);
     for (const st of stashes) if (!emptyStash(st) && !(srv ? searched.has(st) : st.revealed)) { mctx.fillStyle = "#ffd27a"; mctx.fillRect(st.x * S - 1.5, st.y * S - 1.5, 3, 3); }
-    for (const z of zs) if (z.state !== "dead" && Math.hypot(z.x - me.x, z.y - me.y) < Z.lose) { mctx.fillStyle = "#e0584c"; mctx.beginPath(); mctx.arc(z.x * S, z.y * S, 2, 0, Math.PI * 2); mctx.fill(); }
+    for (const z of zs) if (z.state !== "dead" && Math.hypot(z.x - me.x, z.y - me.y) < ZZ.lose) { mctx.fillStyle = "#e0584c"; mctx.beginPath(); mctx.arc(z.x * S, z.y * S, 2, 0, Math.PI * 2); mctx.fill(); }
     if (found) for (const z of zones) { mctx.fillStyle = "rgba(93,255,154,.85)"; mctx.beginPath(); mctx.arc(z.x * S, z.y * S, z.r * S, 0, Math.PI * 2); mctx.fill(); }
     mctx.fillStyle = "#fff"; mctx.beginPath(); mctx.arc(me.x * S, me.y * S, 3, 0, Math.PI * 2); mctx.fill();
     mctx.strokeStyle = "rgba(255,255,255,.25)"; mctx.strokeRect(0.5, 0.5, mini.width - 1, mini.height - 1);
@@ -1335,6 +1567,17 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   function hud(): void {
     const m = Math.floor(clock / 60), s = Math.floor(clock % 60);
     const c = $("xr-clock"); c.textContent = `${m}:${String(s).padStart(2, "0")}`; c.classList.toggle("low", clock < 60);
+    if (waves) {
+      c.textContent = wave ? `Wave ${wave}` : "Ready"; c.classList.remove("low");
+      $("xr-compass").innerHTML = `<i class="q">🧟</i><span><b>Zombie mode</b>best: wave ${best()}</span>`;
+      const pr = $("xr-prompt"), bd = nearRepair();
+      if (placing) { pr.hidden = false; pr.innerHTML = `Placing: ${placing.good.label} · click to build · <kbd>R</kbd> turn · <kbd>Esc</kbd> cancel`; }
+      else if (shopOpen()) pr.hidden = true;
+      else if (nearKiosk()) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> Shop at the supply truck`; }
+      else if (bd) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> Repair ($${Math.ceil((bd.max - bd.hp) / 4)})`; }
+      else pr.hidden = true;
+      return;
+    }
     const inRoom = roomAt(me.x, me.y);
     const exitDoor = inRoom ? doors.find((d) => d.label === "Go back out" && roomAt(d.x, d.y) === inRoom) : undefined;
     const z = exitDoor ? { q: { x: exitDoor.x, y: exitDoor.y, r: 0, name: "Way out" }, d: Math.hypot(exitDoor.x - me.x, exitDoor.y - me.y) }
@@ -1367,9 +1610,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   let flashTimer = 0;
   function flash(text: string): void {
     const pr = $("xr-help"); pr.textContent = text; pr.classList.add("hot");
-    clearTimeout(flashTimer); flashTimer = window.setTimeout(() => { pr.classList.remove("hot"); pr.textContent = "WASD or arrows to move · Shift to sprint · E to search · left click to punch · right click to kick · find the way out before the clock runs out"; }, 2200);
+    clearTimeout(flashTimer); flashTimer = window.setTimeout(() => { pr.classList.remove("hot"); pr.textContent = HELP; }, 2200);
   }
   function finish(extracted: boolean, died = false): void {
+    if (waves) { gameOver(); return; }
     if (srv && raidId) { void finishRaid(extracted, died); return; }
     over = true; open = null; inZone = null; drawLoot();
     play(extracted ? "coin" : "no");
@@ -1433,8 +1677,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   (root as HTMLElement & { state?: () => unknown }).state = () => ({ x: me.x, y: me.y, clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, raid: raidId, hp, zombies: zs.map((z) => ({ x: +z.x.toFixed(2), y: +z.y.toFixed(2), hp: z.hp, state: z.state })), searching: !!searching, invOpen: !!srv?.isOpen(), speed: srv?.speed() ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0 });
   (root as HTMLElement & { teleport?: (x: number, y: number) => void }).teleport = (x, y) => { [me.x, me.y] = resolve(x, y); };   // (tests)
   (root as HTMLElement & { setClock?: (t: number) => void }).setClock = (t) => { clock = t; };   // (tests)
+  (root as HTMLElement & { give?: (n: number) => void }).give = (n) => { cash += n; };   // (tests)
+  (root as HTMLElement & { waves?: () => unknown }).waves = () => ({ wave, cash, kills, waveLeft, breakT, weapon: weapon.id, kit: { ...kit }, builds: builds.map((b) => ({ kind: b.kind, hp: b.hp })), alive: zs.filter((z) => z.state !== "dead").length, hp });   // (tests)
+  (root as HTMLElement & { skipBreak?: () => void }).skipBreak = () => { if (breakT > 0) breakT = 0.01; };   // (tests)
   (root as HTMLElement & { calm?: () => void }).calm = () => { for (let i = zs.length - 1; i >= 0; i--) if (zs[i]!.state !== "dead") zs.splice(i, 1); respawnT = -1e9; };   // (tests)
-  (root as HTMLElement & { zombieAt?: (x: number, y: number) => void }).zombieAt = (x, y) => { zs.push({ id: ++zid, x, y, hp: Z.hp, row: 0, walked: 0, state: "wander", t: 9, cd: 0, dir: [0, 0], kb: { x: 0, y: 0, t: 0 }, hitT: -9, stuckT: 0, lx: x, ly: y }); };   // (tests)
+  (root as HTMLElement & { zombieAt?: (x: number, y: number) => void }).zombieAt = (x, y) => { zs.push({ id: ++zid, x, y, hp: ZZ.hp, row: 0, walked: 0, state: "wander", t: 9, cd: 0, dir: [0, 0], kb: { x: 0, y: 0, t: 0 }, hitT: -9, stuckT: 0, lx: x, ly: y }); };   // (tests)
   // (tests) every stash and way out reachable on foot from the start; stashes not inside anything
   (root as HTMLElement & { check?: () => unknown }).check = () => {
     const G = 0.25, n = Math.ceil(80 / G), free = (i: number, j: number): boolean => { const x = (i + 0.5) * G, y = (j + 0.5) * G, [rx, ry] = resolve(x, y); return Math.hypot(rx - x, ry - y) < 1e-6; };
@@ -1501,6 +1748,18 @@ function injectStyles(): void {
 .xr-fist { position: absolute; right: 100px; bottom: 30px; width: 64px; height: 64px; border-radius: 50%; border: 0; background: #e0584c; font-size: 26px; display: none; }
 @media (pointer: coarse) { .xr-fist { display: block; } }
 .xr-compass i.q { transform: none !important; font-style: normal; font-weight: 900; color: #ffd27a; }
+.xr-wave { position: absolute; right: 14px; top: 62px; width: 230px; padding: 10px 12px; border-radius: 12px; background: rgba(14,16,21,.88); border: 1px solid rgba(255,255,255,.1); display: grid; gap: 2px; }
+.xr-wave b { font-size: 16px; color: #ff8a7e; } .xr-wave span { font-size: 12px; color: #d8d0bf; } .xr-wave small { font-size: 11px; color: #9a968d; }
+.xr-cash { font: 800 18px system-ui !important; color: #7fe39a !important; }
+.xr-shop { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(94vw, 720px); max-height: 86vh; overflow: auto; z-index: 5; }
+.xr-shopbox { background: #14171d; border: 1px solid rgba(212,168,67,.4); border-radius: 16px; padding: 14px 16px; box-shadow: 0 18px 50px rgba(0,0,0,.6); }
+.xr-shopbox header { display: flex; align-items: center; gap: 12px; } .xr-shopbox header b { font: 700 20px Georgia, serif; } .xr-shopbox header .xr-cash { margin-left: auto; }
+.xr-shopbox h5 { margin: 12px 0 6px; color: #d9cfae; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; } .xr-shopbox h5 small { text-transform: none; letter-spacing: 0; color: #9a968d; font-weight: 400; }
+.xr-goods { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.xr-good { display: grid; grid-template-columns: 34px 1fr; grid-template-rows: auto auto auto; column-gap: 8px; text-align: left; padding: 8px; border-radius: 10px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.04); color: #f2ead8; cursor: pointer; }
+.xr-good span { grid-row: 1 / 4; font-size: 26px; align-self: center; } .xr-good b { font-size: 13px; } .xr-good small { color: #7fe39a; font-weight: 700; font-size: 12px; } .xr-good em { font-style: normal; font-size: 11px; color: #9a968d; }
+.xr-good:disabled { opacity: .45; cursor: not-allowed; } .xr-good.on { border-color: #d4a843; background: rgba(212,168,67,.12); }
+.xr-good:hover:not(:disabled) { border-color: rgba(212,168,67,.6); }
 .xr-help.top { bottom: auto; top: 62px; }
 .xr-carry { margin: 4px 0 2px; font-size: 12px; color: #9fe0b4; } .xr-carry.heavy { color: #ffd27a; } .xr-carry.over { color: #ff8a7e; }
 .xr-keys { margin: 0; font-size: 11px; color: #9a968d; } .xr-keys b { color: #e8dcc0; }
