@@ -9,7 +9,7 @@
 //   an item each cost 1. The activation ends when its points are spent or the player ends it.
 // * Combat values come from the unit's stats (the player's trained stats), its equipped items and its active effects,
 //   through combat.json (client/data): nothing is the same for every unit unless their stats and kit are.
-// * Damage is deterministic: attack, reduced by the target's defense and by defending (rules.defend); armour soaks it first.
+// * Damage is deterministic: attack, lowered by the target's defence and armour and by defending (rules.defend); every hit takes health.
 
 export type StatKey = "strength" | "defense" | "agility" | "endurance" | "stamina";
 export const STAT_KEYS: readonly StatKey[] = ["strength", "defense", "agility", "endurance", "stamina"];
@@ -29,7 +29,7 @@ export interface Rules {
   health: { base: number; perEndurance: number };
   stamina: { base: number; perStamina: number; regenPerTurn: number; attackCost: number; tiredAttackMult: number };
   attack: { base: number; perStrength: number };
-  defense: { perDefense: number; scale: number };
+  defense: { perDefense: number; perArmour: number; scale: number };
   move: { base: number; perAgility: number; max: number };
   initiative: { perAgility: number };
   defend: { damageMult: number; staminaRegen: number };
@@ -63,7 +63,7 @@ export interface Unit {
   spec: FighterSpec; d: Derived;
   x: number; y: number; facing: number;   // facing: 0..7 on the screen (kian.ts rows), for the picture
   hp: number; stamina: number; armour: number;
-  ap: number; moved: number; attacks: number; defending: boolean; alive: boolean;
+  ap: number; moved: number; attacks: number; defending: boolean; alive: boolean; surrendered: boolean;
   carried: Array<{ code: string; qty: number }>;
 }
 
@@ -78,7 +78,8 @@ export type Action =
   | { type: "attack"; unit: string; target: string }
   | { type: "defend"; unit: string }
   | { type: "item"; unit: string; code: string }
-  | { type: "end"; unit: string };
+  | { type: "end"; unit: string }
+  | { type: "surrender"; unit: string };   // the unit's whole side gives up (at any time, not only on its turn)
 
 export type BattleEvent =
   | { t: "move"; unit: string; path: Array<[number, number]> }
@@ -86,6 +87,7 @@ export type BattleEvent =
   | { t: "defend"; unit: string }
   | { t: "item"; unit: string; code: string; heal: number; stamina: number }
   | { t: "turn"; unit: string; round: number }
+  | { t: "surrender"; unit: string; team: number }
   | { t: "over"; winner: number };
 
 // "Rook moves" but "You move": the player's own fighter is called You when not signed in
@@ -126,7 +128,8 @@ export function derive(spec: FighterSpec, data: CombatData, extraEffects: string
     maxStamina: Math.round(R.stamina.base + R.stamina.perStamina * stats.stamina),
     armour,
     attack: Math.round(R.attack.base + R.attack.perStrength * stats.strength + w.attack),
-    damageFactor: R.defense.scale / (R.defense.scale + R.defense.perDefense * stats.defense),
+    // defence and armour both lower every hit; armour is not a pool, so every hit hurts (owner, 2026-12-16)
+    damageFactor: R.defense.scale / (R.defense.scale + R.defense.perDefense * stats.defense + (R.defense.perArmour ?? 0) * armour),
     move: clamp(R.move.base + Math.floor(R.move.perAgility * stats.agility) + move, 1, R.move.max),
     range: w.range,
     initiative: R.initiative.perAgility * stats.agility,
@@ -148,7 +151,7 @@ export function createBattle(data: CombatData, specs: FighterSpec[], obstacles: 
       id: s.id, name: s.name, team: s.team, control: s.control, look: s.look, spec: s, d,
       x: s.at[0], y: s.at[1], facing: s.team === 0 ? 3 : 7,
       hp: clamp(Math.round(s.health ?? d.maxHealth), 1, d.maxHealth), stamina: d.maxStamina, armour: d.armour,
-      ap: 0, moved: 0, attacks: 0, defending: false, alive: true, carried: s.carried.filter((c) => c.qty > 0 && data.items[c.code]?.use).map((c) => ({ ...c })),
+      ap: 0, moved: 0, attacks: 0, defending: false, alive: true, surrendered: false, carried: s.carried.filter((c) => c.qty > 0 && data.items[c.code]?.use).map((c) => ({ ...c })),
     };
   });
   for (const u of units) blocked[u.y * size + u.x] = false;   // never a unit standing in a wall
@@ -255,7 +258,7 @@ export function preview(b: Battle, data: CombatData, id: string, targetId: strin
   let raw = u.d.attack * (tired ? R.stamina.tiredAttackMult : 1) * t.d.damageFactor;
   if (t.defending) raw *= R.defend.damageMult;
   const damage = Math.max(1, Math.round(raw));
-  const toArmour = Math.min(t.armour, damage), toHealth = damage - toArmour;
+  const toArmour = 0, toHealth = damage;   // (armour lowers the hit in damageFactor; it soaks nothing whole)
   return { damage, toArmour, toHealth, hpAfter: Math.max(0, t.hp - toHealth), armourAfter: t.armour - toArmour, lethal: t.hp - toHealth <= 0, tired, staminaCost: Math.min(u.stamina, R.stamina.attackCost) };
 }
 
@@ -264,6 +267,7 @@ export function check(b: Battle, data: CombatData, a: Action): string | null {
   if (b.winner !== null) return "the battle is over";
   const u = b.units.find((x) => x.id === a.unit);
   if (!u || !u.alive) return "no such fighter";
+  if (a.type === "surrender") return null;
   if (current(b).id !== u.id) return "it is not their turn";
   if (a.type === "end") return null;
   if (u.ap < 1) return "no action points left";
@@ -285,6 +289,15 @@ export function apply(b: Battle, data: CombatData, a: Action): BattleEvent[] {
   const why = check(b, data, a);
   if (why) throw new Error(why);
   const u = unit(b, a.unit), ev: BattleEvent[] = [];
+  if (a.type === "surrender") {
+    for (const x of b.units) if (x.team === u.team && x.alive) { x.alive = false; x.surrendered = true; x.defending = false; }
+    ev.push({ t: "surrender", unit: u.id, team: u.team });
+    b.log.push(`${u.name === "You" ? "You surrender" : `${u.name} surrenders`}.`);
+    const won = winner(b);
+    if (won !== null) { b.winner = won; ev.push({ t: "over", winner: won }); b.log.push(won === 0 ? "Victory." : "Defeat."); }
+    else if (!current(b).alive) ev.push(...nextTurn(b, data));
+    return ev;
+  }
   if (a.type === "end") {
     b.log.push(`${says(u, "ends")} the turn.`);
     return [...ev, ...nextTurn(b, data)];
