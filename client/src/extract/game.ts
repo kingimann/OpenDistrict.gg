@@ -1478,15 +1478,13 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       if ((srv || waves) && searching?.st === s) { const f = Math.min(1, searching.t / SEARCH_S); ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.5)"; ctx.beginPath(); ctx.arc(gx, gy, 11, 0, Math.PI * 2); ctx.stroke(); ctx.strokeStyle = "#ffd27a"; ctx.beginPath(); ctx.arc(gx, gy, 11, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); ctx.stroke(); }
       else if (!empty && !(srv ? searched.has(s) : s.revealed)) { const gl = 0.5 + 0.5 * Math.sin(now / 250 + s.id); ctx.fillStyle = `rgba(255,230,140,${0.4 + 0.5 * gl})`; ctx.beginPath(); ctx.arc(gx, gy, 3 + gl * 2, 0, Math.PI * 2); ctx.fill(); }
     }
-    // the pistol's shots: a muzzle flash and a fading trail
+    // the pistol's shots: a flash at the muzzle (owner: no trail)
     for (let i = tracers.length - 1; i >= 0; i--) {
       const tr = tracers[i]!, age = now / 1000 - tr.t;
       if (age > 0.12) { tracers.splice(i, 1); continue; }
       const hh = TW * 0.56 * 1.95, k = hh / FIG_PX, [g0x, g0y] = GUN_AT[tr.row]!, [fx0, fy0] = P(tr.x0, tr.y0);
       const ra = tr.row * Math.PI / 4, ux = Math.sin(ra), uy = Math.cos(ra) * 0.5;   // (along the barrel, on the screen)
-      const ax = fx0 + (g0x + ux * BARREL_PX) * k, ay = fy0 - g0y * k + uy * BARREL_PX * k, zz = g0y / FIG_PX * 1.95;
-      const [bx, by] = P(tr.x1, tr.y1, zz), a = 1 - age / 0.12;
-      ctx.strokeStyle = `rgba(255,230,150,${0.85 * a})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+      const ax = fx0 + (g0x + ux * BARREL_PX) * k, ay = fy0 - g0y * k + uy * BARREL_PX * k;   // (just the flash at the barrel: no trail)
       if (age < 0.05) { const g = ctx.createRadialGradient(ax, ay, 0, ax, ay, TW * 0.3); g.addColorStop(0, "rgba(255,240,180,.95)"); g.addColorStop(1, "rgba(255,180,60,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ax, ay, TW * 0.3, 0, Math.PI * 2); ctx.fill(); }
     }
     // numbers that float up off a blow
