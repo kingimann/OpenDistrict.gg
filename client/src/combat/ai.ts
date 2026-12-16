@@ -6,7 +6,7 @@
 //   3. attack the enemy it would hurt most;
 //   4. walk to a tile it can hit someone from (keeping a point to hit with), else as close as it can get;
 //   5. an enemy close: defend; else end the turn.
-import { type Action, type Battle, type CombatData, current, dist, moves, preview, targets, unit, check } from "./sim.js";
+import { type Action, type Battle, type CombatData, current, dist, moves, preview, targets, unit, check, walkSteps } from "./sim.js";
 
 export function decide(b: Battle, data: CombatData): Action {
   const u = current(b);
@@ -27,14 +27,16 @@ export function decide(b: Battle, data: CombatData): Action {
     return { type: "attack", unit: u.id, target: best.id };
   }
   // 4. move: to where it can strike (with a point left for the blow), else nearer
-  const near = (x: number, y: number): number => Math.min(...enemies.map((t) => dist(x, y, t.x, t.y)));
+  // how far on foot (round walls and crates) to the nearest enemy; a straight-line measure would leave it stuck
+  // behind a crate, never stepping sideways to get round it
+  const near = (x: number, y: number): number => Math.min(...enemies.map((t) => walkSteps(b, x, y, t.x, t.y)));
   const here = near(u.x, u.y);
   let pick: [number, number] | null = null, score = -Infinity;
-  for (const [k, path] of moves(b, u.id)) {
+  for (const [k, path] of moves(b, u.id, data.rules.movesPerTurn)) {
     const [x, y] = k.split(",").map(Number) as [number, number];
     const d = near(x, y);
     const strike = canHit && u.ap >= 2 && enemies.some((t) => dist(x, y, t.x, t.y) <= u.d.range);
-    const s = (strike ? 1000 : 0) - d * 10 - path.length;   // (a shorter walk when it is as good)
+    const s = (strike ? 1000 : 0) - Math.min(d, 99) * 10 - path.length;   // (a shorter walk when it is as good)
     if (s > score) { score = s; pick = [x, y]; }
   }
   if (pick && (score >= 1000 - 100 || near(pick[0], pick[1]) < here)) {

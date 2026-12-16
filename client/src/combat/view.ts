@@ -132,7 +132,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
   };
 
   // ---- drawing
-  const moveSet = (): Map<string, Array<[number, number]>> => (mode === "move" && !busy && mine(current(b)) && current(b).ap > 0 ? moves(b, current(b).id) : new Map());
+  const moveSet = (): Map<string, Array<[number, number]>> => (mode === "move" && !busy && mine(current(b)) && current(b).ap > 0 ? moves(b, current(b).id, data.rules.movesPerTurn) : new Map());
   const attackSet = (): Unit[] => (mode === "attack" && !busy && mine(current(b)) && current(b).ap > 0 && current(b).attacks < data.rules.attacksPerTurn ? targets(b, current(b).id) : []);
   function tile(x: number, y: number, fill: string, stroke?: string, inset = 0.04): void {
     poly(ctx, [P(x + inset, y + inset), P(x + 1 - inset, y + inset), P(x + 1 - inset, y + 1 - inset), P(x + inset, y + 1 - inset)]);
@@ -317,7 +317,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     $("bt-info").innerHTML = `<h4>${esc(u.name)} <small>${mine(u) ? "you" : "NPC"}</small></h4>
       <dl class="bt-stats">
         <div><dt>Attack</dt><dd>${u.d.attack}</dd></div><div><dt>${esc(u.d.abilityLabel)}</dt><dd>range ${u.d.range}</dd></div>
-        <div><dt>Move</dt><dd>${u.d.move} tiles</dd></div><div><dt>Armour</dt><dd>${u.armour}/${u.d.armour}</dd></div>
+        <div><dt>Move</dt><dd>${u.d.move} tile${u.d.move === 1 ? "" : "s"}</dd></div><div><dt>Armour</dt><dd>${u.armour}/${u.d.armour}</dd></div>
         <div><dt>Damage taken</dt><dd>×${u.d.damageFactor.toFixed(2)}</dd></div><div><dt>Initiative</dt><dd>${Math.round(u.d.initiative)}</dd></div>
         ${STAT_KEYS.map((k) => `<div><dt>${STAT_LABEL[k]}</dt><dd>${u.d.stats[k]}${u.d.stats[k] !== Math.round(u.spec.stats[k]) ? ` <small>(${Math.round(u.spec.stats[k])})</small>` : ""}</dd></div>`).join("")}
       </dl>
@@ -350,7 +350,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
       let ok = myTurn && (a === "end" || cu.ap > 0);
       if (a === "attack") ok &&= cu.attacks < data.rules.attacksPerTurn;
       if (a === "items") ok &&= cu.carried.length > 0;
-      if (a === "move") ok &&= moves(b, cu.id).size > 0;
+      if (a === "move") ok &&= moves(b, cu.id, data.rules.movesPerTurn).size > 0;
       btn.disabled = !ok;
       btn.classList.toggle("on", mode === a);
     }
@@ -513,15 +513,13 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
       }
     }
     if (my && mode === "move" && t && !who) {
-      if (moves(b, cu.id).has(`${t[0]},${t[1]}`)) {
-        if (pending?.kind === "move" && pending.to[0] === t[0] && pending.to[1] === t[1]) { void act({ type: "move", unit: cu.id, to: t }); return; }
-        pending = { kind: "move", to: t }; refresh(); return;
-      }
+      // one tile a move: the blue tile is the preview, one tap walks there
+      if (moves(b, cu.id, data.rules.movesPerTurn).has(`${t[0]},${t[1]}`)) { void act({ type: "move", unit: cu.id, to: t }); return; }
     }
     if (who) {
       selected = who.id;
       // tapping your own active character opens Move; an enemy in reach opens Attack with its preview
-      if (my && who.id === cu.id && cu.ap > 0 && mode !== "move" && moves(b, cu.id).size) { mode = "move"; pending = null; }
+      if (my && who.id === cu.id && cu.ap > 0 && mode !== "move" && moves(b, cu.id, data.rules.movesPerTurn).size) { mode = "move"; pending = null; }
       else if (my && who.team !== cu.team && cu.ap > 0 && cu.attacks < data.rules.attacksPerTurn && targets(b, cu.id).some((x) => x.id === who.id)) {
         mode = "attack"; pending = { kind: "attack", target: who.id, p: preview(b, data, cu.id, who.id) };
       }
