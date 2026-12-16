@@ -5,6 +5,7 @@ import * as Api from "../api.js";
 import { reloadIfStale } from "../updater.js";
 import { openExtraction } from "./game.js";
 import { raidServer } from "./raidserver.js";
+import { mockRaidServer } from "./mockserver.js";
 import { joinRoom, roomConfigFrom } from "./joinroom.js";
 
 async function main(): Promise<void> {
@@ -27,7 +28,7 @@ async function main(): Promise<void> {
   }
   // a duel (extraction.html?duel=<code>): a private yard for fighting friends; no raid, nothing at stake
   const duel = new URLSearchParams(location.search).has("duel");
-  const server = Api.signedIn() && !duel ? raidServer(name, level) : null;
+  const server = duel ? null : Api.signedIn() ? raidServer(name, level) : await mockRaidServer(name, { practice: false, mode: "raid" }).catch(() => null);   // (a guest: the same inventory, kept for the raid only)
   step("Scouting the yard…", 70);
   const back = (): void => { location.href = new URL("./", document.baseURI).href; };
   // the shared yard (joinroom.ts): other raiders are here too

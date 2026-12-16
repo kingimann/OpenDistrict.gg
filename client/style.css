@@ -764,3 +764,84 @@ body:has(#travelbar:not([hidden])) #toasts { bottom: 116px; }
   #inv .inv-drop { margin-top: 6px; padding: 6px; font-size: 12px; }
   #inv #inv-takeall { margin-top: 6px; padding: 6px 10px; }
 }
+
+/* ===== Glass (owner, 2026-12-16: picked "Glass" of four styles, "apply that to the other menus"): frosted, rounded
+   panels over the game, light text, a teal accent. The design tokens above are replaced here, so every panel that
+   uses them (the map's menus and cards, the phone, the inventory, the hotbar) takes the look; the floating ones are
+   frosted (a blur of what is behind them). */
+:root {
+  --surface: rgba(24, 30, 40, 0.62); --surface-2: rgba(255, 255, 255, 0.07); --surface-3: rgba(255, 255, 255, 0.13);
+  --line: rgba(255, 255, 255, 0.16); --line-soft: rgba(255, 255, 255, 0.09);
+  --text: #f4f7fb; --muted: #b5c0cc; --faint: #8592a0;
+  --gold: #4fd1c5; --gold-hi: #7fe3da; --gold-dark: #2fa89d; --gold-soft: rgba(79, 209, 197, 0.16);
+  --green-text: #7ee2a8; --red-text: #ff8f9c;
+  --r1: 12px; --r2: 16px; --r3: 22px;
+  --shadow: 0 24px 60px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --serif: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --sans: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --glass: blur(18px) saturate(1.35);
+  font-family: var(--sans);
+}
+#panel, #menu, #inv, .inv-menu, .toast, #placecard, #talk, #search input, #search-results, #stats, #legend, #placelegend, #update, #report,
+#notoriety, #errand, #travelbar, #citycard, .online-pill, #hotbar .hb-slots, #hotbar .hb-vitals, #btn-inv, #btn-home, #btn-findme, #btn-legend,
+#btn-phone, #btn-train, #zoombtns, #soundbtns button, #zoom-hint, .ph-empty {
+  -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); }
+#panel, #menu, #inv, .inv-menu, #placecard, #talk { box-shadow: var(--shadow); }
+#game { background: rgba(10, 14, 20, 0.72); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+h1, h2, h3, #panel h2, #inv h2, #talk b, #citycard b, #game h3 { letter-spacing: -0.01em; }
+/* buttons: soft, rounded; the main action a teal pill */
+button { border-radius: var(--r1); border-color: transparent; }
+button.gold, button.ghost, button.danger, button.small, button.big { border-radius: 999px; }
+button.gold { background: var(--gold); color: #052a26; font-weight: 700; }
+button.gold:hover:not(:disabled) { background: var(--gold-hi); }
+button.ghost { background: rgba(255, 255, 255, 0.06); border-color: var(--line); }
+button.danger { background: linear-gradient(90deg, #ff5d73, #ff8a6a); }
+.toast { border-left-width: 1px; border-radius: var(--r2); }
+.toast::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: var(--gold); }
+.toast { position: relative; } .toast.good::before { background: var(--ok); } .toast.bad::before { background: var(--blood-hi); }
+/* the inventory and hotbar: frosted cells; each thing tinted by its value tier, with its name */
+#inv { background: rgba(22, 28, 38, 0.55); border-radius: var(--r3); }
+#inv .slot, #hotbar .slot { border-radius: var(--r1); background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.1); }
+#inv .slot.eq { background: rgba(255, 255, 255, 0.05); border-style: solid; }
+#inv .doll { background: radial-gradient(circle at 50% 82%, rgba(79, 209, 197, 0.22), rgba(255, 255, 255, 0.03) 70%); border-color: rgba(255, 255, 255, 0.1); border-radius: var(--r2); }
+#inv .grid.g .thing, #hotbar .grid.g .thing, #inv .slot.eq .thing { position: relative; overflow: hidden; border-radius: var(--r1);
+  background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.14); }
+#inv .thing[data-tier]::before, #hotbar .thing[data-tier]::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--tier); opacity: 0.3; pointer-events: none; }
+[data-tier="common"] { --tier: #9aa4b0; } [data-tier="uncommon"] { --tier: #43d17a; } [data-tier="rare"] { --tier: #4aa8ff; }
+[data-tier="epic"] { --tier: #b277ff; } [data-tier="cash"] { --tier: #f3c969; }
+#inv .thing svg, #hotbar .thing svg { position: relative; z-index: 1; stroke: #fff; }
+#inv .thing b, #hotbar .thing b { z-index: 1; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
+#inv .thing .nm { position: absolute; left: 6px; top: 3px; z-index: 1; max-width: calc(100% - 10px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 500 9px/1.2 var(--sans); font-style: normal; color: rgba(255, 255, 255, 0.78); pointer-events: none; }
+#inv .thing.big .nm { font-size: 10px; }
+#inv .slot.over, #inv .thing.over, #hotbar .thing.over { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold-soft) inset; }
+#hotbar .slot.picked, #hotbar .grid.g .thing.picked { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold) inset, 0 0 14px rgba(79, 209, 197, 0.45); }
+#hotbar .hb-slots { border-radius: var(--r2); }
+#hotbar .hb-vital .bar, #inv .inv-weight .bar { border-radius: 999px; }
+#inv .inv-weight .bar i { background: var(--gold); } #inv .inv-weight .bar i.slow { background: #f3c969; }
+#inv .inv-sec h5, #inv .inv-sec.pockets h5 { color: #9fe7e0; letter-spacing: 0.12em; }
+.inv-menu { border-radius: var(--r2); }
+.inv-menu > button { border-radius: var(--r1); }
+.ghost-thing { border-radius: var(--r1); background: rgba(255, 255, 255, 0.16); -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); }
+@media (max-width: 640px) { #inv .thing .nm { display: none; } }
+/* Glass on the map's own windows (owner: "about the main ui on the map. I want that ui to match"): the game menu,
+   the phone tab bar and its More sheet, the errand screens; these carry their own styles (gamemenu.ts, tabbar.ts,
+   gamestyle.ts), so the rules here are a step more specific */
+html body #gm .gm-shade { background: rgba(6, 10, 16, 0.35); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+html body #gm .gm-win, html body.tabbed #gm .gm-win { background: rgba(22, 28, 38, 0.6); border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 26px;
+  -webkit-backdrop-filter: blur(24px) saturate(1.35); backdrop-filter: blur(24px) saturate(1.35); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.14); }
+html body #gm .gm-side { background: rgba(255, 255, 255, 0.04); border-right: 1px solid rgba(255, 255, 255, 0.1); }
+html body #gm .gm-brand { font-family: var(--sans); font-weight: 600; }
+html body #gm .gm-top { border-bottom: 1px solid rgba(255, 255, 255, 0.1); background: transparent; }
+html body #gm .gm-titles h2 { font-family: var(--sans); font-weight: 700; color: #fff; letter-spacing: -0.01em; }
+html body #gm .gm-nav button { border-radius: 12px; }
+html body #gm .gm-nav button:hover { background: rgba(255, 255, 255, 0.07); }
+html body #gm .gm-nav button.on { background: rgba(79, 209, 197, 0.18); color: #fff; }
+html body #gm .gm-nav button.on::before { background: var(--gold); }
+html body #gm .gm-chip { background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 14px; }
+html body #gm .gm-x { border-radius: 999px; background: rgba(255, 255, 255, 0.08); }
+html body #tabbar { background: rgba(20, 26, 36, 0.62); border-top: 1px solid rgba(255, 255, 255, 0.14); -webkit-backdrop-filter: blur(22px) saturate(1.35); backdrop-filter: blur(22px) saturate(1.35); }
+html body #more { background: rgba(14, 18, 26, 0.72); -webkit-backdrop-filter: blur(24px) saturate(1.3); backdrop-filter: blur(24px) saturate(1.3); }
+html body #more header { background: rgba(20, 26, 36, 0.6); border-bottom: 1px solid rgba(255, 255, 255, 0.12); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+html body #more h2 { font-family: var(--sans); font-weight: 700; color: #fff; }
+html body #game.errand { background: rgba(10, 14, 20, 0.8); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }

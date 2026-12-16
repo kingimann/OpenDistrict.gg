@@ -12,7 +12,7 @@
 #inv, #hotbar, .inv-menu { z-index: 70 !important; }
 #hotbar { bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important; }
 .xr-toasts { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); z-index: 80; display: grid; gap: 6px; pointer-events: none; }
-.xr-toast { background: rgba(14,16,21,.94); color: #f2ead8; border: 1px solid rgba(212,168,67,.45); padding: 7px 14px; border-radius: 10px; font: 13px system-ui, sans-serif; }
+.xr-toast { background: rgba(24,30,40,.6); color: #f4f7fb; border: 1px solid rgba(255,255,255,.18); padding: 8px 16px; border-radius: 999px; font: 13px "Inter", "Segoe UI", system-ui, sans-serif; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
 .xr-toast.bad { border-color: rgba(255,120,110,.6); color: #ffb3aa; }
 html, body { margin: 0; height: 100%; background: #0d0f13; }
 /* the loading screen (owner, 2026-12-16): shown until the fighters are drawn; battledemo.ts moves the bar and fades it */

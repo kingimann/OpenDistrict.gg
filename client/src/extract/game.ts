@@ -3001,6 +3001,33 @@ function injectStyles(): void {
 .xr-note { color: #8e887a; font-size: 12px; }
 .xr-btns { display: flex; gap: 8px; justify-content: center; margin-top: 12px; }
 .xr-gold, .xr-ghost { border: 0; border-radius: 10px; padding: 9px 16px; font: 700 14px system-ui; cursor: pointer; }
-.xr-gold { background: #d4a843; color: #17130a; } .xr-gold:disabled { opacity: .4; cursor: default; } .xr-ghost { background: rgba(255,255,255,.1); color: #f2ead8; }`;
+.xr-gold { background: #d4a843; color: #17130a; } .xr-gold:disabled { opacity: .4; cursor: default; } .xr-ghost { background: rgba(255,255,255,.1); color: #f2ead8; }
+/* Glass (owner: picked "Glass", "apply that to the other menus"): the HUD's panels frosted and rounded, a teal accent */
+.xr { font-family: "Inter", "Segoe UI", system-ui, sans-serif; color: #f4f7fb; }
+.xr-bag, .xr-wave, .xr-test, .xr-break, .xr-clock, .xr-prompt, .xr-shopbox, .xr-lootbox, .xr-overbox, .xr-mp, .xr-goal, .xr-hint {
+  background: rgba(24, 30, 40, 0.55) !important; border: 1px solid rgba(255, 255, 255, 0.16) !important; -webkit-backdrop-filter: blur(18px) saturate(1.35); backdrop-filter: blur(18px) saturate(1.35);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12); }
+.xr-shopbox, .xr-lootbox, .xr-overbox { border-radius: 22px !important; }
+.xr-bag, .xr-wave, .xr-test, .xr-break { border-radius: 16px !important; }
+.xr-clock, .xr-prompt { border-radius: 999px !important; }
+.xr-overbox h2 { letter-spacing: -0.01em; }
+.xr-overbox:not(.lost) { box-shadow: 0 0 0 2px rgba(93, 255, 154, 0.55), 0 20px 50px rgba(0, 0, 0, 0.35) !important; }
+.xr-overbox.lost { box-shadow: 0 0 0 2px rgba(255, 90, 79, 0.55), 0 20px 50px rgba(0, 0, 0, 0.35) !important; }
+.xr-shopbox header b { font: 700 20px "Inter", "Segoe UI", system-ui, sans-serif; letter-spacing: -0.01em; }
+.xr-shopbox h5 { color: #9fe7e0; }
+.xr-good { border-radius: 14px !important; background: rgba(255, 255, 255, 0.07) !important; border: 1px solid rgba(255, 255, 255, 0.12) !important; }
+.xr-good:hover:not(:disabled) { border-color: rgba(79, 209, 197, 0.6) !important; }
+.xr-good.on { border-color: #4fd1c5 !important; background: rgba(79, 209, 197, 0.16) !important; }
+.xr-lootbox header { background: rgba(255, 255, 255, 0.05) !important; }
+.xr-gold, .xr-ghost { border-radius: 999px !important; font-family: "Inter", "Segoe UI", system-ui, sans-serif !important; }
+.xr-gold { background: #4fd1c5 !important; color: #052a26 !important; }
+.xr-ghost { background: rgba(255, 255, 255, 0.1) !important; border: 1px solid rgba(255, 255, 255, 0.16) !important; }
+.xr-x { background: rgba(255, 255, 255, 0.14) !important; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.xr-mini { border-radius: 16px !important; border: 1px solid rgba(255, 255, 255, 0.16); }
+.xr-hp div { border-radius: 999px !important; }
+.xr-hp i { background: linear-gradient(90deg, #ff5d73, #ff8a6a) !important; }
+.xr-good span svg, .xr-fic svg { width: 26px; height: 26px; fill: none; stroke: #fff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.xr kbd { background: #4fd1c5 !important; color: #052a26 !important; border-radius: 6px !important; }
+`;
   document.head.appendChild(s);
 }

@@ -12,7 +12,7 @@
 #inv, #hotbar, .inv-menu { z-index: 70 !important; }
 #hotbar { bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important; }
 .xr-toasts { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); z-index: 80; display: grid; gap: 6px; pointer-events: none; }
-.xr-toast { background: rgba(14,16,21,.94); color: #f2ead8; border: 1px solid rgba(212,168,67,.45); padding: 7px 14px; border-radius: 10px; font: 13px system-ui, sans-serif; }
+.xr-toast { background: rgba(24,30,40,.6); color: #f4f7fb; border: 1px solid rgba(255,255,255,.18); padding: 8px 16px; border-radius: 999px; font: 13px "Inter", "Segoe UI", system-ui, sans-serif; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
 .xr-toast.bad { border-color: rgba(255,120,110,.6); color: #ffb3aa; }
 html, body { margin: 0; height: 100%; background: #0d0f13; }
 /* the loading screen (owner, 2026-12-16): shown until the fighters are drawn; battledemo.ts moves the bar and fades it */
@@ -105,6 +105,34 @@ html, body { margin: 0; height: 100%; background: #0d0f13; }
   .zl-foot span { display: none; } .zl-go { width: 100%; margin: 0; }
   .zl-shade { background: linear-gradient(0deg, rgba(4,5,7,.92), rgba(4,5,7,.7)); }
 }
+
+/* Glass (owner: "apply that to the other menus"): the lobby's layout kept, its panels frosted, a teal accent */
+.zl { font-family: "Inter", "Segoe UI", system-ui, sans-serif; font-stretch: normal; }
+.zl h1, .zl h2, .zl h3 { font-family: "Inter", "Segoe UI", system-ui, sans-serif !important; font-stretch: normal; }
+.zl-shade { background: linear-gradient(90deg, rgba(8,12,18,.7) 0%, rgba(8,12,18,.45) 40%, rgba(8,12,18,.15) 65%, rgba(8,12,18,.5) 100%), linear-gradient(0deg, rgba(8,12,18,.7), transparent 35%); }
+.zl-bg { filter: blur(10px) saturate(1.2) brightness(.7); }
+.zl-brand small, .zl-menu h2, .zl-map small, .zl-player small { color: #9fe7e0; }
+.zl-brand h1, .zl-map h3 { font-style: normal; font-weight: 800; letter-spacing: -0.02em; }
+.zl-tabs .on { box-shadow: inset 0 -3px #4fd1c5; }
+.zl-top, .zl-foot { border-color: rgba(255,255,255,.14); }
+.zl-item { border-radius: 16px; margin-bottom: 2px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+.zl-item b { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; text-transform: none; }
+.zl-item small { text-transform: none; letter-spacing: 0; font-size: 12.5px; }
+.zl-item::before { display: none; }
+.zl-item:hover:not(:disabled) { background: rgba(255,255,255,.12); transform: none; }
+.zl-item.on { background: rgba(79,209,197,.2); border-color: rgba(79,209,197,.7); box-shadow: 0 0 0 1px rgba(79,209,197,.35) inset; }
+.zl-player i, .zl-squad li i { background: linear-gradient(135deg, #7fe3da, #4fd1c5); color: #052a26; clip-path: none; border-radius: 50%; }
+.zl-map ul li::after { color: #4fd1c5; }
+.zl-map ul { text-transform: none; letter-spacing: 0; font-size: 13px; }
+.zl-stat { border-right: 0; border-radius: 14px; background: rgba(24,30,40,.55); border: 1px solid rgba(255,255,255,.16); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+.zl-squad li { border-left: 0; border-radius: 14px; background: rgba(24,30,40,.55); border: 1px solid rgba(255,255,255,.12); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+.zl-squad li.me { border-color: rgba(79,209,197,.7); }
+.zl-squad li b { text-transform: none; letter-spacing: 0; }
+.zl-link input { border-radius: 999px; background: rgba(0,0,0,.35); }
+.zl-link button { border-radius: 999px; border-color: #4fd1c5; }
+.zl-foot { background: linear-gradient(0deg, rgba(8,12,18,.85) 60%, transparent); }
+.zl-foot kbd { border-radius: 6px; }
+.zl-go { background: #4fd1c5; color: #052a26 !important; clip-path: none; border-radius: 999px; font-style: normal; letter-spacing: .02em; text-transform: none; font-weight: 800 !important; box-shadow: 0 10px 30px rgba(79,209,197,.35); }
 </style>
 </head>
 <body>
