@@ -33,6 +33,7 @@ const ICONS: Record<string, string> = {
   party: "M8 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 19a6 6 0 0 1 12 0M10 19a6 6 0 0 1 12 0",
   guard: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4",
   fight: "M14.5 3.5l6 6-9 9-2.5-.5-.5-2.5 9-9M5 16l3 3M3 21l3-3M9.5 14.5l-3-3",
+  extract: "M7 7a5 5 0 0 1 10 0v13H7zM9 12h6v4H9zM10 4V3h4v1",
 };
 
 // a section's icon (the tab bar's More sheet draws the same ones)
@@ -44,6 +45,7 @@ export const NAV: NavItem[] = [
   { id: "inventory", label: "Inventory", group: "Character" },
   { id: "training", label: "Training", group: "Character" },
   { id: "fight", label: "Demo fight", group: "Character" },   // the tactical battle's test page (client/battle.html)
+  { id: "extract", label: "Extraction", group: "Character" },  // the real-time raid scene (client/extraction.html)
   { id: "daily", label: "Daily rewards", group: "Empire" },
   { id: "overview", label: "Overview", group: "Empire" },
   { id: "goals", label: "Goals", group: "Empire" },
@@ -67,7 +69,7 @@ export const NAV: NavItem[] = [
   { id: "guard", label: "Anti-cheat", group: "Admin" },   // admins only (body.is-admin; client/src/guard.ts)
 ];
 const SUB: Record<string, string> = {
-  fight: "A turn-based street fight against an NPC: lose or give up and you lose some cash", inventory: "What you carry and wear", training: "Your stats and where to train", daily: "Come back every day: rewards and a free spin",
+  extract: "Real time: get in, grab what you can, get out before the clock runs out", fight: "A turn-based street fight against an NPC: lose or give up and you lose some cash", inventory: "What you carry and wear", training: "Your stats and where to train", daily: "Come back every day: rewards and a free spin",
   overview: "Your empire at a glance", goals: "Objectives, ranks, achievements and collections", activities: "Jobs you can do now",
   staff: "Who works for you", businesses: "Your businesses", vehicles: "Your vehicles and the dealer", crafting: "Make goods from goods",
   franchise: "Your brand and others' franchises", market: "Buy and sell goods", bank: "Loans and credit", stocks: "Shares whose prices change every day", contracts: "Jobs from your contacts",
@@ -148,6 +150,7 @@ export function onOpen(f: () => void): void {
 export function select(id: string): void {
   // the demo fight is a page of its own (client/battle.html, client/src/combat): it fights as this character, read only
   if (id === "fight") { location.href = new URL("battle.html", document.baseURI).href; return; }
+  if (id === "extract") { location.href = new URL("extraction.html", document.baseURI).href; return; }
   if (id === active && !win?.hidden) return;
   pickers.get(id)?.();
 }

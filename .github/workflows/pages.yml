@@ -55,6 +55,9 @@ jobs:
           # the development battle page (client/src/combat): a 1v1 against an NPC that changes nothing on the account
           sed -e "s#src=\"dist/combat/battledemo.js\"#src=\"v/$SHA/dist/combat/battledemo.js\"#" client/battle.html > _site/battle.html
           grep -q "v/$SHA/dist/combat/battledemo.js" _site/battle.html
+          # the extraction scene (client/src/extract)
+          sed -e "s#src=\"dist/extract/extractdemo.js\"#src=\"v/$SHA/dist/extract/extractdemo.js\"#" client/extraction.html > _site/extraction.html
+          grep -q "v/$SHA/dist/extract/extractdemo.js" _site/extraction.html
           printf '{"version": "%s", "sha": "%s", "built": "%s", "title": %s}\n' "$VERSION" "$SHA" "$(date -u +%FT%TZ)" "$TITLE" > _site/version.json
           cp deploy/pages-config.json _site/config.json
       - uses: actions/configure-pages@v5

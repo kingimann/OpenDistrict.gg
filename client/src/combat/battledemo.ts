@@ -42,6 +42,30 @@ let opponent = "thug", layout = 1, note = "", near = false, styleOverride = "", 
 // the fight on the server (082): its stake was taken when it started; a win gives it back
 let fight: { id: number; stake: number; done: boolean; pockets: boolean } | null = null;
 
+// The loading screen (battle.html): a step, the bar, a tip; it fades when the first battle's fighters are drawn.
+const TIPS = ["One action a turn: move, attack, push, defend, rest or use an item.", "Attacking costs 15 energy. Rest when you run low: it takes your whole turn.",
+  "Push someone into a wall and they slam into it. The harder the push, the more energy it takes.", "Defending takes the sting out of the next blow.",
+  "What you use in a fight comes out of your real pockets.", "Clothes and weapons wear in fights: mend them from your inventory before they break.",
+  "Every NPC has its own style: a Brawler charges, a Kiter keeps its distance, a Coward runs to heal."];
+function loadStep(text: string, pct: number): void {
+  const st = document.getElementById("bl-step"), p = document.getElementById("bl-pct"), bar = document.getElementById("bl-bar");
+  if (st) st.textContent = text;
+  if (p) p.textContent = `${Math.round(pct)}%`;
+  if (bar) bar.style.width = `${Math.max(4, pct)}%`;
+}
+function loadDone(): void {
+  const el = document.getElementById("bd-loading");
+  if (!el || el.classList.contains("gone")) return;
+  loadStep("Fight!", 100);
+  setTimeout(() => { el.classList.add("gone"); setTimeout(() => el.remove(), 600); }, 250);
+}
+{
+  const tip = document.getElementById("bl-tip");
+  let i = Math.floor(Math.random() * TIPS.length);
+  if (tip) tip.textContent = TIPS[i]!;
+  const timer = setInterval(() => { const t = document.getElementById("bl-tip"); if (!t) { clearInterval(timer); return; } i = (i + 1) % TIPS.length; t.textContent = TIPS[i]!; }, 3500);
+}
+
 async function configure(): Promise<void> {
   try {
     const r = await fetch("config.json");
@@ -284,7 +308,9 @@ async function main(): Promise<void> {
 .bd-check { display: flex; gap: 6px; align-items: center; margin-top: 10px; }
 .bd-go { width: 100%; margin-top: 12px; border: 0; border-radius: 10px; padding: 10px; background: #d4a843; color: #17130a; font-weight: 800; cursor: pointer; }`;
   document.head.appendChild(style);
+  loadStep("Getting ready…", 10);
   await configure();
+  loadStep("Reading the rules of the street…", 25);
   data = await (await fetch(new URL("data/combat.json", document.baseURI).href)).json() as Data;
   const q = new URLSearchParams(location.search);
   if (q.get("opp") && data.opponents[q.get("opp")!]) opponent = q.get("opp")!;
@@ -293,9 +319,14 @@ async function main(): Promise<void> {
   if (q.get("street")) layout = Math.max(0, Math.min(LAYOUTS.length - 1, Number(q.get("street")) || 0));
   if (q.get("arena")) layout = Math.max(0, Math.min(LAYOUTS.length - 1, Number(q.get("arena")) || 0));
   if (MODES.some((m) => m.id === q.get("mode"))) mode = q.get("mode") as Mode;
+  loadStep(Api.signedIn() ? "Finding your character…" : "Picking a fighter…", 45);
   real = await loadReal().catch(() => null);
   if (real) kit = structuredClone(real);
   window.addEventListener("beforeunload", (e) => { if (fight && !fight.done && fight.stake > 0) e.preventDefault(); });
+  loadStep("Setting up the street…", 70);
   await begin();
+  loadStep("Warming up…", 88);
+  if (view) await view.ready;
+  loadDone();
 }
 void main();

@@ -22,7 +22,7 @@ export interface BattleHooks {
   // before the player uses an item: take it from their real pockets (the server); a reason when it cannot be done
   onUseItem?(code: string): Promise<string | null>;
 }
-export interface BattleView { close(): void; battle(): Battle }
+export interface BattleView { close(): void; battle(): Battle; ready: Promise<void> }
 
 type Mode = "idle" | "move" | "attack" | "push" | "items";
 interface Float { x: number; y: number; text: string; col: string; t0: number; big: boolean; lift: number }
@@ -98,10 +98,11 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
 
   // what is shown for each unit (moved smoothly between tiles by the animations)
   const looks = new Map<string, Look>();
+  const loading: Array<Promise<unknown>> = [];
   for (const u of b.units) {
     const l: Look = { x: u.x, y: u.y, walking: false, walked: 0, lunge: 0, shake: 0, fall: 0, spr: null, clip: null };
     looks.set(u.id, l);
-    void spritesFor(u.look).then((s) => { l.spr = s; drawCards(); }).catch(() => undefined);
+    loading.push(spritesFor(u.look).then((s) => { l.spr = s; drawCards(); }).catch(() => undefined));
   }
   const mine = (u: Unit): boolean => u.control === "player";
   const myTeam = (): number => b.units.find(mine)?.team ?? 0;
@@ -780,6 +781,8 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
 
   return {
     close(): void { alive = false; cancelAnimationFrame(raf); window.removeEventListener("keydown", onKey); root.remove(); },
+    // every fighter's picture loaded (or given up on after a few seconds): the page can take its loading screen away
+    ready: Promise.race([Promise.all(loading).then(() => undefined), new Promise<void>((r) => setTimeout(r, 6000))]),
     battle: () => b,
   };
 }
