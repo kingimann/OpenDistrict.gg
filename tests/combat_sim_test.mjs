@@ -155,6 +155,41 @@ for (const style of Object.keys(data.styles)) {
   ok(bad, 0, 'every choice is allowed by the rules');
   ok(worst < 150, true, `quick enough (slowest choice ${worst.toFixed(1)} ms)`);
 }
+// ---- push: one tile straight back; into a wall, cover or someone: a slam
+{
+  const PU = data.rules.push;
+  let bt = mk({ at: [3, 3] }, { at: [4, 3] });
+  const e0 = sim.unit(bt, 'a').stamina, hp0 = sim.unit(bt, 'b').hp;
+  ok(sim.pushPreview(bt, data, 'a', 'b').to, [5, 3], 'a push sends them one tile straight back');
+  const pe = sim.apply(bt, data, { type: 'push', unit: 'a', target: 'b' });
+  ok([sim.unit(bt, 'b').x, sim.unit(bt, 'b').hp, sim.unit(bt, 'a').stamina, pe.at(-1).t], [5, hp0, e0 - PU.cost, 'turn'], 'pushed back, unhurt; it costs energy and ends the turn');
+  bt = mk({ at: [3, 3] }, { at: [4, 4] });
+  ok(sim.pushPreview(bt, data, 'a', 'b').to, [5, 5], 'diagonally too');
+  bt = mk({ at: [6, 3] }, { at: [7, 3] });
+  const pw = sim.pushPreview(bt, data, 'a', 'b');
+  sim.apply(bt, data, { type: 'push', unit: 'a', target: 'b' });
+  ok([pw.to, pw.into, sim.unit(bt, 'b').x, sim.unit(bt, 'b').hp], [null, 'the wall', 7, hp0 - PU.slamDamage], 'against the wall: they slam into it');
+  bt = mk({ at: [3, 3] }, { at: [4, 3] }, [[5, 3]]);
+  ok(sim.pushPreview(bt, data, 'a', 'b').into, 'the cover', 'into cover: a slam too');
+  bt = mk({ at: [3, 3] }, { at: [5, 3] });
+  ok(sim.check(bt, data, { type: 'push', unit: 'a', target: 'b' }), 'get next to them to push', 'only someone next to you');
+  bt = mk({ at: [3, 3] }, { at: [4, 3] }); sim.unit(bt, 'a').stamina = PU.cost - 1;
+  ok(sim.check(bt, data, { type: 'push', unit: 'a', target: 'b' }), 'not enough energy to push: rest first', 'not without the energy');
+  // the NPC uses it when it is the right thing: too tired to hit (12 energy: a blow costs 15, a push 10) and its enemy
+  // against the wall on 5 health: the slam finishes them
+  bt = sim.createBattle(data, [spec({ at: [7, 3] }), fighter('B', 1, 'brawler', [6, 3])], []);
+  while (sim.current(bt).id !== 'B') sim.apply(bt, data, { type: 'end', unit: sim.current(bt).id });
+  sim.unit(bt, 'B').stamina = 12; sim.unit(bt, 'a').hp = 5;
+  ok(decide(bt, data), { type: 'push', unit: 'B', target: 'a' }, 'the NPC shoves a tired-out enemy into the wall to finish them');
+  // and in ordinary fights the NPCs push now and then
+  let pushes = 0, actions = 0;
+  for (const st of Object.keys(data.styles)) for (const lay of LAYS) {
+    const f2 = sim.createBattle(data, [fighter('A', 0, st, [1, 6]), fighter('B', 1, 'brawler', [6, 1])], lay);
+    for (let k = 0; k < 400 && f2.winner === null; k++) { const a = decide(f2, data); actions++; if (a.type === 'push') pushes++; sim.apply(f2, data, a); }
+  }
+  console.log(`      in 20 NPC fights: ${pushes} pushes in ${actions} actions`);
+  ok(pushes > 0, true, 'NPCs use Push in their fights');
+}
 // ---- arenas of any size, and team modes (2v2, 1v2)
 for (const n of [6, 8, 10, 12]) {
   const bt = sim.createBattle(data, [fighter('A', 0, 'tactician', [1, n - 2]), fighter('B', 1, 'brawler', [n - 2, 1])], [], n);
