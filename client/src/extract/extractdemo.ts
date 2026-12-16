@@ -28,12 +28,15 @@ async function main(): Promise<void> {
   }
   // a duel (extraction.html?duel=<code>): a private yard for fighting friends; no raid, nothing at stake
   const duel = new URLSearchParams(location.search).has("duel");
+  // exploring a place on the city map (extraction.html?explore=<place id>&kind=&name=&open=): its inside, alone
+  const q = new URLSearchParams(location.search), exploreId = Number(q.get("explore") ?? 0);
+  const place = exploreId ? { id: exploreId, kind: (q.get("kind") ?? "shop").replace(/[^a-z]/g, ""), name: (q.get("name") ?? "A place").slice(0, 60), open: q.get("open") !== "0" } : null;
   const server = duel ? null : Api.signedIn() ? raidServer(name, level) : await mockRaidServer(name, { practice: false, mode: "raid" }).catch(() => null);   // (a guest: the same inventory, kept for the raid only)
   step("Scouting the yard…", 70);
   const back = (): void => { location.href = new URL("./", document.baseURI).href; };
   // the shared yard (joinroom.ts): other raiders are here too
-  const mp = await joinRoom(duel ? "duel" : "yard", { id: myId, name: name === "You" ? (duel ? "Fighter" : "Runner") : name });
-  const x = openExtraction(document.body, { look, name, onClose: back, server, room: mp.room, roomSeed: mp.seed, party: mp.party, map: new URLSearchParams(location.search).get("map") === "farm" ? "farm" : "yard", ...(duel ? { mode: "duel" as const } : {}) });
+  const mp = place ? { room: null, seed: "", party: 0 } : await joinRoom(duel ? "duel" : "yard", { id: myId, name: name === "You" ? (duel ? "Fighter" : "Runner") : name });
+  const x = openExtraction(document.body, { look, name, onClose: back, server, room: mp.room, roomSeed: mp.seed, party: mp.party, map: new URLSearchParams(location.search).get("map") === "farm" ? "farm" : "yard", ...(place ? { place } : {}), ...(duel ? { mode: "duel" as const } : {}) });
   await x.ready;
   step("Go!", 100);
   const el = document.getElementById("bd-loading");
