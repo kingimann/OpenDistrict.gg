@@ -1356,7 +1356,7 @@ function talkActs(): void {
       + b("threaten", me.guest ? "🔒 Threaten" : "Threaten", "ghost crime");
   } else {
     html += b("talk", "Talk") + b("directions", "Directions") + b("give", "Give money") + b("compliment", "Compliment")
-      + b("number", "Ask for their number") + b("sell", "Sell something") + b("ask_police", "Seen any police?")
+      + b("number", "Ask for their number") + b("trade", "Trade") + b("ask_police", "Seen any police?")
       + b("insult", "Insult") + b("hire", "Ask for work") + b("recruit", "Recruit")
       + b("pickpocket", me.guest ? "🔒 Pickpocket" : "Pickpocket", "ghost crime") + b("mug", me.guest ? "🔒 Mug" : "Mug", "ghost crime")
       + b("threaten", me.guest ? "🔒 Threaten" : "Threaten", "ghost crime");
@@ -1535,6 +1535,23 @@ $("talk").addEventListener("click", async (e) => {
   if (act === "give") {
     $("talk-extra").innerHTML = [10, 50, 100].map((v) => `<button type="button" class="ghost small" data-street="giveamt" data-amount="${v}">${money(v)}</button>`).join("");
     $("talk-line").textContent = "How much?";
+    return;
+  }
+  if (act === "trade" || act === "tradebuy") {
+    // trading (083): what they carry to sell today, bought one tap each; and selling them something of yours
+    const body = streetBody({ action: act === "trade" ? "look" : "buy", ...(act === "tradebuy" ? { code: t.dataset.code } : {}) });
+    if (!body) return;
+    try {
+      const r = await Api.post<{ line: string; stock: Array<{ code: string; label: string; price: number; sold: boolean }>; cash: number; bought?: string }>("/api/empire/street-trade", body);
+      $("talk-line").textContent = `“${r.line}”`;
+      $("talk-extra").innerHTML = (r.stock.length ? `<div class="talk-trade"><small>They sell</small>${r.stock.map((i) => `<button type="button" class="ghost small" data-street="tradebuy" data-code="${esc(i.code)}"${i.sold ? " disabled" : ""}>${esc(i.label)} <b>${i.sold ? "sold" : money(i.price)}</b></button>`).join("")}</div>` : "")
+        + `<div class="talk-trade"><small>You sell</small><button type="button" class="ghost small" data-street="sell">Something of yours…</button></div>`;
+      if (me && r.cash !== me.cash) showPlayer({ ...me, cash: r.cash });
+      if (r.bought) { playSound("coin"); void inventory.peek(); }
+    } catch (err) {
+      if (await guestGate(err)) return;
+      $("talk-line").textContent = message(err);
+    }
     return;
   }
   if (act === "sell") {
