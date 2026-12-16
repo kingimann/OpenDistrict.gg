@@ -67,7 +67,7 @@ export const NAV: NavItem[] = [
   { id: "guard", label: "Anti-cheat", group: "Admin" },   // admins only (body.is-admin; client/src/guard.ts)
 ];
 const SUB: Record<string, string> = {
-  fight: "A turn-based street fight against an NPC (a test: nothing on your account changes)", inventory: "What you carry and wear", training: "Your stats and where to train", daily: "Come back every day: rewards and a free spin",
+  fight: "A turn-based street fight against an NPC: lose or give up and you lose some cash", inventory: "What you carry and wear", training: "Your stats and where to train", daily: "Come back every day: rewards and a free spin",
   overview: "Your empire at a glance", goals: "Objectives, ranks, achievements and collections", activities: "Jobs you can do now",
   staff: "Who works for you", businesses: "Your businesses", vehicles: "Your vehicles and the dealer", crafting: "Make goods from goods",
   franchise: "Your brand and others' franchises", market: "Buy and sell goods", bank: "Loans and credit", stocks: "Shares whose prices change every day", contracts: "Jobs from your contacts",
