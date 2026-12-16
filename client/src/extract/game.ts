@@ -110,7 +110,26 @@ function buildYard(seed: number): { objs: Obj[]; stashes: Stash[]; zones: Zone[]
   return { objs, stashes, zones, spawn: [26.2, 21.5], decor };
 }
 
-export interface ExtractHooks { look: KianLook; name: string; onClose(): void; onDone?(result: { extracted: boolean; loot: Item[] }): void }
+// The raid on the server (086), signed in: the server rolls every stash, a stash opens in the game's own inventory
+// (the same grid, hotbar and drag and drop as on the map), what you carry is what you wear and weight slows you as
+// there; getting out you keep or sell each find; not getting out loses the finds, dying loses everything.
+export interface RaidFind { slot: number; kind: string; label: string; icon: string; price: number; sell: number; weightG: number }
+export interface RaidStart { raid: number; seed: number; left: number; stashes: Array<{ inv: number; n: number; kind: string; label: string; count: number }> }
+export interface RaidEnd { state: string; finds: RaidFind[]; line: string }
+export interface RaidServer {
+  start(): Promise<RaidStart>;
+  open(inv?: number): Promise<void>;       // a stash beside your inventory; nothing: your inventory alone
+  close(): void;
+  isOpen(): boolean;
+  speed(): number;                         // how fast what you carry lets you move (1: full speed)
+  carry(): string;                         // "4.2 kg / 12 kg"
+  onStash(f: (inv: number, count: number) => void): void;
+  end(raid: number, out: boolean, died?: boolean): Promise<RaidEnd>;
+  cash(raid: number, sell: number[]): Promise<{ line: string; cash: number }>;
+  icon(code: string): string;              // an inventory icon (svg)
+}
+export interface ExtractHooks { look: KianLook; name: string; onClose(): void; onDone?(result: { extracted: boolean; loot: Item[] }): void; server?: RaidServer | null }
+const SEARCH_S = 1.2;          // searching a stash before it opens (on the server raid)
 
 export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(): void; ready: Promise<void> } {
   injectStyles();
@@ -151,7 +170,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     <div class="xr-bag" id="xr-bag"></div>
     <div class="xr-compass" id="xr-compass"></div>
     <div class="xr-prompt" id="xr-prompt" hidden></div>
-    <div class="xr-help" id="xr-help">WASD or arrows to move · Shift to sprint · E to search · reach a green zone to get out</div>
+    <div class="xr-help${hooks.server ? " top" : ""}" id="xr-help">WASD or arrows to move · Shift to sprint · E to search · reach a green zone to get out</div>
     <div class="xr-loot" id="xr-loot" hidden></div>
     <div class="xr-stick" id="xr-stick"><i></i></div><button type="button" class="xr-use" id="xr-use">E</button>
     <div class="xr-over" id="xr-over" hidden></div>`;
@@ -162,7 +181,20 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const me = { x: spawn[0], y: spawn[1], row: 4, walking: false, walked: 0, sprinting: false };
   [me.x, me.y] = resolve(me.x, me.y);
   let spr: Sprites | null = null;
-  const ready = Promise.all([spritesFor(hooks.look).then((s) => { spr = s; }).catch(() => undefined), loadCars().catch(() => undefined)]).then(() => undefined);
+  // the server's raid: its stashes take the yard's stash spots in order; a spot it does not fill stays empty
+  let srv: RaidServer | null = hooks.server ?? null, raidId = 0;
+  const srvStash = new Map<Stash, { inv: number; count: number }>(), searched = new Set<Stash>();
+  let searching: { st: Stash; t: number } | null = null;
+  const startRaid = srv ? srv.start().then((r) => {
+    raidId = r.raid; clock = r.left;
+    stashes.forEach((st, i) => {
+      const q = r.stashes.find((x) => x.n === i + 1);
+      st.items = []; st.revealed = 0;
+      if (q) { st.kind = (["crate", "locker", "bag", "safe", "toolbox"].includes(q.kind) ? q.kind : "crate") as Stash["kind"]; st.label = q.label; srvStash.set(st, { inv: q.inv, count: q.count }); }
+    });
+    srv!.onStash((inv, count) => { for (const [, v] of srvStash) if (v.inv === inv) v.count = count; });
+  }).catch(() => { srv = null; }) : Promise.resolve();
+  const ready = Promise.all([spritesFor(hooks.look).then((s) => { spr = s; }).catch(() => undefined), loadCars().catch(() => undefined), startRaid]).then(() => undefined);
   const bag: Item[] = [];
   const bagKg = (): number => bag.reduce((t, i) => t + i.kg, 0);
   let open: { st: Stash; t: number } | null = null, inZone: { z: Zone; t: number } | null = null;
@@ -177,6 +209,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift", "e", "escape", "f"].includes(k)) e.preventDefault();
     if (down) keys.add(k); else keys.delete(k);
     if (down && !e.repeat && k === "e") use();
+    if (down && !e.repeat && (k === "i" || k === "tab") && srv && !over) { e.preventDefault(); if (srv.isOpen()) srv.close(); else void srv.open(); }
     if (down && k === "escape" && open) closeLoot();
     if (down && !e.repeat && k === "f" && open) takeAll();
   };
@@ -197,9 +230,18 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     knob.style.transform = `translate(${dx * 28}px, ${dy * 28}px)`;
   }
   $("xr-use").addEventListener("click", () => use());
-  $("xr-close").addEventListener("click", () => hooks.onClose());
+  $("xr-close").addEventListener("click", () => {
+    // leaving a server raid part way loses what you found: ask first
+    if (srv && raidId && !over) {
+      $("xr-over").innerHTML = `<div class="xr-overbox lost"><h2>Leave the raid?</h2><p>You lose everything you found in this raid.</p>
+        <div class="xr-btns"><button type="button" class="xr-ghost" data-x="stay">Stay</button><button type="button" class="xr-gold" data-x="quit">Leave the raid</button></div></div>`;
+      $("xr-over").hidden = false;
+      return;
+    }
+    hooks.onClose();
+  });
 
-  const emptyStash = (s: Stash): boolean => s.items.length === 0;
+  const emptyStash = (s: Stash): boolean => (srv ? (srvStash.get(s)?.count ?? 0) === 0 : s.items.length === 0);
   const nearStash = (): Stash | null => {
     let best: Stash | null = null, bd = REACH;
     for (const s of stashes) if (!emptyStash(s)) { const d = Math.hypot(s.x - me.x, s.y - me.y) - 0.3; if (d < bd) { bd = d; best = s; } }
@@ -207,6 +249,15 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   };
   function use(): void {
     if (over) return;
+    if (srv) {
+      if (srv.isOpen()) { srv.close(); return; }
+      if (searching) return;
+      const s = nearStash();
+      if (!s) return;
+      if (searched.has(s)) void srv.open(srvStash.get(s)!.inv);
+      else { searching = { st: s, t: 0 }; play("open"); }
+      return;
+    }
     if (open) { closeLoot(); return; }
     const s = nearStash();
     if (s) { open = { st: s, t: 0 }; play("open"); drawLoot(); }
@@ -281,10 +332,12 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     me.walking = m > 0.15;
     if (me.walking) {
       if (open) closeLoot();   // walking off closes the stash
+      if (searching) searching = null;
+      if (srv?.isOpen()) srv.close();
       const nx = sx / Math.max(1, m), ny = sy / Math.max(1, m);
       let tx = nx + ny * 2, ty = -nx + ny * 2;   // the same speed in every screen direction (screen x: tx - ty; y: (tx + ty) / 2)
       const tm = Math.hypot(tx, ty); tx /= tm; ty /= tm;
-      const lf = loadFactor(bagKg());
+      const lf = srv ? { f: srv.speed(), sprint: srv.speed() >= 0.75, label: "" } : loadFactor(bagKg());
       me.sprinting = keys.has("shift") && lf.sprint;
       const dist = (me.sprinting ? SPRINT : WALK) * lf.f * Math.min(1, m) * dt;
       const ox = me.x, oy = me.y;
@@ -293,6 +346,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       me.walked += Math.hypot(me.x - ox, me.y - oy);
       const r = dir8(sx, sy); if (r !== null) me.row = r;
     } else me.sprinting = false;
+    if (searching) {
+      searching.t += dt;
+      if (searching.t >= SEARCH_S) { const st = searching.st; searching = null; searched.add(st); play("click"); void srv?.open(srvStash.get(st)!.inv); }
+    }
     if (open) {
       const s = open.st;
       if (s.revealed < s.items.length) {
@@ -392,6 +449,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     dark.addColorStop(0, "rgba(5,7,12,0)"); dark.addColorStop(1, "rgba(5,7,12,.8)");
     ctx.fillStyle = dark; ctx.fillRect(0, 0, W, H);
     hud();
+    if (srv) drawBag();
   }
 
   function drawObj(o: Obj, now: number): void {
@@ -462,9 +520,13 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const b = stashBox(s);
     const col = s.kind === "safe" ? "#4a4f57" : s.kind === "locker" ? "#5b6f86" : s.kind === "bag" ? "#3b4a2f" : s.kind === "toolbox" ? "#b33a2c" : "#8a6234";
     const h = s.kind === "locker" ? 1.5 : s.kind === "safe" ? 0.8 : s.kind === "bag" ? 0.35 : s.kind === "toolbox" ? 0.4 : 0.6;
-    const empty = !s.items.length;
+    const empty = emptyStash(s);
     box(ctx, { x: b.x, y: b.y, w: b.w, d: b.d, h, top: empty ? "#3a3a3a" : col } as Thing);
-    if (!empty && s.revealed < s.items.length) {
+    if (srv && searching?.st === s) {
+      const [gx, gy] = P(s.x, s.y, h + 0.55), f = Math.min(1, searching.t / SEARCH_S);
+      ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.5)"; ctx.beginPath(); ctx.arc(gx, gy, 11, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = "#ffd27a"; ctx.beginPath(); ctx.arc(gx, gy, 11, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); ctx.stroke();
+    } else if (srv ? !empty && !searched.has(s) : !empty && s.revealed < s.items.length) {
       const [gx, gy] = P(s.x, s.y, h + 0.35), gl = 0.5 + 0.5 * Math.sin(now / 250 + s.id);
       ctx.fillStyle = `rgba(255,230,140,${0.4 + 0.5 * gl})`; ctx.beginPath(); ctx.arc(gx, gy, 3 + gl * 2, 0, Math.PI * 2); ctx.fill();
     }
@@ -477,7 +539,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (spr) { const { img, w } = pose(spr, me.walking, me.row, me.row >= 5 ? 1 : 0, me.walked / 0.16, now / 1000, h); ctx.drawImage(img, px - w / 2, py - h + TW * 0.03, w, h); }
     else { ctx.fillStyle = "#e8692a"; ctx.beginPath(); ctx.arc(px, py - h * 0.5, TW * 0.15, 0, Math.PI * 2); ctx.fill(); }
     // weighed down: a sweat drop over the head
-    if (me.walking && loadFactor(bagKg()).label === "Overloaded") { ctx.fillStyle = "#9fd0ff"; ctx.beginPath(); ctx.arc(px + TW * 0.14, py - h - 4 - (now / 60) % 6, 3, 0, Math.PI * 2); ctx.fill(); }
+    if (me.walking && (srv ? srv.speed() < 0.75 : loadFactor(bagKg()).label === "Overloaded")) { ctx.fillStyle = "#9fd0ff"; ctx.beginPath(); ctx.arc(px + TW * 0.14, py - h - 4 - (now / 60) % 6, 3, 0, Math.PI * 2); ctx.fill(); }
   }
   function label(x: number, y: number, text: string, col: string): void {
     ctx.font = `800 ${Math.max(11, TW * 0.17)}px system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -495,10 +557,19 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const pr = $("xr-prompt"), st2 = nearStash();
     if (open) pr.hidden = true;
     else if (inZone) { pr.hidden = false; pr.textContent = `Hold on… out in ${Math.ceil(EXTRACT_S - inZone.t)}`; }
-    else if (st2) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> ${st2.revealed ? "Open" : "Search"} the ${st2.label.toLowerCase()}`; }
+    else if (srv && searching) { pr.hidden = false; pr.textContent = `Searching the ${searching.st.label.toLowerCase()}…`; }
+    else if (srv?.isOpen()) pr.hidden = true;
+    else if (st2) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> ${(srv ? searched.has(st2) : st2.revealed) ? "Open" : "Search"} the ${st2.label.toLowerCase()}`; }
     else pr.hidden = true;
   }
+  let bagHtml = "";
   function drawBag(): void {
+    if (srv) {
+      const sp = Math.round(srv.speed() * 100);
+      const html = `<h5>Carrying <small>${srv.carry()}</small></h5><p class="xr-carry ${sp < 75 ? "over" : sp < 100 ? "heavy" : ""}">${sp >= 100 ? "Full speed" : `Weighed down · speed ${sp}%`}</p><p class="xr-keys"><b>I</b> inventory · <b>1–9</b> hotbar</p>`;
+      if (html !== bagHtml) { bagHtml = html; $("xr-bag").innerHTML = html; }
+      return;
+    }
     const total = bag.reduce((t, l) => t + l.value, 0), kg = bagKg();
     $("xr-bag").innerHTML = `<h5>Raid bag <small>${bag.length}/${BAG_SLOTS} · $${total}</small></h5>${weightBar(kg, loadFactor(kg))}<div>${Array.from({ length: BAG_SLOTS }, (_, i) => bag[i] ? `<span style="--rc:${RARITY[bag[i]!.rarity].col}" title="${bag[i]!.label} ($${bag[i]!.value}, ${kgText(bag[i]!.kg)})">${bag[i]!.icon}</span>` : "<span></span>").join("")}</div>`;
   }
@@ -507,7 +578,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const pr = $("xr-help"); pr.textContent = text; pr.classList.add("hot");
     clearTimeout(flashTimer); flashTimer = window.setTimeout(() => { pr.classList.remove("hot"); pr.textContent = "WASD or arrows to move · Shift to sprint · E to search · reach a green zone to get out"; }, 2200);
   }
-  function finish(extracted: boolean): void {
+  function finish(extracted: boolean, died = false): void {
+    if (srv && raidId) { void finishRaid(extracted, died); return; }
     over = true; open = null; inZone = null; drawLoot();
     play(extracted ? "coin" : "no");
     const total = bag.reduce((t, l) => t + l.value, 0);
@@ -519,18 +591,59 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     $("xr-over").hidden = false;
     hooks.onDone?.({ extracted, loot: [...bag] });
   }
+  // ---- the end of a server raid: out, keep or sell each find (selling also makes room in a full inventory)
+  let finds: RaidFind[] = [];
+  const selling = new Set<number>();
+  const money = (n: number): string => `$${n.toLocaleString("en-US")}`;
+  async function finishRaid(extracted: boolean, died: boolean): Promise<void> {
+    over = true; searching = null; inZone = null; srv!.close();
+    const box = (cls: string, body: string): void => { $("xr-over").innerHTML = `<div class="xr-overbox ${cls}">${body}</div>`; $("xr-over").hidden = false; };
+    box("", "<h2>…</h2><p>Settling up…</p>");
+    let r: RaidEnd;
+    try { r = await srv!.end(raidId, extracted, died); } catch (e) { box("lost", `<h2>Something went wrong</h2><p>${e instanceof Error ? e.message : String(e)}</p>${endBtns()}`); return; }
+    play(r.state === "out" ? "coin" : "no");
+    hooks.onDone?.({ extracted: r.state === "out", loot: [] });
+    if (r.state !== "out") { box("lost", `<h2>${r.state === "dead" ? "You died" : "Missing in action"}</h2><p>${r.line}</p>${endBtns()}`); return; }
+    finds = r.finds; selling.clear();
+    drawCashout(r.line);
+  }
+  function drawCashout(line: string): void {
+    const total = finds.filter((f) => selling.has(f.slot)).reduce((t, f) => t + f.sell, 0);
+    $("xr-over").innerHTML = `<div class="xr-overbox won wide"><h2>Extracted</h2><p>${finds.length ? line : "You got out, empty-handed."}</p>
+      ${finds.length ? `<div class="xr-finds">${finds.map((f) => `<div class="xr-find${selling.has(f.slot) ? " sell" : ""}"><span class="xr-fic">${srv!.icon(f.icon)}</span>
+          <b>${f.label}<small>${(f.weightG / 1000).toFixed(1)} kg · worth ${money(f.price)}</small></b>
+          <div class="xr-seg"><button type="button" data-keep="${f.slot}" class="${selling.has(f.slot) ? "" : "on"}">Keep</button><button type="button" data-sell="${f.slot}" class="${selling.has(f.slot) ? "on" : ""}">Sell ${money(f.sell)}</button></div></div>`).join("")}</div>
+        <p class="xr-note">What you keep stays in your inventory. Inventory full? Sell things here to make room.</p>
+        <div class="xr-btns"><button type="button" class="xr-ghost" data-x="sellall">Sell all</button><button type="button" class="xr-ghost" data-x="keepall">Keep all</button>
+          <button type="button" class="xr-gold" data-x="cash">${total ? `Sell for ${money(total)}, keep the rest` : "Keep everything"}</button></div>` : endBtns()}</div>`;
+    $("xr-over").hidden = false;
+  }
+  const endBtns = (): string => `<div class="xr-btns"><button type="button" class="xr-gold" data-x="again">Raid again</button><button type="button" class="xr-ghost" data-x="leave">Leave</button></div>`;
   $("xr-over").addEventListener("click", (e) => {
-    const x = (e.target as HTMLElement).closest<HTMLElement>("[data-x]")?.dataset.x;
-    if (x === "again") { close(); openExtraction(host, hooks); } else if (x === "leave") hooks.onClose();
+    const t = e.target as HTMLElement;
+    const keep = t.closest<HTMLElement>("[data-keep]"), sell = t.closest<HTMLElement>("[data-sell]");
+    if (keep) { selling.delete(Number(keep.dataset.keep)); play("click"); drawCashout(""); return; }
+    if (sell) { selling.add(Number(sell.dataset.sell)); play("click"); drawCashout(""); return; }
+    const x = t.closest<HTMLElement>("[data-x]")?.dataset.x;
+    if (x === "sellall") { for (const f of finds) selling.add(f.slot); drawCashout(""); }
+    else if (x === "keepall") { selling.clear(); drawCashout(""); }
+    else if (x === "cash") {
+      void srv!.cash(raidId, [...selling]).then((r) => {
+        play(r.cash ? "coin" : "click");
+        $("xr-over").innerHTML = `<div class="xr-overbox won"><h2>Done</h2><p>${r.line}</p>${endBtns()}</div>`;
+      }).catch((err: unknown) => flash(err instanceof Error ? err.message : String(err)));
+    } else if (x === "stay") { $("xr-over").hidden = true; }
+    else if (x === "quit") { $("xr-over").hidden = true; finish(false); }
+    else if (x === "again") { close(); openExtraction(host, hooks); } else if (x === "leave") hooks.onClose();
   });
 
   drawBag();
   raf = requestAnimationFrame(frame);
-  (root as HTMLElement & { state?: () => unknown }).state = () => ({ x: me.x, y: me.y, clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0 });
+  (root as HTMLElement & { state?: () => unknown }).state = () => ({ x: me.x, y: me.y, clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, raid: raidId, searching: !!searching, invOpen: !!srv?.isOpen(), speed: srv?.speed() ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0 });
   (root as HTMLElement & { teleport?: (x: number, y: number) => void }).teleport = (x, y) => { [me.x, me.y] = resolve(x, y); };   // (tests)
   root.dataset.ready = "1";
   function close(): void {
-    alive = false; cancelAnimationFrame(raf);
+    alive = false; cancelAnimationFrame(raf); srv?.close();
     window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); window.removeEventListener("blur", blur);
     root.remove();
   }
@@ -570,6 +683,18 @@ function injectStyles(): void {
 .xr-prompt { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); background: rgba(8,10,14,.85); border: 1px solid rgba(255,210,122,.5); border-radius: 99px; padding: 7px 16px; font-weight: 700; }
 .xr-prompt kbd { margin-right: 6px; }
 .xr-help { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); font-size: 12px; color: #b9b2a2; background: rgba(8,10,14,.7); padding: 5px 12px; border-radius: 99px; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis; }
+.xr-help.top { bottom: auto; top: 62px; }
+.xr-carry { margin: 4px 0 2px; font-size: 12px; color: #9fe0b4; } .xr-carry.heavy { color: #ffd27a; } .xr-carry.over { color: #ff8a7e; }
+.xr-keys { margin: 0; font-size: 11px; color: #9a968d; } .xr-keys b { color: #e8dcc0; }
+.xr-overbox.wide { width: min(94vw, 560px); }
+.xr-finds { display: grid; gap: 6px; max-height: 46vh; overflow: auto; margin: 10px 0; text-align: left; }
+.xr-find { display: grid; grid-template-columns: 40px 1fr auto; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 10px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); }
+.xr-find.sell { border-color: rgba(212,168,67,.6); background: rgba(212,168,67,.1); }
+.xr-fic svg { width: 30px; height: 30px; fill: none; stroke: #e8dcc0; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.xr-find b { font-size: 13px; } .xr-find b small { display: block; font-weight: 400; color: #9a968d; font-size: 11px; }
+.xr-seg { display: flex; border-radius: 8px; overflow: hidden; border: 1px solid rgba(255,255,255,.15); }
+.xr-seg button { border: 0; border-radius: 0; padding: 6px 10px; background: transparent; color: #b9b2a2; font: 600 12px system-ui; cursor: pointer; }
+.xr-seg button.on { background: #d4a843; color: #1a1408; }
 .xr-help.hot { color: #ffe3a3; border: 1px solid rgba(255,210,122,.5); }
 .xr-loot { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -46%); width: min(94vw, 740px); z-index: 3; }
 .xr-lootbox { background: rgba(12,14,19,.96); border: 1px solid rgba(255,210,122,.35); border-radius: 16px; box-shadow: 0 24px 60px rgba(0,0,0,.6); overflow: hidden; }

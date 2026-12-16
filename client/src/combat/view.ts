@@ -21,8 +21,12 @@ export interface BattleHooks {
   onOver?(result: Outcome, blows: number, hits: number): Promise<string | null>;   // the fight is over: what the money did, what wore out
   // before the player uses an item: take it from their real pockets (the server); a reason when it cannot be done
   onUseItem?(code: string): Promise<string | null>;
+  // the Items button opens the game's own inventory instead of the pockets panel (the page wires it up)
+  onItems?(): void;
 }
-export interface BattleView { close(): void; battle(): Battle; ready: Promise<void> }
+// useItem: the hotbar (the shared inventory) asks to use a thing on the player's turn: it opens the usual confirm; a
+// reason when it cannot be used now
+export interface BattleView { close(): void; battle(): Battle; ready: Promise<void>; useItem(code: string): string | null }
 
 type Mode = "idle" | "move" | "attack" | "push" | "items";
 interface Float { x: number; y: number; text: string; col: string; t0: number; big: boolean; lift: number }
@@ -709,6 +713,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     if (a === "end") { mode = "idle"; void act({ type: "end", unit: cu.id }); }
     else if (a === "defend") { mode = "idle"; void act({ type: "defend", unit: cu.id }); }
     else if (a === "rest") { mode = "idle"; void act({ type: "rest", unit: cu.id }); }
+    else if (a === "items" && hooks.onItems) { mode = "idle"; pending = null; refresh(); hooks.onItems(); }
     else setMode(a as Mode);
   });
   confirmEl.addEventListener("click", (e) => {
@@ -784,6 +789,17 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     // every fighter's picture loaded (or given up on after a few seconds): the page can take its loading screen away
     ready: Promise.race([Promise.all(loading).then(() => undefined), new Promise<void>((r) => setTimeout(r, 6000))]),
     battle: () => b,
+    useItem(code: string): string | null {
+      const cu = current(b);
+      if (b.winner !== null) return "the fight is over";
+      if (!mine(cu) || busy) return "wait for your turn";
+      const d = data.items[code];
+      if (!d) return "you cannot use that in a fight";
+      const why = check(b, data, { type: "item", unit: cu.id, code });
+      if (why) return why;
+      play("click"); mode = "idle"; pending = { kind: "item", code }; refresh();
+      return null;
+    },
   };
 }
 

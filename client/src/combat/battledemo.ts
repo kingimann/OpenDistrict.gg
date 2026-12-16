@@ -6,6 +6,7 @@
 import * as Api from "../api.js";
 import type { InvView, Player, TrainingStatus } from "../generated/messages.js";
 import { openBattle, type BattleView, type Obstacle, type Outcome } from "./view.js";
+import { setupInventory } from "../inventory.js";
 import { STAT_KEYS, STAT_LABEL, derive, type CombatData, type FighterSpec, type StatKey } from "./sim.js";
 
 interface Opponent { name: string; look: { body: number }; style?: string; stats: Record<StatKey, number>; equipped: string[]; carried: Array<{ code: string; qty: number }> }
@@ -129,6 +130,8 @@ async function refreshPockets(): Promise<void> {
     const cond: Record<string, number> = {};
     for (const it of v.me.items) if (it.slot < 0) cond[it.kind] = it.cond ?? 100;
     kit.condition = cond;
+    // and what you wear now (changed in the inventory between fights)
+    if (kit.real) { kit.equipped = v.me.items.filter((i) => i.slot < 0).map((i) => i.kind); if (real) real.equipped = [...kit.equipped]; }
     if (real) real.condition = { ...cond };
   } catch { /* keep what we had */ }
 }
@@ -152,6 +155,7 @@ async function useItem(code: string): Promise<string | null> {
   if (!fight || fight.done) return null;
   try {
     await Api.post("/api/empire/fight", { action: "use", fight: fight.id, code });
+    void inv?.peek();
     return null;
   } catch (e) {
     return e instanceof Error ? e.message : String(e);
@@ -240,7 +244,9 @@ function start(): void {
     onClose: () => { if (leaving()) location.href = new URL("./", document.baseURI).href; },
     stake: fight?.stake ?? 0, onOver: finish,
     // fighting as yourself: the items are your real pockets, used up for good (084)
-    ...(fight?.pockets && kit.real ? { onUseItem: useItem } : {}) }, n);
+    ...(fight?.pockets && kit.real ? { onUseItem: useItem } : {}),
+    // signed in: Items opens your inventory (tap a thing you can fight with to use it)
+    ...(inv ? { onItems: () => { void inv!.open(); } } : {}) }, n);
 }
 
 // ---- the test panel
@@ -290,6 +296,46 @@ function togglePanel(force?: boolean): void {
   });
 }
 
+// The game's own inventory (inventory.ts), shared with the map: its hotbar at the bottom; on your turn, tapping a thing
+// you can fight with (again: the picked slot) uses it as the turn's action; I opens the whole inventory. During a fight
+// nothing can be moved or put on; between fights change what you wear and the next fight uses it.
+let inv: ReturnType<typeof setupInventory> | null = null;
+const fightOn = (): boolean => !!view && view.battle().winner === null;
+function toast(text: string, tone?: boolean | "good" | "bad"): void {
+  let box = document.getElementById("bd-toasts");
+  if (!box) { box = document.createElement("div"); box.id = "bd-toasts"; document.body.appendChild(box); }
+  const t = document.createElement("div");
+  t.className = `bd-toast${tone === "bad" || tone === true ? " bad" : ""}`; t.textContent = text;
+  box.appendChild(t);
+  setTimeout(() => t.remove(), 2600);
+}
+function sharedInventory(): void {
+  if (inv || !kit.real || !Api.signedIn()) return;
+  inv = setupInventory({
+    post: Api.post, get: Api.get, toast, message: (e) => (e instanceof Error ? e.message : String(e)), onCash: () => undefined,
+    who: () => ({ name: kit.name, level: 1 }),
+    onUse: (it) => {
+      if (!fightOn()) return false;   // between fights: eat, drink, put on as usual
+      const why = view!.useItem(it.kind);
+      if (why) toast(why, "bad"); else inv?.close();
+      return true;
+    },
+    // in a fight, a tap on something you can fight with picks it as the turn's item
+    onPick: (it) => {
+      if (!fightOn() || !data.items[it.kind]?.use) return false;
+      const why = view!.useItem(it.kind);
+      if (why) toast(why, "bad"); else inv?.close();
+      return true;
+    },
+    locked: (path) => (fightOn() && path !== "/api/inv/use" ? "Not in the middle of a fight" : null),
+  });
+  void inv.peek();
+  window.addEventListener("keydown", (e) => {
+    // (in a fight the battle's own I key presses Items, which opens it)
+    if ((e.key === "i" || e.key === "I") && !fightOn() && !(e.target as HTMLElement | null)?.closest("input, select, textarea")) { if (inv!.shown()) inv!.close(); else void inv!.open(); }
+  });
+}
+
 async function main(): Promise<void> {
   const style = document.createElement("style");
   style.textContent = `
@@ -306,6 +352,12 @@ async function main(): Promise<void> {
 .bd-row button.on { background: #2f5e9e; } .bd-row button:disabled { opacity: .4; }
 .bd-note { color: #b9b2a2; font-size: 12px; margin: 6px 0; }
 .bd-check { display: flex; gap: 6px; align-items: center; margin-top: 10px; }
+#inv, #hotbar, .inv-menu { z-index: 75 !important; }
+#hotbar { bottom: 96px !important; left: 14px !important; transform: none !important; }
+body:has(#bt-confirm:not([hidden])) #hotbar, body:has(.bt-over:not([hidden])) #hotbar { display: none !important; }
+#bd-toasts { position: fixed; left: 50%; top: 70px; transform: translateX(-50%); z-index: 80; display: grid; gap: 6px; pointer-events: none; }
+.bd-toast { background: rgba(14,16,21,.94); color: #f2ead8; border: 1px solid rgba(212,168,67,.45); padding: 7px 14px; border-radius: 10px; font: 13px system-ui, sans-serif; }
+.bd-toast.bad { border-color: rgba(255,120,110,.6); color: #ffb3aa; }
 .bd-go { width: 100%; margin-top: 12px; border: 0; border-radius: 10px; padding: 10px; background: #d4a843; color: #17130a; font-weight: 800; cursor: pointer; }`;
   document.head.appendChild(style);
   loadStep("Getting ready…", 10);
@@ -322,6 +374,7 @@ async function main(): Promise<void> {
   loadStep(Api.signedIn() ? "Finding your character…" : "Picking a fighter…", 45);
   real = await loadReal().catch(() => null);
   if (real) kit = structuredClone(real);
+  sharedInventory();
   window.addEventListener("beforeunload", (e) => { if (fight && !fight.done && fight.stake > 0) e.preventDefault(); });
   loadStep("Setting up the street…", 70);
   await begin();

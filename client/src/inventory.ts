@@ -36,6 +36,13 @@ interface Deps {
   // who the player is, for their figure beside what they wear (same name, same face)
   who?: () => { name: string; level: number } | null;
   get?: <T>(path: string) => Promise<T>;
+  // other pages (a fight, a raid) share the inventory: they may take over "use" (true: handled), refuse changes for
+  // now (a reason), and hear every new view (what is carried, how fast that lets the player move)
+  onUse?: (it: InvItem, k: ItemKind) => boolean | Promise<boolean>;
+  locked?: (path: string) => string | null;
+  onView?: (v: InvView) => void;
+  // a tap on one of your things: true when the page took it (a fight uses it as the turn's item)
+  onPick?: (it: InvItem, k: ItemKind) => boolean;
 }
 
 // What the player wears, as the figure's clothes (owner: "can you preview the users character in inventory"). Each
@@ -111,6 +118,20 @@ export const ICON: Record<string, string> = {
   lighter: "M8 9h8v12H8zM9 9V6h3v3M13 4c1 1.5 1 3-.5 4M8 13h8",
   shades: "M3 10h7v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM14 10h7v4a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2zM10 11h4",
   freshener: "M12 3v4M8 7h8l-1 4 3 3-6 7-6-7 3-3z",
+  // what turns up on a raid (086)
+  wire: "M4 12a8 4 0 1 0 16 0a8 4 0 1 0 -16 0M7 12a5 2.5 0 1 0 10 0a5 2.5 0 1 0 -10 0M20 12l2 4",
+  plug: "M10 2h4v5h-4zM9 7h6v4H9zM11 11h2v8l-1 3-1-3z",
+  drill: "M3 7h12v5H3zM15 8.5h6M6 12l-1 9h5l1-9M9 15h2",
+  battery: "M3 8h18v12H3zM6 5h3v3H6zM15 5h3v3h-3zM6 13h3M15 13h3M16.5 11.5v3",
+  tape: "M12 7a5 5 0 1 0 0.01 0zM12 10a2 2 0 1 0 0.01 0zM17 12h4v3h-5",
+  wrench: "M14 4a4 4 0 0 0 5 5l-9 9a2 2 0 0 1-3-3l9-9zM16 4l1 2 2 1",
+  grinder: "M3 10h11v4H3zM14 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M7 14v5h3v-5",
+  gloves: "M7 21v-8L5 9l2-1 2 3V4h2v7V3h2v8V4h2v8l2-3 2 1-3 6v5z",
+  keycard: "M5 3h14v18H5zM9 6h6M8 13h8v4H8zM12 8.5v2",
+  envelope: "M3 6h18v12H3zM3 6l9 7 9-7M14 15h4",
+  bundle: "M4 8h16v9H4zM4 11h16M10 8v9M14 8v9M6 5h12",
+  goldbar: "M6 9h12l3 8H3zM8 9l1-3h6l1 3M3 17h18",
+  ring: "M12 9a5.5 5.5 0 1 0 0.01 0zM9 4h6l-3 5z",
 };
 const icon = (code: string): string =>
   `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[code] ?? "M5 5h14v14H5z"}"/></svg>`;
@@ -165,13 +186,25 @@ function condText(k: ItemKind, it: InvItem): string {
   return !k.equip || c >= 100 ? "" : c <= 0 ? " · broken" : ` · ${c}% condition`;
 }
 
-export function setupInventory(deps: Deps): { open: (target?: { inv?: number; venue?: number }) => Promise<void>; close: () => void; peek: () => Promise<void>; hide: () => void } {
+export const iconSvg = (code: string): string => icon(code);
+export function setupInventory(deps: Deps): { open: (target?: { inv?: number; venue?: number }) => Promise<void>; close: () => void; peek: () => Promise<void>; hide: () => void; shown: () => boolean } {
   let kinds = new Map<string, ItemKind>();
   let view: InvView | null = null;
   let half = false;
   let nearby: Array<{ id: number; label: string }> = [];
-  const root = document.getElementById("inv")!;
-  const bar = document.getElementById("hotbar")!;
+  // the map page has these; another page gets them made
+  const made = (id: string, label: string, role?: string): HTMLElement => {
+    let el = document.getElementById(id);
+    if (!el) {
+      el = document.createElement("div");
+      el.id = id; el.hidden = true; el.setAttribute("aria-label", label);
+      if (role) el.setAttribute("role", role);
+      document.body.appendChild(el);
+    }
+    return el;
+  };
+  const bar = made("hotbar", "Hotbar: 1-9 to pick, again to use");
+  const root = made("inv", "Inventory", "dialog");
   let picked = 0;
   try {
     picked = Number(localStorage.getItem("openwar.hotbar") ?? 0) || 0;
@@ -406,6 +439,12 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     }
   }
   async function send(path: string, body: unknown): Promise<void> {
+    const no = deps.locked?.(path);
+    if (no) { deps.toast(no, "bad"); return; }
+    if (path === "/api/inv/use" && deps.onUse && view) {
+      const it = view.me.items.find((i) => i.slot === (body as { slot: number }).slot), k = it ? kinds.get(it.kind) : undefined;
+      if (it && k && (await deps.onUse(it, k))) return;
+    }
     try {
       const r = await deps.post<InvView>(path, body);
       // keep the container open across moves into the player's own slots
@@ -413,6 +452,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
         r.other = view.other.id === r.me.id ? null : (await deps.post<InvView>("/api/inv/open", { inv: view.other.id }).catch(() => ({ other: null } as unknown as InvView))).other;
       }
       view = r;
+      deps.onView?.(r);
       deps.onCash(r.cash, r.dirtyCash);
       render();
       if (r.line) deps.toast(r.line, "good");
@@ -491,6 +531,11 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     if (!thing?.dataset.inv) return;
     e.preventDefault();
     menuClose();
+    // a page that takes taps on your things (a fight: use it as the turn's item)
+    if (host === root && deps.onPick && view && thing.dataset.inv === "me") {
+      const it = view.me.items.find((i) => i.slot === Number(thing.dataset.slot)), k = it ? kinds.get(it.kind) : undefined;
+      if (it && k && deps.onPick(it, k)) return;
+    }
     const key = `${thing.dataset.inv}/${thing.dataset.slot}`;
     const now = performance.now();
     if (host === root && now - lastTap.at < 350 && lastTap.key === key) {
@@ -762,6 +807,11 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
 
   root.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
+    const th = t.closest<HTMLElement>(".thing[data-inv='me']");
+    if (th && deps.onPick && view) {
+      const it = view.me.items.find((i) => i.slot === Number(th.dataset.slot)), k = it ? kinds.get(it.kind) : undefined;
+      if (it && k && deps.onPick(it, k)) return;
+    }
     if (t.closest("#inv-close")) close();
     else if (t.closest("#inv-half")) {
       half = !half;
@@ -814,6 +864,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
       deps.toast(deps.message(err), true);
       return;
     }
+    deps.onView?.(view);
     deps.onCash(view.cash, view.dirtyCash);
     render();
     root.hidden = false;
@@ -825,6 +876,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
       await loadKinds();
       if (root.hidden || !view) view = r;
       else view = { ...r, other: view.other };
+      deps.onView?.(view);
       hud(r.me);
       renderBar();
     } catch {
@@ -840,5 +892,5 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     bar.hidden = true;
     close();
   }
-  return { open, close, peek, hide };
+  return { open, close, peek, hide, shown: () => !root.hidden };
 }
