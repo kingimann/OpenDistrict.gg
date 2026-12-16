@@ -34,8 +34,8 @@ const REACH = 1.25;           // how near a stash must be to search it
 const Z = { count: 5, walk: 0.8, chase: 2.3, see: 7, lose: 11, hp: 60, reach: 0.8, windup: 0.4, cooldown: 1.4, shove: 1.5, damage: 9, respawnS: 40, r: 0.28 };
 const ME_HP = 100;
 const PUNCH = { cooldown: 0.45, reach: 1.2, arc: 1.2, damage: 22, shove: 1.3, impact: 0.13 };
-// the kick (right mouse button, or Q): slower, longer, harder, a bigger shove; you stand still while you kick
-const KICK = { cooldown: 0.9, reach: 1.45, arc: 0.9, damage: 34, shove: 2.3, impact: 0.33, still: 0.5 };
+// the kick (right mouse button, or Q): as quick to throw as a punch, longer, harder, a bigger shove; a beat to recover
+const KICK = { cooldown: 0.6, reach: 1.45, arc: 1.0, damage: 34, shove: 2.3, impact: 0.28, still: 0.25 };
 
 type Kind = "wall" | "fence" | "warehouse" | "container" | "car" | "crates" | "barrel" | "pallet" | "skip" | "lamp" | "tyres" | "forklift" | "drums"
   | "office" | "tank" | "boxcar" | "dock" | "generator" | "shed" | "bollard" | "iwall" | "rack" | "bench" | "desk" | "cabinet" | "plant";
@@ -663,7 +663,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // ---- punching: towards where you clicked (or the way you face), a short arc in front; it lands a beat later
   function punch(dirX?: number, dirY?: number, kind: "punch" | "kick" = "punch"): void {
     const now = performance.now() / 1000, A = kind === "kick" ? KICK : PUNCH;
-    if (over || hp <= 0 || now - punchT < PUNCH.cooldown || now - kickT < KICK.cooldown) return;
+    if (over || hp <= 0 || now - punchT < PUNCH.cooldown || now - kickT < (kind === "kick" ? KICK.cooldown : 0.45)) return;
     // the aim on the ground: where you clicked (a screen direction), else the way you face; a zombie close to that
     // line within reach is turned to (a little help)
     let aim: [number, number];
@@ -681,7 +681,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (best) { const dx = best.x - me.x, dy = best.y - me.y; am = Math.hypot(dx, dy); aim = [dx / am, dy / am]; }
     const r = dir8(aim[0] - aim[1], (aim[0] + aim[1]) / 2); if (r !== null) me.row = r;
     face = me.row;
-    if (kind === "kick") { kickT = now; kickRow = aim[0] - aim[1] >= 0 ? 2 : 6; }   // (the kick is drawn side-on: facing right or left)
+    if (kind === "kick") { kickT = now; kickRow = me.row; }   // (all 8 directions, like the punch)
     else punchT = now;
     if (searching) searching = null;
     play("click");
