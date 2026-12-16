@@ -34,7 +34,8 @@ export interface Rules {
   move: { base: number; perAgility: number; max: number };
   initiative: { perAgility: number };
   defend: { damageMult: number; staminaRegen: number };
-  push?: { cost: number; slamDamage: number } | undefined;   // a shove one tile back (combat.json)
+  // a shove 1 to 3 tiles back: costs[i] is the energy for i + 1 tiles (combat.json)
+  push?: { costs: number[]; slamDamage: number; slamPerTile: number } | undefined;
   statLevelCap: number;
 }
 // How an AI fights (combat.json styles; ai.ts): what it values when it weighs a move. aggression: hurting the enemy;
@@ -91,7 +92,7 @@ export interface Battle {
 export type Action =
   | { type: "move"; unit: string; to: [number, number] }
   | { type: "attack"; unit: string; target: string }
-  | { type: "push"; unit: string; target: string }   // shove someone next to you one tile straight back
+  | { type: "push"; unit: string; target: string; power?: number | undefined }   // shove someone next to you 1-3 tiles straight back
   | { type: "defend"; unit: string }
   | { type: "rest"; unit: string }
   | { type: "item"; unit: string; code: string }
@@ -102,7 +103,7 @@ export type BattleEvent =
   | { t: "move"; unit: string; path: Array<[number, number]> }
   | { t: "attack"; unit: string; target: string; ability: string; damage: number; toArmour: number; toHealth: number; tired: boolean; killed: boolean }
   | { t: "defend"; unit: string }
-  | { t: "push"; unit: string; target: string; to: [number, number] | null; slam: number; killed: boolean }
+  | { t: "push"; unit: string; target: string; to: [number, number] | null; slam: number; killed: boolean; tiles: number }
   | { t: "rest"; unit: string; energy: number }
   | { t: "item"; unit: string; code: string; heal: number; stamina: number }
   | { t: "turn"; unit: string; round: number }
@@ -282,17 +283,24 @@ export function preview(b: Battle, data: CombatData, id: string, targetId: strin
   return { damage, toArmour, toHealth, hpAfter: Math.max(0, t.hp - toHealth), armourAfter: t.armour - toArmour, lethal: t.hp - toHealth <= 0, tired, staminaCost: R.stamina.attackCost };
 }
 
-// Where a push would send them (the next tile straight away from the pusher), or, with a wall, cover or someone in
-// the way, the slam they take instead (a flat rules.push.slamDamage, less when they are defending).
-export interface PushPreview { to: [number, number] | null; slam: number; into: string; lethal: boolean }
-export function pushPreview(b: Battle, data: CombatData, id: string, targetId: string): PushPreview {
-  const u = unit(b, id), t = unit(b, targetId);
-  const x = t.x + Math.sign(t.x - u.x), y = t.y + Math.sign(t.y - u.y);
-  const other = b.units.find((o) => o.alive && o.x === x && o.y === y);
-  const wall = x < 0 || y < 0 || x >= b.size || y >= b.size;
-  if (!wall && !isBlocked(b, x, y) && !other) return { to: [x, y], slam: 0, into: "", lethal: false };
-  const slam = Math.max(1, Math.round((data.rules.push?.slamDamage ?? 0) * (t.defending ? data.rules.defend.damageMult : 1)));
-  return { to: null, slam, into: wall ? "the wall" : other ? (other.name === "You" ? "you" : other.name) : "the cover", lethal: t.hp - slam <= 0 };
+// Where a push of `power` tiles would send them (straight away from the pusher, tile by tile), and, when a wall,
+// cover or someone stops them short, the slam they take (rules.push.slamDamage plus slamPerTile for each tile of push
+// left over; less when they are defending). to is null when they do not move at all.
+export interface PushPreview { to: [number, number] | null; tiles: number; slam: number; into: string; lethal: boolean }
+export function pushPreview(b: Battle, data: CombatData, id: string, targetId: string, power = 1): PushPreview {
+  const u = unit(b, id), t = unit(b, targetId), P = data.rules.push;
+  const dx = Math.sign(t.x - u.x), dy = Math.sign(t.y - u.y);
+  let x = t.x, y = t.y, tiles = 0, into = "";
+  for (let i = 0; i < power; i++) {
+    const nx = x + dx, ny = y + dy;
+    const other = b.units.find((o) => o.alive && o.id !== t.id && o.x === nx && o.y === ny);
+    const wall = nx < 0 || ny < 0 || nx >= b.size || ny >= b.size;
+    if (wall || isBlocked(b, nx, ny) || other) { into = wall ? "the wall" : other ? (other.name === "You" ? "you" : other.name) : "the cover"; break; }
+    x = nx; y = ny; tiles++;
+  }
+  const left = power - tiles;
+  const slam = left > 0 ? Math.max(1, Math.round(((P?.slamDamage ?? 0) + (P?.slamPerTile ?? 0) * (left - 1)) * (t.defending ? data.rules.defend.damageMult : 1))) : 0;
+  return { to: tiles ? [x, y] : null, tiles, slam, into, lethal: slam > 0 && t.hp - slam <= 0 };
 }
 
 // Why an action cannot be done now, or null when it can.
@@ -319,7 +327,9 @@ export function check(b: Battle, data: CombatData, a: Action): string | null {
     const t = b.units.find((x) => x.id === a.target);
     if (!t || !t.alive || t.team === u.team) return "push whom?";
     if (dist(u.x, u.y, t.x, t.y) !== 1) return "get next to them to push";
-    if (u.stamina < P.cost) return "not enough energy to push: rest first";
+    const pw = a.power ?? 1;
+    if (!Number.isInteger(pw) || pw < 1 || pw > P.costs.length) return "push how hard?";
+    if (u.stamina < P.costs[pw - 1]!) return `not enough energy for that push: ${P.costs[pw - 1]} needed`;
   } else if (a.type === "rest") {
     // resting takes the whole turn (owner, 2026-12-16): not after moving, attacking, defending or an item, and it ends
     // the turn
@@ -377,15 +387,17 @@ export function apply(b: Battle, data: CombatData, a: Action): BattleEvent[] {
     const verb = u.d.abilityLabel.toLowerCase();
     b.log.push(`${says(u, verb + (verb.endsWith("h") ? "es" : "s"), verb)} ${t.name === "You" ? "you" : t.name} for ${p.damage}${p.toArmour ? ` (${p.toArmour} on armour)` : ""}${p.tired ? ", tired" : ""}.${t.alive ? "" : ` ${t.name === "You" ? "You are" : `${t.name} is`} down.`}`);
   } else if (a.type === "push") {
-    const t = unit(b, a.target), p = pushPreview(b, data, u.id, t.id);
+    const pw = a.power ?? 1, t = unit(b, a.target), p = pushPreview(b, data, u.id, t.id, pw);
     u.facing = facingOf(t.x - u.x, t.y - u.y, u.facing);
-    u.stamina -= data.rules.push!.cost;
+    u.stamina -= data.rules.push!.costs[pw - 1]!;
     u.ap -= 1;
     if (p.to) { t.x = p.to[0]; t.y = p.to[1]; }
-    else { t.hp = Math.max(0, t.hp - p.slam); if (t.hp <= 0) { t.alive = false; t.defending = false; } b.lastHit = b.round; }
-    ev.push({ t: "push", unit: u.id, target: t.id, to: p.to, slam: p.slam, killed: !t.alive });
+    if (p.slam) { t.hp = Math.max(0, t.hp - p.slam); if (t.hp <= 0) { t.alive = false; t.defending = false; } b.lastHit = b.round; }
+    ev.push({ t: "push", unit: u.id, target: t.id, to: p.to, slam: p.slam, killed: !t.alive, tiles: p.tiles });
     const them = t.name === "You" ? "you" : t.name;
-    b.log.push(p.to ? `${says(u, "pushes", "push")} ${them} back.` : `${says(u, "shoves", "shove")} ${them} into ${p.into}: ${p.slam} damage.${t.alive ? "" : ` ${t.name === "You" ? "You are" : `${t.name} is`} down.`}`);
+    const back = p.tiles ? `${p.tiles} tile${p.tiles === 1 ? "" : "s"} back` : "";
+    b.log.push(!p.slam ? `${says(u, "pushes", "push")} ${them} ${back}.`
+      : `${says(u, "shoves", "shove")} ${them} ${back ? back + " " : ""}into ${p.into}: ${p.slam} damage.${t.alive ? "" : ` ${t.name === "You" ? "You are" : `${t.name} is`} down.`}`);
   } else if (a.type === "rest") {
     const got = Math.min(data.rules.stamina.restGain, u.d.maxStamina - u.stamina);
     u.stamina += got;
