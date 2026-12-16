@@ -1253,12 +1253,9 @@ export class GameMap {
         this.placeDrawn.push({ x, y, r, place: p, group: false });
         continue;
       }
-      const x = gx, y = gy;
-      const count = new Map<string, number>();
-      for (const p of g) count.set(p.kind, (count.get(p.kind) ?? 0) + 1);
-      const top = [...count].sort((a, b) => b[1] - a[1])[0]![0];
-      drawCluster(ctx, colour(top), x, y, g.length);
-      this.placeDrawn.push({ x, y, r: 16, place: g[0]!, group: true });
+      // places that would overlap are not drawn at all (owner: "can you remove those circles that have numbers"): zoom
+      // in and they come apart into their own markers
+      void gx; void gy;
     }
     // for the browser tests: one marker of each kind on screen, and the groups
     const ds = this.canvas.dataset;
