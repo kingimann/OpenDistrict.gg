@@ -151,7 +151,10 @@ export class Kian {
 // Hurt (owner, 2026-12-16, "Male-Hurt"): 8 frames at 15 fps when a blow lands and the fighter stays up.
 export const CLIP_INFO = { punch: { frames: 9, impact: 4, fps: 12 }, death: { frames: 12, impact: 11, fps: 12 }, hurt: { frames: 8, impact: 2, fps: 15 },
   surrender: { frames: 9, impact: 8, fps: 12 },   // (owner, 2026-12-16, "Male-Surrender": hands up, held)
-  victory: { frames: 9, impact: 8, fps: 10 }, defeat: { frames: 9, impact: 8, fps: 10 } } as const;   // ("Male-Results", held)
+  victory: { frames: 9, impact: 8, fps: 10 }, defeat: { frames: 9, impact: 8, fps: 10 },   // ("Male-Results", held)
+  // the kick (owner, 2026-12-16: "create a kick animation"): a cut-out from the standing side view (tools/assets
+  // kick_cutout.py), side-on only, so it is played facing the screen's right (row 2) or left (row 6)
+  kick: { frames: 9, impact: 5, fps: 14 } } as const;
 export const CLIP_FPS = 12;   // (punch and death; each clip has its own in CLIP_INFO)
 export type CombatClip = keyof typeof CLIP_INFO;
 const C8_CELL = 294, C8_FEET_X = 147, C8_FEET_Y = 236.9;
@@ -203,7 +206,7 @@ export async function sprites(look: KianLook, h: number, frames = 8): Promise<Sp
     }
     {
       const body = look.body === 1 ? "female" : "male";
-      const names: CombatClip[] = ["punch", "death", "hurt", "surrender", "victory", "defeat"];
+      const names: CombatClip[] = ["punch", "death", "hurt", "surrender", "victory", "defeat", "kick"];
       const got = await Promise.all(names.map((n) => loadClip(body, n)));
       out.clips = {};
       names.forEach((n, i) => { if (got[i]) out.clips![n] = got[i]!; });
