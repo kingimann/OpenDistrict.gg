@@ -24,7 +24,8 @@ async function main(): Promise<void> {
   }
   step("Boarding up the yard…", 70);
   const back = (): void => { location.href = new URL("./", document.baseURI).href; };
-  const x = openExtraction(document.body, { look, name, onClose: back, mode: "waves" });
+  const sandbox = new URLSearchParams(location.search).get("test") === "1";   // (the test zone: everything bought, waves when asked)
+  const x = openExtraction(document.body, { look, name, onClose: back, mode: "waves", sandbox });
   await x.ready;
   step("Here they come", 100);
   const el = document.getElementById("bd-loading");
