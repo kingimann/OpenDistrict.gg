@@ -296,7 +296,7 @@ const WAVE_BREAK_S = 20;      // between waves
 // pushed a little further along the barrel. Facing the camera or away, the gun is in front of or behind the body.
 const GUN_AT: Array<[number, number]> = [[-6, 114], [31, 118], [76, 126], [76, 138], [6, 141], [-77, 138], [-77, 126], [-32, 118]];
 const FIG_PX = 221, BARREL_PX = 14;
-const GUN = { price: 500, mag: 12, damage: 45, range: 9, help: 0.22, cooldown: 0.28, reloadS: 1.0, ammoPrice: 40, ammoBox: 24, bash: 30, bashReach: 1.05 };
+const GUN = { price: 500, mag: 12, damage: 45, range: 9, help: 0.42, cooldown: 0.28, reloadS: 1.0, ammoPrice: 40, ammoBox: 24, bash: 30, bashReach: 1.05 };
 const KILL_CASH = (wave: number): number => 10 + wave * 3;
 // what stashes, cars, rooms and bodies hold in zombie mode (owner: "i cant loot in zombie mode, search buildings or see
 // my inventory"): taken all at once when searched; empty ones fill again as the waves go on
@@ -867,7 +867,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   function fireGun(): void {
     const now = performance.now() / 1000;
     if (now < reloadUntil || now - lastShot < GUN.cooldown) return;
-    const [gx, gy] = aimVec() ?? facingVec();
+    // the way the gun points: the facing (one of 8, turned to your pointer), so a shot always leaves the barrel; the aim
+    // help takes any zombie in that direction's sector
+    const [gx, gy] = facingVec();
     // a zombie right there: the butt of the gun
     const close = zs.find((z) => z.state !== "dead" && Math.hypot(z.x - me.x, z.y - me.y) < GUN.bashReach + ZZ.r && ((z.x - me.x) * gx + (z.y - me.y) * gy) > 0.2);
     if (close) {
@@ -885,7 +887,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const dx = z.x - me.x, dy = z.y - me.y, t = dx * gx + dy * gy;
       if (t <= 0 || t > bt) continue;
       const off = Math.abs(dx * gy - dy * gx);
-      if (off > ZZ.r + 0.12 + t * Math.tan(GUN.help) * 0.5) continue;
+      if (off > ZZ.r + 0.1 + t * Math.tan(GUN.help)) continue;   // (the facing sector: about 22° either side)
       best = z; bt = t;
     }
     let end = bt;
@@ -894,7 +896,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       if (solids.some((o) => (HEIGHT[o.kind] ?? 1) > 0.8 && o.kind !== "lamp" && o.kind !== "bollard" && o.kind !== "fence" && x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.d) || builds.some((b) => b.solid && x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.d)) { end = t; best = null; break; }
     }
     // from the gun as it is drawn (GUN_AT, by the row you face)
-    tracers.push({ x0: me.x, y0: me.y, row: me.row, x1: me.x + gx * end, y1: me.y + gy * end, t: now });
+    tracers.push({ x0: me.x, y0: me.y, row: me.row, x1: best ? best.x : me.x + gx * end, y1: best ? best.y : me.y + gy * end, t: now });
     if (best) hitZed(best, GUN.damage, 0.5, 0.3, "#ff9f43");
     if (mag <= 0 && ammo > 0) setTimeout(reload, 250);
   }
