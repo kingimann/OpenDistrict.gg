@@ -77,7 +77,8 @@ function start(): void {
   const npc: FighterSpec = { id: "npc", name: opp.name, team: 1, control: "ai", look: opp.look, stats: opp.stats, equipped: opp.equipped, carried: opp.carried, effects: [], at: [6, 1] };
   // start hurt when the character is hurt in the game (their share of health, of the battle's maximum)
   if (kit.healthShare < 1) me.health = Math.max(1, Math.round(derive(me, data).maxHealth * kit.healthShare));
-  view = openBattle(document.body, data, [me, npc], lay.obstacles, { title: `${lay.name} · vs ${opp.name}`, onRestart: start, extra: { label: "⚙", onClick: () => togglePanel() } });
+  view = openBattle(document.body, data, [me, npc], lay.obstacles, { title: `${lay.name} · vs ${opp.name}`, onRestart: start, extra: { label: "⚙", onClick: () => togglePanel() },
+    onClose: () => { location.href = new URL("./", document.baseURI).href; } });
 }
 
 // ---- the test panel
