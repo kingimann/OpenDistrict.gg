@@ -1,23 +1,23 @@
-// Extraction mode (owner, 2026-12-16: "i want to do an extraction, where the user can move with wasd", "extraction
-// mode isnt turn based", "improve collisions, layers, and add more detail, when user searches i want inventory to pop,
-// like rob run or any other game, let user choose what they want", "the more items they take the more weight they are
-// holding the slower they should, later i want to add zombies"). Real time: an industrial yard at night; walk with WASD
-// or the arrows (Shift to sprint; a joystick on a touch screen); search a stash with E and a loot window opens: its
-// contents show one by one while you search and you pick what goes in your raid bag (only so many slots; what you leave
-// stays). Everything weighs something: the heavier the bag, the slower you go; overloaded, you crawl and cannot sprint.
-// Get out through an extraction zone (stand in it EXTRACT_S seconds) before the clock runs out. A first scene: nothing
-// found goes to the real inventory yet, no enemies yet (the loop has a place for other actors: zombies later).
+// Extraction mode (owner, 2026-12-16: "i want to do an extraction, where the user can move with wasd", "improve
+// collisions, layers, and add more detail", "bigger map", "the items user finds from extraction they should have option
+// to keep or sell", "you see the inventory you have in the regular map thats the same inventory i want user to use",
+// "make it so i can punch and add npcs as placeholders for zombies. they can push me", "if they die they lose all there
+// inventory"). Real time: a 44 x 44 industrial yard at night; walk with WASD or the arrows (Shift to sprint; a joystick
+// on a touch screen), punch with the left mouse button, search stashes with E. Signed in, the raid is the server's (086):
+// stashes open in the game's own inventory beside yours, weight slows you as on the map, and when you get out you keep
+// or sell each find; not getting out loses the finds; dying loses everything you carry. A guest gets a local raid bag.
+// Zombies are placeholders (the man, tinted): a few roam; near you they chase, wind up and shove.
 //
-// Collisions are exact: each solid thing is a box or a circle and the player a circle that slides along them. Layers:
-// what stands is drawn in a proper back-to-front order of footprints (a topological sort): hidden behind a warehouse,
-// drawn over a crate in front. Drawn with the rooms' 2:1 projection and helpers (interior.ts), the player's own
-// character and 8-way walk (kian.ts), the owner's car pictures (carsprites.ts).
+// Collisions are exact: each solid thing is a box or a circle and every body a circle that slides along them. Layers:
+// what stands is drawn in a back-to-front order of footprints (a topological sort); when something tall hides you,
+// your outline shows through. Drawn with the rooms' 2:1 projection and helpers (interior.ts), the player's own
+// character and 8-way walk and combat clips (kian.ts), the owner's car pictures (carsprites.ts).
 import { setView, P, box, ft, fx, fy, cyl, disc, line, spritesFor, type Thing } from "../interior.js";
-import { dir8, pose, type Sprites, type KianLook } from "../kian.js";
+import { dir8, pose, drawClip, CLIP_INFO, type Sprites, type KianLook } from "../kian.js";
 import { loadCars, pickCar, drawCar } from "../carsprites.js";
 import { play } from "../sound.js";
 
-const N = 28;                 // the yard: N x N tiles
+const N = 44;                 // the yard: N x N tiles
 const RAID_S = 6 * 60;        // the raid clock
 const EXTRACT_S = 5;          // seconds in a zone to get out
 const REVEAL_S = 0.55;        // a stash shows one more thing every this many seconds while you search it
@@ -27,9 +27,17 @@ const MAX_KG = 32;            // ... overloaded beyond it: slow, no sprint; at t
 const WALK = 3.2, SPRINT = 5.4;   // tiles a second, empty-handed
 const R = 0.26;               // the player's footprint radius (tiles)
 const REACH = 1.25;           // how near a stash must be to search it
+// Zombies (owner: "add npcs as placeholders for zombies. they can push me", "dont over crowd it with zombies, enough
+// where i can manage"): a few at a time, slower than you; up close one winds up and shoves you back, and it hurts.
+// Punch with the left mouse button (or F on a keyboard, the fist button on a touch screen): three punches drop one.
+// Your health runs out and you die: on a server raid you lose everything you have on you.
+const Z = { count: 5, walk: 0.8, chase: 2.3, see: 7, lose: 11, hp: 60, reach: 0.8, windup: 0.4, cooldown: 1.4, shove: 1.5, damage: 9, respawnS: 40, r: 0.28 };
+const ME_HP = 100;
+const PUNCH = { cooldown: 0.45, reach: 1.2, arc: 1.2, damage: 22, shove: 1.3, impact: 0.13 };
 
-type Kind = "wall" | "fence" | "warehouse" | "container" | "car" | "crates" | "barrel" | "pallet" | "skip" | "lamp" | "tyres" | "forklift" | "drums";
-interface Obj { x: number; y: number; w: number; d: number; kind: Kind; col?: string; seed: number; car?: string | null; round?: boolean; solid: boolean }
+type Kind = "wall" | "fence" | "warehouse" | "container" | "car" | "crates" | "barrel" | "pallet" | "skip" | "lamp" | "tyres" | "forklift" | "drums"
+  | "office" | "tank" | "boxcar" | "dock" | "generator" | "shed" | "bollard";
+interface Obj { x: number; y: number; w: number; d: number; kind: Kind; col?: string; seed: number; car?: string | null; round?: boolean; solid: boolean; tall?: boolean }
 type Rarity = "common" | "uncommon" | "rare" | "epic";
 interface Item { id: number; label: string; value: number; kg: number; icon: string; rarity: Rarity }
 interface Stash { id: number; x: number; y: number; kind: "crate" | "locker" | "bag" | "safe" | "toolbox"; label: string; items: Item[]; revealed: number }
@@ -64,33 +72,72 @@ function rng(seed: number): () => number {
   return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-// ---- the yard
-type Decor = { x: number; y: number; kind: "puddle" | "crack" | "weed" | "oil"; s: number };
+// ---- the yard (owner: "bigger map", "add more detail to the map"): 44 x 44 tiles in areas: warehouses (north west), a
+// container yard on gravel with a rail line to a tunnel (north east), a car park (south west), an office, a loading dock
+// and fuel tanks (south east), and two roads crossing in the middle. Three ways out: the north gate, a hole in the west
+// fence and the rail tunnel in the east wall.
+type Decor = { x: number; y: number; kind: "puddle" | "crack" | "weed" | "oil" | "drain" | "litter"; s: number };
+// the stash spots, in the order the server fills them (086 raid_spots)
+const SPOTS: Array<[number, number, Stash["kind"], string]> = [
+  [11.2, 9.0, "crate", "Crate"], [9.7, 15.9, "locker", "Locker"], [2.0, 15.8, "bag", "Holdall"], [17.7, 4.6, "safe", "Safe"],
+  [26.0, 2.2, "crate", "Crate"], [33.2, 7.8, "bag", "Holdall"], [41.6, 4.6, "locker", "Locker"], [25.5, 10.6, "toolbox", "Toolbox"],
+  [14.6, 14.6, "toolbox", "Toolbox"], [31.5, 16.3, "crate", "Crate"], [4.0, 21.2, "crate", "Crate"], [16.9, 26.5, "locker", "Locker"],
+  [7.5, 28.2, "bag", "Holdall"], [29.0, 35.4, "toolbox", "Toolbox"], [25.4, 29.9, "safe", "Safe"], [36.2, 35.0, "crate", "Crate"],
+  [12.5, 42.4, "bag", "Holdall"], [42.9, 25.0, "locker", "Locker"],
+];
+const ROAD_EW: [number, number] = [16.5, 19.5], ROAD_NS: [number, number] = [18.5, 21.5], RAIL_Y = 14.8;
+const inYard = (x: number, y: number): boolean => x >= 22.5 && y <= 13.8;      // the container yard's gravel
+const inLot = (x: number, y: number): boolean => x <= 17.2 && y >= 21;         // the car park
+// what the ground is at a tile: the street outside, the roads, gravel, the car park's tarmac, concrete slabs
+const shadeCol = (hex: string): string => { const n = parseInt(hex.slice(1), 16); const f = (v: number): string => Math.min(255, Math.round(v * 0.82 + 20)).toString(16).padStart(2, "0"); return `#${f(n >> 16)}${f((n >> 8) & 255)}${f(n & 255)}`; };
+function groundAt(x: number, y: number): string {
+  const v = (x * 7 + y * 13) % 5 === 0, alt = (x + y) % 2 === 1;
+  if (x < 0 || y < 0 || x >= N || y >= N) return x < -2 || y < -2 || x >= N + 2 || y >= N + 2 ? (alt ? "#1c211c" : "#1f241e") : (alt ? "#2a2c2f" : "#2c2e31");
+  if ((y >= ROAD_EW[0] && y < ROAD_EW[1]) || (x >= ROAD_NS[0] && x < ROAD_NS[1])) return v ? "#2f3134" : alt ? "#2a2c2f" : "#2c2e31";
+  if (inYard(x, y)) return v ? "#4a463f" : alt ? "#3f3b35" : "#433f38";
+  if (inLot(x, y)) return v ? "#303236" : alt ? "#2d2f33" : "#2f3135";
+  return v ? "#3a3d40" : alt ? "#33363a" : "#36393d";
+}
 function buildYard(seed: number): { objs: Obj[]; stashes: Stash[]; zones: Zone[]; spawn: [number, number]; decor: Decor[] } {
   const objs: Obj[] = [];
   let s = 1;
   const add = (x: number, y: number, w: number, d: number, kind: Kind, extra: Partial<Obj> = {}): void => { objs.push({ x, y, w, d, kind, seed: s++, solid: true, ...extra }); };
-  // a low wall round the yard with a chain-link fence on the far sides; gaps where the extraction zones are
+  // the edge: a chain-link fence north and west, a wall south and east; gaps where the ways out are
   for (let i = 0; i < N; i++) {
-    if (!(i >= 12 && i <= 14)) add(i, 0, 1, 0.25, "fence");
-    if (!(i >= 20 && i <= 22)) add(0, i, 0.25, 1, "fence");
-    add(i, N - 0.25, 1, 0.25, "wall"); add(N - 0.25, i, 0.25, 1, "wall");
+    if (!(i >= 20 && i <= 23)) add(i, 0, 1, 0.25, "fence");
+    if (!(i >= 30 && i <= 32)) add(0, i, 0.25, 1, "fence");
+    add(i, N - 0.25, 1, 0.25, "wall");
+    if (!(i >= 13 && i <= 15)) add(N - 0.25, i, 0.25, 1, "wall");
   }
-  add(3, 3, 6, 5, "warehouse", { col: "#5d6670" }); add(18, 3, 7, 5, "warehouse", { col: "#6b5a4c" }); add(3, 15, 5, 7, "warehouse", { col: "#566158" });
-  add(19, 17, 6, 6, "warehouse", { col: "#5b5466" });
-  const cont = ["#a33a2c", "#2f6b8f", "#3f7a4a", "#c08a2c", "#6b4a7a"];
-  for (let k = 0; k < 4; k++) add(11 + k * 1.3, 9, 1.1, 3, "container", { col: cont[k % cont.length]! });
-  for (let k = 0; k < 3; k++) add(12, 15 + k * 1.3, 3, 1.1, "container", { col: cont[(k + 2) % cont.length]! });
-  add(23, 11, 3, 1.1, "container", { col: cont[4]! }); add(9, 24, 3, 1.1, "container", { col: cont[1]! });
-  add(14.3, 2.1, 1.8, 3.6, "car"); add(5, 10.1, 3.6, 1.8, "car"); add(16, 22.2, 3.6, 1.8, "car"); add(25.3, 24, 1.8, 3.4, "car");
-  add(10, 5, 0.9, 0.9, "crates"); add(16.2, 13, 0.9, 0.9, "crates"); add(8, 20, 0.9, 0.9, "crates"); add(22, 9, 0.9, 0.9, "crates");
-  add(17.2, 9.2, 0.7, 0.7, "barrel", { round: true }); add(9.2, 13.2, 0.7, 0.7, "barrel", { round: true }); add(24.2, 15.2, 0.7, 0.7, "barrel", { round: true });
-  add(5.2, 24.2, 0.7, 0.7, "barrel", { round: true });
-  add(20, 13, 1.2, 1.2, "pallet"); add(6, 12.4, 1.2, 1.2, "pallet"); add(2, 9, 2, 1.2, "skip");
-  add(26, 8, 0.9, 0.9, "tyres", { round: true }); add(10.5, 18.5, 0.9, 0.9, "tyres", { round: true }); add(15.5, 26, 0.9, 0.9, "tyres", { round: true });
-  add(15.6, 6.2, 1.2, 2.2, "forklift");
-  add(25.6, 14.2, 1.4, 0.8, "drums");
-  for (const [x, y] of [[10.5, 1.2], [1.2, 10.5], [16.8, 16.4], [10.4, 16.2], [26.6, 10.5], [10.5, 26.6], [22.4, 1.2], [1.2, 26.6]]) add(x! - 0.12, y! - 0.12, 0.24, 0.24, "lamp", { round: true });
+  const cont = ["#a33a2c", "#2f6b8f", "#3f7a4a", "#c08a2c", "#6b4a7a", "#8a8f96"];
+  // north west: warehouses, a forklift, crates and a skip
+  add(3, 3, 7, 5, "warehouse", { col: "#5d6670" }); add(3, 10, 6, 5, "warehouse", { col: "#566158" }); add(12, 3, 5, 6, "warehouse", { col: "#6b5a4c" });
+  add(13, 11, 1.2, 2.2, "forklift"); add(10.4, 10.4, 0.9, 0.9, "crates"); add(10.2, 5.6, 1.2, 1.2, "pallet"); add(9.8, 13.6, 2, 1.2, "skip");
+  add(2.2, 9.0, 0.7, 0.7, "barrel", { round: true }); add(15.6, 10.2, 0.7, 0.7, "barrel", { round: true }); add(11.6, 1.6, 0.9, 0.9, "tyres", { round: true });
+  add(17.3, 1.0, 1.6, 1.6, "shed");   // the gatehouse
+  // north east: rows of containers on gravel, some stacked two high, with aisles between
+  for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) {
+    if ((r === 1 && k === 2) || (r === 2 && k === 0)) continue;
+    add(24 + k * 4.2, 3 + r * 2.8, 3.6, 1.2, "container", { col: cont[(r * 4 + k) % cont.length]!, tall: (r + k * 3) % 3 === 0 });
+  }
+  add(41.2, 9.6, 1.2, 3.4, "container", { col: cont[3]! }); add(23.2, 12.6, 0.9, 0.9, "crates"); add(39.6, 1.4, 1.4, 0.8, "drums");
+  // the rail line and a wagon on it, to the tunnel in the east wall
+  add(26.5, RAIL_Y - 0.6, 5.5, 1.2, "boxcar");
+  // the roads: lamps at the crossing; bollards along the car park
+  for (let k = 0; k < 6; k++) add(2.6 + k * 2.6, 20.4, 0.24, 0.24, "bollard", { round: true });
+  // south west: the car park, three rows of bays
+  for (const y of [23, 30, 37]) for (let k = 0; k < 5; k++) if ((k * 7 + y) % 5 !== 1) add(2.3 + k * 2.9, y, 1.8, 3.4, "car");
+  add(15.8, 33.4, 0.9, 0.9, "tyres", { round: true }); add(2.4, 41.6, 2, 1.2, "skip");
+  // south east: the office, the loading dock with two trailers backed onto it, fuel tanks behind a fence, a generator
+  add(24, 23, 8, 6, "office"); add(33, 22, 9, 7, "warehouse", { col: "#5b5466" }); add(33, 29, 9, 1.3, "dock");
+  add(34.4, 30.3, 1.3, 3.8, "container", { col: "#d6d1c4" }); add(38.6, 30.3, 1.3, 3.8, "container", { col: "#2f6b8f" });
+  add(36.2, 37.2, 2.6, 2.6, "tank", { round: true }); add(39.6, 37.2, 2.6, 2.6, "tank", { round: true });
+  for (let i = 35; i < 43; i++) if (i !== 38) add(i, 35.8, 1, 0.25, "fence");
+  add(29.4, 36.3, 1.6, 1, "generator"); add(24.6, 38.6, 2, 1.2, "skip"); add(31, 31.2, 1.2, 1.2, "pallet"); add(27.6, 41.4, 1.4, 0.8, "drums");
+  add(23.2, 31.8, 0.7, 0.7, "barrel", { round: true }); add(30.6, 39.6, 0.7, 0.7, "barrel", { round: true });
+  // lamps along the roads and in each area
+  for (const [x, y] of [[17.6, 15.6], [22.4, 15.6], [17.6, 20.4], [22.4, 20.4], [1.0, 13.4], [42.2, 20.4], [9.6, 27.0], [9.6, 34.4], [30.0, 21.2],
+    [11.0, 2.2], [30.0, 1.2], [1.2, 24.0], [42.6, 33.0], [30.0, 42.6], [36.5, 9.9], [1.2, 6.0]]) add(x! - 0.12, y! - 0.12, 0.24, 0.24, "lamp", { round: true });
   for (const o of objs) if (o.kind === "car") o.car = pickCar(o.w > o.d ? "lr" : "ll", o.seed * 13);
   const r = rng(seed);
   let id = 1;
@@ -99,15 +146,14 @@ function buildYard(seed: number): { objs: Obj[]; stashes: Stash[]; zones: Zone[]
     for (let k = 0; k < n; k++) { const p = pool[Math.floor(r() * pool.length)]!; items.push({ ...p, id: id++ }); }
     return { id: id++, x, y, kind, label, items, revealed: 0 };
   };
-  const stashes: Stash[] = [
-    stash(9.5, 8.6, "crate", "Crate"), stash(17.5, 8.5, "locker", "Locker"), stash(8.6, 16, "bag", "Holdall"), stash(18.4, 20, "safe", "Safe"),
-    stash(26.2, 5, "crate", "Crate"), stash(15.4, 19.5, "bag", "Holdall"), stash(2.4, 13, "locker", "Locker"), stash(22, 26.3, "toolbox", "Toolbox"),
-    stash(17.6, 7.6, "toolbox", "Toolbox"),
-  ];
-  const zones: Zone[] = [{ x: 13.5, y: 1.2, r: 1.5, name: "North gate" }, { x: 1.2, y: 21.5, r: 1.5, name: "Fence hole" }];
+  // a guest's yard has half the stashes (the server's raid fills them all)
+  const stashes: Stash[] = SPOTS.map(([x, y, k, l], i) => { const st = stash(x, y, k, l); if (i % 2) st.items = []; return st; });
+  const zones: Zone[] = [{ x: 21.5, y: 1.2, r: 1.6, name: "North gate" }, { x: 1.2, y: 31, r: 1.5, name: "Fence hole" }, { x: N - 1.2, y: RAIL_Y, r: 1.5, name: "Rail tunnel" }];
   const decor: Decor[] = [];
-  for (let k = 0; k < 70; k++) decor.push({ x: 1 + r() * (N - 2), y: 1 + r() * (N - 2), kind: (["puddle", "crack", "weed", "oil", "crack", "weed"] as const)[Math.floor(r() * 6)]!, s: 0.4 + r() * 0.8 });
-  return { objs, stashes, zones, spawn: [26.2, 21.5], decor };
+  const kinds = ["puddle", "crack", "weed", "oil", "crack", "weed", "litter", "litter"] as const;
+  for (let k = 0; k < 220; k++) decor.push({ x: 1 + r() * (N - 2), y: 1 + r() * (N - 2), kind: kinds[Math.floor(r() * kinds.length)]!, s: 0.4 + r() * 0.8 });
+  for (const [x, y] of [[20, 12], [20, 26], [8, 18], [31, 18], [40, 18], [20, 38]]) decor.push({ x: x!, y: y!, kind: "drain", s: 1 });
+  return { objs, stashes, zones, spawn: [41.6, 42.3], decor };
 }
 
 // The raid on the server (086), signed in: the server rolls every stash, a stash opens in the game's own inventory
@@ -138,25 +184,26 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const stashBox = (st: Stash): { x: number; y: number; w: number; d: number } => ({ x: st.x - 0.3, y: st.y - 0.25, w: 0.6, d: 0.5 });
 
   // ---- collision: the player's circle pushed out of every box and circle it overlaps (it slides along them)
-  function resolve(px: number, py: number): [number, number] {
+  function resolve(px: number, py: number, rad = R): [number, number] {
     let x = px, y = py;
     const pushOut = (o: { x: number; y: number; w: number; d: number }): void => {
       const qx = Math.max(o.x, Math.min(x, o.x + o.w)), qy = Math.max(o.y, Math.min(y, o.y + o.d));
       const dx = x - qx, dy = y - qy, d = Math.hypot(dx, dy);
-      if (d >= R) return;
-      if (d > 1e-6) { x = qx + dx / d * R; y = qy + dy / d * R; return; }
+      if (d >= rad) return;
+      if (d > 1e-6) { x = qx + dx / d * rad; y = qy + dy / d * rad; return; }
       const l = x - o.x, rg = o.x + o.w - x, t = y - o.y, bt = o.y + o.d - y, m = Math.min(l, rg, t, bt);
-      if (m === l) x = o.x - R; else if (m === rg) x = o.x + o.w + R; else if (m === t) y = o.y - R; else y = o.y + o.d + R;
+      if (m === l) x = o.x - rad; else if (m === rg) x = o.x + o.w + rad; else if (m === t) y = o.y - rad; else y = o.y + o.d + rad;
     };
     for (let pass = 0; pass < 3; pass++) {
       for (const o of solids) {
+        if (o.x - rad > x || o.x + o.w + rad < x || o.y - rad > y || o.y + o.d + rad < y) continue;
         if (o.round) {
-          const cx = o.x + o.w / 2, cy = o.y + o.d / 2, rr = Math.min(o.w, o.d) / 2 + R, dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy);
+          const cx = o.x + o.w / 2, cy = o.y + o.d / 2, rr = Math.min(o.w, o.d) / 2 + rad, dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy);
           if (d < rr && d > 1e-6) { x = cx + dx / d * rr; y = cy + dy / d * rr; }
         } else pushOut(o);
       }
       for (const st of stashes) pushOut(stashBox(st));
-      x = Math.max(R, Math.min(N - R, x)); y = Math.max(R, Math.min(N - R, y));
+      x = Math.max(rad, Math.min(N - rad, x)); y = Math.max(rad, Math.min(N - rad, y));
     }
     return [x, y];
   }
@@ -170,9 +217,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     <div class="xr-bag" id="xr-bag"></div>
     <div class="xr-compass" id="xr-compass"></div>
     <div class="xr-prompt" id="xr-prompt" hidden></div>
-    <div class="xr-help${hooks.server ? " top" : ""}" id="xr-help">WASD or arrows to move · Shift to sprint · E to search · reach a green zone to get out</div>
+    <div class="xr-help${hooks.server ? " top" : ""}" id="xr-help">WASD or arrows to move · Shift to sprint · E to search · left click to punch · reach a green zone to get out</div>
     <div class="xr-loot" id="xr-loot" hidden></div>
-    <div class="xr-stick" id="xr-stick"><i></i></div><button type="button" class="xr-use" id="xr-use">E</button>
+    <div class="xr-stick" id="xr-stick"><i></i></div><button type="button" class="xr-use" id="xr-use">E</button><button type="button" class="xr-fist" id="xr-fist" aria-label="Punch">👊</button>
+    <div class="xr-hp" id="xr-hp"><span>Health</span><div><i></i></div><b></b></div><canvas class="xr-mini" id="xr-mini" width="150" height="150"></canvas>
     <div class="xr-over" id="xr-over" hidden></div>`;
   host.appendChild(root);
   const cv = root.querySelector("canvas")!, ctx = cv.getContext("2d")!;
@@ -180,7 +228,27 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
 
   const me = { x: spawn[0], y: spawn[1], row: 4, walking: false, walked: 0, sprinting: false };
   [me.x, me.y] = resolve(me.x, me.y);
-  let spr: Sprites | null = null;
+  let spr: Sprites | null = null, zspr: Sprites | null = null;
+  // ---- you and the zombies
+  let hp = ME_HP, punchT = -9, hurtT = -9, deadT = 0;
+  let face = 0;   // the row the punch faces
+  const kb = { x: 0, y: 0, t: 0 };   // being shoved: a push that fades over kb.t seconds
+  interface Zed { id: number; x: number; y: number; hp: number; row: number; walked: number; state: "wander" | "chase" | "windup" | "stunned" | "dead";
+    t: number; cd: number; dir: [number, number]; kb: { x: number; y: number; t: number }; hitT: number; stuckT: number; lx: number; ly: number }
+  const zs: Zed[] = [];
+  let zid = 0, respawnT = 0;
+  const zr = rng(Math.floor(Math.random() * 2 ** 31));
+  const floats: Array<{ x: number; y: number; text: string; col: string; t: number }> = [];
+  function spawnZed(farFrom: [number, number]): void {
+    for (let tries = 0; tries < 60; tries++) {
+      const x = 2 + zr() * (N - 4), y = 2 + zr() * (N - 4);
+      if (Math.hypot(x - farFrom[0], y - farFrom[1]) < 12) continue;
+      const [rx, ry] = resolve(x, y, Z.r);
+      if (Math.hypot(rx - x, ry - y) > 0.01) continue;   // (not inside something)
+      zs.push({ id: ++zid, x, y, hp: Z.hp, row: 0, walked: 0, state: "wander", t: zr() * 3, cd: 0, dir: [zr() - 0.5, zr() - 0.5], kb: { x: 0, y: 0, t: 0 }, hitT: -9, stuckT: 0, lx: x, ly: y });
+      return;
+    }
+  }
   // the server's raid: its stashes take the yard's stash spots in order; a spot it does not fill stays empty
   let srv: RaidServer | null = hooks.server ?? null, raidId = 0;
   const srvStash = new Map<Stash, { inv: number; count: number }>(), searched = new Set<Stash>();
@@ -194,7 +262,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     });
     srv!.onStash((inv, count) => { for (const [, v] of srvStash) if (v.inv === inv) v.count = count; });
   }).catch(() => { srv = null; }) : Promise.resolve();
-  const ready = Promise.all([spritesFor(hooks.look).then((s) => { spr = s; }).catch(() => undefined), loadCars().catch(() => undefined), startRaid]).then(() => undefined);
+  for (let k = 0; k < Z.count; k++) spawnZed(spawn);
+  const ready = Promise.all([spritesFor(hooks.look).then((s) => { spr = s; }).catch(() => undefined),
+    spritesFor({ body: 0 }).then((s) => { zspr = s; }).catch(() => undefined), loadCars().catch(() => undefined), startRaid]).then(() => undefined);
   const bag: Item[] = [];
   const bagKg = (): number => bag.reduce((t, i) => t + i.kg, 0);
   let open: { st: Stash; t: number } | null = null, inZone: { z: Zone; t: number } | null = null;
@@ -212,6 +282,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (down && !e.repeat && (k === "i" || k === "tab") && srv && !over) { e.preventDefault(); if (srv.isOpen()) srv.close(); else void srv.open(); }
     if (down && k === "escape" && open) closeLoot();
     if (down && !e.repeat && k === "f" && open) takeAll();
+    else if (down && !e.repeat && k === "f" && !open) punch();
+    else if (down && !e.repeat && k === " " ) { e.preventDefault(); punch(); }
   };
   const kd = (e: KeyboardEvent): void => onKey(e, true), ku = (e: KeyboardEvent): void => onKey(e, false);
   window.addEventListener("keydown", kd); window.addEventListener("keyup", ku);
@@ -230,6 +302,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     knob.style.transform = `translate(${dx * 28}px, ${dy * 28}px)`;
   }
   $("xr-use").addEventListener("click", () => use());
+  $("xr-fist").addEventListener("pointerdown", (e) => { e.preventDefault(); punch(); });
   $("xr-close").addEventListener("click", () => {
     // leaving a server raid part way loses what you found: ask first
     if (srv && raidId && !over) {
@@ -328,6 +401,16 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (keys.has("a") || keys.has("arrowleft")) sx -= 1;
     if (keys.has("d") || keys.has("arrowright")) sx += 1;
     if (stick.on) { sx = stick.x; sy = stick.y; }
+    if (hp <= 0) { sx = 0; sy = 0; }
+    // shoved: the push carries you (and slides along what you hit)
+    if (kb.t > 0) {
+      const f = Math.min(dt, kb.t) / 0.25;
+      const n2 = Math.max(1, Math.ceil(Math.hypot(kb.x, kb.y) * f / 0.08));
+      for (let k = 0; k < n2; k++) [me.x, me.y] = resolve(me.x + kb.x * f / n2, me.y + kb.y * f / n2);
+      kb.t -= dt;
+    }
+    stepZeds(dt);
+    if (over) return;
     const m = Math.hypot(sx, sy);
     me.walking = m > 0.15;
     if (me.walking) {
@@ -344,7 +427,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const n = Math.max(1, Math.ceil(dist / 0.08));
       for (let k = 0; k < n; k++) [me.x, me.y] = resolve(me.x + tx * dist / n, me.y + ty * dist / n);
       me.walked += Math.hypot(me.x - ox, me.y - oy);
-      const r = dir8(sx, sy); if (r !== null) me.row = r;
+      const r = dir8(sx, sy); if (r !== null && performance.now() / 1000 - punchT > 0.3) me.row = r;
     } else me.sprinting = false;
     if (searching) {
       searching.t += dt;
@@ -362,6 +445,125 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     else inZone = null;
   }
 
+  // ---- the zombies: wander; see you near and chase (slower than you walk); up close, wind up and shove
+  function stepZeds(dt: number): void {
+    const now = performance.now() / 1000;
+    for (const z of zs) {
+      if (z.state === "dead") { z.t += dt; continue; }
+      z.cd = Math.max(0, z.cd - dt);
+      if (z.kb.t > 0) {
+        const f = Math.min(dt, z.kb.t) / 0.25;
+        [z.x, z.y] = resolve(z.x + z.kb.x * f, z.y + z.kb.y * f, Z.r);
+        z.kb.t -= dt;
+      }
+      const dx = me.x - z.x, dy = me.y - z.y, d = Math.hypot(dx, dy);
+      if (z.state === "stunned") { z.t -= dt; if (z.t <= 0) z.state = "chase"; continue; }
+      if (z.state === "windup") {
+        z.t -= dt;
+        if (z.t <= 0) {
+          z.state = "chase"; z.cd = Z.cooldown;
+          if (d < Z.reach + 0.35 && hp > 0 && !over) hurtMe(dx / Math.max(d, 1e-3), dy / Math.max(d, 1e-3));
+        }
+        continue;
+      }
+      if (hp > 0 && !over && (d < Z.see || (z.state === "chase" && d < Z.lose))) z.state = "chase";
+      else if (z.state === "chase") { z.state = "wander"; z.t = 0; }
+      let vx = 0, vy = 0, sp = 0;
+      if (z.state === "chase") {
+        if (d < Z.reach && z.cd <= 0) { z.state = "windup"; z.t = Z.windup; continue; }
+        if (d > Z.reach * 0.7) { vx = dx / d; vy = dy / d; sp = Z.chase; }
+        // stuck on something: sidestep for a moment
+        if (z.stuckT > 0) { vx = z.dir[0]; vy = z.dir[1]; z.stuckT -= dt; }
+      } else {
+        z.t -= dt;
+        if (z.t <= 0) { const a = zr() * Math.PI * 2; z.dir = zr() < 0.35 ? [0, 0] : [Math.cos(a), Math.sin(a)]; z.t = 1.5 + zr() * 2.5; }
+        vx = z.dir[0]; vy = z.dir[1]; sp = Z.walk;
+      }
+      if (sp > 0 && (vx || vy)) {
+        const ox = z.x, oy = z.y, n2 = Math.max(1, Math.ceil(sp * dt / 0.08));
+        for (let k = 0; k < n2; k++) [z.x, z.y] = resolve(z.x + vx * sp * dt / n2, z.y + vy * sp * dt / n2, Z.r);
+        const moved = Math.hypot(z.x - ox, z.y - oy);
+        z.walked += moved;
+        const sxv = (vx - vy), syv = (vx + vy) / 2, r = dir8(sxv, syv); if (r !== null) z.row = r;
+        if (z.state === "chase" && moved < sp * dt * 0.25 && z.stuckT <= 0) { const a = Math.atan2(vy, vx) + (zr() < 0.5 ? 1.6 : -1.6); z.dir = [Math.cos(a), Math.sin(a)]; z.stuckT = 0.7; }
+        if (z.state === "wander" && moved < sp * dt * 0.25) z.t = 0;
+      }
+    }
+    // they keep apart from each other and from you
+    for (const a of zs) {
+      if (a.state === "dead") continue;
+      for (const b of zs) {
+        if (b === a || b.state === "dead") continue;
+        const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+        if (d < Z.r * 2 && d > 1e-4) { const push = (Z.r * 2 - d) / 2; [a.x, a.y] = resolve(a.x - dx / d * push, a.y - dy / d * push, Z.r); [b.x, b.y] = resolve(b.x + dx / d * push, b.y + dy / d * push, Z.r); }
+      }
+      const dx = me.x - a.x, dy = me.y - a.y, d = Math.hypot(dx, dy);
+      if (d < Z.r + R && d > 1e-4) { const push = Z.r + R - d; [a.x, a.y] = resolve(a.x - dx / d * push, a.y - dy / d * push, Z.r); }
+    }
+    // the dead fade away; a new one turns up now and then, far from you, while there are fewer than Z.count
+    for (let i = zs.length - 1; i >= 0; i--) if (zs[i]!.state === "dead" && zs[i]!.t > 4) zs.splice(i, 1);
+    if (zs.filter((z) => z.state !== "dead").length < Z.count) { respawnT += dt; if (respawnT >= Z.respawnS) { respawnT = 0; spawnZed([me.x, me.y]); } }
+    void now;
+  }
+  function hurtMe(nx: number, ny: number): void {
+    hp = Math.max(0, hp - Z.damage);
+    kb.x = nx * Z.shove; kb.y = ny * Z.shove; kb.t = 0.25;
+    hurtT = performance.now() / 1000;
+    floats.push({ x: me.x, y: me.y, text: `-${Z.damage}`, col: "#ff6b5e", t: hurtT });
+    play("no");
+    if (searching) searching = null;
+    if (srv?.isOpen()) srv.close();
+    if (open) closeLoot();
+    if (hp <= 0) { deadT = hurtT; setTimeout(() => { if (!over) finish(false, true); }, 1300); }
+  }
+  // ---- punching: towards where you clicked (or the way you face), a short arc in front; it lands a beat later
+  function punch(dirX?: number, dirY?: number): void {
+    const now = performance.now() / 1000;
+    if (over || hp <= 0 || now - punchT < PUNCH.cooldown) return;
+    // the aim on the ground: where you clicked (a screen direction), else the way you face; a zombie close to that
+    // line within reach is turned to (a little help)
+    let aim: [number, number];
+    if (dirX !== undefined && dirY !== undefined && Math.hypot(dirX, dirY) > 1e-3) { const a = dirX / (TW / 2), b = dirY / (TW / 4); aim = [(a + b) / 2, (b - a) / 2]; }
+    else { const a = me.row * Math.PI / 4, sxv = Math.sin(a), syv = Math.cos(a); aim = [sxv / 2 + syv, -sxv / 2 + syv]; }
+    let am = Math.hypot(aim[0], aim[1]); aim = [aim[0] / am, aim[1] / am];
+    let best: Zed | null = null, bestA = 1.25;
+    for (const z of zs) {
+      if (z.state === "dead") continue;
+      const dx = z.x - me.x, dy = z.y - me.y, d = Math.hypot(dx, dy);
+      if (d > PUNCH.reach + Z.r + 0.2 || d < 1e-4) continue;
+      const ang = Math.acos(Math.max(-1, Math.min(1, (dx * aim[0] + dy * aim[1]) / d)));
+      if (ang < bestA) { bestA = ang; best = z; }
+    }
+    if (best) { const dx = best.x - me.x, dy = best.y - me.y; am = Math.hypot(dx, dy); aim = [dx / am, dy / am]; }
+    const r = dir8(aim[0] - aim[1], (aim[0] + aim[1]) / 2); if (r !== null) me.row = r;
+    face = me.row; punchT = now;
+    if (searching) searching = null;
+    play("click");
+    setTimeout(() => {
+      const [gx, gy] = aim;
+      let hit = false;
+      for (const z of zs) {
+        if (z.state === "dead") continue;
+        const dx = z.x - me.x, dy = z.y - me.y, d = Math.hypot(dx, dy);
+        if (d > PUNCH.reach + Z.r || d < 1e-4) continue;
+        if (Math.acos(Math.max(-1, Math.min(1, (dx * gx + dy * gy) / d))) > PUNCH.arc / 2 + 0.25) continue;
+        hit = true;
+        z.hp -= PUNCH.damage; z.hitT = performance.now() / 1000;
+        z.kb = { x: dx / d * PUNCH.shove, y: dy / d * PUNCH.shove, t: 0.25 };
+        floats.push({ x: z.x, y: z.y, text: `-${PUNCH.damage}`, col: "#ffd27a", t: z.hitT });
+        if (z.hp <= 0) { z.state = "dead"; z.t = 0; } else { z.state = "stunned"; z.t = 0.55; }
+      }
+      if (hit) play("coin");
+    }, PUNCH.impact * 1000);
+  }
+  cv.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.pointerType === "touch") return;
+    const [px, py] = P(me.x, me.y, 0.6);
+    const r = cv.getBoundingClientRect();
+    punch(e.clientX - r.left - px, e.clientY - r.top - py);
+  });
+  cv.addEventListener("contextmenu", (e) => e.preventDefault());
+
   function fit(): void {
     const r = root.getBoundingClientRect();
     dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -373,7 +575,16 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const near = (x: number, y: number, pad = 3): boolean => Math.abs(x - me.x) + Math.abs(y - me.y) < 17 + pad;
 
   // back to front: a is behind b when its footprint ends before b's starts along x or along y (ties by the middle)
-  interface Drawn { x0: number; y0: number; x1: number; y1: number; draw: () => void }
+  interface Drawn { x0: number; y0: number; x1: number; y1: number; draw: () => void; tall?: boolean; h?: number }
+  // how tall each kind stands (tiles): what can hide you
+  const HEIGHT: Partial<Record<Kind, number>> = { warehouse: 3.2, office: 4.6, container: 1.3, tank: 2.8, boxcar: 1.9, shed: 2.3, wall: 1.6, fence: 2, forklift: 1.7, lamp: 3.4, car: 1.1, crates: 1.2, skip: 0.9, dock: 0.9, generator: 1, drums: 0.9, tyres: 0.9, barrel: 0.9, pallet: 0.75 };
+  // whether a thing's picture (its footprint raised to its height) covers a screen rectangle
+  function overlapsScreen(i: Drawn, sx0: number, sy0: number, sx1: number, sy1: number): boolean {
+    const h = i.h ?? 0;
+    const pts = [P(i.x0, i.y0, 0), P(i.x1, i.y0, 0), P(i.x0, i.y1, 0), P(i.x1, i.y1, 0), P(i.x0, i.y0, h), P(i.x1, i.y0, h), P(i.x0, i.y1, h), P(i.x1, i.y1, h)];
+    const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+    return Math.min(...xs) < sx1 && Math.max(...xs) > sx0 && Math.min(...ys) < sy1 && Math.max(...ys) > sy0;
+  }
   function order(items: Drawn[]): Drawn[] {
     const behind = (a: Drawn, b: Drawn): boolean => {
       const ab = a.x1 <= b.x0 + 0.001 || a.y1 <= b.y0 + 0.001, ba = b.x1 <= a.x0 + 0.001 || b.y1 <= a.y0 + 0.001;
@@ -400,19 +611,34 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = "#07090c"; ctx.fillRect(0, 0, W, H);
     // the ground: tarmac slabs, painted lines and bays, cracks, puddles, oil, weeds
-    const x0 = Math.max(0, Math.floor(me.x - 15)), x1 = Math.min(N, Math.ceil(me.x + 15)), y0 = Math.max(0, Math.floor(me.y - 15)), y1 = Math.min(N, Math.ceil(me.y + 15));
-    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (near(x, y)) ft(ctx, x, y, x + 1, y + 1, 0, (x * 7 + y * 13) % 5 === 0 ? "#3a3d40" : (x + y) % 2 ? "#33363a" : "#36393d");
-    ctx.strokeStyle = "rgba(230,200,90,.32)"; ctx.lineWidth = 2;
-    for (const [a, b, c, d] of [[2, 12.5, 26, 12.5], [10.6, 2, 10.6, 26], [17.4, 2, 17.4, 26]] as Array<[number, number, number, number]>) {
-      ctx.setLineDash([TW * 0.4, TW * 0.4]); ctx.beginPath(); const [p1x, p1y] = P(a, b), [p2x, p2y] = P(c, d); ctx.moveTo(p1x, p1y); ctx.lineTo(p2x, p2y); ctx.stroke();
-    }
+    // (outside the yard: the street and the verge, so the edge is not a void)
+    const x0 = Math.floor(me.x - 16), x1 = Math.ceil(me.x + 16), y0 = Math.floor(me.y - 16), y1 = Math.ceil(me.y + 16);
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (near(x, y)) ft(ctx, x, y, x + 1, y + 1, 0, groundAt(x, y));
+    // the roads' edges and middle lines, the car park's bays, zebra lines at the crossing, the rail line
+    const seg = (a: number, b: number, c: number, d: number, col: string, w: number, dash = 0): void => {
+      if (!near((a + c) / 2, (b + d) / 2, Math.abs(c - a) + Math.abs(d - b))) return;
+      ctx.strokeStyle = col; ctx.lineWidth = w; ctx.setLineDash(dash ? [TW * dash, TW * dash] : []);
+      const [p1x, p1y] = P(a, b), [p2x, p2y] = P(c, d); ctx.beginPath(); ctx.moveTo(p1x, p1y); ctx.lineTo(p2x, p2y); ctx.stroke();
+    };
+    seg(1, 18, N - 1, 18, "rgba(230,200,90,.45)", 2, 0.45); seg(20, 1, 20, N - 1, "rgba(230,200,90,.45)", 2, 0.45);
+    for (const y of ROAD_EW) seg(1, y, N - 1, y, "rgba(235,235,225,.22)", 1.5);
+    for (const x of ROAD_NS) seg(x, 1, x, N - 1, "rgba(235,235,225,.22)", 1.5);
     ctx.setLineDash([]);
-    for (let k = 0; k < 4; k++) ft(ctx, 21 + k * 1.2, 25.2, 21.06 + k * 1.2, 27.4, 0.002, "rgba(240,240,230,.35)");
+    for (let k = 0; k < 5; k++) { ft(ctx, ROAD_NS[0] + 0.3 + k * 0.6, ROAD_EW[1] + 0.2, ROAD_NS[0] + 0.6 + k * 0.6, ROAD_EW[1] + 1.2, 0.002, "rgba(240,240,230,.28)"); }
+    for (const y of [23, 30, 37]) for (let k = 0; k <= 5; k++) seg(1.75 + k * 2.9, y - 0.1, 1.75 + k * 2.9, y + 3.6, "rgba(240,240,230,.3)", 1.5);
+    for (const y of [RAIL_Y - 0.35, RAIL_Y + 0.35]) seg(22.5, y, N, y, "#8a8f96", 2);
+    for (let x = 22.6; x < N; x += 0.5) if (near(x, RAIL_Y)) ft(ctx, x, RAIL_Y - 0.5, x + 0.18, RAIL_Y + 0.5, 0.001, "#3b2f26");
+    for (const y of [RAIL_Y - 0.35, RAIL_Y + 0.35]) seg(22.5, y, N, y, "#9aa0a6", 2);
+    // hazard stripes along the dock's edge, a STOP line at the gate
+    for (let k = 0; k < 12; k++) ft(ctx, 33 + k * 0.75, 30.35, 33.35 + k * 0.75, 30.6, 0.002, k % 2 ? "rgba(20,20,20,.7)" : "rgba(232,178,58,.75)");
+    ft(ctx, 20, 2.4, 23, 2.6, 0.002, "rgba(240,240,230,.4)");
     for (const d of decor) {
       if (!near(d.x, d.y)) continue;
       const [px, py] = P(d.x, d.y);
       if (d.kind === "puddle") { ctx.fillStyle = "rgba(70,100,130,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.45 * d.s, TW * 0.2 * d.s, 0, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = "rgba(160,190,220,.25)"; ctx.lineWidth = 1; ctx.stroke(); }
       else if (d.kind === "oil") { ctx.fillStyle = "rgba(10,10,14,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.3 * d.s, TW * 0.13 * d.s, 0.3, 0, Math.PI * 2); ctx.fill(); }
+      else if (d.kind === "drain") { ft(ctx, d.x - 0.3, d.y - 0.3, d.x + 0.3, d.y + 0.3, 0.003, "#1d1f22"); for (let k = 1; k < 4; k++) ft(ctx, d.x - 0.3 + k * 0.15, d.y - 0.28, d.x - 0.27 + k * 0.15, d.y + 0.28, 0.004, "#3a3d42"); }
+      else if (d.kind === "litter") { ctx.fillStyle = ["#c9c2b0", "#8a5a3a", "#b33a2c", "#6d8f9a"][Math.floor(d.s * 10) % 4]!; ctx.fillRect(px - 3 * d.s, py - 1.5, 6 * d.s, 3); }
       else if (d.kind === "crack") line(ctx, [P(d.x, d.y), P(d.x + 0.3 * d.s, d.y + 0.1), P(d.x + 0.45 * d.s, d.y + 0.35 * d.s), P(d.x + 0.7 * d.s, d.y + 0.4 * d.s)], "rgba(15,15,18,.55)", 1.2);
       else { ctx.strokeStyle = "#3f6b3a"; ctx.lineWidth = 1.5; for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + k * 2.5, py - 6 + Math.abs(k) * 1.5); ctx.stroke(); } }
     }
@@ -440,14 +666,44 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       ctx.fillStyle = g; ctx.fillRect(fxp - TW * 1.6, fyp - TW * 1.6, TW * 3.2, TW * 3.2);
     }
     const items: Drawn[] = [];
-    for (const o of objs) if (o.w > 0.01 && o.d > 0.01 && near(o.x + o.w / 2, o.y + o.d / 2, Math.max(o.w, o.d))) items.push({ x0: o.x, y0: o.y, x1: o.x + o.w, y1: o.y + o.d, draw: () => drawObj(o, now) });
+    for (const o of objs) if (o.w > 0.01 && o.d > 0.01 && near(o.x + o.w / 2, o.y + o.d / 2, Math.max(o.w, o.d))) {
+      const h = (HEIGHT[o.kind] ?? 1) * (o.tall ? 2 : 1);
+      items.push({ x0: o.x, y0: o.y, x1: o.x + o.w, y1: o.y + o.d, draw: () => drawObj(o, now), tall: h >= 1.25 && o.kind !== "lamp", h });
+    }
     for (const s of stashes) if (near(s.x, s.y)) { const b = stashBox(s); items.push({ x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.d, draw: () => drawStash(s, now) }); }
-    items.push({ x0: me.x - 0.2, y0: me.y - 0.2, x1: me.x + 0.2, y1: me.y + 0.2, draw: () => drawMe(now) });
-    for (const i of order(items)) i.draw();
+    const meItem: Drawn = { x0: me.x - 0.2, y0: me.y - 0.2, x1: me.x + 0.2, y1: me.y + 0.2, draw: () => drawMe(now) };
+    items.push(meItem);
+    for (const z of zs) if (near(z.x, z.y)) items.push({ x0: z.x - 0.2, y0: z.y - 0.2, x1: z.x + 0.2, y1: z.y + 0.2, draw: () => drawZed(z, now) });
+    const sorted = order(items);
+    for (const i of sorted) i.draw();
+    // hidden behind something tall drawn after you: your outline shows through
+    const after = sorted.slice(sorted.indexOf(meItem) + 1);
+    const [mpx, mpy] = P(me.x, me.y), mh = TW * 0.56 * 1.95;
+    if (after.some((i) => i.tall && overlapsScreen(i, mpx - TW * 0.2, mpy - mh, mpx + TW * 0.2, mpy))) {
+      ctx.save(); ctx.globalAlpha = 0.38; drawMe(now); ctx.restore();
+      ctx.save(); ctx.strokeStyle = "rgba(255,210,122,.7)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(mpx, mpy, TW * 0.26, TW * 0.13, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    }
+    // numbers that float up off a blow
+    const tn = now / 1000;
+    for (let i = floats.length - 1; i >= 0; i--) {
+      const f = floats[i]!, age = tn - f.t;
+      if (age > 0.9) { floats.splice(i, 1); continue; }
+      const [fx2, fy2] = P(f.x, f.y, 2.1 + age * 1.2);
+      ctx.globalAlpha = 1 - age / 0.9; ctx.font = `900 ${Math.max(13, TW * 0.22)}px system-ui`; ctx.textAlign = "center"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(0,0,0,.7)";
+      ctx.strokeText(f.text, fx2, fy2); ctx.fillStyle = f.col; ctx.fillText(f.text, fx2, fy2); ctx.globalAlpha = 1;
+    }
     for (const z of zones) { const [lx, ly] = P(z.x, z.y, 1.9); label(lx, ly, inZone?.z === z ? `Extracting… ${Math.ceil(EXTRACT_S - inZone.t)}` : `EXTRACT · ${z.name}`, "#5dff9a"); }
     const [mx, my] = P(me.x, me.y, 0.8), dark = ctx.createRadialGradient(mx, my, TW * 2.4, mx, my, TW * 8);
     dark.addColorStop(0, "rgba(5,7,12,0)"); dark.addColorStop(1, "rgba(5,7,12,.8)");
     ctx.fillStyle = dark; ctx.fillRect(0, 0, W, H);
+    // hurt: the screen's edge flashes red; low on health it stays a little red
+    const ht = tn - hurtT, low = hp > 0 && hp < 35 ? 0.18 + 0.08 * Math.sin(tn * 4) : 0;
+    if ((ht >= 0 && ht < 0.5) || low > 0 || hp <= 0) {
+      const a = Math.max(low, ht < 0.5 ? 0.5 * (1 - ht / 0.5) : 0, hp <= 0 ? 0.45 : 0);
+      const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.7);
+      g.addColorStop(0, "rgba(180,20,20,0)"); g.addColorStop(1, `rgba(180,20,20,${a})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    }
+    drawHp(); drawMini();
     hud();
     if (srv) drawBag();
   }
@@ -483,6 +739,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       }
       case "container": {
         T(o.col ?? "#a33a2c", 1.3);
+        if (o.tall) box(ctx, { x: o.x, y: o.y, w: o.w, d: o.d, h: 1.3, z: 1.3, top: shadeCol(o.col ?? "#a33a2c") } as Thing);
         const along = o.w > o.d;
         for (let k = 1; k < 10; k++) {
           if (along) fy(ctx, o.y + o.d + 0.001, o.x + k * o.w / 10, o.x + k * o.w / 10 + 0.03, 0.05, 1.25, "rgba(0,0,0,.2)");
@@ -490,7 +747,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         }
         return;
       }
-      case "car": if (!o.car || !drawCar(ctx, o.car, o.x, o.y, o.x + o.w, o.y + o.d)) T("#6d7378", 0.8); return;
+      case "car": if (!o.car) o.car = pickCar(o.w > o.d ? "lr" : "ll", o.seed * 13);   // (the pictures load after the yard is laid out)
+        if (!o.car || !drawCar(ctx, o.car, o.x, o.y, o.x + o.w, o.y + o.d)) T("#6d7378", 0.8); return;
       case "crates": box(ctx, { x: o.x, y: o.y, w: o.w, d: o.d, h: 0.7, top: "#b98a52" } as Thing); box(ctx, { x: o.x + 0.12, y: o.y + 0.12, w: o.w - 0.25, d: o.d - 0.25, h: 0.5, z: 0.7, top: "#c79a60" } as Thing); return;
       case "barrel": cyl(ctx, o.x + o.w / 2, o.y + o.d / 2, o.w / 2, 0, 0.9, o.seed % 2 ? "#2f6b8f" : "#a33a2c"); disc(ctx, o.x + o.w / 2, o.y + o.d / 2, 0.9, o.w / 2, o.seed % 2 ? "#3d82ad" : "#c04a3a"); return;
       case "tyres": for (let k = 0; k < 4; k++) { cyl(ctx, o.x + o.w / 2, o.y + o.d / 2, o.w / 2, k * 0.22, k * 0.22 + 0.2, "#1e1f22"); disc(ctx, o.x + o.w / 2, o.y + o.d / 2, k * 0.22 + 0.2, o.w / 4, "#0d0e10"); } return;
@@ -504,6 +762,35 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         box(ctx, { x: o.x + 0.2, y: o.y, w: 0.15, d: 0.5, h: 0.06, top: "#6d7378" } as Thing); box(ctx, { x: o.x + o.w - 0.35, y: o.y, w: 0.15, d: 0.5, h: 0.06, top: "#6d7378" } as Thing);
         return;
       }
+      case "office": {
+        T("#4b5563", 4.2);
+        const lit = (k: number): string => ((o.seed * 31 + k * 17) % 7 < 3 ? "#ffd98a" : "#1d2330");
+        for (let fl = 0; fl < 3; fl++) for (let k = 0; k < 6; k++) fy(ctx, o.y + o.d + 0.002, o.x + 0.4 + k * 1.25, o.x + 1.15 + k * 1.25, 0.6 + fl * 1.2, 1.3 + fl * 1.2, lit(fl * 6 + k));
+        for (let fl = 0; fl < 3; fl++) for (let k = 0; k < 4; k++) fx(ctx, o.x + o.w + 0.002, o.y + 0.4 + k * 1.4, o.y + 1.2 + k * 1.4, 0.6 + fl * 1.2, 1.3 + fl * 1.2, lit(fl * 4 + k + 40));
+        fy(ctx, o.y + o.d + 0.003, o.x + o.w * 0.42, o.x + o.w * 0.58, 0, 1.0, "#2a6b8f");
+        box(ctx, { x: o.x + 1, y: o.y + 1, w: 1.2, d: 1, h: 0.5, z: 4.2, top: "#8a8f96" } as Thing); box(ctx, { x: o.x + 4.5, y: o.y + 2.5, w: 1.6, d: 1.2, h: 0.6, z: 4.2, top: "#8a8f96" } as Thing);
+        return;
+      }
+      case "tank": {
+        const cx = o.x + o.w / 2, cy = o.y + o.d / 2, rr = o.w / 2;
+        cyl(ctx, cx, cy, rr, 0, 2.8, "#c9ccd0");
+        for (const z of [0.9, 1.9]) cyl(ctx, cx, cy, rr + 0.01, z, z + 0.08, "#9aa0a6");
+        disc(ctx, cx, cy, 2.8, rr, "#dadde0");
+        line(ctx, [P(cx + rr * 0.7, cy + rr * 0.7, 0), P(cx + rr * 0.7, cy + rr * 0.7, 2.8)], "#6d7378", 2);
+        const [lx, ly] = P(cx, cy + rr, 1.3); ctx.fillStyle = "#b33a2c"; ctx.font = `800 ${Math.max(9, TW * 0.16)}px system-ui`; ctx.textAlign = "center"; ctx.fillText("DIESEL", lx, ly);
+        return;
+      }
+      case "boxcar": {
+        box(ctx, { x: o.x + 0.3, y: o.y + 0.15, w: o.w - 0.6, d: o.d - 0.3, h: 0.35, top: "#1d1f22" } as Thing);
+        box(ctx, { x: o.x, y: o.y, w: o.w, d: o.d, h: 1.5, z: 0.35, top: "#7a3b2a", side: "#6b3324", front: "#5c2c1f" } as Thing);
+        for (let k = 1; k < 8; k++) fy(ctx, o.y + o.d + 0.002, o.x + k * o.w / 8, o.x + k * o.w / 8 + 0.04, 0.4, 1.8, "rgba(0,0,0,.25)");
+        fy(ctx, o.y + o.d + 0.003, o.x + o.w * 0.4, o.x + o.w * 0.6, 0.45, 1.75, "#4a2219");
+        return;
+      }
+      case "dock": T("#5a5e64", 0.9); fy(ctx, o.y + o.d + 0.002, o.x, o.x + o.w, 0.72, 0.9, "#e8b23a"); for (let k = 1; k < 9; k++) fy(ctx, o.y + o.d + 0.003, o.x + k - 0.12, o.x + k + 0.12, 0.1, 0.6, "#1d1f22"); return;
+      case "generator": box(ctx, { x: o.x, y: o.y, w: o.w, d: o.d, h: 1, top: "#5f7a4a", side: "#4f6a3c", front: "#435a33" } as Thing); for (let k = 0; k < 4; k++) fy(ctx, o.y + o.d + 0.002, o.x + 0.2, o.x + o.w - 0.2, 0.25 + k * 0.18, 0.3 + k * 0.18, "#2c3a24"); disc(ctx, o.x + 0.3, o.y + 0.3, 1.25, 0.08, "#2a2a2a"); return;
+      case "shed": T("#3f4a5a", 2.2); fy(ctx, o.y + o.d + 0.002, o.x + 0.25, o.x + 1.0, 1.0, 1.7, "#ffd98a"); fx(ctx, o.x + o.w + 0.002, o.y + 0.3, o.y + 1.2, 0, 1.6, "#2a3340"); box(ctx, { x: o.x - 0.1, y: o.y - 0.1, w: o.w + 0.2, d: o.d + 0.2, h: 0.12, z: 2.2, top: "#2a2f37" } as Thing); return;
+      case "bollard": cyl(ctx, o.x + o.w / 2, o.y + o.d / 2, 0.11, 0, 0.8, "#d9a62c"); cyl(ctx, o.x + o.w / 2, o.y + o.d / 2, 0.115, 0.55, 0.65, "#1d1f22"); return;
       case "lamp": {
         const cx = o.x + o.w / 2, cy = o.y + o.d / 2;
         cyl(ctx, cx, cy, 0.06, 0, 3.4, "#3a3e44");
@@ -536,10 +823,51 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const [px, py] = P(me.x, me.y);
     ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.22, TW * 0.11, 0, 0, Math.PI * 2); ctx.fill();
     const h = TW * 0.56 * 1.95;
-    if (spr) { const { img, w } = pose(spr, me.walking, me.row, me.row >= 5 ? 1 : 0, me.walked / 0.16, now / 1000, h); ctx.drawImage(img, px - w / 2, py - h + TW * 0.03, w, h); }
-    else { ctx.fillStyle = "#e8692a"; ctx.beginPath(); ctx.arc(px, py - h * 0.5, TW * 0.15, 0, Math.PI * 2); ctx.fill(); }
+    figure(spr, px, py, h, me.row, me.walking, me.walked, now, (now / 1000 - punchT), hp <= 0 ? now / 1000 - deadT : -1, now / 1000 - hurtT, false);
     // weighed down: a sweat drop over the head
     if (me.walking && (srv ? srv.speed() < 0.75 : loadFactor(bagKg()).label === "Overloaded")) { ctx.fillStyle = "#9fd0ff"; ctx.beginPath(); ctx.arc(px + TW * 0.14, py - h - 4 - (now / 60) % 6, 3, 0, Math.PI * 2); ctx.fill(); }
+  }
+  // a figure: the punch (its clip, or a lunge), the fall, a red flash when hurt; zombies tinted green and slumped
+  const scratch = document.createElement("canvas"), sctx = scratch.getContext("2d")!;
+  function figure(sp: Sprites | null, px: number, py: number, h: number, row: number, walking: boolean, walked: number, now: number,
+                  sincePunch: number, sinceDeath: number, sinceHurt: number, zombie: boolean): void {
+    const top = py - h + TW * 0.03;
+    const paint = (c: CanvasRenderingContext2D, ox: number, oy: number): void => {
+      if (!sp) { c.fillStyle = zombie ? "#6f8f4a" : "#e8692a"; c.beginPath(); c.arc(ox, oy + h * 0.5, TW * 0.15, 0, Math.PI * 2); c.fill(); return; }
+      if (sinceDeath >= 0 && sp.clips?.death && drawClip(c, sp, "death", row, Math.min(CLIP_INFO.death.frames - 1, sinceDeath * CLIP_INFO.death.fps), ox, oy, h)) return;
+      if (sincePunch >= 0 && sincePunch < 0.5 && sp.clips?.punch && drawClip(c, sp, "punch", row, sincePunch * 18, ox, oy, h)) return;
+      if (sinceHurt >= 0 && sinceHurt < 0.5 && sp.clips?.hurt && drawClip(c, sp, "hurt", row, sinceHurt * CLIP_INFO.hurt.fps, ox, oy, h)) return;
+      const { img, w } = pose(sp, walking, row, row >= 5 ? 1 : 0, walked / 0.16, now / 1000, h);
+      // no punch clip: a lunge the way you face
+      const lunge = sincePunch >= 0 && sincePunch < 0.3 ? Math.sin(sincePunch / 0.3 * Math.PI) * TW * 0.18 : 0, a = row * Math.PI / 4;
+      if (sinceDeath >= 0) { c.save(); c.translate(ox, oy + h); c.rotate(Math.min(1, sinceDeath * 3) * Math.PI / 2 * (row >= 5 ? -1 : 1)); c.drawImage(img, -w / 2, -h, w, h); c.restore(); return; }
+      c.drawImage(img, ox - w / 2 + Math.sin(a) * lunge, oy + Math.cos(a) * lunge * 0.5, w, h);
+    };
+    if (!zombie && !(sinceHurt >= 0 && sinceHurt < 0.18)) { paint(ctx, px, top); return; }
+    // drawn off to the side, then tinted: green and dark for a zombie, red for a moment when hurt
+    const W2 = Math.ceil(h * 1.4), H2 = Math.ceil(h * 1.25);
+    if (scratch.width < W2 || scratch.height < H2) { scratch.width = W2; scratch.height = H2; }
+    sctx.setTransform(1, 0, 0, 1, 0, 0); sctx.globalCompositeOperation = "source-over"; sctx.clearRect(0, 0, scratch.width, scratch.height);
+    paint(sctx, W2 / 2, H2 - h - h * 0.12);
+    sctx.globalCompositeOperation = "source-atop";
+    sctx.fillStyle = sinceHurt >= 0 && sinceHurt < 0.18 ? "rgba(255,60,50,.55)" : "rgba(70,120,50,.55)";
+    sctx.fillRect(0, 0, scratch.width, scratch.height);
+    ctx.drawImage(scratch, 0, 0, W2, H2, px - W2 / 2, top - (H2 - h - h * 0.12), W2, H2);
+  }
+  function drawZed(z: Zed, now: number): void {
+    const [px, py] = P(z.x, z.y), t = now / 1000;
+    const fade = z.state === "dead" ? Math.max(0, 1 - Math.max(0, z.t - 2.5) / 1.5) : 1;
+    ctx.save(); ctx.globalAlpha = fade;
+    ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.22, TW * 0.11, 0, 0, Math.PI * 2); ctx.fill();
+    const h = TW * 0.56 * 1.9, moving = z.state === "chase" || (z.state === "wander" && (z.dir[0] || z.dir[1]) !== 0);
+    // the wind-up: a shake and a warning over the head
+    const shake = z.state === "windup" ? Math.sin(t * 60) * 2 : 0;
+    figure(zspr, px + shake, py, h, z.row, moving, z.walked * 0.7, now, z.state === "windup" ? (Z.windup - z.t) * 0.6 : -1,
+      z.state === "dead" ? z.t : -1, t - z.hitT, true);
+    if (z.state === "windup") { ctx.fillStyle = "#ff5a4e"; ctx.font = `900 ${Math.max(14, TW * 0.26)}px system-ui`; ctx.textAlign = "center"; ctx.fillText("!", px, py - h - 6); }
+    else if (z.state === "chase") { ctx.fillStyle = "rgba(255,90,78,.8)"; ctx.beginPath(); ctx.arc(px, py - h - 8, 3, 0, Math.PI * 2); ctx.fill(); }
+    if (z.state !== "dead" && z.hp < Z.hp) { const w = TW * 0.5; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(px - w / 2, py - h - 2, w, 4); ctx.fillStyle = "#e0584c"; ctx.fillRect(px - w / 2, py - h - 2, w * z.hp / Z.hp, 4); }
+    ctx.restore();
   }
   function label(x: number, y: number, text: string, col: string): void {
     ctx.font = `800 ${Math.max(11, TW * 0.17)}px system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -548,6 +876,39 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     ctx.fillStyle = col; ctx.fillText(text, x, y + 0.5);
   }
 
+  let hpShown = -1;
+  function drawHp(): void {
+    if (hp === hpShown) return;
+    hpShown = hp;
+    const el = $("xr-hp");
+    (el.querySelector("i") as HTMLElement).style.width = `${hp / ME_HP * 100}%`;
+    el.querySelector("b")!.textContent = `${hp}`;
+    el.classList.toggle("low", hp < 35);
+  }
+  // the minimap: the yard drawn once, then you, the zombies near you, stashes not yet searched and the ways out
+  const mini = $("xr-mini") as HTMLCanvasElement, mctx = mini.getContext("2d")!;
+  let miniBase: HTMLCanvasElement | null = null;
+  function drawMini(): void {
+    const S = mini.width / N;
+    if (!miniBase) {
+      miniBase = document.createElement("canvas"); miniBase.width = mini.width; miniBase.height = mini.height;
+      const b = miniBase.getContext("2d")!;
+      b.fillStyle = "#1a1d21"; b.fillRect(0, 0, mini.width, mini.height);
+      b.fillStyle = "#24272b"; b.fillRect(0, ROAD_EW[0] * S, mini.width, (ROAD_EW[1] - ROAD_EW[0]) * S); b.fillRect(ROAD_NS[0] * S, 0, (ROAD_NS[1] - ROAD_NS[0]) * S, mini.height);
+      for (const o of objs) {
+        if (o.kind === "lamp" || o.kind === "bollard") continue;
+        b.fillStyle = o.kind === "wall" || o.kind === "fence" ? "#5a5e64" : o.kind === "container" ? (o.col ?? "#777") : o.kind === "car" ? "#4a5058" : "#6b7078";
+        if (o.round) { b.beginPath(); b.arc((o.x + o.w / 2) * S, (o.y + o.d / 2) * S, Math.max(1, o.w / 2 * S), 0, Math.PI * 2); b.fill(); }
+        else b.fillRect(o.x * S, o.y * S, Math.max(1, o.w * S), Math.max(1, o.d * S));
+      }
+      for (const z of zones) { b.fillStyle = "rgba(93,255,154,.8)"; b.beginPath(); b.arc(z.x * S, z.y * S, z.r * S, 0, Math.PI * 2); b.fill(); }
+    }
+    mctx.drawImage(miniBase, 0, 0);
+    for (const st of stashes) if (!emptyStash(st) && !(srv ? searched.has(st) : st.revealed)) { mctx.fillStyle = "#ffd27a"; mctx.fillRect(st.x * S - 1.5, st.y * S - 1.5, 3, 3); }
+    for (const z of zs) if (z.state !== "dead" && Math.hypot(z.x - me.x, z.y - me.y) < Z.lose) { mctx.fillStyle = "#e0584c"; mctx.beginPath(); mctx.arc(z.x * S, z.y * S, 2, 0, Math.PI * 2); mctx.fill(); }
+    mctx.fillStyle = "#fff"; mctx.beginPath(); mctx.arc(me.x * S, me.y * S, 3, 0, Math.PI * 2); mctx.fill();
+    mctx.strokeStyle = "rgba(255,255,255,.25)"; mctx.strokeRect(0.5, 0.5, mini.width - 1, mini.height - 1);
+  }
   function hud(): void {
     const m = Math.floor(clock / 60), s = Math.floor(clock % 60);
     const c = $("xr-clock"); c.textContent = `${m}:${String(s).padStart(2, "0")}`; c.classList.toggle("low", clock < 60);
@@ -576,17 +937,17 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   let flashTimer = 0;
   function flash(text: string): void {
     const pr = $("xr-help"); pr.textContent = text; pr.classList.add("hot");
-    clearTimeout(flashTimer); flashTimer = window.setTimeout(() => { pr.classList.remove("hot"); pr.textContent = "WASD or arrows to move · Shift to sprint · E to search · reach a green zone to get out"; }, 2200);
+    clearTimeout(flashTimer); flashTimer = window.setTimeout(() => { pr.classList.remove("hot"); pr.textContent = "WASD or arrows to move · Shift to sprint · E to search · left click to punch · reach a green zone to get out"; }, 2200);
   }
   function finish(extracted: boolean, died = false): void {
     if (srv && raidId) { void finishRaid(extracted, died); return; }
     over = true; open = null; inZone = null; drawLoot();
     play(extracted ? "coin" : "no");
     const total = bag.reduce((t, l) => t + l.value, 0);
-    $("xr-over").innerHTML = `<div class="xr-overbox ${extracted ? "won" : "lost"}"><h2>${extracted ? "Extracted" : "Missing in action"}</h2>
-      <p>${extracted ? `You got out with ${bag.length} thing${bag.length === 1 ? "" : "s"} (${kgText(bagKg())}), worth about $${total}.` : "The raid clock ran out before you got out. Everything in the bag is lost."}</p>
+    $("xr-over").innerHTML = `<div class="xr-overbox ${extracted ? "won" : "lost"}"><h2>${extracted ? "Extracted" : died ? "You died" : "Missing in action"}</h2>
+      <p>${extracted ? `You got out with ${bag.length} thing${bag.length === 1 ? "" : "s"} (${kgText(bagKg())}), worth about $${total}.` : died ? "The zombies got you. Everything in the bag is lost." : "The raid clock ran out before you got out. Everything in the bag is lost."}</p>
       ${extracted && bag.length ? `<ul>${bag.map((l) => `<li style="--rc:${RARITY[l.rarity].col}">${l.icon} ${l.label} <small>$${l.value}</small></li>`).join("")}</ul>` : ""}
-      <p class="xr-note">A first scene: nothing goes to your real inventory yet.</p>
+      <p class="xr-note">Playing as a guest: sign in and what you find goes into your real inventory.</p>
       <div class="xr-btns"><button type="button" class="xr-gold" data-x="again">Raid again</button><button type="button" class="xr-ghost" data-x="leave">Leave</button></div></div>`;
     $("xr-over").hidden = false;
     hooks.onDone?.({ extracted, loot: [...bag] });
@@ -639,8 +1000,20 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
 
   drawBag();
   raf = requestAnimationFrame(frame);
-  (root as HTMLElement & { state?: () => unknown }).state = () => ({ x: me.x, y: me.y, clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, raid: raidId, searching: !!searching, invOpen: !!srv?.isOpen(), speed: srv?.speed() ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0 });
+  (root as HTMLElement & { state?: () => unknown }).state = () => ({ x: me.x, y: me.y, clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, raid: raidId, hp, zombies: zs.filter((z) => z.state !== "dead").map((z) => ({ x: +z.x.toFixed(2), y: +z.y.toFixed(2), hp: z.hp, state: z.state })), searching: !!searching, invOpen: !!srv?.isOpen(), speed: srv?.speed() ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0 });
   (root as HTMLElement & { teleport?: (x: number, y: number) => void }).teleport = (x, y) => { [me.x, me.y] = resolve(x, y); };   // (tests)
+  (root as HTMLElement & { zombieAt?: (x: number, y: number) => void }).zombieAt = (x, y) => { zs.push({ id: ++zid, x, y, hp: Z.hp, row: 0, walked: 0, state: "wander", t: 9, cd: 0, dir: [0, 0], kb: { x: 0, y: 0, t: 0 }, hitT: -9, stuckT: 0, lx: x, ly: y }); };   // (tests)
+  // (tests) every stash and way out reachable on foot from the start; stashes not inside anything
+  (root as HTMLElement & { check?: () => unknown }).check = () => {
+    const G = 0.25, n = Math.ceil(N / G), free = (i: number, j: number): boolean => { const x = (i + 0.5) * G, y = (j + 0.5) * G, [rx, ry] = resolve(x, y); return Math.hypot(rx - x, ry - y) < 1e-6; };
+    const seen = new Uint8Array(n * n), q: number[] = [];
+    const si = Math.floor(spawn[0] / G), sj = Math.floor(spawn[1] / G); seen[sj * n + si] = 1; q.push(si, sj);
+    while (q.length) { const j = q.pop()!, i = q.pop()!; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = i + di!, b = j + dj!; if (a < 0 || b < 0 || a >= n || b >= n || seen[b * n + a]) continue; if (!free(a, b)) continue; seen[b * n + a] = 1; q.push(a, b); } }
+    const reach = (x: number, y: number, r: number): boolean => { for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (seen[j * n + i] && Math.hypot((i + 0.5) * G - x, (j + 0.5) * G - y) < r) return true; return false; };
+    const inside = (st: Stash): boolean => { const b = stashBox(st); return solids.some((o) => o.x < b.x + b.w && o.x + o.w > b.x && o.y < b.y + b.d && o.y + o.d > b.y); };
+    return { stashes: stashes.map((st, k) => ({ k: k + 1, at: [st.x, st.y], reach: reach(st.x, st.y, REACH), inside: inside(st) })).filter((x) => !x.reach || x.inside),
+      zones: zones.map((z) => ({ name: z.name, reach: reach(z.x, z.y, z.r) })).filter((z) => !z.reach), spawnFree: free(si, sj) };
+  };
   root.dataset.ready = "1";
   function close(): void {
     alive = false; cancelAnimationFrame(raf); srv?.close();
@@ -657,7 +1030,7 @@ function injectStyles(): void {
   const s = document.createElement("style");
   s.textContent = `
 .xr { position: fixed; inset: 0; z-index: 60; background: #07090c; color: #f2ead8; font: 14px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; user-select: none; -webkit-user-select: none; overflow: hidden; touch-action: none; }
-.xr canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.xr > canvas:first-child { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .xr [hidden] { display: none !important; }
 .xr kbd { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 5px; background: #ffd27a; color: #17130a; font: 800 11px system-ui; text-align: center; }
 .xr-top { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: linear-gradient(rgba(8,10,14,.85), rgba(8,10,14,0)); }
@@ -683,6 +1056,15 @@ function injectStyles(): void {
 .xr-prompt { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); background: rgba(8,10,14,.85); border: 1px solid rgba(255,210,122,.5); border-radius: 99px; padding: 7px 16px; font-weight: 700; }
 .xr-prompt kbd { margin-right: 6px; }
 .xr-help { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); font-size: 12px; color: #b9b2a2; background: rgba(8,10,14,.7); padding: 5px 12px; border-radius: 99px; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis; }
+.xr-hp { position: absolute; left: 14px; top: 118px; width: 150px; font: 700 11px system-ui; color: #d8d0bf; }
+.xr-hp span { display: block; margin-bottom: 3px; letter-spacing: .06em; text-transform: uppercase; font-size: 10px; color: #9a968d; }
+.xr-hp div { height: 8px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; }
+.xr-hp i { display: block; height: 100%; background: linear-gradient(90deg, #c0392b, #e0584c); transition: width .2s; }
+.xr-hp b { position: absolute; right: 0; top: 0; font-size: 11px; }
+.xr-hp.low i { background: #ff3b2f; animation: xr-pulse .8s infinite; } @keyframes xr-pulse { 50% { opacity: .5; } }
+.xr-mini { position: absolute; left: 14px; top: 152px; width: 150px; height: 150px; border-radius: 10px; opacity: .92; }
+.xr-fist { position: absolute; right: 100px; bottom: 30px; width: 64px; height: 64px; border-radius: 50%; border: 0; background: #e0584c; font-size: 26px; display: none; }
+@media (pointer: coarse) { .xr-fist { display: block; } }
 .xr-help.top { bottom: auto; top: 62px; }
 .xr-carry { margin: 4px 0 2px; font-size: 12px; color: #9fe0b4; } .xr-carry.heavy { color: #ffd27a; } .xr-carry.over { color: #ff8a7e; }
 .xr-keys { margin: 0; font-size: 11px; color: #9a968d; } .xr-keys b { color: #e8dcc0; }
