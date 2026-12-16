@@ -511,7 +511,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     stick.x = dx; stick.y = dy;
     knob.style.transform = `translate(${dx * 28}px, ${dy * 28}px)`;
   }
-  $("xr-use").addEventListener("click", () => use());
+  // (pointerdown, as the other touch buttons: a tap's click can be swallowed on a phone)
+  $("xr-use").addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); use(); });
+  $("xr-prompt").addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); use(); });   // (the prompt itself: tap it)
   $("xr-fist").addEventListener("pointerdown", (e) => { e.preventDefault(); punch(); });
   // touch: the kick (with the pistol out, the gun butt) and the swap between the two weapons (X)
   $("xr-kick").addEventListener("pointerdown", (e) => { e.preventDefault(); punch(undefined, undefined, "kick"); });
@@ -2200,6 +2202,7 @@ function injectStyles(): void {
 .xr-compass span { display: grid; font-size: 12px; color: #cfc7b5; } .xr-compass b { color: #5dff9a; font-size: 12px; }
 .xr-prompt { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); background: rgba(8,10,14,.85); border: 1px solid rgba(255,210,122,.5); border-radius: 99px; padding: 7px 16px; font-weight: 700; }
 .xr-prompt kbd { margin-right: 6px; }
+@media (pointer: coarse) { .xr-prompt { cursor: pointer; } .xr-prompt kbd { display: none; } .xr-prompt::before { content: "👆 "; } .xr-use, .xr-fist, .xr-kick, .xr-swap { z-index: 2; touch-action: none; } }
 .xr-help { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); font-size: 12px; color: #b9b2a2; background: rgba(8,10,14,.7); padding: 5px 12px; border-radius: 99px; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis; }
 .xr-hp { position: absolute; left: 14px; top: 118px; width: 150px; font: 700 11px system-ui; color: #d8d0bf; }
 .xr-hp span { display: block; margin-bottom: 3px; letter-spacing: .06em; text-transform: uppercase; font-size: 10px; color: #9a968d; }
@@ -2307,6 +2310,7 @@ function injectStyles(): void {
   .xr-wave { top: 46px; right: 8px; width: auto; max-width: 160px; padding: 5px 9px; gap: 0; text-align: right; }
   .xr-wave b { font-size: 13px; } .xr-wave span { font-size: 11px; } .xr-wave small { font-size: 10px; } .xr-wave small i { display: none; }
   .xr-break { top: 168px; padding: 6px 12px 8px; }
+  .xr-prompt { bottom: 214px; max-width: 70vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; padding: 6px 12px; }
   .xr-compass { left: 10px; right: 10px; } .xr-compass span { font-size: 11px; }
   .xr-bag { top: 100px; right: 8px; width: auto; padding: 5px 8px; } .xr-bag h5 { margin: 0; font-size: 11px; }
   .xr-bag > div:not(:first-child), .xr-bag p { display: none; }
