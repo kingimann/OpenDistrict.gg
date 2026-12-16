@@ -9,7 +9,7 @@
 //   an item each cost 1. The activation ends when its points are spent or the player ends it.
 // * Combat values come from the unit's stats (the player's trained stats), its equipped items and its active effects,
 //   through combat.json (client/data): nothing is the same for every unit unless their stats and kit are.
-// * Damage is deterministic: attack, reduced by the target's defense, halved when defending; armour soaks it first.
+// * Damage is deterministic: attack, reduced by the target's defense and by defending (rules.defend); armour soaks it first.
 
 export type StatKey = "strength" | "defense" | "agility" | "endurance" | "stamina";
 export const STAT_KEYS: readonly StatKey[] = ["strength", "defense", "agility", "endurance", "stamina"];
@@ -25,7 +25,7 @@ export interface ItemDef {
 }
 export interface EffectDef { label: string; stats?: Stats | undefined; damageMult?: number | undefined }
 export interface Rules {
-  board: number; apPerTurn: number; attacksPerTurn: number;
+  board: number; apPerTurn: number; movesPerTurn: number; attacksPerTurn: number;
   health: { base: number; perEndurance: number };
   stamina: { base: number; perStamina: number; regenPerTurn: number; attackCost: number; tiredAttackMult: number };
   attack: { base: number; perStrength: number };
@@ -63,7 +63,7 @@ export interface Unit {
   spec: FighterSpec; d: Derived;
   x: number; y: number; facing: number;   // facing: 0..7 on the screen (kian.ts rows), for the picture
   hp: number; stamina: number; armour: number;
-  ap: number; attacks: number; defending: boolean; alive: boolean;
+  ap: number; moved: number; attacks: number; defending: boolean; alive: boolean;
   carried: Array<{ code: string; qty: number }>;
 }
 
@@ -88,6 +88,8 @@ export type BattleEvent =
   | { t: "turn"; unit: string; round: number }
   | { t: "over"; winner: number };
 
+// "Rook moves" but "You move": the player's own fighter is called You when not signed in
+const says = (u: { name: string }, verb: string, plain = verb.replace(/es$/, "").replace(/s$/, "")): string => `${u.name} ${u.name === "You" ? plain : verb}`;
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 const sign = (v: number): string => (v > 0 ? `+${v}` : `${v}`);
 
@@ -146,7 +148,7 @@ export function createBattle(data: CombatData, specs: FighterSpec[], obstacles: 
       id: s.id, name: s.name, team: s.team, control: s.control, look: s.look, spec: s, d,
       x: s.at[0], y: s.at[1], facing: s.team === 0 ? 3 : 7,
       hp: clamp(Math.round(s.health ?? d.maxHealth), 1, d.maxHealth), stamina: d.maxStamina, armour: d.armour,
-      ap: 0, attacks: 0, defending: false, alive: true, carried: s.carried.filter((c) => c.qty > 0 && data.items[c.code]?.use).map((c) => ({ ...c })),
+      ap: 0, moved: 0, attacks: 0, defending: false, alive: true, carried: s.carried.filter((c) => c.qty > 0 && data.items[c.code]?.use).map((c) => ({ ...c })),
     };
   });
   for (const u of units) blocked[u.y * size + u.x] = false;   // never a unit standing in a wall
@@ -171,6 +173,7 @@ function startTurn(b: Battle, data: CombatData): void {
   const u = current(b);
   u.ap = data.rules.apPerTurn;
   u.attacks = 0;
+  u.moved = 0;
   u.defending = false;   // defending lasts until the unit's own next turn
   u.stamina = Math.min(u.d.maxStamina, u.stamina + data.rules.stamina.regenPerTurn);
 }
@@ -178,10 +181,12 @@ function startTurn(b: Battle, data: CombatData): void {
 // ---- what a unit can do
 
 // The tiles a unit can walk to this activation, each with its path: up to its move range in steps of one tile in any
-// of eight directions, never through a wall or anyone, and never cutting the corner of a wall.
-export function moves(b: Battle, id: string): Map<string, Array<[number, number]>> {
+// of eight directions, never through a wall or anyone, and never cutting the corner of a wall. None once it has made
+// its moves for the turn (rules.movesPerTurn; `limit` is passed by the rules, the AI asks without it to plan).
+export function moves(b: Battle, id: string, limit = Infinity): Map<string, Array<[number, number]>> {
   const u = unit(b, id);
   const out = new Map<string, Array<[number, number]>>();
+  if (u.moved >= limit) return out;
   const seen = new Map<string, number>([[`${u.x},${u.y}`, 0]]);
   let frontier: Array<{ x: number; y: number; path: Array<[number, number]> }> = [{ x: u.x, y: u.y, path: [] }];
   for (let step = 1; step <= u.d.move && frontier.length; step++) {
@@ -202,6 +207,28 @@ export function moves(b: Battle, id: string): Map<string, Array<[number, number]
   }
   return out;
 }
+
+// Steps from one tile to another on foot (8 directions, round walls, no corner cutting; other people in the way
+// count as walls, except whoever stands on the goal): Infinity when there is no way.
+export function walkSteps(b: Battle, fx: number, fy: number, tx: number, ty: number): number {
+  if (fx === tx && fy === ty) return 0;
+  const seen = new Set<string>([`${fx},${fy}`]);
+  let frontier: Array<[number, number]> = [[fx, fy]];
+  for (let step = 1; frontier.length && step <= b.size * b.size; step++) {
+    const next: Array<[number, number]> = [];
+    for (const [x0, y0] of frontier) for (const [dx, dy] of DIRS) {
+      const x = x0 + dx, y = y0 + dy, k = `${x},${y}`;
+      if (seen.has(k) || isBlocked(b, x, y)) continue;
+      if (dx && dy && (isBlocked(b, x0 + dx, y0) || isBlocked(b, x0, y0 + dy))) continue;
+      if (x === tx && y === ty) return step;
+      if (at(b, x, y)) continue;
+      seen.add(k); next.push([x, y]);
+    }
+    frontier = next;
+  }
+  return Infinity;
+}
+const DIRS: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 // A clear line from one tile to another (no wall on the tiles between), for weapons that need to see.
 export function sight(b: Battle, x0: number, y0: number, x1: number, y1: number): boolean {
@@ -241,6 +268,7 @@ export function check(b: Battle, data: CombatData, a: Action): string | null {
   if (a.type === "end") return null;
   if (u.ap < 1) return "no action points left";
   if (a.type === "move") {
+    if (u.moved >= data.rules.movesPerTurn) return "already moved this turn";
     if (!moves(b, u.id).has(`${a.to[0]},${a.to[1]}`)) return "cannot move there";
   } else if (a.type === "attack") {
     if (u.attacks >= data.rules.attacksPerTurn) return "already attacked this turn";
@@ -258,7 +286,7 @@ export function apply(b: Battle, data: CombatData, a: Action): BattleEvent[] {
   if (why) throw new Error(why);
   const u = unit(b, a.unit), ev: BattleEvent[] = [];
   if (a.type === "end") {
-    b.log.push(`${u.name} ends the turn.`);
+    b.log.push(`${says(u, "ends")} the turn.`);
     return [...ev, ...nextTurn(b, data)];
   }
   if (a.type === "move") {
@@ -266,9 +294,9 @@ export function apply(b: Battle, data: CombatData, a: Action): BattleEvent[] {
     const [lx, ly] = path.length > 1 ? path[path.length - 2]! : [u.x, u.y];
     u.facing = facingOf(a.to[0] - lx, a.to[1] - ly, u.facing);
     u.x = a.to[0]; u.y = a.to[1];
-    u.ap -= 1;
+    u.ap -= 1; u.moved += 1;
     ev.push({ t: "move", unit: u.id, path });
-    b.log.push(`${u.name} moves ${path.length} tile${path.length === 1 ? "" : "s"}.`);
+    b.log.push(`${says(u, "moves")} ${path.length} tile${path.length === 1 ? "" : "s"}.`);
   } else if (a.type === "attack") {
     const t = unit(b, a.target), p = preview(b, data, u.id, t.id);
     u.facing = facingOf(t.x - u.x, t.y - u.y, u.facing);
@@ -277,15 +305,16 @@ export function apply(b: Battle, data: CombatData, a: Action): BattleEvent[] {
     t.armour = p.armourAfter;
     t.hp = p.hpAfter;
     u.ap -= 1; u.attacks += 1;
-    if (t.hp <= 0) t.alive = false;
+    if (t.hp <= 0) { t.alive = false; t.defending = false; }
     ev.push({ t: "attack", unit: u.id, target: t.id, ability: u.d.ability, damage: p.damage, toArmour: p.toArmour, toHealth: p.toHealth, tired: p.tired, killed: !t.alive });
-    b.log.push(`${u.name} ${u.d.abilityLabel.toLowerCase()}${u.d.abilityLabel.endsWith("h") ? "es" : "s"} ${t.name} for ${p.damage}${p.toArmour ? ` (${p.toArmour} on armour)` : ""}${p.tired ? ", tired" : ""}.${t.alive ? "" : ` ${t.name} is down.`}`);
+    const verb = u.d.abilityLabel.toLowerCase();
+    b.log.push(`${says(u, verb + (verb.endsWith("h") ? "es" : "s"), verb)} ${t.name === "You" ? "you" : t.name} for ${p.damage}${p.toArmour ? ` (${p.toArmour} on armour)` : ""}${p.tired ? ", tired" : ""}.${t.alive ? "" : ` ${t.name === "You" ? "You are" : `${t.name} is`} down.`}`);
   } else if (a.type === "defend") {
     u.defending = true;
     u.stamina = Math.min(u.d.maxStamina, u.stamina + data.rules.defend.staminaRegen);
     u.ap -= 1;
     ev.push({ t: "defend", unit: u.id });
-    b.log.push(`${u.name} braces to defend.`);
+    b.log.push(`${says(u, "braces", "brace")} to defend.`);
   } else if (a.type === "item") {
     const c = u.carried.find((x) => x.code === a.code)!, def = data.items[a.code]!;
     const heal = Math.min(def.use?.heal ?? 0, u.d.maxHealth - u.hp), sta = Math.min(def.use?.stamina ?? 0, u.d.maxStamina - u.stamina);
@@ -294,7 +323,7 @@ export function apply(b: Battle, data: CombatData, a: Action): BattleEvent[] {
     if (c.qty <= 0) u.carried = u.carried.filter((x) => x.qty > 0);
     u.ap -= 1;
     ev.push({ t: "item", unit: u.id, code: a.code, heal, stamina: sta });
-    b.log.push(`${u.name} uses ${def.label.toLowerCase()}${heal ? `: +${heal} health` : ""}${sta ? `${heal ? "," : ":"} +${sta} stamina` : ""}.`);
+    b.log.push(`${says(u, "uses", "use")} ${def.label.toLowerCase()}${heal ? `: +${heal} health` : ""}${sta ? `${heal ? "," : ":"} +${sta} stamina` : ""}.`);
   }
   const won = winner(b);
   if (won !== null) {
