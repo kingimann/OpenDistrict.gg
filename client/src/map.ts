@@ -5,7 +5,7 @@
 // tap a building to select it.
 import { getBlock, getPublic, post } from "./api.js";
 import { TILE, boundsOf, inRing, latToY, lonToX, project, tileBox, xToLon, yToLat, type Bounds } from "./geo.js";
-import { STREET_Z, Street, drawPerson, type Person, type TileInfo } from "./street.js";
+import { STREET_Z, Street, drawPerson, isVehicle, type Person, type TileInfo } from "./street.js";
 import { drawCluster, drawPlace } from "./places.js";
 import { RasterCache } from "./rastercache.js";
 import { dir8, sideOfRow, pose, type Sprites } from "./kian.js";
@@ -1567,7 +1567,7 @@ export class GameMap {
       : this.street.people(box, Date.now(), phone ? 80 : 150, (x, y) => this.tileInfo(x, y));
     const size = this.personSize();
     // cars under people
-    const onFoot = (x: Person): number => (x.kind === "car" || x.kind === "traffic" ? 0 : 1);
+    const onFoot = (x: Person): number => (isVehicle(x.kind) ? 0 : 1);
     people.sort((a, b) => onFoot(a) - onFoot(b));
     if (ROUTES) {
       // the route overlay: everyone's planned way, faintly, with where it ends
@@ -1575,7 +1575,7 @@ export class GameMap {
       for (const p of people) {
         const r = this.street.routeOf(p);
         if (!r || r.length < 4) continue;
-        ctx.strokeStyle = p.kind === "traffic" || p.kind === "car" ? "rgba(120, 180, 255, 0.45)" : p.kind === "police" ? "rgba(90, 120, 255, 0.6)" : "rgba(255, 220, 120, 0.4)";
+        ctx.strokeStyle = isVehicle(p.kind) ? "rgba(120, 180, 255, 0.45)" : p.kind === "police" ? "rgba(90, 120, 255, 0.6)" : "rgba(255, 220, 120, 0.4)";
         ctx.beginPath();
         ctx.moveTo(this.sx(r[0]!), this.sy(r[1]!));
         for (let i = 2; i < r.length; i += 2) ctx.lineTo(this.sx(r[i]!), this.sy(r[i + 1]!));
@@ -1613,7 +1613,7 @@ export class GameMap {
       .map((x) => ({ id: x.id, sx: Math.round(this.sx(x.x)), sy: Math.round(this.sy(x.y)), lon: xToLon(x.x), lat: yToLat(x.y) })));
     ds.officers = JSON.stringify(people.filter((x) => x.kind === "police" && !x.unit && x.alpha > 0.9 && reach(x)).slice(0, 6)
       .map((x) => ({ id: x.id, sx: Math.round(this.sx(x.x)), sy: Math.round(this.sy(x.y)), lon: xToLon(x.x), lat: yToLat(x.y) })));
-    for (const k of ["walker", "police", "car", "traffic", "gang"]) {
+    for (const k of ["walker", "police", "car", "traffic", "gang", "firefighter", "paramedic", "firetruck", "ambulance"]) {
       const q = people.find((x) => x.kind === k && x.alpha > 0.9 && this.sx(x.x) > 40 && this.sx(x.x) < this.width - 40 && this.sy(x.y) > 80 && this.sy(x.y) < this.height - 120
         && open(this.sx(x.x), this.sy(x.y)));
       ds[k] = q ? `${Math.round(this.sx(q.x))},${Math.round(this.sy(q.y))}` : "";
