@@ -231,7 +231,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     let clipped = false;
     if (l.spr && l.clip) {
       const f = (now - l.clip.t0) / 1000 * CLIP_INFO[l.clip.kind].fps;
-      if (l.clip.kind !== "death" && f >= CLIP_INFO[l.clip.kind].frames) l.clip = null;   // (punch and hurt end standing)
+      if ((l.clip.kind === "punch" || l.clip.kind === "hurt") && f >= CLIP_INFO[l.clip.kind].frames) l.clip = null;   // (they end standing; the fall and the surrender are held)
       else clipped = drawClip(ctx, l.spr, l.clip.kind, u.facing, f, px, py - h + TH * 0.05, h);
     }
     if (l.spr && !clipped) {
@@ -506,9 +506,16 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
         await sleep(mine(u) ? 300 : 650);
       } else if (e.t === "surrender") {
         play("close");
-        for (const u of b.units) if (u.surrendered) float(u, "Gives up", "#ffffff", true);
+        // hands up, held (when the body has the art)
+        const now0 = performance.now();
+        let anim = false;
+        for (const u of b.units) if (u.surrendered) {
+          const l = looks.get(u.id)!;
+          if (l.spr?.clips?.surrender) { l.clip = { kind: "surrender", t0: now0 }; anim = true; }
+          float(u, "Gave up", "#ffffff", true);
+        }
         refresh();
-        await sleep(700);
+        await sleep(anim ? CLIP_INFO.surrender.frames / CLIP_INFO.surrender.fps * 1000 + 250 : 700);
       } else if (e.t === "over") {
         await sleep(400);
       }
