@@ -19,6 +19,8 @@ export interface BattleHooks {
   onRestart?(): void; onClose?(): void; title?: string; extra?: { label: string; onClick(): void };
   stake?: number;                                       // money on the fight (shown; the server holds it)
   onOver?(result: Outcome): Promise<string | null>;     // the fight is over: a line to show (what the money did)
+  // before the player uses an item: take it from their real pockets (the server); a reason when it cannot be done
+  onUseItem?(code: string): Promise<string | null>;
 }
 export interface BattleView { close(): void; battle(): Battle }
 
@@ -433,12 +435,14 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
   }
   function drawItems(): void {
     const cu = current(b);
-    if (mode !== "items" || busy || !mine(cu)) { itemsEl.hidden = true; return; }
-    itemsEl.innerHTML = `<h4>Use an item <small>${apCost.toLowerCase()}</small></h4><div class="bt-itemlist">${cu.carried.map((c) => {
+    if (mode !== "items" || busy || !mine(cu) || pending) { itemsEl.hidden = true; return; }   // (out of the way of the confirm)
+    // your pockets, as the inventory shows them: a tile for each thing, its count in the corner
+    itemsEl.innerHTML = `<h4>${hooks.onUseItem ? "Your pockets" : "Items"} <small>${apCost.toLowerCase()}${hooks.onUseItem ? " · used up for good" : ""}</small></h4><div class="bt-pockets">${cu.carried.map((c) => {
       const d = data.items[c.code]!;
-      const fxs = [d.use?.heal ? `+${d.use.heal} health` : "", d.use?.stamina ? `+${d.use.stamina} energy` : ""].filter(Boolean).join(", ");
-      return `<button type="button" data-item="${esc(c.code)}">${icon(d.icon)}<span><b>${esc(d.label)}</b><small>${fxs} · ×${c.qty}</small></span></button>`;
-    }).join("") || '<p class="muted">Nothing to use.</p>'}</div>`;
+      const fxs = [d.use?.heal ? `+${d.use.heal} HP` : "", d.use?.stamina ? `+${d.use.stamina}⚡` : ""].filter(Boolean).join(" ");
+      const useless = !!check(b, data, { type: "item", unit: cu.id, code: c.code });
+      return `<button type="button" class="bt-pocket" data-item="${esc(c.code)}"${useless ? " disabled" : ""} title="${esc(d.label)}">${icon(d.icon)}<b class="bt-qty">${c.qty}</b><span>${esc(d.label)}</span><small>${fxs}</small></button>`;
+    }).join("") || '<p class="muted">Nothing in your pockets you can use.</p>'}</div>`;
     itemsEl.hidden = false;
   }
   function refresh(): void { drawTop(); drawCards(); drawInfo(); drawLog(); drawConfirm(); drawItems(); }
@@ -454,6 +458,13 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
   }
   async function act(a: Action): Promise<void> {
     if (check(b, data, a)) return;
+    // the player's items are their real pockets: the server takes the thing first; nothing happens if it says no
+    if (a.type === "item" && hooks.onUseItem && mine(unit(b, a.unit))) {
+      busy = true; refresh();
+      const why = await hooks.onUseItem(a.code).catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
+      busy = false;
+      if (why) { pending = null; banner_(why, 2200); refresh(); return; }
+    }
     pending = null;
     busy = true; mode = "idle"; refresh();
     const ev = apply(b, data, a);
@@ -712,7 +723,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     const code = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-item]")?.dataset.item;
     if (!code) return;
     play("click");
-    pending = { kind: "item", code }; drawConfirm();
+    pending = { kind: "item", code }; refresh();   // (the pockets close, the confirm opens)
   });
   stage.addEventListener("click", (e) => {
     const id = (e.target as HTMLElement).closest<HTMLElement>("[data-unit]")?.dataset.unit;
@@ -895,6 +906,15 @@ function injectStyles(): void {
 .bt-actions .bt-end { background: #d4a843; color: #17130a !important; }
 .bt-items { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); width: min(92%, 420px); background: rgba(14,16,21,.96); border: 1px solid rgba(255,255,255,.12);
   border-radius: 14px; padding: 10px 12px; z-index: 2; }
+.bt-pockets { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+.bt-pocket { position: relative; display: grid; justify-items: center; gap: 2px; border: 1px solid rgba(255,255,255,.1); border-radius: 10px; padding: 8px 4px 6px;
+  background: linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.03)); }
+.bt-pocket:hover:not(:disabled) { border-color: rgba(232,207,122,.6); background: rgba(232,207,122,.1); }
+.bt-pocket:disabled { opacity: .4; cursor: default; }
+.bt-pocket .bt-ico { width: 28px; height: 28px; }
+.bt-pocket span { font-size: 11px; font-weight: 700; text-align: center; line-height: 1.15; }
+.bt-pocket small { font-size: 10px; color: #b9b2a2; }
+.bt-qty { position: absolute; top: 4px; right: 6px; font-size: 11px; color: #e8cf7a; }
 .bt-itemlist { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .bt-itemlist button { display: flex; gap: 8px; align-items: center; text-align: left; border: 0; border-radius: 10px; padding: 8px; background: rgba(255,255,255,.07); }
 .bt-itemlist button:hover { background: rgba(255,255,255,.13); }
