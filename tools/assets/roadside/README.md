@@ -1,0 +1,6 @@
+# OpenDistrict • North Fuel
+From the extracted Roadside directory run node install.cjs /path/to/OpenDistrict.gg on a clean branch. This adds 42 PNGs and merges objects.add.json into client/art/objects/objects.json. If rebuilding the registry from scratch include these definitions in the generator too.
+
+Use NorthFuel.json as an example scene. Coordinates are centres in metres. The 12 by 10 floor has a concrete apron at y < 5 and asphalt beyond. Paint the ground and markings separately. Use client/src/objects.ts loadObjects and drawObject with the current view. Depth-sort with the player. Call footprintOf for solid collisions. Fade the non-solid canopy when it occludes the player and give each support its own 0.23 by 0.4 collider at offset x ±1.935, y 0. Don't mirror signs or rotate the PNGs. Each has one illustrated view.
+
+Map search to the existing stash UI. Wire buy, use and enter to scene-specific handlers. Give pickups unique persistent IDs and remove only after inventory confirmation. The tags describe intended interactions. Implement gameplay separately. Keep the spawn and a route to the exit clear. Test occlusion, collision and touch input. Reuse individual props to build service alleys, checkpoints, groceries and warehouse interiors.

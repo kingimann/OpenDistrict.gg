@@ -143,11 +143,11 @@
    "fit": "ground",
    "height": null,
    "ground": [
-    7.0,
+    7,
     3.67
    ],
    "footprint": [
-    7.0,
+    7,
     3.67
    ],
    "solid": true,
@@ -241,12 +241,12 @@
    "fit": "ground",
    "height": null,
    "ground": [
-    15.0,
-    13.0
+    15,
+    13
    ],
    "footprint": [
-    15.0,
-    13.0
+    15,
+    13
    ],
    "solid": true,
    "interact": "enter",
@@ -274,12 +274,12 @@
    "fit": "ground",
    "height": null,
    "ground": [
-    12.0,
-    10.0
+    12,
+    10
    ],
    "footprint": [
-    12.0,
-    10.0
+    12,
+    10
    ],
    "solid": true,
    "interact": "enter",
@@ -307,12 +307,12 @@
    "fit": "ground",
    "height": null,
    "ground": [
-    11.0,
-    9.0
+    11,
+    9
    ],
    "footprint": [
-    11.0,
-    9.0
+    11,
+    9
    ],
    "solid": true,
    "interact": "enter",
@@ -339,12 +339,12 @@
    "fit": "ground",
    "height": null,
    "ground": [
-    12.0,
-    10.0
+    12,
+    10
    ],
    "footprint": [
-    12.0,
-    10.0
+    12,
+    10
    ],
    "solid": true,
    "interact": "enter",
@@ -371,12 +371,12 @@
    "fit": "ground",
    "height": null,
    "ground": [
-    13.0,
-    11.0
+    13,
+    11
    ],
    "footprint": [
-    13.0,
-    11.0
+    13,
+    11
    ],
    "solid": true,
    "interact": "enter",
@@ -403,12 +403,12 @@
    "fit": "ground",
    "height": null,
    "ground": [
-    18.0,
-    15.0
+    18,
+    15
    ],
    "footprint": [
-    18.0,
-    15.0
+    18,
+    15
    ],
    "solid": true,
    "interact": "enter",
@@ -435,12 +435,12 @@
    "fit": "ground",
    "height": null,
    "ground": [
-    13.0,
-    11.0
+    13,
+    11
    ],
    "footprint": [
-    13.0,
-    11.0
+    13,
+    11
    ],
    "solid": true,
    "interact": "enter",
@@ -467,12 +467,12 @@
    "fit": "ground",
    "height": null,
    "ground": [
-    14.0,
-    11.0
+    14,
+    11
    ],
    "footprint": [
-    14.0,
-    11.0
+    14,
+    11
    ],
    "solid": true,
    "interact": "enter",
@@ -499,12 +499,12 @@
    "fit": "ground",
    "height": null,
    "ground": [
-    17.0,
-    14.0
+    17,
+    14
    ],
    "footprint": [
-    17.0,
-    14.0
+    17,
+    14
    ],
    "solid": true,
    "interact": "enter",
@@ -559,7 +559,7 @@
     68
    ],
    "fit": "height",
-   "height": 4.0,
+   "height": 4,
    "ground": [
     1.32,
     1.32
@@ -774,7 +774,7 @@
     51
    ],
    "fit": "height",
-   "height": 1.0,
+   "height": 1,
    "ground": [
     0.4,
     0.98
@@ -809,7 +809,7 @@
     43
    ],
    "fit": "height",
-   "height": 1.0,
+   "height": 1,
    "ground": [
     0.43,
     0.43
@@ -1002,7 +1002,7 @@
     49
    ],
    "fit": "height",
-   "height": 1.0,
+   "height": 1,
    "ground": [
     0.31,
     0.6
@@ -1316,7 +1316,7 @@
     75
    ],
    "fit": "height",
-   "height": 7.0,
+   "height": 7,
    "ground": [
     3.08,
     2.66
@@ -1336,6 +1336,1434 @@
    ],
    "flags": [],
    "source": "vehicle_building_directions.png"
+  },
+  "props.rs_fuel_pump": {
+   "file": "roadside/fuel_pump.png",
+   "w": 190,
+   "h": 342,
+   "anchor": [
+    113,
+    332
+   ],
+   "ground": [
+    0.86,
+    0.56
+   ],
+   "footprint": [
+    0.86,
+    0.56
+   ],
+   "fit": "height",
+   "height": 2.544642857142857,
+   "solid": true,
+   "interact": "use",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_canopy": {
+   "file": "roadside/canopy.png",
+   "w": 915,
+   "h": 898,
+   "anchor": [
+    599,
+    888
+   ],
+   "ground": [
+    5,
+    2.6
+   ],
+   "footprint": [
+    5,
+    2.6
+   ],
+   "fit": "height",
+   "height": 6.794794188861984,
+   "solid": false,
+   "interact": null,
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_fuel_sign": {
+   "file": "roadside/fuel_sign.png",
+   "w": 199,
+   "h": 560,
+   "anchor": [
+    161,
+    550
+   ],
+   "ground": [
+    1.28,
+    0.24
+   ],
+   "footprint": [
+    1.28,
+    0.24
+   ],
+   "fit": "height",
+   "height": 4.23728813559322,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_soda_machine": {
+   "file": "roadside/soda_machine.png",
+   "w": 224,
+   "h": 378,
+   "anchor": [
+    128,
+    368
+   ],
+   "ground": [
+    1,
+    0.74
+   ],
+   "footprint": [
+    1,
+    0.74
+   ],
+   "fit": "height",
+   "height": 2.860169491525423,
+   "solid": true,
+   "interact": "buy",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_water_machine": {
+   "file": "roadside/water_machine.png",
+   "w": 224,
+   "h": 378,
+   "anchor": [
+    128,
+    368
+   ],
+   "ground": [
+    1,
+    0.74
+   ],
+   "footprint": [
+    1,
+    0.74
+   ],
+   "fit": "height",
+   "height": 2.860169491525423,
+   "solid": true,
+   "interact": "buy",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_snacks_machine": {
+   "file": "roadside/snacks_machine.png",
+   "w": 224,
+   "h": 378,
+   "anchor": [
+    128,
+    368
+   ],
+   "ground": [
+    1,
+    0.74
+   ],
+   "footprint": [
+    1,
+    0.74
+   ],
+   "fit": "height",
+   "height": 2.860169491525423,
+   "solid": true,
+   "interact": "buy",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_medical_locker": {
+   "file": "roadside/medical_locker.png",
+   "w": 189,
+   "h": 357,
+   "anchor": [
+    112,
+    347
+   ],
+   "ground": [
+    0.85,
+    0.56
+   ],
+   "footprint": [
+    0.85,
+    0.56
+   ],
+   "fit": "height",
+   "height": 2.634297520661157,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_tools_locker": {
+   "file": "roadside/tools_locker.png",
+   "w": 189,
+   "h": 357,
+   "anchor": [
+    112,
+    347
+   ],
+   "ground": [
+    0.85,
+    0.56
+   ],
+   "footprint": [
+    0.85,
+    0.56
+   ],
+   "fit": "height",
+   "height": 2.634297520661157,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_parcel_locker": {
+   "file": "roadside/parcel_locker.png",
+   "w": 189,
+   "h": 357,
+   "anchor": [
+    112,
+    347
+   ],
+   "ground": [
+    0.85,
+    0.56
+   ],
+   "footprint": [
+    0.85,
+    0.56
+   ],
+   "fit": "height",
+   "height": 2.634297520661157,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_staff_locker": {
+   "file": "roadside/staff_locker.png",
+   "w": 189,
+   "h": 357,
+   "anchor": [
+    112,
+    347
+   ],
+   "ground": [
+    0.85,
+    0.56
+   ],
+   "footprint": [
+    0.85,
+    0.56
+   ],
+   "fit": "height",
+   "height": 2.634297520661157,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_grocery_shelf": {
+   "file": "roadside/grocery_shelf.png",
+   "w": 295,
+   "h": 403,
+   "anchor": [
+    222,
+    393
+   ],
+   "ground": [
+    1.8,
+    0.54
+   ],
+   "footprint": [
+    1.8,
+    0.54
+   ],
+   "fit": "height",
+   "height": 3.049334140435835,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_hardware_shelf": {
+   "file": "roadside/hardware_shelf.png",
+   "w": 295,
+   "h": 403,
+   "anchor": [
+    222,
+    393
+   ],
+   "ground": [
+    1.8,
+    0.54
+   ],
+   "footprint": [
+    1.8,
+    0.54
+   ],
+   "fit": "height",
+   "height": 3.049334140435835,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_pharmacy_shelf": {
+   "file": "roadside/pharmacy_shelf.png",
+   "w": 295,
+   "h": 403,
+   "anchor": [
+    222,
+    393
+   ],
+   "ground": [
+    1.8,
+    0.54
+   ],
+   "footprint": [
+    1.8,
+    0.54
+   ],
+   "fit": "height",
+   "height": 3.049334140435835,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_checkout": {
+   "file": "roadside/checkout.png",
+   "w": 356,
+   "h": 377,
+   "anchor": [
+    246,
+    367
+   ],
+   "ground": [
+    2,
+    0.86
+   ],
+   "footprint": [
+    2,
+    0.86
+   ],
+   "fit": "height",
+   "height": 2.8526029055690065,
+   "solid": true,
+   "interact": "buy",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_ice_chest": {
+   "file": "roadside/ice_chest.png",
+   "w": 305,
+   "h": 305,
+   "anchor": [
+    201,
+    295
+   ],
+   "ground": [
+    1.62,
+    0.8
+   ],
+   "footprint": [
+    1.62,
+    0.8
+   ],
+   "fit": "height",
+   "height": 2.3078087167070214,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_produce_bin": {
+   "file": "roadside/produce_bin.png",
+   "w": 260,
+   "h": 255,
+   "anchor": [
+    151,
+    245
+   ],
+   "ground": [
+    1.2,
+    0.84
+   ],
+   "footprint": [
+    1.2,
+    0.84
+   ],
+   "fit": "height",
+   "height": 1.9294794188861981,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_oranges_bin": {
+   "file": "roadside/oranges_bin.png",
+   "w": 260,
+   "h": 255,
+   "anchor": [
+    151,
+    245
+   ],
+   "ground": [
+    1.2,
+    0.84
+   ],
+   "footprint": [
+    1.2,
+    0.84
+   ],
+   "fit": "height",
+   "height": 1.9294794188861981,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_apples_bin": {
+   "file": "roadside/apples_bin.png",
+   "w": 260,
+   "h": 255,
+   "anchor": [
+    151,
+    245
+   ],
+   "ground": [
+    1.2,
+    0.84
+   ],
+   "footprint": [
+    1.2,
+    0.84
+   ],
+   "fit": "height",
+   "height": 1.9294794188861981,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_cargo_crate": {
+   "file": "roadside/cargo_crate.png",
+   "w": 257,
+   "h": 253,
+   "anchor": [
+    139,
+    243
+   ],
+   "ground": [
+    1.1,
+    0.92
+   ],
+   "footprint": [
+    1.1,
+    0.92
+   ],
+   "fit": "height",
+   "height": 1.9143462469733652,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_supply_crate": {
+   "file": "roadside/supply_crate.png",
+   "w": 257,
+   "h": 253,
+   "anchor": [
+    139,
+    243
+   ],
+   "ground": [
+    1.1,
+    0.92
+   ],
+   "footprint": [
+    1.1,
+    0.92
+   ],
+   "fit": "height",
+   "height": 1.9143462469733652,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_freight_crate": {
+   "file": "roadside/freight_crate.png",
+   "w": 257,
+   "h": 253,
+   "anchor": [
+    139,
+    243
+   ],
+   "ground": [
+    1.1,
+    0.92
+   ],
+   "footprint": [
+    1.1,
+    0.92
+   ],
+   "fit": "height",
+   "height": 1.9143462469733652,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_hazard_block": {
+   "file": "roadside/hazard_block.png",
+   "w": 316,
+   "h": 282,
+   "anchor": [
+    246,
+    272
+   ],
+   "ground": [
+    2,
+    0.52
+   ],
+   "footprint": [
+    2,
+    0.52
+   ],
+   "fit": "height",
+   "height": 2.1337772397094428,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_road_block": {
+   "file": "roadside/road_block.png",
+   "w": 316,
+   "h": 282,
+   "anchor": [
+    246,
+    272
+   ],
+   "ground": [
+    2,
+    0.52
+   ],
+   "footprint": [
+    2,
+    0.52
+   ],
+   "fit": "height",
+   "height": 2.1337772397094428,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_concrete_block": {
+   "file": "roadside/concrete_block.png",
+   "w": 316,
+   "h": 282,
+   "anchor": [
+    246,
+    272
+   ],
+   "ground": [
+    2,
+    0.52
+   ],
+   "footprint": [
+    2,
+    0.52
+   ],
+   "fit": "height",
+   "height": 2.1337772397094428,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_gate_panel": {
+   "file": "roadside/gate_panel.png",
+   "w": 321,
+   "h": 436,
+   "anchor": [
+    292,
+    426
+   ],
+   "ground": [
+    2.4,
+    0.16
+   ],
+   "footprint": [
+    2.4,
+    0.16
+   ],
+   "fit": "height",
+   "height": 3.299031476997578,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_yard_panel": {
+   "file": "roadside/yard_panel.png",
+   "w": 321,
+   "h": 436,
+   "anchor": [
+    292,
+    426
+   ],
+   "ground": [
+    2.4,
+    0.16
+   ],
+   "footprint": [
+    2.4,
+    0.16
+   ],
+   "fit": "height",
+   "height": 3.299031476997578,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_danger_panel": {
+   "file": "roadside/danger_panel.png",
+   "w": 321,
+   "h": 436,
+   "anchor": [
+    292,
+    426
+   ],
+   "ground": [
+    2.4,
+    0.16
+   ],
+   "footprint": [
+    2.4,
+    0.16
+   ],
+   "fit": "height",
+   "height": 3.299031476997578,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_loading_bay": {
+   "file": "roadside/loading_bay.png",
+   "w": 561,
+   "h": 702,
+   "anchor": [
+    434,
+    692
+   ],
+   "ground": [
+    3.6,
+    1
+   ],
+   "footprint": [
+    3.6,
+    1
+   ],
+   "fit": "height",
+   "height": 5.311743341404357,
+   "solid": true,
+   "interact": "enter",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_service_door": {
+   "file": "roadside/service_door.png",
+   "w": 204,
+   "h": 437,
+   "anchor": [
+    168,
+    427
+   ],
+   "ground": [
+    1.35,
+    0.22
+   ],
+   "footprint": [
+    1.35,
+    0.22
+   ],
+   "fit": "height",
+   "height": 3.3065980629539946,
+   "solid": true,
+   "interact": "enter",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_pallet": {
+   "file": "roadside/pallet.png",
+   "w": 302,
+   "h": 186,
+   "anchor": [
+    174,
+    176
+   ],
+   "ground": [
+    1.4,
+    1
+   ],
+   "footprint": [
+    1.4,
+    1
+   ],
+   "fit": "height",
+   "height": 1.4073849878934621,
+   "solid": false,
+   "interact": null,
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_medkit": {
+   "file": "roadside/medkit.png",
+   "w": 189,
+   "h": 190,
+   "anchor": [
+    117,
+    180
+   ],
+   "ground": [
+    0.54,
+    0.32
+   ],
+   "footprint": [
+    0.54,
+    0.32
+   ],
+   "fit": "height",
+   "height": 0.8567821067821068,
+   "solid": false,
+   "interact": "pickup",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_toolbox": {
+   "file": "roadside/toolbox.png",
+   "w": 189,
+   "h": 190,
+   "anchor": [
+    117,
+    180
+   ],
+   "ground": [
+    0.54,
+    0.32
+   ],
+   "footprint": [
+    0.54,
+    0.32
+   ],
+   "fit": "height",
+   "height": 0.8567821067821068,
+   "solid": false,
+   "interact": "pickup",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_battery": {
+   "file": "roadside/battery.png",
+   "w": 189,
+   "h": 190,
+   "anchor": [
+    117,
+    180
+   ],
+   "ground": [
+    0.54,
+    0.32
+   ],
+   "footprint": [
+    0.54,
+    0.32
+   ],
+   "fit": "height",
+   "height": 0.8567821067821068,
+   "solid": false,
+   "interact": "pickup",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_rations": {
+   "file": "roadside/rations.png",
+   "w": 189,
+   "h": 190,
+   "anchor": [
+    117,
+    180
+   ],
+   "ground": [
+    0.54,
+    0.32
+   ],
+   "footprint": [
+    0.54,
+    0.32
+   ],
+   "fit": "height",
+   "height": 0.8567821067821068,
+   "solid": false,
+   "interact": "pickup",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_radio": {
+   "file": "roadside/radio.png",
+   "w": 189,
+   "h": 190,
+   "anchor": [
+    117,
+    180
+   ],
+   "ground": [
+    0.54,
+    0.32
+   ],
+   "footprint": [
+    0.54,
+    0.32
+   ],
+   "fit": "height",
+   "height": 0.8567821067821068,
+   "solid": false,
+   "interact": "pickup",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_cooler": {
+   "file": "roadside/cooler.png",
+   "w": 189,
+   "h": 190,
+   "anchor": [
+    117,
+    180
+   ],
+   "ground": [
+    0.54,
+    0.32
+   ],
+   "footprint": [
+    0.54,
+    0.32
+   ],
+   "fit": "height",
+   "height": 0.8567821067821068,
+   "solid": false,
+   "interact": "pickup",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_cashbox": {
+   "file": "roadside/cashbox.png",
+   "w": 189,
+   "h": 190,
+   "anchor": [
+    117,
+    180
+   ],
+   "ground": [
+    0.54,
+    0.32
+   ],
+   "footprint": [
+    0.54,
+    0.32
+   ],
+   "fit": "height",
+   "height": 0.8567821067821068,
+   "solid": false,
+   "interact": "pickup",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_parcel": {
+   "file": "roadside/parcel.png",
+   "w": 189,
+   "h": 190,
+   "anchor": [
+    117,
+    180
+   ],
+   "ground": [
+    0.54,
+    0.32
+   ],
+   "footprint": [
+    0.54,
+    0.32
+   ],
+   "fit": "height",
+   "height": 0.8567821067821068,
+   "solid": false,
+   "interact": "pickup",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_water_bottle": {
+   "file": "roadside/water_bottle.png",
+   "w": 190,
+   "h": 308,
+   "anchor": [
+    95,
+    298
+   ],
+   "ground": [
+    0.16,
+    0.16
+   ],
+   "footprint": [
+    0.16,
+    0.16
+   ],
+   "fit": "height",
+   "height": 0.5169172932330827,
+   "solid": false,
+   "interact": "pickup",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_juice": {
+   "file": "roadside/juice.png",
+   "w": 190,
+   "h": 308,
+   "anchor": [
+    95,
+    298
+   ],
+   "ground": [
+    0.16,
+    0.16
+   ],
+   "footprint": [
+    0.16,
+    0.16
+   ],
+   "fit": "height",
+   "height": 0.5169172932330827,
+   "solid": false,
+   "interact": "pickup",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_detergent": {
+   "file": "roadside/detergent.png",
+   "w": 190,
+   "h": 308,
+   "anchor": [
+    95,
+    298
+   ],
+   "ground": [
+    0.16,
+    0.16
+   ],
+   "footprint": [
+    0.16,
+    0.16
+   ],
+   "fit": "height",
+   "height": 0.5169172932330827,
+   "solid": false,
+   "interact": "pickup",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
+  },
+  "props.rs_medicine": {
+   "file": "roadside/medicine.png",
+   "w": 190,
+   "h": 308,
+   "anchor": [
+    95,
+    298
+   ],
+   "ground": [
+    0.16,
+    0.16
+   ],
+   "footprint": [
+    0.16,
+    0.16
+   ],
+   "fit": "height",
+   "height": 0.5169172932330827,
+   "solid": false,
+   "interact": "pickup",
+   "places": [
+    "street",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "Roadside"
   }
  }
 }

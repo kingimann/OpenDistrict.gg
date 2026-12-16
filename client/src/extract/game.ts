@@ -17,6 +17,7 @@ import { setView, P, box, ft, fx, fy, cyl, disc, line, spritesFor, type Thing } 
 import { dir8, pose, drawClip, CLIP_INFO, ensureClips, zombieSprites, setWear, type Sprites, type KianLook } from "../kian.js";
 import { wearFromCondition, type Wear } from "../wear.js";
 import { loadCars, pickCar, drawCar } from "../carsprites.js";
+import { loadObjects, drawObject } from "../objects.js";
 import { play } from "../sound.js";
 import type { Room as LiveRoom } from "../room.js";
 
@@ -41,8 +42,8 @@ const PUNCH = { cooldown: 0.45, reach: 1.2, arc: 1.2, damage: 22, shove: 1.3, im
 const KICK = { cooldown: 0.7, reach: 1.45, arc: 1.0, damage: 34, shove: 2.3, impact: 4 / 12, still: 0.3 };   // (the kick clip: 9 frames at 12 fps, the blow on frame 4)
 
 type Kind = "wall" | "fence" | "warehouse" | "container" | "car" | "crates" | "barrel" | "pallet" | "skip" | "lamp" | "tyres" | "forklift" | "drums"
-  | "office" | "tank" | "boxcar" | "dock" | "generator" | "shed" | "bollard" | "iwall" | "rack" | "bench" | "desk" | "cabinet" | "plant" | "kiosk";
-interface Obj { x: number; y: number; w: number; d: number; kind: Kind; col?: string; seed: number; car?: string | null; round?: boolean; solid: boolean; tall?: boolean; low?: boolean; enter?: boolean }
+  | "office" | "tank" | "boxcar" | "dock" | "generator" | "shed" | "bollard" | "iwall" | "rack" | "bench" | "desk" | "cabinet" | "plant" | "kiosk" | "prop";
+interface Obj { x: number; y: number; w: number; d: number; kind: Kind; col?: string; seed: number; car?: string | null; round?: boolean; solid: boolean; tall?: boolean; low?: boolean; enter?: boolean; prop?: string; fade?: boolean }
 type Rarity = "common" | "uncommon" | "rare" | "epic";
 interface Item { id: number; label: string; value: number; kg: number; icon: string; rarity: Rarity }
 type StashKind = "crate" | "locker" | "bag" | "safe" | "toolbox" | "car" | "shelf" | "desk" | "cabinet";
@@ -95,6 +96,21 @@ function rng(seed: number): () => number {
 // and fuel tanks (south east), and two roads crossing in the middle. Three ways out: the north gate, a hole in the west
 // fence and the rail tunnel in the east wall.
 type Decor = { x: number; y: number; kind: "puddle" | "crack" | "weed" | "oil" | "drain" | "litter" | "skid" | "arrow"; s: number };
+// The Roadside props (client/art/objects/roadside; tools/assets/roadside) the yard uses: the registry's footprint
+// (metres, x along and y across, as objects.json gives it: laid out before the registry has loaded) and real height.
+const RS: Record<string, [number, number, number]> = {
+  fuel_pump: [0.86, 0.56, 1.76], canopy: [5, 2.6, 3.25], fuel_sign: [1.28, 0.24, 3.4], soda_machine: [1, 0.74, 1.93], snacks_machine: [1, 0.74, 1.93],
+  water_machine: [1, 0.74, 1.93], ice_chest: [1.62, 0.8, 1.07], concrete_block: [2, 0.52, 0.85], hazard_block: [2, 0.52, 0.85], road_block: [2, 0.52, 0.85],
+  staff_locker: [0.85, 0.56, 1.85], tools_locker: [0.85, 0.56, 1.85], medical_locker: [0.85, 0.56, 1.85], parcel_locker: [0.85, 0.56, 1.85],
+  cargo_crate: [1.1, 0.92, 0.86], supply_crate: [1.1, 0.92, 0.86], freight_crate: [1.1, 0.92, 0.86], toolbox: [0.54, 0.32, 0.38],
+  grocery_shelf: [1.8, 0.54, 1.85], hardware_shelf: [1.8, 0.54, 1.85], pharmacy_shelf: [1.8, 0.54, 1.85], pallet: [1.4, 1, 0.18],
+};
+// the picture a stash is drawn with (none: a plain box), picked by its id so every player sees the same one
+function stashArt(kind: string, id: number): string | null {
+  const pick = (a: string[]): string => a[id % a.length]!;
+  return kind === "locker" ? pick(["staff_locker", "tools_locker", "medical_locker", "parcel_locker"]) : kind === "crate" ? pick(["cargo_crate", "supply_crate", "freight_crate"])
+    : kind === "toolbox" ? "toolbox" : kind === "shelf" ? pick(["hardware_shelf", "grocery_shelf", "pharmacy_shelf"]) : null;
+}
 // the stash spots, in the order the server fills them (086 raid_spots)
 const SPOTS: Array<[number, number, Stash["kind"], string]> = [
   [11.2, 9.0, "crate", "Crate"], [9.7, 15.9, "locker", "Locker"], [2.0, 15.8, "bag", "Holdall"], [17.7, 4.6, "safe", "Safe"],
@@ -205,6 +221,13 @@ function buildYard(seed: number): { objs: Obj[]; stashes: Stash[]; zones: Zone[]
   // lamps along the roads and in each area
   for (const [x, y] of [[17.6, 15.6], [22.4, 15.6], [17.6, 20.4], [22.4, 20.4], [1.0, 13.4], [42.2, 20.4], [9.6, 27.0], [9.6, 34.4], [30.0, 21.2],
     [11.0, 2.2], [30.0, 1.2], [1.2, 24.0], [42.6, 33.0], [30.0, 42.6], [36.5, 9.9], [1.2, 6.0]]) add(x! - 0.12, y! - 0.12, 0.24, 0.24, "lamp", { round: true });
+  // the North Fuel forecourt in front of the office (south east): pumps under a canopy (walk under it: it fades; only
+  // its two posts stop you), the price sign, vending machines and an ice chest, concrete blocks off the road
+  const prop = (id: string, cx: number, cy: number, extra: Partial<Obj> = {}): void => { const [w, d] = RS[id]!; add(cx - w / 2, cy - d / 2, w, d, "prop", { prop: id, ...extra }); };
+  prop("canopy", 27.5, 32.6, { solid: false, fade: true });
+  for (const px of [25.565, 29.435]) add(px - 0.115, 32.4, 0.23, 0.4, "prop");   // (its posts: solid, drawn by the canopy)
+  prop("fuel_pump", 26.7, 32.6); prop("fuel_pump", 28.3, 32.6); prop("fuel_sign", 23.6, 30.6);
+  prop("soda_machine", 30.1, 29.45); prop("snacks_machine", 31.2, 29.45); prop("ice_chest", 24.0, 29.5); prop("road_block", 23.0, 34.6);
   for (const o of objs) if (o.kind === "car") o.car = pickCar(o.w > o.d ? "lr" : "ll", o.seed * 13);
   const r = rng(seed);
   let id = 1;
@@ -341,7 +364,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const HELP = hooks.mode === "duel" ? "WASD move · Shift sprint · left click punch · right click kick · knock the others out" : waves ? "WASD move · Shift sprint · left click punch / shoot · right click kick · E search, shop, doors · 1-5 hotbar · R reload · I inventory"
     : "WASD or arrows to move · Shift to sprint · E to search · left click to punch · right click to kick · find the way out before the clock runs out";   // what you have built: barricades (solid, zombies break them) and spike strips
   const solids = objs.filter((o) => o.solid && o.w > 0.01 && o.d > 0.01);
-  const stashBox = (st: Stash): { x: number; y: number; w: number; d: number } => st.box ?? ({ x: st.x - 0.3, y: st.y - 0.25, w: 0.6, d: 0.5 });
+  const stashBox = (st: Stash): { x: number; y: number; w: number; d: number } => {
+    if (st.box) return st.box;
+    const art = stashArt(st.kind, st.id), [w, d] = art ? RS[art]! : [0.6, 0.5];
+    return { x: st.x - Math.max(0.6, w) / 2, y: st.y - Math.max(0.5, d) / 2, w: Math.max(0.6, w), d: Math.max(0.5, d) };
+  };
 
   // ---- collision: the player's circle pushed out of every box and circle it overlaps (it slides along them)
   function resolve(px: number, py: number, rad = R): [number, number] {
@@ -478,7 +505,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     spr = s;
     dressMe();
   }).catch(() => undefined),
-    zombieSprites(220).then(async (s) => { zspr = s; zArt = true; await setWear(s, { damage: 45, dirt: 80 }).catch(() => undefined); }).catch(() => spritesFor({ body: 0 }).then((s) => { zspr = s; })).catch(() => undefined), loadCars().catch(() => undefined), startRaid]).then(() => undefined);
+    zombieSprites(220).then(async (s) => { zspr = s; zArt = true; await setWear(s, { damage: 45, dirt: 80 }).catch(() => undefined); }).catch(() => spritesFor({ body: 0 }).then((s) => { zspr = s; })).catch(() => undefined), loadCars().catch(() => undefined), loadObjects().catch(() => undefined), startRaid]).then(() => undefined);
   const bag: Item[] = [];
   const bagKg = (): number => bag.reduce((t, i) => t + i.kg, 0);
   let open: { st: Stash; t: number } | null = null, inZone: { z: Zone; t: number } | null = null;
@@ -1809,10 +1836,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }
     const items: Drawn[] = [];
     for (const o of objs) if (o.w > 0.01 && o.d > 0.01 && near(o.x + o.w / 2, o.y + o.d / 2, Math.max(o.w, o.d))) {
-      const h = (HEIGHT[o.kind] ?? 1) * (o.tall ? 2 : 1);
-      items.push({ x0: o.x, y0: o.y, x1: o.x + o.w, y1: o.y + o.d, draw: () => drawObj(o, now), tall: h >= 1.25 && o.kind !== "lamp", h });
+      const h = o.prop ? RS[o.prop]![2] : (HEIGHT[o.kind] ?? 1) * (o.tall ? 2 : 1);
+      items.push({ x0: o.x, y0: o.y, x1: o.x + o.w, y1: o.y + o.d, draw: () => drawObj(o, now), tall: h >= 1.25 && o.kind !== "lamp" && !o.fade, h });
     }
-    for (const s of stashes) if (near(s.x, s.y) && s.kind !== "car") { const b = stashBox(s); items.push({ x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.d, draw: () => drawStash(s, now) }); }
+    for (const s of stashes) if (near(s.x, s.y) && s.kind !== "car") { const b = stashBox(s), art = stashArt(s.kind, s.id), sh = art ? RS[art]![2] : 0.6; items.push({ x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.d, draw: () => drawStash(s, now), tall: sh >= 1.25, h: sh }); }
     for (const bd of builds) if (near(bd.x, bd.y)) items.push({ x0: bd.x, y0: bd.y, x1: bd.x + bd.w, y1: bd.y + bd.d, draw: () => drawBuild(bd, now), tall: bd.solid, h: bd.solid ? 1.1 : 0.2 });
     const meItem: Drawn = { x0: me.x - 0.2, y0: me.y - 0.2, x1: me.x + 0.2, y1: me.y + 0.2, draw: () => drawMe(now) };
     items.push(meItem);
@@ -1902,6 +1929,13 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       box(ctx, { x, y, w, d, h, z, top, ...(side ? { side } : {}), ...(front ? { front } : {}) } as Thing);
     };
     const x1 = o.x + o.w, y1 = o.y + o.d;
+    if (o.kind === "prop") {
+      if (!o.prop) return;   // (a collider drawn by another prop)
+      // a roof you walk under (the canopy) fades while you, or anyone near you, are under or behind it
+      const under = o.fade && [me, ...peers.values()].some((q) => q.x > o.x - 1.2 && q.x < x1 + 0.3 && q.y > o.y - 1.6 && q.y < y1 + 0.3);
+      if (!drawObject(ctx, `props.rs_${o.prop}`, o.x + o.w / 2, o.y + o.d / 2, { TW, TH: TW / 2, ZH: TW * 0.56 }, under ? { alpha: 0.32 } : {})) T("#6d7378", Math.min(1, RS[o.prop]![2]));
+      return;
+    }
     switch (o.kind) {
       case "wall": {
         T("#4f4a46", 1.6, 0, { side: "#45403c", front: "#3b3734" });
@@ -2221,9 +2255,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const b = stashBox(s);
     const col = s.kind === "safe" ? "#4a4f57" : s.kind === "locker" ? "#5b6f86" : s.kind === "bag" ? "#3b4a2f" : s.kind === "toolbox" ? "#b33a2c"
       : s.kind === "shelf" ? "#3a6aa0" : s.kind === "desk" ? "#5a3e24" : s.kind === "cabinet" ? "#8a9096" : "#8a6234";
-    const h = s.kind === "locker" ? 1.5 : s.kind === "safe" ? 0.8 : s.kind === "bag" ? 0.35 : s.kind === "toolbox" ? 0.4 : s.kind === "shelf" ? 0.35 : s.kind === "desk" ? 0.7 : s.kind === "cabinet" ? 1.2 : 0.6;
-    const empty = emptyStash(s);
-    box(ctx, { x: b.x, y: b.y, w: b.w, d: b.d, h, top: empty ? "#3a3a3a" : col } as Thing);
+    const h = stashArt(s.kind, s.id) ? RS[stashArt(s.kind, s.id)!]![2] : s.kind === "locker" ? 1.5 : s.kind === "safe" ? 0.8 : s.kind === "bag" ? 0.35 : s.kind === "toolbox" ? 0.4 : s.kind === "shelf" ? 0.35 : s.kind === "desk" ? 0.7 : s.kind === "cabinet" ? 1.2 : 0.6;
+    const empty = emptyStash(s), art = stashArt(s.kind, s.id);
+    // its picture (dimmed once it is empty), or a plain box until that loads
+    if (!art || !drawObject(ctx, `props.rs_${art}`, s.x, s.y, { TW, TH: TW / 2, ZH: TW * 0.56 }, empty ? { alpha: 0.55 } : {}))
+      box(ctx, { x: b.x, y: b.y, w: b.w, d: b.d, h, top: empty ? "#3a3a3a" : col } as Thing);
     if ((srv || waves) && searching?.st === s) {
       const [gx, gy] = P(s.x, s.y, h + 0.55), f = Math.min(1, searching.t / SEARCH_S);
       ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.5)"; ctx.beginPath(); ctx.arc(gx, gy, 11, 0, Math.PI * 2); ctx.stroke();

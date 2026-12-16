@@ -1,0 +1,145 @@
+{
+  "width": 12,
+  "depth": 10,
+  "spawn": [
+    5,
+    9
+  ],
+  "objects": [
+    {
+      "id": "props.rs_loading_bay",
+      "x": 2,
+      "y": 0.9
+    },
+    {
+      "id": "props.rs_service_door",
+      "x": 4.8,
+      "y": 0.65
+    },
+    {
+      "id": "props.rs_medical_locker",
+      "x": 6,
+      "y": 0.8
+    },
+    {
+      "id": "props.rs_soda_machine",
+      "x": 7.5,
+      "y": 0.9
+    },
+    {
+      "id": "props.rs_snacks_machine",
+      "x": 8.6,
+      "y": 0.9
+    },
+    {
+      "id": "props.rs_ice_chest",
+      "x": 10.5,
+      "y": 0.9
+    },
+    {
+      "id": "props.rs_supply_crate",
+      "x": 1,
+      "y": 2.4
+    },
+    {
+      "id": "props.rs_cargo_crate",
+      "x": 2.3,
+      "y": 2.4
+    },
+    {
+      "id": "props.rs_pallet",
+      "x": 1,
+      "y": 3.5
+    },
+    {
+      "id": "props.rs_toolbox",
+      "x": 2.5,
+      "y": 3.4
+    },
+    {
+      "id": "props.rs_produce_bin",
+      "x": 7,
+      "y": 3.5
+    },
+    {
+      "id": "props.rs_apples_bin",
+      "x": 8.3,
+      "y": 3.5
+    },
+    {
+      "id": "props.rs_oranges_bin",
+      "x": 9.6,
+      "y": 3.5
+    },
+    {
+      "id": "props.rs_checkout",
+      "x": 10.3,
+      "y": 5.4
+    },
+    {
+      "id": "props.rs_fuel_sign",
+      "x": 1,
+      "y": 7
+    },
+    {
+      "id": "props.rs_fuel_pump",
+      "x": 3,
+      "y": 7.2
+    },
+    {
+      "id": "props.rs_fuel_pump",
+      "x": 5.7,
+      "y": 7.2
+    },
+    {
+      "id": "props.rs_canopy",
+      "x": 4.4,
+      "y": 6.25
+    },
+    {
+      "id": "props.rs_road_block",
+      "x": 10.6,
+      "y": 8.8
+    },
+    {
+      "id": "props.rs_hazard_block",
+      "x": 8,
+      "y": 8.8
+    },
+    {
+      "id": "props.rs_medkit",
+      "x": 9.3,
+      "y": 8
+    },
+    {
+      "id": "props.rs_water_bottle",
+      "x": 6.5,
+      "y": 5
+    },
+    {
+      "id": "props.rs_yard_panel",
+      "x": 1.2,
+      "y": 0.1
+    },
+    {
+      "id": "props.rs_yard_panel",
+      "x": 3.5999999999999996,
+      "y": 0.1
+    },
+    {
+      "id": "props.rs_yard_panel",
+      "x": 6,
+      "y": 0.1
+    },
+    {
+      "id": "props.rs_yard_panel",
+      "x": 8.399999999999999,
+      "y": 0.1
+    },
+    {
+      "id": "props.rs_yard_panel",
+      "x": 10.799999999999999,
+      "y": 0.1
+    }
+  ]
+}
