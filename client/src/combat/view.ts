@@ -230,8 +230,8 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     // a combat clip, when one is playing and the body has its art (the punch returns to standing; the fall is held)
     let clipped = false;
     if (l.spr && l.clip) {
-      const f = (now - l.clip.t0) / 1000 * CLIP_FPS;
-      if (l.clip.kind === "punch" && f >= CLIP_INFO.punch.frames) l.clip = null;
+      const f = (now - l.clip.t0) / 1000 * CLIP_INFO[l.clip.kind].fps;
+      if (l.clip.kind !== "death" && f >= CLIP_INFO[l.clip.kind].frames) l.clip = null;   // (punch and hurt end standing)
       else clipped = drawClip(ctx, l.spr, l.clip.kind, u.facing, f, px, py - h + TH * 0.05, h);
     }
     if (l.spr && !clipped) {
@@ -469,18 +469,20 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
         if (clip) { lu.clip = { kind: "punch", t0: performance.now() }; await sleep(CLIP_INFO.punch.impact / CLIP_FPS * 1000); }
         else await tween(160, (k) => { lu.lunge = k; });
         play("no");
-        lt.shake = 1;
+        // the hit reaction when they stay up and the body has it; else a shake
+        const hurtClip = !e.killed && !!lt.spr?.clips?.hurt;
+        if (hurtClip) lt.clip = { kind: "hurt", t0: performance.now() }; else lt.shake = 1;
         if (e.toHealth) float(t, `-${e.toHealth}`, "#ff6b5e", true);
         if (e.toArmour) float(t, e.toHealth ? `-${e.toArmour} armour` : `-${e.toArmour}`, "#a9c8ea", !e.toHealth, 120);
         if (e.toArmour && !e.toHealth) float(t, "armour", "#a9c8ea", false, 160);
         if (e.tired) float(u, "tired", "#e8c35a", false);
         refresh();
-        await tween(200, (k) => { if (!clip) lu.lunge = 1 - k; lt.shake = 1 - k; });
+        await tween(200, (k) => { if (!clip) lu.lunge = 1 - k; if (!hurtClip) lt.shake = 1 - k; });
         lu.lunge = 0; lt.shake = 0;
-        if (clip) await sleep(Math.max(0, 750 - (CLIP_INFO.punch.impact / CLIP_FPS * 1000) - 200));
+        if (clip || hurtClip) await sleep(Math.max(0, Math.max(clip ? 750 - CLIP_INFO.punch.impact / CLIP_FPS * 1000 : 0, hurtClip ? CLIP_INFO.hurt.frames / CLIP_INFO.hurt.fps * 1000 : 0) - 200));
         if (e.killed) {
           // the fall clip, held on its last frame; else a tilt
-          if (lt.spr?.clips?.death) { lt.clip = { kind: "death", t0: performance.now() }; await sleep(CLIP_INFO.death.frames / CLIP_FPS * 1000); }
+          if (lt.spr?.clips?.death) { lt.clip = { kind: "death", t0: performance.now() }; await sleep(CLIP_INFO.death.frames / CLIP_INFO.death.fps * 1000); }
           else await tween(500, (k) => { lt.fall = k; });
           float(t, "KO", "#ffffff", true);
         }
