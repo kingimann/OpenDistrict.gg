@@ -3,6 +3,7 @@
 // from the game server in tiles (the slippy-map grid), each tile one request, cached, so the map loads as the player
 // moves and old tiles are reused. Pan with a drag (with inertia), zoom with the wheel, a pinch, a double tap or +/-,
 // tap a building to select it.
+import type { RaidZone } from "./raidzones.js";
 import { getBlock, getPublic, post } from "./api.js";
 import { TILE, boundsOf, inRing, latToY, lonToX, project, tileBox, xToLon, yToLat, type Bounds } from "./geo.js";
 import { STREET_Z, Street, drawPerson, isVehicle, type Person, type TileInfo } from "./street.js";
@@ -905,6 +906,7 @@ export class GameMap {
       ctx.stroke();
     }
     this.drawLoading();
+    this.drawRaidZones();
     this.drawPlaces();
     this.drawJourney();
     this.moveLabelsOffMarker();
@@ -1165,6 +1167,62 @@ export class GameMap {
   }
   onPlace(f: (p: MapPlace) => void): void {
     this.placeListeners.push(f);
+  }
+  // Raid zones (raidzones.ts): neighbourhoods lit up on the map, a glowing outline and a name; tap one to raid it.
+  private raidZones: RaidZone[] = [];
+  private zoneCount = new Map<number, number>();   // players raiding each zone now (presence)
+  setZoneCounts(c: Map<number, number>): void { this.zoneCount = c; this.dirty = true; }
+  private zoneDrawn: Array<{ x: number; y: number; r: number; zone: RaidZone }> = [];
+  private readonly zoneListeners: Array<(z: RaidZone) => void> = [];
+  setRaidZones(list: RaidZone[]): void {
+    this.raidZones = list;
+    this.dirty = true;
+  }
+  onRaidZone(f: (z: RaidZone) => void): void {
+    this.zoneListeners.push(f);
+  }
+  private drawRaidZones(): void {
+    this.zoneDrawn = [];
+    if (this.zoom < 11 || this.raidZones.length === 0) return;
+    const ctx = this.ctx, now = performance.now(), pulse = 0.5 + 0.5 * Math.sin(now / 600);
+    for (const z of this.raidZones) {
+      const cx = this.sx(lonToX(z.lon)), cy = this.sy(latToY(z.lat));
+      const rpx = Math.abs(this.sx(lonToX(z.lon + z.radius / (111320 * Math.cos(z.lat * Math.PI / 180)))) - cx);
+      if (cx < -rpx - 40 || cy < -rpx - 40 || cx > this.width + rpx + 40 || cy > this.height + rpx + 40) continue;
+      const col = z.danger >= 3 ? [255, 92, 92] : z.danger === 2 ? [255, 160, 70] : [255, 205, 90];
+      const rgba = (a: number): string => `rgba(${col[0]},${col[1]},${col[2]},${a})`;
+      // the outline: a wandering ring through its 16 radius factors (a smooth closed curve)
+      const pts = z.shape.map((f, n) => { const a = (n / z.shape.length) * Math.PI * 2; return [cx + Math.cos(a) * rpx * f, cy + Math.sin(a) * rpx * f * 0.92] as [number, number]; });
+      ctx.save();
+      ctx.beginPath();
+      for (let n = 0; n <= pts.length; n++) {
+        const p0 = pts[n % pts.length]!, p1 = pts[(n + 1) % pts.length]!, mx = (p0[0] + p1[0]) / 2, my = (p0[1] + p1[1]) / 2;
+        if (n === 0) ctx.moveTo(mx, my); else ctx.quadraticCurveTo(p0[0], p0[1], mx, my);
+      }
+      ctx.closePath();
+      const g = ctx.createRadialGradient(cx, cy, rpx * 0.1, cx, cy, rpx * 1.1);
+      g.addColorStop(0, rgba(0.06)); g.addColorStop(0.7, rgba(0.14)); g.addColorStop(1, rgba(0.26));
+      ctx.fillStyle = g; ctx.fill();
+      ctx.shadowColor = rgba(0.9); ctx.shadowBlur = 14 + pulse * 10;
+      ctx.lineWidth = 2.5; ctx.setLineDash([10, 7]); ctx.lineDashOffset = -now / 60; ctx.strokeStyle = rgba(0.75 + pulse * 0.25); ctx.stroke();
+      ctx.restore();
+      // its name and danger, on a frosted chip
+      if (this.zoom >= 12.5) {
+        const label = `${z.name}`, stars = "★".repeat(z.danger) + "☆".repeat(3 - z.danger);
+        ctx.save();
+        ctx.font = "700 13px Inter, 'Segoe UI', system-ui, sans-serif";
+        const w = Math.max(ctx.measureText(label).width, 70) + 26;
+        ctx.fillStyle = "rgba(20,26,36,.78)"; ctx.strokeStyle = rgba(0.8); ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.roundRect(cx - w / 2, cy - 26, w, 42, 12); ctx.fill(); ctx.stroke();
+        ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.fillText(label, cx, cy - 8);
+        const n = this.zoneCount.get(z.id);
+        ctx.font = "700 11px Inter, 'Segoe UI', system-ui, sans-serif"; ctx.fillStyle = rgba(1); ctx.fillText(`${stars}  ·  ${n === undefined ? "RAID ZONE" : `👥 ${n} INSIDE`}`, cx, cy + 9);
+        ctx.restore();
+      }
+      this.zoneDrawn.push({ x: cx, y: cy, r: rpx, zone: z });
+    }
+    if (this.zoneDrawn.length) this.dirty = true;   // (the outline moves: keep drawing)
+    this.canvas.dataset.zones = JSON.stringify(this.zoneDrawn.map((d) => ({ id: d.zone.id, name: d.zone.name, x: Math.round(d.x), y: Math.round(d.y), r: Math.round(d.r) })));
   }
   // Places from zoom 14; close in, each its own marker; further out, ones that would overlap gather into a group.
   private drawPlaces(): void {
@@ -1887,6 +1945,9 @@ export class GameMap {
           lastTapAt = { x: e.clientX, y: e.clientY };
           // a place's marker under the finger (or a group of them: zoom in on it)
           const pl = this.placeAt(e.clientX, e.clientY);
+          // no marker there: a raid zone under the finger (its label, or anywhere inside it close in)
+          const zn = pl ? null : this.zoneDrawn.find((d) => Math.hypot(d.x - e.clientX, d.y - e.clientY) < Math.max(34, this.zoom >= 15 ? 0 : d.r * 0.9));
+          if (zn) { drag = null; this.canvas.dataset.tap = `zone ${zn.zone.id}`; for (const f of this.zoneListeners) f(zn.zone); this.changed(); return; }
           if (pl) {
             drag = null;
             if (pl.group) {

@@ -143,6 +143,12 @@ function groundPic(id: string): HTMLImageElement | null {
 // the surface at a tile (as groundAt's colours: the street, the roads, gravel, the car park, concrete, the rooms' floors)
 function surfaceAt(x: number, y: number): string | null {
   if (MAP === "farm") return farmSurface(x, y);
+  if (MAP === "district") {
+    if (x >= N + 4) { const rm = SCENE.rooms.find((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.d); return rm ? rm.floor : null; }
+    if (x < -3 || y < -3 || x >= N + 3 || y >= N + 3) return null;
+    if (inRoad(x, y)) return ((Math.floor(x / 2) * 7 + Math.floor(y / 2) * 13) % 6) === 0 ? "cracked_asphalt" : "asphalt";
+    return inWalk(x, y) ? "sidewalk" : (x + y) % 9 === 0 ? "cracked_asphalt" : "concrete";
+  }
   if (MAP === "place") { const b = blueprintOf(PLACE.kind); return x >= PX0 && x < PX0 + b.w && y >= PY0 && y < PY0 + b.d ? b.floor : y >= PY0 + b.d && y < PY0 + b.d + 3 && x >= PX0 - 2 && x < PX0 + b.w + 2 ? "sidewalk" : null; }
   const block = ((Math.floor(x / 2) * 7 + Math.floor(y / 2) * 13) % 6) === 0;
   if (x >= N + 4) {
@@ -158,7 +164,7 @@ function surfaceAt(x: number, y: number): string | null {
 // ---- Maps (owner: "so what do you need to create different types of maps"): the yard, and the countryside built from
 // the District kit (client/art/district). Every map has the server's stash spots in the same order and kinds (086, 087:
 // 18 spots, 6 cars, the 7 rooms' insides): only where they stand differs, so a new map needs no server change.
-export type MapId = "yard" | "farm" | "place";
+export type MapId = "yard" | "farm" | "place" | "district";
 let MAP: MapId = "yard";
 // ---- Exploring a place on the city map (owner: "making the map clickable ... user click places explore it, find
 // stuff"; chose: walk inside; loot, hidden secrets, danger, jobs and people). A place's inside is laid out from its
@@ -235,8 +241,23 @@ const blueprintOf = (kind: string): Blueprint => BLUEPRINTS[["shop", "food", "pa
 const PX0 = 4, PY0 = 4;   // where the building stands in the scene
 const placeSeed = (): number => (PLACE.id * 2654435761) >>> 0;
 const hasSecret = (): boolean => placeSeed() % 10 < 7;
+// ---- Raiding a neighbourhood (owner: "random parts of the map that's highlighted that you can raid", "a neighborhood or
+// an area", "allow user to raid solo or with a party"): a raid zone on the city map (raidzones.ts) is a neighbourhood:
+// two streets crossing, four blocks of buildings (the near ones seen from behind), alleys behind them, parked cars,
+// four buildings you can walk into (their insides: the place blueprints above), police on the streets, a passer-by
+// with a favour, a hidden stash. Its stash spots share out the server's 44 by kind (cars on the street, crates and bags
+// in the alleys, each inside's own), so it is a raid on the server like the yard: what you carry out is yours.
+export interface DistrictRef { id: number; name: string; danger: number }
+let DISTRICT: DistrictRef = { id: 0, name: "", danger: 1 };
+const districtSeed = (): number => (DISTRICT.id * 2246822519) >>> 0;
+type Spot = [number, number, StashKind, string, { x: number; y: number; w: number; d: number }?];
+const SCENE: { spots: Spot[]; guards: Array<[number, number]>; rooms: Room[]; npc: { x: number; y: number; who: string; role: string; lines: Blueprint["lines"] } | null } = { spots: [], guards: [], rooms: [], npc: null };
+const roomsNow = (): Room[] => (MAP === "district" ? SCENE.rooms : ROOMS);
+const ROAD_A = 20, ROAD_B = 24;   // the roads: x and y from 20 to 24 (a crossing in the middle), pavements 2 m either side
+const inRoad = (x: number, y: number): boolean => (x >= ROAD_A && x < ROAD_B) || (y >= ROAD_A && y < ROAD_B);
+const inWalk = (x: number, y: number): boolean => !inRoad(x, y) && ((x >= ROAD_A - 2 && x < ROAD_B + 2) || (y >= ROAD_A - 2 && y < ROAD_B + 2));
 export const MAP_NAMES: Record<MapId, { raid: string; waves: string }> = {
-  yard: { raid: "Night shift · the yard", waves: "Hold the yard" }, farm: { raid: "Dusk · the countryside", waves: "Hold the farm" }, place: { raid: "Exploring", waves: "Hold the place" },
+  yard: { raid: "Night shift · the yard", waves: "Hold the yard" }, farm: { raid: "Dusk · the countryside", waves: "Hold the farm" }, place: { raid: "Exploring", waves: "Hold the place" }, district: { raid: "Raiding", waves: "Hold the streets" },
 };
 // the District and City Kit pictures the farm uses: footprint (metres, x along, y across) and real height
 const DP: Record<string, [number, number, number]> = {
@@ -323,7 +344,7 @@ const ROOMS: Room[] = [
     spots: [[1.6, 1.05, "shelf", "Shelves"], [3.7, 0.45, "crate", "Crate"]] },
 ];
 const rectDist = (b: { x: number; y: number; w: number; d: number }, x: number, y: number): number => Math.hypot(Math.max(b.x - x, 0, x - (b.x + b.w)), Math.max(b.y - y, 0, y - (b.y + b.d)));
-const roomAt = (x: number, y: number): Room | null => (x < N + 4 ? null : ROOMS.find((r) => x >= r.x - 0.5 && x <= r.x + r.w + 0.5 && y >= r.y - 0.5 && y <= r.y + r.d + 0.5) ?? null);
+const roomAt = (x: number, y: number): Room | null => (x < N + 4 ? null : roomsNow().find((r) => x >= r.x - 0.5 && x <= r.x + r.w + 0.5 && y >= r.y - 0.5 && y <= r.y + r.d + 0.5) ?? null);
 interface Door { x: number; y: number; to: [number, number]; label: string }
 // a place's stash spots in the server's order: its own where the blueprint puts them (the hidden one too), every
 // other one far away (never reached, never drawn)
@@ -345,6 +366,7 @@ function placeSpots(): Array<[number, number, StashKind, string, { x: number; y:
 function allSpots(): Array<[number, number, StashKind, string, { x: number; y: number; w: number; d: number }?]> {
   const out: Array<[number, number, StashKind, string, { x: number; y: number; w: number; d: number }?]> = SPOTS.map((q, i) => (MAP === "farm" ? [FARM_SPOTS[i]![0], FARM_SPOTS[i]![1], q[2], q[3]] : [...q]));
   if (MAP === "place") return placeSpots();
+  if (MAP === "district") return SCENE.spots;
   if (MAP === "farm") for (const [x, y] of FARM_CARS) out.push([x + 0.9, y + 1.7, "car", "Car", { x, y, w: 1.8, d: 3.4 }]);
   else for (const [y, k] of CAR_SPOTS) { const x = 2.3 + k! * 2.9; out.push([x + 0.9, y! + 1.7, "car", "Car", { x, y: y!, w: 1.8, d: 3.4 }]); }
   for (const rm of ROOMS) for (const [ox, oy, k, l] of rm.spots) {
@@ -360,7 +382,7 @@ const inLot = (x: number, y: number): boolean => x <= 17.2 && y >= 21;         /
 const shadeCol = (hex: string): string => { const n = parseInt(hex.slice(1), 16); const f = (v: number): string => Math.min(255, Math.round(v * 0.82 + 20)).toString(16).padStart(2, "0"); return `#${f(n >> 16)}${f((n >> 8) & 255)}${f(n & 255)}`; };
 function groundAt(x: number, y: number): string | null {
   if (MAP === "farm" && x < N + 4) return farmGround(x, y);
-  if (MAP === "place") return surfaceAt(x, y) ? ((x + y) % 2 ? "#3b3f46" : "#3f434a") : null;
+  if (MAP === "place" || MAP === "district") return surfaceAt(x, y) ? ((x + y) % 2 ? "#3b3f46" : "#3f434a") : null;
   const v = (x * 7 + y * 13) % 5 === 0, alt = (x + y) % 2 === 1;
   if (x >= N + 4) {
     const rm = ROOMS.find((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.d);
@@ -378,6 +400,7 @@ function buildYard(seed: number): { objs: Obj[]; stashes: Stash[]; zones: Zone[]
   let s = 1;
   const add = (x: number, y: number, w: number, d: number, kind: Kind, extra: Partial<Obj> = {}): void => { objs.push({ x, y, w, d, kind, seed: s++, solid: true, ...extra }); };
   if (MAP === "place") return buildPlace(objs, add, seed);
+  if (MAP === "district") return buildDistrict(objs, add, seed);
   const farm = MAP === "farm" ? layFarm(add) : null;
   // the edge: a chain-link fence north and west, a wall south and east; gaps where the ways out are
   if (!farm) for (let i = 0; i < N; i++) {
@@ -497,6 +520,101 @@ function buildPlace(objs: Obj[], add: (x: number, y: number, w: number, d: numbe
   return { objs, stashes, zones: [{ x: x0 + b.door, y: y1 + 1.0, r: 0.9, name: "Front door" }], spawn: [x0 + b.door, y1 - 0.8], decor, doors: [] };
 }
 
+// The neighbourhood (MAP "district"). Buildings: [registry id, footprint w, d, height, x, y (centre), front: "s" (toward
+// the camera, the far blocks) or "n" (the near blocks, seen from behind), the blueprint inside or ""]
+const D_BUILD: Array<[string, number, number, number, number, number, "s" | "n", string]> = [
+  ["city.diner", 6, 4, 6, 5.5, 15.6, "s", "food"], ["city.bank", 8, 5, 8, 13.6, 15.1, "s", "bank"],
+  ["city.pawn_shop", 5, 4, 6, 29.6, 15.6, "s", ""], ["city.clinic", 6, 5, 8, 36.6, 15.1, "s", "hospital"],
+  ["district.shop-rear", 6, 4, 6, 5.5, 28.4, "n", ""], ["district.supermarket-rear", 10, 6, 8, 13.2, 29.4, "n", ""],
+  ["district.garage-rear", 5, 4, 5, 29.4, 28.4, "n", "garage"], ["district.apartment-rear", 7, 5, 10, 37, 28.9, "n", ""],
+];
+function buildDistrict(objs: Obj[], add: (x: number, y: number, w: number, d: number, kind: Kind, extra?: Partial<Obj>) => void, seed: number): { objs: Obj[]; stashes: Stash[]; zones: Zone[]; spawn: [number, number]; decor: Decor[]; doors: Door[] } {
+  const r0 = rng(districtSeed()), doors: Door[] = [];
+  // the server's spots by kind, handed out as the neighbourhood asks for them
+  const pools = new Map<string, number[]>();
+  SPOT_KIND.forEach((k, i) => { const l = pools.get(k) ?? []; l.push(i + 1); pools.set(k, l); });
+  const spots: Spot[] = SPOT_KIND.map((k, i) => [-300 - i * 3, -300, k as StashKind, k[0]!.toUpperCase() + k.slice(1)]);
+  const take = (kind: string, x: number, y: number, label?: string, box?: { x: number; y: number; w: number; d: number }): boolean => {
+    const n = pools.get(kind)?.shift();
+    if (!n) return false;
+    spots[n - 1] = [x, y, kind as StashKind, label ?? (kind[0]!.toUpperCase() + kind.slice(1)), ...(box ? [box] : [])] as Spot;
+    return true;
+  };
+  const put = (id: string, cx: number, cy: number, w: number, d: number, h: number, extra: Partial<Obj> = {}): void => add(cx - w / 2, cy - d / 2, w, d, "prop", { prop: id, ph: h, ...extra });
+  // the hidden stash first (a safe, in an alley corner), when this neighbourhood has one
+  const secretAt: [number, number] = [[2.2, 2.4], [41.6, 2.6], [2.4, 41.4], [41.4, 41.6]][districtSeed() % 4] as [number, number];
+  const secret = districtSeed() % 10 < 7 && take("safe", secretAt[0], secretAt[1], "hidden stash");
+  // buildings; the four you can walk into get a door on the street side and an inside off to the east
+  SCENE.rooms = []; SCENE.guards = [];
+  let ri = 0;
+  for (const [id, w, d, h, cx, cy, front, inside] of D_BUILD) {
+    put(id, cx, cy, w, d, h, { fade: true });
+    if (!inside) continue;
+    const bp = blueprintOf(inside), rx = 62, ry = 2 + ri * 14, outside: [number, number] = [cx, front === "s" ? cy + d / 2 + 0.55 : cy - d / 2 - 0.55];
+    const rm: Room = { name: id.replace(/^city\.|^district\.|-rear$/g, "").replace(/_/g, " "), x: rx, y: ry, w: bp.w, d: bp.d, floor: bp.floor, wall: "#5b6472", outside,
+      inside: [bp.door, bp.d - 1.2], exit: [bp.door, bp.d - 0.4], lights: [[bp.w / 2, bp.d / 2]], things: [], spots: [] };
+    SCENE.rooms.push(rm);
+    // its walls (tall at the back, low at the front), the wall between its rooms, its furniture, its stashes, its guards
+    const wall = rm.wall, x1 = rx + bp.w, y1 = ry + bp.d, gap = Math.round(bp.w * 0.42);
+    add(rx, ry - 0.2, bp.w, 0.2, "iwall", { col: wall }); add(rx - 0.2, ry - 0.2, 0.2, bp.d + 0.2, "iwall", { col: wall });
+    add(x1, ry - 0.2, 0.2, bp.d + 0.2, "iwall", { col: wall, low: true }); add(rx - 0.2, y1, bp.w + 0.4, 0.2, "iwall", { col: wall, low: true });
+    add(rx, ry + bp.split, gap - 0.8, 0.18, "iwall", { col: wall, low: true }); add(rx + gap + 0.8, ry + bp.split, bp.w - gap - 0.8, 0.18, "iwall", { col: wall, low: true });
+    for (const [pid, px, py, extra] of bp.props) {
+      const art = pid.startsWith("rs:") ? pid.slice(3) : pid, [pw, pd, ph] = pid.startsWith("rs:") ? RS[art]! : DP[pid]!;
+      add(rx + px - pw / 2, ry + py - pd / 2, pw, pd, "prop", { prop: art, ph, ...(extra ?? {}) });
+    }
+    for (const [cxx, cyy] of bp.cars ?? []) { const box = { x: rx + cxx - 0.9, y: ry + cyy - 1.7, w: 1.8, d: 3.4 }; add(box.x, box.y, box.w, box.d, "car"); take("car", box.x + 0.9, box.y + 1.7, "Car", box); }
+    for (const [n, sx, sy] of bp.spots) take(SPOT_KIND[n - 1]!, rx + sx, ry + sy);
+    for (const [gx, gy] of bp.guards) SCENE.guards.push([rx + gx, ry + gy]);
+    doors.push({ x: outside[0], y: outside[1], to: [rx + rm.inside[0], ry + rm.inside[1]], label: `Go into the ${rm.name}` });
+    doors.push({ x: rx + rm.exit[0], y: ry + rm.exit[1], to: [outside[0], outside[1] + (front === "s" ? 0.5 : -0.5)], label: "Back out to the street" });
+    ri++;
+  }
+  // parked cars along the kerbs (you can search them)
+  for (const [x, y, along] of [[3, 20.1, 1], [8.4, 20.1, 1], [13.8, 20.1, 1], [27.4, 22.1, 1], [33, 22.1, 1], [20.1, 31, 0]] as Array<[number, number, number]>) {
+    const box = along ? { x, y, w: 3.4, d: 1.8 } : { x, y, w: 1.8, d: 3.4 };
+    add(box.x, box.y, box.w, box.d, "car");
+    take("car", box.x + box.w / 2, box.y + box.d / 2, "Car", box);
+  }
+  // the alleys behind the buildings: skips, crates and bags to search
+  for (const [x, y] of [[4, 9.5], [12, 10.5], [30, 9.5], [38, 10.5], [6, 36], [14, 37.5], [31, 36.5], [39, 38]] as Array<[number, number]>) add(x - 1, y - 0.6, 2, 1.2, "skip");
+  for (const [k, x, y] of [["crate", 7, 6], ["crate", 15, 7], ["crate", 33, 6], ["crate", 40.5, 7], ["crate", 3, 37.6], ["crate", 17, 39.5], ["crate", 34, 39], ["crate", 41, 36.6],
+    ["bag", 9.5, 9], ["bag", 35.5, 11.6], ["bag", 10, 40.2], ["bag", 28, 40], ["toolbox", 27.6, 8], ["toolbox", 16, 34.6], ["locker", 42.2, 12], ["locker", 2, 12.4]] as Array<[string, number, number]>) take(k, x, y);
+  // the street: lamps at the corners, trees along the pavements, a bus stop, benches, a hydrant
+  for (const [x, y] of [[18.6, 18.6], [25.4, 18.6], [18.6, 25.4], [25.4, 25.4], [9, 18.7], [34, 25.3], [18.7, 34], [25.3, 9]] as Array<[number, number]>) add(x - 0.12, y - 0.12, 0.24, 0.24, "lamp", { round: true });
+  for (const [x, y] of [[2, 18.8], [16, 18.8], [28, 18.8], [41, 18.8], [2, 25.2], [41, 25.2], [18.8, 4], [25.2, 40]] as Array<[number, number]>) put(r0() < 0.5 ? "city.oak" : "city.maple", x, y, 0.66, 0.66, 5);
+  put("city.bench", 30.5, 18.9, 2, 0.6, 0.9); put("city.bench", 11, 25.2, 2, 0.6, 0.9);
+  put("city.plant", 25.6, 14, 0.64, 0.64, 1.1);
+  // a passer-by at the bus stop: their keys are in one of the alley stashes; they know where the hidden stash is
+  SCENE.npc = { x: 27, y: 25.4, who: ["Jules", "Omar", "Tess", "Bo"][districtSeed() % 4]!, role: "waiting for the bus", lines: {
+    hi: `${DISTRICT.name}? Rough at night. I dropped my keys out back somewhere in the alleys. Find them for me?`, keys: "Try the bins and crates behind the shops.",
+    thanks: "My keys! Thanks. Listen: there's a stash hidden in one of the alley corners. Look for the glint.", tip: "The police walk the main street. Use the alleys.", after: "Stay out of the light." } };
+  add(SCENE.npc.x - 0.25, SCENE.npc.y - 0.25, 0.5, 0.5, "prop", { round: true });
+  // police on the streets: more the more dangerous the zone
+  for (const [x, y] of ([[10, 19.2], [30, 24.8], [19.2, 10], [24.8, 34], [36, 19.2]] as Array<[number, number]>).slice(0, 1 + DISTRICT.danger)) SCENE.guards.push([x, y]);
+  SCENE.spots = spots;
+  for (const o of objs) if (o.kind === "car") o.car = pickCar(o.w > o.d ? "lr" : "ll", o.seed * 13);
+  const r = rng(seed);
+  let sid = 1;
+  const stashes: Stash[] = spots.map(([x, y, kind, label, box]) => {
+    const pool = POOL[kind], n = 3 + Math.floor(r() * 3), items: Item[] = [];
+    for (let k = 0; k < n; k++) { const q = pool[Math.floor(r() * pool.length)]!; items.push({ ...q, id: sid++ }); }
+    const st: Stash = { id: sid++, x, y, kind, label, items, revealed: 0 };
+    if (box) st.box = box;
+    if (label === "hidden stash") st.secret = true;
+    return st;
+  });
+  void secret;
+  const decor: Decor[] = [];
+  for (let k = 0; k < 120; k++) { const x = 1 + r() * (N - 2), y = 1 + r() * (N - 2); decor.push({ x, y, kind: (["litter", "crack", "puddle", "oil", "litter"] as const)[k % 5]!, s: 0.4 + r() * 0.7 }); }
+  for (const [x, y] of [[21, 12], [23, 32], [10, 21], [34, 23]] as Array<[number, number]>) decor.push({ x, y, kind: "drain", s: 1 });
+  // the ways out: two of the four road ends; you come in at another
+  const ends: Array<[number, number, string]> = [[0.9, 22, "West end"], [43.1, 22, "East end"], [22, 0.9, "North end"], [22, 43.1, "South end"]];
+  const o = districtSeed() % 4, zones: Zone[] = [ends[(o + 1) % 4]!, ends[(o + 2) % 4]!].map(([x, y, name]) => ({ x, y, r: 1.4, name }));
+  const sp = ends[o]!, spawn: [number, number] = [sp[0] === 0.9 ? 2 : sp[0] === 43.1 ? 42 : sp[0], sp[1] === 0.9 ? 2 : sp[1] === 43.1 ? 42 : sp[1]];
+  return { objs, stashes, zones, spawn, decor, doors };
+}
+
 // The countryside (MAP "farm"): a lake with a pier (north west), a river across the middle with two bridges, a campsite
 // and a forest north of it; a farmyard (barn, garage, tractor, hay, containers) and a farmhouse (shed, trailer, garden)
 // south of it. Ways out: the jetty, the north track and the east track. Laid out the same for every player.
@@ -595,6 +713,7 @@ export interface ExtractHooks { look: KianLook; name: string; onClose(): void; o
   room?: LiveRoom | null; roomSeed?: string; party?: number;
   map?: MapId;   // which map (the yard unless "farm")
   place?: PlaceRef;   // exploring a place on the city map (its inside: MAP "place")
+  district?: DistrictRef;   // raiding a neighbourhood (a raid zone on the city map: MAP "district")
   onLobby?(): void }   // zombie mode: back to its lobby (another map or mode)
 // ---- zombie mode's shop: weapons (your punch hits harder and further), items, and base parts (all configurable)
 interface Weapon { id: string; label: string; icon: string; price: number; damage: number; reach: number; arc: number }
@@ -647,8 +766,9 @@ const BODY_S = 90;             // a fallen zombie lies this long (search its poc
 export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(): void; ready: Promise<void> } {
   injectStyles();
   // in a room, everyone builds the same yard (the room's seed); alone, a new one each time
-  MAP = hooks.place ? "place" : hooks.map === "farm" ? "farm" : "yard";
+  MAP = hooks.district ? "district" : hooks.place ? "place" : hooks.map === "farm" ? "farm" : "yard";
   if (hooks.place) PLACE = hooks.place;
+  if (hooks.district) DISTRICT = hooks.district;
   const seedOf = (t: string): number => { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return Math.abs(h) % 2 ** 31; };
   const { objs, stashes, zones, spawn, decor, doors } = buildYard(hooks.room ? seedOf(hooks.roomSeed ?? "yard") : Math.floor(Math.random() * 2 ** 31));
   // ---- zombie mode (owner, 2026-12-16: "do a zombie mode, where its endless zombie waves, where you can go to shop to buy
@@ -661,7 +781,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const duel = hooks.mode === "duel";
   const room = hooks.room ?? null;
   const ZZ = { ...Z };
-  if (MAP === "place") Object.assign(ZZ, { see: 3.5, lose: 7, chase: 2.0, damage: 12 });   // (guards: they notice you close by, and give up sooner)
+  if (MAP === "place" || MAP === "district") Object.assign(ZZ, { see: 3.5, lose: 7, chase: 2.0, damage: 12 });   // (guards: they notice you close by, and give up sooner)
   if (duel) { zones.length = 0; stashes.length = 0; }
   if (waves) {
     zones.length = 0;
@@ -710,7 +830,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   root.className = "xr";
   root.dataset.mode = hooks.mode ?? "raid";
   root.innerHTML = `<canvas></canvas>
-    <header class="xr-top"><div class="xr-title"><b>${hooks.mode === "waves" ? "Zombie mode" : hooks.mode === "duel" ? "Duel" : "Extraction"}</b><span>${hooks.mode === "waves" ? MAP_NAMES[hooks.map === "farm" ? "farm" : "yard"].waves : hooks.mode === "duel" ? "Fists only · first to knock the others out" : (hooks.place ? `Exploring · ${hooks.place.name.replace(/[<>&"]/g, "")}` : MAP_NAMES[hooks.map === "farm" ? "farm" : "yard"].raid)}</span><em class="xr-mp" id="xr-mp" hidden></em></div>
+    <header class="xr-top"><div class="xr-title"><b>${hooks.mode === "waves" ? "Zombie mode" : hooks.mode === "duel" ? "Duel" : "Extraction"}</b><span>${hooks.mode === "waves" ? MAP_NAMES[hooks.map === "farm" ? "farm" : "yard"].waves : hooks.mode === "duel" ? "Fists only · first to knock the others out" : (hooks.district ? `Raiding · ${hooks.district.name.replace(/[<>&"]/g, "")} ${"★".repeat(hooks.district.danger)}` : hooks.place ? `Exploring · ${hooks.place.name.replace(/[<>&"]/g, "")}` : MAP_NAMES[hooks.map === "farm" ? "farm" : "yard"].raid)}</span><em class="xr-mp" id="xr-mp" hidden></em></div>
       <div class="xr-clock" id="xr-clock">6:00</div><div class="xr-talk" id="xr-talk" hidden></div>
       <button type="button" class="xr-x" id="xr-close" aria-label="Leave">×</button></header>
     <div class="xr-bag" id="xr-bag"${hooks.mode === "waves" || hooks.mode === "duel" ? " hidden" : ""}></div><div class="xr-wave" id="xr-wave"${hooks.mode === "waves" || hooks.mode === "duel" ? "" : " hidden"}></div><div class="xr-shop" id="xr-shop" hidden></div><div class="xr-zbar" id="xr-zbar"${hooks.mode === "waves" ? "" : " hidden"}></div><div class="xr-zinv" id="xr-zinv" hidden></div><div class="xr-banner" id="xr-banner" hidden></div><div class="xr-break" id="xr-break" hidden></div><div class="xr-test" id="xr-test"${hooks.sandbox ? "" : " hidden"}></div>
@@ -787,15 +907,18 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   }
   // a place: the person inside (owner: "jobs and people"): they talk; their favour is to find their keys (in one of the
   // stashes); in return they tell you where the hidden stash is (or warn you about the guards)
-  const npc = MAP === "place" ? (() => {
+  const npc = MAP === "district" && SCENE.npc ? (() => {
+    const mine = stashes.filter((q) => q.x > 0 && q.x < N && !q.secret && q.kind !== "car");
+    return { ...SCENE.npc!, state: 0, row: 4, keysIn: mine.length ? mine[districtSeed() % mine.length]! : null as Stash | null };
+  })() : MAP === "place" ? (() => {
     const bp = blueprintOf(PLACE.kind), mine = stashes.filter((q) => q.x > 0 && !q.secret && q.kind !== "car");
     return { x: PX0 + bp.npc[0], y: PY0 + bp.npc[1], who: bp.who, role: bp.role, lines: bp.lines, state: PLACE.open ? 0 : -1, row: 4,
       keysIn: mine.length ? mine[placeSeed() % mine.length]! : null as Stash | null };
   })() : null;
   const npcSpr: { s: Sprites | null } = { s: null };
-  if (npc) void spritesFor({ body: placeSeed() % 2 } as KianLook).then((s2) => { npcSpr.s = s2; }).catch(() => undefined);
+  if (npc) void spritesFor({ body: (MAP === "district" ? districtSeed() : placeSeed()) % 2 } as KianLook).then((s2) => { npcSpr.s = s2; }).catch(() => undefined);
   const guardSpr: Array<Sprites | null> = [null, null];
-  if (MAP === "place") for (const b2 of [0, 1]) void spritesFor({ body: b2 } as KianLook).then((s2) => { guardSpr[b2] = s2; }).catch(() => undefined);
+  if (MAP === "place" || MAP === "district") for (const b2 of [0, 1]) void spritesFor({ body: b2 } as KianLook).then((s2) => { guardSpr[b2] = s2; }).catch(() => undefined);
   const nearNpc = (): boolean => !!npc && npc.state >= 0 && Math.hypot(npc.x - me.x, npc.y - me.y) < 1.4;
   function talk(): void {
     if (!npc) return;
@@ -832,7 +955,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     });
     srv!.onStash((inv, count) => { for (const [, v] of srvStash) if (v.inv === inv) v.count = count; });
   }).catch(() => { srv = null; }) : Promise.resolve();
-  if (!waves && !duel && MAP !== "place") for (let k = 0; k < ZZ.count; k++) spawnZed(spawn);
+  if (!waves && !duel && MAP !== "place" && MAP !== "district") for (let k = 0; k < ZZ.count; k++) spawnZed(spawn);
+  if (MAP === "district") for (const [gx, gy] of SCENE.guards) zs.push({ id: ++zid, x: gx, y: gy, hp: ZZ.hp, max: ZZ.hp, row: 0, walked: 0, state: "wander", t: zr() * 3, cd: 0, dir: [0, 0], kb: { x: 0, y: 0, t: 0 }, hitT: -9, stuckT: 0, lx: gx, ly: gy, guard: true });
   // a place: its guards in place of zombies (one more when it is closed: you broke in), on their rounds
   if (MAP === "place") {
     const bp = blueprintOf(PLACE.kind), posts = PLACE.open ? bp.guards : [...bp.guards, [bp.w * 0.5, bp.split - 1.6] as [number, number]];
@@ -954,7 +1078,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   let fadeT = -9;
   // the way out (owner: "make it hard to find extraction point"): one of the exits is open each raid, the others are
   // shut; nothing points at it until you have seen it yourself (within FIND_R); its flare shows from a little further
-  let timedOut = false, found = MAP === "place";   // (a place: the front door is where you came in)
+  let timedOut = false, found = MAP === "place" || MAP === "district";   // (a place: the front door is where you came in)
   function pickExit(seed: number): void { if (!zones.length) return; const keep = zones[Math.abs(seed) % zones.length]!; zones.splice(0, zones.length, keep); }
   pickExit(Math.floor(Math.random() * 1000));
   function goThrough(d: Door): void {
@@ -1076,7 +1200,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   function step(dt: number): void {
     if (over) return;
     if (waves) { if (guest()) { drawWaveHud(); drawBreak(); } else stepWaves(dt); if (live() && (syncT += dt) > 0.5) { syncT = 0; syncHeld(); } }
-    else if (!duel) { clock -= dt; if (clock <= 0) { clock = 0; timedOut = true; finish(false, MAP !== "place"); return; } }   // (owner: "if time runs out they die. and lose everything")
+    else if (!duel) { clock -= dt; if (clock <= 0) { clock = 0; timedOut = true; finish(false, MAP !== "place" && MAP !== "district"); return; } }   // (owner: "if time runs out they die. and lose everything")
     let sx = 0, sy = 0;
     if (keys.has("w") || keys.has("arrowup")) sy -= 1;
     if (keys.has("s") || keys.has("arrowdown")) sy += 1;
@@ -1237,7 +1361,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }
     // the dead fade away; a new one turns up now and then, far from you, while there are fewer than ZZ.count
     for (let i = zs.length - 1; i >= 0; i--) if (zs[i]!.state === "dead" && zs[i]!.t > BODY_S) zs.splice(i, 1);   // (the body lies a while: search it)
-    if (!waves && !duel && MAP !== "place" && zs.filter((z) => z.state !== "dead").length < ZZ.count + Math.min(4, peers.size * 2)) { respawnT += dt; if (respawnT >= ZZ.respawnS) { respawnT = 0; spawnZed([me.x, me.y]); } }
+    if (!waves && !duel && MAP !== "place" && MAP !== "district" && zs.filter((z) => z.state !== "dead").length < ZZ.count + Math.min(4, peers.size * 2)) { respawnT += dt; if (respawnT >= ZZ.respawnS) { respawnT = 0; spawnZed([me.x, me.y]); } }
     void now;
   }
   let downs = 0, knockouts = 0;
@@ -1271,7 +1395,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       }
       if (by) flash(`${by} knocked you out`);
       if (duel) { downs++; room?.send("s", stateMsg()); setTimeout(respawn, DUEL_BACK_S * 1000); return; }
-      if (MAP === "place") { flash("Caught! The guards throw you out"); setTimeout(() => { if (!over) finish(false, false); }, 1300); return; }   // (a place: caught loses what you found here, not everything)
+      if (MAP === "place" || MAP === "district") { flash("Caught! They throw you out"); setTimeout(() => { if (!over) finish(false, false); }, 1300); return; }   // (a place: caught loses what you found here, not everything)
       room?.send("s", stateMsg()); setTimeout(() => { if (!over) finish(false, true); }, 1300);
     }
   }
@@ -2167,6 +2291,16 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       return true;
     };
     for (const z of zs) if (z.state === "dead" && near(z.x, z.y)) decal(z.id % 2 ? "blood_pool" : "blood_spatter", z.x, z.y, 1.5, z.id % 4, Math.max(0, Math.min(1, z.t * 2, 1 - Math.max(0, z.t - (BODY_S - 2)) / 2)) * 0.8);
+    if (MAP === "district") {
+      const seg2 = (a: number, b: number, c: number, d: number, col: string, w: number, dash = 0): void => {
+        ctx.strokeStyle = col; ctx.lineWidth = w; ctx.setLineDash(dash ? [TW * dash, TW * dash] : []);
+        const [p1x, p1y] = P(a, b), [p2x, p2y] = P(c, d); ctx.beginPath(); ctx.moveTo(p1x, p1y); ctx.lineTo(p2x, p2y); ctx.stroke();
+      };
+      seg2(0, 22, ROAD_A - 1.5, 22, "rgba(240,210,90,.55)", 2, 0.5); seg2(ROAD_B + 1.5, 22, N, 22, "rgba(240,210,90,.55)", 2, 0.5);
+      seg2(22, 0, 22, ROAD_A - 1.5, "rgba(240,210,90,.55)", 2, 0.5); seg2(22, ROAD_B + 1.5, 22, N, "rgba(240,210,90,.55)", 2, 0.5);
+      ctx.setLineDash([]);
+      for (let k = 0; k < 6; k++) { ft(ctx, ROAD_A + 0.25 + k * 0.62, ROAD_B + 0.2, ROAD_A + 0.6 + k * 0.62, ROAD_B + 1.3, 0.002, "rgba(240,240,230,.4)"); ft(ctx, ROAD_A + 0.25 + k * 0.62, ROAD_A - 1.3, ROAD_A + 0.6 + k * 0.62, ROAD_A - 0.2, 0.002, "rgba(240,240,230,.4)"); }
+    }
     if (MAP === "yard") {
     // the roads' edges and middle lines, the car park's bays, zebra lines at the crossing, the rail line
     const seg = (a: number, b: number, c: number, d: number, col: string, w: number, dash = 0): void => {
@@ -2237,7 +2371,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(px, py, TW * rad * 0.7, TW * rad * 0.35, 0, 0, Math.PI * 2); ctx.fill();
     }
     // strip lights inside the rooms (cold white)
-    for (const rm of ROOMS) for (const [ox, oy] of rm.lights) {
+    for (const rm of roomsNow()) for (const [ox, oy] of rm.lights) {
       if (!near(rm.x + ox, rm.y + oy)) continue;
       const [px, py] = P(rm.x + ox, rm.y + oy), g = ctx.createRadialGradient(px, py, 0, px, py, TW * 2.2);
       const fl = (Math.floor(now / 90) * 7 + ox) % 41 === 0 ? 0.4 : 1;
@@ -2363,7 +2497,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (o.kind === "prop") {
       if (!o.prop) return;   // (a collider drawn by another prop)
       // a roof you walk under (the canopy) fades while you, or anyone near you, are under or behind it
-      const under = o.fade && [me, ...peers.values()].some((q) => q.x > o.x - 1.2 && q.x < x1 + 0.3 && q.y > o.y - 1.6 && q.y < y1 + 0.3);
+      // (a building fades the same way when you are behind it: further, the taller it is)
+      const reach = (o.ph ?? 0) > 3 ? (o.ph ?? 0) * 0.75 : 1.2;
+      const under = o.fade && [me, ...peers.values()].some((q) => q.x > o.x - reach && q.x < x1 + 0.3 && q.y > o.y - reach * 1.3 && q.y < y1 + 0.3);
       if (!drawObject(ctx, o.prop.includes(".") ? o.prop : `props.rs_${o.prop}`, o.x + o.w / 2, o.y + o.d / 2, { TW, TH: TW / 2, ZH: TW * 0.56 }, under ? { alpha: 0.32 } : {})) T("#6d7378", Math.min(1, o.ph ?? RS[o.prop]![2]));
       return;
     }
@@ -2772,7 +2908,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const sp = guardSpr[z.id % 2] ?? null, h = TW * 0.56 * 1.95, moving = z.state === "chase" || (z.state === "wander" && (z.dir[0] || z.dir[1]) !== 0);
       ctx.save(); ctx.globalAlpha = z.state === "dead" ? Math.max(0, 1 - Math.max(0, z.t - (BODY_S - 2)) / 2) : 1;
       ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.22, TW * 0.11, 0, 0, Math.PI * 2); ctx.fill();
-      figure(sp, px, py, h, z.row, moving, z.walked, now, z.state === "windup" ? (ZZ.windup - z.t) * 0.6 : t - (z.shoveT ?? -9) < 0.4 ? t - z.shoveT! : -1, z.state === "dead" ? z.t : -1, t - z.hitT, false, -1, "rgba(24,44,120,.42)");   // (a uniform: a dark blue tint)
+      figure(sp, px, py, h, z.row, moving, z.walked, now, z.state === "windup" ? (ZZ.windup - z.t) * 0.6 : t - (z.shoveT ?? -9) < 0.4 ? t - z.shoveT! : -1, z.state === "dead" ? z.t : -1, t - z.hitT, false, -1, "rgba(20,40,130,.55)");   // (a uniform: a dark blue tint)
       if (z.state !== "dead") {
         ctx.font = `800 ${Math.max(9, TW * 0.13)}px system-ui`; ctx.textAlign = "center"; ctx.fillStyle = "rgba(255,120,110,.95)"; ctx.fillText("GUARD", px, py - h - 4);
         if (z.state === "chase" || z.state === "windup") { ctx.fillStyle = "#ff5a4e"; ctx.font = `900 ${Math.max(14, TW * 0.26)}px system-ui`; ctx.fillText("!", px, py - h - 18); }
@@ -2837,11 +2973,13 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       miniBase = document.createElement("canvas"); miniBase.width = mini.width; miniBase.height = mini.height;
       const b = miniBase.getContext("2d")!;
       b.fillStyle = "#1a1d21"; b.fillRect(0, 0, mini.width, mini.height);
-      if (MAP === "farm") {
+      if (MAP === "district") {
+        b.fillStyle = "#24272b"; b.fillRect(ROAD_A * S, 0, (ROAD_B - ROAD_A) * S, mini.height); b.fillRect(0, ROAD_A * S, mini.width, (ROAD_B - ROAD_A) * S);
+      } else if (MAP === "farm") {
         b.fillStyle = "#24331f"; b.fillRect(0, 0, mini.width, mini.height);
         b.fillStyle = "#4a3f30"; b.fillRect(20 * S, 0, 2 * S, mini.height); b.fillRect(22 * S, 34 * S, mini.width, 2 * S);
       } else b.fillStyle = "#24272b", b.fillRect(0, ROAD_EW[0] * S, mini.width, (ROAD_EW[1] - ROAD_EW[0]) * S);
-      if (MAP !== "farm") b.fillRect(ROAD_NS[0] * S, 0, (ROAD_NS[1] - ROAD_NS[0]) * S, mini.height);
+      if (MAP === "yard") b.fillRect(ROAD_NS[0] * S, 0, (ROAD_NS[1] - ROAD_NS[0]) * S, mini.height);
       for (const o of objs) {
         if (o.kind === "lamp" || o.kind === "bollard" || (o.kind === "prop" && !o.prop && o.col !== "water") || o.ph !== undefined && o.ph >= 4 && o.w < 1) continue;
         if (o.col === "water") { b.fillStyle = "#2a5d7a"; b.fillRect(o.x * S, o.y * S, Math.max(1, o.w * S), Math.max(1, o.d * S)); continue; }

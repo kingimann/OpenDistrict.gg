@@ -1,6 +1,8 @@
 // OpenWar's browser client: sign-in, the HUD, the property panel and its actions, search, menu views, and live
 // updates from the event stream. All game rules run on the server; this file only shows its answers, typed with the
 // messages generated from the OkayScript server.
+import { Room, roomsAvailable, guestId } from "./room.js";
+import { zonesNear, metresTo, type RaidZone } from "./raidzones.js";
 import * as Api from "./api.js";
 import * as Email from "./emailauth.js";
 import { GameMap } from "./map.js";
@@ -2619,6 +2621,50 @@ async function loadPlaceKinds(): Promise<void> {
   applyPlaceKinds();
 }
 window.setInterval(() => void loadPlaces(), 1500);
+// Raid zones (raidzones.ts): the day's neighbourhoods to raid around you, kept on the map; tap one for its card
+let zonesKey = "", zoneOpen: RaidZone | null = null;
+window.setInterval(() => {
+  const at = map.characterAt() ?? (travel?.loc ? [travel.loc[0]!, travel.loc[1]!] as [number, number] : null);
+  if (!at) return;
+  const key = `${Math.round(at[0] * 200)},${Math.round(at[1] * 200)},${Math.floor(Date.now() / 86400000)}`;
+  if (key === zonesKey) return;
+  zonesKey = key;
+  const zs = zonesNear(at[0], at[1]);
+  map.setRaidZones(zs);
+  // count who is raiding the four nearest (each a presence room the raid tracks itself in: zc-<zone>, watched here)
+  const near = zs.map((z) => ({ z, d: metresTo(at, [z.lon, z.lat]) })).sort((a, b) => a.d - b.d).slice(0, 4).map((q) => q.z);
+  for (const [id, r] of zoneWatch) if (!near.some((z) => z.id === id)) { r.close(); zoneWatch.delete(id); }
+  if (roomsAvailable()) for (const z of near) if (!zoneWatch.has(z.id)) zoneWatch.set(z.id, new Room(`zc-${z.id}`, { id: guestId(), name: "watch" }, true));
+}, 2000);
+const zoneWatch = new Map<number, Room>();
+window.setInterval(() => {
+  if (!zoneWatch.size) return;
+  map.setZoneCounts(new Map([...zoneWatch].map(([id, r]) => [id, r.connected ? r.members.size : 0])));
+  if (zoneOpen && !$("placecard").hidden) zoneActs();
+}, 3000);
+function zoneActs(): void {
+  const z = zoneOpen;
+  if (!z) return;
+  const at = map.characterAt(), d = at ? metresTo(at, [z.lon, z.lat]) : null, inside = d !== null && d <= z.radius;
+  const hrs = Math.max(1, Math.round((z.ends - Date.now()) / 3600000));
+  $("pc-hours").textContent = `Raid zone · danger ${"★".repeat(z.danger)}${"☆".repeat(3 - z.danger)} · gone in ${hrs} h`;
+  $("pc-hours").className = "";
+  $("pc-line").textContent = inside ? "You're in it. Streets, alleys and buildings to search; police on patrol. Get out with what you find."
+    : `${d !== null ? distanceText(Math.max(0, d - z.radius)) + " to its edge. " : ""}Walk into the zone to raid it.`;
+  const inParty = partyIds().size > 1, n = zoneWatch.get(z.id), count = n?.connected ? n.members.size : null;
+  $("pc-hours").textContent += count === null ? "" : ` · 👥 ${count} raiding now`;
+  $("pc-acts").innerHTML = inside ? `<button type="button" class="gold" data-zone="solo">Raid solo</button><button type="button" class="${inParty ? "gold" : "ghost"}" data-zone="party" ${inParty ? "" : "disabled title=\"Join or make a party first\""}>Raid with party</button>`
+    : `<button type="button" class="gold" data-zone="walk">Walk there</button>`;
+}
+map.onRaidZone((z) => {
+  zoneOpen = z; placeOpen = null;
+  $("pc-icon").innerHTML = `<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="${z.danger >= 3 ? "#ff5c5c" : z.danger === 2 ? "#ffa046" : "#ffcd5a"}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v5c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg>`;
+  $("pc-name").textContent = z.name;
+  $("pc-kind").textContent = "Neighbourhood";
+  zoneActs();
+  $("placecard").hidden = false;
+  $("talk").hidden = true;
+});
 
 // A place's card: what it is, whether it is open, and what you can do there.
 let placeOpen: MapPlace | null = null;
@@ -2635,9 +2681,11 @@ function placeActs(): void {
     $("pc-line").textContent = `${far !== null ? distanceText(far) + " away. " : ""}Walk there to go in.`;
     html += b("walk", "Walk there", "gold");
   } else if (!p.open) {
-    $("pc-line").textContent = `Closed. ${openingHours(p)}.`;
+    $("pc-line").textContent = `Closed. ${openingHours(p)}. You could break in…`;
+    html += b("explore", "Break in", "danger");
   } else {
     if (canGoInside(p.kind)) html += b("inside", "Go inside", "gold");
+    html += b("explore", "Explore", "gold");   // (owner: "making the map clickable ... explore it, find stuff": its inside, walkable, extract/game.ts)
     if (p.kind === "police") html += b("pay", "Pay off wanted level");
     if (p.kind === "jobs") html += b("errand", "Take an errand", "gold");
     if (p.kind === "food" || p.kind === "shop" || p.kind === "pawn") html += b("shop", p.kind === "pawn" ? "Buy and sell" : "Shop", "gold");
@@ -2646,7 +2694,7 @@ function placeActs(): void {
   $("pc-acts").innerHTML = html;
 }
 map.onPlace((p) => {
-  placeOpen = p;
+  placeOpen = p; zoneOpen = null;
   const k = kindOf(p.kind);
   $("pc-icon").innerHTML = placeSvg(p.kind, k.colour, 34);
   $("pc-name").textContent = p.name;
@@ -2668,6 +2716,13 @@ map.onStreet(() => {
   placeOpen = null;
 });
 $("placecard").addEventListener("click", async (e) => {
+  const zt = (e.target as HTMLElement).closest<HTMLElement>("[data-zone]")?.dataset.zone, z = zoneOpen;
+  if (zt && z) {
+    if (zt === "walk") { $("placecard").hidden = true; void openTravelSheet({ lon: z.lon, lat: z.lat, label: z.name }); return; }
+    // the raid: the neighbourhood's streets and buildings (extraction.html?district=)
+    location.href = new URL(`extraction.html?district=${z.id}&name=${encodeURIComponent(z.name)}&danger=${z.danger}${zt === "party" ? "&party=1" : "&solo=1"}`, document.baseURI).href;
+    return;
+  }
   const t = (e.target as HTMLElement).closest<HTMLElement>("[data-place]");
   const p = placeOpen;
   if (!t || !p) return;
@@ -2694,6 +2749,10 @@ $("placecard").addEventListener("click", async (e) => {
       onTask: (task) => showStreet(0, null, task as StreetReply["task"]),
       refresh: () => void loadMe(),
     });
+    return;
+  }
+  if (act === "explore") {   // its inside: the extraction scene (extraction.html?explore=)
+    location.href = new URL(`extraction.html?explore=${p.id}&kind=${encodeURIComponent(p.kind)}&name=${encodeURIComponent(p.name)}&open=${p.open ? 1 : 0}`, document.baseURI).href;
     return;
   }
   if (act === "walk") {

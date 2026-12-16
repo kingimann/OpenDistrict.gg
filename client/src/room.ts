@@ -43,7 +43,8 @@ export class Room {
   // resolves once the room has said who is here (or after `ms`, whichever is first)
   readonly present = (ms = 2500): Promise<void> => new Promise((res) => { const t = window.setTimeout(res, ms); this.presentDone = () => { window.clearTimeout(t); res(); }; });
 
-  constructor(readonly name: string, readonly me: RoomMember) {
+  // watch: only see who is here (the map counting the raiders in a zone), never be counted
+  constructor(readonly name: string, readonly me: RoomMember, readonly watch = false) {
     this.topic = `realtime:od-${name}`;
     this.open();
   }
@@ -84,7 +85,7 @@ export class Room {
       try { msg = JSON.parse(m.data) as typeof msg; } catch { return; }
       if (msg.topic !== this.topic) return;
       if (msg.event === "phx_reply" && (msg.payload as { status?: string }).status === "ok" && !this.connected) {
-        this.connected = true; this.track({});
+        this.connected = true; if (!this.watch) this.track({});
       } else if (msg.event === "broadcast") {
         const p = msg.payload as { event?: string; payload?: Record<string, unknown> };
         const body = p.payload, from = typeof body?._f === "string" ? body._f : "";
