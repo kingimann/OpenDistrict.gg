@@ -39,8 +39,11 @@ export class Room {
   readonly members = new Map<string, RoomMember>();   // who is here (presence), not counting me
   connected = false;
   private readonly topic: string;
+  private presentDone: (() => void) | null = null;
+  // resolves once the room has said who is here (or after `ms`, whichever is first)
+  readonly present = (ms = 2500): Promise<void> => new Promise((res) => { const t = window.setTimeout(res, ms); this.presentDone = () => { window.clearTimeout(t); res(); }; });
 
-  constructor(name: string, readonly me: RoomMember) {
+  constructor(readonly name: string, readonly me: RoomMember) {
     this.topic = `realtime:od-${name}`;
     this.open();
   }
@@ -89,11 +92,12 @@ export class Room {
         for (const f of this.handlers.get(p.event) ?? []) f(body, from);
       } else if (msg.event === "presence_state") {
         this.members.clear();
-        for (const [k, v] of Object.entries(msg.payload)) this.present(k, v);
+        for (const [k, v] of Object.entries(msg.payload)) this.addMember(k, v);
+        this.presentDone?.(); this.presentDone = null;
       } else if (msg.event === "presence_diff") {
         const d = msg.payload as { joins?: Record<string, unknown>; leaves?: Record<string, unknown> };
         for (const k of Object.keys(d.leaves ?? {})) if (!(d.joins && k in d.joins) && this.members.delete(k)) for (const f of this.leaveWatch) f(k);
-        for (const [k, v] of Object.entries(d.joins ?? {})) this.present(k, v);
+        for (const [k, v] of Object.entries(d.joins ?? {})) this.addMember(k, v);
       }
     };
     ws.onclose = () => {
@@ -106,7 +110,7 @@ export class Room {
     };
   }
 
-  private present(key: string, v: unknown): void {
+  private addMember(key: string, v: unknown): void {
     if (key === this.me.id) return;
     const meta = (v as { metas?: Array<Record<string, unknown>> }).metas?.at(-1);
     if (!meta) return;

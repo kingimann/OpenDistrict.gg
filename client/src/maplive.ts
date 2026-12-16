@@ -6,6 +6,7 @@
 import { Room, roomsAvailable } from "./room.js";
 import { latToY, lonToX, TILE } from "./geo.js";
 import { reportPlayer } from "./guard.js";
+import { addFriend, inviteToParty } from "./social.js";
 
 export interface MapLiveHooks {
   me(): { id: number; name: string; level: number } | null;   // signed in (guests are not on the map)
@@ -42,10 +43,27 @@ export function initMapLive(h: MapLiveHooks): void {
   toggle.addEventListener("click", () => { box.hidden = !box.hidden; toggle.setAttribute("aria-expanded", String(!box.hidden)); if (!box.hidden) input.focus(); });
   box.addEventListener("submit", (e) => { e.preventDefault(); say(input.value); input.value = ""; });
   bar.addEventListener("click", (e) => { const em = (e.target as HTMLElement).closest<HTMLElement>("[data-emote]")?.dataset.emote; if (em) emote(em); });
+  // a tap on someone: a small card (add them as a friend, invite them to your party, report them)
+  const card = document.createElement("div"); card.id = "live-card"; card.hidden = true; document.body.appendChild(card);
   layer.addEventListener("click", (e) => {
     const m = (e.target as HTMLElement).closest<HTMLElement>("[data-pid]");
-    if (m && confirm(`Report ${m.dataset.name ?? "this player"} for what they said or did?`)) reportPlayer(Number(m.dataset.pid), m.dataset.name ?? "");
+    if (!m) return;
+    const pid = Number(m.dataset.pid), name = m.dataset.name ?? "", r = m.getBoundingClientRect(), mate = hooks?.partyIds().has(pid);
+    card.innerHTML = `<b>${esc(name)}</b><button type="button" data-c="friend">Add friend</button>${mate ? "" : `<button type="button" data-c="party">Invite to party</button>`}<button type="button" data-c="report" class="bad">Report</button>`;
+    card.dataset.pid = String(pid); card.dataset.name = name;
+    card.style.left = `${Math.min(window.innerWidth - 170, Math.max(8, r.left + r.width / 2 - 80))}px`; card.style.top = `${Math.max(8, r.top - 120)}px`;
+    card.hidden = false;
+    e.stopPropagation();
   });
+  card.addEventListener("click", (e) => {
+    const c = (e.target as HTMLElement).closest<HTMLElement>("[data-c]")?.dataset.c, pid = Number(card.dataset.pid), name = card.dataset.name ?? "";
+    if (!c) return;
+    card.hidden = true;
+    if (c === "friend") addFriend(name);
+    else if (c === "party") inviteToParty(pid);
+    else if (c === "report") reportPlayer(pid, name);
+  });
+  document.addEventListener("click", (e) => { if (!card.hidden && !card.contains(e.target as Node)) card.hidden = true; });
   window.setInterval(check, 2000);
   requestAnimationFrame(draw);
 }

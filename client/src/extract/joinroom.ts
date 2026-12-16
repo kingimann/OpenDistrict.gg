@@ -6,9 +6,11 @@
 import * as Api from "../api.js";
 import { Room, roomsAvailable, setRoomConfig, guestId, type RoomConfig } from "../room.js";
 
+const YARD_MAX = 8, YARD_ROOMS = 20;
+
 export function roomConfigFrom(cfg: { realtime?: RoomConfig }): void { if (cfg.realtime?.url && cfg.realtime.key) setRoomConfig(cfg.realtime); }
 
-export async function joinRoom(kind: "zombies" | "yard", who: { id: number | null; name: string }, test = false): Promise<{ room: Room | null; seed: string; party: number }> {
+export async function joinRoom(kind: "zombies" | "yard" | "duel", who: { id: number | null; name: string }, test = false): Promise<{ room: Room | null; seed: string; party: number }> {
   const asked = new URLSearchParams(location.search).get("room")?.replace(/[^a-z0-9_-]/gi, "").slice(0, 24) ?? "";
   let party = 0;
   if (Api.signedIn()) {
@@ -16,11 +18,23 @@ export async function joinRoom(kind: "zombies" | "yard", who: { id: number | nul
   }
   if (!roomsAvailable()) return { room: null, seed: "", party };
   let name = "";
-  if (kind === "yard") name = asked ? `yard-${asked}` : "yard-1";
+  if (kind === "duel") name = `duel-${new URLSearchParams(location.search).get("duel")?.replace(/[^a-z0-9]/gi, "").slice(0, 12) || "open"}`;
+  else if (kind === "yard") name = asked ? `yard-${asked}` : "yard-1";
   else if (asked) name = `${test ? "zt" : "z"}-${asked}`;
   else if (party && !test) name = `z-p${party}`;
   if (!name) return { room: null, seed: "", party };
   const id = who.id ? `p${who.id}` : guestId();
   // (a guest's name gets a short tag, so two guests are not the same name)
-  return { room: new Room(name, { id, name: who.id ? who.name : `${who.name} ${id.slice(-3).toUpperCase()}` }), seed: name, party };
+  const me = (): { id: string; name: string } => ({ id, name: who.id ? who.name : `${who.name} ${id.slice(-3).toUpperCase()}` });
+  // the shared yard holds YARD_MAX raiders: when one is full, the next (your party goes where the first of you is)
+  if (kind === "yard" && !asked) {
+    for (let n = 1; n <= YARD_ROOMS; n++) {
+      const r = new Room(`yard-${n}`, me());
+      await r.present();
+      const mates = [...r.members.values()].filter((m) => party && Number(m.party) === party).length;
+      if (r.members.size < YARD_MAX || mates > 0 || n === YARD_ROOMS) return { room: r, seed: "yard", party };
+      r.close();
+    }
+  }
+  return { room: new Room(name, me()), seed: kind === "yard" ? "yard" : kind === "duel" ? "duel" : name, party };
 }

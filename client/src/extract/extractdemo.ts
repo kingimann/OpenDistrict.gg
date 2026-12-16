@@ -23,12 +23,14 @@ async function main(): Promise<void> {
     if (l.status === "fulfilled" && l.value.look?.body === 1) look = { body: 1 };
     if (me.status === "fulfilled") { name = me.value.username; level = me.value.level ?? 1; myId = me.value.id ?? null; }
   }
-  const server = Api.signedIn() ? raidServer(name, level) : null;
+  // a duel (extraction.html?duel=<code>): a private yard for fighting friends; no raid, nothing at stake
+  const duel = new URLSearchParams(location.search).has("duel");
+  const server = Api.signedIn() && !duel ? raidServer(name, level) : null;
   step("Scouting the yard…", 70);
   const back = (): void => { location.href = new URL("./", document.baseURI).href; };
   // the shared yard (joinroom.ts): other raiders are here too
-  const mp = await joinRoom("yard", { id: myId, name: name === "You" ? "Runner" : name });
-  const x = openExtraction(document.body, { look, name, onClose: back, server, room: mp.room, roomSeed: mp.seed, party: mp.party });
+  const mp = await joinRoom(duel ? "duel" : "yard", { id: myId, name: name === "You" ? (duel ? "Fighter" : "Runner") : name });
+  const x = openExtraction(document.body, { look, name, onClose: back, server, room: mp.room, roomSeed: mp.seed, party: mp.party, ...(duel ? { mode: "duel" as const } : {}) });
   await x.ready;
   step("Go!", 100);
   const el = document.getElementById("bd-loading");
