@@ -8,6 +8,7 @@ import { raidServer } from "./raidserver.js";
 import { mockRaidServer } from "./mockserver.js";
 import { joinRoom, roomConfigFrom } from "./joinroom.js";
 import { Room, roomsAvailable, guestId } from "../room.js";
+import { chosenInAddress, showLobby } from "./zombielobby.js";
 
 async function main(): Promise<void> {
   const step = (t: string, pct: number): void => {
@@ -35,12 +36,21 @@ async function main(): Promise<void> {
   const districtId = Number(q.get("district") ?? 0);
   const district = districtId ? { id: districtId, name: (q.get("name") ?? "The district").slice(0, 40), danger: Math.max(1, Math.min(3, Number(q.get("danger") ?? 1) || 1)), rarity: (["common", "uncommon", "rare", "legendary"] as const).find((t) => t === q.get("rarity")) ?? "uncommon" } : null;
   const place = exploreId ? { id: exploreId, kind: (q.get("kind") ?? "shop").replace(/[^a-z]/g, ""), name: (q.get("name") ?? "A place").slice(0, 60), open: q.get("open") !== "0" } : null;
+  if (!duel && !place && !district && !chosenInAddress()) {
+    let mates: Array<{ name: string }> = [];
+    if (Api.signedIn()) { try { mates = ((await Api.get<{ party: { members: Array<{ id: number; name: string }> } | null }>("/api/party/status")).party?.members ?? []).filter((m) => m.id !== myId); } catch { /* none */ } }
+    const load = document.getElementById("bd-loading");
+    if (load) load.hidden = true;
+    await showLobby({ name: name === "You" ? "Runner" : name, level, body: look.body, signedIn: Api.signedIn(), party: mates }, "extract");
+    if (load) load.hidden = false;
+  }
   const server = duel ? null : Api.signedIn() ? raidServer(name, level) : await mockRaidServer(name, { practice: false, mode: "raid" }).catch(() => null);   // (a guest: the same inventory, kept for the raid only)
   step("Scouting the yard…", 70);
   const back = (): void => { location.href = new URL("./", document.baseURI).href; };
   // the shared yard (joinroom.ts): other raiders are here too
   const mp = district ? await joinRoom("district", { id: myId, name: name === "You" ? "Runner" : name }) : place ? { room: null, seed: "", party: 0 } : await joinRoom(duel ? "duel" : "yard", { id: myId, name: name === "You" ? (duel ? "Fighter" : "Runner") : name });
-  const x = openExtraction(document.body, { look, name, onClose: back, server, room: mp.room, roomSeed: mp.seed, party: mp.party, map: new URLSearchParams(location.search).get("map") === "farm" ? "farm" : "yard", ...(place ? { place } : {}), ...(district ? { district } : {}), ...(duel ? { mode: "duel" as const } : {}) });
+  const lobby = (): void => { location.href = new URL("extraction.html", document.baseURI).href; };
+  const x = openExtraction(document.body, { look, name, onClose: back, ...(duel || place || district ? {} : { onLobby: lobby }), server, room: mp.room, roomSeed: mp.seed, party: mp.party, map: new URLSearchParams(location.search).get("map") === "farm" ? "farm" : "yard", ...(place ? { place } : {}), ...(district ? { district } : {}), ...(duel ? { mode: "duel" as const } : {}) });
   await x.ready;
   // counted in the zone on the city map (raidzones.ts: "N inside"), whether solo or with a party
   if (district && roomsAvailable()) new Room(`zc-${district.id}`, { id: myId ? `p${myId}` : guestId(), name });

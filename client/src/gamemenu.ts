@@ -36,7 +36,6 @@ const ICONS: Record<string, string> = {
   extract: "M7 7a5 5 0 0 1 10 0v13H7zM9 12h6v4H9zM10 4V3h4v1",
   zombies: "M8 4h8l1 5-2 2v3l2 6H7l2-6v-3L7 9zM10 8h.01M14 8h.01M10 11h4",
   duel: "M5 19l9-9M14 10l2-6 4 4-6 2M19 19l-9-9M10 10L8 4 4 8l6 2M4 20l2-2M20 20l-2-2",
-  extractfarm: "M3 20l6-9 4 5 3-3 5 7zM16 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
 };
 
 // a section's icon (the tab bar's More sheet draws the same ones)
@@ -48,8 +47,7 @@ export const NAV: NavItem[] = [
   { id: "inventory", label: "Inventory", group: "Character" },
   { id: "training", label: "Training", group: "Character" },
   { id: "fight", label: "Demo fight", group: "Character" },   // the tactical battle's test page (client/battle.html)
-  { id: "extract", label: "Extraction", group: "Character" },  // the real-time raid scene (client/extraction.html)
-  { id: "extractfarm", label: "Extraction: countryside", group: "Character" },   // the same raid on the countryside map (extraction.html?map=farm)
+  { id: "extract", label: "Extraction", group: "Character" },  // the real-time raid scene; its lobby picks the map and who you raid with (client/extraction.html)
   { id: "zombies", label: "Zombie mode", group: "Character" },  // endless waves; its lobby picks the map, survival or practice, solo or co-op (client/zombies.html)
   { id: "duel", label: "Duel a friend", group: "Character" },   // a private PvP yard with a link to share (extraction.html?duel=…)
   { id: "daily", label: "Daily rewards", group: "Empire" },
@@ -75,7 +73,7 @@ export const NAV: NavItem[] = [
   { id: "guard", label: "Anti-cheat", group: "Admin" },   // admins only (body.is-admin; client/src/guard.ts)
 ];
 const SUB: Record<string, string> = {
-  extract: "Real time: get in, grab what you can, get out before the clock runs out", zombies: "Endless zombie waves: pick a map, survival or practice, solo or with friends", duel: "Fists only, nothing at stake: send a friend the link and knock each other out", extractfarm: "The same raid on the countryside: a farm, a forest, a lake and a river", fight: "A turn-based street fight against an NPC: lose or give up and you lose some cash", inventory: "What you carry and wear", training: "Your stats and where to train", daily: "Come back every day: rewards and a free spin",
+  extract: "Real time: pick a map and your squad, grab what you can, get out before the clock runs out", zombies: "Endless zombie waves: pick a map, survival or practice, solo or with friends", duel: "Fists only, nothing at stake: send a friend the link and knock each other out", fight: "A turn-based street fight against an NPC: lose or give up and you lose some cash", inventory: "What you carry and wear", training: "Your stats and where to train", daily: "Come back every day: rewards and a free spin",
   overview: "Your empire at a glance", goals: "Objectives, ranks, achievements and collections", activities: "Jobs you can do now",
   staff: "Who works for you", businesses: "Your businesses", vehicles: "Your vehicles and the dealer", crafting: "Make goods from goods",
   franchise: "Your brand and others' franchises", market: "Buy and sell goods", bank: "Loans and credit", stocks: "Shares whose prices change every day", contracts: "Jobs from your contacts",
@@ -157,7 +155,6 @@ export function select(id: string): void {
   // the demo fight is a page of its own (client/battle.html, client/src/combat): it fights as this character, read only
   if (id === "fight") { location.href = new URL("battle.html", document.baseURI).href; return; }
   if (id === "extract") { location.href = new URL("extraction.html", document.baseURI).href; return; }
-  if (id === "extractfarm") { location.href = new URL("extraction.html?map=farm", document.baseURI).href; return; }
   if (id === "zombies") { location.href = new URL("zombies.html", document.baseURI).href; return; }
   if (id === "duel") { location.href = new URL(`extraction.html?duel=${Math.random().toString(36).slice(2, 8)}`, document.baseURI).href; return; }
   if (id === active && !win?.hidden) return;
