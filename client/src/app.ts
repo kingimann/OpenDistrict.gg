@@ -21,7 +21,9 @@ import type { MapPlace } from "./map.js";
 import { findRoute, estimate, durationText, distanceText, metersBetween } from "./travel.js";
 import { errandText, runErrand } from "./errands.js";
 import { initPhone } from "./phone.js";
-import { initSocial } from "./social.js";
+import { initSocial, partyIds } from "./social.js";
+import { initMapLive } from "./maplive.js";
+import { setRoomConfig } from "./room.js";
 import { initGuard, guardSignedIn, setAdmin, showSuspended } from "./guard.js";
 import { initTraining } from "./training.js";
 import { initEmpire } from "./empire.js";
@@ -982,6 +984,7 @@ map.onSelect((id) => {
 // ---- movement (docs/MOVEMENT.md): where the player is, journeys, the travel sheet, in-person actions
 
 let travel: TravelState | null = null;
+let myWhere: { loc: [number, number] | null; route: number[] | null; depart: number; arrive: number } = { loc: null, route: null, depart: 0, arrive: 0 };
 let shownProperty: Property | null = null;
 let modes: TravelMode[] | null = null;
 let arrivalTimer = 0;
@@ -1012,6 +1015,9 @@ function applyTravel(st: TravelState | null): void {
   map.setCharacter(st?.loc ? [st.loc[0]!, st.loc[1]!] : null, trip && st ? {
     route: trip.route, depart: perfOf(trip.departAt, st.now, received), arrive: perfOf(trip.arriveAt, st.now, received),
   } : null);
+  // what the other players see of me (maplive.ts)
+  myWhere = { loc: st?.loc ? [st.loc[0]!, st.loc[1]!] : null, route: trip?.route ?? null,
+    depart: trip && st ? perfOf(trip.departAt, st.now, received) : 0, arrive: trip && st ? perfOf(trip.arriveAt, st.now, received) : 0 };
   const job = st?.job ?? null;
   $("startpick").hidden = true;
   if (me && st && !st.loc) void openStart();
@@ -1665,6 +1671,9 @@ initPhone({ toast, key: newKey, route: (d) => void openTravelSheet(d), refresh: 
 initGuard({ toast });
 initSocial({ toast, key: newKey, route: (d) => void openTravelSheet(d), refresh: () => void loadMe(),
   view: () => ({ lon: map.centre[0], lat: map.centre[1], zoom: map.currentZoom }), me: () => me?.id ?? 0, guest: () => !me || me.guest });
+// other players on the map, live (client/src/maplive.ts): their trips, names, chat bubbles and emotes
+initMapLive({ me: () => (me && !me.guest ? { id: me.id, name: me.username, level: me.level } : null), view: () => ({ lon: map.centre[0], lat: map.centre[1], zoom: map.currentZoom }),
+  where: () => myWhere, myAt: () => map.characterAt(), partyIds });
 // character and training (client/src/training.ts): the stats screen and sessions at training places
 initTraining({ toast, key: newKey, refresh: () => void loadMe(), name: () => me?.username ?? "", route: (d) => void openTravelSheet(d) });
 initEmpire({ toast, key: newKey, refresh: () => void loadMe(), route: (d) => void openTravelSheet(d) });
@@ -2460,6 +2469,7 @@ async function start(): Promise<void> {
         Email.configure(cfg.rpc.url, cfg.rpc.key);
       }
       if (cfg.realtime) {
+        setRoomConfig(cfg.realtime);   // (live rooms: other players on the map, co-op and the shared yard)
         realtime = new RealtimeEvents(cfg.realtime);
         live = realtime;
         bindLive(realtime);

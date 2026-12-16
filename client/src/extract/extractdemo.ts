@@ -4,6 +4,7 @@
 import * as Api from "../api.js";
 import { openExtraction } from "./game.js";
 import { raidServer } from "./raidserver.js";
+import { joinRoom, roomConfigFrom } from "./joinroom.js";
 
 async function main(): Promise<void> {
   const step = (t: string, pct: number): void => {
@@ -13,19 +14,21 @@ async function main(): Promise<void> {
   step("Getting ready…", 15);
   try {
     const r = await fetch("config.json");
-    if (r.ok) { const cfg = await r.json() as { api?: string; rpc?: { url: string; key: string }; supabase?: { url: string; key: string } }; if (cfg.api) Api.setBase(cfg.api); if (cfg.supabase) Api.setSupabase(cfg.supabase.url, cfg.supabase.key); if (cfg.rpc) Api.setRpc(cfg.rpc); }
+    if (r.ok) { const cfg = await r.json() as { api?: string; rpc?: { url: string; key: string }; supabase?: { url: string; key: string }; realtime?: { url: string; key: string } }; roomConfigFrom(cfg); if (cfg.api) Api.setBase(cfg.api); if (cfg.supabase) Api.setSupabase(cfg.supabase.url, cfg.supabase.key); if (cfg.rpc) Api.setRpc(cfg.rpc); }
   } catch { /* the same site */ }
   step(Api.signedIn() ? "Finding your character…" : "Picking a runner…", 40);
-  let look = { body: 0 }, name = "You", level = 1;
+  let look = { body: 0 }, name = "You", level = 1, myId: number | null = null;
   if (Api.signedIn()) {
-    const [l, me] = await Promise.allSettled([Api.get<{ look: { body?: number } }>("/api/empire/look"), Api.get<{ username: string; level?: number }>("/api/me")]);
+    const [l, me] = await Promise.allSettled([Api.get<{ look: { body?: number } }>("/api/empire/look"), Api.get<{ id?: number; username: string; level?: number }>("/api/me")]);
     if (l.status === "fulfilled" && l.value.look?.body === 1) look = { body: 1 };
-    if (me.status === "fulfilled") { name = me.value.username; level = me.value.level ?? 1; }
+    if (me.status === "fulfilled") { name = me.value.username; level = me.value.level ?? 1; myId = me.value.id ?? null; }
   }
   const server = Api.signedIn() ? raidServer(name, level) : null;
   step("Scouting the yard…", 70);
   const back = (): void => { location.href = new URL("./", document.baseURI).href; };
-  const x = openExtraction(document.body, { look, name, onClose: back, server });
+  // the shared yard (joinroom.ts): other raiders are here too
+  const mp = await joinRoom("yard", { id: myId, name: name === "You" ? "Runner" : name });
+  const x = openExtraction(document.body, { look, name, onClose: back, server, room: mp.room, roomSeed: mp.seed, party: mp.party });
   await x.ready;
   step("Go!", 100);
   const el = document.getElementById("bd-loading");
