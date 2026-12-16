@@ -732,6 +732,7 @@ public struct InvItem : json.Fields {
     @json(required) public long w       // its size in cells in a player's grid (067), turned if rot
     @json(required) public long h
     @json(required) public bool rot
+    @json(required) public long cond    // its condition, 0 (broken) to 100 (new): worn things wear in fights (085)
 }
 
 // A section of an inventory's grid (067): a player's pockets, or what a worn thing holds; a container has one.

@@ -74,5 +74,30 @@ PSQL "INSERT INTO inv_items (inventory_id, slot, kind, qty) VALUES ($INV, 0, 'ba
 ok "$(fight "$A" "{\"action\":\"use\",\"fight\":$F,\"code\":\"bandage\"}" | jq -r .error)|$(PSQL "SELECT qty FROM inv_items WHERE inventory_id = $INV AND kind = 'bandage'")" "that fight is over|1" "not after the fight"
 ok "$(fight "$A2" "{\"action\":\"use\",\"fight\":$F,\"code\":\"bandage\"}" | jq -r .error)" "no such fight" "not in someone else's fight"
 
+echo "clothing and weapons wear in fights; mending (085)"
+ok "$(PSQL "SELECT string_agg(code, ',' ORDER BY code) FROM item_kinds WHERE code IN ('brass_knuckles','baseball_bat','pipe','slingshot') AND equip = 'hands'")" "baseball_bat,brass_knuckles,pipe,slingshot" "weapons are things, held in the hands"
+ok "$(PSQL "SELECT count(*) FROM store_stock WHERE venue_kind = 'pawn' AND item IN ('brass_knuckles','baseball_bat','pipe','slingshot')")" "4" "pawn shops sell them"
+PSQL "DELETE FROM inv_items WHERE inventory_id = $INV; INSERT INTO inv_items (inventory_id, slot, kind, qty) VALUES ($INV, -2, 'hoodie', 1), ($INV, -6, 'baseball_bat', 1), ($INV, 0, 'bandage', 1); UPDATE players SET cash = 1000 WHERE id = $P" >/dev/null
+ok "$(curl -s $B/api/inv/me -H "$A" | jq -c '[.me.items[] | select(.slot < 0) | [.kind, .cond]]')" '[["baseball_bat",100],["hoodie",100]]' "every thing says its condition (new: 100)"
+R=$(fight "$A" '{"action":"start","opponent":"Thug"}'); F=$(echo "$R" | jq .fight)
+ok "$(echo "$R" | jq .wear)" "true" "a fight says it wears things"
+W=$(fight "$A" "{\"action\":\"end\",\"fight\":$F,\"result\":\"lost\",\"blows\":3,\"hits\":5}")
+ok "$(echo "$W" | jq -c '[.wear[] | [.kind, .cond, .wear]] | sort')" '[["baseball_bat",89,11],["hoodie",83,17]]' "a lost fight: the bat wears by its blows (2 + 3 x 3), the hoodie by the hits taken (3 + 2 x 5 + 4)"
+ok "$(PSQL "SELECT (meta->>'cond')::int FROM inv_items WHERE inventory_id = $INV AND kind = 'hoodie'")" "83" "kept on the thing"
+R=$(fight "$A" '{"action":"start","opponent":"Thug"}'); F=$(echo "$R" | jq .fight)
+ok "$(fight "$A" "{\"action\":\"end\",\"fight\":$F,\"result\":\"won\",\"blows\":999,\"hits\":-5}" | jq -c '[.wear[] | [.kind, .wear]] | sort')" '[["baseball_bat",122],["hoodie",3]]' "counts are capped (40 blows at most) and never below nothing; a win wears clothes less"
+ok "$(PSQL "SELECT (meta->>'cond')::int FROM inv_items WHERE inventory_id = $INV AND kind = 'baseball_bat'")" "0" "worn down to nothing: broken"
+CASH0=$(PSQL "SELECT cash FROM players WHERE id = $P"); HP=$(PSQL "SELECT price FROM item_kinds WHERE code = 'hoodie'")
+Q=$(curl -sS -XPOST $B/api/empire/repair -H "$J" -H "$A" -d '{"slot":-2,"quote":true}')
+COST=$(python3 -c "import math; print(max(1, math.ceil($HP * (100 - 80) / 100 * 0.6)))")
+ok "$(echo "$Q" | jq -c '[.cond, .cost]')|$(PSQL "SELECT cash FROM players WHERE id = $P")" "[80,$COST]|$CASH0" "a quote: the price times the damage times repair.share, nothing paid"
+ok "$(curl -sS -XPOST $B/api/empire/repair -H "$J" -H "$A" -d '{"slot":-2}' | jq -c '[.cond, .cost]')|$(PSQL "SELECT cash FROM players WHERE id = $P")|$(PSQL "SELECT (meta->>'cond')::int FROM inv_items WHERE inventory_id = $INV AND kind = 'hoodie'")" "[100,$COST]|$((CASH0 - COST))|100" "mended: paid, as good as new"
+ok "$(curl -sS -XPOST $B/api/empire/repair -H "$J" -H "$A" -d '{"slot":-2}' | jq -r .error)" "it is as good as new" "nothing to mend on a new thing"
+ok "$(curl -sS -XPOST $B/api/empire/repair -H "$J" -H "$A" -d '{"slot":-6}' | jq -r .error)" "your baseball bat is beyond repair: buy a new one" "a broken thing cannot be mended"
+ok "$(curl -sS -XPOST $B/api/empire/repair -H "$J" -H "$A" -d '{"slot":0}' | jq -r .error)" "that does not need mending" "only worn and held things"
+PSQL "UPDATE inv_items SET meta = jsonb_build_object('cond', 50) WHERE inventory_id = $INV AND kind = 'hoodie'; UPDATE players SET cash = 0, bank = 0 WHERE id = $P" >/dev/null
+C50=$(python3 -c "import math; print(max(1, math.ceil($HP * 50 / 100 * 0.6)))")
+ok "$(curl -sS -XPOST $B/api/empire/repair -H "$J" -H "$A" -d '{"slot":-2}' | jq -r .error)" "mending it costs \$$C50 and you do not have that much" "not without the money"
+
 echo "$pass passed, $fail failed"
 [ "$fail" = 0 ]

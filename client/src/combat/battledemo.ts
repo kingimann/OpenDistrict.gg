@@ -10,7 +10,7 @@ import { STAT_KEYS, STAT_LABEL, derive, type CombatData, type FighterSpec, type 
 
 interface Opponent { name: string; look: { body: number }; style?: string; stats: Record<StatKey, number>; equipped: string[]; carried: Array<{ code: string; qty: number }> }
 type Data = CombatData & { opponents: Record<string, Opponent>; allies?: Record<string, Opponent> };
-interface Kit { name: string; look: { body: number }; stats: Record<StatKey, number>; equipped: string[]; carried: Array<{ code: string; qty: number }>; effects: string[]; healthShare: number; real: boolean }
+interface Kit { name: string; look: { body: number }; stats: Record<StatKey, number>; equipped: string[]; condition?: Record<string, number>; carried: Array<{ code: string; qty: number }>; effects: string[]; healthShare: number; real: boolean }
 
 const SLOTS: Array<[string, string]> = [["weapon", "Weapon"], ["head", "Head"], ["body", "Body"], ["legs", "Legs"], ["feet", "Feet"], ["back", "Back"], ["hands", "Hands"]];
 // Arenas (owner, 2026-12-16: "bigger and smaller arenas"): a side of 6 to 12 tiles, each with its own cover. The
@@ -69,7 +69,7 @@ async function loadReal(): Promise<Kit | null> {
   if (inv.status === "fulfilled") {
     const v = inv.value;
     for (const it of v.me.items) {
-      if (it.slot < 0) k.equipped.push(it.kind);   // worn (the clothing slots are negative)
+      if (it.slot < 0) { k.equipped.push(it.kind); (k.condition ??= {})[it.kind] = it.cond ?? 100; }   // worn (the clothing slots are negative), and how worn (085)
       else if (data.items[it.kind]?.use) {
         const c = k.carried.find((x) => x.code === it.kind);
         if (c) c.qty += it.qty; else k.carried.push({ code: it.kind, qty: it.qty });
@@ -101,6 +101,11 @@ async function refreshPockets(): Promise<void> {
     }
     kit.carried = carried;
     if (real) real.carried = structuredClone(carried);
+    // and how worn your things are now (085)
+    const cond: Record<string, number> = {};
+    for (const it of v.me.items) if (it.slot < 0) cond[it.kind] = it.cond ?? 100;
+    kit.condition = cond;
+    if (real) real.condition = { ...cond };
   } catch { /* keep what we had */ }
 }
 async function begin(): Promise<void> {
@@ -128,12 +133,17 @@ async function useItem(code: string): Promise<string | null> {
     return e instanceof Error ? e.message : String(e);
   }
 }
-async function finish(result: Outcome): Promise<string | null> {
+async function finish(result: Outcome, blows: number, hits: number): Promise<string | null> {
   if (!fight || fight.done) return null;
   fight.done = true;
   try {
-    const r = await Api.post<{ line: string }>("/api/empire/fight", { action: "end", fight: fight.id, result });
-    return r.line;
+    // the server wears what you fought in (085): the blows you landed wear the weapon, the hits you took the clothes
+    const r = await Api.post<{ line: string; wear?: Array<{ label: string; cond: number; broken: boolean }> | boolean }>("/api/empire/fight", { action: "end", fight: fight.id, result, blows, hits });
+    const wear = Array.isArray(r.wear) ? r.wear : [];
+    const esc2 = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+    const worn = wear.map((w) => w.broken ? `<b class="dmg">${esc2(w.label)} broke</b>` : `${esc2(w.label)} ${w.cond}%`).join(" · ");
+    if (kit.real) for (const w of wear) { /* the next fight reads the pockets afresh */ void w; }
+    return `${esc2(r.line)}${worn ? `<br><small class="bt-worn">Wear: ${worn}${wear.some((w) => w.cond < 100) ? " · mend things from your inventory" : ""}</small>` : ""}`;
   } catch { return null; }
 }
 
@@ -177,7 +187,7 @@ function start(): void {
   view?.close();
   const opp0 = data.opponents[opponent]!;
   const lay = LAYOUTS[layout]!, n = lay.size;
-  const me: FighterSpec = { id: "you", name: kit.name, team: 0, control: "player", look: kit.look, stats: kit.stats, equipped: kit.equipped,
+  const me: FighterSpec = { id: "you", name: kit.name, team: 0, control: "player", look: kit.look, stats: kit.stats, equipped: kit.equipped, condition: kit.condition,
     carried: kit.carried, effects: kit.effects, at: [1, n - 2] };
   const opp = matched(opp0, me);
   const npc: FighterSpec = { id: "npc", name: opp.name, team: 1, control: "ai", look: opp.look, style: styleOverride || opp.style, stats: opp.stats, equipped: opp.equipped, carried: opp.carried, effects: [], at: near && mode === "duel" ? [2, n - 3] : [n - 2, 1] };
