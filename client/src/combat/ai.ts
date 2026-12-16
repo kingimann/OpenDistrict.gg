@@ -97,8 +97,10 @@ function score(b: Battle, data: CombatData, team: number, st: StyleDef): number 
   let v = 0;
   // a fight that drags on makes everyone keener to finish it (no stand-offs of two careful fighters)
   const press = 1 + Math.max(0, b.round - 8) / 8;
-  for (const u of mine) v += st.caution * 100 * u.hp / u.d.maxHealth + st.energy * 25 * u.stamina / u.d.maxStamina;
-  for (const f of foes) v += press * st.aggression * 120 * (1 - f.hp / f.d.maxHealth) - 8 * f.stamina / f.d.maxStamina;
+  // every fighter counts, the knocked out too (as beaten: no health, no energy). Leaving them out made knocking one
+  // of two enemies out look like a loss, and team fights stalled with everyone refusing the winning blow.
+  for (const u of b.units.filter((x) => x.team === team)) v += u.alive ? st.caution * 100 * u.hp / u.d.maxHealth + st.energy * 25 * u.stamina / u.d.maxStamina : 0;
+  for (const f of b.units.filter((x) => x.team !== team)) v += press * st.aggression * 120 * (f.alive ? 1 - f.hp / f.d.maxHealth : 1.5) - (f.alive ? 8 * f.stamina / f.d.maxStamina : 0);
   const E = data.rules.stamina;
   for (const u of mine) {
     const near = foes.map((f) => ({ f, d: walkSteps(b, u.x, u.y, f.x, f.y) })).sort((a, c) => a.d - c.d)[0];

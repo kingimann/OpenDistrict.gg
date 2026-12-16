@@ -157,8 +157,8 @@ export function derive(spec: FighterSpec, data: CombatData, extraEffects: string
 
 // ---- making a battle
 
-export function createBattle(data: CombatData, specs: FighterSpec[], obstacles: Array<[number, number]>): Battle {
-  const size = data.rules.board;
+// `size`: the arena's side in tiles (small alleys to big warehouses; rules.board when not given).
+export function createBattle(data: CombatData, specs: FighterSpec[], obstacles: Array<[number, number]>, size = data.rules.board): Battle {
   const blocked = new Array<boolean>(size * size).fill(false);
   for (const [x, y] of obstacles) if (x >= 0 && y >= 0 && x < size && y < size) blocked[y * size + x] = true;
   const units: Unit[] = specs.map((s) => {

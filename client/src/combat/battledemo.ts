@@ -9,22 +9,35 @@ import { openBattle, type BattleView, type Obstacle, type Outcome } from "./view
 import { STAT_KEYS, STAT_LABEL, derive, type CombatData, type FighterSpec, type StatKey } from "./sim.js";
 
 interface Opponent { name: string; look: { body: number }; style?: string; stats: Record<StatKey, number>; equipped: string[]; carried: Array<{ code: string; qty: number }> }
-type Data = CombatData & { opponents: Record<string, Opponent> };
+type Data = CombatData & { opponents: Record<string, Opponent>; allies?: Record<string, Opponent> };
 interface Kit { name: string; look: { body: number }; stats: Record<StatKey, number>; equipped: string[]; carried: Array<{ code: string; qty: number }>; effects: string[]; healthShare: number; real: boolean }
 
 const SLOTS: Array<[string, string]> = [["weapon", "Weapon"], ["head", "Head"], ["body", "Body"], ["legs", "Legs"], ["feet", "Feet"], ["back", "Back"], ["hands", "Hands"]];
-const LAYOUTS: Array<{ name: string; obstacles: Obstacle[] }> = [
-  { name: "Back alley", obstacles: [{ x: 3, y: 2, kind: "crates" }, { x: 4, y: 5, kind: "bin" }, { x: 2, y: 4, kind: "barrel" }, { x: 5, y: 3, kind: "crate" }, { x: 6, y: 6, kind: "cone" }] },
-  { name: "Car park", obstacles: [{ x: 3, y: 3, kind: "barrier" }, { x: 4, y: 3, kind: "barrier" }, { x: 1, y: 2, kind: "cone" }, { x: 6, y: 5, kind: "cone" }, { x: 5, y: 6, kind: "barrel" }] },
-  { name: "Loading yard", obstacles: [{ x: 2, y: 2, kind: "crate" }, { x: 2, y: 5, kind: "crates" }, { x: 5, y: 2, kind: "crates" }, { x: 5, y: 5, kind: "crate" }, { x: 3, y: 4, kind: "barrel" }, { x: 4, y: 3, kind: "bin" }] },
-  { name: "Open street", obstacles: [] },
+// Arenas (owner, 2026-12-16: "bigger and smaller arenas"): a side of 6 to 12 tiles, each with its own cover. The
+// fighters start in the two far corners (team 0 bottom left, team 1 top right), so cover must keep clear of those.
+const o = (x: number, y: number, kind: Obstacle["kind"]): Obstacle => ({ x, y, kind });
+const LAYOUTS: Array<{ name: string; size: number; obstacles: Obstacle[] }> = [
+  { name: "Tight alley", size: 6, obstacles: [o(2, 2, "crates"), o(3, 3, "bin"), o(1, 3, "barrel")] },
+  { name: "Back alley", size: 8, obstacles: [o(3, 2, "crates"), o(4, 5, "bin"), o(2, 4, "barrel"), o(5, 3, "crate"), o(6, 6, "cone")] },
+  { name: "Loading yard", size: 8, obstacles: [o(2, 2, "crate"), o(2, 5, "crates"), o(5, 2, "crates"), o(5, 5, "crate"), o(3, 4, "barrel"), o(4, 3, "bin")] },
+  { name: "Car park", size: 10, obstacles: [o(3, 3, "barrier"), o(4, 3, "barrier"), o(5, 6, "barrier"), o(6, 6, "barrier"), o(1, 4, "cone"), o(8, 5, "cone"), o(7, 2, "barrel"), o(2, 7, "barrel")] },
+  { name: "Warehouse", size: 12, obstacles: [o(3, 3, "crates"), o(3, 4, "crate"), o(3, 7, "crates"), o(3, 8, "crate"), o(8, 3, "crate"), o(8, 4, "crates"), o(8, 7, "crate"), o(8, 8, "crates"), o(5, 5, "barrel"), o(6, 6, "barrel"), o(5, 10, "bin"), o(10, 5, "bin")] },
+  { name: "Open street", size: 8, obstacles: [] },
+];
+// Modes (owner: "different modes"): who fights whom, and how.
+type Mode = "duel" | "tag" | "outnumbered" | "laststand";
+const MODES: Array<{ id: Mode; name: string; about: string }> = [
+  { id: "duel", name: "Duel", about: "You against one." },
+  { id: "tag", name: "Tag team", about: "You and an ally against two." },
+  { id: "outnumbered", name: "Outnumbered", about: "You alone against two." },
+  { id: "laststand", name: "Last stand", about: "One on one, both starting at half health: quick and risky." },
 ];
 const SAMPLE: Kit = { name: "You", look: { body: 0 }, stats: { strength: 12, defense: 10, agility: 12, endurance: 12, stamina: 12 },
   equipped: ["hoodie", "jeans", "sneakers"], carried: [{ code: "bandage", qty: 2 }, { code: "water", qty: 1 }], effects: [], healthShare: 1, real: false };
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 let data: Data, real: Kit | null = null, kit: Kit = structuredClone(SAMPLE), view: BattleView | null = null;
-let opponent = "thug", layout = 0, note = "", near = false, styleOverride = "";
+let opponent = "thug", layout = 1, note = "", near = false, styleOverride = "", mode: Mode = "duel";
 // the fight on the server (082): its stake was taken when it started; a win gives it back
 let fight: { id: number; stake: number; done: boolean } | null = null;
 
@@ -101,15 +114,29 @@ async function finish(result: Outcome): Promise<string | null> {
 function start(): void {
   view?.close();
   const opp = data.opponents[opponent]!;
-  const lay = LAYOUTS[layout]!;
+  const lay = LAYOUTS[layout]!, n = lay.size;
   const me: FighterSpec = { id: "you", name: kit.name, team: 0, control: "player", look: kit.look, stats: kit.stats, equipped: kit.equipped,
-    carried: kit.carried, effects: kit.effects, at: [1, 6] };
-  const npc: FighterSpec = { id: "npc", name: opp.name, team: 1, control: "ai", look: opp.look, style: styleOverride || opp.style, stats: opp.stats, equipped: opp.equipped, carried: opp.carried, effects: [], at: near ? [2, 5] : [6, 1] };
-  // start hurt when the character is hurt in the game (their share of health, of the battle's maximum)
+    carried: kit.carried, effects: kit.effects, at: [1, n - 2] };
+  const npc: FighterSpec = { id: "npc", name: opp.name, team: 1, control: "ai", look: opp.look, style: styleOverride || opp.style, stats: opp.stats, equipped: opp.equipped, carried: opp.carried, effects: [], at: near && mode === "duel" ? [2, n - 3] : [n - 2, 1] };
+  const specs: FighterSpec[] = [me, npc];
+  // a second enemy (tag team, outnumbered): someone else than the first
+  if (mode === "tag" || mode === "outnumbered") {
+    const k2 = opponent === "thug" ? "rookie" : "thug", o2 = data.opponents[k2]!;
+    specs.push({ id: "npc2", name: o2.name, team: 1, control: "ai", look: o2.look, style: o2.style, stats: o2.stats, equipped: o2.equipped, carried: o2.carried, effects: [], at: [n - 3, 0] });
+  }
+  // an ally on your side, fighting by the same rules (tag team)
+  if (mode === "tag") {
+    const al = data.allies?.mo ?? data.opponents.thug!;
+    specs.push({ id: "ally", name: al.name, team: 0, control: "ai", look: al.look, style: al.style, stats: al.stats, equipped: al.equipped, carried: al.carried, effects: [], at: [0, n - 3] });
+  }
+  // start hurt when the character is hurt in the game (their share of health, of the battle's maximum); last stand: everyone at half
   if (kit.healthShare < 1) me.health = Math.max(1, Math.round(derive(me, data).maxHealth * kit.healthShare));
-  view = openBattle(document.body, data, [me, npc], lay.obstacles, { title: `${lay.name} · vs ${opp.name}${data.styles?.[styleOverride || opp.style || ""] ? ` (${data.styles[styleOverride || opp.style || ""]!.label})` : ""}`, onRestart: () => void begin(), extra: { label: "⚙", onClick: () => togglePanel() },
+  if (mode === "laststand") for (const s of specs) s.health = Math.max(1, Math.round(Math.min(derive(s, data).maxHealth * 0.5, s.health ?? Infinity)));
+  const foes = specs.filter((s) => s.team === 1).map((s) => s.name).join(" & ");
+  const styleName = data.styles?.[styleOverride || opp.style || ""]?.label;
+  view = openBattle(document.body, data, specs, lay.obstacles, { title: `${MODES.find((m) => m.id === mode)!.name} · ${lay.name} · vs ${foes}${styleName && specs.length === 2 ? ` (${styleName})` : ""}`, onRestart: () => void begin(), extra: { label: "⚙", onClick: () => togglePanel() },
     onClose: () => { if (leaving()) location.href = new URL("./", document.baseURI).href; },
-    stake: fight?.stake ?? 0, onOver: finish });
+    stake: fight?.stake ?? 0, onOver: finish }, n);
 }
 
 // ---- the test panel
@@ -125,7 +152,8 @@ function togglePanel(force?: boolean): void {
     <div class="bd-row"><button type="button" data-src="real" ${real ? "" : "disabled"} class="${kit.real ? "on" : ""}">My character</button><button type="button" data-src="sample" class="${kit.real ? "" : "on"}">Sample</button></div>
     <h5>Opponent</h5><select id="bd-opp">${Object.entries(data.opponents).map(([k, o]) => `<option value="${k}" ${k === opponent ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select>
     <h5>Their play style</h5><select id="bd-style"><option value="">Their own (${esc(data.styles?.[data.opponents[opponent]!.style ?? ""]?.label ?? "Tactician")})</option>${Object.entries(data.styles ?? {}).map(([k, v]) => `<option value="${k}" ${k === styleOverride ? "selected" : ""}>${esc(v.label)}: ${esc(v.about)}</option>`).join("")}</select>
-    <h5>Street</h5><select id="bd-lay">${LAYOUTS.map((l, i) => `<option value="${i}" ${i === layout ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select>
+    <h5>Mode</h5><select id="bd-mode">${MODES.map((m) => `<option value="${m.id}" ${m.id === mode ? "selected" : ""}>${esc(m.name)}: ${esc(m.about)}</option>`).join("")}</select>
+    <h5>Arena</h5><select id="bd-lay">${LAYOUTS.map((l, i) => `<option value="${i}" ${i === layout ? "selected" : ""}>${esc(l.name)} (${l.size} × ${l.size})</option>`).join("")}</select>
     <h5>Equipment (test only)</h5>
     <div class="bd-grid">${SLOTS.map(([s, label]) => `<label>${label}<select data-slot="${s}"><option value="">Nothing</option>${bySlot(s).map(([c, l]) => `<option value="${c}" ${worn(s) === c ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`).join("")}</div>
     <h5>Items carried</h5>
@@ -143,6 +171,7 @@ function togglePanel(force?: boolean): void {
     const q = p!;
     opponent = q.querySelector<HTMLSelectElement>("#bd-opp")!.value;
     styleOverride = q.querySelector<HTMLSelectElement>("#bd-style")!.value;
+    mode = q.querySelector<HTMLSelectElement>("#bd-mode")!.value as Mode;
     layout = Number(q.querySelector<HTMLSelectElement>("#bd-lay")!.value);
     kit.equipped = [...q.querySelectorAll<HTMLSelectElement>("[data-slot]")].map((s) => s.value).filter(Boolean);
     kit.carried = [...q.querySelectorAll<HTMLInputElement>("[data-use]")].map((i) => ({ code: i.dataset.use!, qty: Math.max(0, Math.min(9, Number(i.value) || 0)) })).filter((c) => c.qty > 0);
@@ -177,6 +206,8 @@ async function main(): Promise<void> {
   if (q.get("opp") && data.opponents[q.get("opp")!]) opponent = q.get("opp")!;
   near = q.get("near") === "1";   // (the NPC starts next to you: for trying the blows)
   if (q.get("street")) layout = Math.max(0, Math.min(LAYOUTS.length - 1, Number(q.get("street")) || 0));
+  if (q.get("arena")) layout = Math.max(0, Math.min(LAYOUTS.length - 1, Number(q.get("arena")) || 0));
+  if (MODES.some((m) => m.id === q.get("mode"))) mode = q.get("mode") as Mode;
   real = await loadReal().catch(() => null);
   if (real) kit = structuredClone(real);
   window.addEventListener("beforeunload", (e) => { if (fight && !fight.done && fight.stake > 0) e.preventDefault(); });

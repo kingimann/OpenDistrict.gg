@@ -51,9 +51,9 @@ const SVG = {
 const WALL = 1.5;   // the back walls' height, in tiles
 const TEAM_COL = ["#4aa3ff", "#ff5a4f", "#5fd08a", "#e8c35a", "#b07cff", "#4fd6d0"];
 
-export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSpec[], obstacles: Obstacle[], hooks: BattleHooks = {}): BattleView {
+export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSpec[], obstacles: Obstacle[], hooks: BattleHooks = {}, size?: number): BattleView {
   injectStyles();
-  const b = createBattle(data, specs, obstacles.map((o) => [o.x, o.y]));
+  const b = createBattle(data, specs, obstacles.map((o) => [o.x, o.y]), size);
   // one action a turn (rules.apPerTurn 1): every action ends the turn, and the buttons say so
   const oneAction = data.rules.apPerTurn === 1, apCost = oneAction ? "Ends turn" : "1 AP";
   const root = document.createElement("div");
@@ -99,6 +99,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     void spritesFor(u.look).then((s) => { l.spr = s; drawCards(); }).catch(() => undefined);
   }
   const mine = (u: Unit): boolean => u.control === "player";
+  const myTeam = (): number => b.units.find(mine)?.team ?? 0;
   let mode: Mode = "idle", selected = (b.units.find(mine) ?? b.units[0]!).id, busy = false, alive = true;
   let pending: { kind: "move"; to: [number, number] } | { kind: "attack"; target: string; p: Preview } | { kind: "item"; code: string } | { kind: "surrender" } | null = null;
   let hover: [number, number] | null = null;
@@ -161,10 +162,12 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
       ctx.beginPath(); let [ax0, ay0] = P(0, 0, z), [bx0, by0] = P(n, 0, z); ctx.moveTo(ax0, ay0); ctx.lineTo(bx0, by0);
       [ax0, ay0] = P(0, 0, z); [bx0, by0] = P(0, n, z); ctx.moveTo(ax0, ay0); ctx.lineTo(bx0, by0); ctx.stroke();
     }
-    fy(ctx, 0.001, 5.2, 6.4, 0, 1.15, "#3b3f46"); fy(ctx, 0.002, 5.3, 6.3, 0, 1.05, "#4a4f57");   // a steel door
-    fx(ctx, 0.001, 2.2, 3.6, 0.6, 1.2, "#2c3440"); fx(ctx, 0.002, 2.3, 3.5, 0.68, 1.12, "#5d7186");  // a window, lit dim
-    fy(ctx, 0.003, 1.6, 1.68, 0, WALL, "#56595e");                                                   // a drainpipe
-    fy(ctx, 0.002, 2.4, 4.4, 0.55, 0.95, "rgba(232,105,42,.55)");                                    // a faded painted sign
+    const k8 = n / 8;   // (the wall's things placed for an 8-tile street, spread over this one)
+    fy(ctx, 0.001, 5.2 * k8, 5.2 * k8 + 1.2, 0, 1.15, "#3b3f46"); fy(ctx, 0.002, 5.2 * k8 + 0.1, 5.2 * k8 + 1.1, 0, 1.05, "#4a4f57");   // a steel door
+    fx(ctx, 0.001, 2.2 * k8, 2.2 * k8 + 1.4, 0.6, 1.2, "#2c3440"); fx(ctx, 0.002, 2.2 * k8 + 0.1, 2.2 * k8 + 1.3, 0.68, 1.12, "#5d7186");  // a window
+    if (n >= 10) { fx(ctx, 0.001, 6.6 * k8, 6.6 * k8 + 1.4, 0.6, 1.2, "#2c3440"); fx(ctx, 0.002, 6.6 * k8 + 0.1, 6.6 * k8 + 1.3, 0.68, 1.12, "#5d7186"); }
+    fy(ctx, 0.003, 1.6 * k8, 1.6 * k8 + 0.08, 0, WALL, "#56595e");                                   // a drainpipe
+    fy(ctx, 0.002, 2.4 * k8, 2.4 * k8 + 2, 0.55, 0.95, "rgba(232,105,42,.55)");                      // a faded painted sign
     // the slab's edges, then the tiles: worn concrete paving with a kerb
     fx(ctx, n, 0, n, -0.25, 0, "#3a3d42");
     fy(ctx, n, 0, n, -0.25, 0, "#2e3135");
@@ -177,7 +180,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     // a painted line and a drain, so it reads as a street corner
     ctx.strokeStyle = "rgba(240,210,90,.55)"; ctx.lineWidth = Math.max(1.5, TW * 0.03);
     ctx.beginPath(); const [ax, ay] = P(0, n / 2), [bx, by] = P(n, n / 2); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
-    ft(ctx, 5.3, 1.3, 5.7, 1.7, 0.001, "#4b4e52");
+    ft(ctx, n - 2.7, 1.3, n - 2.3, 1.7, 0.001, "#4b4e52");
     // highlights: where the selected one can go (blue), whom they can hit (red), the tile under the pointer
     const ms = moveSet();
     for (const k of ms.keys()) { const [x, y] = k.split(",").map(Number) as [number, number]; tile(x, y, "rgba(64,140,255,.32)", "rgba(120,180,255,.85)"); }
@@ -321,7 +324,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     const cur = current(b).id === u.id && b.winner === null;
     return `<button type="button" class="bt-card${cur ? " cur" : ""}${u.id === selected ? " sel" : ""}${u.alive ? "" : " down"}" data-unit="${esc(u.id)}" style="--team:${TEAM_COL[u.team % TEAM_COL.length]}">
       <div class="bt-facebox">${portrait(u)}${cur ? '<i class="bt-curdot"></i>' : ""}</div>
-      <div class="bt-cardbody"><div class="bt-name"><b>${esc(u.name)}</b>${mine(u) ? "" : "<small>NPC</small>"}${u.defending ? '<small class="def">Defending</small>' : ""}${u.alive ? "" : u.surrendered ? '<small class="ko">Gave up</small>' : '<small class="ko">KO</small>'}</div>
+      <div class="bt-cardbody"><div class="bt-name"><b>${esc(u.name)}</b>${mine(u) ? "" : u.team === myTeam() ? '<small class="ally">Ally</small>' : "<small>NPC</small>"}${u.defending ? '<small class="def">Defending</small>' : ""}${u.alive ? "" : u.surrendered ? '<small class="ko">Gave up</small>' : '<small class="ko">KO</small>'}</div>
         ${bar("hp", u.hp, u.d.maxHealth, "HP")}${bar("st", u.stamina, u.d.maxStamina, "EN")}
       </div></button>`;
   }
@@ -751,6 +754,7 @@ function injectStyles(): void {
 .bt-name { display: flex; gap: 5px; align-items: center; }
 .bt-name b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bt-name small { font-size: 10px; color: #cfc7b5; background: rgba(255,255,255,.1); border-radius: 6px; padding: 1px 6px; font-weight: 700; }
+.bt-name small.ally { background: rgba(74,163,255,.3); color: #dbe9ff; }
 .bt-name small.def { background: rgba(80,140,230,.35); color: #dbe9ff; } .bt-name small.ko { background: rgba(200,60,50,.5); color: #fff; }
 .bt-bar { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 6px; }
 .bt-bar b { font-size: 10px; color: #a9a291; letter-spacing: .04em; }

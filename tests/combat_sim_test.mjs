@@ -155,6 +155,20 @@ for (const style of Object.keys(data.styles)) {
   ok(bad, 0, 'every choice is allowed by the rules');
   ok(worst < 150, true, `quick enough (slowest choice ${worst.toFixed(1)} ms)`);
 }
+// ---- arenas of any size, and team modes (2v2, 1v2)
+for (const n of [6, 8, 10, 12]) {
+  const bt = sim.createBattle(data, [fighter('A', 0, 'tactician', [1, n - 2]), fighter('B', 1, 'brawler', [n - 2, 1])], [], n);
+  ok([bt.size, sim.moves(bt, 'A', 1).size > 0, sim.isBlocked(bt, n, 0), sim.isBlocked(bt, n - 1, 0)], [n, true, true, false], `an arena of ${n} x ${n}`);
+  let k = 0; while (bt.winner === null && k < 600) { sim.apply(bt, data, decide(bt, data)); k++; }
+  ok(bt.winner !== null, true, `a fight on ${n} x ${n} ends (round ${bt.round})`);
+}
+for (const [name, teams] of [['tag team (2v2)', [[0, 'tactician'], [0, 'tactician'], [1, 'brawler'], [1, 'coward']]], ['outnumbered (1v2)', [[0, 'tactician'], [1, 'brawler'], [1, 'coward']]]]) {
+  const n = 10, spots = { 0: [[1, n - 2], [0, n - 3]], 1: [[n - 2, 1], [n - 3, 0]] }, used = { 0: 0, 1: 0 };
+  const specs = teams.map(([t, st], i) => fighter('U' + i, t, st, spots[t][used[t]++]));
+  const bt = sim.createBattle(data, specs, [[3, 3], [6, 6]], n);
+  let k = 0; while (bt.winner === null && k < 800) { sim.apply(bt, data, decide(bt, data)); k++; }
+  ok([bt.winner !== null, bt.order.length], [true, teams.length], `${name}: every fighter takes turns and the fight ends (round ${bt.round}, team ${bt.winner} wins)`);
+}
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
 
