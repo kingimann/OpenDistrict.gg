@@ -132,6 +132,9 @@ export const ICON: Record<string, string> = {
   bundle: "M4 8h16v9H4zM4 11h16M10 8v9M14 8v9M6 5h12",
   goldbar: "M6 9h12l3 8H3zM8 9l1-3h6l1 3M3 17h18",
   ring: "M12 9a5.5 5.5 0 1 0 0.01 0zM9 4h6l-3 5z",
+  // zombie runs (088): the pistol and its rounds
+  pistol: "M3 8h15l1 3h-6l-1 2h-2l-1 4H5l1-6H3zM13 11v2",
+  ammo: "M7 20V9l1.5-4L10 9v11zM11 20V9l1.5-4L14 9v11zM15 20V9l1.5-4L18 9v11zM6 20h13",
 };
 const icon = (code: string): string =>
   `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[code] ?? "M5 5h14v14H5z"}"/></svg>`;

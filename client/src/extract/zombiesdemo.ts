@@ -1,9 +1,11 @@
 // The zombie mode page (client/zombies.html; owner, 2026-12-16: "do a zombie mode, where its endless zombie waves,
 // where you can go to shop to buy weapons, items, and build a base. and you earn money by killing zombies"). The
-// extraction yard (extract/game.ts) in its "waves" mode, with the player's own look when signed in. Cash, weapons and
-// what you build belong to the run; the best wave is kept on this device.
+// extraction yard (extract/game.ts) in its "waves" mode, with the player's own look when signed in. Signed in, it is a
+// zombie run on the server (088): your own inventory, real cash for kills, the truck's real goods. A guest (and the
+// test zone) plays with the run's own cash and kit. The best wave is kept on this device.
 import * as Api from "../api.js";
 import { openExtraction } from "./game.js";
+import { raidServer } from "./raidserver.js";
 
 async function main(): Promise<void> {
   const step = (t: string, pct: number): void => {
@@ -16,16 +18,18 @@ async function main(): Promise<void> {
     if (r.ok) { const cfg = await r.json() as { api?: string; rpc?: { url: string; key: string }; supabase?: { url: string; key: string } }; if (cfg.api) Api.setBase(cfg.api); if (cfg.supabase) Api.setSupabase(cfg.supabase.url, cfg.supabase.key); if (cfg.rpc) Api.setRpc(cfg.rpc); }
   } catch { /* the same site */ }
   step("Finding your character…", 40);
-  let look = { body: 0 }, name = "You";
+  let look = { body: 0 }, name = "You", level = 1;
   if (Api.signedIn()) {
-    const [l, me] = await Promise.allSettled([Api.get<{ look: { body?: number } }>("/api/empire/look"), Api.get<{ username: string }>("/api/me")]);
+    const [l, me] = await Promise.allSettled([Api.get<{ look: { body?: number } }>("/api/empire/look"), Api.get<{ username: string; level?: number }>("/api/me")]);
     if (l.status === "fulfilled" && l.value.look?.body === 1) look = { body: 1 };
-    if (me.status === "fulfilled") name = me.value.username;
+    if (me.status === "fulfilled") { name = me.value.username; level = me.value.level ?? 1; }
   }
   step("Boarding up the yard…", 70);
   const back = (): void => { location.href = new URL("./", document.baseURI).href; };
   const sandbox = new URLSearchParams(location.search).get("test") === "1";   // (the test zone: everything bought, waves when asked)
-  const x = openExtraction(document.body, { look, name, onClose: back, mode: "waves", sandbox });
+  // signed in (and not the test zone): a real run with your own inventory (088); a guest plays with the run's own cash
+  const server = Api.signedIn() && !sandbox ? raidServer(name, level, "waves") : null;
+  const x = openExtraction(document.body, { look, name, onClose: back, mode: "waves", sandbox, server });
   await x.ready;
   step("Here they come", 100);
   const el = document.getElementById("bd-loading");
