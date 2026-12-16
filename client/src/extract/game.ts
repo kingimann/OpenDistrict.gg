@@ -287,7 +287,11 @@ const GOODS: Good[] = [
   { id: "spikes", label: "Spike strip", icon: "📍", price: 140, about: "Hurts zombies that cross it", kind: "build", hp: 1, w: 1.4, d: 0.9 },
 ];
 interface Build { id: number; kind: "wood" | "metal" | "spikes"; x: number; y: number; w: number; d: number; hp: number; max: number; solid: boolean; hitT: number }
-const WAVE_BREAK_S = 20;      // between waves
+const WAVE_BREAK_S = 45;      // between waves: time to get to the supply truck and loot (owner: "give time inbetween rounds")
+const FIRST_BREAK_S = 15;     // before the first
+// spawning (owner: "delay some zombies so all of them dont spawn at the same time so the player has a fighting chance"):
+// in small groups with a pause between, and never more than so many up at once
+const SPAWN = { group: [2, 4] as [number, number], inGroupS: 0.9, pauseS: [5, 8] as [number, number], aliveBase: 3, alivePerWave: 1, aliveMax: 14 };
 // The pistol (owner: "add the gun, cause its hard to kill zombies with no gun"): bought at the supply truck, fired the
 // way you face (left click) at the first zombie in line within range (a little aim help), walls stop the shot; up
 // close it strikes with the butt instead (no ammo); R reloads, X switches between it and your melee weapon.
@@ -362,7 +366,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     <header class="xr-top"><div class="xr-title"><b>${hooks.mode === "waves" ? "Zombie mode" : "Extraction"}</b><span>${hooks.mode === "waves" ? "Hold the yard" : "Night shift · the yard"}</span></div>
       <div class="xr-clock" id="xr-clock">6:00</div>
       <button type="button" class="xr-x" id="xr-close" aria-label="Leave">×</button></header>
-    <div class="xr-bag" id="xr-bag"${hooks.mode === "waves" ? " hidden" : ""}></div><div class="xr-wave" id="xr-wave"${hooks.mode === "waves" ? "" : " hidden"}></div><div class="xr-shop" id="xr-shop" hidden></div><div class="xr-zbar" id="xr-zbar"${hooks.mode === "waves" ? "" : " hidden"}></div><div class="xr-zinv" id="xr-zinv" hidden></div><div class="xr-test" id="xr-test"${hooks.sandbox ? "" : " hidden"}></div>
+    <div class="xr-bag" id="xr-bag"${hooks.mode === "waves" ? " hidden" : ""}></div><div class="xr-wave" id="xr-wave"${hooks.mode === "waves" ? "" : " hidden"}></div><div class="xr-shop" id="xr-shop" hidden></div><div class="xr-zbar" id="xr-zbar"${hooks.mode === "waves" ? "" : " hidden"}></div><div class="xr-zinv" id="xr-zinv" hidden></div><div class="xr-banner" id="xr-banner" hidden></div><div class="xr-break" id="xr-break" hidden></div><div class="xr-test" id="xr-test"${hooks.sandbox ? "" : " hidden"}></div>
     <div class="xr-compass" id="xr-compass"></div>
     <div class="xr-prompt" id="xr-prompt" hidden></div>
     <div class="xr-help${hooks.server || hooks.mode === "waves" ? " top" : ""}" id="xr-help">${HELP}</div>
@@ -476,6 +480,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       else if (k === "4" && !srv) { gunOut = false; play("click"); }
       else if (k === "5" && hasGun && !srv) { gunOut = true; play("click"); }
       else if ((k === "i" || k === "tab") && !srv) { e.preventDefault(); const el = $("xr-zinv"); if (el.hidden) drawZinv(); else el.hidden = true; }
+      else if (k === "n" && breakT > 0 && !sandbox) breakT = 0.01;
       else if (k === "r" && placing) placing.rot = !placing.rot;
       else if (k === "r") reload();
       else if (k === "x" && hasGun) { gunOut = !gunOut; flash(gunOut ? `Pistol out: ${mag}/${GUN.mag}, ${ammo} spare` : `${weapon.label} in hand`); play("click"); }
@@ -839,7 +844,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (hp <= 0) { deadT = hurtT; setTimeout(() => { if (!over) finish(false, true); }, 1300); }
   }
   // ---- zombie mode: waves, cash, the shop, building
-  let wave = 0, waveLeft = 0, breakT = 5, cash = 0, kills = 0, boostUntil = 0, buildId = 0;
+  let wave = 0, waveLeft = 0, breakT = FIRST_BREAK_S, cash = 0, kills = 0, boostUntil = 0, buildId = 0;
   let weapon: Weapon = WEAPONS[0]!;
   let hasGun = false, gunOut = false, mag = 0, ammo = 0, reloadUntil = 0, lastShot = -9;
   const tracers: Array<{ x0: number; y0: number; row: number; x1: number; y1: number; t: number }> = [];
@@ -936,9 +941,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     waveLeft = 4 + wave * 2;
     spawnQ = waveLeft; spawnT = 0;
     flash(`Wave ${wave}: ${waveLeft} zombies`); play("no");
+    banner(`Wave ${wave}`, `${waveLeft} zombies are coming`, "start");
     runWear.dirt = Math.min(100, runWear.dirt + 6); dressMe();
   }
-  let spawnQ = 0, spawnT = 0;
+  let spawnQ = 0, spawnT = 0, groupLeft = 0;
   // ---- the test zone (owner: "give me a demo scene with everything so i can test everything out"): zombie mode with
   // everything bought, no waves until asked, and a panel to spawn zombies, heal, not die and wear the clothes
   const sandbox = waves && !!hooks.sandbox;
@@ -993,18 +999,26 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       z.hp -= 18 * dt; z.hitT = performance.now() / 1000;
       if (z.hp <= 0) { z.state = "dead"; z.t = 0; killed(z); }
     }
-    if (spawnQ > 0) {
+    const alive = zs.filter((z) => z.state !== "dead").length, cap = Math.min(SPAWN.aliveMax, SPAWN.aliveBase + SPAWN.alivePerWave * wave);
+    if (spawnQ > 0 && alive < cap) {
       spawnT -= dt;
       if (spawnT <= 0) {
-        spawnT = Math.max(0.35, 1.4 - wave * 0.06);
+        groupLeft--;
+        if (groupLeft <= 0) { groupLeft = SPAWN.group[0] + Math.floor(zr() * (SPAWN.group[1] - SPAWN.group[0] + 1)); spawnT = SPAWN.pauseS[0] + zr() * (SPAWN.pauseS[1] - SPAWN.pauseS[0]); }
+        else spawnT = SPAWN.inGroupS + zr() * 0.6;
         const [ex, ey] = EDGE[Math.floor(zr() * EDGE.length)]!, [x, y] = resolve(ex + (zr() - 0.5) * 2, ey + (zr() - 0.5) * 2, ZZ.r);
         zs.push({ id: ++zid, x, y, hp: ZZ.hp, max: ZZ.hp, row: 0, walked: 0, state: "chase", t: 0, cd: 0, dir: [0, 0], kb: { x: 0, y: 0, t: 0 }, hitT: -9, stuckT: 0, lx: x, ly: y });
         spawnQ--;
       }
     }
-    if (!sandbox && wave > 0 && waveLeft <= 0 && spawnQ <= 0 && breakT <= 0) { breakT = WAVE_BREAK_S; if (!live()) cash += 50 + wave * 10; flash(`Wave ${wave} cleared! +$${50 + wave * 10}. Next wave in ${WAVE_BREAK_S} s: shop at the supply truck (E)`); play("coin"); }
+    if (!sandbox && wave > 0 && waveLeft <= 0 && spawnQ <= 0 && breakT <= 0) {
+      breakT = WAVE_BREAK_S; if (!live()) cash += 50 + wave * 10;
+      flash(`Wave ${wave} cleared! Next wave in ${WAVE_BREAK_S} s: shop at the supply truck (E) and loot`); play("ok");
+      banner(`Wave ${wave} cleared!`, `${kills} kill${kills === 1 ? "" : "s"} so far${live() ? "" : ` · +$${50 + wave * 10}`} · shop and loot before the next wave`, "clear");
+    }
     if (breakT > 0) { breakT -= dt; if (breakT <= 0) { breakT = 0; startWave(); } }
     drawWaveHud();
+    drawBreak();
   }
   function killed(z: Zed): void {
     if (!waves || z.paid) return;
@@ -1183,6 +1197,21 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }
     if (f < 1) { const [hx, hy] = P(bd.x + bd.w / 2, bd.y + bd.d / 2, 1.5), w = TW * 0.6; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(hx - w / 2, hy, w, 4); ctx.fillStyle = f > 0.5 ? "#7fe39a" : f > 0.25 ? "#ffd27a" : "#e0584c"; ctx.fillRect(hx - w / 2, hy, w * f, 4); }
   }
+  // ---- the round banners and the break's countdown (owner: "show the user when round is over", "show the timer")
+  let bannerTimer = 0;
+  function banner(title: string, sub: string, kind: "start" | "clear"): void {
+    const el = $("xr-banner");
+    el.className = `xr-banner ${kind}`; el.innerHTML = `<b>${title}</b><span>${sub}</span>`; el.hidden = false;
+    clearTimeout(bannerTimer); bannerTimer = window.setTimeout(() => { el.hidden = true; }, kind === "clear" ? 3800 : 2400);
+  }
+  let breakHtml = "";
+  function drawBreak(): void {
+    const el = $("xr-break");
+    const on = waves && !sandbox && breakT > 0 && !over;
+    const html = on ? `<small>${wave ? `Next: wave ${wave + 1}` : "Wave 1"}</small><b>${Math.floor(breakT / 60)}:${String(Math.ceil(breakT % 60) === 60 ? 0 : Math.ceil(breakT % 60)).padStart(2, "0")}</b><span>Shop at the supply truck, loot, build</span><button type="button" data-ready>Ready <kbd>N</kbd></button>` : "";
+    if (html !== breakHtml) { breakHtml = html; el.innerHTML = html; el.hidden = !on; el.classList.toggle("low", breakT > 0 && breakT <= 5); }
+  }
+  $("xr-break").addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-ready]") && breakT > 0) { breakT = 0.01; play("click"); } });
   function gameOver(): void {
     over = true; closeShop(); placing = null;
     const b = best(), isBest = wave > b;
@@ -2175,6 +2204,16 @@ function injectStyles(): void {
 .xr-test b { font: 800 12px system-ui; color: #ffd27a; letter-spacing: .04em; }
 .xr-test button { border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.06); color: #f2ead8; border-radius: 8px; padding: 5px 8px; font: 600 12px system-ui; cursor: pointer; text-align: left; }
 .xr-test button.on { border-color: #5fd08a; color: #9fe0b4; } .xr-test button:hover { border-color: rgba(212,168,67,.6); }
+.xr-banner { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%); text-align: center; pointer-events: none; z-index: 4; animation: xr-pop .35s ease-out; }
+.xr-banner b { display: block; font: 900 clamp(34px, 6vw, 64px) system-ui; letter-spacing: .02em; text-shadow: 0 4px 24px rgba(0,0,0,.8); }
+.xr-banner span { display: block; margin-top: 6px; font: 600 15px system-ui; color: #e8dcc0; text-shadow: 0 2px 8px rgba(0,0,0,.9); }
+.xr-banner.start b { color: #ff6b5e; } .xr-banner.clear b { color: #7fe39a; }
+@keyframes xr-pop { from { transform: translate(-50%, -50%) scale(.7); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
+.xr-break { position: absolute; left: 50%; top: 96px; transform: translateX(-50%); display: grid; justify-items: center; gap: 2px; padding: 8px 18px 10px; border-radius: 14px; background: rgba(14,16,21,.9); border: 1px solid rgba(127,227,154,.45); z-index: 3; }
+.xr-break small { font: 700 11px system-ui; letter-spacing: .08em; text-transform: uppercase; color: #9fe0b4; }
+.xr-break b { font: 900 34px ui-monospace, monospace; color: #fff; line-height: 1; } .xr-break.low b { color: #ff8a7e; }
+.xr-break span { font: 12px system-ui; color: #b9b2a2; }
+.xr-break button { margin-top: 4px; border: 0; border-radius: 8px; padding: 5px 14px; background: #7fe39a; color: #0f2a18; font: 800 12px system-ui; cursor: pointer; } .xr-break kbd { font: 700 10px system-ui; opacity: .7; }
 .xr-help.top { bottom: auto; top: 62px; }
 .xr-carry { margin: 4px 0 2px; font-size: 12px; color: #9fe0b4; } .xr-carry.heavy { color: #ffd27a; } .xr-carry.over { color: #ff8a7e; }
 .xr-keys { margin: 0; font-size: 11px; color: #9a968d; } .xr-keys b { color: #e8dcc0; }
