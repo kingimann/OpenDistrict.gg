@@ -1482,7 +1482,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     for (let i = tracers.length - 1; i >= 0; i--) {
       const tr = tracers[i]!, age = now / 1000 - tr.t;
       if (age > 0.12) { tracers.splice(i, 1); continue; }
-      const hh = TW * 0.56 * 1.95, k = hh / FIG_PX, [g0x, g0y] = GUN_AT[tr.row]!, [fx0, fy0] = P(tr.x0, tr.y0);
+      const hh = TW * 0.56 * 1.95, k = hh / FIG_PX, [g0x, g0y] = GUN_AT[tr.row]!, [fx0, fy0] = P(me.x, me.y);   // (on the gun as you move)
       const ra = tr.row * Math.PI / 4, ux = Math.sin(ra), uy = Math.cos(ra) * 0.5;   // (along the barrel, on the screen)
       const ax = fx0 + (g0x + ux * BARREL_PX) * k, ay = fy0 - g0y * k + uy * BARREL_PX * k;   // (just the flash at the barrel: no trail)
       if (age < 0.05) { const g = ctx.createRadialGradient(ax, ay, 0, ax, ay, TW * 0.3); g.addColorStop(0, "rgba(255,240,180,.95)"); g.addColorStop(1, "rgba(255,180,60,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ax, ay, TW * 0.3, 0, Math.PI * 2); ctx.fill(); }
