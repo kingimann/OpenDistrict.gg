@@ -13,7 +13,7 @@
 // your outline shows through. Drawn with the rooms' 2:1 projection and helpers (interior.ts), the player's own
 // character and 8-way walk and combat clips (kian.ts), the owner's car pictures (carsprites.ts).
 import { setView, P, box, ft, fx, fy, cyl, disc, line, spritesFor, type Thing } from "../interior.js";
-import { dir8, pose, drawClip, CLIP_INFO, type Sprites, type KianLook } from "../kian.js";
+import { dir8, pose, drawClip, CLIP_INFO, ensureClips, zombieSprites, type Sprites, type KianLook } from "../kian.js";
 import { loadCars, pickCar, drawCar } from "../carsprites.js";
 import { play } from "../sound.js";
 
@@ -35,7 +35,7 @@ const Z = { count: 5, walk: 0.8, chase: 2.3, see: 7, lose: 11, hp: 60, reach: 0.
 const ME_HP = 100;
 const PUNCH = { cooldown: 0.45, reach: 1.2, arc: 1.2, damage: 22, shove: 1.3, impact: 0.13 };
 // the kick (right mouse button, or Q): as quick to throw as a punch, longer, harder, a bigger shove; a beat to recover
-const KICK = { cooldown: 0.6, reach: 1.45, arc: 1.0, damage: 34, shove: 2.3, impact: 0.28, still: 0.25 };
+const KICK = { cooldown: 0.7, reach: 1.45, arc: 1.0, damage: 34, shove: 2.3, impact: 4 / 12, still: 0.3 };   // (the kick clip: 9 frames at 12 fps, the blow on frame 4)
 
 type Kind = "wall" | "fence" | "warehouse" | "container" | "car" | "crates" | "barrel" | "pallet" | "skip" | "lamp" | "tyres" | "forklift" | "drums"
   | "office" | "tank" | "boxcar" | "dock" | "generator" | "shed" | "bollard" | "iwall" | "rack" | "bench" | "desk" | "cabinet" | "plant" | "kiosk";
@@ -348,10 +348,12 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   let spr: Sprites | null = null, zspr: Sprites | null = null;
   // ---- you and the zombies
   let hp = ME_HP, punchT = -9, kickT = -9, kickRow = 2, hurtT = -9, deadT = 0;
+  let meAct: { clip: string; t0: number; fps: number; frames: number; row: number } | null = null;
+  const act = (clip: string, fps: number, frames = 9): void => { meAct = { clip, t0: performance.now() / 1000, fps, frames, row: me.row }; };
   let face = 0;   // the row the punch faces
   const kb = { x: 0, y: 0, t: 0 };   // being shoved: a push that fades over kb.t seconds
   interface Zed { id: number; x: number; y: number; hp: number; row: number; walked: number; state: "wander" | "chase" | "windup" | "stunned" | "dead";
-    t: number; cd: number; dir: [number, number]; kb: { x: number; y: number; t: number }; hitT: number; stuckT: number; lx: number; ly: number; body?: Stash; max?: number; tgt?: Build | null; paid?: boolean }
+    t: number; cd: number; dir: [number, number]; kb: { x: number; y: number; t: number }; hitT: number; stuckT: number; lx: number; ly: number; body?: Stash; max?: number; tgt?: Build | null; paid?: boolean; shoveT?: number }
   const zs: Zed[] = [];
   let zid = 0, respawnT = 0;
   const zr = rng(Math.floor(Math.random() * 2 ** 31));
@@ -380,8 +382,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     srv!.onStash((inv, count) => { for (const [, v] of srvStash) if (v.inv === inv) v.count = count; });
   }).catch(() => { srv = null; }) : Promise.resolve();
   if (!waves) for (let k = 0; k < ZZ.count; k++) spawnZed(spawn);
-  const ready = Promise.all([spritesFor(hooks.look).then((s) => { spr = s; }).catch(() => undefined),
-    spritesFor({ body: 0 }).then((s) => { zspr = s; }).catch(() => undefined), loadCars().catch(() => undefined), startRaid]).then(() => undefined);
+  let zArt = false;   // the zombie's own sheets (the owner's action pack); without them, the man tinted green
+  const ready = Promise.all([spritesFor(hooks.look).then(async (s) => { spr = s; await ensureClips(s, ["run", "search", "shoved", "batswing", "pipeswing", "bandage", "drink"]).catch(() => undefined); }).catch(() => undefined),
+    zombieSprites(220).then((s) => { zspr = s; zArt = true; }).catch(() => spritesFor({ body: 0 }).then((s) => { zspr = s; })).catch(() => undefined), loadCars().catch(() => undefined), startRaid]).then(() => undefined);
   const bag: Item[] = [];
   const bagKg = (): number => bag.reduce((t, i) => t + i.kg, 0);
   let open: { st: Stash; t: number } | null = null, inZone: { z: Zone; t: number } | null = null;
@@ -501,7 +504,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const zb = nearBody();
       if (zb && !nearStash() && !open && !srv?.isOpen() && !searching) {
         const st = bodyOf(zb);
-        if (srv) { if (srvStash.has(st)) void srv.open(srvStash.get(st)!.inv); else { searching = { st, t: 0 }; play("open"); } }
+        if (srv) { if (srvStash.has(st)) void srv.open(srvStash.get(st)!.inv); else { searching = { st, t: 0 }; play("open"); act("search", 8); } }
         else { bodyLoot(st); open = { st, t: 0 }; play("open"); drawLoot(); }
         return;
       }
@@ -512,7 +515,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const s = nearStash();
       if (!s) return;
       if (searched.has(s)) void srv.open(srvStash.get(s)!.inv);
-      else { searching = { st: s, t: 0 }; play("open"); }
+      else { searching = { st: s, t: 0 }; play("open"); act("search", 8); }
       return;
     }
     if (open) { closeLoot(); return; }
@@ -600,6 +603,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (me.walking) {
       if (open) closeLoot();   // walking off closes the stash
       if (searching) searching = null;
+      if (meAct && (meAct.clip === "search" || meAct.clip === "bandage" || meAct.clip === "drink")) meAct = null;
       if (srv?.isOpen()) srv.close();
       const nx = sx / Math.max(1, m), ny = sy / Math.max(1, m);
       let tx = nx + ny * 2, ty = -nx + ny * 2;   // the same speed in every screen direction (screen x: tx - ty; y: (tx + ty) / 2)
@@ -653,7 +657,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       if (z.state === "windup") {
         z.t -= dt;
         if (z.t <= 0) {
-          z.state = "chase"; z.cd = ZZ.cooldown;
+          z.state = "chase"; z.cd = ZZ.cooldown; z.shoveT = performance.now() / 1000;
           if (z.tgt) { const bd = z.tgt; z.tgt = null; if (bd.hp > 0 && rectDist(bd, z.x, z.y) < ZZ.reach + 0.3) hitBuild(bd, ZZ.damage * 2); }
           else if (d < ZZ.reach + 0.35 && hp > 0 && !over) hurtMe(dx / Math.max(d, 1e-3), dy / Math.max(d, 1e-3));
         }
@@ -704,6 +708,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     hp = Math.max(0, hp - ZZ.damage);
     kb.x = nx * ZZ.shove; kb.y = ny * ZZ.shove; kb.t = 0.25;
     hurtT = performance.now() / 1000;
+    if (spr?.clips?.shoved) { me.row = dir8(-(nx - ny), -(nx + ny) / 2) ?? me.row; act("shoved", 12); }   // (staggering back, facing the zombie)
     floats.push({ x: me.x, y: me.y, text: `-${ZZ.damage}`, col: "#ff6b5e", t: hurtT });
     play("no");
     if (searching) searching = null;
@@ -794,6 +799,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (!waves || (kit[id] ?? 0) <= 0 || hp <= 0 || over) return;
     if ((id === "bandage" || id === "medkit") && hp >= ME_HP) { flash("You are at full health"); return; }
     kit[id]!--;
+    act(id === "drink" ? "drink" : "bandage", id === "drink" ? 8 : 7);
     if (id === "bandage") hp = Math.min(ME_HP, hp + 30);
     else if (id === "medkit") hp = ME_HP;
     else boostUntil = performance.now() / 1000 + 20;
@@ -886,8 +892,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (best) { const dx = best.x - me.x, dy = best.y - me.y; am = Math.hypot(dx, dy); aim = [dx / am, dy / am]; }
     const r = dir8(aim[0] - aim[1], (aim[0] + aim[1]) / 2); if (r !== null) me.row = r;
     face = me.row;
+    const swing = kind === "punch" && weapon.id !== "fists" && weapon.id !== "knuckles" && spr?.clips?.[weapon.id === "pipe" ? "pipeswing" : "batswing"] ? (weapon.id === "pipe" ? "pipeswing" : "batswing") : null;
     if (kind === "kick") { kickT = now; kickRow = me.row; }   // (all 8 directions, like the punch)
+    else if (swing) { act(swing, 12); punchT = now - 1; }
     else punchT = now;
+    const impact = swing ? 4 / 12 : A.impact;
     if (searching) searching = null;
     play("click");
     setTimeout(() => {
@@ -905,7 +914,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         if (z.hp <= 0) { z.state = "dead"; z.t = 0; killed(z); } else { z.state = "stunned"; z.t = kind === "kick" ? 0.9 : 0.55; }
       }
       if (hit) play("coin");
-    }, A.impact * 1000);
+    }, impact * 1000);
   }
   cv.addEventListener("pointermove", (e) => { const r = cv.getBoundingClientRect(); mouseW = groundAtScreen(e.clientX - r.left, e.clientY - r.top); });
   cv.addEventListener("pointerdown", (e) => {
@@ -1469,7 +1478,14 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const [px, py] = P(me.x, me.y);
     ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.22, TW * 0.11, 0, 0, Math.PI * 2); ctx.fill();
     const h = TW * 0.56 * 1.95;
-    figure(spr, px, py, h, me.row, me.walking, me.walked, now, (now / 1000 - punchT), hp <= 0 ? now / 1000 - deadT : -1, now / 1000 - hurtT, false, now / 1000 - kickT);
+    const tn2 = now / 1000;
+    if (meAct && tn2 - meAct.t0 >= meAct.frames / meAct.fps) meAct = null;
+    if (hp > 0 && spr) {
+      // a one-off action (it plays in place, facing the way it started), or running
+      if (meAct && spr.clips?.[meAct.clip] && drawClip(ctx, spr, meAct.clip, meAct.row, (tn2 - meAct.t0) * meAct.fps, px, py - h + TW * 0.03, h)) { /* drawn */ }
+      else if (me.walking && me.sprinting && spr.clips?.run && !(tn2 - punchT < 0.5) && !(tn2 - kickT < 0.75)) drawClip(ctx, spr, "run", me.row, (me.walked / 0.42) % 8, px, py - h + TW * 0.03, h);
+      else figure(spr, px, py, h, me.row, me.walking, me.walked, now, (tn2 - punchT), -1, tn2 - hurtT, false, tn2 - kickT);
+    } else figure(spr, px, py, h, me.row, me.walking, me.walked, now, (tn2 - punchT), hp <= 0 ? tn2 - deadT : -1, tn2 - hurtT, false, tn2 - kickT);
     // weighed down: a sweat drop over the head
     if (me.walking && (srv ? srv.speed() < 0.75 : loadFactor(bagKg()).label === "Overloaded")) { ctx.fillStyle = "#9fd0ff"; ctx.beginPath(); ctx.arc(px + TW * 0.14, py - h - 4 - (now / 60) % 6, 3, 0, Math.PI * 2); ctx.fill(); }
   }
@@ -1509,7 +1525,14 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const h = TW * 0.56 * 1.9, moving = z.state === "chase" || (z.state === "wander" && (z.dir[0] || z.dir[1]) !== 0);
     // the wind-up: a shake and a warning over the head
     const shake = z.state === "windup" ? Math.sin(t * 60) * 2 : 0;
-    figure(zspr, px + shake, py, h, z.row, moving, z.walked * 0.7, now, z.state === "windup" ? (ZZ.windup - z.t) * 0.6 : -1,
+    if (zArt && zspr) {
+      const top = py - h + TW * 0.03, since = t - z.hitT;
+      if (z.state === "dead") drawClip(ctx, zspr, z.t < 0.9 ? "death" : "dead", z.row, z.t < 0.9 ? z.t * 10 : 0, px, top, h);
+      else if (z.state === "windup") drawClip(ctx, zspr, "shove", z.row, (ZZ.windup - z.t) / ZZ.windup * 4.5, px, top, h);   // (the blow on frame 4: when the wind-up ends)
+      else if (t - (z.shoveT ?? -9) < 0.4) drawClip(ctx, zspr, "shove", z.row, 4.5 + (t - z.shoveT!) * 12, px, top, h);
+      else if (since >= 0 && since < 8 / 15) drawClip(ctx, zspr, "hurt", z.row, since * 15, px, top, h);
+      else drawClip(ctx, zspr, "shamble", z.row, moving ? (z.walked / 0.16) % 8 : (t * 3 + z.id) % 8, px, top, h);
+    } else figure(zspr, px + shake, py, h, z.row, moving, z.walked * 0.7, now, z.state === "windup" ? (ZZ.windup - z.t) * 0.6 : -1,
       z.state === "dead" ? z.t : -1, t - z.hitT, true);
     if (z.state === "dead" && z.body && searching?.st === z.body) {
       const [gx, gy] = P(z.x, z.y, 0.9), f = Math.min(1, searching.t / SEARCH_S);
