@@ -152,9 +152,9 @@ export class Kian {
 export const CLIP_INFO = { punch: { frames: 9, impact: 4, fps: 12 }, death: { frames: 12, impact: 11, fps: 12 }, hurt: { frames: 8, impact: 2, fps: 15 },
   surrender: { frames: 9, impact: 8, fps: 12 },   // (owner, 2026-12-16, "Male-Surrender": hands up, held)
   victory: { frames: 9, impact: 8, fps: 10 }, defeat: { frames: 9, impact: 8, fps: 10 },   // ("Male-Results", held)
-  // the kick (owner, 2026-12-16: "create a kick animation"): a cut-out from the standing side view (tools/assets
-  // kick_cutout.py), side-on only, so it is played facing the screen's right (row 2) or left (row 6)
-  kick: { frames: 9, impact: 5, fps: 14 } } as const;
+  // the kick (owner, 2026-12-16: "create a kick animation", "its slow, i cant kick all directions"): a cut-out from the
+  // standing poses (tools/assets/kick_cutout.py), all 8 directions, played at the punch's speed
+  kick: { frames: 9, impact: 5, fps: 18 } } as const;
 export const CLIP_FPS = 12;   // (punch and death; each clip has its own in CLIP_INFO)
 export type CombatClip = keyof typeof CLIP_INFO;
 const C8_CELL = 294, C8_FEET_X = 147, C8_FEET_Y = 236.9;
