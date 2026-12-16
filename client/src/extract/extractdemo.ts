@@ -42,6 +42,7 @@ function raidServer(name: string, level: number): RaidServer {
       return r;
     },
     cash: async (id, sell) => { const r = await Api.post<{ line: string; cash: number }>("/api/empire/raid", { action: "cash", raid: id, sell }); void inv.peek(); return r; },
+    body: (id, zombie) => Api.post<{ inv: number; count: number }>("/api/empire/raid", { action: "body", raid: id, zombie }),
     icon: iconSvg,
   };
 }
