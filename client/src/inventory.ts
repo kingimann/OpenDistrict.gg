@@ -63,7 +63,7 @@ function outfitOf(me: Inventory, skin: string): Partial<Look> {
 }
 
 const EQUIP: Array<[number, string, string]> = [[-1, "head", "Head"], [-2, "body", "Body"], [-3, "legs", "Legs"],
-  [-4, "feet", "Feet"], [-5, "back", "Back"], [-6, "hands", "Hands"]];
+  [-4, "feet", "Feet"], [-5, "back", "Back"], [-6, "hands", "Primary"], [-7, "hands", "Secondary"]];   // (089: two in the hands)
 
 // Our own small line drawings for things (24 x 24, stroked).
 export const ICON: Record<string, string> = {
@@ -426,7 +426,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
       animate();
     }
     const cap = document.getElementById("inv-doll-name");
-    if (cap) cap.innerHTML = `<b>${esc(who.name)}</b><small>Level ${who.level} · ${me.items.filter((i) => i.slot < 0).length}/6 worn</small>`;
+    if (cap) cap.innerHTML = `<b>${esc(who.name)}</b><small>Level ${who.level} · ${me.items.filter((i) => i.slot < 0).length}/7 worn</small>`;
   }
 
   // Mend a worn thing (085): the price first, then pay and it is as good as new.
@@ -487,6 +487,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     if (fromInv === "me" && fromSlot >= 0 && k?.equip) {
       target = view.me;
       slot = EQUIP.find(([, e]) => e === k.equip)![0];
+      if (k.equip === "hands" && view.me.items.some((i) => i.slot === -6) && !view.me.items.some((i) => i.slot === -7)) slot = -7;   // (the primary is taken: the secondary)
     } else {
       target = fromInv === "me" ? (fromSlot < 0 ? view.me : view.other) : view.me;
       if (!target) return;
