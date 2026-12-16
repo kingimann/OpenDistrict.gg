@@ -21,19 +21,19 @@ ok(sim.derive(spec({ equipped: ['slingshot'] }), data).range, 4, 'a slingshot re
 // a battle: initiative, AP, moves, blocking, the attack rules, the turn passing by itself
 const mk = (o1 = {}, o2 = {}, obst = []) => sim.createBattle(data, [spec(o1), spec({ id: 'b', name: 'B', team: 1, control: 'ai', at: [6, 1], ...o2 })], obst);
 let b = mk({ stats: { strength: 10, defense: 10, agility: 30, endurance: 10, stamina: 10 } });
-ok([sim.current(b).id, sim.current(b).ap], ['a', 2], 'the more agile goes first, with 2 AP');
+ok([sim.current(b).id, sim.current(b).ap], ['a', 1], 'the more agile goes first, with one action (rules.apPerTurn 1)');
 ok([...sim.moves(b, 'a').keys()].sort(), ['0,5', '0,6', '0,7', '1,5', '1,7', '2,5', '2,6', '2,7'], 'a move is one tile, in any of 8 directions');
 ok(sim.moves(b, 'a').has('3,6'), false, 'two tiles away is not one move');
 b = mk({}, {}, [[2, 6]]);
 ok(sim.moves(b, 'a').has('2,6'), false, 'cannot walk into a wall');
 b = mk();
-sim.apply(b, data, { type: 'move', unit: 'a', to: [2, 6] });
-ok([sim.unit(b, 'a').x, sim.current(b).ap], [2, 1], 'a move costs 1 AP');
-ok(sim.check(b, data, { type: 'move', unit: 'a', to: [3, 6] }), 'already moved this turn', 'one move a turn');
-ok(sim.moves(b, 'a', data.rules.movesPerTurn).size, 0, 'no blue tiles once moved');
+const mv = sim.apply(b, data, { type: 'move', unit: 'a', to: [2, 6] });
+ok([sim.unit(b, 'a').x, mv.at(-1).t, sim.current(b).id], [2, 'turn', 'b'], 'one move ends the turn (one action a turn)');
+ok(sim.check(b, data, { type: 'move', unit: 'a', to: [3, 6] }), 'it is not their turn', 'no second move');
+b = mk();
 ok(sim.check(b, data, { type: 'attack', unit: 'a', target: 'b' }), 'no target there', 'cannot hit someone out of reach');
 const ev = sim.apply(b, data, { type: 'defend', unit: 'a' });
-ok([ev.at(-1).t, sim.current(b).id, sim.current(b).ap], ['turn', 'b', 2], 'spending the last AP ends the turn by itself');
+ok([ev.at(-1).t, sim.current(b).id, sim.current(b).ap], ['turn', 'b', 1], 'defending ends the turn too');
 // adjacent: deterministic damage, preview = result, one attack per activation, defend halves
 b = mk({ at: [3, 3], equipped: ['pipe'] }, { at: [4, 3], equipped: ['jacket'] });
 const pv = sim.preview(b, data, 'a', 'b');
@@ -43,7 +43,7 @@ ok([e2[0].damage, sim.unit(b, 'b').hp, sim.unit(b, 'b').armour], [pv.damage, pv.
 ok([pv.toArmour, pv.toHealth > 0], [0, true], 'every hit takes health (armour does not soak it)');
 const bare = mk({ at: [3, 3], equipped: ['pipe'] }, { at: [4, 3] });
 ok(sim.preview(bare, data, 'a', 'b').damage > pv.damage, true, 'armour lowers the damage of each hit');
-ok(sim.check(b, data, { type: 'attack', unit: 'a', target: 'b' }), 'already attacked this turn', 'one attack per activation');
+ok([sim.current(b).id, sim.check(b, data, { type: 'attack', unit: 'a', target: 'b' })], ['b', 'it is not their turn'], 'an attack ends the turn');
 const b2 = mk({ at: [3, 3], equipped: ['pipe'] }, { at: [4, 3] }), b3 = mk({ at: [3, 3], equipped: ['pipe'] }, { at: [4, 3] });
 sim.unit(b3, 'b').defending = true;
 ok(sim.preview(b3, data, 'a', 'b').damage, Math.max(1, Math.round(sim.preview(b2, data, 'a', 'b').damage * data.rules.defend.damageMult)), 'defending cuts the damage (rules.defend)');
@@ -76,16 +76,16 @@ ok(blows < 10, true, `no spamming: without resting, ${blows} blows in 10 turns`)
 // a turn has a move or a rest, not both
 b = mk({ at: [3, 3] }, { at: [6, 6] }); sim.unit(b, 'a').stamina = 20;
 sim.apply(b, data, { type: 'move', unit: 'a', to: [3, 4] });
-ok(sim.check(b, data, { type: 'rest', unit: 'a' }), 'you moved this turn: no resting', 'no resting after a move');
+ok(sim.check(b, data, { type: 'rest', unit: 'a' }), 'it is not their turn', 'no resting after a move (the move ended the turn)');
 b = mk({ at: [3, 3] }, { at: [6, 6] }); sim.unit(b, 'a').stamina = 20;
 const re = sim.apply(b, data, { type: 'rest', unit: 'a' });
 ok([re.map((e) => e.t), sim.current(b).id], [['rest', 'turn'], 'b'], 'resting ends the turn');
 b = mk({ at: [3, 3] }, { at: [4, 3] }); sim.unit(b, 'a').stamina = 40;
 sim.apply(b, data, { type: 'defend', unit: 'a' });
-ok(sim.check(b, data, { type: 'rest', unit: 'a' }), 'resting takes your whole turn', 'no resting after defending');
+ok(sim.check(b, data, { type: 'rest', unit: 'a' }), 'it is not their turn', 'no resting after defending (it ended the turn)');
 b = mk({ at: [3, 3] }, { at: [4, 3] }); sim.unit(b, 'a').stamina = 40;
 sim.apply(b, data, { type: 'attack', unit: 'a', target: 'b' });
-ok(sim.check(b, data, { type: 'rest', unit: 'a' }), 'resting takes your whole turn', 'no resting after attacking');
+ok(sim.check(b, data, { type: 'rest', unit: 'a' }), 'it is not their turn', 'no resting after attacking (it ended the turn)');
 // the NPC rests when it is out of breath next to someone
 b = mk({ at: [3, 3] }, { at: [4, 3] });
 while (sim.current(b).id !== 'b') sim.apply(b, data, { type: 'end', unit: sim.current(b).id });
