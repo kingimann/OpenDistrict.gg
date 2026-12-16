@@ -7,6 +7,7 @@ import { openExtraction } from "./game.js";
 import { raidServer } from "./raidserver.js";
 import { mockRaidServer } from "./mockserver.js";
 import { joinRoom, roomConfigFrom } from "./joinroom.js";
+import { chosenInAddress, showLobby } from "./zombielobby.js";
 
 async function main(): Promise<void> {
   const step = (t: string, pct: number): void => {
@@ -28,12 +29,21 @@ async function main(): Promise<void> {
   }
   // a duel (extraction.html?duel=<code>): a private yard for fighting friends; no raid, nothing at stake
   const duel = new URLSearchParams(location.search).has("duel");
+  if (!duel && !chosenInAddress()) {
+    let mates: Array<{ name: string }> = [];
+    if (Api.signedIn()) { try { mates = ((await Api.get<{ party: { members: Array<{ id: number; name: string }> } | null }>("/api/party/status")).party?.members ?? []).filter((m) => m.id !== myId); } catch { /* none */ } }
+    const load = document.getElementById("bd-loading");
+    if (load) load.hidden = true;
+    await showLobby({ name: name === "You" ? "Runner" : name, level, body: look.body, signedIn: Api.signedIn(), party: mates }, "extract");
+    if (load) load.hidden = false;
+  }
   const server = duel ? null : Api.signedIn() ? raidServer(name, level) : await mockRaidServer(name, { practice: false, mode: "raid" }).catch(() => null);   // (a guest: the same inventory, kept for the raid only)
   step("Scouting the yard…", 70);
   const back = (): void => { location.href = new URL("./", document.baseURI).href; };
   // the shared yard (joinroom.ts): other raiders are here too
   const mp = await joinRoom(duel ? "duel" : "yard", { id: myId, name: name === "You" ? (duel ? "Fighter" : "Runner") : name });
-  const x = openExtraction(document.body, { look, name, onClose: back, server, room: mp.room, roomSeed: mp.seed, party: mp.party, map: new URLSearchParams(location.search).get("map") === "farm" ? "farm" : "yard", ...(duel ? { mode: "duel" as const } : {}) });
+  const lobby = (): void => { location.href = new URL("extraction.html", document.baseURI).href; };
+  const x = openExtraction(document.body, { look, name, onClose: back, ...(duel ? {} : { onLobby: lobby }), server, room: mp.room, roomSeed: mp.seed, party: mp.party, map: new URLSearchParams(location.search).get("map") === "farm" ? "farm" : "yard", ...(duel ? { mode: "duel" as const } : {}) });
   await x.ready;
   step("Go!", 100);
   const el = document.getElementById("bd-loading");

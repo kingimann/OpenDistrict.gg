@@ -2745,7 +2745,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       <p>${extracted ? `You got out with ${bag.length} thing${bag.length === 1 ? "" : "s"} (${kgText(bagKg())}), worth about $${total}.` : died ? (timedOut ? "Time ran out before you found the way out. Everything in the bag is lost." : `${killedBy ? `${killedBy} knocked you out` : "The zombies got you"}. Everything in the bag is lost.`) : "The raid clock ran out before you got out. Everything in the bag is lost."}</p>
       ${extracted && bag.length ? `<ul>${bag.map((l) => `<li style="--rc:${RARITY[l.rarity].col}">${l.icon} ${l.label} <small>$${l.value}</small></li>`).join("")}</ul>` : ""}
       <p class="xr-note">Playing as a guest: sign in and what you find goes into your real inventory.</p>
-      <div class="xr-btns"><button type="button" class="xr-gold" data-x="again">${waves ? "Play again" : "Raid again"}</button>${waves && hooks.onLobby ? `<button type="button" class="xr-ghost" data-x="lobby">Change map or mode</button>` : ""}<button type="button" class="xr-ghost" data-x="leave">Leave</button></div></div>`;
+      <div class="xr-btns"><button type="button" class="xr-gold" data-x="again">${waves ? "Play again" : "Raid again"}</button>${hooks.onLobby ? `<button type="button" class="xr-ghost" data-x="lobby">Change map or mode</button>` : ""}<button type="button" class="xr-ghost" data-x="leave">Leave</button></div></div>`;
     $("xr-over").hidden = false;
     hooks.onDone?.({ extracted, loot: [...bag] });
   }
@@ -2776,7 +2776,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
           <button type="button" class="xr-gold" data-x="cash">${total ? `Sell for ${money(total)}, keep the rest` : "Keep everything"}</button></div>` : endBtns()}</div>`;
     $("xr-over").hidden = false;
   }
-  const endBtns = (): string => `<div class="xr-btns"><button type="button" class="xr-gold" data-x="again">${waves ? "Play again" : "Raid again"}</button>${waves && hooks.onLobby ? `<button type="button" class="xr-ghost" data-x="lobby">Change map or mode</button>` : ""}<button type="button" class="xr-ghost" data-x="leave">Leave</button></div>`;
+  const endBtns = (): string => `<div class="xr-btns"><button type="button" class="xr-gold" data-x="again">${waves ? "Play again" : "Raid again"}</button>${hooks.onLobby ? `<button type="button" class="xr-ghost" data-x="lobby">Change map or mode</button>` : ""}<button type="button" class="xr-ghost" data-x="leave">Leave</button></div>`;
   $("xr-over").addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     const keep = t.closest<HTMLElement>("[data-keep]"), sell = t.closest<HTMLElement>("[data-sell]");
