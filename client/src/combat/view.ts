@@ -4,7 +4,7 @@
 // and defeat. The rules are all in sim.ts and the NPC's choices in ai.ts: this file only shows and animates what
 // they return, so the same battle could be run by the server later and only watched here.
 import { setView, P, box, ft, fx, fy, cyl, disc, poly, spritesFor, type Thing } from "../interior.js";
-import { pose, type Sprites } from "../kian.js";
+import { pose, drawClip, CLIP_FPS, CLIP_INFO, type CombatClip, type Sprites } from "../kian.js";
 import { ICON } from "../inventory.js";
 import { play } from "../sound.js";
 import {
@@ -14,12 +14,18 @@ import {
 import { decide } from "./ai.js";
 
 export interface Obstacle { x: number; y: number; kind: "crate" | "crates" | "barrel" | "bin" | "barrier" | "cone" }
-export interface BattleHooks { onRestart?(): void; onClose?(): void; title?: string; extra?: { label: string; onClick(): void } }
+export type Outcome = "won" | "lost" | "surrendered";
+export interface BattleHooks {
+  onRestart?(): void; onClose?(): void; title?: string; extra?: { label: string; onClick(): void };
+  stake?: number;                                       // money on the fight (shown; the server holds it)
+  onOver?(result: Outcome): Promise<string | null>;     // the fight is over: a line to show (what the money did)
+}
 export interface BattleView { close(): void; battle(): Battle }
 
 type Mode = "idle" | "move" | "attack" | "items";
 interface Float { x: number; y: number; text: string; col: string; t0: number; big: boolean; lift: number }
-interface Look { x: number; y: number; walking: boolean; walked: number; lunge: number; shake: number; fall: number; spr: Sprites | null }
+interface Look { x: number; y: number; walking: boolean; walked: number; lunge: number; shake: number; fall: number; spr: Sprites | null;
+  clip: { kind: CombatClip; t0: number } | null }   // a combat clip playing (the punch, the fall), when the body has the art
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -39,6 +45,7 @@ const SVG = {
   defend: svg("M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6zM12 7v10M8 11h8"),
   items: svg("M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2M12 11v6M9 14h6"),
   end: svg("M5 12h12M13 6l6 6-6 6"),
+  flag: svg("M5 21V4M5 4h11l-2 4 2 4H5"),
 };
 const WALL = 1.5;   // the back walls' height, in tiles
 const TEAM_COL = ["#4aa3ff", "#ff5a4f", "#5fd08a", "#e8c35a", "#b07cff", "#4fd6d0"];
@@ -52,7 +59,8 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     <header class="bt-top">
       <div class="bt-title"><b>${esc(hooks.title ?? "Street fight")}</b><span id="bt-round"></span></div>
       <div class="bt-turn" id="bt-turn"></div>
-      <div class="bt-topbtns">${hooks.extra ? `<button type="button" class="bt-ghost" id="bt-extra">${esc(hooks.extra.label)}</button>` : ""}${hooks.onRestart ? '<button type="button" class="bt-ghost" id="bt-restart">Restart</button>' : ""}${hooks.onClose ? '<button type="button" class="bt-x" id="bt-close" aria-label="Close">×</button>' : ""}</div>
+      ${hooks.stake ? `<div class="bt-stake" title="Lose (or give up) and this is gone; win and you keep it">At stake <b>$${hooks.stake.toLocaleString()}</b></div>` : ""}
+      <div class="bt-topbtns"><button type="button" class="bt-ghost bt-flag" id="bt-surrender" title="Give up the fight">${SVG.flag}<span>Surrender</span></button>${hooks.extra ? `<button type="button" class="bt-ghost" id="bt-extra">${esc(hooks.extra.label)}</button>` : ""}${hooks.onRestart ? '<button type="button" class="bt-ghost" id="bt-restart">Restart</button>' : ""}${hooks.onClose ? '<button type="button" class="bt-x" id="bt-close" aria-label="Close">×</button>' : ""}</div>
     </header>
     <div class="bt-main">
       <div class="bt-stage" id="bt-stage"><canvas></canvas>
@@ -82,13 +90,13 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
   // what is shown for each unit (moved smoothly between tiles by the animations)
   const looks = new Map<string, Look>();
   for (const u of b.units) {
-    const l: Look = { x: u.x, y: u.y, walking: false, walked: 0, lunge: 0, shake: 0, fall: 0, spr: null };
+    const l: Look = { x: u.x, y: u.y, walking: false, walked: 0, lunge: 0, shake: 0, fall: 0, spr: null, clip: null };
     looks.set(u.id, l);
     void spritesFor(u.look).then((s) => { l.spr = s; drawCards(); }).catch(() => undefined);
   }
   const mine = (u: Unit): boolean => u.control === "player";
   let mode: Mode = "idle", selected = (b.units.find(mine) ?? b.units[0]!).id, busy = false, alive = true;
-  let pending: { kind: "move"; to: [number, number] } | { kind: "attack"; target: string; p: Preview } | { kind: "item"; code: string } | null = null;
+  let pending: { kind: "move"; to: [number, number] } | { kind: "attack"; target: string; p: Preview } | { kind: "item"; code: string } | { kind: "surrender" } | null = null;
   let hover: [number, number] | null = null;
   const floats: Float[] = [];
   let W = 0, H = 0, dpr = 1, TW = 64, TH = 32, ZH = 34, OX = 0, OY = 0, raf = 0;
@@ -219,7 +227,14 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.28, TH * 0.28, 0, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = TEAM_COL[u.team % TEAM_COL.length]!; ctx.lineWidth = Math.max(2, TW * 0.035);
     ctx.beginPath(); ctx.ellipse(px, py, TW * 0.3, TH * 0.3, 0, 0, Math.PI * 2); ctx.stroke();
-    if (l.spr) {
+    // a combat clip, when one is playing and the body has its art (the punch returns to standing; the fall is held)
+    let clipped = false;
+    if (l.spr && l.clip) {
+      const f = (now - l.clip.t0) / 1000 * CLIP_FPS;
+      if (l.clip.kind === "punch" && f >= CLIP_INFO.punch.frames) l.clip = null;
+      else clipped = drawClip(ctx, l.spr, l.clip.kind, u.facing, f, px, py - h + TH * 0.05, h);
+    }
+    if (l.spr && !clipped) {
       const { img, w } = pose(l.spr, l.walking, u.facing, u.facing >= 5 ? 1 : 0, l.walked / 0.12, now / 1000 + u.team, h);
       ctx.save();
       if (l.fall) { ctx.translate(px, py); ctx.rotate((u.facing >= 4 ? -1 : 1) * l.fall * Math.PI / 2.2); ctx.translate(-px, -py); }
@@ -302,7 +317,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     const cur = current(b).id === u.id && b.winner === null;
     return `<button type="button" class="bt-card${cur ? " cur" : ""}${u.id === selected ? " sel" : ""}${u.alive ? "" : " down"}" data-unit="${esc(u.id)}" style="--team:${TEAM_COL[u.team % TEAM_COL.length]}">
       <div class="bt-facebox">${portrait(u)}${cur ? '<i class="bt-curdot"></i>' : ""}</div>
-      <div class="bt-cardbody"><div class="bt-name"><b>${esc(u.name)}</b>${mine(u) ? "" : "<small>NPC</small>"}${u.defending ? '<small class="def">Defending</small>' : ""}${u.alive ? "" : '<small class="ko">KO</small>'}</div>
+      <div class="bt-cardbody"><div class="bt-name"><b>${esc(u.name)}</b>${mine(u) ? "" : "<small>NPC</small>"}${u.defending ? '<small class="def">Defending</small>' : ""}${u.alive ? "" : u.surrendered ? '<small class="ko">Gave up</small>' : '<small class="ko">KO</small>'}</div>
         ${bar("hp", u.hp, u.d.maxHealth, "HP")}
       </div></button>`;
   }
@@ -345,6 +360,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
       : mine(cu) ? `<span>Action points</span><div class="bt-pips">${Array.from({ length: data.rules.apPerTurn }, (_, i) => `<i class="${i < cu.ap ? "on" : ""}"></i>`).join("")}</div>`
       : `<span class="bt-think"><i></i><i></i><i></i></span><span>${esc(cu.name)} is thinking</span>`;
     $("bt-actions").classList.toggle("wait", !mine(cu) && b.winner === null);
+    root.querySelector<HTMLButtonElement>("#bt-surrender")!.disabled = busy || b.winner !== null;
     for (const btn of root.querySelectorAll<HTMLButtonElement>("#bt-actions button")) {
       const a = btn.dataset.act!;
       let ok = myTurn && (a === "end" || cu.ap > 0);
@@ -368,11 +384,13 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
         <p class="bt-prev"><span class="dmg">${p.damage} damage</span>${p.toArmour ? ` <span class="arm">${p.toArmour} to armour</span>` : ""} <span>${p.toHealth} to health</span></p>
         <div class="bt-ghost-bar"><span class="keep" style="width:${p.hpAfter / t.d.maxHealth * 100}%"></span><span class="lose" style="width:${(t.hp - p.hpAfter) / t.d.maxHealth * 100}%"></span></div>
         <p class="bt-prev">${esc(t.name)}: HP ${t.hp} → <b>${p.hpAfter}</b>${t.d.armour ? ` · armour cuts each hit` : ""}${p.lethal ? ' · <b class="dmg">knocks them out</b>' : ""}</p>`;
+    } else if (pending.kind === "surrender") {
+      html = `<p><b>Surrender?</b></p><p class="bt-prev">You lose the fight${hooks.stake ? ` and the <b class="dmg">$${hooks.stake.toLocaleString()}</b> on it` : ""}.</p>`;
     } else {
       const def = data.items[pending.code]!, heal = Math.min(def.use?.heal ?? 0, cu.d.maxHealth - cu.hp), st = Math.min(def.use?.stamina ?? 0, cu.d.maxStamina - cu.stamina);
       html = `<p><b>Use ${esc(def.label)}</b> · 1 AP</p><p class="bt-prev">${heal ? `<span class="heal">+${heal} health</span> (HP ${cu.hp} → ${cu.hp + heal}) ` : ""}${st ? `<span class="arm">+${st} stamina</span>` : ""}${!heal && !st ? "No effect now" : ""}</p>`;
     }
-    confirmEl.innerHTML = `${html}<div class="bt-cbtns"><button type="button" class="bt-ghost" data-c="no">Cancel</button><button type="button" class="bt-gold" data-c="yes">Confirm</button></div>`;
+    confirmEl.innerHTML = `${html}<div class="bt-cbtns"><button type="button" class="bt-ghost" data-c="no">Cancel</button><button type="button" class="${pending.kind === "surrender" ? "bt-red" : "bt-gold"}" data-c="yes">${pending.kind === "surrender" ? "Surrender" : "Confirm"}</button></div>`;
     confirmEl.hidden = false;
   }
   function drawItems(): void {
@@ -446,7 +464,10 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
         refresh();
       } else if (e.t === "attack") {
         const u = unit(b, e.unit), t = unit(b, e.target), lu = looks.get(u.id)!, lt = looks.get(t.id)!;
-        await tween(160, (k) => { lu.lunge = k; });
+        // the punch clip when the body has it: the blow lands on its impact frame; else a lunge
+        const clip = !!lu.spr?.clips?.punch;
+        if (clip) { lu.clip = { kind: "punch", t0: performance.now() }; await sleep(CLIP_INFO.punch.impact / CLIP_FPS * 1000); }
+        else await tween(160, (k) => { lu.lunge = k; });
         play("no");
         lt.shake = 1;
         if (e.toHealth) float(t, `-${e.toHealth}`, "#ff6b5e", true);
@@ -454,9 +475,15 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
         if (e.toArmour && !e.toHealth) float(t, "armour", "#a9c8ea", false, 160);
         if (e.tired) float(u, "tired", "#e8c35a", false);
         refresh();
-        await tween(200, (k) => { lu.lunge = 1 - k; lt.shake = 1 - k; });
+        await tween(200, (k) => { if (!clip) lu.lunge = 1 - k; lt.shake = 1 - k; });
         lu.lunge = 0; lt.shake = 0;
-        if (e.killed) { await tween(500, (k) => { lt.fall = k; }); float(t, "KO", "#ffffff", true); }
+        if (clip) await sleep(Math.max(0, 750 - (CLIP_INFO.punch.impact / CLIP_FPS * 1000) - 200));
+        if (e.killed) {
+          // the fall clip, held on its last frame; else a tilt
+          if (lt.spr?.clips?.death) { lt.clip = { kind: "death", t0: performance.now() }; await sleep(CLIP_INFO.death.frames / CLIP_FPS * 1000); }
+          else await tween(500, (k) => { lt.fall = k; });
+          float(t, "KO", "#ffffff", true);
+        }
         await sleep(250);
       } else if (e.t === "defend") {
         play("ok");
@@ -475,6 +502,11 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
         refresh();
         banner_(mine(u) ? "Your turn" : `${u.name}'s turn`, 900);
         await sleep(mine(u) ? 300 : 650);
+      } else if (e.t === "surrender") {
+        play("close");
+        for (const u of b.units) if (u.surrendered) float(u, "Gives up", "#ffffff", true);
+        refresh();
+        await sleep(700);
       } else if (e.t === "over") {
         await sleep(400);
       }
@@ -491,15 +523,25 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     clearTimeout(bannerTimer);
     bannerTimer = window.setTimeout(() => banner.classList.remove("show"), ms);
   }
+  let reported = false;
   function showOver(): void {
-    const won = b.winner === (b.units.find(mine)?.team ?? 0);
+    const myTeam = b.units.find(mine)?.team ?? 0, won = b.winner === myTeam;
+    const gaveUp = b.units.some((u) => u.team === myTeam && u.surrendered);
+    const outcome: Outcome = won ? "won" : gaveUp ? "surrendered" : "lost";
     play(won ? "coin" : "no");
-    overEl.innerHTML = `<div class="bt-overbox ${won ? "won" : "lost"}"><h2>${won ? "Victory" : "Defeat"}</h2>
-      <p>${won ? "You won the fight" : "You were knocked out"} in ${b.round} round${b.round === 1 ? "" : "s"}.</p>
+    overEl.innerHTML = `<div class="bt-overbox ${won ? "won" : "lost"}"><h2>${won ? "Victory" : gaveUp ? "You gave up" : "Defeat"}</h2>
+      <p>${won ? "You won the fight" : gaveUp ? "You surrendered" : "You were knocked out"} in ${b.round} round${b.round === 1 ? "" : "s"}.</p>
+      <p class="bt-money" id="bt-money">${hooks.stake ? (won ? `Your $${hooks.stake.toLocaleString()} is safe.` : `You lose $${hooks.stake.toLocaleString()}.`) : ""}</p>
       <ul>${b.units.map((u) => `<li><b>${esc(u.name)}</b> HP ${u.hp}/${u.d.maxHealth}</li>`).join("")}</ul>
       <div class="bt-cbtns">${hooks.onRestart ? '<button type="button" class="bt-gold" data-over="again">Fight again</button>' : ""}${hooks.onClose ? '<button type="button" class="bt-ghost" data-over="close">Close</button>' : ""}<button type="button" class="bt-ghost" data-over="board">See the board</button></div></div>`;
     overEl.hidden = false;
+    if (!reported && hooks.onOver) {
+      reported = true;
+      void hooks.onOver(outcome).then((line) => { const m = root.querySelector("#bt-money"); if (line && m) m.textContent = line; }).catch(() => undefined);
+    }
   }
+  // whether the battle is over, for a page that asks before leaving an unfinished fight
+  (root as HTMLElement & { over?: () => boolean }).over = () => b.winner !== null;
 
   // ---- input: tap or click a tile or a person; Move / Attack / Defend / Items / End turn
   function tap(sx: number, sy: number): void {
@@ -557,6 +599,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     if (!c || !pending) return;
     const cu = current(b), p = pending;
     if (c === "no") { pending = null; play("close"); refresh(); return; }
+    if (p.kind === "surrender") { const me = b.units.find(mine); if (me) void act({ type: "surrender", unit: me.id }); return; }
     if (p.kind === "move") void act({ type: "move", unit: cu.id, to: p.to });
     else if (p.kind === "attack") void act({ type: "attack", unit: cu.id, target: p.target });
     else void act({ type: "item", unit: cu.id, code: p.code });
@@ -583,6 +626,10 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     if (c === "again") hooks.onRestart?.();
     else if (c === "close") hooks.onClose?.();
     else if (c === "board") overEl.hidden = true;
+  });
+  root.querySelector("#bt-surrender")!.addEventListener("click", () => {
+    if (busy || b.winner !== null || !b.units.some((u) => mine(u) && u.alive)) return;
+    play("click"); mode = "idle"; pending = { kind: "surrender" }; refresh();
   });
   root.querySelector("#bt-extra")?.addEventListener("click", () => hooks.extra?.onClick());
   root.querySelector("#bt-restart")?.addEventListener("click", () => hooks.onRestart?.());
@@ -645,6 +692,14 @@ function injectStyles(): void {
 .bt-ghost { background: rgba(255,255,255,.1); }
 .bt-ghost:hover { background: rgba(255,255,255,.16); }
 .bt-gold { background: #d4a843; color: #17130a !important; }
+.bt-red { background: #c0453a; color: #fff !important; }
+.bt-flag { display: flex; align-items: center; gap: 6px; }
+.bt-flag svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bt-flag:disabled { opacity: .4; cursor: default; }
+.bt-stake { font-size: 13px; color: #d9cfae; background: rgba(212,168,67,.12); border: 1px solid rgba(212,168,67,.35); border-radius: 99px; padding: 4px 12px; white-space: nowrap; }
+.bt-stake b { color: #e8cf7a; }
+.bt-money { font-weight: 800; color: #e8cf7a; min-height: 1.2em; }
+.bt-overbox.lost .bt-money { color: #ff8a7e; }
 .bt-x { width: 36px; height: 36px; padding: 0; font-size: 20px; background: rgba(255,255,255,.1); border-radius: 50%; }
 .bt-hud { position: absolute; top: 10px; display: grid; gap: 6px; z-index: 1; width: min(300px, 44%); }
 .bt-hud.left { left: 10px; } .bt-hud.right { right: 10px; }
@@ -747,7 +802,7 @@ function injectStyles(): void {
   .bt-apbox { min-width: 70px; }
   .bt-main { grid-template-rows: minmax(300px, 1fr) auto; }
   .bt-top { padding: 8px 10px; gap: 8px; } .bt-title b { font-size: 14px; } .bt-turn { font-size: 13px; padding: 4px 10px; white-space: nowrap; }
-  .bt-ghost { padding: 7px 10px; white-space: nowrap; } .bt-topbtns { flex: none; } .bt-turn { margin: 0 0 0 auto; }
+  .bt-ghost { padding: 7px 10px; white-space: nowrap; } .bt-flag span { display: none; } .bt-stake { font-size: 11px; padding: 3px 8px; } .bt-topbtns { flex: none; } .bt-turn { margin: 0 0 0 auto; }
   .bt-title span { display: none; }
 }
 @media (max-width: 520px) {

@@ -5,7 +5,7 @@
 // swaps equipment and stats, picks the opponent and the street, and restarts.
 import * as Api from "../api.js";
 import type { InvView, Player, TrainingStatus } from "../generated/messages.js";
-import { openBattle, type BattleView, type Obstacle } from "./view.js";
+import { openBattle, type BattleView, type Obstacle, type Outcome } from "./view.js";
 import { STAT_KEYS, STAT_LABEL, derive, type CombatData, type FighterSpec, type StatKey } from "./sim.js";
 
 interface Opponent { name: string; look: { body: number }; stats: Record<StatKey, number>; equipped: string[]; carried: Array<{ code: string; qty: number }> }
@@ -24,7 +24,9 @@ const SAMPLE: Kit = { name: "You", look: { body: 0 }, stats: { strength: 12, def
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 let data: Data, real: Kit | null = null, kit: Kit = structuredClone(SAMPLE), view: BattleView | null = null;
-let opponent = "thug", layout = 0, note = "";
+let opponent = "thug", layout = 0, note = "", near = false;
+// the fight on the server (082): its stake was taken when it started; a win gives it back
+let fight: { id: number; stake: number; done: boolean } | null = null;
 
 async function configure(): Promise<void> {
   try {
@@ -64,8 +66,36 @@ async function loadReal(): Promise<Kit | null> {
     if (v.vitals.parched) k.effects.push("parched");
     if (v.energy < 15) k.effects.push("tired");
   }
-  note = `Fighting as ${k.name}, with your trained stats and what you wear and carry. Nothing in this test changes your character.`;
+  note = `Fighting as ${k.name}, with your trained stats and what you wear and carry. Money is on the fight: lose or give up and the stake shown at the top is gone; win and you keep it. Nothing else changes.`;
   return k;
+}
+
+// Starting again or leaving while a fight with money on it is still going counts as a loss: ask first.
+function leaving(): boolean {
+  if (!fight || fight.done || fight.stake <= 0) return true;
+  return window.confirm(`This fight is not over. Leaving now counts as a loss: you lose $${fight.stake}.`);
+}
+async function begin(): Promise<void> {
+  if (!leaving()) return;
+  fight = null;
+  // fighting as yourself, signed in: the server takes the stake (nothing when not signed in or with the sample)
+  if (kit.real && Api.signedIn()) {
+    try {
+      const r = await Api.post<{ fight: number; stake: number; cash: number }>("/api/empire/fight", { action: "start", opponent: data.opponents[opponent]!.name });
+      fight = { id: r.fight, stake: r.stake, done: false };
+    } catch (e) {
+      note = `Could not start the fight on the server (${e instanceof Error ? e.message : String(e)}): no money on this one.`;
+    }
+  }
+  start();
+}
+async function finish(result: Outcome): Promise<string | null> {
+  if (!fight || fight.done) return null;
+  fight.done = true;
+  try {
+    const r = await Api.post<{ line: string }>("/api/empire/fight", { action: "end", fight: fight.id, result });
+    return r.line;
+  } catch { return null; }
 }
 
 function start(): void {
@@ -74,11 +104,12 @@ function start(): void {
   const lay = LAYOUTS[layout]!;
   const me: FighterSpec = { id: "you", name: kit.name, team: 0, control: "player", look: kit.look, stats: kit.stats, equipped: kit.equipped,
     carried: kit.carried, effects: kit.effects, at: [1, 6] };
-  const npc: FighterSpec = { id: "npc", name: opp.name, team: 1, control: "ai", look: opp.look, stats: opp.stats, equipped: opp.equipped, carried: opp.carried, effects: [], at: [6, 1] };
+  const npc: FighterSpec = { id: "npc", name: opp.name, team: 1, control: "ai", look: opp.look, stats: opp.stats, equipped: opp.equipped, carried: opp.carried, effects: [], at: near ? [2, 5] : [6, 1] };
   // start hurt when the character is hurt in the game (their share of health, of the battle's maximum)
   if (kit.healthShare < 1) me.health = Math.max(1, Math.round(derive(me, data).maxHealth * kit.healthShare));
-  view = openBattle(document.body, data, [me, npc], lay.obstacles, { title: `${lay.name} · vs ${opp.name}`, onRestart: start, extra: { label: "⚙", onClick: () => togglePanel() },
-    onClose: () => { location.href = new URL("./", document.baseURI).href; } });
+  view = openBattle(document.body, data, [me, npc], lay.obstacles, { title: `${lay.name} · vs ${opp.name}`, onRestart: () => void begin(), extra: { label: "⚙", onClick: () => togglePanel() },
+    onClose: () => { if (leaving()) location.href = new URL("./", document.baseURI).href; },
+    stake: fight?.stake ?? 0, onOver: finish });
 }
 
 // ---- the test panel
@@ -116,7 +147,7 @@ function togglePanel(force?: boolean): void {
     for (const i of q.querySelectorAll<HTMLInputElement>("[data-stat]")) kit.stats[i.dataset.stat as StatKey] = Math.max(1, Math.min(100, Number(i.value) || 1));
     if (q.querySelector<HTMLInputElement>("#bd-full")!.checked) kit.healthShare = 1;
     q.remove();
-    start();
+    void begin();
   });
 }
 
@@ -142,9 +173,11 @@ async function main(): Promise<void> {
   data = await (await fetch(new URL("data/combat.json", document.baseURI).href)).json() as Data;
   const q = new URLSearchParams(location.search);
   if (q.get("opp") && data.opponents[q.get("opp")!]) opponent = q.get("opp")!;
+  near = q.get("near") === "1";   // (the NPC starts next to you: for trying the blows)
   if (q.get("street")) layout = Math.max(0, Math.min(LAYOUTS.length - 1, Number(q.get("street")) || 0));
   real = await loadReal().catch(() => null);
   if (real) kit = structuredClone(real);
-  start();
+  window.addEventListener("beforeunload", (e) => { if (fight && !fight.done && fight.stake > 0) e.preventDefault(); });
+  await begin();
 }
 void main();

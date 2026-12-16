@@ -145,10 +145,38 @@ export class Kian {
 
 // Small pictures of the character for the map (the walk loop, the idle loop and standing still, facing either way),
 // `h` pixels tall. `idleFps` is the idle loop's speed (frames a second).
+// Combat clips (owner, 2026-12-16, "Male-Combat"; tools/assets/combat_sprites.py): <body>-punch.webp (9 frames, the
+// blow lands on frame 4) and <body>-death.webp (12 frames, the last held), 8 rows like the walk, cells 294 x 294 with
+// the feet at (147, 236.9), at the walk's scale. Drawn straight from the sheet (no frame canvases: 168 frames a body).
+export const CLIP_FPS = 12;
+export const CLIP_INFO = { punch: { frames: 9, impact: 4 }, death: { frames: 12, impact: 11 } } as const;
+export type CombatClip = keyof typeof CLIP_INFO;
+const C8_CELL = 294, C8_FEET_X = 147, C8_FEET_Y = 236.9;
+const clipArt = new Map<string, Promise<HTMLImageElement | null>>();
+function loadClip(body: string, clip: CombatClip): Promise<HTMLImageElement | null> {
+  const key = `${body}-${clip}`;
+  let p = clipArt.get(key);
+  if (!p) { p = picture(key).catch(() => null); clipArt.set(key, p); }
+  return p;
+}
+
 export interface Sprites {
   walk: HTMLCanvasElement[][]; idle: HTMLCanvasElement[][]; still: HTMLCanvasElement[]; h: number; w: number; idleFps: number;
   // the 8-way walk (rows S, SE, E, NE, N, NW, W, SW; 8 frames each) and standing poses, w8 wide, drawn like the others
   walk8?: HTMLCanvasElement[][] | undefined; stand8?: HTMLCanvasElement[] | undefined; w8?: number | undefined;
+  clips?: Partial<Record<CombatClip, HTMLImageElement>> | undefined;   // the combat sheets this body has
+}
+
+// Draws frame `frame` of a combat clip facing `row`, for a figure drawn h tall whose picture's top-left is at
+// (cx - w/2, top) like the others (pose()): the clip's feet land where the walk's feet are. False without the art.
+export function drawClip(ctx: CanvasRenderingContext2D, s: Sprites, clip: CombatClip, row: number, frame: number, cx: number, top: number, h: number): boolean {
+  const im = s.clips?.[clip];
+  if (!im || !im.naturalWidth) return false;
+  const f = Math.max(0, Math.min(CLIP_INFO[clip].frames - 1, Math.floor(frame)));
+  const k = OLD_FIGURE * h / (FIGURE_BOX.h * W8_FIGURE);           // sheet pixels to the screen
+  const feetY = top + (FEET_Y - FIGURE_BOX.y) * h / FIGURE_BOX.h;   // where the walk's feet are drawn
+  ctx.drawImage(im, f * C8_CELL, row * C8_CELL, C8_CELL, C8_CELL, cx - C8_FEET_X * k, feetY - C8_FEET_Y * k, C8_CELL * k, C8_CELL * k);
+  return true;
 }
 export async function sprites(look: KianLook, h: number, frames = 8): Promise<Sprites> {
   const k = new Kian();
@@ -171,7 +199,12 @@ export async function sprites(look: KianLook, h: number, frames = 8): Promise<Sp
       for (let i = 0; i < FRAMES; i++) { k.render(i / FRAMES); out.idle[side]!.push(snap()); }
     }
     {
-      const a = await loadWalk8(look.body === 1 ? "female" : "male").catch(() => null);
+      const body = look.body === 1 ? "female" : "male";
+      const [punch, death] = await Promise.all([loadClip(body, "punch"), loadClip(body, "death")]);
+      out.clips = {};
+      if (punch) out.clips.punch = punch;
+      if (death) out.clips.death = death;
+      const a = await loadWalk8(body).catch(() => null);
       if (a) {
         // the same scale and feet as the snaps: feet (FEET_Y - box top) down an h-tall picture, centred
         const sc = h / FIGURE_BOX.h, kk = OLD_FIGURE * sc / W8_FIGURE, w8 = Math.round(W8_CELL_W * kk);

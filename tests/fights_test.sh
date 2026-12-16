@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Money on a fight (082): starting takes the stake from the cash on hand (fight.stake_share, between fight.stake_min
+# and fight.stake_max); a win gives it back; a loss or a surrender keeps it; an unfinished fight is lost when the next
+# starts and cannot be claimed afterwards; empty pockets stake nothing; a stake given back is not earned money (081).
+#
+# Usage: DB=openwar_test_d PORT=18097 tests/fights_test.sh
+set -u
+cd "$(dirname "$0")/.."
+DB=${DB:-openwar_test_d}
+PORT=${PORT:-18097}
+CHECK_PASSWORD=${CHECK_PASSWORD:-openwar_dev}
+export OPENWAR_DB_PASSWORD=${OPENWAR_DB_PASSWORD:-openwar_dev} OPENWAR_DB_NAME=$DB OPENWAR_PORT=$PORT \
+       OPENWAR_WORKERS=8 OPENWAR_DB_CONNECTIONS=4 OPENWAR_AUTH_BURST=100 OPENWAR_MIGRATIONS=server/migrations OPENWAR_STATIC=client
+B=http://127.0.0.1:$PORT
+J='Content-Type: application/json'
+PSQL() { PGOPTIONS="-c search_path=openwar,public,extensions" PGPASSWORD=$CHECK_PASSWORD psql -qtA -h 127.0.0.1 -U openwar "$DB" -c "$1"; }
+pass=0; fail=0
+ok() { if [ "$1" = "$2" ]; then pass=$((pass+1)); echo "  pass  $3"; else fail=$((fail+1)); echo "  FAIL  $3: got [$1] want [$2]"; fi; }
+
+PSQL "DROP SCHEMA IF EXISTS openwar CASCADE" 2>/dev/null
+./build/openwar-server migrate >/dev/null || { echo "migrate failed"; exit 1; }
+IMP="env OPENWAR_DB_PORT=5432 OPENWAR_DB_USER=openwar OPENWAR_DB_PASSWORD=$CHECK_PASSWORD ./build/openwar-import"
+$IMP region test-city "Test City" CA -79.40 43.64 -79.37 43.66 >/dev/null
+$IMP load test-city tests/fixtures/overpass_small.json >/dev/null
+LOG=$(mktemp)
+./build/openwar-server > "$LOG" 2>&1 & SERVER=$!
+trap 'kill $SERVER 2>/dev/null; rm -f "$LOG"' EXIT
+for i in $(seq 50); do curl -s -m1 $B/healthz >/dev/null && break; sleep 0.1; done
+
+
+
+reg() { curl -s -XPOST $B/api/register -H "$J" -d "{\"username\":\"$1\",\"password\":\"$1-password-1\"}" | jq -r .token; }
+TOK=$(reg fighter1); A="Authorization: Bearer $TOK"
+TOK2=$(reg fighter2); A2="Authorization: Bearer $TOK2"
+P=$(PSQL "SELECT id FROM players WHERE username = 'fighter1'")
+fight() { curl -sS -XPOST $B/api/empire/fight -H "$J" -H "$1" -d "$2"; }
+cash() { PSQL "SELECT cash FROM players WHERE id = $P"; }
+PSQL "UPDATE players SET cash = 2000, bank = 0 WHERE id = $P" >/dev/null
+
+R=$(fight "$A" '{"action":"start","opponent":"Bruiser"}'); F=$(echo "$R" | jq .fight)
+ok "$(echo "$R" | jq -c '[.stake, .cash]')|$(cash)" "[200,1800]|1800" "starting takes 10 % of the cash on hand as the stake"
+ok "$(fight "$A" "{\"action\":\"end\",\"fight\":$F,\"result\":\"won\"}" | jq -c '[.refund, .cash, .line]')" '[200,2000,"You won: your $200 is safe."]' "a win gives the stake back"
+ok "$(fight "$A" "{\"action\":\"end\",\"fight\":$F,\"result\":\"won\"}" | jq -r .error)" "that fight is over" "a fight ends once"
+ok "$(PSQL "SELECT earned FROM players WHERE id = $P")" "0" "a stake given back is not earned money"
+F=$(fight "$A" '{"action":"start","opponent":"Thug"}' | jq .fight)
+ok "$(fight "$A" "{\"action\":\"end\",\"fight\":$F,\"result\":\"lost\"}" | jq -c '[.refund, .cash, .line]')" '[0,1800,"You lost $200."]' "a loss keeps the stake"
+F=$(fight "$A" '{"action":"start","opponent":"Thug"}' | jq .fight)
+ok "$(fight "$A" "{\"action\":\"end\",\"fight\":$F,\"result\":\"surrendered\"}" | jq -c '[.refund, .cash]')" '[0,1620]' "so does a surrender"
+F=$(fight "$A" '{"action":"start","opponent":"Thug"}' | jq .fight)
+fight "$A" '{"action":"start","opponent":"Thug"}' >/dev/null
+ok "$(PSQL "SELECT status FROM fights WHERE id = $F")|$(fight "$A" "{\"action\":\"end\",\"fight\":$F,\"result\":\"won\"}" | jq -r .error)" "abandoned|that fight is over" "a fight never finished is lost, and cannot be claimed later"
+ok "$(fight "$A2" "{\"action\":\"end\",\"fight\":$F,\"result\":\"won\"}" | jq -r .error)" "no such fight" "nobody ends someone else's fight"
+ok "$(fight "$A" '{"action":"end","fight":1,"result":"draw"}' | jq -r .error)" "won, lost or surrendered?" "a result is won, lost or surrendered"
+PSQL "UPDATE players SET cash = 50 WHERE id = $P" >/dev/null
+ok "$(fight "$A" '{"action":"start","opponent":"Thug"}' | jq -c '[.stake, .cash]')" "[10,40]" "at least fight.stake_min"
+PSQL "UPDATE players SET cash = 100000 WHERE id = $P" >/dev/null
+ok "$(fight "$A" '{"action":"start","opponent":"Thug"}' | jq -c '[.stake]')" "[500]" "at most fight.stake_max"
+PSQL "UPDATE players SET cash = 0 WHERE id = $P" >/dev/null
+ok "$(fight "$A" '{"action":"start","opponent":"Thug"}' | jq -c '[.stake, .cash]')" "[0,0]" "empty pockets: nothing at stake"
+ok "$(PSQL "SELECT count(*) FROM ledger WHERE player_id = $P AND kind = 'fight_stake'")|$(PSQL "SELECT count(*) FROM ledger WHERE player_id = $P AND kind = 'fight_refund'")" "7|1" "every stake and refund is in the ledger"
+ok "$(PSQL "SELECT relrowsecurity FROM pg_class WHERE relname = 'fights'")" "t" "row level security on fights"
+
+echo "$pass passed, $fail failed"
+[ "$fail" = 0 ]
