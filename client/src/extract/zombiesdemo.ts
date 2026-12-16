@@ -6,6 +6,7 @@
 import * as Api from "../api.js";
 import { openExtraction } from "./game.js";
 import { raidServer } from "./raidserver.js";
+import { mockRaidServer } from "./mockserver.js";
 
 async function main(): Promise<void> {
   const step = (t: string, pct: number): void => {
@@ -28,7 +29,8 @@ async function main(): Promise<void> {
   const back = (): void => { location.href = new URL("./", document.baseURI).href; };
   const sandbox = new URLSearchParams(location.search).get("test") === "1";   // (the test zone: everything bought, waves when asked)
   // signed in (and not the test zone): a real run with your own inventory (088); a guest plays with the run's own cash
-  const server = Api.signedIn() && !sandbox ? raidServer(name, level, "waves") : null;
+  // the test zone: the same inventory, its own copy in the page (never the account's)
+  const server = sandbox ? await mockRaidServer(name).catch(() => null) : Api.signedIn() ? raidServer(name, level, "waves") : null;
   const x = openExtraction(document.body, { look, name, onClose: back, mode: "waves", sandbox, server });
   await x.ready;
   step("Here they come", 100);

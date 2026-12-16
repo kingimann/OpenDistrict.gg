@@ -975,7 +975,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     else if (t === "god") god = !god;
     else if (t === "wear") { runWear.shirt = Math.min(100, runWear.shirt + 25); runWear.pants = Math.min(100, runWear.pants + 25); runWear.shoes = Math.min(100, runWear.shoes + 25); runWear.dirt = Math.min(100, runWear.dirt + 25); dressMe(); }
     else if (t === "new") { runWear.shirt = runWear.pants = runWear.shoes = runWear.dirt = 0; dressMe(); }
-    else if (t === "cash") cash += 10000;
+    else if (t === "cash") { cash += 10000; (srv as unknown as { give?: (n: number) => void } | null)?.give?.(10000); }
     play("click"); drawTest();
   });
   drawTest();
@@ -1175,7 +1175,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     drawZbar();
     const alive = zs.filter((z) => z.state !== "dead").length;
     const html = `<b>${wave ? `Wave ${wave}` : "Get ready"}</b><span>${breakT > 0 ? `Next wave in ${Math.ceil(breakT)} s` : `${waveLeft} zombie${waveLeft === 1 ? "" : "s"} left`}</span>`
-      + `<span class="xr-cash">$${cash}</span><small>${gunOut ? `🔫 Pistol ${mag}/${GUN.mag} · ${ammo} spare${performance.now() / 1000 < reloadUntil ? " · reloading" : ""}` : `${weapon.icon} ${weapon.label}`} · 🩹${kit.bandage} 🧰${kit.medkit} 🥤${kit.drink} · kills ${kills}${alive ? "" : ""}</small>`;
+      + `<span class="xr-cash">$${cash}</span><small>${gunOut ? `🔫 Pistol ${mag}/${GUN.mag} · ${ammo} spare${performance.now() / 1000 < reloadUntil ? " · reloading" : ""}` : `${weapon.icon} ${weapon.label}`}${srv ? "" : ` · 🩹${kit.bandage} 🧰${kit.medkit} 🥤${kit.drink}`} · kills ${kills}${alive ? "" : ""}</small>`;
     if (html !== waveHtml) { waveHtml = html; $("xr-wave").innerHTML = html; }
   }
   function drawBuild(bd: Build, now: number): void {

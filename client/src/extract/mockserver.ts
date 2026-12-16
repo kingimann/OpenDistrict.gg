@@ -1,0 +1,205 @@
+// The zombie test zone's own inventory (owner, 2026-12-16: "for zombie test i want the same inventory as the others but
+// dont share it"): the game's inventory (inventory.ts: the grid, hotbar, figure, drag and drop, the hands slot) over a
+// copy kept in the page instead of the server. Every request the inventory makes (/api/inv/...) and every zombie run
+// request (088) is answered here, so the test zone plays exactly like a real run; nothing reaches the account and it
+// starts afresh each time. It starts with everything: the pistol in hand, ammo, medicine, every weapon, lots of cash.
+import type { InvView, Inventory, InvItem, ItemKind } from "../generated/messages.js";
+import { setupInventory, iconSvg } from "../inventory.js";
+import type { RaidServer, RaidStart, RaidEnd, ShopGood } from "./game.js";
+import { toast } from "./raidserver.js";
+
+interface Kind extends ItemKind { w: number; h: number }
+interface Box { id: number; label: string; kind: "player" | "raid"; items: InvItem[]; cols: number; rows: number }
+
+const POCKETS = { offset: 0, cols: 6, rows: 1 }, PACK = { offset: 6, cols: 6, rows: 4 };
+const SHOP: Array<[string, number, number]> = [["brass_knuckles", 150, 1], ["baseball_bat", 400, 1], ["pipe", 650, 1], ["pistol", 500, 1], ["ammo_9mm", 40, 24],
+  ["bandage", 60, 1], ["first_aid", 180, 1], ["energy_bar", 40, 1], ["water", 20, 1]];
+const LOOT: Record<string, string[]> = {
+  crate: ["copper_wire", "spark_plugs", "duct_tape", "work_gloves", "power_drill", "ammo_9mm"], toolbox: ["wrench_set", "screwdriver", "duct_tape", "angle_grinder"],
+  locker: ["watch", "headphones", "cash_envelope", "bandage", "ammo_9mm", "keycard"], bag: ["wallet", "cash_envelope", "bandage", "energy_bar", "ammo_9mm"],
+  safe: ["gold_bar", "necklace", "cash_bundle", "diamond_ring", "pistol", "first_aid"], car: ["wallet", "sunglasses", "car_battery", "ammo_9mm", "first_aid"],
+  shelf: ["copper_wire", "power_drill", "wrench_set", "spark_plugs"], desk: ["laptop", "wallet", "headphones", "keycard"], cabinet: ["cash_envelope", "keycard", "first_aid"],
+  zombie: ["wallet", "watch", "ammo_9mm", "bandage", "work_gloves"],
+};
+
+export async function mockRaidServer(name: string): Promise<RaidServer> {
+  const kinds: Kind[] = await (await fetch(new URL("data/item-kinds.json", document.baseURI).href)).json() as Kind[];
+  const K = new Map(kinds.map((k) => [k.code, k]));
+  let nextId = 10, cash = 99999, shown: number | null = null, view: InvView | null = null, ending = false;
+  const me: Box = { id: 1, label: "You", kind: "player", items: [], cols: 6, rows: 5 };
+  const boxes = new Map<number, Box>([[1, me]]);
+  const dims = (code: string): [number, number] => { const k = K.get(code); return [k?.w ?? 1, k?.h ?? 1]; };
+  const item = (slot: number, kind: string, qty = 1): InvItem => { const [w, h] = dims(kind); return { slot, kind, qty, price: null, w, h, rot: false, cond: 100 }; };
+  // where a thing fits in the player's grid (the pockets, then the backpack), or in a container (one cell each)
+  const sectionOf = (slot: number): typeof POCKETS | null => (slot >= 0 && slot < 6 ? POCKETS : slot >= 6 && slot < 30 ? PACK : null);
+  function fits(b: Box, slot: number, w: number, h: number, ignore?: InvItem): boolean {
+    if (b.kind !== "player") return slot >= 0 && slot < b.cols * b.rows && !b.items.some((i) => i !== ignore && i.slot === slot);
+    const sec = sectionOf(slot);
+    if (!sec) return false;
+    const c = (slot - sec.offset) % sec.cols, r = Math.floor((slot - sec.offset) / sec.cols);
+    if (c + w > sec.cols || r + h > sec.rows) return false;
+    return !b.items.some((i) => {
+      if (i === ignore || i.slot < 0 || sectionOf(i.slot) !== sec) return false;
+      const oc = (i.slot - sec.offset) % sec.cols, or = Math.floor((i.slot - sec.offset) / sec.cols);
+      return c < oc + i.w && oc < c + w && r < or + i.h && or < r + h;
+    });
+  }
+  function freeSlot(b: Box, w: number, h: number): number | null {
+    const n = b.kind === "player" ? 30 : b.cols * b.rows;
+    for (let s = 0; s < n; s++) if (fits(b, s, w, h)) return s;
+    return null;
+  }
+  // into the player's pockets: onto stacks first, then free places; false when there is no room
+  function give(code: string, n: number, meta?: { raid?: boolean }): boolean {
+    const k = K.get(code); if (!k) return false;
+    while (n > 0) {
+      const st = me.items.find((i) => i.kind === code && i.slot >= 0 && i.qty < k.stackMax && !(meta?.raid));
+      if (st) { const m = Math.min(n, k.stackMax - st.qty); st.qty += m; n -= m; continue; }
+      const [w, h] = dims(code), s = freeSlot(me, w, h);
+      if (s === null) return false;
+      const m = Math.min(n, k.stackMax); me.items.push(item(s, code, m)); n -= m;
+    }
+    return true;
+  }
+  // the start: dressed, a large backpack, the pistol in hand, every weapon, ammo and medicine
+  me.items.push(item(-2, "hoodie"), item(-3, "jeans"), item(-4, "sneakers"), item(-5, "large_backpack"), item(-6, "pistol"));
+  give("ammo_9mm", 300); give("bandage", 5); give("first_aid", 5); give("energy_bar", 5); give("water", 3);
+  give("baseball_bat", 1); give("pipe", 1); give("brass_knuckles", 1);
+  const weight = (): number => me.items.reduce((t, i) => t + (K.get(i.kind)?.weightG ?? 0) * i.qty, 0);
+  const asInv = (b: Box): Inventory => b.kind === "player"
+    ? { id: b.id, kind: "player", label: b.label, slots: 30, carryG: 30000, weightG: weight(), speed: Math.max(0.6, Math.min(1, 1 - Math.max(0, weight() / 30000 - 0.5) * 0.8)), items: b.items, store: null,
+        sections: [{ offset: 0, cols: 6, rows: 1, equip: null, label: "Pockets" }, { offset: 6, cols: 6, rows: 4, equip: "back", label: "Large backpack" }] }
+    : { id: b.id, kind: "raid", label: b.label, slots: b.cols * b.rows, carryG: null, weightG: b.items.reduce((t, i) => t + (K.get(i.kind)?.weightG ?? 0) * i.qty, 0), speed: null, items: b.items, store: null,
+        sections: [{ offset: 0, cols: b.cols, rows: b.rows, equip: null, label: b.label }] };
+  const viewOf = (other: number | null, line: string | null = null): InvView => {
+    shown = other;
+    const o = other !== null ? boxes.get(other) : undefined;
+    return { me: asInv(me), other: o ? asInv(o) : null, line, cash, dirtyCash: 0, energy: 100, energySpeed: 1, walkSpeed: 1,
+      vitals: { health: 100, hunger: 100, thirst: 100, healthMax: 100, starving: false, parched: false, healing: false } };
+  };
+  const EQUIP: Record<string, number> = { head: -1, body: -2, legs: -3, feet: -4, back: -5, hands: -6 };
+  const boxOf = (ref: unknown): Box | undefined => (ref === "me" ? me : boxes.get(Number(ref)));
+  // the inventory's requests
+  async function post<T>(path: string, body: unknown): Promise<T> {
+    const b = (body ?? {}) as Record<string, unknown>;
+    const fail = (m: string): never => { throw new Error(m); };
+    if (path === "/api/inv/kinds") return { kinds } as T;
+    if (path === "/api/inv/near") return { containers: [] } as T;
+    if (path === "/api/inv/me") return viewOf(null) as T;
+    if (path === "/api/inv/open") return viewOf(Number(b.inv)) as T;
+    if (path === "/api/inv/drop") { const i = me.items.findIndex((x) => x.slot === Number(b.slot)); if (i >= 0) me.items.splice(i, 1); return viewOf(shown, "Dropped.") as T; }
+    if (path === "/api/inv/take") {
+      const c = boxes.get(Number(b.inv)) ?? fail("that is not there any more");
+      for (const it of [...c.items]) if (give(it.kind, it.qty)) c.items.splice(c.items.indexOf(it), 1);
+      return viewOf(c.id, c.items.length ? "You took what you could carry." : null) as T;
+    }
+    if (path === "/api/inv/use") {
+      const it = me.items.find((x) => x.slot === Number(b.slot)) ?? fail("nothing there");
+      const k = K.get(it.kind)!;
+      if (k.equip) {   // put on, or take off
+        if (it.slot < 0) { const s = freeSlot(me, it.w, it.h); if (s === null) fail("no room to take it off"); it.slot = s!; }
+        else { const at = EQUIP[k.equip]!, worn = me.items.find((x) => x.slot === at), was = it.slot; if (worn) worn.slot = was; it.slot = at; }
+        return viewOf(shown) as T;
+      }
+      if (!k.use) fail("you cannot use that");
+      if (--it.qty <= 0) me.items.splice(me.items.indexOf(it), 1);
+      return viewOf(shown, `${k.label}: done.`) as T;
+    }
+    if (path === "/api/inv/move") {
+      const from = b.from as { inv: unknown; slot: number }, to = b.to as { inv: unknown; slot: number };
+      const A = boxOf(from.inv) ?? fail("that is not there any more"), B = boxOf(to.inv) ?? fail("that is not there any more");
+      const it = A.items.find((x) => x.slot === from.slot) ?? fail("nothing there");
+      const k = K.get(it.kind)!;
+      if (typeof b.rot === "boolean" && b.rot !== it.rot && B.kind === "player") { it.rot = b.rot; [it.w, it.h] = [it.h, it.w]; }
+      const qty = Math.max(1, Math.min(it.qty, Number(b.qty ?? it.qty)));
+      if (to.slot < 0) {   // into a worn place: it must be worn there
+        if (B !== me || EQUIP[k.equip ?? ""] !== to.slot) fail("that does not go there");
+        const worn = me.items.find((x) => x.slot === to.slot);
+        if (worn) { if (A === me) worn.slot = from.slot; else { const s = freeSlot(me, worn.w, worn.h); if (s === null) fail("no room"); worn.slot = s!; } }
+        if (A !== me) { A.items.splice(A.items.indexOf(it), 1); me.items.push(it); }
+        it.slot = to.slot;
+        return viewOf(shown) as T;
+      }
+      const there = B.items.find((x) => x !== it && x.slot === to.slot);
+      if (there && there.kind === it.kind && there.qty < k.stackMax) {   // onto a stack
+        const m = Math.min(qty, k.stackMax - there.qty); there.qty += m; it.qty -= m;
+        if (it.qty <= 0) A.items.splice(A.items.indexOf(it), 1);
+        return viewOf(shown) as T;
+      }
+      if (!fits(B, to.slot, B.kind === "player" ? it.w : 1, B.kind === "player" ? it.h : 1, it)) fail("it does not fit there");
+      if (qty < it.qty) { it.qty -= qty; B.items.push({ ...it, slot: to.slot, qty }); }
+      else { A.items.splice(A.items.indexOf(it), 1); it.slot = to.slot; B.items.push(it); }
+      return viewOf(shown) as T;
+    }
+    return fail("not in the test zone");
+  }
+  const healWatch: Array<(k: ItemKind) => void> = [], stashWatch: Array<(inv: number, count: number) => void> = [];
+  const inv = setupInventory({
+    post, toast, message: (e) => (e instanceof Error ? e.message : String(e)), onCash: () => undefined, who: () => ({ name, level: 1 }),
+    onView: (v) => { view = v; if (v.other?.kind === "raid") for (const f of stashWatch) f(v.other.id, v.other.items.length); },
+    onUse: (_it, k) => { if (k.health > 0 || k.restore > 0) for (const f of healWatch) f(k); return false; },
+    locked: () => (ending ? "the run is over" : null),
+  });
+  void inv.peek();
+  const roll = (stash: string, n: number): InvItem[] => {
+    const pool = LOOT[stash] ?? LOOT.crate!, out: InvItem[] = [];
+    for (let s = 0; s < n; s++) { const code = pool[Math.floor(Math.random() * pool.length)]!; out.push(item(s, code, code === "ammo_9mm" ? 12 : 1)); }
+    return out;
+  };
+  const kg = (g: number): string => `${(g / 1000).toFixed(1).replace(/\.0$/, "")} kg`;
+  const shop: ShopGood[] = SHOP.map(([code, price, qty]) => ({ code, label: K.get(code)?.label ?? code, icon: K.get(code)?.icon ?? "", price, qty }));
+  const server: RaidServer & { give(n: number): void } = {
+    mode: "waves",
+    give: (n) => { cash += n; },
+    start: async (): Promise<RaidStart> => {
+      const kindsBySpot = ["crate", "locker", "bag", "safe", "crate", "bag", "locker", "toolbox", "toolbox", "crate", "crate", "locker", "bag", "toolbox", "safe", "crate", "bag", "locker",
+        "car", "car", "car", "car", "car", "car", "shelf", "shelf", "crate", "locker", "toolbox", "toolbox", "locker", "car", "desk", "desk", "cabinet", "safe", "desk", "locker", "crate", "bag", "crate", "crate", "shelf", "crate"];
+      const stashes = kindsBySpot.map((kind, i) => {
+        const id = nextId++, b: Box = { id, label: kind[0]!.toUpperCase() + kind.slice(1), kind: "raid", items: roll(kind, 2 + Math.floor(Math.random() * 3)), cols: 6, rows: 2 };
+        boxes.set(id, b);
+        return { inv: id, n: i + 1, kind, label: b.label, count: b.items.length };
+      });
+      return { raid: 1, seed: Math.floor(Math.random() * 1e6), left: 99999, stashes, mode: "waves", cash, shop, builds: { wood: 90, metal: 260, spikes: 140 } };
+    },
+    open: (id) => inv.open(id === undefined ? undefined : { inv: id }),
+    close: () => inv.close(),
+    isOpen: () => inv.shown(),
+    speed: () => view?.me.speed ?? 1,
+    carry: () => (view ? `${kg(view.me.weightG)} / ${kg(view.me.carryG ?? 0)}` : "…"),
+    onStash: (f) => { stashWatch.push(f); },
+    end: async (_id, out): Promise<RaidEnd> => { ending = true; return { state: out ? "done" : "dead", finds: [], line: out ? "You left the test zone." : "You were overrun. (The test zone keeps nothing: it starts afresh next time.)" }; },
+    cash: async () => ({ line: "Test zone: nothing is kept.", cash }),
+    body: async () => {
+      const id = nextId++, items = Math.random() < 0.6 ? roll("zombie", 1 + Math.floor(Math.random() * 2)) : [];
+      boxes.set(id, { id, label: "Body", kind: "raid", items, cols: 4, rows: 1 });
+      return { inv: id, count: items.length };
+    },
+    icon: iconSvg,
+    worn: () => null,
+    money: () => cash,
+    holding: () => me.items.find((i) => i.slot === -6)?.kind ?? null,
+    ammoHeld: () => me.items.filter((i) => i.kind === "ammo_9mm" && i.slot >= 0).reduce((t, i) => t + i.qty, 0),
+    onHeal: (f) => { healWatch.push(f); },
+    kill: async (_id, wave) => { const pay = 10 + 3 * Math.max(1, wave); cash += pay; return { pay, cash }; },
+    buy: async (_id, code) => {
+      const g = SHOP.find((x) => x[0] === code); if (!g) throw new Error("the truck does not sell that");
+      if (cash < g[1]) throw new Error(`that is $${g[1]} and you do not have that much cash on you`);
+      if (!give(code, g[2])) throw new Error("no room in your pockets for that");
+      cash -= g[1]; await inv.peek();
+      return { line: `${K.get(code)?.label ?? code}${g[2] > 1 ? ` × ${g[2]}` : ""} for $${g[1]}.`, cash };
+    },
+    build: async (_id, kind) => { const price = ({ wood: 90, metal: 260, spikes: 140 } as Record<string, number>)[kind] ?? 100; if (cash < price) throw new Error("not enough cash"); cash -= price; return { cash, price }; },
+    repair: async (_id, cost) => { if (cash < cost) throw new Error("not enough cash"); cash -= cost; return { cash, cost }; },
+    load: async (_id, n) => {
+      let left = n;
+      for (const it of me.items.filter((i) => i.kind === "ammo_9mm" && i.slot >= 0).sort((a, b2) => a.qty - b2.qty)) {
+        if (left <= 0) break;
+        const m = Math.min(left, it.qty); it.qty -= m; left -= m;
+        if (it.qty <= 0) me.items.splice(me.items.indexOf(it), 1);
+      }
+      await inv.peek();
+      return { used: n - left, ammo: me.items.filter((i) => i.kind === "ammo_9mm" && i.slot >= 0).reduce((t, i) => t + i.qty, 0) };
+    },
+  };
+  return server;
+}
