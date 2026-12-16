@@ -14,6 +14,10 @@ const FADE_MS = 2500;
 const PER_TILE = 3.2;           // walkers per tile per window at the busiest hour in an ordinary street
 const POLICE_PER_TILE = 0.07;   // police on foot per tile per window (later: the district's police level)
 const CARS_PER_TILE = 0.025;    // police cars per tile per window
+// the emergency services (owner, 2026-12-16: "add firefighter, paramedics to the map"): crews on foot and their
+// engines and ambulances, per tile per window; about two in five are on a call (lights flashing)
+const FIREFIGHTERS_PER_TILE = 0.012, PARAMEDICS_PER_TILE = 0.016, FIRETRUCKS_PER_TILE = 0.008, AMBULANCES_PER_TILE = 0.012;
+const ON_A_CALL = 0.4;
 const TRAFFIC_PER_TILE = 0.9;   // ordinary cars per tile per window at the busiest hour
 const LOCALS = 2;               // the first walkers of a tile are its locals: the same people (id, name) all day
 const GANG_PER_TILE = 0.2;      // gang groups per turf tile per window (night: 1.8 times); about one group out per 2-3 turf tiles by day
@@ -65,7 +69,11 @@ export interface Report {
 }
 
 export type Mood = "happy" | "busy" | "tired" | "angry" | "scared" | "drunk";
-export type PersonKind = "walker" | "police" | "car" | "traffic" | "gang";   // car: a police car; traffic: anyone's car
+export type PersonKind = "walker" | "police" | "car" | "traffic" | "gang"   // car: a police car; traffic: anyone's car
+  | "firefighter" | "paramedic" | "firetruck" | "ambulance";                   // the emergency services (owner, 2026-12-16)
+// on wheels (keeps to the road), and the emergency crews on foot (walk a beat round their station, like police)
+export const isVehicle = (k: PersonKind): boolean => k === "car" || k === "traffic" || k === "firetruck" || k === "ambulance";
+export const isCrew = (k: PersonKind): boolean => k === "firefighter" || k === "paramedic";
 
 export interface Look {
   skin: string;
@@ -161,6 +169,10 @@ const LINES: Record<Mood, string[]> = {
 };
 const GANG_LINES = ["This is {gang} ground. You lost?", "Keep walking.", "You buying or just looking?",
   "Nobody comes through here without us knowing.", "Got a problem?"];
+const FIRE_LINES = ["Mind yourself, we're on a call.", "Check your smoke alarms, yeah?", "Quiet shift so far. Don't jinx it.",
+  "If you smell gas, call us. Don't be a hero.", "Station's round the corner if you ever need us.", "Long night. Kettle's on back at the station."];
+const MEDIC_LINES = ["Everyone all right here?", "If you're hurt, get yourself to a hospital.", "Drink some water, it's a long day.",
+  "We've had three calls this hour. Busy one.", "Stay safe out there. We'd rather not meet you at work.", "First aid kits save lives. Carry one."];
 const POLICE_LINES = ["Keep it moving.", "Evening. Everything all right here?", "Stay out of trouble.",
   "We're keeping an eye on this block.", "Seen anything suspicious, you let us know."];
 
@@ -491,6 +503,11 @@ export class Street {
     const walkers = Math.floor(want * share * (gang && night ? TURF_NIGHT_WALKERS : 1) + r());
     const police = r() < POLICE_PER_TILE * share * (0.6 + 0.4 * crowd) ? 1 : 0;
     const cars = r() < CARS_PER_TILE * share ? 1 : 0;
+    const crews: PersonKind[] = [];
+    if (r() < FIREFIGHTERS_PER_TILE * share) crews.push("firefighter", "firefighter");   // they go about in pairs
+    if (r() < PARAMEDICS_PER_TILE * share) crews.push("paramedic", "paramedic");
+    if (r() < FIRETRUCKS_PER_TILE * share) crews.push("firetruck");
+    if (r() < AMBULANCES_PER_TILE * share) crews.push("ambulance");
     const traffic = Math.floor(TRAFFIC_PER_TILE * share * HOURLY[Math.floor(hour) % 24]! * Math.min(1.4, area) * Math.min(1.3, crowd) + r());
     const realAge = now - born * WINDOW_MS;
     if (realAge < 0) return;
@@ -499,6 +516,7 @@ export class Street {
     for (let i = 0; i < police; i++) kinds.push("police");
     for (let i = 0; i < cars; i++) kinds.push("car");
     for (let i = 0; i < traffic; i++) kinds.push("traffic");
+    kinds.push(...crews);
     if (gang && r() < GANG_PER_TILE * share * (night ? 1.8 : 1)) this.spawnGang(tx, ty, born, now, starts, gang, metresPerUnit, out, cap);
     for (let i = 0; i < kinds.length; i++) {
       if (out.length >= cap) return;
@@ -518,16 +536,20 @@ export class Street {
       const pr = rng(hash(id));
       const pathR = local ? rng(hash(`${id}@${born}`)) : pr;   // a local walks a new way each time
       const mood: Mood = kind === "walker" ? moodFor(local ? pathR : pr, hour, info) : "busy";
-      const driving = kind === "car" || kind === "traffic";
+      const driving = isVehicle(kind);
       const look: Look = {
         skin: pick(pr, SKIN), hair: pick(pr, HAIR),
-        top: kind === "police" ? "#1d2f5c" : kind === "car" ? "#e9edf2" : kind === "traffic" ? pick(pr, CAR_PAINT) : pick(pr, TOPS),
-        hat: kind === "police" ? "#111a33" : pr() < 0.22 ? pick(pr, HATS) : null,
-        bag: kind === "walker" && pr() < 0.3,
+        top: kind === "police" ? "#1d2f5c" : kind === "car" ? "#e9edf2" : kind === "traffic" ? pick(pr, CAR_PAINT)
+          : kind === "firefighter" ? "#2b2b2b" : kind === "paramedic" ? "#2e7d4f" : kind === "firetruck" ? "#c62828" : kind === "ambulance" ? "#f4f4f2" : pick(pr, TOPS),
+        hat: kind === "police" ? "#111a33" : kind === "firefighter" ? "#f0c23a" : isCrew(kind) || driving ? null : pr() < 0.22 ? pick(pr, HATS) : null,
+        bag: (kind === "walker" && pr() < 0.3) || kind === "paramedic",
       };
-      const name = kind === "car" ? "Police patrol" : kind === "traffic" ? "" : `${pick(pr, FIRST)} ${pick(pr, SUR_A)}${pick(pr, SUR_B)}`;
-      const line = kind === "walker" ? pick(pr, LINES[mood]) : pick(pr, POLICE_LINES);
-      const speed = driving ? 6 + pr() * 5 : kind === "police" ? 1.3 : (1.2 + pr() * 0.4) * SPEED[mood];
+      const name = kind === "car" ? "Police patrol" : kind === "traffic" ? "" : kind === "firetruck" ? "Fire engine" : kind === "ambulance" ? "Ambulance"
+        : `${pick(pr, FIRST)} ${pick(pr, SUR_A)}${pick(pr, SUR_B)}`;
+      const line = kind === "walker" ? pick(pr, LINES[mood]) : kind === "firefighter" || kind === "firetruck" ? pick(pr, FIRE_LINES)
+        : kind === "paramedic" || kind === "ambulance" ? pick(pr, MEDIC_LINES) : pick(pr, POLICE_LINES);
+      const onCall = (isCrew(kind) || kind === "firetruck" || kind === "ambulance") && pr() < ON_A_CALL;
+      const speed = driving ? (onCall ? 9 : 6) + pr() * 5 : kind === "police" || isCrew(kind) ? (onCall ? 2.2 : 1.3) : (1.2 + pr() * 0.4) * SPEED[mood];
       const pathKey = `${id}@${born}`;
       let cached = this.paths.get(pathKey);
       if (!cached) {
@@ -547,7 +569,7 @@ export class Street {
         if (shown <= 0) continue;
       }
       const at = place(cached.path, along, metresPerUnit, mood === "drunk" ? Math.sin(age / 700) * 0.8 : 0);
-      const person: Person = { id, kind, x: at.x, y: at.y, heading: at.heading, alpha: shown, mood, look, name, line, born };
+      const person: Person = { id, kind, x: at.x, y: at.y, heading: at.heading, alpha: shown, mood, look, name, line, born, ...(onCall ? { responding: true } : {}) };
       out.push(person);
       if (driving) this.driving.push({ p: person, path: cached.path, along, mpu: metresPerUnit });
     }
@@ -685,7 +707,7 @@ export class Street {
   // one-way streets and slow down for turns. Nobody turns back except at a dead end.
   private walk(r: () => number, starts: Array<[number, number]>, metres: number, kind: PersonKind, mpu: number,
     goal: { x: number; y: number } | null = null): Path | null {
-    const driving = kind === "car" || kind === "traffic";
+    const driving = isVehicle(kind);
     const ok = (k: string): boolean => (driving ? DRIVE.has(k) : !NO_WALK.has(k) && k !== "construction");
     const count = (l: Line): number => l.pts.length / 2;
     let start: [number, number] | null = null;
@@ -706,7 +728,7 @@ export class Street {
     let total = 0;
     let here = keyOf(sx, sy), prev: string | null = null;
     const beat: Array<{ x: number; y: number }> = [];
-    if (kind === "police" && !goal) {
+    if ((kind === "police" || isCrew(kind)) && !goal) {
       for (let k = 0; k < 2; k++) {
         const a = r() * Math.PI * 2, m = (120 + r() * 120) / mpu;
         beat.push({ x: sx + Math.cos(a) * m, y: sy + Math.sin(a) * m });
@@ -716,7 +738,7 @@ export class Street {
     for (let leg = 0; leg < 14 && total < metres; leg++) {
       const hp = this.point(here);
       if (!hp) break;
-      const reach = goal ? 1500 : kind === "police" ? 300 : 120 + r() * 330;
+      const reach = goal ? 1500 : kind === "police" || isCrew(kind) ? 300 : 120 + r() * 330;
       const a = r() * Math.PI * 2;
       const target = goal ?? (beat.length ? beat[leg % beat.length]! : { x: hp[0] + (Math.cos(a) * reach) / mpu, y: hp[1] + (Math.sin(a) * reach) / mpu });
       const way = this.route(here, prev, target, reach, driving, ok, goal !== null || beat.length > 0, mpu);
@@ -1045,7 +1067,7 @@ const CAR_PAINT = ["#b8423a", "#3e6fb0", "#d9d4c8", "#2f3338", "#5f7d4a", "#c9a2
 export function drawPerson(ctx: CanvasRenderingContext2D, p: Person, sx: number, sy: number, size: number): void {
   ctx.save();
   ctx.globalAlpha = p.alpha;
-  if (p.kind === "walker" || p.kind === "police" || p.kind === "gang") {
+  if (p.kind === "walker" || p.kind === "police" || p.kind === "gang" || isCrew(p.kind)) {
     const r = Math.max(2.2, size * 0.5);
     ctx.beginPath();
     if (p.kind === "gang") {
@@ -1056,10 +1078,14 @@ export function drawPerson(ctx: CanvasRenderingContext2D, p: Person, sx: number,
       ctx.lineTo(sx - r * 1.2, sy);
       ctx.closePath();
     } else ctx.arc(sx, sy, r, 0, Math.PI * 2);
-    ctx.fillStyle = p.kind === "police" ? "#3b6bd6" : p.kind === "gang" ? p.look.top : MOOD_COLOUR[p.mood];
+    ctx.fillStyle = p.kind === "police" ? "#3b6bd6" : p.kind === "gang" ? p.look.top : p.kind === "firefighter" ? "#d9412e" : p.kind === "paramedic" ? "#2fa36b" : MOOD_COLOUR[p.mood];
     ctx.fill();
     ctx.lineWidth = Math.max(1, r * 0.35);
-    ctx.strokeStyle = p.kind === "police" ? (p.chase ? (Math.floor(Date.now() / 250) % 2 ? "#d63b3b" : "#3b6bd6") : p.responding ? "#d63b3b" : "#e9edf2") : "rgba(10, 12, 15, 0.8)";
+    const blink = Math.floor(Date.now() / 300) % 2 === 1;
+    ctx.strokeStyle = p.kind === "police" ? (p.chase ? (Math.floor(Date.now() / 250) % 2 ? "#d63b3b" : "#3b6bd6") : p.responding ? "#d63b3b" : "#e9edf2")
+      : p.kind === "firefighter" ? (p.responding && blink ? "#ffffff" : "#f0c23a")   // a yellow helmet ring
+      : p.kind === "paramedic" ? (p.responding && blink ? "#d63b3b" : "#ffffff")
+      : "rgba(10, 12, 15, 0.8)";
     ctx.stroke();
     if (p.chase && p.kind === "police") {
       ctx.beginPath();
@@ -1074,6 +1100,7 @@ export function drawPerson(ctx: CanvasRenderingContext2D, p: Person, sx: number,
   }
   ctx.translate(sx, sy);
   ctx.rotate(p.heading);
+  if (p.kind === "firetruck" || p.kind === "ambulance") { drawEmergency(ctx, p, size); ctx.restore(); return; }
   const l = size * 1.9, w = size * 0.95;
   ctx.fillStyle = "rgba(0,0,0,0.35)";
   ctx.fillRect(-l / 2 + 1, -w / 2 + 1, l, w);
@@ -1101,6 +1128,45 @@ export function drawPerson(ctx: CanvasRenderingContext2D, p: Person, sx: number,
     }
   }
   ctx.restore();
+}
+
+// A fire engine (long, red, a white stripe and a ladder on top) or an ambulance (white, a green and yellow band, a red
+// cross), drawn about the origin facing +x; lights flashing and a glow when on a call.
+function drawEmergency(ctx: CanvasRenderingContext2D, p: Person, size: number): void {
+  const fire = p.kind === "firetruck";
+  const l = size * (fire ? 2.7 : 2.1), w = size * (fire ? 1.05 : 1.0);
+  const flip = p.responding && Math.floor(Date.now() / 200) % 2 === 1;
+  if (p.responding) {
+    ctx.beginPath();
+    ctx.arc(0, 0, l * 0.95, 0, Math.PI * 2);
+    ctx.fillStyle = fire ? (flip ? "rgba(255, 80, 60, 0.22)" : "rgba(255, 210, 120, 0.18)") : (flip ? "rgba(214, 59, 59, 0.22)" : "rgba(59, 107, 214, 0.22)");
+    ctx.fill();
+  }
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.fillRect(-l / 2 + 1, -w / 2 + 1, l, w);
+  ctx.fillStyle = p.look.top;
+  roundRect(ctx, -l / 2, -w / 2, l, w, w * 0.25);
+  ctx.fill();
+  if (fire) {
+    ctx.fillStyle = "#f2f2f2";
+    ctx.fillRect(-l / 2, -w * 0.08, l, w * 0.16);                 // the white stripe
+    ctx.strokeStyle = "#c9c9c9"; ctx.lineWidth = Math.max(1, w * 0.08);
+    ctx.beginPath(); ctx.moveTo(-l * 0.38, -w * 0.22); ctx.lineTo(l * 0.18, -w * 0.22); ctx.moveTo(-l * 0.38, w * 0.22); ctx.lineTo(l * 0.18, w * 0.22);
+    for (let k = 0; k < 6; k++) { const x = -l * 0.36 + k * l * 0.1; ctx.moveTo(x, -w * 0.22); ctx.lineTo(x, w * 0.22); }
+    ctx.stroke();                                                  // the ladder
+  } else {
+    ctx.fillStyle = "#2e8b57"; ctx.fillRect(-l / 2, -w / 2, l, w * 0.14); ctx.fillRect(-l / 2, w / 2 - w * 0.14, l, w * 0.14);
+    ctx.fillStyle = "#e8c23a"; ctx.fillRect(-l / 2, -w / 2 + w * 0.14, l, w * 0.06); ctx.fillRect(-l / 2, w / 2 - w * 0.2, l, w * 0.06);
+    ctx.fillStyle = "#d63b3b";                                     // the red cross on the roof
+    ctx.fillRect(-l * 0.16, -w * 0.08, l * 0.22, w * 0.16); ctx.fillRect(-l * 0.09, -w * 0.25, l * 0.08, w * 0.5);
+  }
+  ctx.fillStyle = "#2b3442";
+  ctx.fillRect(l * 0.3, -w * 0.38, l * 0.1, w * 0.76);           // windscreen
+  // the lights on the cab
+  ctx.fillStyle = flip ? (fire ? "#ffffff" : "#3b6bd6") : "#d63b3b";
+  ctx.fillRect(l * 0.2, -w * 0.42, l * 0.07, w * 0.36);
+  ctx.fillStyle = flip ? "#d63b3b" : (fire ? "#ffffff" : "#3b6bd6");
+  ctx.fillRect(l * 0.2, w * 0.06, l * 0.07, w * 0.36);
 }
 
 // A small phone over someone calling the police: a dark rounded handset on a white bubble.

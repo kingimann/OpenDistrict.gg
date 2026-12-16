@@ -1306,14 +1306,17 @@ function talkHead(): void {
   const dot = $("talk-dot");
   dot.className = `pdot ${p.kind === "police" ? "police" : ""}`;
   dot.style.background = p.kind === "police" ? "" : p.gang ? p.gang.colour : MOOD_COLOUR[mood as keyof typeof MOOD_COLOUR] ?? "#888";
-  $("talk-name").textContent = p.kind === "traffic" ? "A car" : p.kind === "car" ? "Police patrol" : p.kind === "police" ? `Officer ${p.name.split(" ")[1]}` : contact?.name ?? p.name;
+  $("talk-name").textContent = p.kind === "traffic" ? "A car" : p.kind === "car" ? "Police patrol" : p.kind === "police" ? `Officer ${p.name.split(" ")[1]}`
+    : p.kind === "firefighter" ? `Firefighter ${p.name.split(" ")[0]}` : p.kind === "paramedic" ? `Paramedic ${p.name.split(" ")[0]}`
+    : p.kind === "firetruck" || p.kind === "ambulance" ? p.name : contact?.name ?? p.name;
   $("talk-mood").textContent = p.kind === "traffic" ? "Driving by" : p.gang ? p.gang.name : p.kind === "walker" ? MOOD_TEXT[mood as keyof typeof MOOD_TEXT] ?? mood
+    : p.kind === "firefighter" || p.kind === "paramedic" || p.kind === "firetruck" || p.kind === "ambulance" ? (p.responding ? "On a call" : "On duty")
     : p.responding ? "Answering a call" : "On patrol";
   $("talk-mood").dataset.mood = p.kind === "walker" || p.kind === "gang" ? mood : "police";
   $("talk-rel").textContent = contact ? [REL_TEXT(contact.rel), contact.recruited ? "with you" : ""].filter(Boolean).join(" · ") : "";
   // their figure, doing what they are doing: on the phone, chasing, coming to a call, or talking with you
   const fig = $("talk-fig");
-  if (p.kind === "walker" || p.kind === "police" || p.kind === "gang") {
+  if (p.kind === "walker" || p.kind === "police" || p.kind === "gang" || p.kind === "firefighter" || p.kind === "paramedic") {
     const posed = p.calling ? "call" : p.unit && p.chase ? "run" : p.unit && p.responding ? "walk" : p.unit ? "radio" : p.kind === "police" ? "idle" : "talk";
     const key = `${p.id}|${posed}|${mood}|${talkWith.occupation ?? ""}|${talkWith.ageRange ?? ""}`;
     if (fig.dataset.key !== key) {
@@ -1343,6 +1346,14 @@ function talkActs(): void {
     $("talk-line").textContent = `“${p.line}”`;
   } else if (p.kind === "car" || p.kind === "traffic") {
     $("talk-line").textContent = p.kind === "car" ? "The patrol car rolls on by." : "Someone on their way somewhere. (Cars you can take come later.)";
+  } else if (p.kind === "firetruck" || p.kind === "ambulance") {
+    // the emergency services' vehicles (owner, 2026-12-16): on a call they race past, otherwise back to the station
+    $("talk-line").textContent = p.kind === "firetruck" ? (p.responding ? "The fire engine tears past, sirens wailing." : "The fire engine heads back to the station.")
+      : (p.responding ? "The ambulance speeds by, lights flashing. Someone needs help." : "An ambulance rolls by, between calls.");
+  } else if ((p.kind === "firefighter" || p.kind === "paramedic") && far !== null && far <= TALK_M) {
+    // the crews: a word with them (on a call, they have no time), and the paramedics point you to a hospital
+    $("talk-line").textContent = p.responding ? (p.kind === "firefighter" ? "“Not now, we're on a call!”" : "“Sorry, someone's hurt. Got to go!”") : `“${p.line}”`;
+    if (!p.responding) html += b("crewtalk", "Talk") + (p.kind === "paramedic" ? b("crewhelp", "I'm hurt") : b("crewfire", "Report a fire"));
   } else if (far === null || far > TALK_M) {
     $("talk-line").textContent = `Too far away${far !== null ? ` (${distanceText(far)})` : ""}. Walk within ${TALK_M} m to talk.`;
     if (!travel.trip) html += b("walkover", "Walk over", "gold");
@@ -1370,7 +1381,7 @@ map.onPerson((p: Person, lon, lat) => {
   $("placecard").hidden = true;
   if (talkWith && talkWith.p.id !== p.id) map.releasePerson(talkWith.p.id);
   talkWith = { p, lon, lat, contact: null };
-  if (p.kind !== "traffic") map.holdPerson(p.id);   // they stop and stay while you deal with them
+  if (p.kind !== "traffic" && p.kind !== "firetruck" && p.kind !== "ambulance") map.holdPerson(p.id);   // they stop and stay while you deal with them (vehicles drive on)
   map.selectPerson(p.id);
   $("talk-line").textContent = "";
   $("talk-extra").innerHTML = "";
@@ -1426,10 +1437,12 @@ map.onHover((p, x, y) => {
     tip.hidden = true;
     return;
   }
+  const emergency = p.kind === "firefighter" || p.kind === "paramedic" || p.kind === "firetruck" || p.kind === "ambulance";
   const what = p.gang ? p.gang.name : p.kind === "car" ? "Police patrol" : p.kind === "police" ? (p.responding ? "Answering a call" : "On patrol")
+    : emergency ? `${p.kind === "firefighter" ? "Firefighter" : p.kind === "paramedic" ? "Paramedic" : p.kind === "firetruck" ? "Fire service" : "Ambulance service"} · ${p.responding ? "on a call" : "on duty"}`
     : MOOD_TEXT[p.mood];
   tip.innerHTML = `<b>${esc(p.kind === "car" ? "Police patrol" : p.name)}</b>${esc(what)}${p.calling ? " · on the phone to the police" : ""}`;
-  if (p.kind !== "car") {
+  if (p.kind !== "car" && p.kind !== "firetruck" && p.kind !== "ambulance") {
     // a small still figure of them (the same person as on their card)
     const box = document.createElement("div");
     box.className = "figbox";
@@ -1508,6 +1521,20 @@ $("talk").addEventListener("click", async (e) => {
       map.flyTo(at.lon, at.lat, Math.max(map.currentZoom, 17.5));
     }, 600);
     toast("Following them for a while. Tap the map to stop.");
+    return;
+  }
+  if (act === "crewtalk" || act === "crewhelp" || act === "crewfire") {
+    const p = talkWith.p;
+    const lines: Record<string, string[]> = {
+      crewtalk: p.kind === "firefighter"
+        ? ["Twelve years on the job. Still love it.", "Most of our calls are kitchens. Watch your pans.", "We train every week. Ladders, hoses, the lot."]
+        : ["Night shifts are the worst. Or the best, depending.", "We see the whole city from the back of that van.", "Look after yourself. Eat something."],
+      crewhelp: ["We're between calls, but you look like you need a proper look-over. Get yourself to a hospital: they'll fix you up.",
+        "Keep a first aid kit on you. For now, the hospital's your best bet."],
+      crewfire: ["Where? ... Can't see any smoke. Thanks for keeping an eye out.", "We'll take a look on the way back. Cheers."],
+    };
+    const l = lines[act]!;
+    $("talk-line").textContent = `“${l[Math.floor(Math.random() * l.length)]}”`;
     return;
   }
   if (act === "walkover") {
