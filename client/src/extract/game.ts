@@ -368,6 +368,18 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // standing still while an attack plays (owner: "he slides when he punches and kicks ... while running or walking"):
   // the punch, kick, swings and the pistol are drawn standing, so you stop for most of the move, then carry on
   let rootUntil = 0;
+  // aiming with the mouse (owner: "aiming with mouse and moving around with wasd is better", "the problem i have is
+  // character has to stop and shoot"): you face the pointer while WASD moves you; with no mouse (touch, keys only),
+  // the way you walk
+  let mouseS: [number, number] | null = null;
+  function aimVec(): [number, number] | null {
+    if (!mouseS) return null;
+    const [px, py] = P(me.x, me.y, 0.6), sx = mouseS[0] - px, sy = mouseS[1] - py;
+    if (Math.hypot(sx, sy) < 4) return null;
+    const a = sx / (TW / 2), b = sy / (TW / 4); let gx = (a + b) / 2, gy = (b - a) / 2; const m = Math.hypot(gx, gy); gx /= m; gy /= m;
+    return [gx, gy];
+  }
+  function aimRow(): number | null { if (!mouseS) return null; const [px, py] = P(me.x, me.y, 0.6); return dir8(mouseS[0] - px, mouseS[1] - py); }
   const ROOT = { punch: 0.42, kick: 0.62, swing: 0.62, fire: 0.3, bash: 0.55 };
   // the clothes' wear on your figure (wear.ts): a raid shows the condition of what you wear (the server's); zombie mode
   // keeps its own, a little worse with every shove and dirtier wave by wave
@@ -645,7 +657,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (me.walking) {
       if (open) closeLoot();   // walking off closes the stash
       if (searching) searching = null;
-      if (meAct && (meAct.clip === "search" || meAct.clip === "bandage" || meAct.clip === "drink" || meAct.clip === "pistolreload" || meAct.clip === "shoved")) meAct = null;
+      if (meAct && (meAct.clip === "search" || meAct.clip === "bandage" || meAct.clip === "drink" || meAct.clip === "pistolreload" || meAct.clip === "shoved" || meAct.clip === "pistolfire")) meAct = null;
       if (srv?.isOpen()) srv.close();
       const nx = sx / Math.max(1, m), ny = sy / Math.max(1, m);
       let tx = nx + ny * 2, ty = -nx + ny * 2;   // the same speed in every screen direction (screen x: tx - ty; y: (tx + ty) / 2)
@@ -657,8 +669,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const n = Math.max(1, Math.ceil(dist / 0.08));
       for (let k = 0; k < n; k++) [me.x, me.y] = resolve(me.x + tx * dist / n, me.y + ty * dist / n);
       me.walked += Math.hypot(me.x - ox, me.y - oy);
-      const r = dir8(sx, sy); if (r !== null && performance.now() / 1000 - punchT > 0.3) me.row = r;
-    } else me.sprinting = false;
+      const r = aimRow() ?? dir8(sx, sy); if (r !== null && performance.now() / 1000 - punchT > 0.3) me.row = r;
+    } else { me.sprinting = false; const ar = aimRow(); if (ar !== null && performance.now() / 1000 >= rootUntil) me.row = ar; }
     if (searching) {
       searching.t += dt;
       if (searching.t >= SEARCH_S && waves) { const st = searching.st; searching = null; zloot(st); }
@@ -798,7 +810,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   function fireGun(): void {
     const now = performance.now() / 1000;
     if (now < reloadUntil || now - lastShot < GUN.cooldown) return;
-    const [gx, gy] = facingVec();
+    const [gx, gy] = aimVec() ?? facingVec();
     // a zombie right there: the butt of the gun
     const close = zs.find((z) => z.state !== "dead" && Math.hypot(z.x - me.x, z.y - me.y) < GUN.bashReach + ZZ.r && ((z.x - me.x) * gx + (z.y - me.y) * gy) > 0.2);
     if (close) {
@@ -807,7 +819,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       return;
     }
     if (mag <= 0) { reload(); return; }
-    mag--; lastShot = now; act("pistolfire", 16); play("shot"); rootUntil = now + ROOT.fire; me.walking = false;
+    mag--; lastShot = now; play("shot");
+    if (!me.walking) act("pistolfire", 16);   // (standing: the shot; moving: you keep walking or running)
     // the first zombie in line (within the aim help), unless something solid is in the way first
     let best: Zed | null = null, bt = GUN.range;
     for (const z of zs) {
@@ -1133,7 +1146,12 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       if (hit) play("coin");
     }, impact * 1000);
   }
-  cv.addEventListener("pointermove", (e) => { const r = cv.getBoundingClientRect(); mouseW = groundAtScreen(e.clientX - r.left, e.clientY - r.top); });
+  cv.addEventListener("pointermove", (e) => {
+    const r = cv.getBoundingClientRect();
+    mouseW = groundAtScreen(e.clientX - r.left, e.clientY - r.top);
+    if (e.pointerType === "mouse") mouseS = [e.clientX - r.left, e.clientY - r.top];
+  });
+  cv.addEventListener("pointerleave", () => { mouseS = null; });
   cv.addEventListener("pointerdown", (e) => {
     if (placing) {
       const r = cv.getBoundingClientRect(); mouseW = groundAtScreen(e.clientX - r.left, e.clientY - r.top);
@@ -1143,7 +1161,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if ((e.button !== 0 && e.button !== 2) || e.pointerType === "touch") return;
     // left: punch, right: kick; the way you face (owner: "it doesnt kick or punch in the direction im facing"), with
     // a little help toward a zombie in front of you
-    punch(undefined, undefined, e.button === 2 ? "kick" : "punch");
+    const av = aimVec();
+    if (av) punch(av[0] - av[1], (av[0] + av[1]) / 2, e.button === 2 ? "kick" : "punch");   // (the aim, as a screen direction)
+    else punch(undefined, undefined, e.button === 2 ? "kick" : "punch");
   });
   cv.addEventListener("contextmenu", (e) => e.preventDefault());
 
