@@ -1,3 +1,4 @@
+import { Gait, drawLayers, layers, pointer, selectLayers } from "./layers.js";
 // Extraction mode (owner, 2026-12-16: "i want to do an extraction, where the user can move with wasd", "improve
 // collisions, layers, and add more detail", "bigger map", "the items user finds from extraction they should have option
 // to keep or sell", "you see the inventory you have in the regular map thats the same inventory i want user to use",
@@ -385,16 +386,16 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const cv = root.querySelector("canvas")!, ctx = cv.getContext("2d")!;
   const $ = (id: string): HTMLElement => root.querySelector<HTMLElement>("#" + id)!;
 
+  const gaitState = new Gait();
   const me = { x: spawn[0], y: spawn[1], row: 4, walking: false, walked: 0, sprinting: false };
   [me.x, me.y] = resolve(me.x, me.y);
   let spr: Sprites | null = null, zspr: Sprites | null = null;
   // ---- you and the zombies
   let hp = ME_HP, punchT = -9, kickT = -9, kickRow = 2, hurtT = -9, deadT = 0;
   let meAct: { clip: string; t0: number; fps: number; frames: number; row: number } | null = null;
-  // standing still while an attack plays (owner: "he slides when he punches and kicks ... while running or walking"):
-  // the punch, kick, swings and the pistol are drawn standing, so you stop for most of the move, then carry on
+  // Only full-body actions need to plant both feet.
   let rootUntil = 0, syncT = 0;
-  // ---- punches and kicks on the move (owner's movement pack: "more animations to stop the sliding"): pressed while
+  // ---- kicks on the move (owner's movement pack: "more animations to stop the sliding"): pressed while
   // walking or running, the strike waits for the next foot contact (1 or 5 of the gait's 8), then plays its 17 frames
   // in the way you aim; the support foot stays put on frames 3-13 (no travel), the step in and out carries you a
   // little (STRIKE_STEP); the blow lands on frame 8; then the same gait carries on from contact + 2
@@ -405,15 +406,14 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // character has to stop and shoot"): you face the pointer while WASD moves you; with no mouse (touch, keys only),
   // the way you walk
   let mouseS: [number, number] | null = null;
-  function aimVec(): [number, number] | null {
+  function mouseAim() {
     if (!mouseS) return null;
-    const [px, py] = P(me.x, me.y, 0.6), sx = mouseS[0] - px, sy = mouseS[1] - py;
-    if (Math.hypot(sx, sy) < 4) return null;
-    const a = sx / (TW / 2), b = sy / (TW / 4); let gx = (a + b) / 2, gy = (b - a) / 2; const m = Math.hypot(gx, gy); gx /= m; gy /= m;
-    return [gx, gy];
+    const [px, py] = P(me.x, me.y, .6);
+    return pointer(mouseS[0]-px, mouseS[1]-py);
   }
-  function aimRow(): number | null { if (!mouseS) return null; const [px, py] = P(me.x, me.y, 0.6); return dir8(mouseS[0] - px, mouseS[1] - py); }
-  const ROOT = { punch: 0.42, kick: 0.62, swing: 0.62, fire: 0.3, bash: 0.55 };
+  const aimVec = () => mouseAim()?.vector ?? null;
+  const aimRow = () => mouseAim()?.row ?? null;
+  const ROOT = { kick: .75, swing: .75, bash: .75 };
   // the clothes' wear on your figure (wear.ts): a raid shows the condition of what you wear (the server's); zombie mode
   // keeps its own, a little worse with every shove and dirtier wave by wave
   const runWear = { shirt: 0, pants: 0, shoes: 0, dirt: 0 };
@@ -466,7 +466,14 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   }).catch(() => { srv = null; }) : Promise.resolve();
   if (!waves) for (let k = 0; k < ZZ.count; k++) spawnZed(spawn);
   let zArt = false;   // the zombie's own sheets (the owner's action pack); without them, the man tinted green
-  const ready = Promise.all([spritesFor(hooks.look).then(async (s) => { spr = s; await ensureClips(s, ["run", "search", "shoved", "batswing", "pipeswing", "bandage", "drink", "walkx", "walkpunch1", "walkpunch5", "walkkick1", "walkkick5", "runpunch1", "runpunch5", "runkick1", "runkick5", "pistolwalk", "pistolrun", ...(hooks.mode === "waves" ? ["pistolhold", "pistolfire", "pistolreload", "pistolbash"] : [])]).catch(() => undefined); dressMe(); }).catch(() => undefined),
+  const ready = Promise.all([spritesFor(hooks.look).then(async (cached) => {
+    // The look cache is shared with interiors. Keep mutable clothing state local to this raid.
+    const s: Sprites = { ...cached, clips: { ...cached.clips }, masks: { ...cached.masks },
+      src8: cached.src8 && { ...cached.src8 }, wearK: undefined };
+    await ensureClips(s, [...layers, "run", "search", "shoved", "batswing", "pipeswing", "bandage", "drink", "walkx", "walkkick1", "walkkick5", "runkick1", "runkick5", "pistolwalk", "pistolrun", ...(hooks.mode === "waves" ? ["pistolhold", "pistolfire", "pistolreload", "pistolbash"] : [])]).catch(() => undefined);
+    spr = s;
+    dressMe();
+  }).catch(() => undefined),
     zombieSprites(220).then(async (s) => { zspr = s; zArt = true; await setWear(s, { damage: 45, dirt: 80 }).catch(() => undefined); }).catch(() => spritesFor({ body: 0 }).then((s) => { zspr = s; })).catch(() => undefined), loadCars().catch(() => undefined), startRaid]).then(() => undefined);
   const bag: Item[] = [];
   const bagKg = (): number => bag.reduce((t, i) => t + i.kg, 0);
@@ -709,7 +716,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         strike.prev = dist;
         if (stepD > 0) { const n2 = Math.max(1, Math.ceil(stepD / 0.08)); for (let k = 0; k < n2; k++) [me.x, me.y] = resolve(me.x + strike.gx * stepD / n2, me.y + strike.gy * stepD / n2); }
         me.row = strike.row;
-        if (tnow - strike.t0 >= 17 / rate) { me.walked = Math.floor(me.walked / (8 * GAIT_STEP[strike.gait])) * 8 * GAIT_STEP[strike.gait] + ((strike.lead + 2) % 8) * GAIT_STEP[strike.gait]; strike = null; }
+        if (tnow - strike.t0 >= 17 / rate) { me.walked = Math.floor(me.walked / (8 * GAIT_STEP[strike.gait])) * 8 * GAIT_STEP[strike.gait] + ((strike.lead + 2) % 8) * GAIT_STEP[strike.gait]; gaitState.phase = strike.lead + 2; gaitState.reverse = false; strike = null; }
       }
     }
     // shoved: the push carries you (and slides along what you hit)
@@ -727,7 +734,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (me.walking) {
       if (open) closeLoot();   // walking off closes the stash
       if (searching) searching = null;
-      if (meAct && (meAct.clip === "search" || meAct.clip === "bandage" || meAct.clip === "drink" || meAct.clip === "pistolreload" || meAct.clip === "shoved" || meAct.clip === "pistolfire")) meAct = null;
+      if (meAct && (meAct.clip === "search" || meAct.clip === "bandage" || meAct.clip === "drink" || meAct.clip === "shoved")) meAct = null;
       if (srv?.isOpen()) srv.close();
       const nx = sx / Math.max(1, m), ny = sy / Math.max(1, m);
       let tx = nx + ny * 2, ty = -nx + ny * 2;   // the same speed in every screen direction (screen x: tx - ty; y: (tx + ty) / 2)
@@ -738,8 +745,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const ox = me.x, oy = me.y;
       const n = Math.max(1, Math.ceil(dist / 0.08));
       for (let k = 0; k < n; k++) [me.x, me.y] = resolve(me.x + tx * dist / n, me.y + ty * dist / n);
-      me.walked += Math.hypot(me.x - ox, me.y - oy);
-      const r = aimRow() ?? dir8(sx, sy); if (r !== null && performance.now() / 1000 - punchT > 0.3) me.row = r;
+      const dx = me.x-ox, dy = me.y-oy;
+      me.walked += Math.hypot(dx,dy);
+      me.walking = Math.hypot(dx,dy) > 1e-6;
+      gaitState.advance(dx,dy,aimRow() ?? dir8(sx,sy) ?? me.row,me.sprinting);
+      const r = aimRow() ?? dir8(sx, sy); if (r !== null) me.row = r;
     } else { me.sprinting = false; const ar = aimRow(); if (ar !== null && performance.now() / 1000 >= rootUntil) me.row = ar; }
     if (searching) {
       searching.t += dt;
@@ -892,7 +902,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   function gunBash(): void {
     const now = performance.now() / 1000;
     if (now < reloadUntil || now - lastShot < GUN.cooldown) return;
-    const [gx, gy] = facingVec();
+    me.row = aimRow() ?? me.row;
+    const target = aimVec();
+    const [gx, gy] = target ?? facingVec();
     lastShot = now; act("pistolbash", 12); play("click"); rootUntil = now + ROOT.bash; me.walking = false;
     const close = zs.filter((z) => z.state !== "dead" && Math.hypot(z.x - me.x, z.y - me.y) < GUN.bashReach + ZZ.r && ((z.x - me.x) * gx + (z.y - me.y) * gy) > 0.2)
       .sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0];
@@ -904,12 +916,13 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   function fireGun(): void {
     const now = performance.now() / 1000;
     if (now < reloadUntil || now - lastShot < GUN.cooldown) return;
-    // the way the gun points: the facing (one of 8, turned to your pointer), so a shot always leaves the barrel; the aim
-    // help takes any zombie in that direction's sector
-    const [gx, gy] = facingVec();
+    // Keep directional assistance for touch controls.
+    me.row = aimRow() ?? me.row;
+    const target = aimVec();
+    const [gx, gy] = target ?? facingVec();
     if (mag <= 0) { reload(); return; }
     mag--; lastShot = now; play("shot");
-    if (!me.walking) act("pistolfire", 16);   // (standing: the shot; moving: you keep walking or running)
+    act("pistolfire", 16);
     // the first zombie in line (within the aim help), unless something solid is in the way first
     let best: Zed | null = null, bt = GUN.range;
     for (const z of zs) {
@@ -917,7 +930,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const dx = z.x - me.x, dy = z.y - me.y, t = dx * gx + dy * gy;
       if (t <= 0 || t > bt) continue;
       const off = Math.abs(dx * gy - dy * gx);
-      if (off > ZZ.r + 0.1 + t * Math.tan(GUN.help)) continue;   // (the facing sector: about 22° either side)
+      if (off > ZZ.r + (target ? 0 : 0.1 + t * Math.tan(GUN.help))) continue;
       best = z; bt = t;
     }
     let end = bt;
@@ -1522,13 +1535,16 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (!pr.dead && pr.hp < ME_HP) { const bw = TW * 0.5; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(px - bw / 2, top - 1, bw, 3); ctx.fillStyle = fr ? "#5fd08a" : "#e0584c"; ctx.fillRect(px - bw / 2, top - 1, bw * Math.max(0, pr.hp) / ME_HP, 3); }
   }
   function punch(dirX?: number, dirY?: number, kind: "punch" | "kick" = "punch"): void {
+    if (strike || performance.now()/1000 < rootUntil) return;
     if (waves && gunOut) { if (!over && hp > 0) { if (kind === "punch") fireGun(); else gunBash(); } return; }   // (no fists or feet with the pistol out)
     const now = performance.now() / 1000, A = kind === "kick" ? KICK : { ...PUNCH, damage: weapon.damage, reach: weapon.reach, arc: weapon.arc };
     if (over || hp <= 0 || now - punchT < PUNCH.cooldown || now - kickT < (kind === "kick" ? KICK.cooldown : 0.45)) return;
     // the aim on the ground: where you clicked (a screen direction), else the way you face; a zombie close to that
     // line within reach is turned to (a little help)
     let aim: [number, number];
-    if (dirX !== undefined && dirY !== undefined && Math.hypot(dirX, dirY) > 1e-3) { const a = dirX / (TW / 2), b = dirY / (TW / 4); aim = [(a + b) / 2, (b - a) / 2]; }
+    const target = aimVec();
+    if (target) aim = target;
+    else if (dirX !== undefined && dirY !== undefined && Math.hypot(dirX, dirY) > 1e-3) { const a = dirX / (TW / 2), b = dirY / (TW / 4); aim = [(a + b) / 2, (b - a) / 2]; }
     else { const a = me.row * Math.PI / 4, sxv = Math.sin(a), syv = Math.cos(a); aim = [sxv / 2 + syv, -sxv / 2 + syv]; }
     let am = Math.hypot(aim[0], aim[1]); aim = [aim[0] / am, aim[1] / am];
     let best: Zed | null = null, bestA = 0.6;   // (about 35° either side of where you face)
@@ -1539,16 +1555,17 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const ang = Math.acos(Math.max(-1, Math.min(1, (dx * aim[0] + dy * aim[1]) / d)));
       if (ang < bestA) { bestA = ang; best = z; }
     }
-    if (best) { const dx = best.x - me.x, dy = best.y - me.y; am = Math.hypot(dx, dy); aim = [dx / am, dy / am]; }
+    if (best && !target) { const dx = best.x - me.x, dy = best.y - me.y; am = Math.hypot(dx, dy); aim = [dx / am, dy / am]; }
     const r = dir8(aim[0] - aim[1], (aim[0] + aim[1]) / 2); if (r !== null) me.row = r;
     face = me.row;
     const swing = kind === "punch" && weapon.id !== "fists" && weapon.id !== "knuckles" && spr?.clips?.[weapon.id === "pipe" ? "pipeswing" : "batswing"] ? (weapon.id === "pipe" ? "pipeswing" : "batswing") : null;
     const gait: "walk" | "run" = me.sprinting ? "run" : "walk", what = kind === "kick" ? "kick" : "punch";
-    if (me.walking && !swing && !strike && spr?.clips?.[`${gait}${what}1`] && spr?.clips?.[`${gait}${what}5`]) {
-      const ph = (me.walked / GAIT_STEP[gait]) % 8, wait = ((1 - ph) % 4 + 4) % 4, lead = Math.round(ph + wait) % 8 === 5 ? 5 : 1;
+    if (me.walking && kind === "kick" && !swing && !strike && spr?.clips?.[`${gait}${what}1`] && spr?.clips?.[`${gait}${what}5`]) {
+      const ph = gaitState.reverse ? (12-gaitState.phase)%8 : gaitState.phase;
+      const wait = ((1 - ph) % 4 + 4) % 4, lead = Math.round(ph + wait) % 8 === 5 ? 5 : 1;
       strike = { clip: `${gait}${what}${lead}`, t0: now + wait / GAIT_FPS[gait], gait, row: me.row, gx: aim[0], gy: aim[1], lead, prev: 0 };
       room?.send("a", { c: strike.clip, f: STRIKE_RATE[gait], n: 16, r: me.row, w: +(wait / GAIT_FPS[gait]).toFixed(3) });
-      if (kind === "kick") kickT = -9; else punchT = -9;
+      kickT = -9;
       if (searching) searching = null;
       play("click");
       const at = (wait / GAIT_FPS[gait] + 8 / STRIKE_RATE[gait]) * 1000;
@@ -1569,9 +1586,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }
     if (kind === "kick") { kickT = now; kickRow = me.row; rootUntil = now + ROOT.kick; room?.send("a", { c: "kick", f: CLIP_INFO.kick.fps, n: CLIP_INFO.kick.frames, r: me.row }); }   // (all 8 directions, like the punch)
     else if (swing) { act(swing, 12); punchT = now - 1; rootUntil = now + ROOT.swing; }
-    else { punchT = now; rootUntil = now + ROOT.punch; room?.send("a", { c: "punch", f: 18, n: 9, r: me.row }); }
-    me.walking = false; me.sprinting = false;
-    const impact = swing ? 4 / 12 : A.impact;
+    else { punchT = now; room?.send("a", { c: "punch", f: 18, n: 9, r: me.row }); }
+    if (kind === "kick" || swing) { me.walking = false; me.sprinting = false; }
+    const impact = swing ? 4 / 12 : kind === "punch" ? 4 / 18 : A.impact;
     if (searching) searching = null;
     play("click");
     setTimeout(() => {
@@ -1602,8 +1619,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       return;
     }
     if ((e.button !== 0 && e.button !== 2) || e.pointerType === "touch") return;
-    // left: punch, right: kick; the way you face (owner: "it doesnt kick or punch in the direction im facing"), with
-    // a little help toward a zombie in front of you
+    const bounds = cv.getBoundingClientRect();
+    mouseS = [e.clientX-bounds.left,e.clientY-bounds.top];
     const av = aimVec();
     if (av) punch(av[0] - av[1], (av[0] + av[1]) / 2, e.button === 2 ? "kick" : "punch");   // (the aim, as a screen direction)
     else punch(undefined, undefined, e.button === 2 ? "kick" : "punch");
@@ -1782,7 +1799,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       if (age > 0.12) { tracers.splice(i, 1); continue; }
       const hh = TW * 0.56 * 1.95, k = hh / FIG_PX, [g0x, g0y] = GUN_AT[tr.row]!, who = tr.pid ? peers.get(tr.pid) ?? { x: tr.x0, y: tr.y0 } : me, [fx0, fy0] = P(who.x, who.y);   // (on the gun as they move)
       const ra = tr.row * Math.PI / 4, ux = Math.sin(ra), uy = Math.cos(ra) * 0.5;   // (along the barrel, on the screen)
-      const ax = fx0 + (g0x + ux * BARREL_PX) * k, ay = fy0 - g0y * k + uy * BARREL_PX * k;
+      const offset = tr.pid ? { x: 0, y: 0 } : selectLayers(motion(now / 1000));   // (my own shots: where my upper body is drawn)
+      const ax = fx0 + (g0x + ux * BARREL_PX) * k + hh*offset.x, ay = fy0 - g0y * k + uy * BARREL_PX * k + hh*offset.y;
       // the streak: thin, from the barrel to where the shot ended, at the gun's height
       const [ex0, ey0] = P(tr.x1, tr.y1), ex = ex0, ey = ey0 - g0y * k, L = Math.hypot(ex - ax, ey - ay);
       if (L > 4) {
@@ -2171,6 +2189,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }
     if (open?.st === s) { const [gx, gy] = P(s.x, s.y, h + 0.5); ctx.strokeStyle = "#ffd27a"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(gx, gy, 8, 0, Math.PI * 2); ctx.stroke(); }
   }
+  function motion(t: number) {
+    return { gait:gaitState, facing:me.row, moving:me.walking, running:me.sprinting, armed:gunOut,
+      now:t, action:meAct?.clip, frame:meAct ? (t-meAct.t0)*meAct.fps : 0, jab:t-punchT, jabRow:face };
+  }
   function drawMe(now: number): void {
     const [px, py] = P(me.x, me.y);
     ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.22, TW * 0.11, 0, 0, Math.PI * 2); ctx.fill();
@@ -2178,7 +2200,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const tn2 = now / 1000;
     if (meAct && tn2 - meAct.t0 >= meAct.frames / meAct.fps) meAct = null;
     if (hp > 0 && spr) {
-      // a one-off action (it plays in place, facing the way it started), or running
+      const split = !meAct || meAct.clip === "pistolfire" || meAct.clip === "pistolreload";
+      if (split && !striking(tn2) && tn2-kickT >= .75 &&
+          drawLayers(ctx,spr,motion(tn2),px,py-h+TW*.03,h)) return;
       if (meAct && spr.clips?.[meAct.clip] && drawClip(ctx, spr, meAct.clip, meAct.row, (tn2 - meAct.t0) * meAct.fps, px, py - h + TW * 0.03, h)) { /* drawn */ }
       else if (strike && striking(tn2) && spr.clips?.[strike.clip]) drawClip(ctx, spr, strike.clip, strike.row, Math.min(16, (tn2 - strike.t0) * STRIKE_RATE[strike.gait]), px, py - h + TW * 0.03, h);
       else if (me.walking && gunOut && spr.clips?.[me.sprinting ? "pistolrun" : "pistolwalk"]) drawClip(ctx, spr, me.sprinting ? "pistolrun" : "pistolwalk", me.row, (me.walked / (me.sprinting ? 0.42 : 0.16)) % 8, px, py - h + TW * 0.03, h);
@@ -2406,7 +2430,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
 
   drawBag();
   raf = requestAnimationFrame(frame);
-  (root as HTMLElement & { state?: () => unknown }).state = () => ({ x: me.x, y: me.y, row: me.row, clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, raid: raidId, hp, zombies: zs.map((z) => ({ x: +z.x.toFixed(2), y: +z.y.toFixed(2), hp: z.hp, state: z.state })), searching: !!searching, invOpen: !!srv?.isOpen(), speed: srv?.speed() ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0, act: meAct?.clip ?? null, kickT, shots: tracers.map((t) => +Math.hypot(t.x1 - t.x0, t.y1 - t.y0).toFixed(2)), peers: [...peers.values()].map((p) => ({ name: p.name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, dead: p.dead })), host: !guest(), wave, kills, cash, waveLeft });
+(root as HTMLElement & { state?: () => unknown }).state = () => ({ x: me.x, y: me.y, row: me.row, moveRow: gaitState.travel, legs: selectLayers(motion(performance.now() / 1000)).row, upper: selectLayers(motion(performance.now() / 1000)).upper, phase: gaitState.phase, aim: aimVec(), clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, raid: raidId, hp, zombies: zs.map((z) => ({ x: +z.x.toFixed(2), y: +z.y.toFixed(2), hp: z.hp, state: z.state })), searching: !!searching, invOpen: !!srv?.isOpen(), speed: srv?.speed() ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0, act: meAct?.clip ?? null, kickT, shots: tracers.map((t) => +Math.hypot(t.x1 - t.x0, t.y1 - t.y0).toFixed(2)), peers: [...peers.values()].map((p) => ({ name: p.name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, dead: p.dead })), host: !guest(), wave, kills, cash, waveLeft });
   (root as HTMLElement & { teleport?: (x: number, y: number) => void }).teleport = (x, y) => { [me.x, me.y] = resolve(x, y); };   // (tests)
   (root as HTMLElement & { setClock?: (t: number) => void }).setClock = (t) => { clock = t; };   // (tests)
   (root as HTMLElement & { give?: (n: number) => void }).give = (n) => { cash += n; };   // (tests)
