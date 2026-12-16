@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.32",
+    "date": "2026-12-16",
+    "title": "Zombie mode lobby, a new map and multiplayer",
+    "notes": [
+      "Zombie mode is one entry with a lobby: pick the map, survival or practice, and play solo, with your party or in a private room with an invite link.",
+      "A new map, the countryside: a farm, a forest, a lake with a jetty and a river with two bridges. Play extraction or zombie mode on it.",
+      "Shoot a zombie's arm, leg or head off: lost legs slow it to a crawl, a head shot kills.",
+      "Multiplayer: co-op zombie waves, a shared extraction yard with PvP, revive downed teammates, duels with friends, live players on the city map with chat and emotes.",
+      "New art everywhere in the yard: textured ground, a fuel forecourt, lockers, crates, safes and bags that open when searched, barricades that show damage.",
+      "Carry two weapons (primary and secondary); X swaps. With the pistol out, right click is a gun butt.",
+      "Phones: a cleaner screen, tappable E and swap buttons, and push the joystick to its edge to run."
+    ]
+  },
+  {
     "version": "0.31",
     "date": "2026-12-12",
     "title": "Cash you carry",

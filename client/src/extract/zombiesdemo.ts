@@ -4,6 +4,7 @@
 // zombie run on the server (088): your own inventory, real cash for kills, the truck's real goods. A guest (and the
 // test zone) plays with the run's own cash and kit. The best wave is kept on this device.
 import * as Api from "../api.js";
+import { reloadIfStale } from "../updater.js";
 import { openExtraction } from "./game.js";
 import { raidServer } from "./raidserver.js";
 import { joinRoom, roomConfigFrom } from "./joinroom.js";
@@ -16,6 +17,7 @@ async function main(): Promise<void> {
     if (s) s.textContent = t; if (p) p.textContent = `${pct}%`; if (bar) bar.style.width = `${Math.max(4, pct)}%`;
   };
   step("Getting ready…", 15);
+  if (await reloadIfStale()) return;   // (an old copy of the page: get the new one)
   try {
     const r = await fetch("config.json");
     if (r.ok) { const cfg = await r.json() as { api?: string; rpc?: { url: string; key: string }; supabase?: { url: string; key: string }; realtime?: { url: string; key: string } }; roomConfigFrom(cfg); if (cfg.api) Api.setBase(cfg.api); if (cfg.supabase) Api.setSupabase(cfg.supabase.url, cfg.supabase.key); if (cfg.rpc) Api.setRpc(cfg.rpc); }
@@ -30,11 +32,12 @@ async function main(): Promise<void> {
   // the lobby (zombielobby.ts): the map, the mode and who you play with, unless the address already says (a shared
   // link, "play again")
   if (!chosenInAddress()) {
-    let party = 0;
-    if (Api.signedIn()) { try { party = (await Api.get<{ party: { members: unknown[] } | null }>("/api/party/status")).party?.members.length ?? 0; } catch { /* none */ } }
+    // your party (the others in it: your squad in the lobby)
+    let mates: Array<{ name: string }> = [];
+    if (Api.signedIn()) { try { mates = ((await Api.get<{ party: { members: Array<{ id: number; name: string }> } | null }>("/api/party/status")).party?.members ?? []).filter((m) => m.id !== myId); } catch { /* none */ } }
     const load = document.getElementById("bd-loading");
     if (load) load.hidden = true;
-    await showLobby(party, Api.signedIn());
+    await showLobby({ name: name === "You" ? "Survivor" : name, level, body: look.body, signedIn: Api.signedIn(), party: mates });
     if (load) load.hidden = false;
   }
   step("Boarding up the yard…", 70);

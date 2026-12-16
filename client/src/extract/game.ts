@@ -631,7 +631,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     else { const c = srv?.worn?.(); if (c) w = wearFromCondition(c); }
     void setWear(spr, w).catch(() => undefined);
   }
-  const act = (clip: string, fps: number, frames = 9): void => { meAct = { clip, t0: performance.now() / 1000, fps, frames, row: me.row }; room?.send("a", { c: clip, f: fps, n: frames, r: me.row }); };
+  const act = (clip: string, fps: number, frames = 9): void => { meAct = { clip, t0: performance.now() / 1000, fps, frames, row: gunRow(me.row) }; room?.send("a", { c: clip, f: fps, n: frames, r: gunRow(me.row) }); };
   let face = 0;   // the row the punch faces
   const kb = { x: 0, y: 0, t: 0 };   // being shoved: a push that fades over kb.t seconds
   interface Zed extends Injury { id: number; x: number; y: number; hp: number; row: number; walked: number; state: "wander" | "chase" | "windup" | "stunned" | "dead";
@@ -955,7 +955,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       let tx = nx + ny * 2, ty = -nx + ny * 2;   // the same speed in every screen direction (screen x: tx - ty; y: (tx + ty) / 2)
       const tm = Math.hypot(tx, ty); tx /= tm; ty /= tm;
       const lf = srv ? { f: srv.speed(), sprint: srv.speed() >= 0.75, label: "" } : loadFactor(bagKg());
-      me.sprinting = keys.has("shift") && lf.sprint;
+      me.sprinting = (keys.has("shift") || (stick.on && m > 0.9)) && lf.sprint;   // (Shift, or the stick pushed to its edge)
       const dist = (me.sprinting ? SPRINT : WALK) * lf.f * Math.min(1, m) * dt * (performance.now() / 1000 < boostUntil ? 1.3 : 1);
       const ox = me.x, oy = me.y;
       const n = Math.max(1, Math.ceil(dist / 0.08));
@@ -1109,6 +1109,14 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   let wave = 0, waveLeft = 0, breakT = FIRST_BREAK_S, cash = 0, kills = 0, boostUntil = 0, buildId = 0;
   let weapon: Weapon = WEAPONS[0]!;
   let hasGun = false, gunOut = false, mag = 0, ammo = 0, reloadUntil = 0, lastShot = -9;
+  // (owner: "it doesn't show the character has a gun") the art hides the pistol behind the body when facing straight
+  // toward or away from the camera: with it out, the body turns to the nearest diagonal on the side you aim (the shot
+  // still goes exactly where you aim)
+  function gunRow(row: number): number {
+    if (!gunOut || (row !== 0 && row !== 4)) return row;
+    const v = aimVec(), side = v ? v[0] - v[1] : 1;
+    return row === 0 ? (side >= 0 ? 1 : 7) : (side >= 0 ? 3 : 5);
+  }
   const tracers: Array<{ x0: number; y0: number; row: number; x1: number; y1: number; t: number; pid?: string }> = [];
   // the way you face, on the ground
   const facingVec = (): [number, number] => { const a = me.row * Math.PI / 4, sx = Math.sin(a), sy = Math.cos(a); const gx = sx / 2 + sy, gy = -sx / 2 + sy, m = Math.hypot(gx, gy); return [gx / m, gy / m]; };
@@ -1197,8 +1205,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }
     // from the gun as it is drawn (GUN_AT, by the row you face)
     const tx = foe ? foe.x : best ? best.x : me.x + gx * end, ty = foe ? foe.y : best ? best.y : me.y + gy * end;
-    tracers.push({ x0: me.x, y0: me.y, row: me.row, x1: tx, y1: ty, t: now });
-    room?.send("shot", { r: me.row, x: +tx.toFixed(2), y: +ty.toFixed(2) });
+    tracers.push({ x0: me.x, y0: me.y, row: gunRow(me.row), x1: tx, y1: ty, t: now });
+    room?.send("shot", { r: gunRow(me.row), x: +tx.toFixed(2), y: +ty.toFixed(2) });
     if (foe) hurtPeer(foe, GUN.damage, gx, gy, 0.5);
     if (best) {
       const hit=best===picked?part:0;
@@ -1617,7 +1625,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     return any;
   }
   // what the others see of me
-  const stateMsg = (): Record<string, unknown> => ({ x: +me.x.toFixed(2), y: +me.y.toFixed(2), r: me.row, w: me.walking ? 1 : 0, sp: me.sprinting ? 1 : 0,
+  const stateMsg = (): Record<string, unknown> => ({ x: +me.x.toFixed(2), y: +me.y.toFixed(2), r: gunRow(me.row), w: me.walking ? 1 : 0, sp: me.sprinting ? 1 : 0,
     g: gunOut ? 1 : 0, hp: Math.round(hp), d: (hp <= 0 && !downedUntil) || over ? 1 : 0, dn: downedUntil ? 1 : 0, ...(duel ? { k: knockouts, dw: downs } : {}), n: room?.me.name ?? hooks.name, b: myBody, p: myParty });
   function peerOf(id: string, p: Record<string, unknown>): Peer {
     let pr = peers.get(id);
@@ -2524,7 +2532,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (open?.st === s) { const [gx, gy] = P(s.x, s.y, h + 0.5); ctx.strokeStyle = "#ffd27a"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(gx, gy, 8, 0, Math.PI * 2); ctx.stroke(); }
   }
   function motion(t: number) {
-    return { gait:gaitState, facing:me.row, moving:me.walking, running:me.sprinting, armed:gunOut,
+    return { gait:gaitState, facing:gunRow(me.row), moving:me.walking, running:me.sprinting, armed:gunOut,
       now:t, action:meAct?.clip, frame:meAct ? (t-meAct.t0)*meAct.fps : 0, jab:t-punchT, jabRow:face };
   }
   function drawMe(now: number): void {
@@ -2539,10 +2547,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
           drawLayers(ctx,spr,motion(tn2),px,py-h+TW*.03,h)) return;
       if (meAct && spr.clips?.[meAct.clip] && drawClip(ctx, spr, meAct.clip, meAct.row, (tn2 - meAct.t0) * meAct.fps, px, py - h + TW * 0.03, h)) { /* drawn */ }
       else if (strike && striking(tn2) && spr.clips?.[strike.clip]) drawClip(ctx, spr, strike.clip, strike.row, Math.min(16, (tn2 - strike.t0) * STRIKE_RATE[strike.gait]), px, py - h + TW * 0.03, h);
-      else if (me.walking && gunOut && spr.clips?.[me.sprinting ? "pistolrun" : "pistolwalk"]) drawClip(ctx, spr, me.sprinting ? "pistolrun" : "pistolwalk", me.row, (me.walked / (me.sprinting ? 0.42 : 0.16)) % 8, px, py - h + TW * 0.03, h);
+      else if (me.walking && gunOut && spr.clips?.[me.sprinting ? "pistolrun" : "pistolwalk"]) drawClip(ctx, spr, me.sprinting ? "pistolrun" : "pistolwalk", gunRow(me.row), (me.walked / (me.sprinting ? 0.42 : 0.16)) % 8, px, py - h + TW * 0.03, h);
       else if (me.walking && me.sprinting && spr.clips?.run && !(tn2 - punchT < 0.5) && !(tn2 - kickT < 0.75)) drawClip(ctx, spr, "run", me.row, (me.walked / 0.42) % 8, px, py - h + TW * 0.03, h);
       else if (me.walking && !me.sprinting && spr.clips?.walkx && !(tn2 - punchT < 0.5) && !(tn2 - kickT < 0.75)) drawClip(ctx, spr, "walkx", me.row, (me.walked / 0.16) % 8, px, py - h + TW * 0.03, h);
-      else if (gunOut && !me.walking && spr.clips?.pistolhold && !(tn2 - kickT < 0.75)) drawClip(ctx, spr, "pistolhold", me.row, (tn2 * 6) % 8, px, py - h + TW * 0.03, h);
+      else if (gunOut && !me.walking && spr.clips?.pistolhold && !(tn2 - kickT < 0.75)) drawClip(ctx, spr, "pistolhold", gunRow(me.row), (tn2 * 6) % 8, px, py - h + TW * 0.03, h);
       else figure(spr, px, py, h, me.row, me.walking, me.walked, now, (tn2 - punchT), -1, tn2 - hurtT, false, tn2 - kickT);
     } else figure(spr, px, py, h, me.row, me.walking, me.walked, now, (tn2 - punchT), hp <= 0 ? tn2 - deadT : -1, tn2 - hurtT, false, tn2 - kickT);
     // weighed down: a sweat drop over the head
