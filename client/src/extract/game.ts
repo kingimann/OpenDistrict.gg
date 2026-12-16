@@ -44,7 +44,7 @@ const KICK = { cooldown: 0.7, reach: 1.45, arc: 1.0, damage: 34, shove: 2.3, imp
 
 type Kind = "wall" | "fence" | "warehouse" | "container" | "car" | "crates" | "barrel" | "pallet" | "skip" | "lamp" | "tyres" | "forklift" | "drums"
   | "office" | "tank" | "boxcar" | "dock" | "generator" | "shed" | "bollard" | "iwall" | "rack" | "bench" | "desk" | "cabinet" | "plant" | "kiosk" | "prop";
-interface Obj { x: number; y: number; w: number; d: number; kind: Kind; col?: string; seed: number; car?: string | null; round?: boolean; solid: boolean; tall?: boolean; low?: boolean; enter?: boolean; prop?: string; fade?: boolean }
+interface Obj { x: number; y: number; w: number; d: number; kind: Kind; col?: string; seed: number; car?: string | null; round?: boolean; solid: boolean; tall?: boolean; low?: boolean; enter?: boolean; prop?: string; fade?: boolean; ph?: number }
 type Rarity = "common" | "uncommon" | "rare" | "epic";
 interface Item { id: number; label: string; value: number; kg: number; icon: string; rarity: Rarity }
 type StashKind = "crate" | "locker" | "bag" | "safe" | "toolbox" | "car" | "shelf" | "desk" | "cabinet";
@@ -96,7 +96,7 @@ function rng(seed: number): () => number {
 // container yard on gravel with a rail line to a tunnel (north east), a car park (south west), an office, a loading dock
 // and fuel tanks (south east), and two roads crossing in the middle. Three ways out: the north gate, a hole in the west
 // fence and the rail tunnel in the east wall.
-type Decor = { x: number; y: number; kind: "puddle" | "crack" | "weed" | "oil" | "drain" | "litter" | "skid" | "arrow"; s: number };
+type Decor = { x: number; y: number; kind: "puddle" | "crack" | "weed" | "oil" | "drain" | "litter" | "skid" | "arrow" | "leaves" | "mud"; s: number };
 // The pack pictures the yard uses (client/art/objects: roadside, tools/assets/roadside; city, tools/assets/city): the
 // registry's footprint (metres, x along and y across: laid out before the registry has loaded) and real height.
 const RS: Record<string, [number, number, number]> = {
@@ -129,6 +129,11 @@ function loadGround(): Promise<void> {
   return fetch("art/objects/city/ground.json").then((r) => r.json()).then((j) => { groundDefs = j as typeof groundDefs; }).catch(() => undefined);
 }
 function groundPic(id: string): HTMLImageElement | null {
+  if (id.startsWith("d:") || id.startsWith("edge:")) {   // the District kit's tiles (2 m) and edges (their own folder)
+    let im = groundPics.get(id);
+    if (!im) { im = new Image(); im.decoding = "async"; im.src = id.startsWith("d:") ? `art/district/tiles/${id.slice(2)}.webp` : `art/district/edges/${id.slice(5)}.webp`; groundPics.set(id, im); }
+    return im.complete && im.naturalWidth > 0 ? im : null;
+  }
   const d = groundDefs?.[id];
   if (!d) return null;
   let im = groundPics.get(id);
@@ -137,6 +142,7 @@ function groundPic(id: string): HTMLImageElement | null {
 }
 // the surface at a tile (as groundAt's colours: the street, the roads, gravel, the car park, concrete, the rooms' floors)
 function surfaceAt(x: number, y: number): string | null {
+  if (MAP === "farm") return farmSurface(x, y);
   const block = ((Math.floor(x / 2) * 7 + Math.floor(y / 2) * 13) % 6) === 0;
   if (x >= N + 4) {
     const rm = ROOMS.find((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.d);
@@ -147,6 +153,55 @@ function surfaceAt(x: number, y: number): string | null {
   if (inYard(x, y)) return "gravel";
   if (inLot(x, y)) return block ? "cracked_asphalt" : "asphalt";
   return "concrete";
+}
+// ---- Maps (owner: "so what do you need to create different types of maps"): the yard, and the countryside built from
+// the District kit (client/art/district). Every map has the server's stash spots in the same order and kinds (086, 087:
+// 18 spots, 6 cars, the 7 rooms' insides): only where they stand differs, so a new map needs no server change.
+export type MapId = "yard" | "farm";
+let MAP: MapId = "yard";
+export const MAP_NAMES: Record<MapId, { raid: string; waves: string }> = {
+  yard: { raid: "Night shift · the yard", waves: "Hold the yard" }, farm: { raid: "Dusk · the countryside", waves: "Hold the farm" },
+};
+// the District and City Kit pictures the farm uses: footprint (metres, x along, y across) and real height
+const DP: Record<string, [number, number, number]> = {
+  "district.barn": [8, 6, 5], "district.garage": [5, 5, 3.5], "district.garden-shed": [2.5, 2, 2.4], "district.cabin": [5, 4, 4], "district.tractor": [3.6, 2, 2.4],
+  "district.hay": [1.6, 1.6, 1.2], "district.water-tower": [2.5, 2.5, 6], "district.swings": [3, 1.6, 2.2], "district.pool": [2.4, 2.4, 0.4], "district.planter": [1.4, 0.8, 0.8],
+  "district.tent": [2.5, 2, 1.6], "district.army-tent": [4, 3, 2.4], "district.logs": [2.2, 1, 0.7], "district.stump": [1, 1, 0.6], "district.rocks": [1.8, 1.4, 1],
+  "district.bush": [1.2, 1.2, 1.1], "district.tall-grass": [1.2, 1.2, 0.8], "district.bridge": [2, 4, 0.8], "district.pier": [2.5, 4, 0.4], "district.rowboat": [1.4, 3.6, 0.6],
+  "district.watchtower": [2.5, 2.5, 5], "district.mooring-post": [0.6, 0.6, 0.7], "district.wood-fence": [0.3, 2.5, 1.2],
+  "city.house": [6, 5, 5], "city.campfire": [1.2, 1.2, 0.6], "city.picnic_table": [2, 1.8, 0.9], "city.oak": [0.66, 0.66, 5], "city.maple": [0.66, 0.66, 5],
+  "city.fir": [0.66, 0.66, 5.5], "city.dead_tree": [0.66, 0.66, 4], "city.cherry": [0.66, 0.66, 5], "city.flower_bed": [1.9, 0.74, 0.6],
+};
+// the farm's stash spots: the yard's kinds in the server's order (crate, locker, bag, safe, crate, bag, locker, toolbox,
+// toolbox, crate, crate, locker, bag, toolbox, safe, crate, bag, locker)
+const FARM_SPOTS: Array<[number, number]> = [[25.5, 31.0], [30.5, 36.8], [15.5, 8.0], [36.0, 9.6], [41.6, 36.6], [27.8, 13.2], [6.0, 39.6], [23.8, 43.0],
+  [13.5, 12.5], [42.0, 21.0], [2.5, 20.5], [14.8, 33.0], [6.0, 17.5], [39.8, 18.0], [8.4, 36.1], [32.0, 3.5], [18.5, 21.5], [24.0, 20.0]];
+// its cars you can search (their boxes: along y), and where each room's door is outside (ROOMS' order) and how far
+// back out of it you come
+const FARM_CARS: Array<[number, number]> = [[22.6, 28.2], [22.6, 37.6], [37.4, 29.6], [17.6, 36.6], [17.6, 28.4], [17.6, 15.0]];
+const FARM_OUT: Array<[number, number, number]> = [[32, 33.95, 0.35], [27, 42.45, 0.35], [11, 35.95, 0.35], [4, 39.45, 0.35], [35.2, 42.2, 0], [41.0, 42.2, 0], [16.7, 41.15, 0]];
+// the farm's water, in 2 m cells: a lake in the north west, a river across the middle (y 24 to 26); its two bridges and
+// the pier stand over it (no collision there)
+const waterCell = (i: number, j: number): boolean => {
+  const cx = i * 2 + 1, cy = j * 2 + 1;
+  return ((cx - 6) / 8) ** 2 + ((cy - 6) / 7) ** 2 < 1 || (j === 12 && cx > -4 && cx < N + 4);
+};
+const FARM_DRY: Array<{ x: number; y: number; w: number; d: number }> = [{ x: 20, y: 23, w: 2, d: 4 }, { x: 36, y: 23, w: 2, d: 4 }, { x: 9.75, y: 7, w: 2.5, d: 4 }];
+const farmWater = (x: number, y: number): boolean => waterCell(Math.floor(x / 2), Math.floor(y / 2));
+const farmTrack = (x: number, y: number): boolean => (x >= 20 && x < 22) || (y >= 34 && y < 36 && x >= 22);
+function farmSurface(x: number, y: number): string | null {
+  if (x >= N + 4) return null;
+  if (x < 0 || y < 0 || x >= N || y >= N) return "d:grass";
+  if (farmTrack(x, y)) return "dirt";
+  if (x >= 23 && y >= 27) return "gravel";
+  if (x < 19 && y >= 28) return "d:garden";
+  if (Math.hypot(x - 25, y - 9) < 5.5) return "dirt";
+  return "d:grass";
+}
+function farmGround(x: number, y: number): string | null {
+  if (x >= N + 4) return null;
+  if (farmTrack(x, y)) return "#5a4a36";
+  return (x + y) % 2 ? "#3d5a32" : "#40603a";
 }
 // the stash spots, in the order the server fills them (086 raid_spots)
 const SPOTS: Array<[number, number, Stash["kind"], string]> = [
@@ -192,8 +247,9 @@ const roomAt = (x: number, y: number): Room | null => (x < N + 4 ? null : ROOMS.
 interface Door { x: number; y: number; to: [number, number]; label: string }
 // every stash spot in the server's order (086 raid_spots 1-18, then 087's: the cars, then each room's)
 function allSpots(): Array<[number, number, StashKind, string, { x: number; y: number; w: number; d: number }?]> {
-  const out: Array<[number, number, StashKind, string, { x: number; y: number; w: number; d: number }?]> = SPOTS.map((q) => [...q]);
-  for (const [y, k] of CAR_SPOTS) { const x = 2.3 + k! * 2.9; out.push([x + 0.9, y! + 1.7, "car", "Car", { x, y: y!, w: 1.8, d: 3.4 }]); }
+  const out: Array<[number, number, StashKind, string, { x: number; y: number; w: number; d: number }?]> = SPOTS.map((q, i) => (MAP === "farm" ? [FARM_SPOTS[i]![0], FARM_SPOTS[i]![1], q[2], q[3]] : [...q]));
+  if (MAP === "farm") for (const [x, y] of FARM_CARS) out.push([x + 0.9, y + 1.7, "car", "Car", { x, y, w: 1.8, d: 3.4 }]);
+  else for (const [y, k] of CAR_SPOTS) { const x = 2.3 + k! * 2.9; out.push([x + 0.9, y! + 1.7, "car", "Car", { x, y: y!, w: 1.8, d: 3.4 }]); }
   for (const rm of ROOMS) for (const [ox, oy, k, l] of rm.spots) {
     if (k === "car") { const c = rm.things.find((t) => t[0] === "car")!; out.push([rm.x + c[1] + c[3] / 2, rm.y + c[2] + c[4] / 2, "car", l, { x: rm.x + c[1], y: rm.y + c[2], w: c[3], d: c[4] }]); }
     else out.push([rm.x + ox, rm.y + oy, k, l]);
@@ -206,6 +262,7 @@ const inLot = (x: number, y: number): boolean => x <= 17.2 && y >= 21;         /
 // what the ground is at a tile: the street outside, the roads, gravel, the car park's tarmac, concrete slabs
 const shadeCol = (hex: string): string => { const n = parseInt(hex.slice(1), 16); const f = (v: number): string => Math.min(255, Math.round(v * 0.82 + 20)).toString(16).padStart(2, "0"); return `#${f(n >> 16)}${f((n >> 8) & 255)}${f(n & 255)}`; };
 function groundAt(x: number, y: number): string | null {
+  if (MAP === "farm" && x < N + 4) return farmGround(x, y);
   const v = (x * 7 + y * 13) % 5 === 0, alt = (x + y) % 2 === 1;
   if (x >= N + 4) {
     const rm = ROOMS.find((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.d);
@@ -222,13 +279,15 @@ function buildYard(seed: number): { objs: Obj[]; stashes: Stash[]; zones: Zone[]
   const objs: Obj[] = [];
   let s = 1;
   const add = (x: number, y: number, w: number, d: number, kind: Kind, extra: Partial<Obj> = {}): void => { objs.push({ x, y, w, d, kind, seed: s++, solid: true, ...extra }); };
+  const farm = MAP === "farm" ? layFarm(add) : null;
   // the edge: a chain-link fence north and west, a wall south and east; gaps where the ways out are
-  for (let i = 0; i < N; i++) {
+  if (!farm) for (let i = 0; i < N; i++) {
     if (!(i >= 20 && i <= 23)) add(i, 0, 1, 0.25, "fence");
     if (!(i >= 30 && i <= 32)) add(0, i, 0.25, 1, "fence");
     add(i, N - 0.25, 1, 0.25, "wall");
     if (!(i >= 13 && i <= 15)) add(N - 0.25, i, 0.25, 1, "wall");
   }
+  if (!farm) {
   const cont = ["#a33a2c", "#2f6b8f", "#3f7a4a", "#c08a2c", "#6b4a7a", "#8a8f96"];
   // north west: warehouses, a forklift, crates and a skip
   add(3, 3, 7, 5, "warehouse", { col: "#5d6670" }); add(3, 10, 6, 5, "warehouse", { col: "#566158" }); add(12, 3, 5, 6, "warehouse", { col: "#6b5a4c" });
@@ -265,6 +324,7 @@ function buildYard(seed: number): { objs: Obj[]; stashes: Stash[]; zones: Zone[]
   for (const px of [25.565, 29.435]) add(px - 0.115, 32.4, 0.23, 0.4, "prop");   // (its posts: solid, drawn by the canopy)
   prop("fuel_pump", 26.7, 32.6); prop("fuel_pump", 28.3, 32.6); prop("fuel_sign", 23.6, 30.6);
   prop("soda_machine", 30.1, 29.45); prop("snacks_machine", 31.2, 29.45); prop("ice_chest", 24.0, 29.5); prop("road_block", 23.0, 34.6);
+  }
   for (const o of objs) if (o.kind === "car") o.car = pickCar(o.w > o.d ? "lr" : "ll", o.seed * 13);
   const r = rng(seed);
   let id = 1;
@@ -276,16 +336,22 @@ function buildYard(seed: number): { objs: Obj[]; stashes: Stash[]; zones: Zone[]
   // a guest's yard has half the stashes (the server's raid fills them all)
   // the inside of the buildings and containers you can walk into: rooms of their own, laid out away from the yard
   const doors: Door[] = [];
-  for (const rm of ROOMS) {
-    const { x, y, w, d } = rm;
+  for (const [ri, rm] of ROOMS.entries()) {
+    const { x, y, w, d } = rm, fo = farm ? FARM_OUT[ri]! : null, outside: [number, number] = fo ? [fo[0], fo[1]] : rm.outside, back = fo ? fo[2] : rm.outBack ?? 0.35;
     add(x, y - 0.2, w, 0.2, "iwall", { col: rm.wall }); add(x - 0.2, y - 0.2, 0.2, d + 0.2, "iwall", { col: rm.wall });
     add(x - 0.2, y + d, w + 0.4, 0.2, "iwall", { col: rm.wall, low: true }); add(x + w, y - 0.2, 0.2, d + 0.2, "iwall", { col: rm.wall, low: true });
     for (const [k, ox, oy, ow, od, extra] of rm.things) add(x + ox, y + oy, ow, od, k, extra ?? {});
-    doors.push({ x: rm.outside[0], y: rm.outside[1], to: [x + rm.inside[0], y + rm.inside[1]], label: `Go into the ${rm.name}` });
-    doors.push({ x: x + rm.exit[0], y: y + rm.exit[1], to: [rm.outside[0], rm.outside[1] + (rm.outBack ?? 0.35)], label: "Go back out" });
+    const what = farm ? ["barn", "garage", "farmhouse", "shed", "container", "container", "trailer"][ri]! : rm.name;
+    doors.push({ x: outside[0], y: outside[1], to: [x + rm.inside[0], y + rm.inside[1]], label: `Go into the ${what}` });
+    doors.push({ x: x + rm.exit[0], y: y + rm.exit[1], to: [outside[0], outside[1] + back], label: "Go back out" });
   }
   for (const o of objs) if (o.kind === "container" && ROOMS.some((rm) => rm.from === `${o.x},${o.y}`)) o.enter = true;
   const stashes: Stash[] = allSpots().map(([x, y, k, l, b], i) => { const st = stash(x, y, k, l); if (b) st.box = b; if (i % 2 && i < 18) st.items = []; return st; });
+  if (farm) {
+    const fr = rng(4242), decor: Decor[] = [];
+    for (let k = 0; k < 90; k++) { const x = 1 + fr() * (N - 2), y = 1 + fr() * (N - 2); if (!farmWater(x, y)) decor.push({ x, y, kind: (["leaves", "mud", "leaves", "puddle"] as const)[k % 4]!, s: 0.5 + fr() * 0.7 }); }
+    return { objs, stashes, zones: farm.zones, spawn: farm.spawn, decor, doors };
+  }
   const zones: Zone[] = [{ x: 21.5, y: 1.2, r: 1.6, name: "North gate" }, { x: 1.2, y: 31, r: 1.5, name: "Fence hole" }, { x: N - 1.2, y: RAIL_Y, r: 1.5, name: "Rail tunnel" }];
   const decor: Decor[] = [];
   const kinds = ["puddle", "crack", "weed", "oil", "crack", "weed", "litter", "litter"] as const;
@@ -297,6 +363,69 @@ function buildYard(seed: number): { objs: Obj[]; stashes: Stash[]; zones: Zone[]
   for (const [x, y, d] of [[8, 17.3, 1], [33, 18.7, 3], [19.3, 8, 2], [20.7, 30, 4]]) decor.push({ x: x!, y: y!, kind: "arrow", s: d! });
   for (let k = 0; k < 60; k++) { const t = r() * N, side = Math.floor(r() * 4); decor.push({ x: side === 0 ? t : side === 1 ? 0.5 + r() * 0.4 : side === 2 ? t : N - 0.6 - r() * 0.3, y: side === 0 ? 0.5 + r() * 0.4 : side === 2 ? N - 0.6 - r() * 0.3 : t, kind: "weed", s: 0.5 + r() * 0.7 }); }
   return { objs, stashes, zones, spawn: [41.6, 42.3], decor, doors };
+}
+
+// The countryside (MAP "farm"): a lake with a pier (north west), a river across the middle with two bridges, a campsite
+// and a forest north of it; a farmyard (barn, garage, tractor, hay, containers) and a farmhouse (shed, trailer, garden)
+// south of it. Ways out: the jetty, the north track and the east track. Laid out the same for every player.
+function layFarm(add: (x: number, y: number, w: number, d: number, kind: Kind, extra?: Partial<Obj>) => void): { zones: Zone[]; spawn: [number, number] } {
+  const taken: Array<{ x: number; y: number; w: number; d: number }> = [];
+  const put = (id: string, cx: number, cy: number, extra: Partial<Obj> = {}): void => {
+    const [w, d, h] = DP[id]!;
+    add(cx - w / 2, cy - d / 2, w, d, "prop", { prop: id, ph: h, ...extra });
+    taken.push({ x: cx - w / 2, y: cy - d / 2, w, d });
+  };
+  // the water: colliders row by row (invisible; drawn by the ground pass), but under the bridges and the pier
+  for (let y = 0; y < N; y++) {
+    let run = -1;
+    for (let x = 0; x <= N; x++) {
+      const wet = x < N && farmWater(x + 0.5, y + 0.5) && !FARM_DRY.some((b) => x + 0.5 > b.x && x + 0.5 < b.x + b.w && y + 0.5 > b.y && y + 0.5 < b.y + b.d);
+      if (wet && run < 0) run = x;
+      if (!wet && run >= 0) { add(run, y, x - run, 1, "prop", { col: "water" }); run = -1; }
+    }
+  }
+  put("district.bridge", 21, 25, { solid: false }); put("district.bridge", 37, 25, { solid: false });
+  put("district.pier", 11, 9, { solid: false }); put("district.rowboat", 8.4, 8.6); put("district.mooring-post", 12.7, 10.2);
+  // north: the campsite either side of the track, the forest with a cabin and a hunting tower
+  put("district.tent", 16, 6); put("district.tent", 16.5, 10.6); put("district.army-tent", 25.5, 6.5); put("city.campfire", 26, 11);
+  put("district.logs", 24, 12.5); put("city.picnic_table", 29.5, 10.5);
+  put("district.cabin", 36, 7); put("district.watchtower", 40.5, 15.5);
+  // south: the farmyard
+  put("district.barn", 32, 30.5); put("district.water-tower", 41.5, 30); put("district.garage", 27, 39.5); put("district.tractor", 34, 38.5);
+  put("district.hay", 38, 38); put("district.hay", 39.8, 38); put("district.hay", 38.9, 40);
+  add(31.2, 41.6, 3.6, 1.2, "container", { col: "#3f7a4a", enter: true }); add(37.0, 41.6, 3.6, 1.2, "container", { col: "#a33a2c", enter: true });
+  taken.push({ x: 31.2, y: 41.6, w: 9.4, d: 1.2 });
+  // the farmhouse, its shed, the trailer, the garden
+  put("city.house", 11, 33); put("district.garden-shed", 4, 38); add(12.5, 40.5, 3.8, 1.3, "container", { col: "#d6d1c4", enter: true }); taken.push({ x: 12.5, y: 40.5, w: 3.8, d: 1.3 });
+  put("district.swings", 6.5, 41.5); put("district.pool", 6.5, 28.6); put("district.planter", 4.4, 31.2); put("district.planter", 4.4, 33.4); put("city.flower_bed", 13.4, 37.2);
+  // the cars you can search, lamps
+  for (const [x, y] of FARM_CARS) { add(x, y, 1.8, 3.4, "car"); taken.push({ x, y, w: 1.8, d: 3.4 }); }
+  for (const [x, y] of [[27.7, 33.9], [36.3, 36.4], [10.0, 36.4], [22.5, 27.6], [26.8, 9.6], [19.5, 8.0], [22.5, 22.4]] as Array<[number, number]>) { add(x - 0.12, y - 0.12, 0.24, 0.24, "lamp", { round: true }); taken.push({ x: x - 0.5, y: y - 0.5, w: 1, d: 1 }); }
+  // keep clear: the stash spots, the doors, the ways out and the spawn, the tracks
+  for (const [x, y] of FARM_SPOTS) taken.push({ x: x - 1, y: y - 1, w: 2, d: 2 });
+  for (const [x, y] of FARM_OUT) taken.push({ x: x - 1.2, y: y - 1.2, w: 2.4, d: 2.4 });
+  for (const [x, y] of [[11, 7.6], [21, 1.2], [N - 1.2, 35], [21, 43.2], [16, 21]] as Array<[number, number]>) taken.push({ x: x - 2, y: y - 2, w: 4, d: 4 });
+  const clear = (x: number, y: number, r: number): boolean => !farmWater(x, y) && !farmTrack(x, y) && x > 0.6 && y > 0.6 && x < N - 0.6 && y < N - 0.6
+    && !taken.some((b) => x > b.x - r && x < b.x + b.w + r && y > b.y - r && y < b.y + b.d + r);
+  // trees, bushes, rocks, stumps, tall grass: the forest thick, the meadow and the edges thinner (a fixed scatter)
+  const fr = rng(777);
+  const scatter = (ids: string[], n: number, x0: number, y0: number, x1: number, y1: number, r: number): void => {
+    for (let k = 0, tries = 0; k < n && tries < n * 30; tries++) {
+      const x = x0 + fr() * (x1 - x0), y = y0 + fr() * (y1 - y0), id = ids[Math.floor(fr() * ids.length)]!;
+      if (!clear(x, y, r)) continue;
+      put(id, x, y, id === "district.tall-grass" ? { solid: false } : {}); k++;
+    }
+  };
+  scatter(["city.fir", "city.fir", "city.oak", "city.maple", "city.dead_tree"], 26, 29, 1, 43.5, 22.5, 1.1);
+  scatter(["district.bush", "district.rocks", "district.stump", "district.tall-grass"], 14, 29, 1, 43.5, 22.5, 0.6);
+  scatter(["city.oak", "city.maple", "city.cherry"], 8, 1, 13, 19, 23, 1.2);
+  scatter(["district.bush", "district.tall-grass", "district.tall-grass", "district.rocks", "district.logs"], 12, 1, 12, 19, 23, 0.6);
+  scatter(["city.fir", "city.oak"], 10, 1, 27, 19, 43.5, 1.2);
+  scatter(["city.oak", "city.fir", "district.bush"], 10, 23, 27, 43.5, 43.5, 1.0);
+  return {
+    zones: [{ x: 11, y: 7.6, r: 1.2, name: "Jetty" }, { x: 21, y: 1.2, r: 1.6, name: "North track" }, { x: N - 1.2, y: 35, r: 1.5, name: "East track" }],
+    spawn: [21, 43.2],
+  };
 }
 
 // The raid on the server (086), signed in: the server rolls every stash, a stash opens in the game's own inventory
@@ -331,7 +460,8 @@ export interface RaidServer {
 }
 export interface ExtractHooks { look: KianLook; name: string; onClose(): void; onDone?(result: { extracted: boolean; loot: Item[] }): void; server?: RaidServer | null; mode?: "raid" | "waves" | "duel"; sandbox?: boolean;
   // multiplayer (owner: "improve the multiplayer"): the live room this scene shares (room.ts), the yard's shared seed, your party
-  room?: LiveRoom | null; roomSeed?: string; party?: number }
+  room?: LiveRoom | null; roomSeed?: string; party?: number;
+  map?: MapId }   // which map (the yard unless "farm")
 // ---- zombie mode's shop: weapons (your punch hits harder and further), items, and base parts (all configurable)
 interface Weapon { id: string; label: string; icon: string; price: number; damage: number; reach: number; arc: number }
 const WEAPONS: Weapon[] = [
@@ -383,6 +513,7 @@ const BODY_S = 90;             // a fallen zombie lies this long (search its poc
 export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(): void; ready: Promise<void> } {
   injectStyles();
   // in a room, everyone builds the same yard (the room's seed); alone, a new one each time
+  MAP = hooks.map === "farm" ? "farm" : "yard";
   const seedOf = (t: string): number => { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return Math.abs(h) % 2 ** 31; };
   const { objs, stashes, zones, spawn, decor, doors } = buildYard(hooks.room ? seedOf(hooks.roomSeed ?? "yard") : Math.floor(Math.random() * 2 ** 31));
   // ---- zombie mode (owner, 2026-12-16: "do a zombie mode, where its endless zombie waves, where you can go to shop to buy
@@ -396,7 +527,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const room = hooks.room ?? null;
   const ZZ = { ...Z };
   if (duel) { zones.length = 0; stashes.length = 0; }
-  if (waves) { zones.length = 0; objs.push({ x: 13.6, y: 14.6, w: 2.6, d: 1.4, kind: "kiosk", seed: 999, solid: true }); spawn[0] = 14.9; spawn[1] = 17.2; }
+  if (waves) {
+    zones.length = 0;
+    const [kx, ky, sx, sy] = MAP === "farm" ? [14.5, 21.8, 16, 21.0] : [13.6, 14.6, 14.9, 17.2];
+    objs.push({ x: kx, y: ky, w: 2.6, d: 1.4, kind: "kiosk", seed: 999, solid: true }); spawn[0] = sx; spawn[1] = sy;
+  }
   const builds: Build[] = [];
   const HELP = hooks.mode === "duel" ? "WASD move · Shift sprint · left click punch · right click kick · knock the others out" : waves ? "WASD move · Shift sprint · left click punch / shoot · right click kick · E search, shop, doors · 1-5 hotbar · R reload · I inventory"
     : "WASD or arrows to move · Shift to sprint · E to search · left click to punch · right click to kick · find the way out before the clock runs out";   // what you have built: barricades (solid, zombies break them) and spike strips
@@ -439,7 +574,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   root.className = "xr";
   root.dataset.mode = hooks.mode ?? "raid";
   root.innerHTML = `<canvas></canvas>
-    <header class="xr-top"><div class="xr-title"><b>${hooks.mode === "waves" ? "Zombie mode" : hooks.mode === "duel" ? "Duel" : "Extraction"}</b><span>${hooks.mode === "waves" ? "Hold the yard" : hooks.mode === "duel" ? "Fists only · first to knock the others out" : "Night shift · the yard"}</span><em class="xr-mp" id="xr-mp" hidden></em></div>
+    <header class="xr-top"><div class="xr-title"><b>${hooks.mode === "waves" ? "Zombie mode" : hooks.mode === "duel" ? "Duel" : "Extraction"}</b><span>${hooks.mode === "waves" ? MAP_NAMES[hooks.map === "farm" ? "farm" : "yard"].waves : hooks.mode === "duel" ? "Fists only · first to knock the others out" : MAP_NAMES[hooks.map === "farm" ? "farm" : "yard"].raid}</span><em class="xr-mp" id="xr-mp" hidden></em></div>
       <div class="xr-clock" id="xr-clock">6:00</div>
       <button type="button" class="xr-x" id="xr-close" aria-label="Leave">×</button></header>
     <div class="xr-bag" id="xr-bag"${hooks.mode === "waves" || hooks.mode === "duel" ? " hidden" : ""}></div><div class="xr-wave" id="xr-wave"${hooks.mode === "waves" || hooks.mode === "duel" ? "" : " hidden"}></div><div class="xr-shop" id="xr-shop" hidden></div><div class="xr-zbar" id="xr-zbar"${hooks.mode === "waves" ? "" : " hidden"}></div><div class="xr-zinv" id="xr-zinv" hidden></div><div class="xr-banner" id="xr-banner" hidden></div><div class="xr-break" id="xr-break" hidden></div><div class="xr-test" id="xr-test"${hooks.sandbox ? "" : " hidden"}></div>
@@ -1075,7 +1210,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   let placing: { good: Good; rot: boolean } | null = null, mouseW: [number, number] | null = null;
   const best = (): number => { try { return Number(localStorage.getItem("openwar.zombies.best") ?? 0) || 0; } catch { return 0; } };
   // where zombies come from: the gaps in the fence and wall, and along the edges
-  const EDGE: Array<[number, number]> = [[21.5, 0.8], [0.8, 31], [N - 0.8, RAIL_Y], [8, 0.8], [36, 0.8], [0.8, 8], [0.8, 40], [N - 0.8, 30], [12, N - 0.8], [32, N - 0.8]];
+  const EDGE: Array<[number, number]> = MAP === "farm" ? [[21, 0.8], [N - 0.8, 35], [0.8, 20], [30, 0.8], [N - 0.8, 10], [0.8, 40], [30, N - 0.8], [10, N - 0.8], [N - 0.8, 20], [0.8, 30]] : [[21.5, 0.8], [0.8, 31], [N - 0.8, RAIL_Y], [8, 0.8], [36, 0.8], [0.8, 8], [0.8, 40], [N - 0.8, 30], [12, N - 0.8], [32, N - 0.8]];
   function zroll(n: number): Item[] {
     const out: Item[] = [], tot = ZLOOT_W.reduce((a, b) => a + b, 0);
     for (let k = 0; k < n; k++) { let r = zr() * tot, i = 0; while (r > ZLOOT_W[i]!) { r -= ZLOOT_W[i]!; i++; } out.push({ ...ZLOOT[i]!, id: 300000 + Math.floor(zr() * 1e9) }); }
@@ -1824,11 +1959,23 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       ctx.save(); ctx.transform(TW / 2, TW / 4, -TW / 2, TW / 4, ox, oy);
       for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (near(x, y)) {
         const sid = surfaceAt(x, y), im = sid ? groundPic(sid) : null;
-        if (im) { const m = groundDefs![sid!]!.meters, sw = im.naturalWidth / m, u = ((x % m) + m) % m, v = ((y % m) + m) % m; ctx.drawImage(im, u * sw, v * sw, sw, sw, x - 0.01, y - 0.01, 1.02, 1.02); }
+        if (im) { const m = sid!.startsWith("d:") ? 2 : groundDefs![sid!]!.meters, sw = im.naturalWidth / m, u = ((x % m) + m) % m, v = ((y % m) + m) % m; ctx.drawImage(im, u * sw, v * sw, sw, sw, x - 0.01, y - 0.01, 1.02, 1.02); }
         else { const g = groundAt(x, y); if (g) { ctx.fillStyle = g; ctx.fillRect(x, y, 1, 1); } }
       }
       ctx.restore();
-      ctx.fillStyle = "rgba(6,9,14,.52)"; ctx.fillRect(0, 0, W, H);
+      if (MAP === "farm") {
+        // each 2 m water cell: open water, or its shore on the sides that meet land (edges/water-<flags>: 1 y-1, 2 x+1,
+        // 4 y+1, 8 x-1); the picture's (256, 256) on the cell's centre, 512 px across two metres' diamond (2 TW)
+        const sc = (2 * TW) / 512;
+        for (let j = Math.floor(y0 / 2) - 1; j <= Math.ceil(y1 / 2); j++) for (let i = Math.floor(x0 / 2) - 1; i <= Math.ceil(x1 / 2); i++) {
+          if (!waterCell(i, j) || !near(i * 2 + 1, j * 2 + 1, 3)) continue;
+          const f = (waterCell(i, j - 1) ? 0 : 1) | (waterCell(i + 1, j) ? 0 : 2) | (waterCell(i, j + 1) ? 0 : 4) | (waterCell(i - 1, j) ? 0 : 8);
+          const im = groundPic(`edge:water-${f}`), [cx, cy] = P(i * 2 + 1, j * 2 + 1);
+          if (im) ctx.drawImage(im, cx - 256 * sc, cy - 256 * sc, 512 * sc, 640 * sc);
+          else { ctx.fillStyle = "#1f4f66"; ft(ctx, i * 2, j * 2, i * 2 + 2, j * 2 + 2, 0, "#1f4f66"); }
+        }
+      }
+      ctx.fillStyle = MAP === "farm" ? "rgba(10,12,24,.42)" : "rgba(6,9,14,.52)"; ctx.fillRect(0, 0, W, H);
     }
     // a City Kit decal flat on the ground, centred on (x, y), `size` metres, turned in quarter turns
     const decal = (id: string, x: number, y: number, size: number, turn: number, alpha = 1): boolean => {
@@ -1840,6 +1987,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       return true;
     };
     for (const z of zs) if (z.state === "dead" && near(z.x, z.y)) decal(z.id % 2 ? "blood_pool" : "blood_spatter", z.x, z.y, 1.5, z.id % 4, Math.max(0, Math.min(1, z.t * 2, 1 - Math.max(0, z.t - (BODY_S - 2)) / 2)) * 0.8);
+    if (MAP === "yard") {
     // the roads' edges and middle lines, the car park's bays, zebra lines at the crossing, the rail line
     const seg = (a: number, b: number, c: number, d: number, col: string, w: number, dash = 0): void => {
       if (!near((a + c) / 2, (b + d) / 2, Math.abs(c - a) + Math.abs(d - b))) return;
@@ -1858,9 +2006,13 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     // hazard stripes along the dock's edge, a STOP line at the gate
     for (let k = 0; k < 12; k++) ft(ctx, 33 + k * 0.75, 30.35, 33.35 + k * 0.75, 30.6, 0.002, k % 2 ? "rgba(20,20,20,.7)" : "rgba(232,178,58,.75)");
     ft(ctx, 20, 2.4, 23, 2.6, 0.002, "rgba(240,240,230,.4)");
+    }
     for (const d of decor) {
       if (!near(d.x, d.y)) continue;
       const turn = Math.floor(d.x * 3 + d.y * 7) % 4;
+      if (d.kind === "leaves" && decal("leaves", d.x, d.y, 1.4 * d.s, turn, 0.6)) continue;
+      if (d.kind === "mud" && decal("mud_patch", d.x, d.y, 1.6 * d.s, turn, 0.55)) continue;
+      if (d.kind === "leaves" || d.kind === "mud") continue;
       if (d.kind === "puddle" && decal("puddle", d.x, d.y, 1.6 * d.s, turn, 0.4)) continue;
       if (d.kind === "oil" && decal("oil", d.x, d.y, 1.4 * d.s, turn, 0.8)) continue;
       if (d.kind === "crack" && decal("crack", d.x, d.y, 1.5 * d.s, turn, 0.7)) continue;
@@ -1930,7 +2082,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }
     const items: Drawn[] = [];
     for (const o of objs) if (o.w > 0.01 && o.d > 0.01 && near(o.x + o.w / 2, o.y + o.d / 2, Math.max(o.w, o.d))) {
-      const h = o.prop ? RS[o.prop]![2] : (HEIGHT[o.kind] ?? 1) * (o.tall ? 2 : 1);
+      if (o.col === "water") continue;
+    const h = o.prop ? o.ph ?? RS[o.prop]![2] : (HEIGHT[o.kind] ?? 1) * (o.tall ? 2 : 1);
       items.push({ x0: o.x, y0: o.y, x1: o.x + o.w, y1: o.y + o.d, draw: () => drawObj(o, now), tall: h >= 1.25 && o.kind !== "lamp" && !o.fade, h });
     }
     for (const s of stashes) if (near(s.x, s.y) && s.kind !== "car") { const b = stashBox(s), art = stashArt(s.kind, s.id), sh = art ? artSize(art)[2] : 0.6; items.push({ x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.d, draw: () => drawStash(s, now), tall: sh >= 1.25, h: sh }); }
@@ -2030,7 +2183,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       if (!o.prop) return;   // (a collider drawn by another prop)
       // a roof you walk under (the canopy) fades while you, or anyone near you, are under or behind it
       const under = o.fade && [me, ...peers.values()].some((q) => q.x > o.x - 1.2 && q.x < x1 + 0.3 && q.y > o.y - 1.6 && q.y < y1 + 0.3);
-      if (!drawObject(ctx, `props.rs_${o.prop}`, o.x + o.w / 2, o.y + o.d / 2, { TW, TH: TW / 2, ZH: TW * 0.56 }, under ? { alpha: 0.32 } : {})) T("#6d7378", Math.min(1, RS[o.prop]![2]));
+      if (!drawObject(ctx, o.prop.includes(".") ? o.prop : `props.rs_${o.prop}`, o.x + o.w / 2, o.y + o.d / 2, { TW, TH: TW / 2, ZH: TW * 0.56 }, under ? { alpha: 0.32 } : {})) T("#6d7378", Math.min(1, o.ph ?? RS[o.prop]![2]));
       return;
     }
     switch (o.kind) {
@@ -2479,9 +2632,14 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       miniBase = document.createElement("canvas"); miniBase.width = mini.width; miniBase.height = mini.height;
       const b = miniBase.getContext("2d")!;
       b.fillStyle = "#1a1d21"; b.fillRect(0, 0, mini.width, mini.height);
-      b.fillStyle = "#24272b"; b.fillRect(0, ROAD_EW[0] * S, mini.width, (ROAD_EW[1] - ROAD_EW[0]) * S); b.fillRect(ROAD_NS[0] * S, 0, (ROAD_NS[1] - ROAD_NS[0]) * S, mini.height);
+      if (MAP === "farm") {
+        b.fillStyle = "#24331f"; b.fillRect(0, 0, mini.width, mini.height);
+        b.fillStyle = "#4a3f30"; b.fillRect(20 * S, 0, 2 * S, mini.height); b.fillRect(22 * S, 34 * S, mini.width, 2 * S);
+      } else b.fillStyle = "#24272b", b.fillRect(0, ROAD_EW[0] * S, mini.width, (ROAD_EW[1] - ROAD_EW[0]) * S);
+      if (MAP !== "farm") b.fillRect(ROAD_NS[0] * S, 0, (ROAD_NS[1] - ROAD_NS[0]) * S, mini.height);
       for (const o of objs) {
-        if (o.kind === "lamp" || o.kind === "bollard") continue;
+        if (o.kind === "lamp" || o.kind === "bollard" || (o.kind === "prop" && !o.prop && o.col !== "water") || o.ph !== undefined && o.ph >= 4 && o.w < 1) continue;
+        if (o.col === "water") { b.fillStyle = "#2a5d7a"; b.fillRect(o.x * S, o.y * S, Math.max(1, o.w * S), Math.max(1, o.d * S)); continue; }
         b.fillStyle = o.kind === "wall" || o.kind === "fence" ? "#5a5e64" : o.kind === "container" ? (o.col ?? "#777") : o.kind === "car" ? "#4a5058" : "#6b7078";
         if (o.round) { b.beginPath(); b.arc((o.x + o.w / 2) * S, (o.y + o.d / 2) * S, Math.max(1, o.w / 2 * S), 0, Math.PI * 2); b.fill(); }
         else b.fillRect(o.x * S, o.y * S, Math.max(1, o.w * S), Math.max(1, o.d * S));
