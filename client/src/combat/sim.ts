@@ -27,7 +27,8 @@ export interface EffectDef { label: string; stats?: Stats | undefined; damageMul
 export interface Rules {
   board: number; apPerTurn: number; movesPerTurn: number; attacksPerTurn: number;
   health: { base: number; perEndurance: number };
-  stamina: { base: number; perStamina: number; regenPerTurn: number; attackCost: number; tiredAttackMult: number };
+  // the battle's energy (from the Stamina stat): an attack and a move cost it, Rest and a new turn give it back
+  stamina: { base: number; perStamina: number; regenPerTurn: number; attackCost: number; moveCost: number; restGain: number };
   attack: { base: number; perStrength: number };
   defense: { perDefense: number; perArmour: number; scale: number };
   move: { base: number; perAgility: number; max: number };
@@ -77,6 +78,7 @@ export type Action =
   | { type: "move"; unit: string; to: [number, number] }
   | { type: "attack"; unit: string; target: string }
   | { type: "defend"; unit: string }
+  | { type: "rest"; unit: string }
   | { type: "item"; unit: string; code: string }
   | { type: "end"; unit: string }
   | { type: "surrender"; unit: string };   // the unit's whole side gives up (at any time, not only on its turn)
@@ -85,6 +87,7 @@ export type BattleEvent =
   | { t: "move"; unit: string; path: Array<[number, number]> }
   | { t: "attack"; unit: string; target: string; ability: string; damage: number; toArmour: number; toHealth: number; tired: boolean; killed: boolean }
   | { t: "defend"; unit: string }
+  | { t: "rest"; unit: string; energy: number }
   | { t: "item"; unit: string; code: string; heal: number; stamina: number }
   | { t: "turn"; unit: string; round: number }
   | { t: "surrender"; unit: string; team: number }
@@ -254,12 +257,12 @@ export interface Preview { damage: number; toArmour: number; toHealth: number; h
 // What an attack would do, worked out exactly as apply() will (damage is deterministic).
 export function preview(b: Battle, data: CombatData, id: string, targetId: string): Preview {
   const u = unit(b, id), t = unit(b, targetId), R = data.rules;
-  const tired = u.stamina < R.stamina.attackCost;
-  let raw = u.d.attack * (tired ? R.stamina.tiredAttackMult : 1) * t.d.damageFactor;
+  const tired = false;   // (no tired blows any more: without the energy there is no blow, check() says so)
+  let raw = u.d.attack * t.d.damageFactor;
   if (t.defending) raw *= R.defend.damageMult;
   const damage = Math.max(1, Math.round(raw));
   const toArmour = 0, toHealth = damage;   // (armour lowers the hit in damageFactor; it soaks nothing whole)
-  return { damage, toArmour, toHealth, hpAfter: Math.max(0, t.hp - toHealth), armourAfter: t.armour - toArmour, lethal: t.hp - toHealth <= 0, tired, staminaCost: Math.min(u.stamina, R.stamina.attackCost) };
+  return { damage, toArmour, toHealth, hpAfter: Math.max(0, t.hp - toHealth), armourAfter: t.armour - toArmour, lethal: t.hp - toHealth <= 0, tired, staminaCost: R.stamina.attackCost };
 }
 
 // Why an action cannot be done now, or null when it can.
@@ -273,9 +276,11 @@ export function check(b: Battle, data: CombatData, a: Action): string | null {
   if (u.ap < 1) return "no action points left";
   if (a.type === "move") {
     if (u.moved >= data.rules.movesPerTurn) return "already moved this turn";
+    if (u.stamina < data.rules.stamina.moveCost) return "not enough energy to move: rest first";
     if (!moves(b, u.id).has(`${a.to[0]},${a.to[1]}`)) return "cannot move there";
   } else if (a.type === "attack") {
     if (u.attacks >= data.rules.attacksPerTurn) return "already attacked this turn";
+    if (u.stamina < data.rules.stamina.attackCost) return "not enough energy to attack: rest first";
     if (!targets(b, u.id).some((t) => t.id === a.target)) return "no target there";
   } else if (a.type === "item") {
     if (!u.carried.some((c) => c.code === a.code && c.qty > 0)) return "not carrying that";
@@ -308,6 +313,7 @@ export function apply(b: Battle, data: CombatData, a: Action): BattleEvent[] {
     u.facing = facingOf(a.to[0] - lx, a.to[1] - ly, u.facing);
     u.x = a.to[0]; u.y = a.to[1];
     u.ap -= 1; u.moved += 1;
+    u.stamina -= data.rules.stamina.moveCost;
     ev.push({ t: "move", unit: u.id, path });
     b.log.push(`${says(u, "moves")} ${path.length} tile${path.length === 1 ? "" : "s"}.`);
   } else if (a.type === "attack") {
@@ -322,6 +328,12 @@ export function apply(b: Battle, data: CombatData, a: Action): BattleEvent[] {
     ev.push({ t: "attack", unit: u.id, target: t.id, ability: u.d.ability, damage: p.damage, toArmour: p.toArmour, toHealth: p.toHealth, tired: p.tired, killed: !t.alive });
     const verb = u.d.abilityLabel.toLowerCase();
     b.log.push(`${says(u, verb + (verb.endsWith("h") ? "es" : "s"), verb)} ${t.name === "You" ? "you" : t.name} for ${p.damage}${p.toArmour ? ` (${p.toArmour} on armour)` : ""}${p.tired ? ", tired" : ""}.${t.alive ? "" : ` ${t.name === "You" ? "You are" : `${t.name} is`} down.`}`);
+  } else if (a.type === "rest") {
+    const got = Math.min(data.rules.stamina.restGain, u.d.maxStamina - u.stamina);
+    u.stamina += got;
+    u.ap -= 1;
+    ev.push({ t: "rest", unit: u.id, energy: got });
+    b.log.push(`${says(u, "catches", "catch")} ${u.name === "You" ? "your" : "their"} breath: +${got} energy.`);
   } else if (a.type === "defend") {
     u.defending = true;
     u.stamina = Math.min(u.d.maxStamina, u.stamina + data.rules.defend.staminaRegen);
@@ -336,7 +348,7 @@ export function apply(b: Battle, data: CombatData, a: Action): BattleEvent[] {
     if (c.qty <= 0) u.carried = u.carried.filter((x) => x.qty > 0);
     u.ap -= 1;
     ev.push({ t: "item", unit: u.id, code: a.code, heal, stamina: sta });
-    b.log.push(`${says(u, "uses", "use")} ${def.label.toLowerCase()}${heal ? `: +${heal} health` : ""}${sta ? `${heal ? "," : ":"} +${sta} stamina` : ""}.`);
+    b.log.push(`${says(u, "uses", "use")} ${def.label.toLowerCase()}${heal ? `: +${heal} health` : ""}${sta ? `${heal ? "," : ":"} +${sta} energy` : ""}.`);
   }
   const won = winner(b);
   if (won !== null) {

@@ -6,6 +6,7 @@
 //   3. attack the enemy it would hurt most;
 //   4. walk to a tile it can hit someone from (keeping a point to hit with), else as close as it can get;
 //   5. an enemy close: defend; else end the turn.
+// Energy: no blow and no step without it; short of it, it drinks (if it carries something) or rests.
 import { type Action, type Battle, type CombatData, current, dist, moves, preview, targets, unit, check, walkSteps } from "./sim.js";
 
 export function decide(b: Battle, data: CombatData): Action {
@@ -15,12 +16,18 @@ export function decide(b: Battle, data: CombatData): Action {
   const heal = u.carried.find((c) => (data.items[c.code]?.use?.heal ?? 0) > 0);
   const drink = u.carried.find((c) => (data.items[c.code]?.use?.stamina ?? 0) > 0 && !(data.items[c.code]?.use?.heal));
   if (u.ap < 1 || !enemies.length) return { type: "end", unit: u.id };
-  const inReach = canHit ? targets(b, u.id) : [];
+  const E = data.rules.stamina;
+  const inReachAny = canHit ? targets(b, u.id) : [];
+  // out of breath with someone to hit: a drink, else rest (energy for the blow next)
+  if (inReachAny.length && u.stamina < E.attackCost) {
+    if (drink) return { type: "item", unit: u.id, code: drink.code };
+    return { type: "rest", unit: u.id };
+  }
+  const inReach = u.stamina >= E.attackCost ? inReachAny : [];
   // 1. finish someone
   for (const t of inReach) if (preview(b, data, u.id, t.id).lethal) return { type: "attack", unit: u.id, target: t.id };
   // 2. heal when badly hurt; drink before a blow when out of breath
   if (heal && u.hp < u.d.maxHealth * 0.35) return { type: "item", unit: u.id, code: heal.code };
-  if (drink && inReach.length && u.ap >= 2 && u.stamina < data.rules.stamina.attackCost) return { type: "item", unit: u.id, code: drink.code };
   // 3. hit whoever it hurts most (then the weakest)
   if (inReach.length) {
     const best = [...inReach].sort((a, c) => preview(b, data, u.id, c.id).toHealth - preview(b, data, u.id, a.id).toHealth || a.hp - c.hp)[0]!;
@@ -43,6 +50,8 @@ export function decide(b: Battle, data: CombatData): Action {
     const a: Action = { type: "move", unit: u.id, to: pick };
     if (!check(b, data, a)) return a;
   }
+  // too tired to walk up: rest
+  if (u.stamina < E.moveCost + E.attackCost && u.stamina < u.d.maxStamina) return { type: "rest", unit: u.id };
   // 5. heal a little if it can, brace if someone is close, else wait
   if (heal && u.hp < u.d.maxHealth * 0.7) return { type: "item", unit: u.id, code: heal.code };
   if (!u.defending && enemies.some((t) => dist(u.x, u.y, t.x, t.y) <= unit(b, t.id).d.move + unit(b, t.id).d.range)) return { type: "defend", unit: u.id };

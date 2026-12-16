@@ -45,6 +45,7 @@ const SVG = {
   defend: svg("M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6zM12 7v10M8 11h8"),
   items: svg("M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2M12 11v6M9 14h6"),
   end: svg("M5 12h12M13 6l6 6-6 6"),
+  rest: svg("M4 18h16M6 18v-4a6 6 0 0 1 12 0v4M14 4h4l-4 4h4"),
   flag: svg("M5 21V4M5 4h11l-2 4 2 4H5"),
 };
 const WALL = 1.5;   // the back walls' height, in tiles
@@ -74,9 +75,10 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     </div>
     <nav class="bt-actions" id="bt-actions">
       <div class="bt-apbox" id="bt-apbox"></div>
-      <button type="button" data-act="move" title="Move (M)">${SVG.move}<span>Move</span><small>1 AP</small></button>
-      <button type="button" data-act="attack" title="Attack (A)">${SVG.attack}<span>Attack</span><small>1 AP</small></button>
+      <button type="button" data-act="move" title="Move (M)">${SVG.move}<span>Move</span><small>1 AP · ${data.rules.stamina.moveCost}⚡</small></button>
+      <button type="button" data-act="attack" title="Attack (A)">${SVG.attack}<span>Attack</span><small>1 AP · ${data.rules.stamina.attackCost}⚡</small></button>
       <button type="button" data-act="defend" title="Defend (D)">${SVG.defend}<span>Defend</span><small>1 AP</small></button>
+      <button type="button" data-act="rest" title="Rest (R): get energy back">${SVG.rest}<span>Rest</span><small>1 AP · +${data.rules.stamina.restGain}⚡</small></button>
       <button type="button" data-act="items" title="Items (I)">${SVG.items}<span>Items</span><small>1 AP</small></button>
       <button type="button" data-act="end" class="bt-end" title="End turn (E)">${SVG.end}<span>End turn</span></button>
     </nav>
@@ -140,8 +142,8 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
   };
 
   // ---- drawing
-  const moveSet = (): Map<string, Array<[number, number]>> => (mode === "move" && !busy && mine(current(b)) && current(b).ap > 0 ? moves(b, current(b).id, data.rules.movesPerTurn) : new Map());
-  const attackSet = (): Unit[] => (mode === "attack" && !busy && mine(current(b)) && current(b).ap > 0 && current(b).attacks < data.rules.attacksPerTurn ? targets(b, current(b).id) : []);
+  const moveSet = (): Map<string, Array<[number, number]>> => (mode === "move" && !busy && mine(current(b)) && current(b).ap > 0 && current(b).stamina >= data.rules.stamina.moveCost ? moves(b, current(b).id, data.rules.movesPerTurn) : new Map());
+  const attackSet = (): Unit[] => (mode === "attack" && !busy && mine(current(b)) && current(b).ap > 0 && current(b).attacks < data.rules.attacksPerTurn && current(b).stamina >= data.rules.stamina.attackCost ? targets(b, current(b).id) : []);
   function tile(x: number, y: number, fill: string, stroke?: string, inset = 0.04): void {
     poly(ctx, [P(x + inset, y + inset), P(x + 1 - inset, y + inset), P(x + 1 - inset, y + 1 - inset), P(x + inset, y + 1 - inset)]);
     ctx.fillStyle = fill; ctx.fill();
@@ -318,7 +320,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     return `<button type="button" class="bt-card${cur ? " cur" : ""}${u.id === selected ? " sel" : ""}${u.alive ? "" : " down"}" data-unit="${esc(u.id)}" style="--team:${TEAM_COL[u.team % TEAM_COL.length]}">
       <div class="bt-facebox">${portrait(u)}${cur ? '<i class="bt-curdot"></i>' : ""}</div>
       <div class="bt-cardbody"><div class="bt-name"><b>${esc(u.name)}</b>${mine(u) ? "" : "<small>NPC</small>"}${u.defending ? '<small class="def">Defending</small>' : ""}${u.alive ? "" : u.surrendered ? '<small class="ko">Gave up</small>' : '<small class="ko">KO</small>'}</div>
-        ${bar("hp", u.hp, u.d.maxHealth, "HP")}
+        ${bar("hp", u.hp, u.d.maxHealth, "HP")}${bar("st", u.stamina, u.d.maxStamina, "EN")}
       </div></button>`;
   }
   function drawCards(): void {
@@ -364,9 +366,10 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     for (const btn of root.querySelectorAll<HTMLButtonElement>("#bt-actions button")) {
       const a = btn.dataset.act!;
       let ok = myTurn && (a === "end" || cu.ap > 0);
-      if (a === "attack") ok &&= cu.attacks < data.rules.attacksPerTurn;
+      if (a === "attack") ok &&= cu.attacks < data.rules.attacksPerTurn && cu.stamina >= data.rules.stamina.attackCost;
+      if (a === "rest") ok &&= cu.stamina < cu.d.maxStamina;
       if (a === "items") ok &&= cu.carried.length > 0;
-      if (a === "move") ok &&= moves(b, cu.id, data.rules.movesPerTurn).size > 0;
+      if (a === "move") ok &&= moves(b, cu.id, data.rules.movesPerTurn).size > 0 && cu.stamina >= data.rules.stamina.moveCost;
       btn.disabled = !ok;
       btn.classList.toggle("on", mode === a);
     }
@@ -388,7 +391,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
       html = `<p><b>Surrender?</b></p><p class="bt-prev">You lose the fight${hooks.stake ? ` and the <b class="dmg">$${hooks.stake.toLocaleString()}</b> on it` : ""}.</p>`;
     } else {
       const def = data.items[pending.code]!, heal = Math.min(def.use?.heal ?? 0, cu.d.maxHealth - cu.hp), st = Math.min(def.use?.stamina ?? 0, cu.d.maxStamina - cu.stamina);
-      html = `<p><b>Use ${esc(def.label)}</b> · 1 AP</p><p class="bt-prev">${heal ? `<span class="heal">+${heal} health</span> (HP ${cu.hp} → ${cu.hp + heal}) ` : ""}${st ? `<span class="arm">+${st} stamina</span>` : ""}${!heal && !st ? "No effect now" : ""}</p>`;
+      html = `<p><b>Use ${esc(def.label)}</b> · 1 AP</p><p class="bt-prev">${heal ? `<span class="heal">+${heal} health</span> (HP ${cu.hp} → ${cu.hp + heal}) ` : ""}${st ? `<span class="arm">+${st} energy</span>` : ""}${!heal && !st ? "No effect now" : ""}</p>`;
     }
     confirmEl.innerHTML = `${html}<div class="bt-cbtns"><button type="button" class="bt-ghost" data-c="no">Cancel</button><button type="button" class="${pending.kind === "surrender" ? "bt-red" : "bt-gold"}" data-c="yes">${pending.kind === "surrender" ? "Surrender" : "Confirm"}</button></div>`;
     confirmEl.hidden = false;
@@ -398,7 +401,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     if (mode !== "items" || busy || !mine(cu)) { itemsEl.hidden = true; return; }
     itemsEl.innerHTML = `<h4>Use an item <small>1 AP</small></h4><div class="bt-itemlist">${cu.carried.map((c) => {
       const d = data.items[c.code]!;
-      const fxs = [d.use?.heal ? `+${d.use.heal} health` : "", d.use?.stamina ? `+${d.use.stamina} stamina` : ""].filter(Boolean).join(", ");
+      const fxs = [d.use?.heal ? `+${d.use.heal} health` : "", d.use?.stamina ? `+${d.use.stamina} energy` : ""].filter(Boolean).join(", ");
       return `<button type="button" data-item="${esc(c.code)}">${icon(d.icon)}<span><b>${esc(d.label)}</b><small>${fxs} · ×${c.qty}</small></span></button>`;
     }).join("") || '<p class="muted">Nothing to use.</p>'}</div>`;
     itemsEl.hidden = false;
@@ -487,6 +490,11 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
           float(t, "KO", "#ffffff", true);
         }
         await sleep(250);
+      } else if (e.t === "rest") {
+        play("ok");
+        float(unit(b, e.unit), `+${e.energy} energy`, "#ecc865", true);
+        refresh();
+        await sleep(600);
       } else if (e.t === "defend") {
         play("ok");
         float(unit(b, e.unit), "Defending", "#8fc3ff");
@@ -496,7 +504,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
         play("coin");
         const u = unit(b, e.unit);
         if (e.heal) float(u, `+${e.heal}`, "#6fe08a", true);
-        if (e.stamina) float(u, `+${e.stamina} stamina`, "#9fd0ff", false, 150);
+        if (e.stamina) float(u, `+${e.stamina} energy`, "#ecc865", false, 150);
         refresh();
         await sleep(550);
       } else if (e.t === "turn") {
@@ -601,6 +609,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     const a = btn.dataset.act!, cu = current(b);
     if (a === "end") { mode = "idle"; void act({ type: "end", unit: cu.id }); }
     else if (a === "defend") { mode = "idle"; void act({ type: "defend", unit: cu.id }); }
+    else if (a === "rest") { mode = "idle"; void act({ type: "rest", unit: cu.id }); }
     else setMode(a as Mode);
   });
   confirmEl.addEventListener("click", (e) => {
@@ -647,7 +656,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     if (e.key === "Escape") { pending = null; mode = "idle"; refresh(); return; }
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
     if (e.key === "Enter" && pending && !confirmEl.hidden) { confirmEl.querySelector<HTMLButtonElement>('[data-c="yes"]')?.click(); return; }
-    const k = ({ m: "move", a: "attack", d: "defend", i: "items", e: "end" } as Record<string, string>)[e.key.toLowerCase()];
+    const k = ({ m: "move", a: "attack", d: "defend", r: "rest", i: "items", e: "end" } as Record<string, string>)[e.key.toLowerCase()];
     if (k) root.querySelector<HTMLButtonElement>(`#bt-actions [data-act="${k}"]`)?.click();
   };
   window.addEventListener("keydown", onKey);
