@@ -21,7 +21,7 @@ export function decide(b: Battle, data: CombatData): Action {
   // out of breath with someone to hit: a drink, else rest (energy for the blow next)
   if (inReachAny.length && u.stamina < E.attackCost) {
     if (drink) return { type: "item", unit: u.id, code: drink.code };
-    return { type: "rest", unit: u.id };
+    if (u.ap === data.rules.apPerTurn) return { type: "rest", unit: u.id };   // (resting takes the whole turn)
   }
   const inReach = u.stamina >= E.attackCost ? inReachAny : [];
   // 1. finish someone
@@ -51,7 +51,7 @@ export function decide(b: Battle, data: CombatData): Action {
     if (!check(b, data, a)) return a;
   }
   // too tired to walk up: rest
-  if (u.stamina < E.moveCost + E.attackCost && u.stamina < u.d.maxStamina) return { type: "rest", unit: u.id };
+  if (u.ap === data.rules.apPerTurn && u.stamina < E.moveCost + E.attackCost && u.stamina < u.d.maxStamina) return { type: "rest", unit: u.id };
   // 5. heal a little if it can, brace if someone is close, else wait
   if (heal && u.hp < u.d.maxHealth * 0.7) return { type: "item", unit: u.id, code: heal.code };
   if (!u.defending && enemies.some((t) => dist(u.x, u.y, t.x, t.y) <= unit(b, t.id).d.move + unit(b, t.id).d.range)) return { type: "defend", unit: u.id };
