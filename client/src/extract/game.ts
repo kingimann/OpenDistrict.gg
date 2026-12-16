@@ -1,3 +1,4 @@
+import { rig, detach, type Injury } from "./zedRig.js";
 import { Gait, drawLayers, layers, pointer, selectLayers } from "./layers.js";
 // Extraction mode (owner, 2026-12-16: "i want to do an extraction, where the user can move with wasd", "improve
 // collisions, layers, and add more detail", "bigger map", "the items user finds from extraction they should have option
@@ -456,6 +457,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const gaitState = new Gait();
   const me = { x: spawn[0], y: spawn[1], row: 4, walking: false, walked: 0, sprinting: false };
   [me.x, me.y] = resolve(me.x, me.y);
+  const heads = new Image();
+  heads.src = 'art/people/zed-heads.png';
   let spr: Sprites | null = null, zspr: Sprites | null = null;
   // ---- you and the zombies
   let hp = ME_HP, punchT = -9, kickT = -9, kickRow = 2, hurtT = -9, deadT = 0;
@@ -495,7 +498,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const act = (clip: string, fps: number, frames = 9): void => { meAct = { clip, t0: performance.now() / 1000, fps, frames, row: me.row }; room?.send("a", { c: clip, f: fps, n: frames, r: me.row }); };
   let face = 0;   // the row the punch faces
   const kb = { x: 0, y: 0, t: 0 };   // being shoved: a push that fades over kb.t seconds
-  interface Zed { id: number; x: number; y: number; hp: number; row: number; walked: number; state: "wander" | "chase" | "windup" | "stunned" | "dead";
+  interface Zed extends Injury { id: number; x: number; y: number; hp: number; row: number; walked: number; state: "wander" | "chase" | "windup" | "stunned" | "dead";
     t: number; cd: number; dir: [number, number]; kb: { x: number; y: number; t: number }; hitT: number; stuckT: number; lx: number; ly: number; body?: Stash; max?: number; tgt?: Build | null; paid?: boolean; shoveT?: number; tx?: number; ty?: number }
   const zs: Zed[] = [];
   let zid = 0, respawnT = 0;
@@ -882,7 +885,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       if (z.state === "windup") {
         z.t -= dt;
         if (z.t <= 0) {
-          z.state = "chase"; z.cd = ZZ.cooldown; z.shoveT = performance.now() / 1000;
+          z.state = "chase"; z.cd = ZZ.cooldown * (1 + 0.35 * Number(!!((z.missing??0)&1)) + 0.35 * Number(!!((z.missing??0)&2))); z.shoveT = performance.now() / 1000;
           if (roomAt(z.x, z.y) !== roomAt(T.x, T.y)) { /* (they went through a door) */ }
           else if (z.tgt) { const bd = z.tgt; z.tgt = null; if (bd.hp > 0 && rectDist(bd, z.x, z.y) < ZZ.reach + 0.3) hitBuild(bd, ZZ.damage * 2); }
           else if (d < ZZ.reach + 0.35 && T.alive) strikeAt(T, dx / Math.max(d, 1e-3), dy / Math.max(d, 1e-3));
@@ -902,6 +905,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         if (z.t <= 0) { const a = zr() * Math.PI * 2; z.dir = zr() < 0.35 ? [0, 0] : [Math.cos(a), Math.sin(a)]; z.t = 1.5 + zr() * 2.5; }
         vx = z.dir[0]; vy = z.dir[1]; sp = ZZ.walk;
       }
+      const lost = (z.missing??0)&12;
+      sp *= lost===12 ? .29 : lost ? .57 : 1;
       if (sp > 0 && (vx || vy)) {
         const ox = z.x, oy = z.y, n2 = Math.max(1, Math.ceil(sp * dt / 0.08));
         for (let k = 0; k < n2; k++) [z.x, z.y] = resolve(z.x + vx * sp * dt / n2, z.y + vy * sp * dt / n2, ZZ.r);
@@ -971,11 +976,12 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const tracers: Array<{ x0: number; y0: number; row: number; x1: number; y1: number; t: number; pid?: string }> = [];
   // the way you face, on the ground
   const facingVec = (): [number, number] => { const a = me.row * Math.PI / 4, sx = Math.sin(a), sy = Math.cos(a); const gx = sx / 2 + sy, gy = -sx / 2 + sy, m = Math.hypot(gx, gy); return [gx / m, gy / m]; };
-  function hitZed(z: Zed, dmg: number, shove: number, stun: number, col: string, kbT = 0.2, from: [number, number] = [me.x, me.y], by = myId): void {
+  function hitZed(z: Zed, dmg: number, shove: number, stun: number, col: string, kbT = 0.2, from: [number, number] = [me.x, me.y], by = myId, part = 0): void {
     const dx = z.x - from[0], dy = z.y - from[1], d = Math.max(1e-3, Math.hypot(dx, dy));
     z.hitT = performance.now() / 1000;
     if (by === myId) floats.push({ x: z.x, y: z.y, text: `-${dmg}`, col, t: z.hitT });
-    if (guest()) { room!.send("hit", { id: z.id, dmg, sh: shove, st: stun, kt: kbT, ax: +from[0].toFixed(2), ay: +from[1].toFixed(2) }); return; }   // (the host has the zombies)
+    if (guest()) { room!.send("hit", { id: z.id, part, dmg, sh: shove, st: stun, kt: kbT, ax: +from[0].toFixed(2), ay: +from[1].toFixed(2) }); return; }   // (the host has the zombies)
+    if (dmg > 0 && detach(z,part,z.hitT) && part===16) dmg=z.hp;
     z.hp -= dmg;
     z.kb = { x: dx / d * shove, y: dy / d * shove, t: kbT };
     if (z.hp <= 0) { z.state = "dead"; z.t = 0; if (by === myId) killed(z); else if (!z.paid) { z.paid = true; if (waves) waveLeft = Math.max(0, waveLeft - 1); room?.send("kill", { id: z.id, by }); } }
@@ -1014,7 +1020,19 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     // Keep directional assistance for touch controls.
     me.row = aimRow() ?? me.row;
     const target = aimVec();
-    const [gx, gy] = target ?? facingVec();
+    let [gx, gy] = target ?? facingVec();
+    let picked: Zed | undefined, part=0, front=-Infinity;
+    if(mouseS && heads.naturalWidth) for(const z of zs){
+      if(z.state==="dead") continue;
+      const [px,py]=P(z.x,z.y), scale=TW*.56*1.9/200;
+      const x=(mouseS[0]-px)/scale, y=(mouseS[1]-py)/scale;
+      if(py<front || Math.abs(x)>170 || y < -225 || y>70) continue;
+      const hit=rig(null,heads,z,now,x,y);
+      if(hit<0) continue;
+      const dx=z.x-me.x,dy=z.y-me.y,d=Math.hypot(dx,dy);
+      if(d<.001) continue;
+      picked=z; part=hit; front=py; gx=dx/d; gy=dy/d;
+    }
     if (mag <= 0) { reload(); return; }
     mag--; lastShot = now; play("shot");
     act("pistolfire", 16);
@@ -1046,7 +1064,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     tracers.push({ x0: me.x, y0: me.y, row: me.row, x1: tx, y1: ty, t: now });
     room?.send("shot", { r: me.row, x: +tx.toFixed(2), y: +ty.toFixed(2) });
     if (foe) hurtPeer(foe, GUN.damage, gx, gy, 0.5);
-    if (best) hitZed(best, GUN.damage, 0.5, 0.3, "#ff9f43");
+    if (best) {
+      const hit=best===picked?part:0;
+      hitZed(best,hit===16?best.hp:hit?10:GUN.damage,0.5,0.3,"#ff9f43",0.2,[me.x,me.y],myId,hit);
+    }
     if (mag <= 0 && ammo > 0) setTimeout(reload, 250);
   }
   const owned = new Set<string>(["fists"]);
@@ -1522,7 +1543,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     room.on("hit", (p, from) => {
       if (guest()) return;
       const z = zs.find((q) => q.id === Number(p.id)); if (!z || z.state === "dead") return;
-      hitZed(z, Math.min(120, Math.max(0, Number(p.dmg) || 0)), Number(p.sh) || 0, Number(p.st) || 0.4, "#fff", Number(p.kt) || 0.2, [Number(p.ax), Number(p.ay)], from);
+      hitZed(z, Math.min(120, Math.max(0, Number(p.dmg) || 0)), Number(p.sh) || 0, Number(p.st) || 0.4, "#fff", Number(p.kt) || 0.2, [Number(p.ax), Number(p.ay)], from, Number(p.part)||0);
     });
     room.on("kill", (p) => {
       if (p.by !== myId) return;
@@ -1555,6 +1576,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
           z.state = st;
         }
         if (h < z.hp && st !== "dead") z.hitT = t;
+        const mask = row[7]??0;
+        for (const b of [1,2,4,8,16]) if(mask&b) detach(z,b,t);
         z.hp = h; z.max = mx; z.row = r; z.tx = X; z.ty = Y;
         zid = Math.max(zid, id);
         seen.add(id);
@@ -1618,7 +1641,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         zT = 0;
         const full = fullT >= 3; if (full) fullT = 0;
         room.send("z", {
-          z: zs.map((z) => [z.id, Math.round(z.x * 100), Math.round(z.y * 100), Math.max(0, Math.round(z.hp)), ZSTATE.indexOf(z.state), z.row, z.max ?? ZZ.hp]),
+          z: zs.map((z) => [z.id, Math.round(z.x * 100), Math.round(z.y * 100), Math.max(0, Math.round(z.hp)), ZSTATE.indexOf(z.state), z.row, z.max ?? ZZ.hp, z.missing??0]),
           w: wave, l: waveLeft, b: +breakT.toFixed(1), q: spawnQ, bh: builds.map((b) => [b.id, Math.round(b.hp)]),
           ...(full ? { B: builds.map((b) => ({ ...b, hitT: 0 })) } : {}),
         });
@@ -2406,7 +2429,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const h = TW * 0.56 * 1.9, moving = z.state === "chase" || (z.state === "wander" && (z.dir[0] || z.dir[1]) !== 0);
     // the wind-up: a shake and a warning over the head
     const shake = z.state === "windup" ? Math.sin(t * 60) * 2 : 0;
-    if (zArt && zspr) {
+    if (heads.naturalWidth) {
+      ctx.save(); ctx.translate(px, py); ctx.scale(h/200,h/200);
+      rig(ctx,heads,z,t); ctx.restore();
+    } else if (zArt && zspr) {
       const top = py - h + TW * 0.03, since = t - z.hitT;
       if (z.state === "dead") drawClip(ctx, zspr, z.t < 0.9 ? "death" : "dead", z.row, z.t < 0.9 ? z.t * 10 : 0, px, top, h);
       else if (z.state === "windup") drawClip(ctx, zspr, "shove", z.row, (ZZ.windup - z.t) / ZZ.windup * 4.5, px, top, h);   // (the blow on frame 4: when the wind-up ends)

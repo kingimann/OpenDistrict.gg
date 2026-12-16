@@ -7751,6 +7751,1926 @@
     "one view"
    ],
    "source": "CityKit"
+  },
+  "district.ac": {
+   "file": "../district/props/ac.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    204,
+    500
+   ],
+   "fit": "height",
+   "height": 2.022,
+   "ground": [
+    0.5,
+    1.0
+   ],
+   "footprint": [
+    0.5,
+    1.0
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.ammo-boxes": {
+   "file": "../district/props/ammo-boxes.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    304,
+    472
+   ],
+   "fit": "height",
+   "height": 2.599,
+   "ground": [
+    1.4,
+    1.0
+   ],
+   "footprint": [
+    1.4,
+    1.0
+   ],
+   "solid": true,
+   "interact": "search",
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.apartment-rear": {
+   "file": "../district/props/apartment-rear.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    301,
+    512
+   ],
+   "fit": "height",
+   "height": 14.18,
+   "ground": [
+    7,
+    5
+   ],
+   "footprint": [
+    7,
+    5
+   ],
+   "solid": true,
+   "interact": "enter",
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.army-tent": {
+   "file": "../district/props/army-tent.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    302,
+    485
+   ],
+   "fit": "height",
+   "height": 6.7,
+   "ground": [
+    4,
+    3
+   ],
+   "footprint": [
+    4,
+    3
+   ],
+   "solid": true,
+   "interact": "enter",
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.back-door": {
+   "file": "../district/props/back-door.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    178,
+    516
+   ],
+   "fit": "height",
+   "height": 2.865,
+   "ground": [
+    0.3,
+    1.4
+   ],
+   "footprint": [
+    0.3,
+    1.4
+   ],
+   "solid": true,
+   "interact": "enter",
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.barn": {
+   "file": "../district/props/barn.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    319,
+    482
+   ],
+   "fit": "height",
+   "height": 14.889,
+   "ground": [
+    8,
+    6
+   ],
+   "footprint": [
+    8,
+    6
+   ],
+   "solid": true,
+   "interact": "enter",
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.bricks": {
+   "file": "../district/props/bricks.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    280,
+    473
+   ],
+   "fit": "height",
+   "height": 2.956,
+   "ground": [
+    1.4,
+    1.2
+   ],
+   "footprint": [
+    1.4,
+    1.2
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.bridge": {
+   "file": "../district/props/bridge.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    366,
+    461
+   ],
+   "fit": "height",
+   "height": 6.467,
+   "ground": [
+    4,
+    2
+   ],
+   "footprint": [
+    4,
+    2
+   ],
+   "solid": false,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.bush": {
+   "file": "../district/props/bush.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    292,
+    457
+   ],
+   "fit": "height",
+   "height": 2.628,
+   "ground": [
+    1.2,
+    1.2
+   ],
+   "footprint": [
+    1.2,
+    1.2
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.cabin": {
+   "file": "../district/props/cabin.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    294,
+    482
+   ],
+   "fit": "height",
+   "height": 10.206,
+   "ground": [
+    5,
+    4
+   ],
+   "footprint": [
+    5,
+    4
+   ],
+   "solid": true,
+   "interact": "enter",
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.clothes-rail": {
+   "file": "../district/props/clothes-rail.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    207,
+    506
+   ],
+   "fit": "height",
+   "height": 2.807,
+   "ground": [
+    0.6,
+    1.4
+   ],
+   "footprint": [
+    0.6,
+    1.4
+   ],
+   "solid": true,
+   "interact": "search",
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.containers-double": {
+   "file": "../district/props/containers-double.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    340,
+    496
+   ],
+   "fit": "height",
+   "height": 10.396,
+   "ground": [
+    6,
+    2.45
+   ],
+   "footprint": [
+    6,
+    2.45
+   ],
+   "solid": true,
+   "interact": "search",
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.crane": {
+   "file": "../district/props/crane.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    308,
+    497
+   ],
+   "fit": "height",
+   "height": 10.852,
+   "ground": [
+    6,
+    4
+   ],
+   "footprint": [
+    6,
+    4
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.curtain": {
+   "file": "../district/props/curtain.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    147,
+    488
+   ],
+   "fit": "height",
+   "height": 2.544,
+   "ground": [
+    0.3,
+    1.8
+   ],
+   "footprint": [
+    0.3,
+    1.8
+   ],
+   "solid": false,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.digger": {
+   "file": "../district/props/digger.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    344,
+    490
+   ],
+   "fit": "height",
+   "height": 7.889,
+   "ground": [
+    5,
+    2.5
+   ],
+   "footprint": [
+    5,
+    2.5
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.diner-rear": {
+   "file": "../district/props/diner-rear.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    312,
+    441
+   ],
+   "fit": "height",
+   "height": 10.381,
+   "ground": [
+    6,
+    4
+   ],
+   "footprint": [
+    6,
+    4
+   ],
+   "solid": true,
+   "interact": "enter",
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.elbow": {
+   "file": "../district/props/elbow.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    276,
+    470
+   ],
+   "fit": "height",
+   "height": 2.423,
+   "ground": [
+    1,
+    1
+   ],
+   "footprint": [
+    1,
+    1
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.escalator": {
+   "file": "../district/props/escalator.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    201,
+    523
+   ],
+   "fit": "height",
+   "height": 5.186,
+   "ground": [
+    1.4,
+    3
+   ],
+   "footprint": [
+    1.4,
+    3
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.fire-escape": {
+   "file": "../district/props/fire-escape.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    194,
+    515
+   ],
+   "fit": "height",
+   "height": 4.558,
+   "ground": [
+    0.6,
+    2
+   ],
+   "footprint": [
+    0.6,
+    2
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.fishing-boat": {
+   "file": "../district/props/fishing-boat.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    177,
+    475
+   ],
+   "fit": "height",
+   "height": 13.658,
+   "ground": [
+    3.5,
+    9
+   ],
+   "footprint": [
+    3.5,
+    9
+   ],
+   "solid": true,
+   "interact": "search",
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.food-court": {
+   "file": "../district/props/food-court.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    268,
+    465
+   ],
+   "fit": "height",
+   "height": 3.786,
+   "ground": [
+    1.8,
+    1.8
+   ],
+   "footprint": [
+    1.8,
+    1.8
+   ],
+   "solid": true,
+   "interact": "sit",
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.garage-rear": {
+   "file": "../district/props/garage-rear.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    292,
+    451
+   ],
+   "fit": "height",
+   "height": 10.04,
+   "ground": [
+    5,
+    4
+   ],
+   "footprint": [
+    5,
+    4
+   ],
+   "solid": true,
+   "interact": "enter",
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.garage": {
+   "file": "../district/props/garage.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    269,
+    474
+   ],
+   "fit": "height",
+   "height": 10.359,
+   "ground": [
+    5,
+    5
+   ],
+   "footprint": [
+    5,
+    5
+   ],
+   "solid": true,
+   "interact": "enter",
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.garden-shed": {
+   "file": "../district/props/garden-shed.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    299,
+    497
+   ],
+   "fit": "height",
+   "height": 5.091,
+   "ground": [
+    2.5,
+    2
+   ],
+   "footprint": [
+    2.5,
+    2
+   ],
+   "solid": true,
+   "interact": "enter",
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.girders": {
+   "file": "../district/props/girders.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    386,
+    470
+   ],
+   "fit": "height",
+   "height": 4.216,
+   "ground": [
+    3,
+    1
+   ],
+   "footprint": [
+    3,
+    1
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.grate": {
+   "file": "../district/props/grate.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    272,
+    458
+   ],
+   "fit": "height",
+   "height": 2.665,
+   "ground": [
+    1.2,
+    1.2
+   ],
+   "footprint": [
+    1.2,
+    1.2
+   ],
+   "solid": false,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.hay": {
+   "file": "../district/props/hay.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    270,
+    458
+   ],
+   "fit": "height",
+   "height": 3.69,
+   "ground": [
+    1.6,
+    1.6
+   ],
+   "footprint": [
+    1.6,
+    1.6
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.iv": {
+   "file": "../district/props/iv.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    258,
+    480
+   ],
+   "fit": "height",
+   "height": 2.393,
+   "ground": [
+    0.5,
+    0.5
+   ],
+   "footprint": [
+    0.5,
+    0.5
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.jeep": {
+   "file": "../district/props/jeep.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    180,
+    480
+   ],
+   "fit": "height",
+   "height": 5.945,
+   "ground": [
+    2,
+    4
+   ],
+   "footprint": [
+    2,
+    4
+   ],
+   "solid": true,
+   "interact": "search",
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.ladder": {
+   "file": "../district/props/ladder.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    232,
+    490
+   ],
+   "fit": "height",
+   "height": 1.914,
+   "ground": [
+    0.3,
+    0.6
+   ],
+   "footprint": [
+    0.3,
+    0.6
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.logs": {
+   "file": "../district/props/logs.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    345,
+    443
+   ],
+   "fit": "height",
+   "height": 3.763,
+   "ground": [
+    2.2,
+    1
+   ],
+   "footprint": [
+    2.2,
+    1
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.mannequin": {
+   "file": "../district/props/mannequin.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    276,
+    518
+   ],
+   "fit": "height",
+   "height": 3.01,
+   "ground": [
+    0.5,
+    0.5
+   ],
+   "footprint": [
+    0.5,
+    0.5
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.medicine-cart": {
+   "file": "../district/props/medicine-cart.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    305,
+    495
+   ],
+   "fit": "height",
+   "height": 2.105,
+   "ground": [
+    0.9,
+    0.6
+   ],
+   "footprint": [
+    0.9,
+    0.6
+   ],
+   "solid": true,
+   "interact": "search",
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.mixer": {
+   "file": "../district/props/mixer.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    297,
+    491
+   ],
+   "fit": "height",
+   "height": 4.109,
+   "ground": [
+    2,
+    1.4
+   ],
+   "footprint": [
+    2,
+    1.4
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.mooring-post": {
+   "file": "../district/props/mooring-post.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    261,
+    445
+   ],
+   "fit": "height",
+   "height": 1.65,
+   "ground": [
+    0.6,
+    0.6
+   ],
+   "footprint": [
+    0.6,
+    0.6
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.picket-fence": {
+   "file": "../district/props/picket-fence.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    84,
+    458
+   ],
+   "fit": "height",
+   "height": 3.069,
+   "ground": [
+    0.2,
+    2.5
+   ],
+   "footprint": [
+    0.2,
+    2.5
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.pier": {
+   "file": "../district/props/pier.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    307,
+    466
+   ],
+   "fit": "height",
+   "height": 7.113,
+   "ground": [
+    4,
+    3
+   ],
+   "footprint": [
+    4,
+    3
+   ],
+   "solid": false,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.pipe": {
+   "file": "../district/props/pipe.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    268,
+    481
+   ],
+   "fit": "height",
+   "height": 4.547,
+   "ground": [
+    2,
+    2
+   ],
+   "footprint": [
+    2,
+    2
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.planter": {
+   "file": "../district/props/planter.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    327,
+    492
+   ],
+   "fit": "height",
+   "height": 2.555,
+   "ground": [
+    1.4,
+    0.8
+   ],
+   "footprint": [
+    1.4,
+    0.8
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.pool": {
+   "file": "../district/props/pool.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    267,
+    441
+   ],
+   "fit": "height",
+   "height": 5.293,
+   "ground": [
+    2.4,
+    2.4
+   ],
+   "footprint": [
+    2.4,
+    2.4
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.portable-toilet": {
+   "file": "../district/props/portable-toilet.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    271,
+    491
+   ],
+   "fit": "height",
+   "height": 4.044,
+   "ground": [
+    1.2,
+    1.2
+   ],
+   "footprint": [
+    1.2,
+    1.2
+   ],
+   "solid": true,
+   "interact": "search",
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.radar": {
+   "file": "../district/props/radar.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    266,
+    487
+   ],
+   "fit": "height",
+   "height": 6.256,
+   "ground": [
+    2,
+    2
+   ],
+   "footprint": [
+    2,
+    2
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.reception": {
+   "file": "../district/props/reception.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    347,
+    468
+   ],
+   "fit": "height",
+   "height": 4.092,
+   "ground": [
+    2.4,
+    1.2
+   ],
+   "footprint": [
+    2.4,
+    1.2
+   ],
+   "solid": true,
+   "interact": "search",
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.rocks": {
+   "file": "../district/props/rocks.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    319,
+    452
+   ],
+   "fit": "height",
+   "height": 3.781,
+   "ground": [
+    1.8,
+    1.4
+   ],
+   "footprint": [
+    1.8,
+    1.4
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.rowboat": {
+   "file": "../district/props/rowboat.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    167,
+    442
+   ],
+   "fit": "height",
+   "height": 5.213,
+   "ground": [
+    1.4,
+    3.6
+   ],
+   "footprint": [
+    1.4,
+    3.6
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.scaffold": {
+   "file": "../district/props/scaffold.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    305,
+    505
+   ],
+   "fit": "height",
+   "height": 5.132,
+   "ground": [
+    2.5,
+    1.5
+   ],
+   "footprint": [
+    2.5,
+    1.5
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.sewer-arch": {
+   "file": "../district/props/sewer-arch.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    121,
+    477
+   ],
+   "fit": "height",
+   "height": 4.083,
+   "ground": [
+    0.6,
+    3
+   ],
+   "footprint": [
+    0.6,
+    3
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.sewer-wall": {
+   "file": "../district/props/sewer-wall.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    123,
+    496
+   ],
+   "fit": "height",
+   "height": 4.092,
+   "ground": [
+    0.6,
+    3
+   ],
+   "footprint": [
+    0.6,
+    3
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.shop-rear": {
+   "file": "../district/props/shop-rear.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    319,
+    472
+   ],
+   "fit": "height",
+   "height": 10.827,
+   "ground": [
+    6,
+    4
+   ],
+   "footprint": [
+    6,
+    4
+   ],
+   "solid": true,
+   "interact": "enter",
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.shopfront": {
+   "file": "../district/props/shopfront.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    94,
+    523
+   ],
+   "fit": "height",
+   "height": 5.074,
+   "ground": [
+    0.4,
+    4
+   ],
+   "footprint": [
+    0.4,
+    4
+   ],
+   "solid": true,
+   "interact": "enter",
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.speedboat": {
+   "file": "../district/props/speedboat.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    176,
+    419
+   ],
+   "fit": "height",
+   "height": 7.444,
+   "ground": [
+    2,
+    5
+   ],
+   "footprint": [
+    2,
+    5
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.stump": {
+   "file": "../district/props/stump.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    259,
+    450
+   ],
+   "fit": "height",
+   "height": 2.236,
+   "ground": [
+    1,
+    1
+   ],
+   "footprint": [
+    1,
+    1
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.supermarket-rear": {
+   "file": "../district/props/supermarket-rear.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    330,
+    461
+   ],
+   "fit": "height",
+   "height": 16.502,
+   "ground": [
+    10,
+    6
+   ],
+   "footprint": [
+    10,
+    6
+   ],
+   "solid": true,
+   "interact": "enter",
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.swings": {
+   "file": "../district/props/swings.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    344,
+    476
+   ],
+   "fit": "height",
+   "height": 4.849,
+   "ground": [
+    3,
+    1.6
+   ],
+   "footprint": [
+    3,
+    1.6
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.tall-grass": {
+   "file": "../district/props/tall-grass.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    289,
+    465
+   ],
+   "fit": "height",
+   "height": 2.722,
+   "ground": [
+    1.2,
+    1.2
+   ],
+   "footprint": [
+    1.2,
+    1.2
+   ],
+   "solid": false,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.tent": {
+   "file": "../district/props/tent.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    286,
+    462
+   ],
+   "fit": "height",
+   "height": 4.796,
+   "ground": [
+    2.5,
+    2
+   ],
+   "footprint": [
+    2.5,
+    2
+   ],
+   "solid": true,
+   "interact": "enter",
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.townhouse-rear": {
+   "file": "../district/props/townhouse-rear.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    263,
+    491
+   ],
+   "fit": "height",
+   "height": 11.395,
+   "ground": [
+    4.5,
+    5
+   ],
+   "footprint": [
+    4.5,
+    5
+   ],
+   "solid": true,
+   "interact": "enter",
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.tractor": {
+   "file": "../district/props/tractor.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    328,
+    489
+   ],
+   "fit": "height",
+   "height": 5.666,
+   "ground": [
+    3.6,
+    2
+   ],
+   "footprint": [
+    3.6,
+    2
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.waiting-seats": {
+   "file": "../district/props/waiting-seats.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    176,
+    491
+   ],
+   "fit": "height",
+   "height": 2.781,
+   "ground": [
+    0.6,
+    1.8
+   ],
+   "footprint": [
+    0.6,
+    1.8
+   ],
+   "solid": true,
+   "interact": "sit",
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.watchtower": {
+   "file": "../district/props/watchtower.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    272,
+    509
+   ],
+   "fit": "height",
+   "height": 7.229,
+   "ground": [
+    2.5,
+    2.5
+   ],
+   "footprint": [
+    2.5,
+    2.5
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.water-tower": {
+   "file": "../district/props/water-tower.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    266,
+    499
+   ],
+   "fit": "height",
+   "height": 7.694,
+   "ground": [
+    2.5,
+    2.5
+   ],
+   "footprint": [
+    2.5,
+    2.5
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.wheelchair": {
+   "file": "../district/props/wheelchair.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    232,
+    467
+   ],
+   "fit": "height",
+   "height": 2.158,
+   "ground": [
+    0.7,
+    1
+   ],
+   "footprint": [
+    0.7,
+    1
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.wire": {
+   "file": "../district/props/wire.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    110,
+    454
+   ],
+   "fit": "height",
+   "height": 3.872,
+   "ground": [
+    0.6,
+    3
+   ],
+   "footprint": [
+    0.6,
+    3
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
+  },
+  "district.wood-fence": {
+   "file": "../district/props/wood-fence.webp",
+   "w": 536,
+   "h": 536,
+   "anchor": [
+    111,
+    492
+   ],
+   "fit": "height",
+   "height": 3.039,
+   "ground": [
+    0.3,
+    2.5
+   ],
+   "footprint": [
+    0.3,
+    2.5
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "District"
   }
  }
 }
