@@ -1,5 +1,5 @@
 {
-  "_about": "Tactical combat (client/src/combat). Every number here is a balancing value, not a fixed decision. rules: the formulas' coefficients. items: what an item does in a fight, keyed by item_kinds code (the real items) or by a combat-only code (test weapons, until weapons are real items). A worn item gives its bonuses only while equipped; a consumable gives a usable action while carried. opponents: NPCs for the dev battle page (each has its own stats and kit; they fight by the same rules). Movement (owner, 2026-12-15): one tile per move and one move a turn, like a chess piece; rules.move and rules.movesPerTurn can widen it again. Armour (owner, 2026-12-16: hits must always hurt): it lowers every hit (rules.defense.perArmour), it is not a pool that soaks whole hits. Energy (owner, 2026-12-16: no spamming attacks): rules.stamina is the battle's energy; an attack costs attackCost and a move moveCost, neither without enough; Rest (1 AP) gives restGain back, and a turn starts with regenPerTurn more. One action a turn (owner, 2026-12-16: \"one move should end your turn\"): rules.apPerTurn 1, so a move, an attack, defend, an item or a rest each ends the turn.",
+  "_about": "Tactical combat (client/src/combat). Every number here is a balancing value, not a fixed decision. rules: the formulas' coefficients. items: what an item does in a fight, keyed by item_kinds code (the real items) or by a combat-only code (test weapons, until weapons are real items). A worn item gives its bonuses only while equipped; a consumable gives a usable action while carried. opponents: NPCs for the dev battle page (each has its own stats and kit; they fight by the same rules). Movement (owner, 2026-12-15): one tile per move and one move a turn, like a chess piece; rules.move and rules.movesPerTurn can widen it again. Armour (owner, 2026-12-16: hits must always hurt): it lowers every hit (rules.defense.perArmour), it is not a pool that soaks whole hits. Energy (owner, 2026-12-16: no spamming attacks): rules.stamina is the battle's energy; an attack costs attackCost and a move moveCost, neither without enough; Rest (1 AP) gives restGain back, and a turn starts with regenPerTurn more. One action a turn (owner, 2026-12-16: \"one move should end your turn\"): rules.apPerTurn 1, so a move, an attack, defend, an item or a rest each ends the turn. styles: how an AI fights (ai.ts weighs every action by them); each opponent has one.",
   "rules": {
     "board": 8,
     "apPerTurn": 1,
@@ -302,7 +302,8 @@
           "code": "bandage",
           "qty": 1
         }
-      ]
+      ],
+      "style": "brawler"
     },
     "bruiser": {
       "name": "Bruiser",
@@ -326,7 +327,8 @@
           "code": "first_aid",
           "qty": 1
         }
-      ]
+      ],
+      "style": "brawler"
     },
     "slinger": {
       "name": "Slingshot Sal",
@@ -356,7 +358,8 @@
           "code": "bandage",
           "qty": 1
         }
-      ]
+      ],
+      "style": "kiter"
     },
     "rookie": {
       "name": "Rookie",
@@ -374,7 +377,116 @@
         "hoodie",
         "jeans"
       ],
-      "carried": []
+      "carried": [],
+      "style": "coward"
+    },
+    "fixer": {
+      "name": "Vic the Fixer",
+      "look": {
+        "body": 0
+      },
+      "style": "tactician",
+      "stats": {
+        "strength": 20,
+        "defense": 18,
+        "agility": 16,
+        "endurance": 18,
+        "stamina": 22
+      },
+      "equipped": [
+        "jacket",
+        "jeans",
+        "sneakers",
+        "brass_knuckles"
+      ],
+      "carried": [
+        {
+          "code": "bandage",
+          "qty": 1
+        },
+        {
+          "code": "coffee",
+          "qty": 1
+        }
+      ]
+    },
+    "guard": {
+      "name": "Doorman Dez",
+      "look": {
+        "body": 0
+      },
+      "style": "defender",
+      "stats": {
+        "strength": 16,
+        "defense": 30,
+        "agility": 8,
+        "endurance": 24,
+        "stamina": 18
+      },
+      "equipped": [
+        "riot_vest",
+        "cargo_pants",
+        "baseball_bat"
+      ],
+      "carried": [
+        {
+          "code": "first_aid",
+          "qty": 1
+        }
+      ]
+    }
+  },
+  "styles": {
+    "brawler": {
+      "label": "Brawler",
+      "about": "Charges in and swings hard. Does not think ahead.",
+      "aggression": 1.5,
+      "caution": 0.5,
+      "energy": 0.5,
+      "positioning": 1.2,
+      "lookahead": false,
+      "healAt": 0.2
+    },
+    "tactician": {
+      "label": "Tactician",
+      "about": "Thinks a move ahead: picks its moments, manages its energy, never walks into a beating.",
+      "aggression": 1.1,
+      "caution": 1.0,
+      "energy": 1.0,
+      "positioning": 0.8,
+      "lookahead": true,
+      "healAt": 0.4
+    },
+    "defender": {
+      "label": "Defender",
+      "about": "Waits behind its guard, braces when you are about to strike, hits back once you are tired.",
+      "aggression": 0.8,
+      "caution": 1.7,
+      "energy": 1.2,
+      "positioning": 0.6,
+      "lookahead": true,
+      "healAt": 0.5
+    },
+    "kiter": {
+      "label": "Kiter",
+      "about": "Keeps its distance and shoots; backs off when you close in.",
+      "aggression": 1.0,
+      "caution": 1.3,
+      "energy": 0.9,
+      "positioning": 1.6,
+      "kite": true,
+      "lookahead": true,
+      "healAt": 0.4
+    },
+    "coward": {
+      "label": "Coward",
+      "about": "Fights when it is winning; runs and patches itself up when it is not.",
+      "aggression": 0.6,
+      "caution": 2.2,
+      "energy": 1.0,
+      "positioning": 0.4,
+      "lookahead": false,
+      "healAt": 0.6
     }
   }
 }

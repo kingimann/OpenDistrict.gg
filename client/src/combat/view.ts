@@ -333,7 +333,9 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
   function drawInfo(): void {
     const u = b.units.find((x) => x.id === selected) ?? current(b);
     const eq = u.spec.equipped.map((c) => data.items[c]).filter((i) => i?.slot);
+    const sty = !mine(u) && u.spec.style ? data.styles?.[u.spec.style] : undefined;
     $("bt-info").innerHTML = `<h4>${esc(u.name)} <small>${mine(u) ? "you" : "NPC"}</small></h4>
+      ${sty ? `<p class="bt-style"><b>${esc(sty.label)}</b> ${esc(sty.about)}</p>` : ""}
       <dl class="bt-stats">
         <div><dt>Attack</dt><dd>${u.d.attack}</dd></div><div><dt>${esc(u.d.abilityLabel)}</dt><dd>range ${u.d.range}</dd></div>
         <div><dt>Move</dt><dd>${u.d.move} tile${u.d.move === 1 ? "" : "s"}</dd></div><div><dt>Armour</dt><dd>${u.d.armour}</dd></div>
@@ -792,6 +794,8 @@ function injectStyles(): void {
 .bt-info, .bt-log { background: rgba(22,25,31,.9); border-radius: 14px; padding: 10px 12px; min-height: 0; }
 .bt-info h4, .bt-log h4, .bt-items h4 { margin: 0 0 6px; font-size: 14px; }
 .bt-info h4 small, .bt-items h4 small { color: #b9b2a2; font-weight: 500; font-size: 11px; }
+.bt-style { margin: 0 0 8px; font-size: 12px; color: #cfc7b5; background: rgba(255,90,79,.1); border-left: 3px solid #ff5a4f; padding: 5px 8px; border-radius: 0 8px 8px 0; }
+.bt-style b { color: #ff9a90; margin-right: 4px; }
 .bt-info h5 { margin: 8px 0 4px; font-size: 12px; color: #d9cfae; }
 .bt-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; margin: 0; font-size: 12px; }
 .bt-stats div { display: flex; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,.05); padding: 1px 0; }

@@ -1,4 +1,7 @@
-// Tactical combat, the NPC's decisions: one action at a time, through the same check() and apply() as the player, so
+// Tactical combat, the NPC's decisions. decide() weighs every action it may take by its play style (below);
+// decideSimple() is the first, plain-priority NPC, kept as a fallback and a yardstick for the tests.
+//
+// The simple NPC: one action at a time, through the same check() and apply() as the player, so
 // an AI unit has exactly the player's rules, action points, stats and kit (combat/sim.ts). Deterministic: the same
 // battle gives the same choice. Plain priorities for now (a later AI can score whole turns):
 //   1. a blow that finishes someone, if one is in reach;
@@ -7,9 +10,9 @@
 //   4. walk to a tile it can hit someone from (keeping a point to hit with), else as close as it can get;
 //   5. an enemy close: defend; else end the turn.
 // Energy: no blow and no step without it; short of it, it drinks (if it carries something) or rests.
-import { type Action, type Battle, type CombatData, current, dist, moves, preview, targets, unit, check, walkSteps } from "./sim.js";
+import { type Action, type Battle, type CombatData, type StyleDef, type Unit, current, dist, moves, preview, targets, unit, check, walkSteps, apply } from "./sim.js";
 
-export function decide(b: Battle, data: CombatData): Action {
+export function decideSimple(b: Battle, data: CombatData): Action {
   const u = current(b);
   const enemies = b.units.filter((t) => t.alive && t.team !== u.team);
   const canHit = u.attacks < data.rules.attacksPerTurn;
@@ -56,4 +59,110 @@ export function decide(b: Battle, data: CombatData): Action {
   if (heal && u.hp < u.d.maxHealth * 0.7) return { type: "item", unit: u.id, code: heal.code };
   if (!u.defending && enemies.some((t) => dist(u.x, u.y, t.x, t.y) <= unit(b, t.id).d.move + unit(b, t.id).d.range)) return { type: "defend", unit: u.id };
   return { type: "end", unit: u.id };
+}
+
+// ---- play styles (owner, 2026-12-16: "create different play styles, make the npc smarter in these battles")
+//
+// The styled NPC lists every action the rules allow it now (each step, each blow, defend, rest, each item, wait),
+// tries each on a copy of the battle and scores the result by its style. A style with lookahead also tries every
+// answer the enemy could give and keeps the worst for itself, so it does not walk into a beating or waste a blow it
+// cannot follow up (a two-ply search: one action a turn keeps that small). The scoring never looks at anything a
+// player could not see. Deterministic: ties go to the first action listed.
+
+const FALLBACK: StyleDef = { label: "Tactician", about: "", aggression: 1, caution: 1, energy: 1, positioning: 1, lookahead: true, healAt: 0.4 };
+
+export function styleOf(u: Unit, data: CombatData): StyleDef {
+  return data.styles?.[u.spec.style ?? ""] ?? data.styles?.tactician ?? FALLBACK;
+}
+
+// Every action the rules allow the unit in turn now.
+export function legalActions(b: Battle, data: CombatData): Action[] {
+  const u = current(b), out: Action[] = [];
+  const add = (a: Action): void => { if (!check(b, data, a)) out.push(a); };
+  for (const t of targets(b, u.id)) add({ type: "attack", unit: u.id, target: t.id });
+  for (const c of u.carried) add({ type: "item", unit: u.id, code: c.code });
+  add({ type: "defend", unit: u.id });
+  add({ type: "rest", unit: u.id });
+  for (const k of moves(b, u.id, data.rules.movesPerTurn).keys()) { const [x, y] = k.split(",").map(Number) as [number, number]; add({ type: "move", unit: u.id, to: [x, y] }); }
+  out.push({ type: "end", unit: u.id });
+  return out;
+}
+
+const copy = (b: Battle): Battle => structuredClone(b);
+
+// How good a battle is for `team`, by a style: health (theirs and ours), energy, distance, and the blow coming.
+function score(b: Battle, data: CombatData, team: number, st: StyleDef): number {
+  if (b.winner !== null) return b.winner === team ? 100000 : -100000;
+  const mine = b.units.filter((u) => u.team === team && u.alive), foes = b.units.filter((u) => u.team !== team && u.alive);
+  let v = 0;
+  // a fight that drags on makes everyone keener to finish it (no stand-offs of two careful fighters)
+  const press = 1 + Math.max(0, b.round - 8) / 8;
+  for (const u of mine) v += st.caution * 100 * u.hp / u.d.maxHealth + st.energy * 25 * u.stamina / u.d.maxStamina;
+  for (const f of foes) v += press * st.aggression * 120 * (1 - f.hp / f.d.maxHealth) - 8 * f.stamina / f.d.maxStamina;
+  const E = data.rules.stamina;
+  for (const u of mine) {
+    const near = foes.map((f) => ({ f, d: walkSteps(b, u.x, u.y, f.x, f.y) })).sort((a, c) => a.d - c.d)[0];
+    if (!near) continue;
+    const d = Math.min(near.d, 30);
+    // where it wants to stand: a kiter anywhere from two tiles off to as far as its weapon reaches; others next to them
+    const off = st.kite && u.d.range > 1 ? (d < 2 ? 2 - d : d > u.d.range ? d - u.d.range : 0) : Math.max(0, d - 1);
+    v -= st.positioning * press * press * 6 * off;   // (grows quickly in a long stand-off: someone has to step in)
+    // a blow it would take on the enemy's next turn, standing here
+    for (const f of foes) {
+      const reach = dist(f.x, f.y, u.x, u.y) <= f.d.range;
+      if (reach && f.stamina >= E.attackCost) {
+        const dmg = Math.max(1, Math.round(f.d.attack * u.d.damageFactor * (u.defending ? data.rules.defend.damageMult : 1)));
+        v -= st.caution * 100 * dmg / u.d.maxHealth * 0.35;
+      }
+    }
+    // and one it could deal on its own next turn
+    for (const f of foes) {
+      if (dist(u.x, u.y, f.x, f.y) <= u.d.range && u.stamina >= E.attackCost) v += press * st.aggression * 100 * Math.min(f.hp, u.d.attack * f.d.damageFactor) / f.d.maxHealth * 0.35;
+    }
+  }
+  return v;
+}
+
+// The style's choice: every legal action tried, with the enemy's best answer when the style looks ahead.
+export function decide(b: Battle, data: CombatData): Action {
+  return rank(b, data)[0]?.a ?? { type: "end", unit: current(b).id };
+}
+// Every action with its value, best first (decide's reasoning, for tests and tuning).
+export function rank(b: Battle, data: CombatData): Array<{ a: Action; v: number }> {
+  const u = current(b), st = styleOf(u, data), team = u.team;
+  if (!data.styles) return [{ a: decideSimple(b, data), v: 0 }];
+  // hurt and carrying something that heals: heal (every style has its line)
+  const heal = u.carried.find((c) => (data.items[c.code]?.use?.heal ?? 0) > 0);
+  if (heal && u.hp < u.d.maxHealth * st.healAt && !check(b, data, { type: "item", unit: u.id, code: heal.code })) {
+    const kill = targets(b, u.id).some((t) => !check(b, data, { type: "attack", unit: u.id, target: t.id }) && preview(b, data, u.id, t.id).lethal);
+    if (!kill) return [{ a: { type: "item", unit: u.id, code: heal.code }, v: Infinity }];
+  }
+  const out: Array<{ a: Action; v: number }> = [];
+  for (const a of legalActions(b, data)) {
+    const after = copy(b);
+    apply(after, data, a);
+    let v: number;
+    // impatience: when nobody has landed a blow for a few rounds, a careful fighter stops waiting for the other to
+    // step in first (each thinking the other will is how two of them stare at each other for ever) and goes for it
+    const stalled = b.round - (b.lastHit ?? 1) >= 6;
+    if (st.lookahead && !stalled && after.winner === null && current(after).team !== team) {
+      // the enemy's answer: what a sensible fighter would do for itself (not simply the worst for us, which makes a
+      // fighter too timid to ever close in); then how that leaves us, by our own style
+      const them = current(after).team;
+      let reply: Battle | null = null, rv = -Infinity;
+      for (const r of legalActions(after, data)) {
+        const next = copy(after);
+        apply(next, data, r);
+        const x = score(next, data, them, FALLBACK);
+        if (x > rv) { rv = x; reply = next; }
+      }
+      v = score(reply ?? after, data, team, st);
+    } else v = score(after, data, team, st);
+    if (a.type === "end") v -= 3;   // (waiting only when nothing is better)
+    // bracing when nobody can reach you next turn is a wasted turn
+    if (a.type === "defend" && !b.units.some((f) => f.alive && f.team !== team && dist(f.x, f.y, u.x, u.y) <= f.d.range)) v -= 6 * (1 + Math.max(0, b.round - 8) / 8);
+    out.push({ a, v });
+  }
+  // best first; a stable sort keeps the listed order on a tie
+  return out.sort((x, y) => y.v - x.v);
 }

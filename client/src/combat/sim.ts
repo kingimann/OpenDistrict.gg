@@ -36,7 +36,18 @@ export interface Rules {
   defend: { damageMult: number; staminaRegen: number };
   statLevelCap: number;
 }
-export interface CombatData { rules: Rules; fists: WeaponDef & { label: string }; items: Record<string, ItemDef>; effects: Record<string, EffectDef> }
+// How an AI fights (combat.json styles; ai.ts): what it values when it weighs a move. aggression: hurting the enemy;
+// caution: its own health and not standing where it will be hit; energy: keeping its energy up; positioning: being at
+// its preferred distance (kite: as far as its weapon reaches, else next to them); lookahead: think of the enemy's best
+// answer before choosing (the smarter fighters); healAt: the share of health below which it heals.
+export interface StyleDef {
+  label: string; about: string; aggression: number; caution: number; energy: number; positioning: number;
+  kite?: boolean | undefined; lookahead: boolean; healAt: number;
+}
+export interface CombatData {
+  rules: Rules; fists: WeaponDef & { label: string }; items: Record<string, ItemDef>; effects: Record<string, EffectDef>;
+  styles?: Record<string, StyleDef> | undefined;
+}
 
 // What a unit brings to a battle: who it is, its stats (levels 1..100), what it wears and carries, its effects.
 export interface FighterSpec {
@@ -46,6 +57,7 @@ export interface FighterSpec {
   equipped: string[];                              // item codes worn or held (bonuses count only for these)
   carried: Array<{ code: string; qty: number }>;   // consumables in the pockets (each a usable action)
   effects: string[];                               // active effects (combat.json effects), e.g. starving
+  style?: string | undefined;                      // how an AI unit fights (combat.json styles; ai.ts)
   health?: number | undefined;                     // health at the start (the maximum when not given)
   at: [number, number];
 }
@@ -72,6 +84,7 @@ export interface Battle {
   size: number; blocked: boolean[]; units: Unit[];
   order: string[]; turn: number; round: number;
   winner: number | null; log: string[];
+  lastHit?: number | undefined;   // the round of the last blow that landed (the AI grows impatient without one)
 }
 
 export type Action =
@@ -289,8 +302,12 @@ export function check(b: Battle, data: CombatData, a: Action): string | null {
     // the turn
     if (u.moved > 0) return "you moved this turn: no resting";
     if (u.ap < data.rules.apPerTurn) return "resting takes your whole turn";
+    if (u.stamina >= u.d.maxStamina) return "you are not tired";
   } else if (a.type === "item") {
     if (!u.carried.some((c) => c.code === a.code && c.qty > 0)) return "not carrying that";
+    // nothing to gain from it now (full health for a bandage, full energy for a drink): not wasted
+    const use = data.items[a.code]?.use;
+    if (!((use?.heal ?? 0) > 0 && u.hp < u.d.maxHealth) && !((use?.stamina ?? 0) > 0 && u.stamina < u.d.maxStamina)) return "that would do nothing now";
   }
   return null;
 }
@@ -331,6 +348,7 @@ export function apply(b: Battle, data: CombatData, a: Action): BattleEvent[] {
     t.armour = p.armourAfter;
     t.hp = p.hpAfter;
     u.ap -= 1; u.attacks += 1;
+    b.lastHit = b.round;
     if (t.hp <= 0) { t.alive = false; t.defending = false; }
     ev.push({ t: "attack", unit: u.id, target: t.id, ability: u.d.ability, damage: p.damage, toArmour: p.toArmour, toHealth: p.toHealth, tired: p.tired, killed: !t.alive });
     const verb = u.d.abilityLabel.toLowerCase();
