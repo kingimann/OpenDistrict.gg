@@ -2,7 +2,7 @@
 // updates from the event stream. All game rules run on the server; this file only shows its answers, typed with the
 // messages generated from the OkayScript server.
 import { Room, roomsAvailable, guestId } from "./room.js";
-import { zonesNear, metresTo, type RaidZone } from "./raidzones.js";
+import { zonesNear, metresTo, RARITY, type RaidZone } from "./raidzones.js";
 import * as Api from "./api.js";
 import * as Email from "./emailauth.js";
 import { GameMap } from "./map.js";
@@ -2647,7 +2647,7 @@ function zoneActs(): void {
   if (!z) return;
   const at = map.characterAt(), d = at ? metresTo(at, [z.lon, z.lat]) : null, inside = d !== null && d <= z.radius;
   const hrs = Math.max(1, Math.round((z.ends - Date.now()) / 3600000));
-  $("pc-hours").textContent = `Raid zone · danger ${"★".repeat(z.danger)}${"☆".repeat(3 - z.danger)} · gone in ${hrs} h`;
+  $("pc-hours").textContent = `${RARITY[z.rarity].label} raid · danger ${"★".repeat(z.danger)}${"☆".repeat(3 - z.danger)} · gone in ${hrs} h`;
   $("pc-hours").className = "";
   $("pc-line").textContent = inside ? "You're in it. Streets, alleys and buildings to search; police on patrol. Get out with what you find."
     : `${d !== null ? distanceText(Math.max(0, d - z.radius)) + " to its edge. " : ""}Walk into the zone to raid it.`;
@@ -2658,7 +2658,7 @@ function zoneActs(): void {
 }
 map.onRaidZone((z) => {
   zoneOpen = z; placeOpen = null;
-  $("pc-icon").innerHTML = `<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="${z.danger >= 3 ? "#ff5c5c" : z.danger === 2 ? "#ffa046" : "#ffcd5a"}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v5c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg>`;
+  $("pc-icon").innerHTML = `<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="rgb(${RARITY[z.rarity].col.join(",")})" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v5c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg>`;
   $("pc-name").textContent = z.name;
   $("pc-kind").textContent = "Neighbourhood";
   zoneActs();
@@ -2720,7 +2720,7 @@ $("placecard").addEventListener("click", async (e) => {
   if (zt && z) {
     if (zt === "walk") { $("placecard").hidden = true; void openTravelSheet({ lon: z.lon, lat: z.lat, label: z.name }); return; }
     // the raid: the neighbourhood's streets and buildings (extraction.html?district=)
-    location.href = new URL(`extraction.html?district=${z.id}&name=${encodeURIComponent(z.name)}&danger=${z.danger}${zt === "party" ? "&party=1" : "&solo=1"}`, document.baseURI).href;
+    location.href = new URL(`extraction.html?district=${z.id}&name=${encodeURIComponent(z.name)}&danger=${z.danger}&rarity=${z.rarity}${zt === "party" ? "&party=1" : "&solo=1"}`, document.baseURI).href;
     return;
   }
   const t = (e.target as HTMLElement).closest<HTMLElement>("[data-place]");

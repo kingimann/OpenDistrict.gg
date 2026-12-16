@@ -9,12 +9,21 @@ export interface RaidZone {
   lon: number; lat: number;
   radius: number;        // metres (the outline wanders around it)
   danger: number;        // 1-3
+  rarity: Rarity;        // how rare (owner: "there should be very common to rare raids"): its size, danger and what is inside
   shape: number[];       // the outline: 16 radius factors around the centre
   ends: number;          // when it changes (ms since 1970)
 }
 
+export type Rarity = "common" | "uncommon" | "rare" | "legendary";
+// each tier: how likely (of 1000), its colour, its size (metres), its danger, the label on the map
+export const RARITY: Record<Rarity, { odds: number; col: [number, number, number]; size: [number, number]; danger: [number, number]; label: string }> = {
+  common: { odds: 540, col: [190, 198, 208], size: [200, 280], danger: [1, 1], label: "Common" },
+  uncommon: { odds: 290, col: [67, 209, 122], size: [260, 340], danger: [1, 2], label: "Uncommon" },
+  rare: { odds: 130, col: [74, 168, 255], size: [330, 420], danger: [2, 3], label: "Rare" },
+  legendary: { odds: 40, col: [243, 201, 105], size: [420, 520], danger: [3, 3], label: "Very rare" },
+};
 const CELL = 0.012;      // the grid (degrees of latitude; longitude scaled by the latitude): about 1.3 km
-const CHANCE = 5;        // one cell in this many has a zone
+const CHANCE = 3;        // one cell in this many has a zone
 const FIRST = ["Canal", "Iron", "Old", "North", "Dock", "Mill", "Rose", "Market", "Copper", "Station", "Harbour", "Ash", "Union", "King's", "Chapel", "Foundry"];
 const LAST = ["Quarter", "Yards", "Heights", "Row", "Flats", "Side", "Gardens", "Point", "Works", "Lanes", "Commons", "End"];
 
@@ -35,9 +44,12 @@ export function zonesNear(lon: number, lat: number, km = 3, now = Date.now()): R
     if (h % CHANCE !== 0) continue;
     const r = (x: number): number => (hash(h, x) % 1000) / 1000;
     const zlon = (i + 0.2 + r(1) * 0.6) * cl, zlat = (j + 0.2 + r(2) * 0.6) * CELL;
+    let roll = hash(h, 7) % 1000, rarity: Rarity = "common";
+    for (const t of ["common", "uncommon", "rare", "legendary"] as Rarity[]) { if (roll < RARITY[t].odds) { rarity = t; break; } roll -= RARITY[t].odds; }
+    const T = RARITY[rarity];
     out.push({
-      id: hash(i, j, day) % 2000000000, name: `${FIRST[hash(h, 3) % FIRST.length]} ${LAST[hash(h, 4) % LAST.length]}`,
-      lon: zlon, lat: zlat, radius: Math.round(280 + r(5) * 170), danger: 1 + (hash(h, 6) % 3),
+      id: hash(i, j, day) % 2000000000, name: `${FIRST[hash(h, 3) % FIRST.length]} ${LAST[hash(h, 4) % LAST.length]}`, rarity,
+      lon: zlon, lat: zlat, radius: Math.round(T.size[0] + r(5) * (T.size[1] - T.size[0])), danger: T.danger[0] + (hash(h, 6) % (T.danger[1] - T.danger[0] + 1)),
       shape: Array.from({ length: 16 }, (_, n) => 0.78 + r(10 + n) * 0.34), ends,
     });
   }

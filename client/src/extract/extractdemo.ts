@@ -33,7 +33,7 @@ async function main(): Promise<void> {
   const q = new URLSearchParams(location.search), exploreId = Number(q.get("explore") ?? 0);
   // raiding a neighbourhood (extraction.html?district=<zone id>&name=&danger=&solo|party): its streets and buildings
   const districtId = Number(q.get("district") ?? 0);
-  const district = districtId ? { id: districtId, name: (q.get("name") ?? "The district").slice(0, 40), danger: Math.max(1, Math.min(3, Number(q.get("danger") ?? 1) || 1)) } : null;
+  const district = districtId ? { id: districtId, name: (q.get("name") ?? "The district").slice(0, 40), danger: Math.max(1, Math.min(3, Number(q.get("danger") ?? 1) || 1)), rarity: (["common", "uncommon", "rare", "legendary"] as const).find((t) => t === q.get("rarity")) ?? "uncommon" } : null;
   const place = exploreId ? { id: exploreId, kind: (q.get("kind") ?? "shop").replace(/[^a-z]/g, ""), name: (q.get("name") ?? "A place").slice(0, 60), open: q.get("open") !== "0" } : null;
   const server = duel ? null : Api.signedIn() ? raidServer(name, level) : await mockRaidServer(name, { practice: false, mode: "raid" }).catch(() => null);   // (a guest: the same inventory, kept for the raid only)
   step("Scouting the yard…", 70);

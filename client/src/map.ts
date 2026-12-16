@@ -3,7 +3,7 @@
 // from the game server in tiles (the slippy-map grid), each tile one request, cached, so the map loads as the player
 // moves and old tiles are reused. Pan with a drag (with inertia), zoom with the wheel, a pinch, a double tap or +/-,
 // tap a building to select it.
-import type { RaidZone } from "./raidzones.js";
+import { RARITY, type RaidZone } from "./raidzones.js";
 import { getBlock, getPublic, post } from "./api.js";
 import { TILE, boundsOf, inRing, latToY, lonToX, project, tileBox, xToLon, yToLat, type Bounds } from "./geo.js";
 import { STREET_Z, Street, drawPerson, isVehicle, type Person, type TileInfo } from "./street.js";
@@ -1189,7 +1189,7 @@ export class GameMap {
       const cx = this.sx(lonToX(z.lon)), cy = this.sy(latToY(z.lat));
       const rpx = Math.abs(this.sx(lonToX(z.lon + z.radius / (111320 * Math.cos(z.lat * Math.PI / 180)))) - cx);
       if (cx < -rpx - 40 || cy < -rpx - 40 || cx > this.width + rpx + 40 || cy > this.height + rpx + 40) continue;
-      const col = z.danger >= 3 ? [255, 92, 92] : z.danger === 2 ? [255, 160, 70] : [255, 205, 90];
+      const col = RARITY[z.rarity].col, big = z.rarity === "legendary" ? 1.8 : z.rarity === "rare" ? 1.3 : 1;
       const rgba = (a: number): string => `rgba(${col[0]},${col[1]},${col[2]},${a})`;
       // the outline: a wandering ring through its 16 radius factors (a smooth closed curve)
       const pts = z.shape.map((f, n) => { const a = (n / z.shape.length) * Math.PI * 2; return [cx + Math.cos(a) * rpx * f, cy + Math.sin(a) * rpx * f * 0.92] as [number, number]; });
@@ -1203,7 +1203,7 @@ export class GameMap {
       const g = ctx.createRadialGradient(cx, cy, rpx * 0.1, cx, cy, rpx * 1.1);
       g.addColorStop(0, rgba(0.06)); g.addColorStop(0.7, rgba(0.14)); g.addColorStop(1, rgba(0.26));
       ctx.fillStyle = g; ctx.fill();
-      ctx.shadowColor = rgba(0.9); ctx.shadowBlur = 14 + pulse * 10;
+      ctx.shadowColor = rgba(0.9); ctx.shadowBlur = (14 + pulse * 10) * big;
       ctx.lineWidth = 2.5; ctx.setLineDash([10, 7]); ctx.lineDashOffset = -now / 60; ctx.strokeStyle = rgba(0.75 + pulse * 0.25); ctx.stroke();
       ctx.restore();
       // its name and danger, on a frosted chip
@@ -1211,12 +1211,12 @@ export class GameMap {
         const label = `${z.name}`, stars = "★".repeat(z.danger) + "☆".repeat(3 - z.danger);
         ctx.save();
         ctx.font = "700 13px Inter, 'Segoe UI', system-ui, sans-serif";
-        const w = Math.max(ctx.measureText(label).width, 70) + 26;
+        const w = Math.max(ctx.measureText(label).width, 128) + 26;
         ctx.fillStyle = "rgba(20,26,36,.78)"; ctx.strokeStyle = rgba(0.8); ctx.lineWidth = 1;
         ctx.beginPath(); ctx.roundRect(cx - w / 2, cy - 26, w, 42, 12); ctx.fill(); ctx.stroke();
         ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.fillText(label, cx, cy - 8);
         const n = this.zoneCount.get(z.id);
-        ctx.font = "700 11px Inter, 'Segoe UI', system-ui, sans-serif"; ctx.fillStyle = rgba(1); ctx.fillText(`${stars}  ·  ${n === undefined ? "RAID ZONE" : `👥 ${n} INSIDE`}`, cx, cy + 9);
+        ctx.font = "700 11px Inter, 'Segoe UI', system-ui, sans-serif"; ctx.fillStyle = rgba(1); ctx.fillText(`${RARITY[z.rarity].label.toUpperCase()} ${stars}  ·  ${n === undefined ? "RAID" : `👥 ${n}`}`, cx, cy + 9);
         ctx.restore();
       }
       this.zoneDrawn.push({ x: cx, y: cy, r: rpx, zone: z });

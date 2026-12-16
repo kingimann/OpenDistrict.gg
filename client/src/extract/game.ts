@@ -247,8 +247,11 @@ const hasSecret = (): boolean => placeSeed() % 10 < 7;
 // four buildings you can walk into (their insides: the place blueprints above), police on the streets, a passer-by
 // with a favour, a hidden stash. Its stash spots share out the server's 44 by kind (cars on the street, crates and bags
 // in the alleys, each inside's own), so it is a raid on the server like the yard: what you carry out is yours.
-export interface DistrictRef { id: number; name: string; danger: number }
+export interface DistrictRef { id: number; name: string; danger: number; rarity?: "common" | "uncommon" | "rare" | "legendary" }
 let DISTRICT: DistrictRef = { id: 0, name: "", danger: 1 };
+// what a zone's rarity gives inside: buildings you can walk into, alley stashes, the hidden stash's odds (of 10)
+const D_TIER = { common: { inside: 2, alley: 8, secret: 3 }, uncommon: { inside: 3, alley: 12, secret: 5 }, rare: { inside: 4, alley: 16, secret: 8 }, legendary: { inside: 4, alley: 16, secret: 10 } };
+const dTier = (): typeof D_TIER.common => D_TIER[DISTRICT.rarity ?? "uncommon"];
 const districtSeed = (): number => (DISTRICT.id * 2246822519) >>> 0;
 type Spot = [number, number, StashKind, string, { x: number; y: number; w: number; d: number }?];
 const SCENE: { spots: Spot[]; guards: Array<[number, number]>; rooms: Room[]; npc: { x: number; y: number; who: string; role: string; lines: Blueprint["lines"] } | null } = { spots: [], guards: [], rooms: [], npc: null };
@@ -543,13 +546,15 @@ function buildDistrict(objs: Obj[], add: (x: number, y: number, w: number, d: nu
   const put = (id: string, cx: number, cy: number, w: number, d: number, h: number, extra: Partial<Obj> = {}): void => add(cx - w / 2, cy - d / 2, w, d, "prop", { prop: id, ph: h, ...extra });
   // the hidden stash first (a safe, in an alley corner), when this neighbourhood has one
   const secretAt: [number, number] = [[2.2, 2.4], [41.6, 2.6], [2.4, 41.4], [41.4, 41.6]][districtSeed() % 4] as [number, number];
-  const secret = districtSeed() % 10 < 7 && take("safe", secretAt[0], secretAt[1], "hidden stash");
+  const secret = districtSeed() % 10 < dTier().secret && take("safe", secretAt[0], secretAt[1], "hidden stash");
   // buildings; the four you can walk into get a door on the street side and an inside off to the east
   SCENE.rooms = []; SCENE.guards = [];
   let ri = 0;
+  // (fewer buildings to walk into in a common zone: which ones, by the zone)
+  const enter = D_BUILD.filter((q) => q[7]).map((q) => q[0]).sort((a, b) => ((districtSeed() ^ a.length * 2654435761) >>> 0) % 7 - ((districtSeed() ^ b.length * 2654435761) >>> 0) % 7).slice(0, dTier().inside);
   for (const [id, w, d, h, cx, cy, front, inside] of D_BUILD) {
     put(id, cx, cy, w, d, h, { fade: true });
-    if (!inside) continue;
+    if (!inside || !enter.includes(id)) continue;
     const bp = blueprintOf(inside), rx = 62, ry = 2 + ri * 14, outside: [number, number] = [cx, front === "s" ? cy + d / 2 + 0.55 : cy - d / 2 - 0.55];
     const rm: Room = { name: id.replace(/^city\.|^district\.|-rear$/g, "").replace(/_/g, " "), x: rx, y: ry, w: bp.w, d: bp.d, floor: bp.floor, wall: "#5b6472", outside,
       inside: [bp.door, bp.d - 1.2], exit: [bp.door, bp.d - 0.4], lights: [[bp.w / 2, bp.d / 2]], things: [], spots: [] };
@@ -578,8 +583,8 @@ function buildDistrict(objs: Obj[], add: (x: number, y: number, w: number, d: nu
   }
   // the alleys behind the buildings: skips, crates and bags to search
   for (const [x, y] of [[4, 9.5], [12, 10.5], [30, 9.5], [38, 10.5], [6, 36], [14, 37.5], [31, 36.5], [39, 38]] as Array<[number, number]>) add(x - 1, y - 0.6, 2, 1.2, "skip");
-  for (const [k, x, y] of [["crate", 7, 6], ["crate", 15, 7], ["crate", 33, 6], ["crate", 40.5, 7], ["crate", 3, 37.6], ["crate", 17, 39.5], ["crate", 34, 39], ["crate", 41, 36.6],
-    ["bag", 9.5, 9], ["bag", 35.5, 11.6], ["bag", 10, 40.2], ["bag", 28, 40], ["toolbox", 27.6, 8], ["toolbox", 16, 34.6], ["locker", 42.2, 12], ["locker", 2, 12.4]] as Array<[string, number, number]>) take(k, x, y);
+  for (const [k, x, y] of ([["crate", 7, 6], ["crate", 15, 7], ["crate", 33, 6], ["crate", 40.5, 7], ["crate", 3, 37.6], ["crate", 17, 39.5], ["crate", 34, 39], ["crate", 41, 36.6],
+    ["bag", 9.5, 9], ["bag", 35.5, 11.6], ["bag", 10, 40.2], ["bag", 28, 40], ["toolbox", 27.6, 8], ["toolbox", 16, 34.6], ["locker", 42.2, 12], ["locker", 2, 12.4]] as Array<[string, number, number]>).slice(0, dTier().alley)) take(k, x, y);
   // the street: lamps at the corners, trees along the pavements, a bus stop, benches, a hydrant
   for (const [x, y] of [[18.6, 18.6], [25.4, 18.6], [18.6, 25.4], [25.4, 25.4], [9, 18.7], [34, 25.3], [18.7, 34], [25.3, 9]] as Array<[number, number]>) add(x - 0.12, y - 0.12, 0.24, 0.24, "lamp", { round: true });
   for (const [x, y] of [[2, 18.8], [16, 18.8], [28, 18.8], [41, 18.8], [2, 25.2], [41, 25.2], [18.8, 4], [25.2, 40]] as Array<[number, number]>) put(r0() < 0.5 ? "city.oak" : "city.maple", x, y, 0.66, 0.66, 5);
@@ -3148,6 +3153,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   (root as HTMLElement & { waves?: () => unknown }).waves = () => ({ wave, cash, kills, waveLeft, breakT, weapon: weapon.id, kit: { ...kit }, builds: builds.map((b) => ({ kind: b.kind, hp: b.hp })), alive: zs.filter((z) => z.state !== "dead").length, hp });   // (tests)
   (root as HTMLElement & { skipBreak?: () => void }).skipBreak = () => { if (breakT > 0) breakT = 0.01; };   // (tests)
   (root as HTMLElement & { calm?: () => void }).calm = () => { for (let i = zs.length - 1; i >= 0; i--) if (zs[i]!.state !== "dead") zs.splice(i, 1); respawnT = -1e9; };   // (tests)
+  (root as HTMLElement & { scene?: () => unknown }).scene = () => ({ map: MAP, district: DISTRICT, rooms: SCENE.rooms.map((r) => r.name), doors: doors.length, guards: zs.filter((z) => z.guard).length, stashes: stashes.filter((q) => q.x > 0 && q.x < N + 40).length });   // (tests)
   (root as HTMLElement & { killAll?: () => void }).killAll = () => { for (const z of zs) if (z.state !== "dead") { z.hp = 0; z.state = "dead"; z.t = 0; } };   // (tests)
   (root as HTMLElement & { zombieAt?: (x: number, y: number) => void }).zombieAt = (x, y) => { zs.push({ id: ++zid, x, y, hp: ZZ.hp, row: 0, walked: 0, state: "wander", t: 9, cd: 0, dir: [0, 0], kb: { x: 0, y: 0, t: 0 }, hitT: -9, stuckT: 0, lx: x, ly: y }); };   // (tests)
   // (tests) every stash and way out reachable on foot from the start; stashes not inside anything
