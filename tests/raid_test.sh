@@ -39,7 +39,7 @@ mine() { PSQL "SELECT count(*) FROM inv_items i JOIN inventories v ON v.id = i.i
 
 R=$(raid '{"action":"start"}')
 RID=$(echo "$R" | jq .raid)
-ok "$(echo "$R" | jq -c '[.state, (.stashes | length), .seconds, ([.stashes[].count] | min >= 2), ([.stashes[].count] | max <= 4)]')" '["on",18,360,true,true]' "a raid: 18 stashes, 2 to 4 things each"
+ok "$(echo "$R" | jq -c '[.state, (.stashes | length), .seconds, ([.stashes[].count] | min >= 2), ([.stashes[].count] | max <= 4)]')" '["on",44,360,true,true]' "a raid: 44 stashes (yard, cars, rooms; 087), 2 to 4 things each"
 ok "$(raid '{"action":"start"}' | jq .raid)" "$RID" "starting again answers the same raid"
 STASH=$(echo "$R" | jq '.stashes[3].inv')   # the first safe
 O=$(inv open "{\"inv\":$STASH}")
@@ -53,6 +53,13 @@ ok "$(inv drop "{\"slot\":$SLOT}" | jq -r .error)" "that is from your raid: keep
 OTHER=$(curl -sS -XPOST $B/api/inv/open -H "$J" -H "Authorization: Bearer $(reg raider2)" -d "{\"inv\":$STASH}" | jq -r .error)
 ok "$OTHER" "that is not there any more" "nobody else can open your stashes"
 
+ok "$(echo "$R" | jq -c '[.stashes[18].kind, .stashes[24].kind, .stashes[32].kind]')" '["car","shelf","desk"]' "cars, shelves and desks to search (087)"
+B1=$(raid "{\"action\":\"body\",\"raid\":$RID,\"zombie\":7}")
+ok "$(echo "$B1" | jq '.count >= 1 and .count <= 3')|$(raid "{\"action\":\"body\",\"raid\":$RID,\"zombie\":7}" | jq .inv)" "true|$(echo "$B1" | jq .inv)" "a zombie's body: 1 to 3 things, the same stash when asked again"
+ok "$(inv open "{\"inv\":$(echo "$B1" | jq .inv)}" | jq -r '.other.label')" "Body" "a body opens with the ordinary inventory"
+PSQL "UPDATE settings SET value = '2' WHERE key = 'raid.bodies_max'" >/dev/null
+raid "{\"action\":\"body\",\"raid\":$RID,\"zombie\":8}" >/dev/null
+ok "$(raid "{\"action\":\"body\",\"raid\":$RID,\"zombie\":9}" | jq -r .error)" "you have searched enough bodies for one raid" "only so many bodies a raid (raid.bodies_max)"
 E=$(raid "{\"action\":\"end\",\"raid\":$RID,\"out\":true}")
 ok "$(echo "$E" | jq -c '[.state, (.finds | length)]')" "[\"out\",$N]" "getting out lists the finds"
 ok "$(inv open "{\"inv\":$STASH}" | jq -r .error)" "that is not there any more" "the stashes are gone after the raid"
@@ -72,7 +79,11 @@ ok "$(echo "$L" | jq -r .state)|$(finds)|$(mine)" "lost|0|$((BEFORE2 - N2))" "no
 R3=$(raid '{"action":"start"}'); R3ID=$(echo "$R3" | jq .raid)
 PSQL "UPDATE raids SET ends_at = now() - interval '1 minute' WHERE id = $R3ID" >/dev/null
 inv me '{}' >/dev/null
-ok "$(PSQL "SELECT state FROM raids WHERE id = $R3ID")" "lost" "a raid left past its clock is lost when the inventory is next used"
+ok "$(PSQL "SELECT state FROM raids WHERE id = $R3ID")|$(PSQL "SELECT count(*) FROM inv_items i JOIN inventories v ON v.id = i.inventory_id WHERE v.player_id = $P AND i.kind NOT LIKE 'phone\_%' AND i.kind NOT IN ('debit_card', 'credit_card')")" "lost|0" "a raid left past its clock: out of time, everything lost (087)"
+PSQL "INSERT INTO inv_items (inventory_id, slot, kind, qty) SELECT id, 0, 'water', 1 FROM inventories WHERE player_id = $P" >/dev/null
+R5=$(raid '{"action":"start"}'); R5ID=$(echo "$R5" | jq .raid)
+PSQL "UPDATE raids SET ends_at = now() - interval '1 minute' WHERE id = $R5ID" >/dev/null
+ok "$(raid "{\"action\":\"end\",\"raid\":$R5ID,\"out\":true}" | jq -r .state)|$(PSQL "SELECT count(*) FROM inv_items i JOIN inventories v ON v.id = i.inventory_id WHERE v.player_id = $P AND i.kind = 'water'")" "dead|0" "claiming to get out after the clock: dead, everything lost"
 
 R4=$(raid '{"action":"start"}'); R4ID=$(echo "$R4" | jq .raid)
 inv take "{\"inv\":$(echo "$R4" | jq '.stashes[1].inv')}" >/dev/null

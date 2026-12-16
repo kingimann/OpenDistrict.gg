@@ -36,17 +36,20 @@ const ME_HP = 100;
 const PUNCH = { cooldown: 0.45, reach: 1.2, arc: 1.2, damage: 22, shove: 1.3, impact: 0.13 };
 
 type Kind = "wall" | "fence" | "warehouse" | "container" | "car" | "crates" | "barrel" | "pallet" | "skip" | "lamp" | "tyres" | "forklift" | "drums"
-  | "office" | "tank" | "boxcar" | "dock" | "generator" | "shed" | "bollard";
-interface Obj { x: number; y: number; w: number; d: number; kind: Kind; col?: string; seed: number; car?: string | null; round?: boolean; solid: boolean; tall?: boolean }
+  | "office" | "tank" | "boxcar" | "dock" | "generator" | "shed" | "bollard" | "iwall" | "rack" | "bench" | "desk" | "cabinet" | "plant";
+interface Obj { x: number; y: number; w: number; d: number; kind: Kind; col?: string; seed: number; car?: string | null; round?: boolean; solid: boolean; tall?: boolean; low?: boolean; enter?: boolean }
 type Rarity = "common" | "uncommon" | "rare" | "epic";
 interface Item { id: number; label: string; value: number; kg: number; icon: string; rarity: Rarity }
-interface Stash { id: number; x: number; y: number; kind: "crate" | "locker" | "bag" | "safe" | "toolbox"; label: string; items: Item[]; revealed: number }
+type StashKind = "crate" | "locker" | "bag" | "safe" | "toolbox" | "car" | "shelf" | "desk" | "cabinet";
+const STASH_KINDS: StashKind[] = ["crate", "locker", "bag", "safe", "toolbox", "car", "shelf", "desk", "cabinet"];
+// box: what you search it at (a car: the whole car), else a small box at (x, y)
+interface Stash { id: number; x: number; y: number; kind: StashKind; label: string; items: Item[]; revealed: number; box?: { x: number; y: number; w: number; d: number } | undefined }
 interface Zone { x: number; y: number; r: number; name: string }
 
 const RARITY: Record<Rarity, { col: string; label: string }> = {
   common: { col: "#9aa0a6", label: "Common" }, uncommon: { col: "#5fd08a", label: "Uncommon" }, rare: { col: "#4aa3ff", label: "Rare" }, epic: { col: "#b07cff", label: "Epic" },
 };
-const POOL: Record<Stash["kind"], Array<Omit<Item, "id">>> = {
+const POOL: Record<StashKind | "zombie", Array<Omit<Item, "id">>> = {
   crate: [{ label: "Copper wire", value: 40, kg: 3, icon: "🧵", rarity: "common" }, { label: "Spark plugs", value: 25, kg: 0.5, icon: "🔩", rarity: "common" },
     { label: "Power drill", value: 85, kg: 2.5, icon: "🛠️", rarity: "uncommon" }, { label: "Bottle of water", value: 2, kg: 0.6, icon: "💧", rarity: "common" },
     { label: "Car battery", value: 120, kg: 14, icon: "🔋", rarity: "uncommon" }, { label: "Duct tape", value: 6, kg: 0.3, icon: "🩶", rarity: "common" }],
@@ -58,6 +61,16 @@ const POOL: Record<Stash["kind"], Array<Omit<Item, "id">>> = {
     { label: "Energy bar", value: 4, kg: 0.1, icon: "🍫", rarity: "common" }, { label: "Cash", value: 40, kg: 0.05, icon: "💵", rarity: "common" }, { label: "Sunglasses", value: 25, kg: 0.1, icon: "🕶️", rarity: "common" }],
   safe: [{ label: "Gold bars", value: 700, kg: 12, icon: "🧈", rarity: "epic" }, { label: "Gold necklace", value: 260, kg: 0.2, icon: "📿", rarity: "rare" },
     { label: "Cash bundle", value: 400, kg: 1, icon: "💰", rarity: "rare" }, { label: "Laptop", value: 220, kg: 2, icon: "💻", rarity: "rare" }, { label: "Diamond ring", value: 900, kg: 0.05, icon: "💍", rarity: "epic" }],
+  car: [{ label: "Wallet", value: 45, kg: 0.2, icon: "👛", rarity: "common" }, { label: "Sunglasses", value: 25, kg: 0.1, icon: "🕶️", rarity: "common" },
+    { label: "Car battery", value: 120, kg: 14, icon: "🔋", rarity: "uncommon" }, { label: "Cash", value: 60, kg: 0.05, icon: "💵", rarity: "uncommon" }, { label: "Headphones", value: 60, kg: 0.3, icon: "🎧", rarity: "uncommon" }],
+  shelf: [{ label: "Copper wire", value: 40, kg: 3, icon: "🧵", rarity: "common" }, { label: "Power drill", value: 85, kg: 2.5, icon: "🛠️", rarity: "uncommon" },
+    { label: "Wrench set", value: 70, kg: 4, icon: "🔧", rarity: "uncommon" }, { label: "Angle grinder", value: 160, kg: 3, icon: "⚙️", rarity: "rare" }, { label: "Spark plugs", value: 25, kg: 0.5, icon: "🔩", rarity: "common" }],
+  desk: [{ label: "Laptop", value: 220, kg: 2, icon: "💻", rarity: "rare" }, { label: "Wallet", value: 45, kg: 0.2, icon: "👛", rarity: "common" },
+    { label: "Keycard", value: 300, kg: 0.05, icon: "💳", rarity: "rare" }, { label: "Headphones", value: 60, kg: 0.3, icon: "🎧", rarity: "uncommon" }],
+  zombie: [{ label: "Wallet", value: 45, kg: 0.2, icon: "👛", rarity: "common" }, { label: "Wristwatch", value: 120, kg: 0.1, icon: "⌚", rarity: "uncommon" },
+    { label: "Cash", value: 40, kg: 0.05, icon: "💵", rarity: "common" }, { label: "Work gloves", value: 8, kg: 0.2, icon: "🧤", rarity: "common" }, { label: "Keycard", value: 300, kg: 0.05, icon: "💳", rarity: "rare" }],
+  cabinet: [{ label: "Cash", value: 90, kg: 0.1, icon: "💵", rarity: "uncommon" }, { label: "Keycard", value: 300, kg: 0.05, icon: "💳", rarity: "rare" },
+    { label: "Gold necklace", value: 260, kg: 0.2, icon: "📿", rarity: "rare" }, { label: "Cash bundle", value: 400, kg: 1, icon: "💰", rarity: "rare" }],
 };
 const kgText = (kg: number): string => (kg < 1 ? `${Math.round(kg * 1000)} g` : `${Math.round(kg * 10) / 10} kg`);
 // how fast the load lets you go (a share of your speed), and whether you can sprint
@@ -85,20 +98,69 @@ const SPOTS: Array<[number, number, Stash["kind"], string]> = [
   [7.5, 28.2, "bag", "Holdall"], [29.0, 35.4, "toolbox", "Toolbox"], [25.4, 29.9, "safe", "Safe"], [36.2, 35.0, "crate", "Crate"],
   [12.5, 42.4, "bag", "Holdall"], [42.9, 25.0, "locker", "Locker"],
 ];
+// cars you can search (glovebox and boot): their bays in the car park (as buildYard lays them out)
+const CAR_SPOTS: Array<[number, number]> = [[23, 0], [23, 2], [30, 1], [30, 4], [37, 0], [37, 3]];
+// Rooms: the inside of a building or container you can walk into, placed off to the east of the yard (x >= 60). Walls:
+// tall at the back, low at the front (so you see in). outside: where you stand at its door in the yard; inside: where
+// you come in; exit: the door back out; things: what is in it (relative); spots: its stashes (relative).
+interface Room { name: string; x: number; y: number; w: number; d: number; floor: string; wall: string; outside: [number, number]; outBack?: number;
+  inside: [number, number]; exit: [number, number]; from?: string; lights: Array<[number, number]>;
+  things: Array<[Kind, number, number, number, number, Partial<Obj>?]>; spots: Array<[number, number, StashKind, string]> }
+const ROOMS: Room[] = [
+  { name: "warehouse", x: 60, y: 2, w: 12, d: 9, floor: "concrete", wall: "#5d6670", outside: [3.9, 8.45], inside: [1.5, 8.2], exit: [1.5, 8.6], lights: [[3, 3], [9, 3], [6, 7]],
+    things: [["rack", 0.4, 0.3, 4, 0.8], ["rack", 5.2, 0.3, 4, 0.8], ["rack", 0.4, 3.2, 0.8, 3.5], ["crates", 6, 4, 0.9, 0.9], ["crates", 7.2, 4.2, 0.9, 0.9], ["pallet", 4, 5.5, 1.2, 1.2], ["forklift", 9.8, 4, 1.2, 2.2], ["barrel", 11, 7.6, 0.7, 0.7, { round: true }]],
+    spots: [[2.4, 1.45, "shelf", "Shelves"], [7.2, 1.45, "shelf", "Shelves"], [6.5, 5.3, "crate", "Crate"], [11.4, 1.2, "locker", "Locker"]] },
+  { name: "workshop", x: 60, y: 15, w: 10, d: 8, floor: "concrete", wall: "#566158", outside: [3.83, 15.45], inside: [1.5, 7.2], exit: [1.5, 7.6], lights: [[3, 3], [7, 4]],
+    things: [["bench", 0.3, 0.3, 4, 0.8], ["car", 5.5, 2.5, 3.6, 1.8], ["tyres", 0.5, 4, 0.9, 0.9, { round: true }], ["drums", 8.3, 0.4, 1.4, 0.8], ["generator", 3, 5.6, 1.6, 1]],
+    spots: [[1.5, 1.45, "toolbox", "Toolbox"], [3.6, 1.45, "toolbox", "Toolbox"], [9.4, 6.8, "locker", "Locker"], [7.3, 3.4, "car", "Car"]] },
+  { name: "office", x: 60, y: 27, w: 10, d: 8, floor: "carpet", wall: "#4b5563", outside: [28, 29.45], outBack: 0.4, inside: [5, 7.2], exit: [5, 7.6], lights: [[2.5, 2.5], [7.5, 2.5], [5, 5.5]],
+    things: [["desk", 1, 1.2, 1.6, 0.8], ["desk", 4.2, 1.2, 1.6, 0.8], ["desk", 7.4, 1.2, 1.6, 0.8], ["desk", 1, 4.2, 1.6, 0.8], ["cabinet", 9.1, 3.5, 0.6, 1.6], ["cabinet", 0.2, 6.2, 1.6, 0.6], ["plant", 8.8, 6.8, 0.6, 0.6, { round: true }]],
+    spots: [[1.8, 2.35, "desk", "Desk"], [5.0, 2.35, "desk", "Desk"], [8.6, 4.3, "cabinet", "Filing cabinet"], [8.6, 0.5, "safe", "Safe"]] },
+  { name: "security booth", x: 60, y: 39, w: 4, d: 4, floor: "carpet", wall: "#3f4a5a", outside: [19.3, 1.75], outBack: 0, inside: [3.2, 3.2], exit: [3.6, 3.6], lights: [[2, 2]],
+    things: [["desk", 0.3, 0.3, 1.8, 0.8], ["cabinet", 3.2, 0.3, 0.6, 1.2]],
+    spots: [[1.2, 1.45, "desk", "Desk"], [3.4, 1.9, "locker", "Locker"]] },
+  { name: "container", x: 66, y: 39, w: 6, d: 2.4, floor: "wood", wall: "#c08a2c", outside: [40.6, 3.6], outBack: 0, inside: [5.3, 1.8], exit: [5.75, 1.8], from: "36.6,3", lights: [[3, 1.2]],
+    things: [["crates", 0.2, 0.15, 0.9, 0.9], ["crates", 1.2, 0.15, 0.9, 0.9], ["pallet", 3.2, 0.15, 1.2, 1.0]],
+    spots: [[2.65, 0.45, "crate", "Crate"], [4.9, 0.45, "bag", "Holdall"]] },
+  { name: "container", x: 66, y: 43, w: 6, d: 2.4, floor: "wood", wall: "#2f6b8f", outside: [40.6, 12.0], outBack: 0, inside: [5.3, 1.8], exit: [5.75, 1.8], from: "36.6,11.4", lights: [[3, 1.2]],
+    things: [["crates", 0.2, 0.15, 0.9, 0.9], ["drums", 1.3, 0.15, 1.4, 0.8]],
+    spots: [[3.2, 0.45, "crate", "Crate"], [4.4, 0.45, "crate", "Crate"]] },
+  { name: "trailer", x: 66, y: 47, w: 6, d: 2.4, floor: "wood", wall: "#d6d1c4", outside: [35.05, 34.5], outBack: 0.1, inside: [5.3, 1.8], exit: [5.75, 1.8], lights: [[3, 1.2]],
+    things: [["rack", 0.2, 0.15, 3, 0.6], ["pallet", 4.2, 0.15, 1.2, 1.0]],
+    spots: [[1.6, 1.05, "shelf", "Shelves"], [3.7, 0.45, "crate", "Crate"]] },
+];
+const rectDist = (b: { x: number; y: number; w: number; d: number }, x: number, y: number): number => Math.hypot(Math.max(b.x - x, 0, x - (b.x + b.w)), Math.max(b.y - y, 0, y - (b.y + b.d)));
+const roomAt = (x: number, y: number): Room | null => (x < N + 4 ? null : ROOMS.find((r) => x >= r.x - 0.5 && x <= r.x + r.w + 0.5 && y >= r.y - 0.5 && y <= r.y + r.d + 0.5) ?? null);
+interface Door { x: number; y: number; to: [number, number]; label: string }
+// every stash spot in the server's order (086 raid_spots 1-18, then 087's: the cars, then each room's)
+function allSpots(): Array<[number, number, StashKind, string, { x: number; y: number; w: number; d: number }?]> {
+  const out: Array<[number, number, StashKind, string, { x: number; y: number; w: number; d: number }?]> = SPOTS.map((q) => [...q]);
+  for (const [y, k] of CAR_SPOTS) { const x = 2.3 + k! * 2.9; out.push([x + 0.9, y! + 1.7, "car", "Car", { x, y: y!, w: 1.8, d: 3.4 }]); }
+  for (const rm of ROOMS) for (const [ox, oy, k, l] of rm.spots) {
+    if (k === "car") { const c = rm.things.find((t) => t[0] === "car")!; out.push([rm.x + c[1] + c[3] / 2, rm.y + c[2] + c[4] / 2, "car", l, { x: rm.x + c[1], y: rm.y + c[2], w: c[3], d: c[4] }]); }
+    else out.push([rm.x + ox, rm.y + oy, k, l]);
+  }
+  return out;
+}
 const ROAD_EW: [number, number] = [16.5, 19.5], ROAD_NS: [number, number] = [18.5, 21.5], RAIL_Y = 14.8;
 const inYard = (x: number, y: number): boolean => x >= 22.5 && y <= 13.8;      // the container yard's gravel
 const inLot = (x: number, y: number): boolean => x <= 17.2 && y >= 21;         // the car park
 // what the ground is at a tile: the street outside, the roads, gravel, the car park's tarmac, concrete slabs
 const shadeCol = (hex: string): string => { const n = parseInt(hex.slice(1), 16); const f = (v: number): string => Math.min(255, Math.round(v * 0.82 + 20)).toString(16).padStart(2, "0"); return `#${f(n >> 16)}${f((n >> 8) & 255)}${f(n & 255)}`; };
-function groundAt(x: number, y: number): string {
+function groundAt(x: number, y: number): string | null {
   const v = (x * 7 + y * 13) % 5 === 0, alt = (x + y) % 2 === 1;
+  if (x >= N + 4) {
+    const rm = ROOMS.find((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.d);
+    if (!rm) return null;
+    return rm.floor === "carpet" ? (alt ? "#3a3f4a" : "#3d4250") : rm.floor === "wood" ? (y % 2 ? "#5a4030" : "#634634") : (v ? "#4a4d52" : alt ? "#43464b" : "#46494e");
+  }
   if (x < 0 || y < 0 || x >= N || y >= N) return x < -2 || y < -2 || x >= N + 2 || y >= N + 2 ? (alt ? "#1c211c" : "#1f241e") : (alt ? "#2a2c2f" : "#2c2e31");
   if ((y >= ROAD_EW[0] && y < ROAD_EW[1]) || (x >= ROAD_NS[0] && x < ROAD_NS[1])) return v ? "#2f3134" : alt ? "#2a2c2f" : "#2c2e31";
   if (inYard(x, y)) return v ? "#4a463f" : alt ? "#3f3b35" : "#433f38";
   if (inLot(x, y)) return v ? "#303236" : alt ? "#2d2f33" : "#2f3135";
   return v ? "#3a3d40" : alt ? "#33363a" : "#36393d";
 }
-function buildYard(seed: number): { objs: Obj[]; stashes: Stash[]; zones: Zone[]; spawn: [number, number]; decor: Decor[] } {
+function buildYard(seed: number): { objs: Obj[]; stashes: Stash[]; zones: Zone[]; spawn: [number, number]; decor: Decor[]; doors: Door[] } {
   const objs: Obj[] = [];
   let s = 1;
   const add = (x: number, y: number, w: number, d: number, kind: Kind, extra: Partial<Obj> = {}): void => { objs.push({ x, y, w, d, kind, seed: s++, solid: true, ...extra }); };
@@ -147,7 +209,18 @@ function buildYard(seed: number): { objs: Obj[]; stashes: Stash[]; zones: Zone[]
     return { id: id++, x, y, kind, label, items, revealed: 0 };
   };
   // a guest's yard has half the stashes (the server's raid fills them all)
-  const stashes: Stash[] = SPOTS.map(([x, y, k, l], i) => { const st = stash(x, y, k, l); if (i % 2) st.items = []; return st; });
+  // the inside of the buildings and containers you can walk into: rooms of their own, laid out away from the yard
+  const doors: Door[] = [];
+  for (const rm of ROOMS) {
+    const { x, y, w, d } = rm;
+    add(x, y - 0.2, w, 0.2, "iwall", { col: rm.wall }); add(x - 0.2, y - 0.2, 0.2, d + 0.2, "iwall", { col: rm.wall });
+    add(x - 0.2, y + d, w + 0.4, 0.2, "iwall", { col: rm.wall, low: true }); add(x + w, y - 0.2, 0.2, d + 0.2, "iwall", { col: rm.wall, low: true });
+    for (const [k, ox, oy, ow, od, extra] of rm.things) add(x + ox, y + oy, ow, od, k, extra ?? {});
+    doors.push({ x: rm.outside[0], y: rm.outside[1], to: [x + rm.inside[0], y + rm.inside[1]], label: `Go into the ${rm.name}` });
+    doors.push({ x: x + rm.exit[0], y: y + rm.exit[1], to: [rm.outside[0], rm.outside[1] + (rm.outBack ?? 0.35)], label: "Go back out" });
+  }
+  for (const o of objs) if (o.kind === "container" && ROOMS.some((rm) => rm.from === `${o.x},${o.y}`)) o.enter = true;
+  const stashes: Stash[] = allSpots().map(([x, y, k, l, b], i) => { const st = stash(x, y, k, l); if (b) st.box = b; if (i % 2 && i < 18) st.items = []; return st; });
   const zones: Zone[] = [{ x: 21.5, y: 1.2, r: 1.6, name: "North gate" }, { x: 1.2, y: 31, r: 1.5, name: "Fence hole" }, { x: N - 1.2, y: RAIL_Y, r: 1.5, name: "Rail tunnel" }];
   const decor: Decor[] = [];
   const kinds = ["puddle", "crack", "weed", "oil", "crack", "weed", "litter", "litter"] as const;
@@ -158,7 +231,7 @@ function buildYard(seed: number): { objs: Obj[]; stashes: Stash[]; zones: Zone[]
   for (let k = 0; k < 8; k++) decor.push({ x: ROAD_NS[0] + 0.4 + r() * 2.2, y: 2 + r() * (N - 4), kind: "skid", s: -(0.6 + r() * 0.8) });
   for (const [x, y, d] of [[8, 17.3, 1], [33, 18.7, 3], [19.3, 8, 2], [20.7, 30, 4]]) decor.push({ x: x!, y: y!, kind: "arrow", s: d! });
   for (let k = 0; k < 60; k++) { const t = r() * N, side = Math.floor(r() * 4); decor.push({ x: side === 0 ? t : side === 1 ? 0.5 + r() * 0.4 : side === 2 ? t : N - 0.6 - r() * 0.3, y: side === 0 ? 0.5 + r() * 0.4 : side === 2 ? N - 0.6 - r() * 0.3 : t, kind: "weed", s: 0.5 + r() * 0.7 }); }
-  return { objs, stashes, zones, spawn: [41.6, 42.3], decor };
+  return { objs, stashes, zones, spawn: [41.6, 42.3], decor, doors };
 }
 
 // The raid on the server (086), signed in: the server rolls every stash, a stash opens in the game's own inventory
@@ -177,16 +250,19 @@ export interface RaidServer {
   onStash(f: (inv: number, count: number) => void): void;
   end(raid: number, out: boolean, died?: boolean): Promise<RaidEnd>;
   cash(raid: number, sell: number[]): Promise<{ line: string; cash: number }>;
+  body(raid: number, zombie: number): Promise<{ inv: number; count: number }>;   // a fallen zombie's pockets (087)
   icon(code: string): string;              // an inventory icon (svg)
 }
 export interface ExtractHooks { look: KianLook; name: string; onClose(): void; onDone?(result: { extracted: boolean; loot: Item[] }): void; server?: RaidServer | null }
-const SEARCH_S = 1.2;          // searching a stash before it opens (on the server raid)
+const SEARCH_S = 1.2;
+const FIND_R = 8, FLARE_R = 15;   // you have found the way out within FIND_R; its flare shows within FLARE_R
+const BODY_S = 90;             // a fallen zombie lies this long (search its pockets)          // searching a stash before it opens (on the server raid)
 
 export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(): void; ready: Promise<void> } {
   injectStyles();
-  const { objs, stashes, zones, spawn, decor } = buildYard(Math.floor(Math.random() * 2 ** 31));
+  const { objs, stashes, zones, spawn, decor, doors } = buildYard(Math.floor(Math.random() * 2 ** 31));
   const solids = objs.filter((o) => o.solid && o.w > 0.01 && o.d > 0.01);
-  const stashBox = (st: Stash): { x: number; y: number; w: number; d: number } => ({ x: st.x - 0.3, y: st.y - 0.25, w: 0.6, d: 0.5 });
+  const stashBox = (st: Stash): { x: number; y: number; w: number; d: number } => st.box ?? ({ x: st.x - 0.3, y: st.y - 0.25, w: 0.6, d: 0.5 });
 
   // ---- collision: the player's circle pushed out of every box and circle it overlaps (it slides along them)
   function resolve(px: number, py: number, rad = R): [number, number] {
@@ -208,7 +284,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         } else pushOut(o);
       }
       for (const st of stashes) pushOut(stashBox(st));
-      x = Math.max(rad, Math.min(N - rad, x)); y = Math.max(rad, Math.min(N - rad, y));
+      const rm = roomAt(px, py);
+      if (rm) { x = Math.max(rm.x + rad, Math.min(rm.x + rm.w - rad, x)); y = Math.max(rm.y + rad, Math.min(rm.y + rm.d - rad, y)); }
+      else { x = Math.max(rad, Math.min(N - rad, x)); y = Math.max(rad, Math.min(N - rad, y)); }
     }
     return [x, y];
   }
@@ -222,7 +300,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     <div class="xr-bag" id="xr-bag"></div>
     <div class="xr-compass" id="xr-compass"></div>
     <div class="xr-prompt" id="xr-prompt" hidden></div>
-    <div class="xr-help${hooks.server ? " top" : ""}" id="xr-help">WASD or arrows to move · Shift to sprint · E to search · left click to punch · reach a green zone to get out</div>
+    <div class="xr-help${hooks.server ? " top" : ""}" id="xr-help">WASD or arrows to move · Shift to sprint · E to search · left click to punch · find the way out before the clock runs out</div>
     <div class="xr-loot" id="xr-loot" hidden></div>
     <div class="xr-stick" id="xr-stick"><i></i></div><button type="button" class="xr-use" id="xr-use">E</button><button type="button" class="xr-fist" id="xr-fist" aria-label="Punch">👊</button>
     <div class="xr-hp" id="xr-hp"><span>Health</span><div><i></i></div><b></b></div><canvas class="xr-mini" id="xr-mini" width="150" height="150"></canvas>
@@ -239,7 +317,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   let face = 0;   // the row the punch faces
   const kb = { x: 0, y: 0, t: 0 };   // being shoved: a push that fades over kb.t seconds
   interface Zed { id: number; x: number; y: number; hp: number; row: number; walked: number; state: "wander" | "chase" | "windup" | "stunned" | "dead";
-    t: number; cd: number; dir: [number, number]; kb: { x: number; y: number; t: number }; hitT: number; stuckT: number; lx: number; ly: number }
+    t: number; cd: number; dir: [number, number]; kb: { x: number; y: number; t: number }; hitT: number; stuckT: number; lx: number; ly: number; body?: Stash }
   const zs: Zed[] = [];
   let zid = 0, respawnT = 0;
   const zr = rng(Math.floor(Math.random() * 2 ** 31));
@@ -259,11 +337,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const srvStash = new Map<Stash, { inv: number; count: number }>(), searched = new Set<Stash>();
   let searching: { st: Stash; t: number } | null = null;
   const startRaid = srv ? srv.start().then((r) => {
-    raidId = r.raid; clock = r.left;
+    raidId = r.raid; clock = r.left; pickExit(r.seed);
     stashes.forEach((st, i) => {
       const q = r.stashes.find((x) => x.n === i + 1);
       st.items = []; st.revealed = 0;
-      if (q) { st.kind = (["crate", "locker", "bag", "safe", "toolbox"].includes(q.kind) ? q.kind : "crate") as Stash["kind"]; st.label = q.label; srvStash.set(st, { inv: q.inv, count: q.count }); }
+      if (q) { st.kind = (STASH_KINDS.includes(q.kind as StashKind) ? q.kind : "crate") as StashKind; st.label = q.label; srvStash.set(st, { inv: q.inv, count: q.count }); }
     });
     srv!.onStash((inv, count) => { for (const [, v] of srvStash) if (v.inv === inv) v.count = count; });
   }).catch(() => { srv = null; }) : Promise.resolve();
@@ -322,11 +400,61 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const emptyStash = (s: Stash): boolean => (srv ? (srvStash.get(s)?.count ?? 0) === 0 : s.items.length === 0);
   const nearStash = (): Stash | null => {
     let best: Stash | null = null, bd = REACH;
-    for (const s of stashes) if (!emptyStash(s)) { const d = Math.hypot(s.x - me.x, s.y - me.y) - 0.3; if (d < bd) { bd = d; best = s; } }
+    for (const s of stashes) if (!emptyStash(s)) { const b = stashBox(s), d = rectDist(b, me.x, me.y) + 0.35; if (d < bd) { bd = d; best = s; } }
     return best;
   };
+  // a door in reach (into a building or a container, or back out)
+  const nearDoor = (): Door | null => {
+    let best: Door | null = null, bd = 0.95;
+    for (const d of doors) { const q = Math.hypot(d.x - me.x, d.y - me.y); if (q < bd) { bd = q; best = d; } }
+    return best;
+  };
+  // a fallen zombie in reach whose pockets are not known to be empty
+  const bodyOf = (z: Zed): Stash => (z.body ??= { id: 100000 + z.id, x: z.x, y: z.y, kind: "bag", label: "Body", items: [], revealed: 0 });
+  const nearBody = (): Zed | null => {
+    let best: Zed | null = null, bd = 1.1;
+    for (const z of zs) {
+      if (z.state !== "dead" || z.t < 0.8) continue;
+      if (z.body && ((srv && srvStash.has(z.body) && srvStash.get(z.body)!.count === 0) || (!srv && z.body.revealed >= 0 && z.body.items.length === 0 && localSeen.has(z.body)))) continue;
+      const q = Math.hypot(z.x - me.x, z.y - me.y); if (q < bd) { bd = q; best = z; }
+    }
+    return best;
+  };
+  const localSeen = new Set<Stash>();
+  const bodyLoot = (st: Stash): void => {
+    if (localSeen.has(st)) return;
+    localSeen.add(st);
+    const pool = POOL.zombie, n = 1 + Math.floor(zr() * 3);
+    for (let k = 0; k < n; k++) st.items.push({ ...pool[Math.floor(zr() * pool.length)]!, id: 200000 + st.id * 10 + k });
+  };
+  let fadeT = -9;
+  // the way out (owner: "make it hard to find extraction point"): one of the exits is open each raid, the others are
+  // shut; nothing points at it until you have seen it yourself (within FIND_R); its flare shows from a little further
+  let timedOut = false, found = false;
+  function pickExit(seed: number): void { const keep = zones[Math.abs(seed) % zones.length]!; zones.splice(0, zones.length, keep); }
+  pickExit(Math.floor(Math.random() * 1000));
+  function goThrough(d: Door): void {
+    [me.x, me.y] = resolve(d.to[0], d.to[1]);
+    fadeT = performance.now() / 1000; play("open");
+    if (open) closeLoot();
+    if (srv?.isOpen()) srv.close();
+    searching = null;
+  }
   function use(): void {
     if (over) return;
+    {
+      const d = nearDoor(), st = nearStash();
+      if (d && !open && !srv?.isOpen() && (!st || Math.hypot(d.x - me.x, d.y - me.y) <= rectDist(stashBox(st), me.x, me.y) + 0.35)) { goThrough(d); return; }
+    }
+    {
+      const zb = nearBody();
+      if (zb && !nearStash() && !open && !srv?.isOpen() && !searching) {
+        const st = bodyOf(zb);
+        if (srv) { if (srvStash.has(st)) void srv.open(srvStash.get(st)!.inv); else { searching = { st, t: 0 }; play("open"); } }
+        else { bodyLoot(st); open = { st, t: 0 }; play("open"); drawLoot(); }
+        return;
+      }
+    }
     if (srv) {
       if (srv.isOpen()) { srv.close(); return; }
       if (searching) return;
@@ -399,7 +527,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   function step(dt: number): void {
     if (over) return;
     clock -= dt;
-    if (clock <= 0) { clock = 0; finish(false); return; }
+    if (clock <= 0) { clock = 0; timedOut = true; finish(false, true); return; }   // (owner: "if time runs out they die. and lose everything")
     let sx = 0, sy = 0;
     if (keys.has("w") || keys.has("arrowup")) sy -= 1;
     if (keys.has("s") || keys.has("arrowdown")) sy += 1;
@@ -436,7 +564,15 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     } else me.sprinting = false;
     if (searching) {
       searching.t += dt;
-      if (searching.t >= SEARCH_S) { const st = searching.st; searching = null; searched.add(st); play("click"); void srv?.open(srvStash.get(st)!.inv); }
+      if (searching.t >= SEARCH_S) {
+        const st = searching.st; searching = null; searched.add(st); play("click");
+        const zb = zs.find((z) => z.body === st);
+        if (zb && srv && !srvStash.has(st)) {
+          // a body: the server rolls what was in its pockets, then it opens like any stash
+          void srv.body(raidId, zb.id).then((r) => { srvStash.set(st, { inv: r.inv, count: r.count }); if (r.count) void srv?.open(r.inv); else flash("Nothing on this one."); })
+            .catch((e: unknown) => flash(e instanceof Error ? e.message : String(e)));
+        } else if (srvStash.has(st)) void srv?.open(srvStash.get(st)!.inv);
+      }
     }
     if (open) {
       const s = open.st;
@@ -506,7 +642,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       if (d < Z.r + R && d > 1e-4) { const push = Z.r + R - d; [a.x, a.y] = resolve(a.x - dx / d * push, a.y - dy / d * push, Z.r); }
     }
     // the dead fade away; a new one turns up now and then, far from you, while there are fewer than Z.count
-    for (let i = zs.length - 1; i >= 0; i--) if (zs[i]!.state === "dead" && zs[i]!.t > 4) zs.splice(i, 1);
+    for (let i = zs.length - 1; i >= 0; i--) if (zs[i]!.state === "dead" && zs[i]!.t > BODY_S) zs.splice(i, 1);   // (the body lies a while: search it)
     if (zs.filter((z) => z.state !== "dead").length < Z.count) { respawnT += dt; if (respawnT >= Z.respawnS) { respawnT = 0; spawnZed([me.x, me.y]); } }
     void now;
   }
@@ -577,12 +713,16 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     TW = Math.max(54, Math.min(96, Math.min(W, H * 1.6) / 11));
     setView(TW, TW / 2, TW * 0.56, W / 2 - (me.x - me.y) * TW / 2, H * 0.56 - (me.x + me.y) * TW / 4);
   }
-  const near = (x: number, y: number, pad = 3): boolean => Math.abs(x - me.x) + Math.abs(y - me.y) < 17 + pad;
+  const near = (x: number, y: number, pad = 3): boolean => {
+    const rm = roomAt(me.x, me.y);
+    if (rm) return x >= rm.x - 1 && x <= rm.x + rm.w + 1 && y >= rm.y - 1 && y <= rm.y + rm.d + 1;
+    return x < N + 4 && Math.abs(x - me.x) + Math.abs(y - me.y) < 17 + pad;
+  };
 
   // back to front: a is behind b when its footprint ends before b's starts along x or along y (ties by the middle)
   interface Drawn { x0: number; y0: number; x1: number; y1: number; draw: () => void; tall?: boolean; h?: number }
   // how tall each kind stands (tiles): what can hide you
-  const HEIGHT: Partial<Record<Kind, number>> = { warehouse: 3.2, office: 4.6, container: 1.3, tank: 2.8, boxcar: 1.9, shed: 2.3, wall: 1.6, fence: 2, forklift: 1.7, lamp: 3.4, car: 1.1, crates: 1.2, skip: 0.9, dock: 0.9, generator: 1, drums: 0.9, tyres: 0.9, barrel: 0.9, pallet: 0.75 };
+  const HEIGHT: Partial<Record<Kind, number>> = { iwall: 2.6, rack: 2.2, bench: 0.9, desk: 0.8, cabinet: 1.4, plant: 1.2, warehouse: 3.2, office: 4.6, container: 1.3, tank: 2.8, boxcar: 1.9, shed: 2.3, wall: 1.6, fence: 2, forklift: 1.7, lamp: 3.4, car: 1.1, crates: 1.2, skip: 0.9, dock: 0.9, generator: 1, drums: 0.9, tyres: 0.9, barrel: 0.9, pallet: 0.75 };
   // whether a thing's picture (its footprint raised to its height) covers a screen rectangle
   function overlapsScreen(i: Drawn, sx0: number, sy0: number, sx1: number, sy1: number): boolean {
     const h = i.h ?? 0;
@@ -618,7 +758,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     // the ground: tarmac slabs, painted lines and bays, cracks, puddles, oil, weeds
     // (outside the yard: the street and the verge, so the edge is not a void)
     const x0 = Math.floor(me.x - 16), x1 = Math.ceil(me.x + 16), y0 = Math.floor(me.y - 16), y1 = Math.ceil(me.y + 16);
-    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (near(x, y)) ft(ctx, x, y, x + 1, y + 1, 0, groundAt(x, y));
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (near(x, y)) { const g = groundAt(x, y); if (g) ft(ctx, x, y, x + 1, y + 1, 0, g); }
     // the roads' edges and middle lines, the car park's bays, zebra lines at the crossing, the rail line
     const seg = (a: number, b: number, c: number, d: number, col: string, w: number, dash = 0): void => {
       if (!near((a + c) / 2, (b + d) / 2, Math.abs(c - a) + Math.abs(d - b))) return;
@@ -676,8 +816,21 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       g.addColorStop(0, "rgba(255,210,140,.16)"); g.addColorStop(1, "rgba(255,210,140,0)");
       ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(px, py, TW * rad * 0.7, TW * rad * 0.35, 0, 0, Math.PI * 2); ctx.fill();
     }
+    // strip lights inside the rooms (cold white)
+    for (const rm of ROOMS) for (const [ox, oy] of rm.lights) {
+      if (!near(rm.x + ox, rm.y + oy)) continue;
+      const [px, py] = P(rm.x + ox, rm.y + oy), g = ctx.createRadialGradient(px, py, 0, px, py, TW * 2.2);
+      const fl = (Math.floor(now / 90) * 7 + ox) % 41 === 0 ? 0.4 : 1;
+      g.addColorStop(0, `rgba(200,225,255,${0.2 * fl})`); g.addColorStop(1, "rgba(200,225,255,0)");
+      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(px, py, TW * 2.2, TW * 1.1, 0, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.restore();
     for (const z of zones) {
+      const zd = Math.hypot(z.x - me.x, z.y - me.y);
+      if (zd < FIND_R && !roomAt(me.x, me.y)) found = true;
+      if (zd > FLARE_R) continue;
+      // a green flare smoking above it: what you spot from a distance
+      { const [sx, sy] = P(z.x, z.y, 0); for (let k = 0; k < 6; k++) { const t2 = (now / 1400 + k / 6) % 1; ctx.fillStyle = `rgba(90,255,150,${0.22 * (1 - t2)})`; ctx.beginPath(); ctx.arc(sx + Math.sin(t2 * 6 + k) * 6, sy - t2 * TW * 3, 6 + t2 * 14, 0, Math.PI * 2); ctx.fill(); } }
       const pulse = 0.5 + 0.5 * Math.sin(now / 300);
       ctx.beginPath();
       for (let k = 0; k <= 32; k++) { const a = k / 32 * Math.PI * 2; const [px, py] = P(z.x + Math.cos(a) * z.r, z.y + Math.sin(a) * z.r); if (k) ctx.lineTo(px, py); else ctx.moveTo(px, py); }
@@ -692,7 +845,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const h = (HEIGHT[o.kind] ?? 1) * (o.tall ? 2 : 1);
       items.push({ x0: o.x, y0: o.y, x1: o.x + o.w, y1: o.y + o.d, draw: () => drawObj(o, now), tall: h >= 1.25 && o.kind !== "lamp", h });
     }
-    for (const s of stashes) if (near(s.x, s.y)) { const b = stashBox(s); items.push({ x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.d, draw: () => drawStash(s, now) }); }
+    for (const s of stashes) if (near(s.x, s.y) && s.kind !== "car") { const b = stashBox(s); items.push({ x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.d, draw: () => drawStash(s, now) }); }
     const meItem: Drawn = { x0: me.x - 0.2, y0: me.y - 0.2, x1: me.x + 0.2, y1: me.y + 0.2, draw: () => drawMe(now) };
     items.push(meItem);
     for (const z of zs) if (near(z.x, z.y)) items.push({ x0: z.x - 0.2, y0: z.y - 0.2, x1: z.x + 0.2, y1: z.y + 0.2, draw: () => drawZed(z, now) });
@@ -705,6 +858,12 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       ctx.save(); ctx.globalAlpha = 0.38; drawMe(now); ctx.restore();
       ctx.save(); ctx.strokeStyle = "rgba(255,210,122,.7)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(mpx, mpy, TW * 0.26, TW * 0.13, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
     }
+    // the cars you can search: a glint over the roof, the search ring
+    for (const s of stashes) if (s.kind === "car" && near(s.x, s.y)) {
+      const empty = emptyStash(s), [gx, gy] = P(s.x, s.y, 1.5);
+      if (srv && searching?.st === s) { const f = Math.min(1, searching.t / SEARCH_S); ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.5)"; ctx.beginPath(); ctx.arc(gx, gy, 11, 0, Math.PI * 2); ctx.stroke(); ctx.strokeStyle = "#ffd27a"; ctx.beginPath(); ctx.arc(gx, gy, 11, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); ctx.stroke(); }
+      else if (!empty && !(srv ? searched.has(s) : s.revealed)) { const gl = 0.5 + 0.5 * Math.sin(now / 250 + s.id); ctx.fillStyle = `rgba(255,230,140,${0.4 + 0.5 * gl})`; ctx.beginPath(); ctx.arc(gx, gy, 3 + gl * 2, 0, Math.PI * 2); ctx.fill(); }
+    }
     // numbers that float up off a blow
     const tn = now / 1000;
     for (let i = floats.length - 1; i >= 0; i--) {
@@ -714,7 +873,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       ctx.globalAlpha = 1 - age / 0.9; ctx.font = `900 ${Math.max(13, TW * 0.22)}px system-ui`; ctx.textAlign = "center"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(0,0,0,.7)";
       ctx.strokeText(f.text, fx2, fy2); ctx.fillStyle = f.col; ctx.fillText(f.text, fx2, fy2); ctx.globalAlpha = 1;
     }
-    for (const z of zones) { const [lx, ly] = P(z.x, z.y, 1.9); label(lx, ly, inZone?.z === z ? `Extracting… ${Math.ceil(EXTRACT_S - inZone.t)}` : `EXTRACT · ${z.name}`, "#5dff9a"); }
+    for (const z of zones) if (Math.hypot(z.x - me.x, z.y - me.y) < FIND_R + 2) { const [lx, ly] = P(z.x, z.y, 1.9); label(lx, ly, inZone?.z === z ? `Extracting… ${Math.ceil(EXTRACT_S - inZone.t)}` : `EXTRACT · ${z.name}`, "#5dff9a"); }
     const [mx, my] = P(me.x, me.y, 0.8), dark = ctx.createRadialGradient(mx, my, TW * 2.4, mx, my, TW * 8);
     dark.addColorStop(0, "rgba(5,7,12,0)"); dark.addColorStop(1, "rgba(5,7,12,.8)");
     ctx.fillStyle = dark; ctx.fillRect(0, 0, W, H);
@@ -725,6 +884,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.7);
       g.addColorStop(0, "rgba(180,20,20,0)"); g.addColorStop(1, `rgba(180,20,20,${a})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     }
+    const fd = tn - fadeT;
+    if (fd >= 0 && fd < 0.4) { ctx.fillStyle = `rgba(0,0,0,${1 - fd / 0.4})`; ctx.fillRect(0, 0, W, H); }
     drawHp(); drawMini();
     hud();
     if (srv) drawBag();
@@ -835,6 +996,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
             faceText("x", x1 + 0.004, y1 - 0.3, z + 1.1, `OWCU ${1000 + (o.seed * 37) % 9000}`, 0.2, "rgba(255,255,255,.55)", 700);
           }
           if ((o.seed + lv) % 3 === 0) ft(ctx, o.x + o.w * 0.2, o.y + o.d * 0.2, o.x + o.w * 0.45, o.y + o.d * 0.6, z + 1.301, "rgba(120,60,30,.35)");   // rust
+        }
+        // one you can walk into: its doors stand open, a dim light inside
+        if (o.enter) {
+          if (along) { fx(ctx, x1 + 0.005, o.y + 0.08, y1 - 0.08, 0.06, 1.18, "#0d0e10"); fx(ctx, x1 + 0.006, o.y + 0.25, o.y + 0.45, 0.06, 0.5, "rgba(255,210,140,.18)"); }
+          else { fy(ctx, y1 + 0.005, o.x + 0.08, x1 - 0.08, 0.06, 1.18, "#0d0e10"); fy(ctx, y1 + 0.006, o.x + 0.25, o.x + 0.5, 0.06, 0.5, "rgba(255,210,140,.18)"); }
         }
         return;
       }
@@ -970,6 +1136,63 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         return;
       }
       case "bollard": cyl(ctx, o.x + o.w / 2, o.y + o.d / 2, 0.11, 0, 0.8, "#d9a62c"); cyl(ctx, o.x + o.w / 2, o.y + o.d / 2, 0.115, 0.55, 0.65, "#1d1f22"); disc(ctx, o.x + o.w / 2, o.y + o.d / 2, 0.8, 0.11, "#e8b23a"); return;
+      case "iwall": {
+        // inside walls: tall at the back, a low sill at the front so you see in
+        const h = o.low ? 0.3 : 2.6, col = o.col ?? "#5d6670";
+        T(col, h, 0, { side: shadeCol(col), front: shadeCol(shadeCol(col)) });
+        if (!o.low) {
+          if (o.w > o.d) { for (let u = o.x + 0.25; u < x1; u += 0.25) fy(ctx, y1 + 0.001, u, u + 0.03, 0.2, 2.5, "rgba(0,0,0,.08)"); fy(ctx, y1 + 0.002, o.x, x1, 0, 0.18, "rgba(0,0,0,.25)"); }
+          else { for (let u = o.y + 0.25; u < y1; u += 0.25) fx(ctx, x1 + 0.001, u, u + 0.03, 0.2, 2.5, "rgba(0,0,0,.08)"); fx(ctx, x1 + 0.002, o.y, y1, 0, 0.18, "rgba(0,0,0,.25)"); }
+        }
+        return;
+      }
+      case "rack": {
+        // shelving: four uprights, three shelves of boxes
+        const H = 2.2;
+        for (const [ux, uy] of [[o.x, o.y], [x1 - 0.08, o.y], [o.x, y1 - 0.08], [x1 - 0.08, y1 - 0.08]] as Array<[number, number]>) B(ux, uy, 0.08, 0.08, H, 0, "#d06a2c");
+        for (const z of [0.15, 0.85, 1.55]) {
+          B(o.x, o.y, o.w, o.d, 0.06, z, "#3a6aa0");
+          const along = o.w > o.d, L = along ? o.w : o.d;
+          for (let k = 0; k + 0.6 < L; k += 0.75) {
+            const c = ["#b98a52", "#c79a60", "#8a6234", "#d6d1c4"][(o.seed + k * 4 + z * 10) % 4 | 0]!;
+            if (((o.seed * 3 + k * 7 + z * 5) | 0) % 5 === 0) continue;
+            if (along) B(o.x + k + 0.08, o.y + 0.1, 0.55, o.d - 0.2, 0.45, z + 0.06, c); else B(o.x + 0.1, o.y + k + 0.08, o.w - 0.2, 0.55, 0.45, z + 0.06, c);
+          }
+        }
+        return;
+      }
+      case "bench": {
+        B(o.x, o.y, o.w, o.d, 0.08, 0.82, "#8a6234");
+        for (const [ux, uy] of [[o.x + 0.05, o.y + 0.05], [x1 - 0.13, o.y + 0.05], [o.x + 0.05, y1 - 0.13], [x1 - 0.13, y1 - 0.13]] as Array<[number, number]>) B(ux, uy, 0.08, 0.08, 0.82, 0, "#3a3d42");
+        B(o.x + 0.3, o.y + 0.15, 0.6, 0.4, 0.15, 0.9, "#b33a2c"); B(o.x + 1.5, o.y + 0.2, 0.3, 0.3, 0.3, 0.9, "#6d7378");   // a vice, a tool case
+        fy(ctx, o.y + 0.002, o.x + 0.2, x1 - 0.2, 1.2, 2.2, "#2a2d31");   // the pegboard on the wall behind
+        for (let k = 0; k < 8; k++) fy(ctx, o.y + 0.003, o.x + 0.4 + k * 0.45, o.x + 0.5 + k * 0.45, 1.5 + (k % 3) * 0.2, 1.9 + (k % 3) * 0.2, "#9aa0a6");
+        return;
+      }
+      case "desk": {
+        B(o.x, o.y, o.w, o.d, 0.06, 0.74, "#6b4a2a");
+        B(o.x + 0.05, o.y + 0.05, 0.4, o.d - 0.1, 0.74, 0, "#5a3e24");
+        B(x1 - 0.1, o.y + 0.05, 0.05, o.d - 0.1, 0.74, 0, "#3a2a1a");
+        B(o.x + o.w * 0.45, o.y + 0.1, 0.5, 0.06, 0.38, 0.8, "#1d1f22");   // a monitor
+        fy(ctx, o.y + 0.161, o.x + o.w * 0.45 + 0.04, o.x + o.w * 0.45 + 0.46, 0.84, 1.14, "#4aa3ff");
+        B(o.x + o.w * 0.3, o.y + 0.35, 0.4, 0.15, 0.02, 0.8, "#2a2a2a");
+        return;
+      }
+      case "cabinet": {
+        T("#7c8288", 1.4);
+        const along = o.w > o.d, n = Math.max(1, Math.round((along ? o.w : o.d) / 0.55));
+        for (let k = 0; k < n; k++) for (let dz = 0; dz < 3; dz++) {
+          if (along) { fy(ctx, y1 + 0.002, o.x + k * o.w / n + 0.04, o.x + (k + 1) * o.w / n - 0.04, 0.1 + dz * 0.43, 0.48 + dz * 0.43, "#6d7378"); fy(ctx, y1 + 0.003, o.x + (k + 0.4) * o.w / n, o.x + (k + 0.6) * o.w / n, 0.4 + dz * 0.43, 0.43 + dz * 0.43, "#c9ccd0"); }
+          else { fx(ctx, x1 + 0.002, o.y + k * o.d / n + 0.04, o.y + (k + 1) * o.d / n - 0.04, 0.1 + dz * 0.43, 0.48 + dz * 0.43, "#5f656b"); fx(ctx, x1 + 0.003, o.y + (k + 0.4) * o.d / n, o.y + (k + 0.6) * o.d / n, 0.4 + dz * 0.43, 0.43 + dz * 0.43, "#c9ccd0"); }
+        }
+        return;
+      }
+      case "plant": {
+        const cx = o.x + o.w / 2, cy = o.y + o.d / 2;
+        cyl(ctx, cx, cy, 0.22, 0, 0.45, "#8a5a3a");
+        for (let k = 0; k < 7; k++) { const a = k * 0.9; line(ctx, [P(cx, cy, 0.45), P(cx + Math.cos(a) * 0.3, cy + Math.sin(a) * 0.3, 1.1 + (k % 3) * 0.12)], "#3f7a4a", 4); }
+        return;
+      }
       case "lamp": {
         const cx = o.x + o.w / 2, cy = o.y + o.d / 2;
         cyl(ctx, cx, cy, 0.12, 0, 0.25, "#4a4e54");
@@ -990,8 +1213,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   }
   function drawStash(s: Stash, now: number): void {
     const b = stashBox(s);
-    const col = s.kind === "safe" ? "#4a4f57" : s.kind === "locker" ? "#5b6f86" : s.kind === "bag" ? "#3b4a2f" : s.kind === "toolbox" ? "#b33a2c" : "#8a6234";
-    const h = s.kind === "locker" ? 1.5 : s.kind === "safe" ? 0.8 : s.kind === "bag" ? 0.35 : s.kind === "toolbox" ? 0.4 : 0.6;
+    const col = s.kind === "safe" ? "#4a4f57" : s.kind === "locker" ? "#5b6f86" : s.kind === "bag" ? "#3b4a2f" : s.kind === "toolbox" ? "#b33a2c"
+      : s.kind === "shelf" ? "#3a6aa0" : s.kind === "desk" ? "#5a3e24" : s.kind === "cabinet" ? "#8a9096" : "#8a6234";
+    const h = s.kind === "locker" ? 1.5 : s.kind === "safe" ? 0.8 : s.kind === "bag" ? 0.35 : s.kind === "toolbox" ? 0.4 : s.kind === "shelf" ? 0.35 : s.kind === "desk" ? 0.7 : s.kind === "cabinet" ? 1.2 : 0.6;
     const empty = emptyStash(s);
     box(ctx, { x: b.x, y: b.y, w: b.w, d: b.d, h, top: empty ? "#3a3a3a" : col } as Thing);
     if (srv && searching?.st === s) {
@@ -1041,7 +1265,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   }
   function drawZed(z: Zed, now: number): void {
     const [px, py] = P(z.x, z.y), t = now / 1000;
-    const fade = z.state === "dead" ? Math.max(0, 1 - Math.max(0, z.t - 2.5) / 1.5) : 1;
+    const fade = z.state === "dead" ? Math.max(0, 1 - Math.max(0, z.t - (BODY_S - 2)) / 2) : 1;
     ctx.save(); ctx.globalAlpha = fade;
     ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.22, TW * 0.11, 0, 0, Math.PI * 2); ctx.fill();
     const h = TW * 0.56 * 1.9, moving = z.state === "chase" || (z.state === "wander" && (z.dir[0] || z.dir[1]) !== 0);
@@ -1049,6 +1273,14 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const shake = z.state === "windup" ? Math.sin(t * 60) * 2 : 0;
     figure(zspr, px + shake, py, h, z.row, moving, z.walked * 0.7, now, z.state === "windup" ? (Z.windup - z.t) * 0.6 : -1,
       z.state === "dead" ? z.t : -1, t - z.hitT, true);
+    if (z.state === "dead" && z.body && searching?.st === z.body) {
+      const [gx, gy] = P(z.x, z.y, 0.9), f = Math.min(1, searching.t / SEARCH_S);
+      ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.5)"; ctx.beginPath(); ctx.arc(gx, gy, 11, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = "#ffd27a"; ctx.beginPath(); ctx.arc(gx, gy, 11, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); ctx.stroke();
+    } else if (z.state === "dead" && z.t > 0.8 && !(z.body && srvStash.get(z.body)?.count === 0)) {
+      const [gx, gy] = P(z.x, z.y, 0.7), gl = 0.5 + 0.5 * Math.sin(now / 250 + z.id);
+      ctx.fillStyle = `rgba(255,230,140,${0.3 + 0.4 * gl})`; ctx.beginPath(); ctx.arc(gx, gy, 2.5 + gl * 1.5, 0, Math.PI * 2); ctx.fill();
+    }
     if (z.state === "windup") { ctx.fillStyle = "#ff5a4e"; ctx.font = `900 ${Math.max(14, TW * 0.26)}px system-ui`; ctx.textAlign = "center"; ctx.fillText("!", px, py - h - 6); }
     else if (z.state === "chase") { ctx.fillStyle = "rgba(255,90,78,.8)"; ctx.beginPath(); ctx.arc(px, py - h - 8, 3, 0, Math.PI * 2); ctx.fill(); }
     if (z.state !== "dead" && z.hp < Z.hp) { const w = TW * 0.5; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(px - w / 2, py - h - 2, w, 4); ctx.fillStyle = "#e0584c"; ctx.fillRect(px - w / 2, py - h - 2, w * z.hp / Z.hp, 4); }
@@ -1086,22 +1318,29 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         if (o.round) { b.beginPath(); b.arc((o.x + o.w / 2) * S, (o.y + o.d / 2) * S, Math.max(1, o.w / 2 * S), 0, Math.PI * 2); b.fill(); }
         else b.fillRect(o.x * S, o.y * S, Math.max(1, o.w * S), Math.max(1, o.d * S));
       }
-      for (const z of zones) { b.fillStyle = "rgba(93,255,154,.8)"; b.beginPath(); b.arc(z.x * S, z.y * S, z.r * S, 0, Math.PI * 2); b.fill(); }
     }
     mctx.drawImage(miniBase, 0, 0);
     for (const st of stashes) if (!emptyStash(st) && !(srv ? searched.has(st) : st.revealed)) { mctx.fillStyle = "#ffd27a"; mctx.fillRect(st.x * S - 1.5, st.y * S - 1.5, 3, 3); }
     for (const z of zs) if (z.state !== "dead" && Math.hypot(z.x - me.x, z.y - me.y) < Z.lose) { mctx.fillStyle = "#e0584c"; mctx.beginPath(); mctx.arc(z.x * S, z.y * S, 2, 0, Math.PI * 2); mctx.fill(); }
+    if (found) for (const z of zones) { mctx.fillStyle = "rgba(93,255,154,.85)"; mctx.beginPath(); mctx.arc(z.x * S, z.y * S, z.r * S, 0, Math.PI * 2); mctx.fill(); }
     mctx.fillStyle = "#fff"; mctx.beginPath(); mctx.arc(me.x * S, me.y * S, 3, 0, Math.PI * 2); mctx.fill();
     mctx.strokeStyle = "rgba(255,255,255,.25)"; mctx.strokeRect(0.5, 0.5, mini.width - 1, mini.height - 1);
   }
   function hud(): void {
     const m = Math.floor(clock / 60), s = Math.floor(clock % 60);
     const c = $("xr-clock"); c.textContent = `${m}:${String(s).padStart(2, "0")}`; c.classList.toggle("low", clock < 60);
-    const z = zones.map((q) => ({ q, d: Math.hypot(q.x - me.x, q.y - me.y) })).sort((a, b) => a.d - b.d)[0]!;
+    const inRoom = roomAt(me.x, me.y);
+    const exitDoor = inRoom ? doors.find((d) => d.label === "Go back out" && roomAt(d.x, d.y) === inRoom) : undefined;
+    const z = exitDoor ? { q: { x: exitDoor.x, y: exitDoor.y, r: 0, name: "Way out" }, d: Math.hypot(exitDoor.x - me.x, exitDoor.y - me.y) }
+      : zones.map((q) => ({ q, d: Math.hypot(q.x - me.x, q.y - me.y) })).sort((a, b) => a.d - b.d)[0]!;
     const [ax, ay] = P(z.q.x, z.q.y), [bx, by] = P(me.x, me.y);
-    $("xr-compass").innerHTML = `<i style="transform:rotate(${Math.atan2(ay - by, ax - bx) * 180 / Math.PI}deg)">➜</i><span><b>${z.q.name}</b>${Math.round(z.d * 1.5)} m</span>`;
-    const pr = $("xr-prompt"), st2 = nearStash();
+    mini.style.visibility = inRoom ? "hidden" : "visible";
+    $("xr-compass").innerHTML = exitDoor || found ? `<i style="transform:rotate(${Math.atan2(ay - by, ax - bx) * 180 / Math.PI}deg)">➜</i><span><b>${z.q.name}</b>${Math.round(z.d * 1.5)} m</span>`
+      : `<i class="q">?</i><span><b>Find the way out</b>one exit is open: look for the green flare</span>`;
+    const pr = $("xr-prompt"), st2 = nearStash(), dr = nearDoor(), body = nearBody();
     if (open) pr.hidden = true;
+    else if (dr && !srv?.isOpen() && !searching && (!st2 || Math.hypot(dr.x - me.x, dr.y - me.y) <= rectDist(stashBox(st2), me.x, me.y) + 0.35)) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> ${dr.label}`; }
+    else if (body && !st2 && !srv?.isOpen() && !searching) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> Search the body`; }
     else if (inZone) { pr.hidden = false; pr.textContent = `Hold on… out in ${Math.ceil(EXTRACT_S - inZone.t)}`; }
     else if (srv && searching) { pr.hidden = false; pr.textContent = `Searching the ${searching.st.label.toLowerCase()}…`; }
     else if (srv?.isOpen()) pr.hidden = true;
@@ -1122,15 +1361,15 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   let flashTimer = 0;
   function flash(text: string): void {
     const pr = $("xr-help"); pr.textContent = text; pr.classList.add("hot");
-    clearTimeout(flashTimer); flashTimer = window.setTimeout(() => { pr.classList.remove("hot"); pr.textContent = "WASD or arrows to move · Shift to sprint · E to search · left click to punch · reach a green zone to get out"; }, 2200);
+    clearTimeout(flashTimer); flashTimer = window.setTimeout(() => { pr.classList.remove("hot"); pr.textContent = "WASD or arrows to move · Shift to sprint · E to search · left click to punch · find the way out before the clock runs out"; }, 2200);
   }
   function finish(extracted: boolean, died = false): void {
     if (srv && raidId) { void finishRaid(extracted, died); return; }
     over = true; open = null; inZone = null; drawLoot();
     play(extracted ? "coin" : "no");
     const total = bag.reduce((t, l) => t + l.value, 0);
-    $("xr-over").innerHTML = `<div class="xr-overbox ${extracted ? "won" : "lost"}"><h2>${extracted ? "Extracted" : died ? "You died" : "Missing in action"}</h2>
-      <p>${extracted ? `You got out with ${bag.length} thing${bag.length === 1 ? "" : "s"} (${kgText(bagKg())}), worth about $${total}.` : died ? "The zombies got you. Everything in the bag is lost." : "The raid clock ran out before you got out. Everything in the bag is lost."}</p>
+    $("xr-over").innerHTML = `<div class="xr-overbox ${extracted ? "won" : "lost"}"><h2>${extracted ? "Extracted" : died && timedOut ? "Out of time" : died ? "You died" : "Missing in action"}</h2>
+      <p>${extracted ? `You got out with ${bag.length} thing${bag.length === 1 ? "" : "s"} (${kgText(bagKg())}), worth about $${total}.` : died ? (timedOut ? "Time ran out before you found the way out. Everything in the bag is lost." : "The zombies got you. Everything in the bag is lost.") : "The raid clock ran out before you got out. Everything in the bag is lost."}</p>
       ${extracted && bag.length ? `<ul>${bag.map((l) => `<li style="--rc:${RARITY[l.rarity].col}">${l.icon} ${l.label} <small>$${l.value}</small></li>`).join("")}</ul>` : ""}
       <p class="xr-note">Playing as a guest: sign in and what you find goes into your real inventory.</p>
       <div class="xr-btns"><button type="button" class="xr-gold" data-x="again">Raid again</button><button type="button" class="xr-ghost" data-x="leave">Leave</button></div></div>`;
@@ -1149,7 +1388,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     try { r = await srv!.end(raidId, extracted, died); } catch (e) { box("lost", `<h2>Something went wrong</h2><p>${e instanceof Error ? e.message : String(e)}</p>${endBtns()}`); return; }
     play(r.state === "out" ? "coin" : "no");
     hooks.onDone?.({ extracted: r.state === "out", loot: [] });
-    if (r.state !== "out") { box("lost", `<h2>${r.state === "dead" ? "You died" : "Missing in action"}</h2><p>${r.line}</p>${endBtns()}`); return; }
+    if (r.state !== "out") { box("lost", `<h2>${r.state === "dead" ? (timedOut ? "Out of time" : "You died") : "Missing in action"}</h2><p>${timedOut && r.state === "dead" ? "Time ran out before you found the way out. " : ""}${r.line}</p>${endBtns()}`); return; }
     finds = r.finds; selling.clear();
     drawCashout(r.line);
   }
@@ -1185,19 +1424,24 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
 
   drawBag();
   raf = requestAnimationFrame(frame);
-  (root as HTMLElement & { state?: () => unknown }).state = () => ({ x: me.x, y: me.y, clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, raid: raidId, hp, zombies: zs.filter((z) => z.state !== "dead").map((z) => ({ x: +z.x.toFixed(2), y: +z.y.toFixed(2), hp: z.hp, state: z.state })), searching: !!searching, invOpen: !!srv?.isOpen(), speed: srv?.speed() ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0 });
+  (root as HTMLElement & { state?: () => unknown }).state = () => ({ x: me.x, y: me.y, clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, raid: raidId, hp, zombies: zs.map((z) => ({ x: +z.x.toFixed(2), y: +z.y.toFixed(2), hp: z.hp, state: z.state })), searching: !!searching, invOpen: !!srv?.isOpen(), speed: srv?.speed() ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0 });
   (root as HTMLElement & { teleport?: (x: number, y: number) => void }).teleport = (x, y) => { [me.x, me.y] = resolve(x, y); };   // (tests)
+  (root as HTMLElement & { setClock?: (t: number) => void }).setClock = (t) => { clock = t; };   // (tests)
+  (root as HTMLElement & { calm?: () => void }).calm = () => { for (let i = zs.length - 1; i >= 0; i--) if (zs[i]!.state !== "dead") zs.splice(i, 1); respawnT = -1e9; };   // (tests)
   (root as HTMLElement & { zombieAt?: (x: number, y: number) => void }).zombieAt = (x, y) => { zs.push({ id: ++zid, x, y, hp: Z.hp, row: 0, walked: 0, state: "wander", t: 9, cd: 0, dir: [0, 0], kb: { x: 0, y: 0, t: 0 }, hitT: -9, stuckT: 0, lx: x, ly: y }); };   // (tests)
   // (tests) every stash and way out reachable on foot from the start; stashes not inside anything
   (root as HTMLElement & { check?: () => unknown }).check = () => {
-    const G = 0.25, n = Math.ceil(N / G), free = (i: number, j: number): boolean => { const x = (i + 0.5) * G, y = (j + 0.5) * G, [rx, ry] = resolve(x, y); return Math.hypot(rx - x, ry - y) < 1e-6; };
+    const G = 0.25, n = Math.ceil(80 / G), free = (i: number, j: number): boolean => { const x = (i + 0.5) * G, y = (j + 0.5) * G, [rx, ry] = resolve(x, y); return Math.hypot(rx - x, ry - y) < 1e-6; };
     const seen = new Uint8Array(n * n), q: number[] = [];
     const si = Math.floor(spawn[0] / G), sj = Math.floor(spawn[1] / G); seen[sj * n + si] = 1; q.push(si, sj);
+    for (const d of doors) { const a = Math.floor(d.to[0] / G), b = Math.floor(d.to[1] / G); if (!seen[b * n + a] && free(a, b)) { seen[b * n + a] = 1; q.push(a, b); } }
     while (q.length) { const j = q.pop()!, i = q.pop()!; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = i + di!, b = j + dj!; if (a < 0 || b < 0 || a >= n || b >= n || seen[b * n + a]) continue; if (!free(a, b)) continue; seen[b * n + a] = 1; q.push(a, b); } }
     const reach = (x: number, y: number, r: number): boolean => { for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (seen[j * n + i] && Math.hypot((i + 0.5) * G - x, (j + 0.5) * G - y) < r) return true; return false; };
     const inside = (st: Stash): boolean => { const b = stashBox(st); return solids.some((o) => o.x < b.x + b.w && o.x + o.w > b.x && o.y < b.y + b.d && o.y + o.d > b.y); };
-    return { stashes: stashes.map((st, k) => ({ k: k + 1, at: [st.x, st.y], reach: reach(st.x, st.y, REACH), inside: inside(st) })).filter((x) => !x.reach || x.inside),
-      zones: zones.map((z) => ({ name: z.name, reach: reach(z.x, z.y, z.r) })).filter((z) => !z.reach), spawnFree: free(si, sj) };
+    const reachBox = (b: { x: number; y: number; w: number; d: number }): boolean => { for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (seen[j * n + i] && rectDist(b, (i + 0.5) * G, (j + 0.5) * G) + 0.35 < REACH) return true; return false; };
+    return { stashes: stashes.map((st, k) => ({ k: k + 1, at: [st.x, st.y], reach: reachBox(stashBox(st)), inside: st.kind !== "car" && inside(st) })).filter((x) => !x.reach || x.inside),
+      zones: zones.map((z) => ({ name: z.name, reach: reach(z.x, z.y, z.r) })).filter((z) => !z.reach), spawnFree: free(si, sj),
+      doors: doors.map((d) => ({ label: d.label, at: [d.x, d.y], reach: reach(d.x, d.y, 0.95), toFree: (() => { const [rx, ry] = resolve(d.to[0], d.to[1]); return Math.hypot(rx - d.to[0], ry - d.to[1]) < 0.05; })() })).filter((d) => !d.reach || !d.toFree), stashCount: stashes.length };
   };
   root.dataset.ready = "1";
   function close(): void {
@@ -1250,6 +1494,7 @@ function injectStyles(): void {
 .xr-mini { position: absolute; left: 14px; top: 152px; width: 150px; height: 150px; border-radius: 10px; opacity: .92; }
 .xr-fist { position: absolute; right: 100px; bottom: 30px; width: 64px; height: 64px; border-radius: 50%; border: 0; background: #e0584c; font-size: 26px; display: none; }
 @media (pointer: coarse) { .xr-fist { display: block; } }
+.xr-compass i.q { transform: none !important; font-style: normal; font-weight: 900; color: #ffd27a; }
 .xr-help.top { bottom: auto; top: 62px; }
 .xr-carry { margin: 4px 0 2px; font-size: 12px; color: #9fe0b4; } .xr-carry.heavy { color: #ffd27a; } .xr-carry.over { color: #ff8a7e; }
 .xr-keys { margin: 0; font-size: 11px; color: #9a968d; } .xr-keys b { color: #e8dcc0; }
