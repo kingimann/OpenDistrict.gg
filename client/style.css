@@ -739,3 +739,28 @@ body:has(#travelbar:not([hidden])) #toasts { bottom: 116px; }
 .thing .inv-cond span { display: block; height: 100%; background: hsl(calc(var(--c) * 1.2), 70%, 50%); }
 .thing .inv-cond.broken { background: #b3362c; }
 .inv-menu .inv-broken { margin: 4px 8px; color: #ff8a7e; font-size: 12px; font-weight: 700; }
+
+/* the inventory on a phone (owner: "Inventory to big"): smaller cells and type, tighter spacing, no tip line */
+@media (max-width: 640px) {
+  #inv { padding: 10px 12px; width: calc(100vw - 16px); max-height: calc(100dvh - 16px); border-radius: 14px; }
+  #inv h2 { font-size: 18px; }
+  #inv .inv-head { gap: 8px; }
+  #inv .inv-weight { font-size: 11px; }
+  #inv .inv-body { gap: 10px; margin-top: 8px; }
+  #inv h3 { font-size: 13px; margin-bottom: 6px; }
+  #inv .grid.g, #inv .inv-body.two .grid.g { --cell: 40px; gap: 3px; }
+  #inv .grid.g .thing svg { width: 22px; height: 22px; }
+  #inv .thing b { font-size: 10px; right: 3px; bottom: 1px; }
+  #inv .inv-secs { gap: 8px 12px; }
+  #inv .inv-sec h5 { font-size: 10px; margin-bottom: 4px; }
+  #inv .eqs { grid-template-columns: repeat(7, 40px); gap: 4px; margin-bottom: 8px; }
+  #inv .slot { min-width: 0; }
+  #inv .slot > span { font-size: 8px; }
+  #inv .doll-wrap { grid-template-columns: 44px 1fr 44px; gap: 6px; margin-bottom: 8px; }
+  #inv .doll-wrap .eqs { grid-template-columns: 44px; }
+  #inv .kian-canvas { height: min(200px, 26vh); }
+  #inv .inv-body.two .kian-canvas { height: min(150px, 20vh); }
+  #inv .inv-tip { display: none; }
+  #inv .inv-drop { margin-top: 6px; padding: 6px; font-size: 12px; }
+  #inv #inv-takeall { margin-top: 6px; padding: 6px 10px; }
+}
