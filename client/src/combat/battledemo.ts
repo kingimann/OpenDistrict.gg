@@ -37,9 +37,10 @@ const SAMPLE: Kit = { name: "You", look: { body: 0 }, stats: { strength: 12, def
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 let data: Data, real: Kit | null = null, kit: Kit = structuredClone(SAMPLE), view: BattleView | null = null;
+let matchLevel = true;   // the NPCs scaled to the player (owner, 2026-12-16: "same level as me ... attack damage same or near")
 let opponent = "thug", layout = 1, note = "", near = false, styleOverride = "", mode: Mode = "duel";
 // the fight on the server (082): its stake was taken when it started; a win gives it back
-let fight: { id: number; stake: number; done: boolean } | null = null;
+let fight: { id: number; stake: number; done: boolean; pockets: boolean } | null = null;
 
 async function configure(): Promise<void> {
   try {
@@ -88,19 +89,44 @@ function leaving(): boolean {
   if (!fight || fight.done || fight.stake <= 0) return true;
   return window.confirm(`This fight is not over. Leaving now counts as a loss: you lose $${fight.stake}.`);
 }
+// What is in your pockets now (after a fight that used things, the next one starts from what is left).
+async function refreshPockets(): Promise<void> {
+  try {
+    const v = await Api.get<InvView>("/api/inv/me");
+    const carried: Kit["carried"] = [];
+    for (const it of v.me.items) {
+      if (it.slot < 0 || !data.items[it.kind]?.use) continue;
+      const c = carried.find((x) => x.code === it.kind);
+      if (c) c.qty += it.qty; else carried.push({ code: it.kind, qty: it.qty });
+    }
+    kit.carried = carried;
+    if (real) real.carried = structuredClone(carried);
+  } catch { /* keep what we had */ }
+}
 async function begin(): Promise<void> {
   if (!leaving()) return;
   fight = null;
+  if (kit.real && Api.signedIn()) await refreshPockets();
   // fighting as yourself, signed in: the server takes the stake (nothing when not signed in or with the sample)
   if (kit.real && Api.signedIn()) {
     try {
-      const r = await Api.post<{ fight: number; stake: number; cash: number }>("/api/empire/fight", { action: "start", opponent: data.opponents[opponent]!.name });
-      fight = { id: r.fight, stake: r.stake, done: false };
+      const r = await Api.post<{ fight: number; stake: number; cash: number; pockets?: boolean }>("/api/empire/fight", { action: "start", opponent: data.opponents[opponent]!.name });
+      fight = { id: r.fight, stake: r.stake, done: false, pockets: !!r.pockets };   // (pockets: the server takes used things, 084)
     } catch (e) {
       note = `Could not start the fight on the server (${e instanceof Error ? e.message : String(e)}): no money on this one.`;
     }
   }
   start();
+}
+// Using a thing from your pockets in the fight takes it from your real inventory (084).
+async function useItem(code: string): Promise<string | null> {
+  if (!fight || fight.done) return null;
+  try {
+    await Api.post("/api/empire/fight", { action: "use", fight: fight.id, code });
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
 }
 async function finish(result: Outcome): Promise<string | null> {
   if (!fight || fight.done) return null;
@@ -111,22 +137,49 @@ async function finish(result: Outcome): Promise<string | null> {
   } catch { return null; }
 }
 
+// An opponent scaled to the player: its own shape of stats (the bruiser strong and slow, Sal quick) at the player's
+// overall level; no weapon when the player fights with their fists; then its strength nudged so its blow lands within
+// one point of the player's, and its endurance so its health is near theirs. Clothing (armour) is kept.
+function matched(o: Opponent, me: FighterSpec): Opponent {
+  if (!matchLevel) return o;
+  const keys = STAT_KEYS;
+  const avg = (s: Record<StatKey, number>): number => keys.reduce((t, k) => t + s[k], 0) / keys.length;
+  const mine = avg(me.stats), theirs = Math.max(1, avg(o.stats));
+  const stats = {} as Record<StatKey, number>;
+  for (const k of keys) stats[k] = Math.max(1, Math.min(100, Math.round(mine * o.stats[k] / theirs)));
+  const armed = me.equipped.some((c) => data.items[c]?.weapon);
+  const equipped = armed ? o.equipped : o.equipped.filter((c) => !data.items[c]?.weapon);
+  const out: Opponent = { ...o, stats, equipped };
+  const spec = (s: Record<StatKey, number>): FighterSpec => ({ id: "x", name: "x", team: 1, control: "ai", look: o.look, stats: s, equipped, carried: [], effects: [], at: [0, 0] });
+  const mineD = derive(me, data);
+  for (let i = 0; i < 200; i++) {
+    const d = derive(spec(out.stats), data);
+    if (d.attack > mineD.attack + 1 && out.stats.strength > 1) out.stats.strength--;
+    else if (d.attack < mineD.attack - 1 && out.stats.strength < 100) out.stats.strength++;
+    else if (d.maxHealth > mineD.maxHealth + 4 && out.stats.endurance > 1) out.stats.endurance--;
+    else if (d.maxHealth < mineD.maxHealth - 4 && out.stats.endurance < 100) out.stats.endurance++;
+    else break;
+  }
+  return out;
+}
+
 function start(): void {
   view?.close();
-  const opp = data.opponents[opponent]!;
+  const opp0 = data.opponents[opponent]!;
   const lay = LAYOUTS[layout]!, n = lay.size;
   const me: FighterSpec = { id: "you", name: kit.name, team: 0, control: "player", look: kit.look, stats: kit.stats, equipped: kit.equipped,
     carried: kit.carried, effects: kit.effects, at: [1, n - 2] };
+  const opp = matched(opp0, me);
   const npc: FighterSpec = { id: "npc", name: opp.name, team: 1, control: "ai", look: opp.look, style: styleOverride || opp.style, stats: opp.stats, equipped: opp.equipped, carried: opp.carried, effects: [], at: near && mode === "duel" ? [2, n - 3] : [n - 2, 1] };
   const specs: FighterSpec[] = [me, npc];
   // a second enemy (tag team, outnumbered): someone else than the first
   if (mode === "tag" || mode === "outnumbered") {
-    const k2 = opponent === "thug" ? "rookie" : "thug", o2 = data.opponents[k2]!;
+    const k2 = opponent === "thug" ? "rookie" : "thug", o2 = matched(data.opponents[k2]!, me);
     specs.push({ id: "npc2", name: o2.name, team: 1, control: "ai", look: o2.look, style: o2.style, stats: o2.stats, equipped: o2.equipped, carried: o2.carried, effects: [], at: [n - 3, 0] });
   }
   // an ally on your side, fighting by the same rules (tag team)
   if (mode === "tag") {
-    const al = data.allies?.mo ?? data.opponents.thug!;
+    const al = matched(data.allies?.mo ?? data.opponents.thug!, me);
     specs.push({ id: "ally", name: al.name, team: 0, control: "ai", look: al.look, style: al.style, stats: al.stats, equipped: al.equipped, carried: al.carried, effects: [], at: [0, n - 3] });
   }
   // start hurt when the character is hurt in the game (their share of health, of the battle's maximum); last stand: everyone at half
@@ -136,7 +189,9 @@ function start(): void {
   const styleName = data.styles?.[styleOverride || opp.style || ""]?.label;
   view = openBattle(document.body, data, specs, lay.obstacles, { title: `${MODES.find((m) => m.id === mode)!.name} · ${lay.name} · vs ${foes}${styleName && specs.length === 2 ? ` (${styleName})` : ""}`, onRestart: () => void begin(), extra: { label: "⚙", onClick: () => togglePanel() },
     onClose: () => { if (leaving()) location.href = new URL("./", document.baseURI).href; },
-    stake: fight?.stake ?? 0, onOver: finish }, n);
+    stake: fight?.stake ?? 0, onOver: finish,
+    // fighting as yourself: the items are your real pockets, used up for good (084)
+    ...(fight?.pockets && kit.real ? { onUseItem: useItem } : {}) }, n);
 }
 
 // ---- the test panel
@@ -150,6 +205,7 @@ function togglePanel(force?: boolean): void {
   p.innerHTML = `<header><b>Test setup</b><button type="button" id="bd-x">×</button></header>
     <p class="bd-note">${esc(note)}</p>
     <div class="bd-row"><button type="button" data-src="real" ${real ? "" : "disabled"} class="${kit.real ? "on" : ""}">My character</button><button type="button" data-src="sample" class="${kit.real ? "" : "on"}">Sample</button></div>
+    <label class="bd-check"><input type="checkbox" id="bd-match" ${matchLevel ? "checked" : ""}> Match my level (same overall stats, a blow within one point of mine)</label>
     <h5>Opponent</h5><select id="bd-opp">${Object.entries(data.opponents).map(([k, o]) => `<option value="${k}" ${k === opponent ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select>
     <h5>Their play style</h5><select id="bd-style"><option value="">Their own (${esc(data.styles?.[data.opponents[opponent]!.style ?? ""]?.label ?? "Tactician")})</option>${Object.entries(data.styles ?? {}).map(([k, v]) => `<option value="${k}" ${k === styleOverride ? "selected" : ""}>${esc(v.label)}: ${esc(v.about)}</option>`).join("")}</select>
     <h5>Mode</h5><select id="bd-mode">${MODES.map((m) => `<option value="${m.id}" ${m.id === mode ? "selected" : ""}>${esc(m.name)}: ${esc(m.about)}</option>`).join("")}</select>
@@ -157,7 +213,9 @@ function togglePanel(force?: boolean): void {
     <h5>Equipment (test only)</h5>
     <div class="bd-grid">${SLOTS.map(([s, label]) => `<label>${label}<select data-slot="${s}"><option value="">Nothing</option>${bySlot(s).map(([c, l]) => `<option value="${c}" ${worn(s) === c ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`).join("")}</div>
     <h5>Items carried</h5>
-    <div class="bd-grid">${uses.map(([c, d]) => `<label>${esc(d.label)}<input type="number" min="0" max="9" data-use="${c}" value="${kit.carried.find((x) => x.code === c)?.qty ?? 0}"></label>`).join("")}</div>
+    ${kit.real
+      ? `<p class="bd-note">Your real pockets: ${kit.carried.length ? kit.carried.map((c) => `${esc(data.items[c.code]?.label ?? c.code)} ×${c.qty}`).join(", ") : "nothing you can use in a fight"}. Whatever you use in a fight is gone from your inventory. (Buy more at a shop or from people on the street.)</p>`
+      : `<div class="bd-grid">${uses.map(([c, d]) => `<label>${esc(d.label)}<input type="number" min="0" max="9" data-use="${c}" value="${kit.carried.find((x) => x.code === c)?.qty ?? 0}"></label>`).join("")}</div>`}
     <h5>Stats (levels 1–100)</h5>
     <div class="bd-grid">${STAT_KEYS.map((k) => `<label>${STAT_LABEL[k]}<input type="number" min="1" max="100" data-stat="${k}" value="${kit.stats[k]}"></label>`).join("")}</div>
     <label class="bd-check"><input type="checkbox" id="bd-full" ${kit.healthShare >= 1 ? "checked" : ""}> Start at full health</label>
@@ -171,10 +229,11 @@ function togglePanel(force?: boolean): void {
     const q = p!;
     opponent = q.querySelector<HTMLSelectElement>("#bd-opp")!.value;
     styleOverride = q.querySelector<HTMLSelectElement>("#bd-style")!.value;
+    matchLevel = q.querySelector<HTMLInputElement>("#bd-match")!.checked;
     mode = q.querySelector<HTMLSelectElement>("#bd-mode")!.value as Mode;
     layout = Number(q.querySelector<HTMLSelectElement>("#bd-lay")!.value);
     kit.equipped = [...q.querySelectorAll<HTMLSelectElement>("[data-slot]")].map((s) => s.value).filter(Boolean);
-    kit.carried = [...q.querySelectorAll<HTMLInputElement>("[data-use]")].map((i) => ({ code: i.dataset.use!, qty: Math.max(0, Math.min(9, Number(i.value) || 0)) })).filter((c) => c.qty > 0);
+    if (!kit.real) kit.carried = [...q.querySelectorAll<HTMLInputElement>("[data-use]")].map((i) => ({ code: i.dataset.use!, qty: Math.max(0, Math.min(9, Number(i.value) || 0)) })).filter((c) => c.qty > 0);
     for (const i of q.querySelectorAll<HTMLInputElement>("[data-stat]")) kit.stats[i.dataset.stat as StatKey] = Math.max(1, Math.min(100, Number(i.value) || 1));
     if (q.querySelector<HTMLInputElement>("#bd-full")!.checked) kit.healthShare = 1;
     q.remove();
@@ -204,7 +263,8 @@ async function main(): Promise<void> {
   data = await (await fetch(new URL("data/combat.json", document.baseURI).href)).json() as Data;
   const q = new URLSearchParams(location.search);
   if (q.get("opp") && data.opponents[q.get("opp")!]) opponent = q.get("opp")!;
-  near = q.get("near") === "1";   // (the NPC starts next to you: for trying the blows)
+  near = q.get("near") === "1";
+  if (q.get("match") === "0") matchLevel = false;   // (the NPC starts next to you: for trying the blows)
   if (q.get("street")) layout = Math.max(0, Math.min(LAYOUTS.length - 1, Number(q.get("street")) || 0));
   if (q.get("arena")) layout = Math.max(0, Math.min(LAYOUTS.length - 1, Number(q.get("arena")) || 0));
   if (MODES.some((m) => m.id === q.get("mode"))) mode = q.get("mode") as Mode;

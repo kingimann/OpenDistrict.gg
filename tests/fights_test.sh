@@ -60,5 +60,19 @@ ok "$(fight "$A" '{"action":"start","opponent":"Thug"}' | jq -c '[.stake, .cash]
 ok "$(PSQL "SELECT count(*) FROM ledger WHERE player_id = $P AND kind = 'fight_stake'")|$(PSQL "SELECT count(*) FROM ledger WHERE player_id = $P AND kind = 'fight_refund'")" "7|1" "every stake and refund is in the ledger"
 ok "$(PSQL "SELECT relrowsecurity FROM pg_class WHERE relname = 'fights'")" "t" "row level security on fights"
 
+echo "items in a fight are the real pockets (084)"
+INV=$(PSQL "SELECT inv_player($P)")
+PSQL "DELETE FROM inv_items WHERE inventory_id = $INV; INSERT INTO inv_items (inventory_id, slot, kind, qty) VALUES ($INV, 0, 'bandage', 2), ($INV, 1, 'watch', 1); UPDATE players SET cash = 1000 WHERE id = $P" >/dev/null
+R=$(fight "$A" '{"action":"start","opponent":"Thug"}'); F=$(echo "$R" | jq .fight)
+ok "$(echo "$R" | jq .pockets)" "true" "a fight says it uses the real pockets"
+ok "$(fight "$A" "{\"action\":\"use\",\"fight\":$F,\"code\":\"bandage\"}" | jq -c '[.code, .left]')" '["bandage",1]' "using a bandage in a fight takes one from the pockets"
+fight "$A" "{\"action\":\"use\",\"fight\":$F,\"code\":\"bandage\"}" >/dev/null
+ok "$(fight "$A" "{\"action\":\"use\",\"fight\":$F,\"code\":\"bandage\"}" | jq -r .error)|$(PSQL "SELECT count(*) FROM inv_items WHERE inventory_id = $INV AND kind = 'bandage'")" "you have no bandage on you|0" "only what you carry"
+ok "$(fight "$A" "{\"action\":\"use\",\"fight\":$F,\"code\":\"watch\"}" | jq -r .error)" "that is no use in a fight" "only food, drink and first aid"
+fight "$A" "{\"action\":\"end\",\"fight\":$F,\"result\":\"lost\"}" >/dev/null
+PSQL "INSERT INTO inv_items (inventory_id, slot, kind, qty) VALUES ($INV, 0, 'bandage', 1)" >/dev/null
+ok "$(fight "$A" "{\"action\":\"use\",\"fight\":$F,\"code\":\"bandage\"}" | jq -r .error)|$(PSQL "SELECT qty FROM inv_items WHERE inventory_id = $INV AND kind = 'bandage'")" "that fight is over|1" "not after the fight"
+ok "$(fight "$A2" "{\"action\":\"use\",\"fight\":$F,\"code\":\"bandage\"}" | jq -r .error)" "no such fight" "not in someone else's fight"
+
 echo "$pass passed, $fail failed"
 [ "$fail" = 0 ]
