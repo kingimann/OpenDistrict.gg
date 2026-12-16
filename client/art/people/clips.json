@@ -1,0 +1,302 @@
+{
+ "male": {
+  "bandage": {
+   "frames": 9,
+   "fps": 7,
+   "end": "stand",
+   "event": 5
+  },
+  "batswing": {
+   "frames": 9,
+   "fps": 12,
+   "end": "stand",
+   "event": 4
+  },
+  "block": {
+   "frames": 9,
+   "fps": 12,
+   "end": "hold",
+   "event": null
+  },
+  "drink": {
+   "frames": 9,
+   "fps": 8,
+   "end": "stand",
+   "event": 4
+  },
+  "eat": {
+   "frames": 9,
+   "fps": 8,
+   "end": "stand",
+   "event": 4
+  },
+  "kick": {
+   "frames": 9,
+   "fps": 12,
+   "end": "stand",
+   "event": 4
+  },
+  "pipeswing": {
+   "frames": 9,
+   "fps": 12,
+   "end": "stand",
+   "event": 4
+  },
+  "pistolbash": {
+   "frames": 9,
+   "fps": 12,
+   "end": "PistolHold",
+   "event": 4
+  },
+  "pistolfire": {
+   "frames": 9,
+   "fps": 16,
+   "end": "PistolHold",
+   "event": 2
+  },
+  "pistolhold": {
+   "frames": 8,
+   "fps": 6,
+   "end": "loop",
+   "event": null
+  },
+  "pistolreload": {
+   "frames": 9,
+   "fps": 9,
+   "end": "PistolHold",
+   "event": 6
+  },
+  "pushheavy": {
+   "frames": 9,
+   "fps": 10,
+   "end": "stand",
+   "event": 4
+  },
+  "pushlight": {
+   "frames": 9,
+   "fps": 15,
+   "end": "stand",
+   "event": 4
+  },
+  "pushmedium": {
+   "frames": 9,
+   "fps": 12,
+   "end": "stand",
+   "event": 4
+  },
+  "rest": {
+   "frames": 9,
+   "fps": 6,
+   "end": "stand",
+   "event": null
+  },
+  "run": {
+   "frames": 8,
+   "fps": 13,
+   "end": "loop",
+   "event": null
+  },
+  "search": {
+   "frames": 9,
+   "fps": 8,
+   "end": "stand",
+   "event": 4
+  },
+  "shoved": {
+   "frames": 9,
+   "fps": 12,
+   "end": "stand",
+   "event": null
+  },
+  "slingshot": {
+   "frames": 9,
+   "fps": 12,
+   "end": "stand",
+   "event": 5
+  }
+ },
+ "female": {
+  "bandage": {
+   "frames": 9,
+   "fps": 7,
+   "end": "stand",
+   "event": 5
+  },
+  "batswing": {
+   "frames": 9,
+   "fps": 12,
+   "end": "stand",
+   "event": 4
+  },
+  "block": {
+   "frames": 9,
+   "fps": 12,
+   "end": "hold",
+   "event": null
+  },
+  "death": {
+   "frames": 9,
+   "fps": 10,
+   "end": "hold",
+   "event": null
+  },
+  "defeat": {
+   "frames": 9,
+   "fps": 10,
+   "end": "hold",
+   "event": null
+  },
+  "drink": {
+   "frames": 9,
+   "fps": 8,
+   "end": "stand",
+   "event": 4
+  },
+  "eat": {
+   "frames": 9,
+   "fps": 8,
+   "end": "stand",
+   "event": 4
+  },
+  "hurt": {
+   "frames": 8,
+   "fps": 15,
+   "end": "stand",
+   "event": null
+  },
+  "kick": {
+   "frames": 9,
+   "fps": 12,
+   "end": "stand",
+   "event": 4
+  },
+  "pipeswing": {
+   "frames": 9,
+   "fps": 12,
+   "end": "stand",
+   "event": 4
+  },
+  "pistolbash": {
+   "frames": 9,
+   "fps": 12,
+   "end": "PistolHold",
+   "event": 4
+  },
+  "pistolfire": {
+   "frames": 9,
+   "fps": 16,
+   "end": "PistolHold",
+   "event": 2
+  },
+  "pistolhold": {
+   "frames": 8,
+   "fps": 6,
+   "end": "loop",
+   "event": null
+  },
+  "pistolreload": {
+   "frames": 9,
+   "fps": 9,
+   "end": "PistolHold",
+   "event": 6
+  },
+  "punch": {
+   "frames": 9,
+   "fps": 12,
+   "end": "stand",
+   "event": 4
+  },
+  "pushheavy": {
+   "frames": 9,
+   "fps": 10,
+   "end": "stand",
+   "event": 4
+  },
+  "pushlight": {
+   "frames": 9,
+   "fps": 15,
+   "end": "stand",
+   "event": 4
+  },
+  "pushmedium": {
+   "frames": 9,
+   "fps": 12,
+   "end": "stand",
+   "event": 4
+  },
+  "rest": {
+   "frames": 9,
+   "fps": 6,
+   "end": "stand",
+   "event": null
+  },
+  "run": {
+   "frames": 8,
+   "fps": 13,
+   "end": "loop",
+   "event": null
+  },
+  "search": {
+   "frames": 9,
+   "fps": 8,
+   "end": "stand",
+   "event": 4
+  },
+  "shoved": {
+   "frames": 9,
+   "fps": 12,
+   "end": "stand",
+   "event": null
+  },
+  "slingshot": {
+   "frames": 9,
+   "fps": 12,
+   "end": "stand",
+   "event": 5
+  },
+  "surrender": {
+   "frames": 9,
+   "fps": 12,
+   "end": "hold",
+   "event": null
+  },
+  "victory": {
+   "frames": 9,
+   "fps": 10,
+   "end": "hold",
+   "event": null
+  }
+ },
+ "zombie": {
+  "dead": {
+   "frames": 1,
+   "fps": 1,
+   "end": "hold",
+   "event": null
+  },
+  "death": {
+   "frames": 9,
+   "fps": 10,
+   "end": "hold",
+   "event": null
+  },
+  "hurt": {
+   "frames": 8,
+   "fps": 15,
+   "end": "Shamble",
+   "event": null
+  },
+  "shamble": {
+   "frames": 8,
+   "fps": 7,
+   "end": "loop",
+   "event": null
+  },
+  "shove": {
+   "frames": 9,
+   "fps": 12,
+   "end": "Shamble",
+   "event": 4
+  }
+ }
+}

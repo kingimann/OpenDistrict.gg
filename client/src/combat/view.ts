@@ -4,7 +4,20 @@
 // and defeat. The rules are all in sim.ts and the NPC's choices in ai.ts: this file only shows and animates what
 // they return, so the same battle could be run by the server later and only watched here.
 import { setView, P, box, ft, fx, fy, cyl, disc, poly, spritesFor, type Thing } from "../interior.js";
-import { pose, drawClip, CLIP_FPS, CLIP_INFO, type CombatClip, type Sprites } from "../kian.js";
+import { pose, drawClip, CLIP_INFO, ensureClips, type Sprites } from "../kian.js";
+// Every clip a fight plays (the owner's art: the first combat pack and the action pack, tools/assets/action_sprites.py):
+// its frames, its fps, the frame the blow lands on, and whether it is held on its last frame.
+const CLIPS: Record<string, { frames: number; fps: number; event: number; hold?: boolean }> = {
+  punch: { frames: 9, fps: 12, event: 4 }, kick: { frames: 9, fps: 12, event: 4 }, hurt: { frames: 8, fps: 15, event: 2 },
+  death: { frames: CLIP_INFO.death.frames, fps: CLIP_INFO.death.fps, event: 8, hold: true }, surrender: { frames: 9, fps: 12, event: 8, hold: true },
+  victory: { frames: 9, fps: 10, event: 8, hold: true }, defeat: { frames: 9, fps: 10, event: 8, hold: true },
+  block: { frames: 9, fps: 12, event: 4, hold: true }, shoved: { frames: 9, fps: 12, event: 2 }, rest: { frames: 9, fps: 6, event: 4 },
+  pushlight: { frames: 9, fps: 15, event: 4 }, pushmedium: { frames: 9, fps: 12, event: 4 }, pushheavy: { frames: 9, fps: 10, event: 4 },
+  bandage: { frames: 9, fps: 7, event: 5 }, eat: { frames: 9, fps: 8, event: 4 }, drink: { frames: 9, fps: 8, event: 4 },
+  batswing: { frames: 9, fps: 12, event: 4 }, pipeswing: { frames: 9, fps: 12, event: 4 }, slingshot: { frames: 9, fps: 12, event: 5 },
+};
+const FIGHT_CLIPS = ["block", "shoved", "rest", "pushlight", "pushmedium", "pushheavy", "bandage", "eat", "drink", "batswing", "pipeswing", "slingshot"];
+const DRINKS = new Set(["water", "soda", "coffee", "slushie"]), MEDS = new Set(["bandage", "first_aid"]);
 import { ICON } from "../inventory.js";
 import { play } from "../sound.js";
 import {
@@ -31,7 +44,7 @@ export interface BattleView { close(): void; battle(): Battle; ready: Promise<vo
 type Mode = "idle" | "move" | "attack" | "push" | "items";
 interface Float { x: number; y: number; text: string; col: string; t0: number; big: boolean; lift: number }
 interface Look { x: number; y: number; walking: boolean; walked: number; lunge: number; shake: number; fall: number; spr: Sprites | null;
-  clip: { kind: CombatClip; t0: number } | null }   // a combat clip playing (the punch, the fall), when the body has the art
+  clip: { kind: string; t0: number } | null }   // a combat clip playing (the punch, the fall), when the body has the art
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -106,7 +119,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
   for (const u of b.units) {
     const l: Look = { x: u.x, y: u.y, walking: false, walked: 0, lunge: 0, shake: 0, fall: 0, spr: null, clip: null };
     looks.set(u.id, l);
-    loading.push(spritesFor(u.look).then((s) => { l.spr = s; drawCards(); }).catch(() => undefined));
+    loading.push(spritesFor(u.look).then(async (s) => { l.spr = s; drawCards(); await ensureClips(s, FIGHT_CLIPS).catch(() => undefined); }).catch(() => undefined));
   }
   const mine = (u: Unit): boolean => u.control === "player";
   const myTeam = (): number => b.units.find(mine)?.team ?? 0;
@@ -266,8 +279,9 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     // a combat clip, when one is playing and the body has its art (the punch returns to standing; the fall is held)
     let clipped = false;
     if (l.spr && l.clip) {
-      const f = (now - l.clip.t0) / 1000 * CLIP_INFO[l.clip.kind].fps;
-      if ((l.clip.kind === "punch" || l.clip.kind === "hurt") && f >= CLIP_INFO[l.clip.kind].frames) l.clip = null;   // (they end standing; the fall and the surrender are held)
+      const c = CLIPS[l.clip.kind] ?? { frames: 9, fps: 12, event: 4 }, f = (now - l.clip.t0) / 1000 * c.fps;
+      if (!c.hold && f >= c.frames) l.clip = null;   // (they end standing; the fall, the surrender and the results are held)
+      else if (l.clip.kind === "block" && !u.defending) l.clip = null;
       else clipped = drawClip(ctx, l.spr, l.clip.kind, u.facing, f, px, py - h + TH * 0.05, h);
     }
     if (l.spr && !clipped) {
@@ -523,9 +537,12 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
         refresh();
       } else if (e.t === "attack") {
         const u = unit(b, e.unit), t = unit(b, e.target), lu = looks.get(u.id)!, lt = looks.get(t.id)!;
-        // the punch clip when the body has it: the blow lands on its impact frame; else a lunge
-        const clip = !!lu.spr?.clips?.punch;
-        if (clip) { lu.clip = { kind: "punch", t0: performance.now() }; await sleep(CLIP_INFO.punch.impact / CLIP_FPS * 1000); }
+        // the swing for what is in their hands (bat, pipe, slingshot), else the punch; the blow lands on its event
+        // frame; with no art, a lunge
+        const held = u.spec.equipped.includes("baseball_bat") ? "batswing" : u.spec.equipped.includes("pipe") ? "pipeswing" : u.spec.equipped.includes("slingshot") ? "slingshot" : "punch";
+        const kind = lu.spr?.clips?.[held] ? held : "punch", cc = CLIPS[kind]!;
+        const clip = !!lu.spr?.clips?.[kind];
+        if (clip) { lu.clip = { kind, t0: performance.now() }; await sleep(cc.event / cc.fps * 1000); }
         else await tween(160, (k) => { lu.lunge = k; });
         play("no");
         // the hit reaction when they stay up and the body has it; else a shake
@@ -538,7 +555,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
         refresh();
         await tween(200, (k) => { if (!clip) lu.lunge = 1 - k; if (!hurtClip) lt.shake = 1 - k; });
         lu.lunge = 0; lt.shake = 0;
-        if (clip || hurtClip) await sleep(Math.max(0, Math.max(clip ? 750 - CLIP_INFO.punch.impact / CLIP_FPS * 1000 : 0, hurtClip ? CLIP_INFO.hurt.frames / CLIP_INFO.hurt.fps * 1000 : 0) - 200));
+        if (clip || hurtClip) await sleep(Math.max(0, Math.max(clip ? (cc.frames - cc.event) / cc.fps * 1000 : 0, hurtClip ? CLIPS.hurt!.frames / CLIPS.hurt!.fps * 1000 : 0) - 200));
         if (e.killed) {
           // the fall clip, held on its last frame; else a tilt
           if (lt.spr?.clips?.death) { lt.clip = { kind: "death", t0: performance.now() }; await sleep(CLIP_INFO.death.frames / CLIP_INFO.death.fps * 1000); }
@@ -548,10 +565,12 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
         await sleep(250);
       } else if (e.t === "push") {
         const u = unit(b, e.unit), t = unit(b, e.target), lu = looks.get(u.id)!, lt = looks.get(t.id)!;
-        // (no push art yet: the punch clip when the body has it, else a lunge; the one pushed slides back a tile)
-        const clip = !!lu.spr?.clips?.punch;
-        if (clip) { lu.clip = { kind: "punch", t0: performance.now() }; await sleep(CLIP_INFO.punch.impact / CLIP_FPS * 1000); }
+        // the push for its strength (light, medium, heavy), the blow on its event frame; the one pushed staggers back
+        const pk = e.tiles >= 3 ? "pushheavy" : e.tiles === 2 ? "pushmedium" : "pushlight", pc = CLIPS[pk]!;
+        const clip = !!lu.spr?.clips?.[pk];
+        if (clip) { lu.clip = { kind: pk, t0: performance.now() }; await sleep(pc.event / pc.fps * 1000); }
         else await tween(160, (k) => { lu.lunge = k; });
+        if (lt.spr?.clips?.shoved) lt.clip = { kind: "shoved", t0: performance.now() };
         play(e.slam ? "no" : "click");
         if (e.to) {
           const sx = lt.x, sy = lt.y, [tx, ty] = e.to;
@@ -573,20 +592,25 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
         }
         lu.lunge = 0;
         refresh();
-        await sleep(clip ? 350 : 200);
+        await sleep(clip ? Math.max(200, (pc.frames - pc.event) / pc.fps * 1000 - 300) : 200);
       } else if (e.t === "rest") {
         play("ok");
+        { const l = looks.get(e.unit); if (l?.spr?.clips?.rest) { l.clip = { kind: "rest", t0: performance.now() }; await sleep(900); } }
         float(unit(b, e.unit), `+${e.energy} energy`, "#ecc865", true);
         refresh();
         await sleep(600);
       } else if (e.t === "defend") {
         play("ok");
         float(unit(b, e.unit), "Defending", "#8fc3ff");
+        { const l = looks.get(e.unit); if (l?.spr?.clips?.block) l.clip = { kind: "block", t0: performance.now() }; }   // (held while they defend)
         refresh();
         await sleep(500);
       } else if (e.t === "item") {
         play("coin");
         const u = unit(b, e.unit);
+        // bandaging, drinking or eating, the effect shown on its event frame
+        { const l = looks.get(e.unit), ik = MEDS.has(e.code) ? "bandage" : DRINKS.has(e.code) ? "drink" : "eat", ic = CLIPS[ik]!;
+          if (l?.spr?.clips?.[ik]) { l.clip = { kind: ik, t0: performance.now() }; await sleep(ic.event / ic.fps * 1000); } }
         if (e.heal) float(u, `+${e.heal}`, "#6fe08a", true);
         if (e.stamina) float(u, `+${e.stamina} energy`, "#ecc865", false, 150);
         refresh();

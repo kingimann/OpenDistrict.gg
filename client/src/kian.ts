@@ -152,14 +152,35 @@ export class Kian {
 export const CLIP_INFO = { punch: { frames: 9, impact: 4, fps: 12 }, death: { frames: 12, impact: 11, fps: 12 }, hurt: { frames: 8, impact: 2, fps: 15 },
   surrender: { frames: 9, impact: 8, fps: 12 },   // (owner, 2026-12-16, "Male-Surrender": hands up, held)
   victory: { frames: 9, impact: 8, fps: 10 }, defeat: { frames: 9, impact: 8, fps: 10 },   // ("Male-Results", held)
-  // the kick (owner, 2026-12-16: "create a kick animation", "its slow, i cant kick all directions"): a cut-out from the
-  // standing poses (tools/assets/kick_cutout.py), all 8 directions, played at the punch's speed
-  kick: { frames: 9, impact: 5, fps: 18 } } as const;
+  // the kick (owner's action pack, 2026-12-16: tools/assets/action_sprites.py): 9 frames, the blow on frame 4
+  kick: { frames: 9, impact: 4, fps: 12 } } as const;
 export const CLIP_FPS = 12;   // (punch and death; each clip has its own in CLIP_INFO)
 export type CombatClip = keyof typeof CLIP_INFO;
+// The owner's action pack (2026-12-16, tools/assets/action_sprites.py): more clips per body (run, search, shoved, block,
+// pushes, rest, bandage, eat, drink, weapon swings, the pistol) and the zombie's own (shamble, shove, hurt, death,
+// dead). Each page loads only the sheets it uses (ensureClips); clips.json has each one's frames, fps, end and event.
+export interface ClipMeta { frames: number; fps: number; end: string; event: number | null }
+let metaP: Promise<Record<string, Record<string, ClipMeta>>> | null = null;
+export function clipMeta(): Promise<Record<string, Record<string, ClipMeta>>> {
+  metaP ??= fetch(new URL("art/people/clips.json", document.baseURI).href).then((r) => r.json() as Promise<Record<string, Record<string, ClipMeta>>>).catch(() => ({}));
+  return metaP;
+}
+export async function ensureClips(s: Sprites, names: string[]): Promise<void> {
+  const body = s.body ?? "male";
+  const got = await Promise.all(names.map((n) => loadClip(body, n)));
+  s.clips ??= {};
+  names.forEach((n, i) => { if (got[i]) s.clips![n] = got[i]!; });
+}
+// The zombie: no walk of its own beyond the shamble (drawn with drawClip); its sheets and the scale of a body.
+export async function zombieSprites(h: number, names = ["shamble", "shove", "hurt", "death", "dead"]): Promise<Sprites> {
+  const out: Sprites = { walk: [[], []], idle: [[], []], still: [], h, w: Math.round(h * FIGURE_BOX.w / FIGURE_BOX.h), idleFps: FPS, body: "zombie" };
+  await ensureClips(out, names);
+  if (!out.clips?.shamble) throw new Error("no zombie art");
+  return out;
+}
 const C8_CELL = 294, C8_FEET_X = 147, C8_FEET_Y = 236.9;
 const clipArt = new Map<string, Promise<HTMLImageElement | null>>();
-function loadClip(body: string, clip: CombatClip): Promise<HTMLImageElement | null> {
+function loadClip(body: string, clip: string): Promise<HTMLImageElement | null> {
   const key = `${body}-${clip}`;
   let p = clipArt.get(key);
   if (!p) { p = picture(key).catch(() => null); clipArt.set(key, p); }
@@ -170,15 +191,17 @@ export interface Sprites {
   walk: HTMLCanvasElement[][]; idle: HTMLCanvasElement[][]; still: HTMLCanvasElement[]; h: number; w: number; idleFps: number;
   // the 8-way walk (rows S, SE, E, NE, N, NW, W, SW; 8 frames each) and standing poses, w8 wide, drawn like the others
   walk8?: HTMLCanvasElement[][] | undefined; stand8?: HTMLCanvasElement[] | undefined; w8?: number | undefined;
-  clips?: Partial<Record<CombatClip, HTMLImageElement>> | undefined;   // the combat sheets this body has
+  clips?: Partial<Record<string, HTMLImageElement>> | undefined;   // the combat and action sheets loaded for this body
+  body?: string | undefined;                                         // "male", "female" or "zombie" (which sheets)
 }
 
 // Draws frame `frame` of a combat clip facing `row`, for a figure drawn h tall whose picture's top-left is at
 // (cx - w/2, top) like the others (pose()): the clip's feet land where the walk's feet are. False without the art.
-export function drawClip(ctx: CanvasRenderingContext2D, s: Sprites, clip: CombatClip, row: number, frame: number, cx: number, top: number, h: number): boolean {
+export function drawClip(ctx: CanvasRenderingContext2D, s: Sprites, clip: string, row: number, frame: number, cx: number, top: number, h: number): boolean {
   const im = s.clips?.[clip];
   if (!im || !im.naturalWidth) return false;
-  const f = Math.max(0, Math.min(CLIP_INFO[clip].frames - 1, Math.floor(frame)));
+  const n = Math.max(1, Math.round(im.naturalWidth / C8_CELL));   // (each sheet has its own number of frames)
+  const f = Math.max(0, Math.min(n - 1, Math.floor(frame)));
   const k = OLD_FIGURE * h / (FIGURE_BOX.h * W8_FIGURE);           // sheet pixels to the screen
   const feetY = top + (FEET_Y - FIGURE_BOX.y) * h / FIGURE_BOX.h;   // where the walk's feet are drawn
   ctx.drawImage(im, f * C8_CELL, row * C8_CELL, C8_CELL, C8_CELL, cx - C8_FEET_X * k, feetY - C8_FEET_Y * k, C8_CELL * k, C8_CELL * k);
@@ -195,7 +218,7 @@ export async function sprites(look: KianLook, h: number, frames = 8): Promise<Sp
       cx.drawImage(k.canvas, FIGURE_BOX.x, FIGURE_BOX.y, FIGURE_BOX.w, FIGURE_BOX.h, 0, 0, w, h);
       return cv;
     };
-    const out: Sprites = { walk: [[], []], idle: [[], []], still: [], h, w, idleFps: FPS };
+    const out: Sprites = { walk: [[], []], idle: [[], []], still: [], h, w, idleFps: FPS, body: look.body === 1 ? "female" : "male" };
     for (const [side, facing] of [[0, 1], [1, -1]] as Array<[number, number]>) {
       k.facing = facing;
       k.set(look, "still"); k.render(0); out.still[side] = snap();
@@ -206,7 +229,7 @@ export async function sprites(look: KianLook, h: number, frames = 8): Promise<Sp
     }
     {
       const body = look.body === 1 ? "female" : "male";
-      const names: CombatClip[] = ["punch", "death", "hurt", "surrender", "victory", "defeat", "kick"];
+      const names: string[] = ["punch", "death", "hurt", "surrender", "victory", "defeat", "kick"];
       const got = await Promise.all(names.map((n) => loadClip(body, n)));
       out.clips = {};
       names.forEach((n, i) => { if (got[i]) out.clips![n] = got[i]!; });
