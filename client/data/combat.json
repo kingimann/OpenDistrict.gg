@@ -1,11 +1,12 @@
 {
-  "_about": "Tactical combat (client/src/combat). Every number here is a balancing value, not a fixed decision. rules: the formulas' coefficients. items: what an item does in a fight, keyed by item_kinds code (the real items) or by a combat-only code (test weapons, until weapons are real items). A worn item gives its bonuses only while equipped; a consumable gives a usable action while carried. opponents: NPCs for the dev battle page (each has its own stats and kit; they fight by the same rules).",
+  "_about": "Tactical combat (client/src/combat). Every number here is a balancing value, not a fixed decision. rules: the formulas' coefficients. items: what an item does in a fight, keyed by item_kinds code (the real items) or by a combat-only code (test weapons, until weapons are real items). A worn item gives its bonuses only while equipped; a consumable gives a usable action while carried. opponents: NPCs for the dev battle page (each has its own stats and kit; they fight by the same rules). Movement (owner, 2026-12-15): one tile per move and one move a turn, like a chess piece; rules.move and rules.movesPerTurn can widen it again.",
   "rules": {
     "board": 8,
     "apPerTurn": 2,
+    "movesPerTurn": 1,
     "attacksPerTurn": 1,
     "health": {
-      "base": 60,
+      "base": 40,
       "perEndurance": 1.4
     },
     "stamina": {
@@ -16,23 +17,23 @@
       "tiredAttackMult": 0.5
     },
     "attack": {
-      "base": 4,
-      "perStrength": 0.22
+      "base": 5,
+      "perStrength": 0.5
     },
     "defense": {
       "perDefense": 0.6,
       "scale": 100
     },
     "move": {
-      "base": 2,
-      "perAgility": 0.03,
-      "max": 5
+      "base": 1,
+      "perAgility": 0,
+      "max": 1
     },
     "initiative": {
       "perAgility": 1
     },
     "defend": {
-      "damageMult": 0.5,
+      "damageMult": 0.6,
       "staminaRegen": 6
     },
     "statLevelCap": 100
@@ -96,7 +97,6 @@
       "label": "Sneakers",
       "icon": "shoes",
       "slot": "feet",
-      "move": 1,
       "stats": {
         "agility": 3
       }
@@ -111,8 +111,7 @@
       "label": "Large backpack",
       "icon": "backpack2",
       "slot": "back",
-      "armour": 2,
-      "move": -1
+      "armour": 2
     },
     "duffel": {
       "label": "Duffel bag",
@@ -189,7 +188,6 @@
       "icon": "shoes",
       "slot": "feet",
       "test": true,
-      "move": 2,
       "stats": {
         "agility": 5
       }
@@ -275,7 +273,7 @@
     },
     "defending": {
       "label": "Defending",
-      "damageMult": 0.5
+      "damageMult": 0.6
     }
   },
   "opponents": {
