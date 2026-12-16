@@ -56,6 +56,7 @@ export function raidServer(name: string, level: number, mode: "raid" | "waves" =
     // ---- a zombie run (088)
     money: () => view?.cash ?? null,
     holding: () => view?.me.items.find((i) => i.slot === -6)?.kind ?? null,
+    second: () => view?.me.items.find((i) => i.slot === -7)?.kind ?? null,
     ammoHeld: () => (view ? view.me.items.filter((i) => i.kind === "ammo_9mm" && i.slot >= 0).reduce((t, i) => t + i.qty, 0) : 0),
     onHeal: (f) => { healWatch.push(f); },
     kill: (id, wave) => raid<{ pay: number; cash: number }>({ action: "kill", raid: id, wave }),

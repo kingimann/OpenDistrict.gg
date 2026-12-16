@@ -62,9 +62,9 @@ export async function mockRaidServer(name: string): Promise<RaidServer> {
     return true;
   }
   // the start: dressed, a large backpack, the pistol in hand, every weapon, ammo and medicine
-  me.items.push(item(-2, "hoodie"), item(-3, "jeans"), item(-4, "sneakers"), item(-5, "large_backpack"), item(-6, "pistol"));
+  me.items.push(item(-2, "hoodie"), item(-3, "jeans"), item(-4, "sneakers"), item(-5, "large_backpack"), item(-6, "pistol"), item(-7, "baseball_bat"));   // (the bat as the secondary: X swaps)
   give("ammo_9mm", 300); give("bandage", 5); give("first_aid", 5); give("energy_bar", 5); give("water", 3);
-  give("baseball_bat", 1); give("pipe", 1); give("brass_knuckles", 1);
+  give("pipe", 1); give("brass_knuckles", 1);
   const weight = (): number => me.items.reduce((t, i) => t + (K.get(i.kind)?.weightG ?? 0) * i.qty, 0);
   const asInv = (b: Box): Inventory => b.kind === "player"
     ? { id: b.id, kind: "player", label: b.label, slots: 30, carryG: 30000, weightG: weight(), speed: Math.max(0.6, Math.min(1, 1 - Math.max(0, weight() / 30000 - 0.5) * 0.8)), items: b.items, store: null,
@@ -98,7 +98,7 @@ export async function mockRaidServer(name: string): Promise<RaidServer> {
       const k = K.get(it.kind)!;
       if (k.equip) {   // put on, or take off
         if (it.slot < 0) { const s = freeSlot(me, it.w, it.h); if (s === null) fail("no room to take it off"); it.slot = s!; }
-        else { const at = EQUIP[k.equip]!, worn = me.items.find((x) => x.slot === at), was = it.slot; if (worn) worn.slot = was; it.slot = at; }
+        else { const at = k.equip === "hands" && me.items.some((x) => x.slot === -6) && !me.items.some((x) => x.slot === -7) ? -7 : EQUIP[k.equip]!, worn = me.items.find((x) => x.slot === at), was = it.slot; if (worn) worn.slot = was; it.slot = at; }
         return viewOf(shown) as T;
       }
       if (!k.use) fail("you cannot use that");
@@ -113,7 +113,7 @@ export async function mockRaidServer(name: string): Promise<RaidServer> {
       if (typeof b.rot === "boolean" && b.rot !== it.rot && B.kind === "player") { it.rot = b.rot; [it.w, it.h] = [it.h, it.w]; }
       const qty = Math.max(1, Math.min(it.qty, Number(b.qty ?? it.qty)));
       if (to.slot < 0) {   // into a worn place: it must be worn there
-        if (B !== me || EQUIP[k.equip ?? ""] !== to.slot) fail("that does not go there");
+        if (B !== me || (EQUIP[k.equip ?? ""] !== to.slot && !(to.slot === -7 && k.equip === "hands"))) fail("that does not go there");   // (-7: the secondary, 089)
         const worn = me.items.find((x) => x.slot === to.slot);
         if (worn) { if (A === me) worn.slot = from.slot; else { const s = freeSlot(me, worn.w, worn.h); if (s === null) fail("no room"); worn.slot = s!; } }
         if (A !== me) { A.items.splice(A.items.indexOf(it), 1); me.items.push(it); }
@@ -178,6 +178,7 @@ export async function mockRaidServer(name: string): Promise<RaidServer> {
     worn: () => null,
     money: () => cash,
     holding: () => me.items.find((i) => i.slot === -6)?.kind ?? null,
+    second: () => me.items.find((i) => i.slot === -7)?.kind ?? null,
     ammoHeld: () => me.items.filter((i) => i.kind === "ammo_9mm" && i.slot >= 0).reduce((t, i) => t + i.qty, 0),
     onHeal: (f) => { healWatch.push(f); },
     kill: async (_id, wave) => { const pay = 10 + 3 * Math.max(1, wave); cash += pay; return { pay, cash }; },

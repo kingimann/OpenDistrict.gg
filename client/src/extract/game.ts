@@ -260,7 +260,7 @@ export interface RaidServer {
   worn?(): { shirt?: number | undefined; pants?: number | undefined; shoes?: number | undefined } | null;   // what you wear: each thing's condition
   // a zombie run (088): real cash for kills, the truck's real goods, ammo out of your pockets, healing from your hotbar
   mode?: "raid" | "waves";
-  money?(): number | null; holding?(): string | null; ammoHeld?(): number; onHeal?(f: (k: { health: number; restore: number; code: string }) => void): void;
+  money?(): number | null; holding?(): string | null; second?(): string | null; ammoHeld?(): number; onHeal?(f: (k: { health: number; restore: number; code: string }) => void): void;
   kill?(raid: number, wave: number): Promise<{ pay: number; cash: number }>;
   buy?(raid: number, code: string): Promise<{ line: string; cash: number }>;
   build?(raid: number, kind: string): Promise<{ cash: number; price: number }>;
@@ -483,6 +483,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       else if (k === "n" && breakT > 0 && !sandbox) breakT = 0.01;
       else if (k === "r" && placing) placing.rot = !placing.rot;
       else if (k === "r") reload();
+      else if (k === "x" && live()) swapHands();
       else if (k === "x" && hasGun) { gunOut = !gunOut; flash(gunOut ? `Pistol out: ${mag}/${GUN.mag}, ${ammo} spare` : `${weapon.label} in hand`); play("click"); }
       else if (k === "escape") { if (placing) { placing = null; flash("Cancelled"); } else if (shopOpen()) closeShop(); }
     }
@@ -987,12 +988,25 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   let shopGoods: ShopGood[] = [], buildPrice: Record<string, number> = {};
   const live = (): boolean => waves && !!srv && raidId > 0;
   const HELD: Record<string, string> = { brass_knuckles: "knuckles", baseball_bat: "bat", pipe: "pipe" };
+  // two in the hands (089): the primary and the secondary; X swaps which one is out
+  let useSecond = false, heldNames: [string, string] = ["", ""];
   function syncHeld(): void {
     if (!live()) return;
-    const h = srv!.holding?.() ?? null;   // (cash comes from the server's answers: the inventory's copy can be older)
+    const p = srv!.holding?.() ?? null, q = srv!.second?.() ?? null;   // (cash comes from the server's answers: the inventory's copy can be older)
+    if (useSecond && !q && p) useSecond = false; else if (!useSecond && !p && q) useSecond = true;
+    const h = useSecond ? q : p;
     ammo = srv!.ammoHeld?.() ?? 0;
-    hasGun = h === "pistol"; gunOut = hasGun;
+    hasGun = p === "pistol" || q === "pistol"; gunOut = h === "pistol";
     weapon = WEAPONS.find((w) => w.id === (h ? HELD[h] : undefined)) ?? WEAPONS[0]!;
+    const name = (c: string | null): string => c === "pistol" ? "Pistol" : c ? (WEAPONS.find((w) => w.id === HELD[c])?.label ?? c.replace(/_/g, " ")) : "Fists";
+    heldNames = [name(p), name(q)];
+  }
+  function swapHands(): void {
+    if (!live()) return;
+    const p = srv!.holding?.() ?? null, q = srv!.second?.() ?? null;
+    if (!p && !q) { flash("Nothing in your hands: put weapons in Primary and Secondary (inventory)"); return; }
+    useSecond = !useSecond; syncHeld(); play("click");
+    flash(`${useSecond ? "Secondary" : "Primary"}: ${heldNames[useSecond ? 1 : 0]}${gunOut ? ` (${mag}/${GUN.mag}, ${ammo} spare)` : ""}`);
   }
   srv?.onHeal?.((k) => { if (!waves || hp <= 0) return; const add = k.code === "first_aid" ? ME_HP : Math.max(10, (k.health || 0) * 2 + (k.restore || 0)); hp = Math.min(ME_HP, hp + add); hpShown = -1; act(k.code === "water" || k.code === "soda" ? "drink" : "bandage", 7); floats.push({ x: me.x, y: me.y, text: `+${Math.min(add, ME_HP)}`, col: "#7fe39a", t: performance.now() / 1000 }); });
   function stepWaves(dt: number): void {
@@ -1178,7 +1192,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     drawZbar();
     const alive = zs.filter((z) => z.state !== "dead").length;
     const html = `<b>${wave ? `Wave ${wave}` : "Get ready"}</b><span>${breakT > 0 ? `Next wave in ${Math.ceil(breakT)} s` : `${waveLeft} zombie${waveLeft === 1 ? "" : "s"} left`}</span>`
-      + `<span class="xr-cash">$${cash}</span><small>${gunOut ? `🔫 Pistol ${mag}/${GUN.mag} · ${ammo} spare${performance.now() / 1000 < reloadUntil ? " · reloading" : ""}` : `${weapon.icon} ${weapon.label}`}${srv ? "" : ` · 🩹${kit.bandage} 🧰${kit.medkit} 🥤${kit.drink}`} · kills ${kills}${alive ? "" : ""}</small>`;
+      + `<span class="xr-cash">$${cash}</span><small>${live() ? `<u>${useSecond ? "2nd" : "1st"}</u> ` : ""}${gunOut ? `🔫 Pistol ${mag}/${GUN.mag} · ${ammo} spare${performance.now() / 1000 < reloadUntil ? " · reloading" : ""}` : `${weapon.icon} ${weapon.label}`}${srv ? "" : ` · 🩹${kit.bandage} 🧰${kit.medkit} 🥤${kit.drink}`} · kills ${kills}${live() ? ` · <i>X: ${heldNames[useSecond ? 0 : 1]}</i>` : ""}</small>`;
     if (html !== waveHtml) { waveHtml = html; $("xr-wave").innerHTML = html; }
   }
   function drawBuild(bd: Build, now: number): void {
