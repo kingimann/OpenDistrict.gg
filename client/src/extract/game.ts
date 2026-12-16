@@ -76,7 +76,7 @@ function rng(seed: number): () => number {
 // container yard on gravel with a rail line to a tunnel (north east), a car park (south west), an office, a loading dock
 // and fuel tanks (south east), and two roads crossing in the middle. Three ways out: the north gate, a hole in the west
 // fence and the rail tunnel in the east wall.
-type Decor = { x: number; y: number; kind: "puddle" | "crack" | "weed" | "oil" | "drain" | "litter"; s: number };
+type Decor = { x: number; y: number; kind: "puddle" | "crack" | "weed" | "oil" | "drain" | "litter" | "skid" | "arrow"; s: number };
 // the stash spots, in the order the server fills them (086 raid_spots)
 const SPOTS: Array<[number, number, Stash["kind"], string]> = [
   [11.2, 9.0, "crate", "Crate"], [9.7, 15.9, "locker", "Locker"], [2.0, 15.8, "bag", "Holdall"], [17.7, 4.6, "safe", "Safe"],
@@ -153,6 +153,11 @@ function buildYard(seed: number): { objs: Obj[]; stashes: Stash[]; zones: Zone[]
   const kinds = ["puddle", "crack", "weed", "oil", "crack", "weed", "litter", "litter"] as const;
   for (let k = 0; k < 220; k++) decor.push({ x: 1 + r() * (N - 2), y: 1 + r() * (N - 2), kind: kinds[Math.floor(r() * kinds.length)]!, s: 0.4 + r() * 0.8 });
   for (const [x, y] of [[20, 12], [20, 26], [8, 18], [31, 18], [40, 18], [20, 38]]) decor.push({ x: x!, y: y!, kind: "drain", s: 1 });
+  // tyre marks on the roads, arrows painted on them (s: which way), weeds along the walls and fences
+  for (let k = 0; k < 14; k++) decor.push({ x: 2 + r() * (N - 4), y: ROAD_EW[0] + 0.4 + r() * 2.2, kind: "skid", s: 0.6 + r() * 0.8 });
+  for (let k = 0; k < 8; k++) decor.push({ x: ROAD_NS[0] + 0.4 + r() * 2.2, y: 2 + r() * (N - 4), kind: "skid", s: -(0.6 + r() * 0.8) });
+  for (const [x, y, d] of [[8, 17.3, 1], [33, 18.7, 3], [19.3, 8, 2], [20.7, 30, 4]]) decor.push({ x: x!, y: y!, kind: "arrow", s: d! });
+  for (let k = 0; k < 60; k++) { const t = r() * N, side = Math.floor(r() * 4); decor.push({ x: side === 0 ? t : side === 1 ? 0.5 + r() * 0.4 : side === 2 ? t : N - 0.6 - r() * 0.3, y: side === 0 ? 0.5 + r() * 0.4 : side === 2 ? N - 0.6 - r() * 0.3 : t, kind: "weed", s: 0.5 + r() * 0.7 }); }
   return { objs, stashes, zones, spawn: [41.6, 42.3], decor };
 }
 
@@ -635,12 +640,29 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     for (const d of decor) {
       if (!near(d.x, d.y)) continue;
       const [px, py] = P(d.x, d.y);
-      if (d.kind === "puddle") { ctx.fillStyle = "rgba(70,100,130,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.45 * d.s, TW * 0.2 * d.s, 0, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = "rgba(160,190,220,.25)"; ctx.lineWidth = 1; ctx.stroke(); }
+      if (d.kind === "puddle") { ctx.fillStyle = "rgba(255,225,160,.07)"; ctx.beginPath(); ctx.ellipse(px + TW * 0.1 * d.s, py - TW * 0.03, TW * 0.15 * d.s, TW * 0.05 * d.s, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = "rgba(70,100,130,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.45 * d.s, TW * 0.2 * d.s, 0, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = "rgba(160,190,220,.25)"; ctx.lineWidth = 1; ctx.stroke(); }
       else if (d.kind === "oil") { ctx.fillStyle = "rgba(10,10,14,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.3 * d.s, TW * 0.13 * d.s, 0.3, 0, Math.PI * 2); ctx.fill(); }
+      else if (d.kind === "skid") { const along = d.s > 0, L = Math.abs(d.s) * 2.2; for (const off of [-0.18, 0.18]) line(ctx, along ? [P(d.x, d.y + off), P(d.x + L * 0.5, d.y + off + 0.15), P(d.x + L, d.y + off + 0.05)] : [P(d.x + off, d.y), P(d.x + off + 0.15, d.y + L * 0.5), P(d.x + off + 0.05, d.y + L)], "rgba(10,10,12,.35)", 2.5); }
+      else if (d.kind === "arrow") {
+        // pointing +x, -x, +y or -y along the road
+        const dir = [[1, 0], [-1, 0], [0, 1], [0, -1]][d.s - 1]!, [ax, ay] = dir as [number, number], [nx, ny] = [-ay, ax];
+        const pt = (u: number, v: number): [number, number] => P(d.x + ax * u + nx * v, d.y + ay * u + ny * v);
+        ctx.fillStyle = "rgba(235,235,225,.3)"; ctx.beginPath();
+        for (const [u, v] of [[-0.8, -0.12], [0.2, -0.12], [0.2, -0.35], [0.8, 0], [0.2, 0.35], [0.2, 0.12], [-0.8, 0.12]] as Array<[number, number]>) { const [qx, qy] = pt(u, v); ctx.lineTo(qx, qy); }
+        ctx.closePath(); ctx.fill();
+      }
       else if (d.kind === "drain") { ft(ctx, d.x - 0.3, d.y - 0.3, d.x + 0.3, d.y + 0.3, 0.003, "#1d1f22"); for (let k = 1; k < 4; k++) ft(ctx, d.x - 0.3 + k * 0.15, d.y - 0.28, d.x - 0.27 + k * 0.15, d.y + 0.28, 0.004, "#3a3d42"); }
       else if (d.kind === "litter") { ctx.fillStyle = ["#c9c2b0", "#8a5a3a", "#b33a2c", "#6d8f9a"][Math.floor(d.s * 10) % 4]!; ctx.fillRect(px - 3 * d.s, py - 1.5, 6 * d.s, 3); }
       else if (d.kind === "crack") line(ctx, [P(d.x, d.y), P(d.x + 0.3 * d.s, d.y + 0.1), P(d.x + 0.45 * d.s, d.y + 0.35 * d.s), P(d.x + 0.7 * d.s, d.y + 0.4 * d.s)], "rgba(15,15,18,.55)", 1.2);
       else { ctx.strokeStyle = "#3f6b3a"; ctx.lineWidth = 1.5; for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + k * 2.5, py - 6 + Math.abs(k) * 1.5); ctx.stroke(); } }
+    }
+    // soft shadows: everything standing darkens the ground at its foot and casts a little toward the lower left
+    for (const o of objs) {
+      if (o.kind === "lamp" || !near(o.x + o.w / 2, o.y + o.d / 2, Math.max(o.w, o.d) + 2)) continue;
+      const hh = Math.min(1.4, (HEIGHT[o.kind] ?? 1) * (o.tall ? 2 : 1) * 0.4);
+      if (o.round) { const [sx, sy] = P(o.x + o.w / 2 + 0.12, o.y + o.d / 2 + hh * 0.35); ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.beginPath(); ctx.ellipse(sx, sy, TW * (o.w / 2 + 0.15) * 0.75, TW * (o.w / 2 + 0.15) * 0.38, 0, 0, Math.PI * 2); ctx.fill(); continue; }
+      ft(ctx, o.x - 0.08, o.y - 0.08, o.x + o.w + 0.12, o.y + o.d + 0.12 + hh, 0.0005, "rgba(0,0,0,.22)");
+      ft(ctx, o.x - 0.03, o.y - 0.03, o.x + o.w + 0.05, o.y + o.d + 0.05 + hh * 0.5, 0.0006, "rgba(0,0,0,.18)");
     }
     // pools of light under the lamps and in front of the warehouses
     ctx.save(); ctx.globalCompositeOperation = "lighter";
@@ -708,97 +730,260 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (srv) drawBag();
   }
 
+  // ---- text and marks painted on a face: "y" is the face toward the lower left (at y), "x" the one toward the lower
+  // right (at x, read from its front corner); u, z in tiles along the face and up
+  function onFace(face: "x" | "y", fx0: number, fy0: number, z: number, paint: (c: CanvasRenderingContext2D) => void): void {
+    const o = P(fx0, fy0, z), u = face === "y" ? P(fx0 + 1, fy0, z) : P(fx0, fy0 - 1, z), v = P(fx0, fy0, z - 1);
+    ctx.save(); ctx.translate(o[0], o[1]);
+    ctx.transform((u[0] - o[0]) / 100, (u[1] - o[1]) / 100, (v[0] - o[0]) / 100, (v[1] - o[1]) / 100, 0, 0);
+    paint(ctx); ctx.restore();
+  }
+  function faceText(face: "x" | "y", fx0: number, fy0: number, z: number, text: string, size: number, col: string, weight = 800): void {
+    onFace(face, fx0, fy0, z, (c) => { c.font = `${weight} ${size * 100}px system-ui, sans-serif`; c.textBaseline = "top"; c.fillStyle = col; c.fillText(text, 0, 0); });
+  }
+  const NAMES = ["NORTHLINE", "KESTREL & CO", "HARBOR SUPPLY", "DELTA FREIGHT", "OPEN STORAGE"];
+  const TAGS = ["#e0584c", "#5fd08a", "#4aa3ff", "#ffd27a", "#c77dff"];
+
   function drawObj(o: Obj, now: number): void {
     const T = (top: string, h: number, z = 0, extra: Partial<Thing> = {}): void => { box(ctx, { x: o.x, y: o.y, w: o.w, d: o.d, h, z, top, ...extra } as Thing); };
+    const B = (x: number, y: number, w: number, d: number, h: number, z: number, top: string, side?: string, front?: string): void => {
+      box(ctx, { x, y, w, d, h, z, top, ...(side ? { side } : {}), ...(front ? { front } : {}) } as Thing);
+    };
+    const x1 = o.x + o.w, y1 = o.y + o.d;
     switch (o.kind) {
-      case "wall": T("#4a4e54", 1.6); return;
+      case "wall": {
+        T("#4f4a46", 1.6, 0, { side: "#45403c", front: "#3b3734" });
+        // brick courses, a coping on top, now and then a tag
+        const along = o.w > o.d;
+        for (let k = 1; k < 6; k++) { if (along) fy(ctx, y1 + 0.002, o.x, x1, k * 0.27, k * 0.27 + 0.02, "rgba(0,0,0,.18)"); else fx(ctx, x1 + 0.002, o.y, y1, k * 0.27, k * 0.27 + 0.02, "rgba(0,0,0,.18)"); }
+        B(o.x - 0.02, o.y - 0.02, o.w + 0.04, o.d + 0.04, 0.1, 1.6, "#6a645e");
+        if (o.seed % 6 === 0) {
+          // a tag sprayed on it: a word, outlined, at a slant
+          const col = TAGS[o.seed % TAGS.length]!, word = ["RUN", "ZED", "OD", "EXIT", "KNG", "OW", "GO"][o.seed % 7]!;
+          const tag = (c: CanvasRenderingContext2D): void => { c.rotate(-0.08); c.font = `italic 900 ${Math.min(40, Math.floor(110 / word.length))}px system-ui, sans-serif`; c.textBaseline = "top"; c.lineWidth = 7; c.strokeStyle = "rgba(10,10,12,.85)"; c.strokeText(word, 0, 6); c.fillStyle = col; c.fillText(word, 0, 6); };
+          if (along) onFace("y", o.x + 0.12, y1 + 0.003, 1.3, tag); else onFace("x", x1 + 0.003, y1 - 0.45, 1.3, tag);
+        }
+        return;
+      }
       case "fence": {
-        T("#55595f", 0.5);
+        T("#55595f", 0.35);
         const along = o.w > o.d, a = along ? o.x : o.y, c = along ? o.y + o.d / 2 : o.x + o.w / 2;
         const p = (u: number, z: number): [number, number] => (along ? P(u, c, z) : P(c, u, z));
-        line(ctx, [p(a, 0.5), p(a, 2.0)], "#7c8288", 1.5);
-        ctx.strokeStyle = "rgba(170,180,190,.35)"; ctx.lineWidth = 1;
+        // the mesh (diamonds), the post, rails top and bottom, barbed wire on top
+        ctx.strokeStyle = "rgba(170,180,190,.32)"; ctx.lineWidth = 1;
         for (let k = 0; k < 4; k++) {
           ctx.beginPath();
-          const [ax, ay] = p(a + k * 0.25, 0.5), [bx, by] = p(a + k * 0.25 + 0.25, 2.0), [cx, cy] = p(a + k * 0.25 + 0.25, 0.5), [dx, dy] = p(a + k * 0.25, 2.0);
+          const [ax, ay] = p(a + k * 0.25, 0.35), [bx, by] = p(a + k * 0.25 + 0.25, 2.0), [cx, cy] = p(a + k * 0.25 + 0.25, 0.35), [dx, dy] = p(a + k * 0.25, 2.0);
           ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.moveTo(cx, cy); ctx.lineTo(dx, dy); ctx.stroke();
         }
-        line(ctx, [p(a, 2.0), p(a + 1, 2.0)], "#7c8288", 1.2);
+        cyl(ctx, ...(along ? [a, c] : [c, a]) as [number, number], 0.045, 0, 2.15, "#7c8288");
+        line(ctx, [p(a, 2.0), p(a + 1, 2.0)], "#8a9096", 1.6); line(ctx, [p(a, 0.38), p(a + 1, 0.38)], "#6d7378", 1.2);
+        ctx.strokeStyle = "rgba(190,195,200,.55)"; ctx.lineWidth = 1; ctx.beginPath();
+        for (let k = 0; k <= 8; k++) { const [qx, qy] = p(a + k / 8, 2.12 + (k % 2) * 0.08); if (k) ctx.lineTo(qx, qy); else ctx.moveTo(qx, qy); }
+        ctx.stroke();
         return;
       }
       case "warehouse": {
-        T(o.col ?? "#5d6670", 3.2);
-        fy(ctx, o.y + o.d + 0.001, o.x + o.w * 0.3, o.x + o.w * 0.7, 0, 2, "#3b3f45");
-        for (let k = 1; k < 8; k++) fy(ctx, o.y + o.d + 0.002, o.x + o.w * 0.3, o.x + o.w * 0.7, k * 0.25, k * 0.25 + 0.03, "#2f3338");
-        fy(ctx, o.y + o.d + 0.002, o.x + o.w * 0.08, o.x + o.w * 0.2, 2.35, 2.55, "#ffd27a");
-        fy(ctx, o.y + o.d + 0.002, o.x + o.w * 0.08, o.x + o.w * 0.22, 0.4, 1.1, ["#c0392b", "#e8b23a", "#4aa3ff", "#5fd08a"][o.seed % 4]!);
-        fy(ctx, o.y + o.d + 0.002, o.x + o.w * 0.76, o.x + o.w * 0.92, 2.2, 2.7, "#1d2330");
-        fx(ctx, o.x + o.w + 0.002, o.y + o.d * 0.2, o.y + o.d * 0.2 + 0.08, 0, 3.2, "#3a3e44");
-        ft(ctx, o.x, o.y + o.d * 0.45, o.x + o.w, o.y + o.d * 0.55, 3.21, "rgba(0,0,0,.18)");
+        const col = o.col ?? "#5d6670";
+        T(col, 3.2);
+        // corrugated cladding on both faces
+        for (let u = o.x + 0.25; u < x1; u += 0.25) fy(ctx, y1 + 0.001, u, u + 0.03, 0.3, 3.1, "rgba(0,0,0,.09)");
+        for (let u = o.y + 0.25; u < y1; u += 0.25) fx(ctx, x1 + 0.001, u, u + 0.03, 0.3, 3.1, "rgba(0,0,0,.11)");
+        fy(ctx, y1 + 0.002, o.x, x1, 0, 0.3, "#3a3d42"); fx(ctx, x1 + 0.002, o.y, y1, 0, 0.3, "#34373c");   // a concrete plinth
+        // the roller door: its frame, slats, a hazard strip at its foot
+        const d0 = o.x + o.w * 0.3, d1 = o.x + o.w * 0.7;
+        fy(ctx, y1 + 0.002, d0 - 0.08, d1 + 0.08, 0, 2.15, "#2a2d31");
+        fy(ctx, y1 + 0.003, d0, d1, 0, 2, "#4a4f56");
+        for (let k = 1; k < 10; k++) fy(ctx, y1 + 0.004, d0, d1, k * 0.2, k * 0.2 + 0.025, "#373b41");
+        for (let k = 0; k < 8; k++) fy(ctx, y1 + 0.005, d0 + k * (d1 - d0) / 8, d0 + (k + 0.5) * (d1 - d0) / 8, 0, 0.12, k % 2 ? "#1d1f22" : "#e8b23a");
+        // a side door with its lit lamp, a sign board with the firm's name
+        fy(ctx, y1 + 0.003, o.x + o.w * 0.08, o.x + o.w * 0.08 + 0.7, 0, 1.6, "#2f3a48");
+        fy(ctx, y1 + 0.004, o.x + o.w * 0.08 + 0.55, o.x + o.w * 0.08 + 0.62, 0.75, 0.85, "#c9ccd0");
+        fy(ctx, y1 + 0.004, o.x + o.w * 0.08 + 0.15, o.x + o.w * 0.08 + 0.55, 1.85, 1.95, "#ffe6a8");
+        const sw = Math.min(o.w * 0.5, 3.4), s0 = o.x + (o.w - sw) / 2;
+        fy(ctx, y1 + 0.004, s0, s0 + sw, 2.35, 2.85, "#1d2330");
+        faceText("y", s0 + 0.12, y1 + 0.005, 2.78, NAMES[o.seed % NAMES.length]!, 0.3, "#e8dcc0");
+        // windows high on the right face, a downpipe at the corner
+        for (let k = 0; k < Math.floor(o.d / 1.6); k++) fx(ctx, x1 + 0.003, o.y + 0.5 + k * 1.6, o.y + 1.4 + k * 1.6, 2.2, 2.7, (o.seed + k) % 3 ? "#1d2330" : "#ffd98a");
+        fx(ctx, x1 + 0.004, y1 - 0.18, y1 - 0.1, 0, 3.2, "#2c2f34");
+        // the roof: a parapet, skylights and vents
+        B(o.x, o.y, o.w, 0.1, 0.18, 3.2, shadeCol(col)); B(o.x, y1 - 0.1, o.w, 0.1, 0.18, 3.2, shadeCol(col));
+        B(o.x, o.y, 0.1, o.d, 0.18, 3.2, shadeCol(col)); B(x1 - 0.1, o.y, 0.1, o.d, 0.18, 3.2, shadeCol(col));
+        for (let k = 0; k < Math.floor(o.w / 2); k++) ft(ctx, o.x + 0.6 + k * 2, o.y + 0.8, o.x + 1.4 + k * 2, y1 - 0.8, 3.205, "rgba(140,170,200,.22)");
+        B(o.x + o.w - 1.4, o.y + 0.6, 0.7, 0.7, 0.35, 3.2, "#7c8288"); cyl(ctx, o.x + 1.1, y1 - 1, 0.22, 3.2, 3.55, "#8a9096");
         return;
       }
       case "container": {
-        T(o.col ?? "#a33a2c", 1.3);
-        if (o.tall) box(ctx, { x: o.x, y: o.y, w: o.w, d: o.d, h: 1.3, z: 1.3, top: shadeCol(o.col ?? "#a33a2c") } as Thing);
-        const along = o.w > o.d;
-        for (let k = 1; k < 10; k++) {
-          if (along) fy(ctx, o.y + o.d + 0.001, o.x + k * o.w / 10, o.x + k * o.w / 10 + 0.03, 0.05, 1.25, "rgba(0,0,0,.2)");
-          else fx(ctx, o.x + o.w + 0.001, o.y + k * o.d / 10, o.y + k * o.d / 10 + 0.03, 0.05, 1.25, "rgba(0,0,0,.2)");
+        const col = o.col ?? "#a33a2c", along = o.w > o.d, levels = o.tall ? 2 : 1;
+        for (let lv = 0; lv < levels; lv++) {
+          const z = lv * 1.3, c = lv ? shadeCol(col) : col;
+          B(o.x, o.y, o.w, o.d, 1.3, z, c);
+          // corrugation, a rail along the top, the doors at the end with their lock bars, its number
+          for (let k = 1; k < 16; k++) {
+            if (along) fy(ctx, y1 + 0.001, o.x + k * o.w / 16, o.x + k * o.w / 16 + 0.04, z + 0.08, z + 1.22, "rgba(0,0,0,.16)");
+            else fx(ctx, x1 + 0.001, o.y + k * o.d / 16, o.y + k * o.d / 16 + 0.04, z + 0.08, z + 1.22, "rgba(0,0,0,.18)");
+          }
+          if (along) {
+            fy(ctx, y1 + 0.002, o.x, x1, z + 1.2, z + 1.3, "rgba(0,0,0,.25)");
+            fx(ctx, x1 + 0.002, o.y + 0.05, y1 - 0.05, z + 0.05, z + 1.25, "rgba(0,0,0,.12)");
+            for (const f of [0.3, 0.45, 0.6, 0.75]) fx(ctx, x1 + 0.003, o.y + o.d * f, o.y + o.d * f + 0.03, z + 0.1, z + 1.2, "#2a2a2a");
+            fx(ctx, x1 + 0.003, o.y + o.d * 0.5 - 0.01, o.y + o.d * 0.5 + 0.01, z + 0.05, z + 1.25, "rgba(0,0,0,.4)");
+            faceText("y", o.x + 0.3, y1 + 0.004, z + 1.1, `OWCU ${1000 + (o.seed * 37) % 9000}`, 0.2, "rgba(255,255,255,.55)", 700);
+          } else {
+            fx(ctx, x1 + 0.002, o.y, y1, z + 1.2, z + 1.3, "rgba(0,0,0,.25)");
+            for (const f of [0.3, 0.45, 0.6, 0.75]) fy(ctx, y1 + 0.003, o.x + o.w * f, o.x + o.w * f + 0.03, z + 0.1, z + 1.2, "#2a2a2a");
+            faceText("x", x1 + 0.004, y1 - 0.3, z + 1.1, `OWCU ${1000 + (o.seed * 37) % 9000}`, 0.2, "rgba(255,255,255,.55)", 700);
+          }
+          if ((o.seed + lv) % 3 === 0) ft(ctx, o.x + o.w * 0.2, o.y + o.d * 0.2, o.x + o.w * 0.45, o.y + o.d * 0.6, z + 1.301, "rgba(120,60,30,.35)");   // rust
         }
         return;
       }
       case "car": if (!o.car) o.car = pickCar(o.w > o.d ? "lr" : "ll", o.seed * 13);   // (the pictures load after the yard is laid out)
         if (!o.car || !drawCar(ctx, o.car, o.x, o.y, o.x + o.w, o.y + o.d)) T("#6d7378", 0.8); return;
-      case "crates": box(ctx, { x: o.x, y: o.y, w: o.w, d: o.d, h: 0.7, top: "#b98a52" } as Thing); box(ctx, { x: o.x + 0.12, y: o.y + 0.12, w: o.w - 0.25, d: o.d - 0.25, h: 0.5, z: 0.7, top: "#c79a60" } as Thing); return;
-      case "barrel": cyl(ctx, o.x + o.w / 2, o.y + o.d / 2, o.w / 2, 0, 0.9, o.seed % 2 ? "#2f6b8f" : "#a33a2c"); disc(ctx, o.x + o.w / 2, o.y + o.d / 2, 0.9, o.w / 2, o.seed % 2 ? "#3d82ad" : "#c04a3a"); return;
-      case "tyres": for (let k = 0; k < 4; k++) { cyl(ctx, o.x + o.w / 2, o.y + o.d / 2, o.w / 2, k * 0.22, k * 0.22 + 0.2, "#1e1f22"); disc(ctx, o.x + o.w / 2, o.y + o.d / 2, k * 0.22 + 0.2, o.w / 4, "#0d0e10"); } return;
-      case "drums": for (let k = 0; k < 2; k++) { cyl(ctx, o.x + 0.35 + k * 0.7, o.y + 0.4, 0.3, 0, 0.85, "#c08a2c"); disc(ctx, o.x + 0.35 + k * 0.7, o.y + 0.4, 0.85, 0.3, "#d8a03c"); } return;
-      case "pallet": box(ctx, { x: o.x, y: o.y, w: o.w, d: o.d, h: 0.15, top: "#a07a4a" } as Thing); box(ctx, { x: o.x + 0.15, y: o.y + 0.15, w: o.w - 0.3, d: o.d - 0.3, h: 0.6, z: 0.15, top: "#d6d1c4" } as Thing); return;
-      case "skip": box(ctx, { x: o.x, y: o.y, w: o.w, d: o.d, h: 0.9, top: "#2c2c2c", side: "#d9a62c", front: "#c0911f" } as Thing); return;
+      case "crates": {
+        const crate = (x: number, y: number, w: number, d: number, h: number, z: number, c: string): void => {
+          B(x, y, w, d, h, z, c);
+          for (let k = 1; k < 3; k++) { fy(ctx, y + d + 0.002, x, x + w, z + k * h / 3, z + k * h / 3 + 0.02, "rgba(0,0,0,.25)"); fx(ctx, x + w + 0.002, y, y + d, z + k * h / 3, z + k * h / 3 + 0.02, "rgba(0,0,0,.25)"); }
+          onFace("y", x, y + d + 0.003, z + h, (cx) => { cx.strokeStyle = "rgba(60,35,15,.55)"; cx.lineWidth = 5; cx.beginPath(); cx.moveTo(4, 4); cx.lineTo(w * 100 - 4, h * 100 - 4); cx.stroke(); });
+          fy(ctx, y + d + 0.003, x, x + 0.05, z, z + h, "rgba(0,0,0,.25)"); fy(ctx, y + d + 0.003, x + w - 0.05, x + w, z, z + h, "rgba(0,0,0,.25)");
+        };
+        crate(o.x, o.y, o.w, o.d, 0.7, 0, "#b98a52"); crate(o.x + 0.12, o.y + 0.12, o.w - 0.25, o.d - 0.25, 0.5, 0.7, "#c79a60");
+        return;
+      }
+      case "barrel": {
+        const cx = o.x + o.w / 2, cy = o.y + o.d / 2, rr = o.w / 2, c = o.seed % 3 === 0 ? "#3f7a4a" : o.seed % 2 ? "#2f6b8f" : "#a33a2c";
+        cyl(ctx, cx, cy, rr, 0, 0.9, c);
+        for (const z of [0.22, 0.62]) cyl(ctx, cx, cy, rr + 0.008, z, z + 0.05, "rgba(0,0,0,.35)");
+        disc(ctx, cx, cy, 0.9, rr, shadeCol(c)); disc(ctx, cx, cy, 0.901, rr * 0.82, c); disc(ctx, cx + rr * 0.4, cy, 0.902, rr * 0.12, "#2a2a2a");
+        return;
+      }
+      case "tyres": for (let k = 0; k < 4; k++) { cyl(ctx, o.x + o.w / 2, o.y + o.d / 2, o.w / 2, k * 0.22, k * 0.22 + 0.2, "#1e1f22"); cyl(ctx, o.x + o.w / 2, o.y + o.d / 2, o.w / 2 + 0.005, k * 0.22 + 0.08, k * 0.22 + 0.11, "#2c2d31"); disc(ctx, o.x + o.w / 2, o.y + o.d / 2, k * 0.22 + 0.2, o.w / 4, "#0d0e10"); } return;
+      case "drums": for (let k = 0; k < 2; k++) {
+        const cx = o.x + 0.35 + k * 0.7, cy = o.y + 0.4;
+        cyl(ctx, cx, cy, 0.3, 0, 0.85, "#c08a2c"); cyl(ctx, cx, cy, 0.305, 0.3, 0.34, "rgba(0,0,0,.3)"); disc(ctx, cx, cy, 0.85, 0.3, "#d8a03c");
+        onFace("y", cx - 0.12, cy + 0.31, 0.62, (c) => { c.fillStyle = "#1d1f22"; c.beginPath(); c.moveTo(12, 0); c.lineTo(24, 12); c.lineTo(12, 24); c.lineTo(0, 12); c.closePath(); c.fill(); c.fillStyle = "#e8b23a"; c.font = "900 16px system-ui"; c.fillText("!", 9, 4); });
+      } return;
+      case "pallet": {
+        B(o.x, o.y, o.w, o.d, 0.15, 0, "#a07a4a");
+        for (let k = 0; k < 3; k++) fy(ctx, y1 + 0.002, o.x + 0.1 + k * (o.w - 0.3) / 2, o.x + 0.2 + k * (o.w - 0.3) / 2, 0.02, 0.1, "#3a2a1a");
+        B(o.x + 0.15, o.y + 0.15, o.w - 0.3, o.d - 0.3, 0.6, 0.15, "#d6d1c4");
+        // cling film: a sheen and the straps
+        fy(ctx, y1 - 0.15 + 0.003, o.x + 0.25, o.x + 0.4, 0.2, 0.7, "rgba(255,255,255,.18)");
+        fy(ctx, y1 - 0.15 + 0.003, o.x + o.w / 2 - 0.03, o.x + o.w / 2 + 0.03, 0.15, 0.75, "#2a6b8f"); fx(ctx, x1 - 0.15 + 0.003, o.y + o.d / 2 - 0.03, o.y + o.d / 2 + 0.03, 0.15, 0.75, "#2a6b8f");
+        return;
+      }
+      case "skip": {
+        B(o.x, o.y, o.w, o.d, 0.9, 0, "#2c2c2c", "#d9a62c", "#c0911f");
+        B(o.x - 0.04, o.y - 0.04, o.w + 0.08, o.d + 0.08, 0.08, 0.9, "#b8861c");
+        ft(ctx, o.x + 0.1, o.y + 0.1, x1 - 0.1, y1 - 0.1, 0.92, "#1a1a1a");
+        B(o.x + 0.3, o.y + 0.25, 0.5, 0.4, 0.2, 0.85, "#6b4a2a"); B(o.x + 1.0, o.y + 0.5, 0.6, 0.3, 0.15, 0.85, "#7c8288");
+        faceText("y", o.x + 0.3, y1 + 0.004, 0.62, "SKIP HIRE", 0.2, "#1d1f22");
+        return;
+      }
       case "forklift": {
         box(ctx, { x: o.x, y: o.y + 0.5, w: o.w, d: o.d - 0.5, h: 0.8, top: "#e8b23a", side: "#d09a22", front: "#b8861c" } as Thing);
+        box(ctx, { x: o.x + 0.15, y: o.y + 1.5, w: o.w - 0.3, d: 0.6, h: 0.35, z: 0.8, top: "#2a2a2a" } as Thing);   // the seat and counterweight
         box(ctx, { x: o.x + 0.1, y: o.y + 1.2, w: o.w - 0.2, d: 0.9, h: 0.1, z: 1.6, top: "#2a2a2a" } as Thing);
         for (const [a, b] of [[0.15, 1.25], [o.w - 0.15, 1.25], [0.15, 2.05], [o.w - 0.15, 2.05]]) line(ctx, [P(o.x + a!, o.y + b!, 0.8), P(o.x + a!, o.y + b!, 1.6)], "#2a2a2a", 2);
-        box(ctx, { x: o.x + 0.2, y: o.y, w: 0.15, d: 0.5, h: 0.06, top: "#6d7378" } as Thing); box(ctx, { x: o.x + o.w - 0.35, y: o.y, w: 0.15, d: 0.5, h: 0.06, top: "#6d7378" } as Thing);
+        for (const mx of [o.x + 0.12, x1 - 0.22]) box(ctx, { x: mx, y: o.y + 0.42, w: 0.1, d: 0.1, h: 2.0, top: "#3a3d42" } as Thing);   // the mast
+        box(ctx, { x: o.x + 0.12, y: o.y + 0.42, w: o.w - 0.24, d: 0.1, h: 0.1, z: 1.95, top: "#3a3d42" } as Thing);
+        box(ctx, { x: o.x + 0.2, y: o.y, w: 0.15, d: 0.5, h: 0.06, z: 0.15, top: "#6d7378" } as Thing); box(ctx, { x: o.x + o.w - 0.35, y: o.y, w: 0.15, d: 0.5, h: 0.06, z: 0.15, top: "#6d7378" } as Thing);
+        for (const b of [0.7, 1.8]) { disc(ctx, o.x - 0.01, o.y + b, 0.18, 0.18, "#1a1a1a"); }
+        const [bx, by] = P(o.x + o.w / 2, o.y + 1.65, 1.72), fl = (Math.sin(now / 160) + 1) / 2;
+        ctx.fillStyle = `rgba(255,150,40,${0.5 + fl * 0.5})`; ctx.beginPath(); ctx.arc(bx, by, 3, 0, Math.PI * 2); ctx.fill();
         return;
       }
       case "office": {
         T("#4b5563", 4.2);
         const lit = (k: number): string => ((o.seed * 31 + k * 17) % 7 < 3 ? "#ffd98a" : "#1d2330");
-        for (let fl = 0; fl < 3; fl++) for (let k = 0; k < 6; k++) fy(ctx, o.y + o.d + 0.002, o.x + 0.4 + k * 1.25, o.x + 1.15 + k * 1.25, 0.6 + fl * 1.2, 1.3 + fl * 1.2, lit(fl * 6 + k));
-        for (let fl = 0; fl < 3; fl++) for (let k = 0; k < 4; k++) fx(ctx, o.x + o.w + 0.002, o.y + 0.4 + k * 1.4, o.y + 1.2 + k * 1.4, 0.6 + fl * 1.2, 1.3 + fl * 1.2, lit(fl * 4 + k + 40));
-        fy(ctx, o.y + o.d + 0.003, o.x + o.w * 0.42, o.x + o.w * 0.58, 0, 1.0, "#2a6b8f");
-        box(ctx, { x: o.x + 1, y: o.y + 1, w: 1.2, d: 1, h: 0.5, z: 4.2, top: "#8a8f96" } as Thing); box(ctx, { x: o.x + 4.5, y: o.y + 2.5, w: 1.6, d: 1.2, h: 0.6, z: 4.2, top: "#8a8f96" } as Thing);
+        // floors: a band between them; windows with frames; a glass lobby with a canopy
+        for (let fl = 1; fl < 4; fl++) { fy(ctx, y1 + 0.001, o.x, x1, fl * 1.2 + 0.25, fl * 1.2 + 0.32, "#3d4550"); fx(ctx, x1 + 0.001, o.y, y1, fl * 1.2 + 0.25, fl * 1.2 + 0.32, "#363d47"); }
+        for (let fl = 0; fl < 3; fl++) for (let k = 0; k < 6; k++) { if (fl === 0 && (k === 2 || k === 3)) continue; fy(ctx, y1 + 0.002, o.x + 0.35 + k * 1.25, o.x + 1.2 + k * 1.25, 0.55 + fl * 1.2, 1.35 + fl * 1.2, "#2a3038"); fy(ctx, y1 + 0.003, o.x + 0.4 + k * 1.25, o.x + 1.15 + k * 1.25, 0.6 + fl * 1.2, 1.3 + fl * 1.2, lit(fl * 6 + k)); }
+        for (let fl = 0; fl < 3; fl++) for (let k = 0; k < 4; k++) { fx(ctx, x1 + 0.002, o.y + 0.35 + k * 1.4, o.y + 1.25 + k * 1.4, 0.55 + fl * 1.2, 1.35 + fl * 1.2, "#2a3038"); fx(ctx, x1 + 0.003, o.y + 0.4 + k * 1.4, o.y + 1.2 + k * 1.4, 0.6 + fl * 1.2, 1.3 + fl * 1.2, lit(fl * 4 + k + 40)); }
+        fy(ctx, y1 + 0.003, o.x + 2.85, o.x + 5.1, 0, 1.3, "#7fb8d8"); fy(ctx, y1 + 0.004, o.x + 3.95, o.x + 4.0, 0, 1.3, "#2a3038");
+        B(o.x + 2.6, y1, 2.8, 0.9, 0.1, 1.45, "#2f3640");
+        cyl(ctx, o.x + 2.75, y1 + 0.8, 0.05, 0, 1.45, "#9aa0a6"); cyl(ctx, o.x + 5.25, y1 + 0.8, 0.05, 0, 1.45, "#9aa0a6");
+        faceText("y", o.x + 2.75, y1 + 0.905, 1.53, "OPEN DISTRICT LOGISTICS", 0.13, "#ffd27a");
+        // the roof: parapet, plant with fans, an antenna with a red light
+        B(o.x, o.y, o.w, 0.12, 0.2, 4.2, "#5a6472"); B(o.x, y1 - 0.12, o.w, 0.12, 0.2, 4.2, "#5a6472"); B(o.x, o.y, 0.12, o.d, 0.2, 4.2, "#5a6472"); B(x1 - 0.12, o.y, 0.12, o.d, 0.2, 4.2, "#5a6472");
+        for (const [ax, ay, aw, ad] of [[1, 1, 1.2, 1], [4.5, 2.5, 1.6, 1.2], [2.2, 3.6, 1, 1]] as Array<[number, number, number, number]>) {
+          B(o.x + ax, o.y + ay, aw, ad, 0.5, 4.2, "#8a8f96"); disc(ctx, o.x + ax + aw / 2, o.y + ad / 2 + ay, 4.71, Math.min(aw, ad) * 0.35, "#3a3d42");
+          const sp = now / 200 + ax; line(ctx, [P(o.x + ax + aw / 2 + Math.cos(sp) * 0.3, o.y + ay + ad / 2 + Math.sin(sp) * 0.3, 4.72), P(o.x + ax + aw / 2 - Math.cos(sp) * 0.3, o.y + ay + ad / 2 - Math.sin(sp) * 0.3, 4.72)], "#6d7378", 2);
+        }
+        cyl(ctx, x1 - 1, o.y + 1, 0.03, 4.2, 6, "#9aa0a6");
+        const [ax2, ay2] = P(x1 - 1, o.y + 1, 6), bl = Math.sin(now / 400) > 0.6;
+        if (bl) { ctx.fillStyle = "rgba(255,60,50,.95)"; ctx.beginPath(); ctx.arc(ax2, ay2, 3.5, 0, Math.PI * 2); ctx.fill(); }
         return;
       }
       case "tank": {
         const cx = o.x + o.w / 2, cy = o.y + o.d / 2, rr = o.w / 2;
-        cyl(ctx, cx, cy, rr, 0, 2.8, "#c9ccd0");
-        for (const z of [0.9, 1.9]) cyl(ctx, cx, cy, rr + 0.01, z, z + 0.08, "#9aa0a6");
-        disc(ctx, cx, cy, 2.8, rr, "#dadde0");
-        line(ctx, [P(cx + rr * 0.7, cy + rr * 0.7, 0), P(cx + rr * 0.7, cy + rr * 0.7, 2.8)], "#6d7378", 2);
-        const [lx, ly] = P(cx, cy + rr, 1.3); ctx.fillStyle = "#b33a2c"; ctx.font = `800 ${Math.max(9, TW * 0.16)}px system-ui`; ctx.textAlign = "center"; ctx.fillText("DIESEL", lx, ly);
+        // a concrete base, the drum, bands, a domed top, a ladder, pipes and a hazard diamond
+        cyl(ctx, cx, cy, rr + 0.15, 0, 0.2, "#5a5e64");
+        cyl(ctx, cx, cy, rr, 0.2, 2.8, "#c9ccd0");
+        for (const z of [0.9, 1.6, 2.3]) cyl(ctx, cx, cy, rr + 0.01, z, z + 0.06, "#9aa0a6");
+        disc(ctx, cx, cy, 2.8, rr, "#dadde0"); disc(ctx, cx, cy, 2.95, rr * 0.6, "#e4e6e8"); disc(ctx, cx, cy, 3.02, rr * 0.18, "#9aa0a6");
+        const lx = cx + rr * 0.72, ly = cy + rr * 0.7;
+        line(ctx, [P(lx - 0.1, ly, 0.2), P(lx - 0.1, ly, 2.95)], "#5a5e64", 1.5); line(ctx, [P(lx + 0.1, ly - 0.05, 0.2), P(lx + 0.1, ly - 0.05, 2.95)], "#5a5e64", 1.5);
+        for (let z = 0.4; z < 2.9; z += 0.25) line(ctx, [P(lx - 0.1, ly, z), P(lx + 0.1, ly - 0.05, z)], "#5a5e64", 1.2);
+        line(ctx, [P(cx - rr * 0.2, cy + rr, 0.5), P(cx - rr * 0.2, cy + rr + 0.6, 0.5), P(cx - rr * 0.2, cy + rr + 0.6, 0)], "#6d7378", 3);
+        onFace("y", cx - 0.35, cy + rr + 0.02, 2.1, (c) => { c.fillStyle = "#fff"; c.beginPath(); c.moveTo(20, 0); c.lineTo(40, 20); c.lineTo(20, 40); c.lineTo(0, 20); c.closePath(); c.fill(); c.strokeStyle = "#c0392b"; c.lineWidth = 4; c.stroke(); c.fillStyle = "#c0392b"; c.font = "900 22px system-ui"; c.fillText("3", 13, 9); });
+        faceText("y", cx - 0.5, cy + rr + 0.02, 1.4, "DIESEL", 0.28, "#b33a2c", 900);
         return;
       }
       case "boxcar": {
-        box(ctx, { x: o.x + 0.3, y: o.y + 0.15, w: o.w - 0.6, d: o.d - 0.3, h: 0.35, top: "#1d1f22" } as Thing);
-        box(ctx, { x: o.x, y: o.y, w: o.w, d: o.d, h: 1.5, z: 0.35, top: "#7a3b2a", side: "#6b3324", front: "#5c2c1f" } as Thing);
-        for (let k = 1; k < 8; k++) fy(ctx, o.y + o.d + 0.002, o.x + k * o.w / 8, o.x + k * o.w / 8 + 0.04, 0.4, 1.8, "rgba(0,0,0,.25)");
-        fy(ctx, o.y + o.d + 0.003, o.x + o.w * 0.4, o.x + o.w * 0.6, 0.45, 1.75, "#4a2219");
+        // two bogies (wheels on the rails), the frame, the body with its ribs and sliding door, a ladder, its mark
+        for (const bx of [o.x + 0.5, x1 - 1.5]) { B(bx, o.y + 0.15, 1, o.d - 0.3, 0.25, 0.05, "#1d1f22"); for (const wx of [bx + 0.2, bx + 0.8]) disc(ctx, wx, y1 - 0.15, 0.15, 0.13, "#2a2a2a"); }
+        B(o.x - 0.15, o.y + 0.1, o.w + 0.3, o.d - 0.2, 0.08, 0.3, "#1d1f22");
+        B(o.x, o.y, o.w, o.d, 1.5, 0.38, "#7a3b2a", "#6b3324", "#5c2c1f");
+        for (let k = 1; k < 12; k++) fy(ctx, y1 + 0.002, o.x + k * o.w / 12, o.x + k * o.w / 12 + 0.04, 0.42, 1.84, "rgba(0,0,0,.22)");
+        fy(ctx, y1 + 0.003, o.x + o.w * 0.38, o.x + o.w * 0.62, 0.42, 1.8, "#4a2219"); fy(ctx, y1 + 0.004, o.x + o.w * 0.37, o.x + o.w * 0.63, 1.8, 1.84, "#2a2a2a");
+        faceText("y", o.x + 0.25, y1 + 0.004, 1.7, "OW RAIL 4120", 0.2, "rgba(255,255,255,.6)");
+        for (let z = 0.5; z < 1.8; z += 0.22) fx(ctx, x1 + 0.003, o.y + 0.15, o.y + 0.45, z, z + 0.03, "#2a2a2a");
+        B(x1, o.y + o.d / 2 - 0.08, 0.2, 0.16, 0.12, 0.4, "#2a2a2a");
         return;
       }
-      case "dock": T("#5a5e64", 0.9); fy(ctx, o.y + o.d + 0.002, o.x, o.x + o.w, 0.72, 0.9, "#e8b23a"); for (let k = 1; k < 9; k++) fy(ctx, o.y + o.d + 0.003, o.x + k - 0.12, o.x + k + 0.12, 0.1, 0.6, "#1d1f22"); return;
-      case "generator": box(ctx, { x: o.x, y: o.y, w: o.w, d: o.d, h: 1, top: "#5f7a4a", side: "#4f6a3c", front: "#435a33" } as Thing); for (let k = 0; k < 4; k++) fy(ctx, o.y + o.d + 0.002, o.x + 0.2, o.x + o.w - 0.2, 0.25 + k * 0.18, 0.3 + k * 0.18, "#2c3a24"); disc(ctx, o.x + 0.3, o.y + 0.3, 1.25, 0.08, "#2a2a2a"); return;
-      case "shed": T("#3f4a5a", 2.2); fy(ctx, o.y + o.d + 0.002, o.x + 0.25, o.x + 1.0, 1.0, 1.7, "#ffd98a"); fx(ctx, o.x + o.w + 0.002, o.y + 0.3, o.y + 1.2, 0, 1.6, "#2a3340"); box(ctx, { x: o.x - 0.1, y: o.y - 0.1, w: o.w + 0.2, d: o.d + 0.2, h: 0.12, z: 2.2, top: "#2a2f37" } as Thing); return;
-      case "bollard": cyl(ctx, o.x + o.w / 2, o.y + o.d / 2, 0.11, 0, 0.8, "#d9a62c"); cyl(ctx, o.x + o.w / 2, o.y + o.d / 2, 0.115, 0.55, 0.65, "#1d1f22"); return;
+      case "dock": {
+        T("#5a5e64", 0.9);
+        fy(ctx, y1 + 0.002, o.x, x1, 0.72, 0.9, "#e8b23a");
+        for (let k = 1; k < 9; k++) fy(ctx, y1 + 0.003, o.x + k - 0.12, o.x + k + 0.12, 0.1, 0.6, "#1d1f22");
+        for (let k = 0; k < 3; k++) ft(ctx, o.x + 0.6 + k * 3, o.y + 0.1, o.x + 2.2 + k * 3, y1 - 0.1, 0.901, "#4a4e54");   // dock levellers
+        return;
+      }
+      case "generator": {
+        B(o.x, o.y, o.w, o.d, 1, 0, "#5f7a4a", "#4f6a3c", "#435a33");
+        for (let k = 0; k < 4; k++) fy(ctx, y1 + 0.002, o.x + 0.2, x1 - 0.2, 0.25 + k * 0.18, 0.3 + k * 0.18, "#2c3a24");
+        disc(ctx, o.x + 0.3, o.y + 0.3, 1.01, 0.08, "#2a2a2a"); cyl(ctx, o.x + 0.3, o.y + 0.3, 0.06, 1, 1.5, "#3a3d42");
+        fx(ctx, x1 + 0.003, o.y + 0.2, o.y + 0.5, 0.5, 0.75, "#1d1f22"); fx(ctx, x1 + 0.004, o.y + 0.25, o.y + 0.32, 0.6, 0.66, Math.sin(now / 300) > 0 ? "#5fd08a" : "#2a4a32");
+        line(ctx, [P(x1, o.y + 0.7, 0.3), P(x1 + 0.6, o.y + 0.9, 0), P(x1 + 1.4, o.y + 0.6, 0)], "#1a1a1a", 2);
+        return;
+      }
+      case "shed": {
+        T("#3f4a5a", 2.2);
+        fy(ctx, y1 + 0.002, o.x + 0.2, o.x + 1.05, 1.0, 1.75, "#2a3038"); fy(ctx, y1 + 0.003, o.x + 0.25, o.x + 1.0, 1.05, 1.7, "#ffd98a");
+        fx(ctx, x1 + 0.002, o.y + 0.3, o.y + 1.2, 0, 1.6, "#2a3340"); fx(ctx, x1 + 0.003, o.y + 1.05, o.y + 1.12, 0.75, 0.85, "#c9ccd0");
+        B(o.x - 0.1, o.y - 0.1, o.w + 0.2, o.d + 0.2, 0.12, 2.2, "#2a2f37");
+        faceText("y", o.x + 0.2, y1 + 0.004, 0.85, "SECURITY", 0.18, "#e8dcc0");
+        // the gate's barrier arm, raised, striped
+        const bx = x1 + 0.2, by = y1 - 0.2;
+        cyl(ctx, bx, by, 0.09, 0, 1, "#d6d1c4");
+        for (let k = 0; k < 6; k++) line(ctx, [P(bx + k * 0.4, by, 1 + k * 0.22), P(bx + (k + 1) * 0.4, by, 1 + (k + 1) * 0.22)], k % 2 ? "#e8e8e8" : "#c0392b", 4);
+        return;
+      }
+      case "bollard": cyl(ctx, o.x + o.w / 2, o.y + o.d / 2, 0.11, 0, 0.8, "#d9a62c"); cyl(ctx, o.x + o.w / 2, o.y + o.d / 2, 0.115, 0.55, 0.65, "#1d1f22"); disc(ctx, o.x + o.w / 2, o.y + o.d / 2, 0.8, 0.11, "#e8b23a"); return;
       case "lamp": {
         const cx = o.x + o.w / 2, cy = o.y + o.d / 2;
-        cyl(ctx, cx, cy, 0.06, 0, 3.4, "#3a3e44");
-        line(ctx, [P(cx, cy, 3.4), P(cx + 0.4, cy + 0.4, 3.5)], "#3a3e44", 3);
-        const [lx, ly] = P(cx + 0.4, cy + 0.4, 3.45), fl = 0.85 + 0.15 * Math.sin(now / 90 + o.seed);
-        const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, TW * 0.5);
-        g.addColorStop(0, `rgba(255,225,160,${0.9 * fl})`); g.addColorStop(1, "rgba(255,225,160,0)");
-        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(lx, ly, TW * 0.5, 0, Math.PI * 2); ctx.fill();
+        cyl(ctx, cx, cy, 0.12, 0, 0.25, "#4a4e54");
+        cyl(ctx, cx, cy, 0.055, 0.25, 3.4, "#3a3e44");
+        line(ctx, [P(cx, cy, 3.3), P(cx + 0.45, cy + 0.45, 3.45)], "#3a3e44", 3);
+        box(ctx, { x: cx + 0.3, y: cy + 0.32, w: 0.32, d: 0.22, h: 0.08, z: 3.42, top: "#2a2d31" } as Thing);
+        // one in a few flickers
+        const flick = o.seed % 5 === 0 ? (Math.sin(now / 37 + o.seed) > 0.85 ? 0.25 : 1) : 1;
+        const [lx, ly] = P(cx + 0.45, cy + 0.43, 3.4), fl = (0.85 + 0.15 * Math.sin(now / 90 + o.seed)) * flick;
+        const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, TW * 0.55);
+        g.addColorStop(0, `rgba(255,225,160,${0.95 * fl})`); g.addColorStop(1, "rgba(255,225,160,0)");
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(lx, ly, TW * 0.55, 0, Math.PI * 2); ctx.fill();
+        // a moth or two
+        for (let k = 0; k < 2; k++) { const t2 = now / 300 + k * 2 + o.seed; ctx.fillStyle = "rgba(255,240,200,.8)"; ctx.fillRect(lx + Math.cos(t2) * 10, ly + 6 + Math.sin(t2 * 1.7) * 6, 1.5, 1.5); }
         return;
       }
     }
