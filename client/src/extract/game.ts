@@ -34,6 +34,8 @@ const REACH = 1.25;           // how near a stash must be to search it
 const Z = { count: 5, walk: 0.8, chase: 2.3, see: 7, lose: 11, hp: 60, reach: 0.8, windup: 0.4, cooldown: 1.4, shove: 1.5, damage: 9, respawnS: 40, r: 0.28 };
 const ME_HP = 100;
 const PUNCH = { cooldown: 0.45, reach: 1.2, arc: 1.2, damage: 22, shove: 1.3, impact: 0.13 };
+// the kick (right mouse button, or Q): slower, longer, harder, a bigger shove; you stand still while you kick
+const KICK = { cooldown: 0.9, reach: 1.45, arc: 0.9, damage: 34, shove: 2.3, impact: 0.33, still: 0.5 };
 
 type Kind = "wall" | "fence" | "warehouse" | "container" | "car" | "crates" | "barrel" | "pallet" | "skip" | "lamp" | "tyres" | "forklift" | "drums"
   | "office" | "tank" | "boxcar" | "dock" | "generator" | "shed" | "bollard" | "iwall" | "rack" | "bench" | "desk" | "cabinet" | "plant";
@@ -300,7 +302,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     <div class="xr-bag" id="xr-bag"></div>
     <div class="xr-compass" id="xr-compass"></div>
     <div class="xr-prompt" id="xr-prompt" hidden></div>
-    <div class="xr-help${hooks.server ? " top" : ""}" id="xr-help">WASD or arrows to move · Shift to sprint · E to search · left click to punch · find the way out before the clock runs out</div>
+    <div class="xr-help${hooks.server ? " top" : ""}" id="xr-help">WASD or arrows to move · Shift to sprint · E to search · left click to punch · right click to kick · find the way out before the clock runs out</div>
     <div class="xr-loot" id="xr-loot" hidden></div>
     <div class="xr-stick" id="xr-stick"><i></i></div><button type="button" class="xr-use" id="xr-use">E</button><button type="button" class="xr-fist" id="xr-fist" aria-label="Punch">👊</button>
     <div class="xr-hp" id="xr-hp"><span>Health</span><div><i></i></div><b></b></div><canvas class="xr-mini" id="xr-mini" width="150" height="150"></canvas>
@@ -313,7 +315,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   [me.x, me.y] = resolve(me.x, me.y);
   let spr: Sprites | null = null, zspr: Sprites | null = null;
   // ---- you and the zombies
-  let hp = ME_HP, punchT = -9, hurtT = -9, deadT = 0;
+  let hp = ME_HP, punchT = -9, kickT = -9, kickRow = 2, hurtT = -9, deadT = 0;
   let face = 0;   // the row the punch faces
   const kb = { x: 0, y: 0, t: 0 };   // being shoved: a push that fades over kb.t seconds
   interface Zed { id: number; x: number; y: number; hp: number; row: number; walked: number; state: "wander" | "chase" | "windup" | "stunned" | "dead";
@@ -367,6 +369,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (down && !e.repeat && k === "f" && open) takeAll();
     else if (down && !e.repeat && k === "f" && !open) punch();
     else if (down && !e.repeat && k === " " ) { e.preventDefault(); punch(); }
+    else if (down && !e.repeat && k === "q") punch(undefined, undefined, "kick");
   };
   const kd = (e: KeyboardEvent): void => onKey(e, true), ku = (e: KeyboardEvent): void => onKey(e, false);
   window.addEventListener("keydown", kd); window.addEventListener("keyup", ku);
@@ -534,7 +537,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (keys.has("a") || keys.has("arrowleft")) sx -= 1;
     if (keys.has("d") || keys.has("arrowright")) sx += 1;
     if (stick.on) { sx = stick.x; sy = stick.y; }
-    if (hp <= 0) { sx = 0; sy = 0; }
+    if (hp <= 0 || performance.now() / 1000 - kickT < KICK.still) { sx = 0; sy = 0; }
     // shoved: the push carries you (and slides along what you hit)
     if (kb.t > 0) {
       const f = Math.min(dt, kb.t) / 0.25;
@@ -658,9 +661,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (hp <= 0) { deadT = hurtT; setTimeout(() => { if (!over) finish(false, true); }, 1300); }
   }
   // ---- punching: towards where you clicked (or the way you face), a short arc in front; it lands a beat later
-  function punch(dirX?: number, dirY?: number): void {
-    const now = performance.now() / 1000;
-    if (over || hp <= 0 || now - punchT < PUNCH.cooldown) return;
+  function punch(dirX?: number, dirY?: number, kind: "punch" | "kick" = "punch"): void {
+    const now = performance.now() / 1000, A = kind === "kick" ? KICK : PUNCH;
+    if (over || hp <= 0 || now - punchT < PUNCH.cooldown || now - kickT < KICK.cooldown) return;
     // the aim on the ground: where you clicked (a screen direction), else the way you face; a zombie close to that
     // line within reach is turned to (a little help)
     let aim: [number, number];
@@ -671,13 +674,15 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     for (const z of zs) {
       if (z.state === "dead") continue;
       const dx = z.x - me.x, dy = z.y - me.y, d = Math.hypot(dx, dy);
-      if (d > PUNCH.reach + Z.r + 0.2 || d < 1e-4) continue;
+      if (d > A.reach + Z.r + 0.2 || d < 1e-4) continue;
       const ang = Math.acos(Math.max(-1, Math.min(1, (dx * aim[0] + dy * aim[1]) / d)));
       if (ang < bestA) { bestA = ang; best = z; }
     }
     if (best) { const dx = best.x - me.x, dy = best.y - me.y; am = Math.hypot(dx, dy); aim = [dx / am, dy / am]; }
     const r = dir8(aim[0] - aim[1], (aim[0] + aim[1]) / 2); if (r !== null) me.row = r;
-    face = me.row; punchT = now;
+    face = me.row;
+    if (kind === "kick") { kickT = now; kickRow = aim[0] - aim[1] >= 0 ? 2 : 6; }   // (the kick is drawn side-on: facing right or left)
+    else punchT = now;
     if (searching) searching = null;
     play("click");
     setTimeout(() => {
@@ -686,22 +691,22 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       for (const z of zs) {
         if (z.state === "dead") continue;
         const dx = z.x - me.x, dy = z.y - me.y, d = Math.hypot(dx, dy);
-        if (d > PUNCH.reach + Z.r || d < 1e-4) continue;
-        if (Math.acos(Math.max(-1, Math.min(1, (dx * gx + dy * gy) / d))) > PUNCH.arc / 2 + 0.25) continue;
+        if (d > A.reach + Z.r || d < 1e-4) continue;
+        if (Math.acos(Math.max(-1, Math.min(1, (dx * gx + dy * gy) / d))) > A.arc / 2 + 0.25) continue;
         hit = true;
-        z.hp -= PUNCH.damage; z.hitT = performance.now() / 1000;
-        z.kb = { x: dx / d * PUNCH.shove, y: dy / d * PUNCH.shove, t: 0.25 };
-        floats.push({ x: z.x, y: z.y, text: `-${PUNCH.damage}`, col: "#ffd27a", t: z.hitT });
-        if (z.hp <= 0) { z.state = "dead"; z.t = 0; } else { z.state = "stunned"; z.t = 0.55; }
+        z.hp -= A.damage; z.hitT = performance.now() / 1000;
+        z.kb = { x: dx / d * A.shove, y: dy / d * A.shove, t: kind === "kick" ? 0.32 : 0.25 };
+        floats.push({ x: z.x, y: z.y, text: `-${A.damage}`, col: kind === "kick" ? "#ff9f43" : "#ffd27a", t: z.hitT });
+        if (z.hp <= 0) { z.state = "dead"; z.t = 0; } else { z.state = "stunned"; z.t = kind === "kick" ? 0.9 : 0.55; }
       }
       if (hit) play("coin");
-    }, PUNCH.impact * 1000);
+    }, A.impact * 1000);
   }
   cv.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || e.pointerType === "touch") return;
+    if ((e.button !== 0 && e.button !== 2) || e.pointerType === "touch") return;
     const [px, py] = P(me.x, me.y, 0.6);
     const r = cv.getBoundingClientRect();
-    punch(e.clientX - r.left - px, e.clientY - r.top - py);
+    punch(e.clientX - r.left - px, e.clientY - r.top - py, e.button === 2 ? "kick" : "punch");   // left: punch, right: kick
   });
   cv.addEventListener("contextmenu", (e) => e.preventDefault());
 
@@ -1232,23 +1237,24 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const [px, py] = P(me.x, me.y);
     ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.22, TW * 0.11, 0, 0, Math.PI * 2); ctx.fill();
     const h = TW * 0.56 * 1.95;
-    figure(spr, px, py, h, me.row, me.walking, me.walked, now, (now / 1000 - punchT), hp <= 0 ? now / 1000 - deadT : -1, now / 1000 - hurtT, false);
+    figure(spr, px, py, h, me.row, me.walking, me.walked, now, (now / 1000 - punchT), hp <= 0 ? now / 1000 - deadT : -1, now / 1000 - hurtT, false, now / 1000 - kickT);
     // weighed down: a sweat drop over the head
     if (me.walking && (srv ? srv.speed() < 0.75 : loadFactor(bagKg()).label === "Overloaded")) { ctx.fillStyle = "#9fd0ff"; ctx.beginPath(); ctx.arc(px + TW * 0.14, py - h - 4 - (now / 60) % 6, 3, 0, Math.PI * 2); ctx.fill(); }
   }
   // a figure: the punch (its clip, or a lunge), the fall, a red flash when hurt; zombies tinted green and slumped
   const scratch = document.createElement("canvas"), sctx = scratch.getContext("2d")!;
   function figure(sp: Sprites | null, px: number, py: number, h: number, row: number, walking: boolean, walked: number, now: number,
-                  sincePunch: number, sinceDeath: number, sinceHurt: number, zombie: boolean): void {
+                  sincePunch: number, sinceDeath: number, sinceHurt: number, zombie: boolean, sinceKick = -1): void {
     const top = py - h + TW * 0.03;
     const paint = (c: CanvasRenderingContext2D, ox: number, oy: number): void => {
       if (!sp) { c.fillStyle = zombie ? "#6f8f4a" : "#e8692a"; c.beginPath(); c.arc(ox, oy + h * 0.5, TW * 0.15, 0, Math.PI * 2); c.fill(); return; }
       if (sinceDeath >= 0 && sp.clips?.death && drawClip(c, sp, "death", row, Math.min(CLIP_INFO.death.frames - 1, sinceDeath * CLIP_INFO.death.fps), ox, oy, h)) return;
+      if (sinceKick >= 0 && sinceKick < CLIP_INFO.kick.frames / CLIP_INFO.kick.fps && sp.clips?.kick && drawClip(c, sp, "kick", kickRow, sinceKick * CLIP_INFO.kick.fps, ox, oy, h)) return;
       if (sincePunch >= 0 && sincePunch < 0.5 && sp.clips?.punch && drawClip(c, sp, "punch", row, sincePunch * 18, ox, oy, h)) return;
       if (sinceHurt >= 0 && sinceHurt < 0.5 && sp.clips?.hurt && drawClip(c, sp, "hurt", row, sinceHurt * CLIP_INFO.hurt.fps, ox, oy, h)) return;
       const { img, w } = pose(sp, walking, row, row >= 5 ? 1 : 0, walked / 0.16, now / 1000, h);
       // no punch clip: a lunge the way you face
-      const lunge = sincePunch >= 0 && sincePunch < 0.3 ? Math.sin(sincePunch / 0.3 * Math.PI) * TW * 0.18 : 0, a = row * Math.PI / 4;
+      const lunge = sincePunch >= 0 && sincePunch < 0.3 ? Math.sin(sincePunch / 0.3 * Math.PI) * TW * 0.18 : sinceKick >= 0 && sinceKick < 0.5 ? Math.sin(sinceKick / 0.5 * Math.PI) * TW * 0.28 : 0, a = row * Math.PI / 4;
       if (sinceDeath >= 0) { c.save(); c.translate(ox, oy + h); c.rotate(Math.min(1, sinceDeath * 3) * Math.PI / 2 * (row >= 5 ? -1 : 1)); c.drawImage(img, -w / 2, -h, w, h); c.restore(); return; }
       c.drawImage(img, ox - w / 2 + Math.sin(a) * lunge, oy + Math.cos(a) * lunge * 0.5, w, h);
     };
@@ -1361,7 +1367,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   let flashTimer = 0;
   function flash(text: string): void {
     const pr = $("xr-help"); pr.textContent = text; pr.classList.add("hot");
-    clearTimeout(flashTimer); flashTimer = window.setTimeout(() => { pr.classList.remove("hot"); pr.textContent = "WASD or arrows to move · Shift to sprint · E to search · left click to punch · find the way out before the clock runs out"; }, 2200);
+    clearTimeout(flashTimer); flashTimer = window.setTimeout(() => { pr.classList.remove("hot"); pr.textContent = "WASD or arrows to move · Shift to sprint · E to search · left click to punch · right click to kick · find the way out before the clock runs out"; }, 2200);
   }
   function finish(extracted: boolean, died = false): void {
     if (srv && raidId) { void finishRaid(extracted, died); return; }
