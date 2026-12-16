@@ -728,3 +728,8 @@ body:has(#travelbar:not([hidden])) #toasts { bottom: 116px; }
 #soundbtns button.off { opacity: .7; }
 #soundbtns svg.i { width: 18px; height: 18px; }
 @media (max-width: 640px) { #soundbtns { top: auto; bottom: 150px; left: 10px; flex-direction: column; } }
+/* trading with people on the street (083): what they sell, and selling them something */
+#talk-extra .talk-trade { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
+#talk-extra .talk-trade > small { color: var(--muted, #b9b2a2); font-size: 11px; min-width: 64px; }
+#talk-extra .talk-trade button b { color: var(--gold-hi, #e8cf7a); margin-left: 4px; }
+#talk-extra .talk-trade button:disabled { opacity: .45; }
