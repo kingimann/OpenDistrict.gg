@@ -34,7 +34,7 @@ async function main(): Promise<void> {
   const server = sandbox ? await mockRaidServer(name).catch(() => null) : Api.signedIn() ? raidServer(name, level, "waves") : null;
   // co-op: your party's room (joinroom.ts)
   const mp = await joinRoom("zombies", { id: myId, name: name === "You" ? "Survivor" : name }, sandbox);
-  const x = openExtraction(document.body, { look, name, onClose: back, mode: "waves", sandbox, server, room: mp.room, roomSeed: mp.seed, party: mp.party });
+  const x = openExtraction(document.body, { look, name, onClose: back, mode: "waves", sandbox, server, room: mp.room, roomSeed: mp.seed, party: mp.party, map: new URLSearchParams(location.search).get("map") === "farm" ? "farm" : "yard" });
   await x.ready;
   step("Here they come", 100);
   const el = document.getElementById("bd-loading");

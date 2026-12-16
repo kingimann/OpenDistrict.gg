@@ -30,7 +30,7 @@ async function main(): Promise<void> {
   const back = (): void => { location.href = new URL("./", document.baseURI).href; };
   // the shared yard (joinroom.ts): other raiders are here too
   const mp = await joinRoom(duel ? "duel" : "yard", { id: myId, name: name === "You" ? (duel ? "Fighter" : "Runner") : name });
-  const x = openExtraction(document.body, { look, name, onClose: back, server, room: mp.room, roomSeed: mp.seed, party: mp.party, ...(duel ? { mode: "duel" as const } : {}) });
+  const x = openExtraction(document.body, { look, name, onClose: back, server, room: mp.room, roomSeed: mp.seed, party: mp.party, map: new URLSearchParams(location.search).get("map") === "farm" ? "farm" : "yard", ...(duel ? { mode: "duel" as const } : {}) });
   await x.ready;
   step("Go!", 100);
   const el = document.getElementById("bd-loading");

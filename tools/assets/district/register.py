@@ -17,7 +17,7 @@ ISO = 0.5 / 0.56   # (TW/2 per metre along the floor) / (ZH per metre up)
 PROPS = {
     'ac': (0.5, 1.0, True, None), 'ammo-boxes': (1.4, 1.0, True, 'search'), 'apartment-rear': (7, 5, True, 'enter'),
     'army-tent': (4, 3, True, 'enter'), 'back-door': (0.3, 1.4, True, 'enter'), 'barn': (8, 6, True, 'enter'),
-    'bricks': (1.4, 1.2, True, None), 'bridge': (4, 2, False, None), 'bush': (1.2, 1.2, True, None),
+    'bricks': (1.4, 1.2, True, None), 'bridge': (2, 4, False, None), 'bush': (1.2, 1.2, True, None),
     'cabin': (5, 4, True, 'enter'), 'clothes-rail': (0.6, 1.4, True, 'search'), 'containers-double': (6, 2.45, True, 'search'),
     'crane': (6, 4, True, None), 'curtain': (0.3, 1.8, False, None), 'digger': (5, 2.5, True, None),
     'diner-rear': (6, 4, True, 'enter'), 'elbow': (1, 1, True, None), 'escalator': (1.4, 3, True, None),
@@ -27,7 +27,7 @@ PROPS = {
     'iv': (0.5, 0.5, True, None), 'jeep': (2, 4, True, 'search'), 'ladder': (0.3, 0.6, True, None),
     'logs': (2.2, 1, True, None), 'mannequin': (0.5, 0.5, True, None), 'medicine-cart': (0.9, 0.6, True, 'search'),
     'mixer': (2, 1.4, True, None), 'mooring-post': (0.6, 0.6, True, None), 'picket-fence': (0.2, 2.5, True, None),
-    'pier': (4, 3, False, None), 'pipe': (2, 2, True, None), 'planter': (1.4, 0.8, True, None),
+    'pier': (2.5, 4, False, None), 'pipe': (2, 2, True, None), 'planter': (1.4, 0.8, True, None),
     'pool': (2.4, 2.4, True, None), 'portable-toilet': (1.2, 1.2, True, 'search'), 'radar': (2, 2, True, None),
     'reception': (2.4, 1.2, True, 'search'), 'rocks': (1.8, 1.4, True, None), 'rowboat': (1.4, 3.6, True, None),
     'scaffold': (2.5, 1.5, True, None), 'sewer-arch': (0.6, 3, True, None), 'sewer-wall': (0.6, 3, True, None),

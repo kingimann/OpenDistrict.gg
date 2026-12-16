@@ -215,18 +215,18 @@
    "w": 536,
    "h": 536,
    "anchor": [
-    366,
+    218,
     461
    ],
    "fit": "height",
    "height": 6.467,
    "ground": [
-    4,
-    2
+    2,
+    4
    ],
    "footprint": [
-    4,
-    2
+    2,
+    4
    ],
    "solid": false,
    "interact": null,
@@ -1085,18 +1085,18 @@
    "w": 536,
    "h": 536,
    "anchor": [
-    307,
+    219,
     466
    ],
    "fit": "height",
-   "height": 7.113,
+   "height": 6.604,
    "ground": [
-    4,
-    3
+    2.5,
+    4
    ],
    "footprint": [
-    4,
-    3
+    2.5,
+    4
    ],
    "solid": false,
    "interact": null,
