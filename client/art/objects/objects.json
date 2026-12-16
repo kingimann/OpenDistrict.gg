@@ -2764,6 +2764,4993 @@
     "one view"
    ],
    "source": "Roadside"
+  },
+  "city.container_red_closed": {
+   "file": "city/art/container_red_closed.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    475.0669412976313,
+    632.4512027033985
+   ],
+   "ground": [
+    6,
+    2.45
+   ],
+   "footprint": [
+    6,
+    2.45
+   ],
+   "fit": "height",
+   "height": 9.29928172386273,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.container_red_open": {
+   "file": "city/art/container_red_open.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    475.0669412976313,
+    632.4512027033985
+   ],
+   "ground": [
+    6,
+    2.45
+   ],
+   "footprint": [
+    6,
+    2.45
+   ],
+   "fit": "height",
+   "height": 9.29928172386273,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.container_blue_closed": {
+   "file": "city/art/container_blue_closed.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    475.0669412976313,
+    632.4512027033985
+   ],
+   "ground": [
+    6,
+    2.45
+   ],
+   "footprint": [
+    6,
+    2.45
+   ],
+   "fit": "height",
+   "height": 9.29928172386273,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.container_blue_open": {
+   "file": "city/art/container_blue_open.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    475.0669412976313,
+    632.4512027033985
+   ],
+   "ground": [
+    6,
+    2.45
+   ],
+   "footprint": [
+    6,
+    2.45
+   ],
+   "fit": "height",
+   "height": 9.29928172386273,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.container_green_closed": {
+   "file": "city/art/container_green_closed.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    475.0669412976313,
+    632.4512027033985
+   ],
+   "ground": [
+    6,
+    2.45
+   ],
+   "footprint": [
+    6,
+    2.45
+   ],
+   "fit": "height",
+   "height": 9.29928172386273,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.container_green_open": {
+   "file": "city/art/container_green_open.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    475.0669412976313,
+    632.4512027033985
+   ],
+   "ground": [
+    6,
+    2.45
+   ],
+   "footprint": [
+    6,
+    2.45
+   ],
+   "fit": "height",
+   "height": 9.29928172386273,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.crates_small": {
+   "file": "city/art/crates_small.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    393.3507209379724,
+    742
+   ],
+   "ground": [
+    0.93,
+    0.89
+   ],
+   "footprint": [
+    0.93,
+    0.89
+   ],
+   "fit": "height",
+   "height": 1.8333192976855546,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.crates_medium": {
+   "file": "city/art/crates_medium.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    495.25127624721836,
+    742
+   ],
+   "ground": [
+    1.86,
+    0.89
+   ],
+   "footprint": [
+    1.86,
+    0.89
+   ],
+   "fit": "height",
+   "height": 3.020190071827613,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.crates_large": {
+   "file": "city/art/crates_large.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    539.6566845199043,
+    742
+   ],
+   "ground": [
+    2.79,
+    0.89
+   ],
+   "footprint": [
+    2.79,
+    0.89
+   ],
+   "fit": "height",
+   "height": 4.207060845969672,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.pallet": {
+   "file": "city/art/pallet.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    416.5454545454545,
+    602.8598827272727
+   ],
+   "ground": [
+    1.2,
+    1
+   ],
+   "footprint": [
+    1.2,
+    1
+   ],
+   "fit": "height",
+   "height": 2.1069433359936154,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.pallet_stack": {
+   "file": "city/art/pallet_stack.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    414.79907688800273,
+    742
+   ],
+   "ground": [
+    1.2,
+    1
+   ],
+   "footprint": [
+    1.2,
+    1
+   ],
+   "fit": "height",
+   "height": 2.226411811652035,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.oil_barrel": {
+   "file": "city/art/oil_barrel.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    384,
+    742
+   ],
+   "ground": [
+    0.76,
+    0.76
+   ],
+   "footprint": [
+    0.76,
+    0.76
+   ],
+   "fit": "height",
+   "height": 1.7972753621919408,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.chemical_drums": {
+   "file": "city/art/chemical_drums.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    383.99999999999994,
+    742
+   ],
+   "ground": [
+    1.6,
+    1.6
+   ],
+   "footprint": [
+    1.6,
+    1.6
+   ],
+   "fit": "height",
+   "height": 2.5825906056077437,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.tyres": {
+   "file": "city/art/tyres.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    512.9381610731998,
+    742
+   ],
+   "ground": [
+    1.6,
+    0.8
+   ],
+   "footprint": [
+    1.6,
+    0.8
+   ],
+   "fit": "height",
+   "height": 2.1006747777593473,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.skip": {
+   "file": "city/art/skip.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    468.23529411764713,
+    739.4603322058824
+   ],
+   "ground": [
+    2,
+    1.2
+   ],
+   "footprint": [
+    2,
+    1.2
+   ],
+   "fit": "height",
+   "height": 3.2561851556264956,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.forklift": {
+   "file": "city/art/forklift.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    537.8225314271408,
+    742
+   ],
+   "ground": [
+    3.2,
+    1.24
+   ],
+   "footprint": [
+    3.2,
+    1.24
+   ],
+   "fit": "height",
+   "height": 4.636140430965682,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.generator": {
+   "file": "city/art/generator.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    471.8531297979041,
+    742
+   ],
+   "ground": [
+    1.45,
+    0.86
+   ],
+   "footprint": [
+    1.45,
+    0.86
+   ],
+   "fit": "height",
+   "height": 2.3025441979249797,
+   "solid": true,
+   "interact": "use",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.water_tower": {
+   "file": "city/art/water_tower.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    384,
+    742
+   ],
+   "ground": [
+    2,
+    2
+   ],
+   "footprint": [
+    2,
+    2
+   ],
+   "fit": "height",
+   "height": 6.876801774519438,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.loading_dock": {
+   "file": "city/art/loading_dock.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    445.88482133988435,
+    742
+   ],
+   "ground": [
+    4,
+    2.6
+   ],
+   "footprint": [
+    4,
+    2.6
+   ],
+   "fit": "height",
+   "height": 7.922551987230647,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.boxcar": {
+   "file": "city/art/boxcar.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    561.1157894736842,
+    726.3454928210526
+   ],
+   "ground": [
+    7,
+    2.3
+   ],
+   "footprint": [
+    7,
+    2.3
+   ],
+   "fit": "height",
+   "height": 9.098164405426974,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.concrete_wall": {
+   "file": "city/art/concrete_wall.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    626.8591568330986,
+    742
+   ],
+   "ground": [
+    3,
+    0.18
+   ],
+   "footprint": [
+    3,
+    0.18
+   ],
+   "fit": "height",
+   "height": 4.00937851556265,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.chain_link": {
+   "file": "city/art/chain_link.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    632.1501377649159,
+    742
+   ],
+   "ground": [
+    3,
+    0.18
+   ],
+   "footprint": [
+    3,
+    0.18
+   ],
+   "fit": "height",
+   "height": 3.868625698324022,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.gate": {
+   "file": "city/art/gate.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    632.1501377649159,
+    742
+   ],
+   "ground": [
+    3,
+    0.18
+   ],
+   "footprint": [
+    3,
+    0.18
+   ],
+   "fit": "height",
+   "height": 3.868625698324022,
+   "solid": true,
+   "interact": "use",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.floodlight": {
+   "file": "city/art/floodlight.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    380.07783730634384,
+    742
+   ],
+   "ground": [
+    0.5,
+    0.5
+   ],
+   "footprint": [
+    0.5,
+    0.5
+   ],
+   "fit": "height",
+   "height": 6.119073040702314,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.bollard": {
+   "file": "city/art/bollard.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    384,
+    742
+   ],
+   "ground": [
+    0.4,
+    0.4
+   ],
+   "footprint": [
+    0.4,
+    0.4
+   ],
+   "fit": "height",
+   "height": 1.487150742360325,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.office_desk": {
+   "file": "city/art/office_desk.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    327.34428114542493,
+    742
+   ],
+   "ground": [
+    1.8,
+    1.65
+   ],
+   "footprint": [
+    1.8,
+    1.65
+   ],
+   "fit": "height",
+   "height": 3.086310550678372,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.chair": {
+   "file": "city/art/chair.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    389.9167063271462,
+    742
+   ],
+   "ground": [
+    0.62,
+    0.62
+   ],
+   "footprint": [
+    0.62,
+    0.62
+   ],
+   "fit": "height",
+   "height": 1.7384189305666398,
+   "solid": true,
+   "interact": "sit",
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.plant": {
+   "file": "city/art/plant.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    386.7908089698117,
+    742
+   ],
+   "ground": [
+    0.64,
+    0.64
+   ],
+   "footprint": [
+    0.64,
+    0.64
+   ],
+   "fit": "height",
+   "height": 1.7589773397542392,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.metal_rack": {
+   "file": "city/art/metal_rack.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    497.35526029359966,
+    742
+   ],
+   "ground": [
+    2,
+    0.7
+   ],
+   "footprint": [
+    2,
+    0.7
+   ],
+   "fit": "height",
+   "height": 3.9320123703112526,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.filing_cabinet": {
+   "file": "city/art/filing_cabinet.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    397.4023081288762,
+    742
+   ],
+   "ground": [
+    0.77,
+    0.68
+   ],
+   "footprint": [
+    0.77,
+    0.68
+   ],
+   "fit": "height",
+   "height": 2.4302850119712684,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.locker": {
+   "file": "city/art/locker.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    401.1653884275974,
+    742
+   ],
+   "ground": [
+    0.68,
+    0.55
+   ],
+   "footprint": [
+    0.68,
+    0.55
+   ],
+   "fit": "height",
+   "height": 2.876219712689544,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.bench": {
+   "file": "city/art/bench.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    575.2449307086911,
+    742
+   ],
+   "ground": [
+    2,
+    0.6
+   ],
+   "footprint": [
+    2,
+    0.6
+   ],
+   "fit": "height",
+   "height": 2.5134559776536314,
+   "solid": true,
+   "interact": "sit",
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.workbench": {
+   "file": "city/art/workbench.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    485.8057779552405,
+    742
+   ],
+   "ground": [
+    2,
+    0.88
+   ],
+   "footprint": [
+    2,
+    0.88
+   ],
+   "fit": "height",
+   "height": 3.771888076616121,
+   "solid": true,
+   "interact": "use",
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.fridge": {
+   "file": "city/art/fridge.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    405.00515470881635,
+    742
+   ],
+   "ground": [
+    0.9,
+    0.8
+   ],
+   "footprint": [
+    0.9,
+    0.8
+   ],
+   "fit": "height",
+   "height": 3.1012795690343173,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.vending": {
+   "file": "city/art/vending.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    405.3763886442414,
+    742
+   ],
+   "ground": [
+    1,
+    0.8
+   ],
+   "footprint": [
+    1,
+    0.8
+   ],
+   "fit": "height",
+   "height": 3.2078116520351156,
+   "solid": true,
+   "interact": "buy",
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.bed": {
+   "file": "city/art/bed.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    284.49201277955274,
+    704.1686530990415
+   ],
+   "ground": [
+    1.1,
+    2
+   ],
+   "footprint": [
+    1.1,
+    2
+   ],
+   "fit": "height",
+   "height": 2.9976057462090977,
+   "solid": true,
+   "interact": "rest",
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.mattress": {
+   "file": "city/art/mattress.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    284.49201277955274,
+    592.8996681789138
+   ],
+   "ground": [
+    1.1,
+    2
+   ],
+   "footprint": [
+    1.1,
+    2
+   ],
+   "fit": "height",
+   "height": 2.9976057462090977,
+   "solid": true,
+   "interact": "rest",
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.hospital_bed": {
+   "file": "city/art/hospital_bed.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    284.49201277955274,
+    704.1686530990415
+   ],
+   "ground": [
+    1.1,
+    2
+   ],
+   "footprint": [
+    1.1,
+    2
+   ],
+   "fit": "height",
+   "height": 2.9976057462090977,
+   "solid": true,
+   "interact": "rest",
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.sofa": {
+   "file": "city/art/sofa.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    520.6052631578948,
+    710.1144355921053
+   ],
+   "ground": [
+    2.1,
+    0.94
+   ],
+   "footprint": [
+    2.1,
+    0.94
+   ],
+   "fit": "height",
+   "height": 2.911412609736632,
+   "solid": true,
+   "interact": "sit",
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.armchair": {
+   "file": "city/art/armchair.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    393.678989639651,
+    742
+   ],
+   "ground": [
+    1,
+    0.94
+   ],
+   "footprint": [
+    1,
+    0.94
+   ],
+   "fit": "height",
+   "height": 2.125369417398244,
+   "solid": true,
+   "interact": "sit",
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.dining_table": {
+   "file": "city/art/dining_table.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    489.29411764705884,
+    700.5556737254902
+   ],
+   "ground": [
+    1.65,
+    0.9
+   ],
+   "footprint": [
+    1.65,
+    0.9
+   ],
+   "fit": "height",
+   "height": 2.442138866719872,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.coffee_table": {
+   "file": "city/art/coffee_table.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    473.5,
+    689.056879125
+   ],
+   "ground": [
+    1,
+    0.6
+   ],
+   "footprint": [
+    1,
+    0.6
+   ],
+   "fit": "height",
+   "height": 1.5323224261771746,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.bookcase": {
+   "file": "city/art/bookcase.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    495.15722095005503,
+    742
+   ],
+   "ground": [
+    1.42,
+    0.38
+   ],
+   "footprint": [
+    1.42,
+    0.38
+   ],
+   "fit": "height",
+   "height": 3.2078116520351156,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.stove": {
+   "file": "city/art/stove.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    398.8642901725347,
+    742
+   ],
+   "ground": [
+    0.84,
+    0.76
+   ],
+   "footprint": [
+    0.84,
+    0.76
+   ],
+   "fit": "height",
+   "height": 1.8452661452513965,
+   "solid": true,
+   "interact": "use",
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.washer": {
+   "file": "city/art/washer.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    385.8824614224236,
+    742
+   ],
+   "ground": [
+    0.78,
+    0.77
+   ],
+   "footprint": [
+    0.78,
+    0.77
+   ],
+   "fit": "height",
+   "height": 1.8213236073423777,
+   "solid": true,
+   "interact": "use",
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.sink": {
+   "file": "city/art/sink.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    432.8232899396559,
+    742
+   ],
+   "ground": [
+    1,
+    0.7
+   ],
+   "footprint": [
+    1,
+    0.7
+   ],
+   "fit": "height",
+   "height": 2.1067228977045827,
+   "solid": true,
+   "interact": "use",
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.television": {
+   "file": "city/art/television.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    566.9179327510717,
+    742
+   ],
+   "ground": [
+    1.45,
+    0.27
+   ],
+   "footprint": [
+    1.45,
+    0.27
+   ],
+   "fit": "height",
+   "height": 2.024327023144453,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.toolbox_closed": {
+   "file": "city/art/toolbox_closed.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    418.04992799325504,
+    742
+   ],
+   "ground": [
+    0.55,
+    0.42
+   ],
+   "footprint": [
+    0.55,
+    0.42
+   ],
+   "fit": "height",
+   "height": 1.3090021388667197,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.toolbox_open": {
+   "file": "city/art/toolbox_open.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    418.04992799325504,
+    742
+   ],
+   "ground": [
+    0.55,
+    0.42
+   ],
+   "footprint": [
+    0.55,
+    0.42
+   ],
+   "fit": "height",
+   "height": 1.3090021388667197,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.duffel_closed": {
+   "file": "city/art/duffel_closed.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    475.19084627304005,
+    742
+   ],
+   "ground": [
+    0.8,
+    0.42
+   ],
+   "footprint": [
+    0.8,
+    0.42
+   ],
+   "fit": "height",
+   "height": 1.4287148284118112,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.duffel_open": {
+   "file": "city/art/duffel_open.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    475.19084627304005,
+    742
+   ],
+   "ground": [
+    0.8,
+    0.42
+   ],
+   "footprint": [
+    0.8,
+    0.42
+   ],
+   "fit": "height",
+   "height": 1.4287148284118112,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.safe_closed": {
+   "file": "city/art/safe_closed.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    424.6598592175901,
+    644.0642699653699
+   ],
+   "ground": [
+    0.55,
+    0.42
+   ],
+   "footprint": [
+    0.55,
+    0.42
+   ],
+   "fit": "height",
+   "height": 1.4756568555466878,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.safe_open": {
+   "file": "city/art/safe_open.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    424.6598592175901,
+    644.0642699653699
+   ],
+   "ground": [
+    0.55,
+    0.42
+   ],
+   "footprint": [
+    0.55,
+    0.42
+   ],
+   "fit": "height",
+   "height": 1.4756568555466878,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.weapon_crate_closed": {
+   "file": "city/art/weapon_crate_closed.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    567.923383751859,
+    742
+   ],
+   "ground": [
+    1.32,
+    0.42
+   ],
+   "footprint": [
+    1.32,
+    0.42
+   ],
+   "fit": "height",
+   "height": 1.6777172226656023,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.weapon_crate_open": {
+   "file": "city/art/weapon_crate_open.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    567.923383751859,
+    742
+   ],
+   "ground": [
+    1.32,
+    0.42
+   ],
+   "footprint": [
+    1.32,
+    0.42
+   ],
+   "fit": "height",
+   "height": 1.6777172226656023,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.medical_box_closed": {
+   "file": "city/art/medical_box_closed.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    418.04992799325504,
+    742
+   ],
+   "ground": [
+    0.55,
+    0.42
+   ],
+   "footprint": [
+    0.55,
+    0.42
+   ],
+   "fit": "height",
+   "height": 1.3090021388667197,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.medical_box_open": {
+   "file": "city/art/medical_box_open.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    418.04992799325504,
+    742
+   ],
+   "ground": [
+    0.55,
+    0.42
+   ],
+   "footprint": [
+    0.55,
+    0.42
+   ],
+   "fit": "height",
+   "height": 1.3090021388667197,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.backpack_closed": {
+   "file": "city/art/backpack_closed.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    412.87517004645963,
+    742
+   ],
+   "ground": [
+    0.55,
+    0.42
+   ],
+   "footprint": [
+    0.55,
+    0.42
+   ],
+   "fit": "height",
+   "height": 1.5435901675977652,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.backpack_open": {
+   "file": "city/art/backpack_open.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    412.87517004645963,
+    742
+   ],
+   "ground": [
+    0.55,
+    0.42
+   ],
+   "footprint": [
+    0.55,
+    0.42
+   ],
+   "fit": "height",
+   "height": 1.5435901675977652,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.cash_register_closed": {
+   "file": "city/art/cash_register_closed.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    512.4427480916031,
+    624.046569923664
+   ],
+   "ground": [
+    0.55,
+    0.42
+   ],
+   "footprint": [
+    0.55,
+    0.42
+   ],
+   "fit": "height",
+   "height": 1.254588986432562,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.cash_register_open": {
+   "file": "city/art/cash_register_open.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    512.4427480916031,
+    624.046569923664
+   ],
+   "ground": [
+    0.55,
+    0.42
+   ],
+   "footprint": [
+    0.55,
+    0.42
+   ],
+   "fit": "height",
+   "height": 1.254588986432562,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.wood_barricade_whole": {
+   "file": "city/art/wood_barricade_whole.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    571.8325602957202,
+    742
+   ],
+   "ground": [
+    2,
+    0.48
+   ],
+   "footprint": [
+    2,
+    0.48
+   ],
+   "fit": "height",
+   "height": 2.774507552483867,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.wood_barricade_damaged": {
+   "file": "city/art/wood_barricade_damaged.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    571.8325602957202,
+    742
+   ],
+   "ground": [
+    2,
+    0.48
+   ],
+   "footprint": [
+    2,
+    0.48
+   ],
+   "fit": "height",
+   "height": 2.774507552483867,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.wood_barricade_broken": {
+   "file": "city/art/wood_barricade_broken.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    571.8325602957202,
+    742
+   ],
+   "ground": [
+    2,
+    0.48
+   ],
+   "footprint": [
+    2,
+    0.48
+   ],
+   "fit": "height",
+   "height": 2.774507552483867,
+   "solid": false,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.metal_barricade_whole": {
+   "file": "city/art/metal_barricade_whole.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    571.8325602957202,
+    742
+   ],
+   "ground": [
+    2,
+    0.48
+   ],
+   "footprint": [
+    2,
+    0.48
+   ],
+   "fit": "height",
+   "height": 2.774507552483867,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.metal_barricade_damaged": {
+   "file": "city/art/metal_barricade_damaged.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    571.8325602957202,
+    742
+   ],
+   "ground": [
+    2,
+    0.48
+   ],
+   "footprint": [
+    2,
+    0.48
+   ],
+   "fit": "height",
+   "height": 2.774507552483867,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.metal_barricade_broken": {
+   "file": "city/art/metal_barricade_broken.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    571.8325602957202,
+    742
+   ],
+   "ground": [
+    2,
+    0.48
+   ],
+   "footprint": [
+    2,
+    0.48
+   ],
+   "fit": "height",
+   "height": 2.774507552483867,
+   "solid": false,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.spike_strip_whole": {
+   "file": "city/art/spike_strip_whole.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    605.7570850202429,
+    597.6480697773279
+   ],
+   "ground": [
+    2,
+    0.48
+   ],
+   "footprint": [
+    2,
+    0.48
+   ],
+   "fit": "height",
+   "height": 2.3655227454110133,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.spike_strip_damaged": {
+   "file": "city/art/spike_strip_damaged.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    605.7570850202429,
+    597.6480697773279
+   ],
+   "ground": [
+    2,
+    0.48
+   ],
+   "footprint": [
+    2,
+    0.48
+   ],
+   "fit": "height",
+   "height": 2.3655227454110133,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.spike_strip_broken": {
+   "file": "city/art/spike_strip_broken.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    605.7570850202429,
+    597.6480697773279
+   ],
+   "ground": [
+    2,
+    0.48
+   ],
+   "footprint": [
+    2,
+    0.48
+   ],
+   "fit": "height",
+   "height": 2.3655227454110133,
+   "solid": false,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.sandbags": {
+   "file": "city/art/sandbags.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    593.5271317829457,
+    696.473559748062
+   ],
+   "ground": [
+    2.1,
+    0.6
+   ],
+   "footprint": [
+    2.1,
+    0.6
+   ],
+   "fit": "height",
+   "height": 2.470869912210694,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.campfire": {
+   "file": "city/art/campfire.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    383.97169917638666,
+    742
+   ],
+   "ground": [
+    1.2,
+    1.2
+   ],
+   "footprint": [
+    1.2,
+    1.2
+   ],
+   "fit": "height",
+   "height": 2.064254892258579,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.trader_stall": {
+   "file": "city/art/trader_stall.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    455.9434530086215,
+    742
+   ],
+   "ground": [
+    2.4,
+    1.4
+   ],
+   "footprint": [
+    2.4,
+    1.4
+   ],
+   "fit": "height",
+   "height": 4.765647581803671,
+   "solid": true,
+   "interact": "buy",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.burnt_car": {
+   "file": "city/art/burnt_car.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    533.1666666666666,
+    661.04381624183
+   ],
+   "ground": [
+    4.4,
+    1.85
+   ],
+   "footprint": [
+    4.4,
+    1.85
+   ],
+   "fit": "height",
+   "height": 5.861133280127694,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.police_car": {
+   "file": "city/art/police_car.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    534.0162733930024,
+    659.9167055166802
+   ],
+   "ground": [
+    4.4,
+    1.85
+   ],
+   "footprint": [
+    4.4,
+    1.85
+   ],
+   "fit": "height",
+   "height": 5.885075818036713,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.sports_car": {
+   "file": "city/art/sports_car.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    533.1666666666666,
+    631.6699484150326
+   ],
+   "ground": [
+    4.4,
+    1.85
+   ],
+   "footprint": [
+    4.4,
+    1.85
+   ],
+   "fit": "height",
+   "height": 5.861133280127694,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.bus": {
+   "file": "city/art/bus.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    593.653948535936,
+    680.4054916858918
+   ],
+   "ground": [
+    9,
+    2.4
+   ],
+   "footprint": [
+    9,
+    2.4
+   ],
+   "fit": "height",
+   "height": 10.793296089385473,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.taxi": {
+   "file": "city/art/taxi.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    533.1666666666666,
+    661.04381624183
+   ],
+   "ground": [
+    4.4,
+    1.85
+   ],
+   "footprint": [
+    4.4,
+    1.85
+   ],
+   "fit": "height",
+   "height": 5.861133280127694,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.van": {
+   "file": "city/art/van.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    533.1666666666666,
+    723.3206041666666
+   ],
+   "ground": [
+    4.4,
+    1.85
+   ],
+   "footprint": [
+    4.4,
+    1.85
+   ],
+   "fit": "height",
+   "height": 5.861133280127694,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.pickup_truck": {
+   "file": "city/art/pickup_truck.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    533.1666666666666,
+    634.9360637254902
+   ],
+   "ground": [
+    4.4,
+    1.85
+   ],
+   "footprint": [
+    4.4,
+    1.85
+   ],
+   "fit": "height",
+   "height": 5.861133280127694,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.motorbike": {
+   "file": "city/art/motorbike.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    605.9276018099547,
+    730.9098322624434
+   ],
+   "ground": [
+    2,
+    0.66
+   ],
+   "footprint": [
+    2,
+    0.66
+   ],
+   "fit": "height",
+   "height": 2.1165203511572224,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.house": {
+   "file": "city/art/house.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    413.78369384359405,
+    701.39602718802
+   ],
+   "ground": [
+    6,
+    5
+   ],
+   "footprint": [
+    6,
+    5
+   ],
+   "fit": "height",
+   "height": 11.511572226656023,
+   "solid": true,
+   "interact": "enter",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.site_office": {
+   "file": "city/art/site_office.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    483.1939546599496,
+    736.9180524811084
+   ],
+   "ground": [
+    5,
+    2.8
+   ],
+   "footprint": [
+    5,
+    2.8
+   ],
+   "fit": "height",
+   "height": 7.604150039904229,
+   "solid": true,
+   "interact": "enter",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.metal_shed": {
+   "file": "city/art/metal_shed.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    403.81379282533567,
+    737.0465517936661
+   ],
+   "ground": [
+    3.4,
+    3
+   ],
+   "footprint": [
+    3.4,
+    3
+   ],
+   "fit": "height",
+   "height": 6.921585299281723,
+   "solid": true,
+   "interact": "enter",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.gas_station": {
+   "file": "city/art/gas_station.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    554.5967845659163,
+    589.2983496270097
+   ],
+   "ground": [
+    8,
+    4
+   ],
+   "footprint": [
+    8,
+    4
+   ],
+   "fit": "height",
+   "height": 14.892258579409416,
+   "solid": true,
+   "interact": "enter",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.police_station": {
+   "file": "city/art/police_station.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    453.9742962713854,
+    739.6675234576204
+   ],
+   "ground": [
+    9,
+    6
+   ],
+   "footprint": [
+    9,
+    6
+   ],
+   "fit": "height",
+   "height": 14.69927506783719,
+   "solid": true,
+   "interact": "enter",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.nightclub": {
+   "file": "city/art/nightclub.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    445.905383360522,
+    672.2772705301793
+   ],
+   "ground": [
+    7,
+    5
+   ],
+   "footprint": [
+    7,
+    5
+   ],
+   "fit": "height",
+   "height": 11.741420590582603,
+   "solid": true,
+   "interact": "enter",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.pawn_shop": {
+   "file": "city/art/pawn_shop.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    448.8289738430583,
+    687.5180419215292
+   ],
+   "ground": [
+    5,
+    4
+   ],
+   "footprint": [
+    5,
+    4
+   ],
+   "fit": "height",
+   "height": 9.519553072625696,
+   "solid": true,
+   "interact": "enter",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.gym": {
+   "file": "city/art/gym.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    408.9503553266871,
+    739.5049644673313
+   ],
+   "ground": [
+    7,
+    6
+   ],
+   "footprint": [
+    7,
+    6
+   ],
+   "fit": "height",
+   "height": 13.741573551476453,
+   "solid": true,
+   "interact": "enter",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.car_dealership": {
+   "file": "city/art/car_dealership.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    484.9845132743362,
+    626.0541568528761
+   ],
+   "ground": [
+    10,
+    6
+   ],
+   "footprint": [
+    10,
+    6
+   ],
+   "fit": "height",
+   "height": 17.315243415802072,
+   "solid": true,
+   "interact": "enter",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.hotel": {
+   "file": "city/art/hotel.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    411.2118086327657,
+    740.6394095683618
+   ],
+   "ground": [
+    8,
+    6
+   ],
+   "footprint": [
+    8,
+    6
+   ],
+   "fit": "height",
+   "height": 25.199144054269752,
+   "solid": true,
+   "interact": "enter",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.supermarket": {
+   "file": "city/art/supermarket.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    485.44037780401413,
+    636.0643055903188
+   ],
+   "ground": [
+    10,
+    6
+   ],
+   "footprint": [
+    10,
+    6
+   ],
+   "fit": "height",
+   "height": 16.223463687150833,
+   "solid": true,
+   "interact": "enter",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.parking_garage": {
+   "file": "city/art/parking_garage.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    437.2481958473799,
+    740.2250601384206
+   ],
+   "ground": [
+    10,
+    7
+   ],
+   "footprint": [
+    10,
+    7
+   ],
+   "fit": "height",
+   "height": 19.316549832402234,
+   "solid": true,
+   "interact": "enter",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.brick_flats": {
+   "file": "city/art/brick_flats.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    424.5213502962384,
+    739.973932485188
+   ],
+   "ground": [
+    7,
+    5
+   ],
+   "footprint": [
+    7,
+    5
+   ],
+   "fit": "height",
+   "height": 16.922296041500395,
+   "solid": true,
+   "interact": "enter",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.clinic": {
+   "file": "city/art/clinic.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    410.764294345247,
+    737.8495646768433
+   ],
+   "ground": [
+    6,
+    5
+   ],
+   "footprint": [
+    6,
+    5
+   ],
+   "fit": "height",
+   "height": 12.810244067504428,
+   "solid": true,
+   "interact": "enter",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.laundromat": {
+   "file": "city/art/laundromat.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    448.8289738430583,
+    687.5180419215292
+   ],
+   "ground": [
+    5,
+    4
+   ],
+   "footprint": [
+    5,
+    4
+   ],
+   "fit": "height",
+   "height": 9.519553072625696,
+   "solid": true,
+   "interact": "enter",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.diner": {
+   "file": "city/art/diner.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    475.6270566727605,
+    676.136136809872
+   ],
+   "ground": [
+    6,
+    4
+   ],
+   "footprint": [
+    6,
+    4
+   ],
+   "fit": "height",
+   "height": 10.477254588986431,
+   "solid": true,
+   "interact": "enter",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.warehouse": {
+   "file": "city/art/warehouse.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    454.9379128137385,
+    654.209335317041
+   ],
+   "ground": [
+    9,
+    6
+   ],
+   "footprint": [
+    9,
+    6
+   ],
+   "fit": "height",
+   "height": 14.499600957701514,
+   "solid": true,
+   "interact": "enter",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.townhouse": {
+   "file": "city/art/townhouse.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    371.12499664638534,
+    735.5624983231927
+   ],
+   "ground": [
+    4.5,
+    5
+   ],
+   "footprint": [
+    4.5,
+    5
+   ],
+   "fit": "height",
+   "height": 13.314837031125299,
+   "solid": true,
+   "interact": "enter",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.bank": {
+   "file": "city/art/bank.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    465.6749578235724,
+    732.7360516473423
+   ],
+   "ground": [
+    8,
+    5
+   ],
+   "footprint": [
+    8,
+    5
+   ],
+   "fit": "height",
+   "height": 13.873186355383373,
+   "solid": true,
+   "interact": "enter",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.fire_station": {
+   "file": "city/art/fire_station.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    458.85106598006126,
+    739.5049644673313
+   ],
+   "ground": [
+    8,
+    5
+   ],
+   "footprint": [
+    8,
+    5
+   ],
+   "fit": "height",
+   "height": 13.741573551476455,
+   "solid": true,
+   "interact": "enter",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.office_tower": {
+   "file": "city/art/office_tower.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    384,
+    740.8119460083288
+   ],
+   "ground": [
+    7,
+    7
+   ],
+   "footprint": [
+    7,
+    7
+   ],
+   "fit": "height",
+   "height": 28.85871730247406,
+   "solid": true,
+   "interact": "enter",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.fountain": {
+   "file": "city/art/fountain.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    384.00000000000006,
+    724.526769610145
+   ],
+   "ground": [
+    3,
+    3
+   ],
+   "footprint": [
+    3,
+    3
+   ],
+   "fit": "height",
+   "height": 4.063183419427887,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.playground": {
+   "file": "city/art/playground.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    468.53792326764824,
+    742
+   ],
+   "ground": [
+    3.5,
+    2
+   ],
+   "footprint": [
+    3.5,
+    2
+   ],
+   "fit": "height",
+   "height": 5.610164485235434,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.abstract_statue": {
+   "file": "city/art/abstract_statue.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    384,
+    742
+   ],
+   "ground": [
+    1.6,
+    1.6
+   ],
+   "footprint": [
+    1.6,
+    1.6
+   ],
+   "fit": "height",
+   "height": 4.656213698931133,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.maple": {
+   "file": "city/art/maple.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    389.5952298442592,
+    742
+   ],
+   "ground": [
+    0.66,
+    0.66
+   ],
+   "footprint": [
+    0.66,
+    0.66
+   ],
+   "fit": "height",
+   "height": 5.817971206929267,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.oak": {
+   "file": "city/art/oak.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    389.5952298442592,
+    742
+   ],
+   "ground": [
+    0.66,
+    0.66
+   ],
+   "footprint": [
+    0.66,
+    0.66
+   ],
+   "fit": "height",
+   "height": 5.817971206929267,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.cherry": {
+   "file": "city/art/cherry.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    389.5952298442592,
+    742
+   ],
+   "ground": [
+    0.66,
+    0.66
+   ],
+   "footprint": [
+    0.66,
+    0.66
+   ],
+   "fit": "height",
+   "height": 5.817971206929267,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.dead_tree": {
+   "file": "city/art/dead_tree.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    311.6908850142838,
+    742
+   ],
+   "ground": [
+    0.66,
+    0.66
+   ],
+   "footprint": [
+    0.66,
+    0.66
+   ],
+   "fit": "height",
+   "height": 4.255893853615253,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.fir": {
+   "file": "city/art/fir.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    384,
+    742
+   ],
+   "ground": [
+    0.66,
+    0.66
+   ],
+   "footprint": [
+    0.66,
+    0.66
+   ],
+   "fit": "height",
+   "height": 6.298036233040702,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.flower_bed": {
+   "file": "city/art/flower_bed.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    541.3030303030303,
+    665.2542196594418
+   ],
+   "ground": [
+    1.9,
+    0.74
+   ],
+   "footprint": [
+    1.9,
+    0.74
+   ],
+   "fit": "height",
+   "height": 2.5283320031923378,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.hedge": {
+   "file": "city/art/hedge.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    560.3283582089551,
+    728.4135655957134
+   ],
+   "ground": [
+    2,
+    0.68
+   ],
+   "footprint": [
+    2,
+    0.68
+   ],
+   "fit": "height",
+   "height": 2.566640063846768,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.picnic_table": {
+   "file": "city/art/picnic_table.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    402.84210526315786,
+    648.8503124736842
+   ],
+   "ground": [
+    2,
+    1.8
+   ],
+   "footprint": [
+    2,
+    1.8
+   ],
+   "fit": "height",
+   "height": 3.6392657621707896,
+   "solid": true,
+   "interact": "sit",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.lamp": {
+   "file": "city/art/lamp.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    295.06931186308583,
+    741.9999999999999
+   ],
+   "ground": [
+    0.5,
+    0.5
+   ],
+   "footprint": [
+    0.5,
+    0.5
+   ],
+   "fit": "height",
+   "height": 5.122459968076615,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.traffic_signal": {
+   "file": "city/art/traffic_signal.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    387.4986367874485,
+    742
+   ],
+   "ground": [
+    0.5,
+    0.5
+   ],
+   "footprint": [
+    0.5,
+    0.5
+   ],
+   "fit": "height",
+   "height": 4.899867629688747,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.parking_meter": {
+   "file": "city/art/parking_meter.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    384,
+    741.9999999999999
+   ],
+   "ground": [
+    0.5,
+    0.5
+   ],
+   "footprint": [
+    0.5,
+    0.5
+   ],
+   "fit": "height",
+   "height": 2.234173647246608,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.street_sign": {
+   "file": "city/art/street_sign.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    361.3778896396902,
+    742
+   ],
+   "ground": [
+    0.5,
+    0.5
+   ],
+   "footprint": [
+    0.5,
+    0.5
+   ],
+   "fit": "height",
+   "height": 3.788960638467677,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.stop_octagon": {
+   "file": "city/art/stop_octagon.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    392.10799349073073,
+    742.0000000000001
+   ],
+   "ground": [
+    0.5,
+    0.5
+   ],
+   "footprint": [
+    0.5,
+    0.5
+   ],
+   "fit": "height",
+   "height": 3.3829049640861926,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.bus_post": {
+   "file": "city/art/bus_post.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    379.75003667848245,
+    741.9999999999999
+   ],
+   "ground": [
+    0.5,
+    0.5
+   ],
+   "footprint": [
+    0.5,
+    0.5
+   ],
+   "fit": "height",
+   "height": 3.926327310454908,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.cctv": {
+   "file": "city/art/cctv.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    344.1107506274546,
+    742
+   ],
+   "ground": [
+    0.5,
+    0.5
+   ],
+   "footprint": [
+    0.5,
+    0.5
+   ],
+   "fit": "height",
+   "height": 3.4378031582567257,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.bus_shelter": {
+   "file": "city/art/bus_shelter.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    517.8828403867062,
+    742
+   ],
+   "ground": [
+    3.4,
+    1.26
+   ],
+   "footprint": [
+    3.4,
+    1.26
+   ],
+   "fit": "height",
+   "height": 5.480271284916201,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.hydrant": {
+   "file": "city/art/hydrant.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    360.58699095786125,
+    742
+   ],
+   "ground": [
+    0.55,
+    0.55
+   ],
+   "footprint": [
+    0.55,
+    0.55
+   ],
+   "fit": "height",
+   "height": 1.4497434773021596,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.cone": {
+   "file": "city/art/cone.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    384,
+    742
+   ],
+   "ground": [
+    0.43,
+    0.43
+   ],
+   "footprint": [
+    0.43,
+    0.43
+   ],
+   "fit": "height",
+   "height": 0.9650462913949573,
+   "solid": false,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.bin": {
+   "file": "city/art/bin.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    413.0604524379629,
+    742
+   ],
+   "ground": [
+    0.82,
+    0.64
+   ],
+   "footprint": [
+    0.82,
+    0.64
+   ],
+   "fit": "height",
+   "height": 2.1236519233838784,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.recycling": {
+   "file": "city/art/recycling.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    413.0604524379629,
+    742
+   ],
+   "ground": [
+    0.82,
+    0.64
+   ],
+   "footprint": [
+    0.82,
+    0.64
+   ],
+   "fit": "height",
+   "height": 2.1236519233838784,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.mailbox": {
+   "file": "city/art/mailbox.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    413.0604524379629,
+    742
+   ],
+   "ground": [
+    0.82,
+    0.64
+   ],
+   "footprint": [
+    0.82,
+    0.64
+   ],
+   "fit": "height",
+   "height": 2.1236519233838784,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.paper_box": {
+   "file": "city/art/paper_box.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    413.0604524379629,
+    742
+   ],
+   "ground": [
+    0.82,
+    0.64
+   ],
+   "footprint": [
+    0.82,
+    0.64
+   ],
+   "fit": "height",
+   "height": 2.1236519233838784,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.power_box": {
+   "file": "city/art/power_box.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    413.0604524379629,
+    742
+   ],
+   "ground": [
+    0.82,
+    0.64
+   ],
+   "footprint": [
+    0.82,
+    0.64
+   ],
+   "fit": "height",
+   "height": 2.1236519233838784,
+   "solid": true,
+   "interact": "search",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.atm": {
+   "file": "city/art/atm.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    416.86263067948516,
+    742
+   ],
+   "ground": [
+    0.82,
+    0.64
+   ],
+   "footprint": [
+    0.82,
+    0.64
+   ],
+   "fit": "height",
+   "height": 2.9212512210694332,
+   "solid": true,
+   "interact": "use",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.traffic_barrier": {
+   "file": "city/art/traffic_barrier.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    617.4757230899663,
+    742
+   ],
+   "ground": [
+    2,
+    0.44
+   ],
+   "footprint": [
+    2,
+    0.44
+   ],
+   "fit": "height",
+   "height": 2.40832625698324,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.utility_pole": {
+   "file": "city/art/utility_pole.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    390.22802392744694,
+    742
+   ],
+   "ground": [
+    0.44,
+    0.44
+   ],
+   "footprint": [
+    0.44,
+    0.44
+   ],
+   "fit": "height",
+   "height": 6.606085272335005,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.newspaper_stack": {
+   "file": "city/art/newspaper_stack.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    460.4269662921348,
+    721.2981574844894
+   ],
+   "ground": [
+    0.54,
+    0.35
+   ],
+   "footprint": [
+    0.54,
+    0.35
+   ],
+   "fit": "height",
+   "height": 0.8523543495610534,
+   "solid": false,
+   "interact": "pickup",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.trash_bags": {
+   "file": "city/art/trash_bags.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    448.6090244545146,
+    742
+   ],
+   "ground": [
+    1,
+    0.68
+   ],
+   "footprint": [
+    1,
+    0.68
+   ],
+   "fit": "height",
+   "height": 1.538926988420481,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.roadworks": {
+   "file": "city/art/roadworks.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    384,
+    742
+   ],
+   "ground": [
+    0.8,
+    0.8
+   ],
+   "footprint": [
+    0.8,
+    0.8
+   ],
+   "fit": "height",
+   "height": 1.6923379645100818,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.payphone": {
+   "file": "city/art/payphone.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    384,
+    742
+   ],
+   "ground": [
+    1,
+    1
+   ],
+   "footprint": [
+    1,
+    1
+   ],
+   "fit": "height",
+   "height": 3.84410173982442,
+   "solid": true,
+   "interact": "use",
+   "places": [
+    "street",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.wall_x": {
+   "file": "city/art/wall_x.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    589.7335946734643,
+    742
+   ],
+   "ground": [
+    3,
+    0.16
+   ],
+   "footprint": [
+    3,
+    0.16
+   ],
+   "fit": "height",
+   "height": 4.732889090183559,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.window_x": {
+   "file": "city/art/window_x.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    589.7335946734643,
+    742
+   ],
+   "ground": [
+    3,
+    0.16
+   ],
+   "footprint": [
+    3,
+    0.16
+   ],
+   "fit": "height",
+   "height": 4.732889090183559,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.doorway_x": {
+   "file": "city/art/doorway_x.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    589.7335946734643,
+    742
+   ],
+   "ground": [
+    3,
+    0.16
+   ],
+   "footprint": [
+    3,
+    0.16
+   ],
+   "fit": "height",
+   "height": 4.732889090183559,
+   "solid": false,
+   "interact": null,
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.low_wall_x": {
+   "file": "city/art/low_wall_x.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    705.746835443038,
+    710.7716854905063
+   ],
+   "ground": [
+    3,
+    0.16
+   ],
+   "footprint": [
+    3,
+    0.16
+   ],
+   "fit": "height",
+   "height": 3.02633679169992,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.wall_y": {
+   "file": "city/art/wall_y.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    178.26647776794226,
+    742
+   ],
+   "ground": [
+    0.16,
+    3
+   ],
+   "footprint": [
+    0.16,
+    3
+   ],
+   "fit": "height",
+   "height": 4.732889090183559,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.window_y": {
+   "file": "city/art/window_y.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    178.26647776794226,
+    742
+   ],
+   "ground": [
+    0.16,
+    3
+   ],
+   "footprint": [
+    0.16,
+    3
+   ],
+   "fit": "height",
+   "height": 4.732889090183559,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.doorway_y": {
+   "file": "city/art/doorway_y.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    178.26647776794226,
+    742
+   ],
+   "ground": [
+    0.16,
+    3
+   ],
+   "footprint": [
+    0.16,
+    3
+   ],
+   "fit": "height",
+   "height": 4.732889090183559,
+   "solid": false,
+   "interact": null,
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.low_wall_y": {
+   "file": "city/art/low_wall_y.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    62.2531760294861,
+    710.7717888993003
+   ],
+   "ground": [
+    0.16,
+    3
+   ],
+   "footprint": [
+    0.16,
+    3
+   ],
+   "fit": "height",
+   "height": 3.0263358339984037,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.bath_tub": {
+   "file": "city/art/bath_tub.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    517.2700729927008,
+    684.3819709124089
+   ],
+   "ground": [
+    1.88,
+    0.86
+   ],
+   "footprint": [
+    1.88,
+    0.86
+   ],
+   "fit": "height",
+   "height": 2.6241021548284116,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.toilet": {
+   "file": "city/art/toilet.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    288.18705904753955,
+    742
+   ],
+   "ground": [
+    0.57,
+    0.82
+   ],
+   "footprint": [
+    0.57,
+    0.82
+   ],
+   "fit": "height",
+   "height": 1.6156840702314443,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.floor_lamp": {
+   "file": "city/art/floor_lamp.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    384,
+    742
+   ],
+   "ground": [
+    0.56,
+    0.56
+   ],
+   "footprint": [
+    0.56,
+    0.56
+   ],
+   "fit": "height",
+   "height": 2.348095513732873,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.radiator": {
+   "file": "city/art/radiator.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    607.1968361313857,
+    742
+   ],
+   "ground": [
+    1.19,
+    0.24
+   ],
+   "footprint": [
+    1.19,
+    0.24
+   ],
+   "fit": "height",
+   "height": 1.4823558818834797,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.staircase": {
+   "file": "city/art/staircase.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    279.5257652215232,
+    742
+   ],
+   "ground": [
+    1.45,
+    3
+   ],
+   "footprint": [
+    1.45,
+    3
+   ],
+   "fit": "height",
+   "height": 5.086695035913807,
+   "solid": true,
+   "interact": "enter",
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.rug": {
+   "file": "city/art/rug.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    435.1428571428571,
+    564.75383484
+   ],
+   "ground": [
+    2,
+    1.5
+   ],
+   "footprint": [
+    2,
+    1.5
+   ],
+   "fit": "height",
+   "height": 3.3519553072625694,
+   "solid": false,
+   "interact": null,
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
+  },
+  "city.bathroom_mirror": {
+   "file": "city/art/bathroom_mirror.png",
+   "w": 768,
+   "h": 768,
+   "anchor": [
+    538.6308600393452,
+    742
+   ],
+   "ground": [
+    0.9,
+    0.08
+   ],
+   "footprint": [
+    0.9,
+    0.08
+   ],
+   "fit": "height",
+   "height": 1.8181549082202708,
+   "solid": true,
+   "interact": null,
+   "places": [
+    "apartment",
+    "store",
+    "workplace"
+   ],
+   "faces": "SE",
+   "views": [
+    "SE"
+   ],
+   "flags": [
+    "one view"
+   ],
+   "source": "CityKit"
   }
  }
 }

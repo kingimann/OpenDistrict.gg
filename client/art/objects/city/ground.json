@@ -1,0 +1,404 @@
+{
+  "asphalt": {
+    "file": "ground/asphalt.png",
+    "kind": "surface",
+    "meters": 2,
+    "solid": false
+  },
+  "cracked_asphalt": {
+    "file": "ground/cracked_asphalt.png",
+    "kind": "surface",
+    "meters": 2,
+    "solid": false
+  },
+  "concrete": {
+    "file": "ground/concrete.png",
+    "kind": "surface",
+    "meters": 2,
+    "solid": false
+  },
+  "gravel": {
+    "file": "ground/gravel.png",
+    "kind": "surface",
+    "meters": 2,
+    "solid": false
+  },
+  "dirt": {
+    "file": "ground/dirt.png",
+    "kind": "surface",
+    "meters": 2,
+    "solid": false
+  },
+  "grass": {
+    "file": "ground/grass.png",
+    "kind": "surface",
+    "meters": 2,
+    "solid": false
+  },
+  "mud": {
+    "file": "ground/mud.png",
+    "kind": "surface",
+    "meters": 2,
+    "solid": false
+  },
+  "wood_floor": {
+    "file": "ground/wood_floor.png",
+    "kind": "surface",
+    "meters": 2,
+    "solid": false
+  },
+  "shop_tiles": {
+    "file": "ground/shop_tiles.png",
+    "kind": "surface",
+    "meters": 2,
+    "solid": false
+  },
+  "brick": {
+    "file": "ground/brick.png",
+    "kind": "surface",
+    "meters": 2,
+    "solid": false
+  },
+  "cobble": {
+    "file": "ground/cobble.png",
+    "kind": "surface",
+    "meters": 2,
+    "solid": false
+  },
+  "sand": {
+    "file": "ground/sand.png",
+    "kind": "surface",
+    "meters": 2,
+    "solid": false
+  },
+  "warehouse_floor": {
+    "file": "ground/warehouse_floor.png",
+    "kind": "surface",
+    "meters": 2,
+    "solid": false
+  },
+  "sidewalk": {
+    "file": "ground/sidewalk.png",
+    "kind": "surface",
+    "meters": 2,
+    "solid": false
+  },
+  "dash": {
+    "file": "ground/dash.png",
+    "kind": "marking",
+    "meters": 2,
+    "solid": false
+  },
+  "solid": {
+    "file": "ground/solid.png",
+    "kind": "marking",
+    "meters": 2,
+    "solid": false
+  },
+  "double_yellow": {
+    "file": "ground/double_yellow.png",
+    "kind": "marking",
+    "meters": 2,
+    "solid": false
+  },
+  "arrow": {
+    "file": "ground/arrow.png",
+    "kind": "marking",
+    "meters": 2,
+    "solid": false
+  },
+  "crossing": {
+    "file": "ground/crossing.png",
+    "kind": "marking",
+    "meters": 2,
+    "solid": false
+  },
+  "parking": {
+    "file": "ground/parking.png",
+    "kind": "marking",
+    "meters": 2,
+    "solid": false
+  },
+  "stop_line": {
+    "file": "ground/stop_line.png",
+    "kind": "marking",
+    "meters": 2,
+    "solid": false
+  },
+  "bike_lane": {
+    "file": "ground/bike_lane.png",
+    "kind": "marking",
+    "meters": 2,
+    "solid": false
+  },
+  "curb": {
+    "file": "ground/curb.png",
+    "kind": "surface",
+    "meters": 2,
+    "solid": false
+  },
+  "curb_ramp": {
+    "file": "ground/curb_ramp.png",
+    "kind": "surface",
+    "meters": 2,
+    "solid": false
+  },
+  "corner_curb": {
+    "file": "ground/corner_curb.png",
+    "kind": "surface",
+    "meters": 2,
+    "solid": false
+  },
+  "tactile": {
+    "file": "ground/tactile.png",
+    "kind": "marking",
+    "meters": 2,
+    "solid": false
+  },
+  "red_curb": {
+    "file": "ground/red_curb.png",
+    "kind": "surface",
+    "meters": 2,
+    "solid": false
+  },
+  "speed_bump": {
+    "file": "ground/speed_bump.png",
+    "kind": "marking",
+    "meters": 2,
+    "solid": false
+  },
+  "corner_ramp": {
+    "file": "ground/corner_ramp.png",
+    "kind": "surface",
+    "meters": 2,
+    "solid": false
+  },
+  "road_court": {
+    "file": "ground/road_court.png",
+    "kind": "road",
+    "meters": 8,
+    "solid": false
+  },
+  "road_n": {
+    "file": "ground/road_n.png",
+    "kind": "road",
+    "meters": 8,
+    "solid": false
+  },
+  "road_e": {
+    "file": "ground/road_e.png",
+    "kind": "road",
+    "meters": 8,
+    "solid": false
+  },
+  "road_ne": {
+    "file": "ground/road_ne.png",
+    "kind": "road",
+    "meters": 8,
+    "solid": false
+  },
+  "road_s": {
+    "file": "ground/road_s.png",
+    "kind": "road",
+    "meters": 8,
+    "solid": false
+  },
+  "road_ns": {
+    "file": "ground/road_ns.png",
+    "kind": "road",
+    "meters": 8,
+    "solid": false
+  },
+  "road_es": {
+    "file": "ground/road_es.png",
+    "kind": "road",
+    "meters": 8,
+    "solid": false
+  },
+  "road_nes": {
+    "file": "ground/road_nes.png",
+    "kind": "road",
+    "meters": 8,
+    "solid": false
+  },
+  "road_w": {
+    "file": "ground/road_w.png",
+    "kind": "road",
+    "meters": 8,
+    "solid": false
+  },
+  "road_nw": {
+    "file": "ground/road_nw.png",
+    "kind": "road",
+    "meters": 8,
+    "solid": false
+  },
+  "road_ew": {
+    "file": "ground/road_ew.png",
+    "kind": "road",
+    "meters": 8,
+    "solid": false
+  },
+  "road_new": {
+    "file": "ground/road_new.png",
+    "kind": "road",
+    "meters": 8,
+    "solid": false
+  },
+  "road_sw": {
+    "file": "ground/road_sw.png",
+    "kind": "road",
+    "meters": 8,
+    "solid": false
+  },
+  "road_nsw": {
+    "file": "ground/road_nsw.png",
+    "kind": "road",
+    "meters": 8,
+    "solid": false
+  },
+  "road_esw": {
+    "file": "ground/road_esw.png",
+    "kind": "road",
+    "meters": 8,
+    "solid": false
+  },
+  "road_nesw": {
+    "file": "ground/road_nesw.png",
+    "kind": "road",
+    "meters": 8,
+    "solid": false
+  },
+  "puddle": {
+    "file": "ground/puddle.png",
+    "kind": "decal",
+    "meters": 2,
+    "solid": false
+  },
+  "oil": {
+    "file": "ground/oil.png",
+    "kind": "decal",
+    "meters": 2,
+    "solid": false
+  },
+  "crack": {
+    "file": "ground/crack.png",
+    "kind": "decal",
+    "meters": 2,
+    "solid": false
+  },
+  "manhole": {
+    "file": "ground/manhole.png",
+    "kind": "decal",
+    "meters": 1,
+    "solid": false
+  },
+  "drain": {
+    "file": "ground/drain.png",
+    "kind": "decal",
+    "meters": 1,
+    "solid": false
+  },
+  "litter": {
+    "file": "ground/litter.png",
+    "kind": "decal",
+    "meters": 2,
+    "solid": false
+  },
+  "skid": {
+    "file": "ground/skid.png",
+    "kind": "decal",
+    "meters": 2,
+    "solid": false
+  },
+  "mud_patch": {
+    "file": "ground/mud_patch.png",
+    "kind": "decal",
+    "meters": 2,
+    "solid": false
+  },
+  "leaves": {
+    "file": "ground/leaves.png",
+    "kind": "decal",
+    "meters": 2,
+    "solid": false
+  },
+  "rubble": {
+    "file": "ground/rubble.png",
+    "kind": "decal",
+    "meters": 2,
+    "solid": false
+  },
+  "broken_glass": {
+    "file": "ground/broken_glass.png",
+    "kind": "decal",
+    "meters": 2,
+    "solid": false
+  },
+  "paper": {
+    "file": "ground/paper.png",
+    "kind": "decal",
+    "meters": 2,
+    "solid": false
+  },
+  "blood_pool": {
+    "file": "ground/blood_pool.png",
+    "kind": "decal",
+    "meters": 2,
+    "solid": false
+  },
+  "blood_spray": {
+    "file": "ground/blood_spray.png",
+    "kind": "decal",
+    "meters": 2,
+    "solid": false
+  },
+  "blood_drops": {
+    "file": "ground/blood_drops.png",
+    "kind": "decal",
+    "meters": 2,
+    "solid": false
+  },
+  "blood_smear": {
+    "file": "ground/blood_smear.png",
+    "kind": "decal",
+    "meters": 2,
+    "solid": false
+  },
+  "blood_trail": {
+    "file": "ground/blood_trail.png",
+    "kind": "decal",
+    "meters": 2,
+    "solid": false
+  },
+  "blood_spatter": {
+    "file": "ground/blood_spatter.png",
+    "kind": "decal",
+    "meters": 2,
+    "solid": false
+  },
+  "wood_debris": {
+    "file": "ground/wood_debris.png",
+    "kind": "decal",
+    "meters": 2,
+    "solid": false
+  },
+  "brick_debris": {
+    "file": "ground/brick_debris.png",
+    "kind": "decal",
+    "meters": 2,
+    "solid": false
+  },
+  "metal_scraps": {
+    "file": "ground/metal_scraps.png",
+    "kind": "decal",
+    "meters": 2,
+    "solid": false
+  },
+  "concrete_chips": {
+    "file": "ground/concrete_chips.png",
+    "kind": "decal",
+    "meters": 2,
+    "solid": false
+  }
+}

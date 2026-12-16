@@ -116,8 +116,8 @@ for oid, (fit, val, solid, act, places, faces, flags) in T.items():
                            'ground': visual, 'footprint': fp, 'solid': solid, 'interact': act, 'places': places,
                            'faces': faces, 'views': [faces], 'flags': problems,
                            'source': meta[oid]['cut'][0].split('/')[-1]}
-# packs drawn by their own generators (tools/assets/roadside: the Roadside props; their pictures are already in OUT)
-for pack in ['roadside']:
+# packs drawn by their own generators (tools/assets/roadside, tools/assets/city: the Roadside props and the City Kit; their pictures are already in OUT)
+for pack in ['roadside', 'city']:
     reg['objects'].update(json.load(open(os.path.join(os.path.dirname(__file__), pack, 'objects.add.json')))['objects'])
 json.dump(reg, open(os.path.join(OUT, 'objects.json'), 'w'), indent=1)
 print(len(reg['objects']), 'objects')
