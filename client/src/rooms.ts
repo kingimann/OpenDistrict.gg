@@ -698,7 +698,9 @@ function pumpThing(x: number, y: number, n: number, stand: [number, number]): Th
       fy(ctx, y + 0.5, x + 0.08, x + 0.62, 1.62, 1.8, "#e8b23a");
       fy(ctx, y + 0.5, x + 0.2, x + 0.34, 0.55, 0.9, "#2a2a2a");
       fx(ctx, x + 0.7, y + 0.08, y + 0.42, 1.2, 1.5, "#2a2a2a");
-      line(ctx, [P(x + 0.27, y + 0.5, 0.75), P(x + 0.1, y + 0.85, 0.3), P(x + 0.5, y + 0.95, 0.12), P(x + 0.68, y + 0.55, 0.6)], "#1e1e1e", 2.5);
+      // the hose: from the column, a short loop hanging down its side, up to the nozzle in its holster
+      line(ctx, [P(x + 0.71, y + 0.2, 1.05), P(x + 0.78, y + 0.24, 0.55), P(x + 0.8, y + 0.32, 0.35), P(x + 0.78, y + 0.4, 0.55), P(x + 0.72, y + 0.42, 1.18)], "#1e1e1e", 2.5);
+      fx(ctx, x + 0.72, y + 0.36, y + 0.46, 1.12, 1.34, "#3a3a3a");   // the nozzle, holstered
       const [sx, sy] = P(x + 0.35, y + 0.5, 1.7);
       ctx.fillStyle = "#1a1408"; ctx.font = `800 ${Math.round(view().TH * 0.22)}px system-ui`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(n), sx, sy);
     } };
@@ -765,13 +767,23 @@ export function forecourtRoom(name: string, mine: { kind: Art.VehicleKind; col: 
       wallRect(ctx, "left", 6.4, 1.4, 4.8, 0.05, "#9aa4ae");
     },
   };
-  // the canopy, overhead: a fascia in the station's colours on its edges, and lights under it
+  // the canopy over the pumps: a roof on its four posts, the station's red fascia round its edge with a yellow stripe,
+  // a light strip under it; drawn half see-through so whoever stands under it still shows (owner: "fix the gas station")
   room.over = (ctx) => {
-    const z = 4.2;
-    for (const [a, b] of [[[3.4, 3.4], [9.7, 3.4]], [[3.4, 3.4], [3.4, 9.4]]] as Array<[[number, number], [number, number]]>) {
-      line(ctx, [P(a[0], a[1], z), P(b[0], b[1], z)], "#c0392b", Math.max(4, view().TH * 0.28));
-    }
-    ft(ctx, 3.4, 3.4, 9.7, 9.4, z + 0.05, "rgba(244,244,242,.18)");
+    const x0 = 3.3, y0 = 3.3, x1 = 9.8, y1 = 9.5, z0 = 4.2, z1 = 4.75;
+    ctx.save();
+    ctx.globalAlpha = 0.62;
+    ft(ctx, x0, y0, x1, y1, z1, "#f2f1ed");                              // the roof
+    ctx.globalAlpha = 0.9;
+    fy(ctx, y1, x0, x1, z0, z1, "#c0392b"); fx(ctx, x1, y0, y1, z0, z1, "#a83226");   // the fascia, front and side
+    fy(ctx, y1 + 0.001, x0, x1, z0 + 0.12, z0 + 0.2, "#e8b23a"); fx(ctx, x1 + 0.001, y0, y1, z0 + 0.12, z0 + 0.2, "#e8b23a");
+    ctx.globalAlpha = 1;
+    // the name along the front fascia
+    const [tx, ty] = P((x0 + x1) / 2, y1, (z0 + z1) / 2 + 0.05);
+    ctx.fillStyle = "#ffffff"; ctx.font = `800 ${Math.max(9, Math.round(view().TH * 0.3))}px system-ui, sans-serif`;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.save(); ctx.translate(tx, ty); ctx.transform(1, -0.5, 0, 1, 0, 0); ctx.fillText("FUEL", 0, 0); ctx.restore();
+    ctx.restore();
   };
   return room;
 }
