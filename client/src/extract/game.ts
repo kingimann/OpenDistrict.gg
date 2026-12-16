@@ -96,8 +96,8 @@ function rng(seed: number): () => number {
 // and fuel tanks (south east), and two roads crossing in the middle. Three ways out: the north gate, a hole in the west
 // fence and the rail tunnel in the east wall.
 type Decor = { x: number; y: number; kind: "puddle" | "crack" | "weed" | "oil" | "drain" | "litter" | "skid" | "arrow"; s: number };
-// The Roadside props (client/art/objects/roadside; tools/assets/roadside) the yard uses: the registry's footprint
-// (metres, x along and y across, as objects.json gives it: laid out before the registry has loaded) and real height.
+// The pack pictures the yard uses (client/art/objects: roadside, tools/assets/roadside; city, tools/assets/city): the
+// registry's footprint (metres, x along and y across: laid out before the registry has loaded) and real height.
 const RS: Record<string, [number, number, number]> = {
   fuel_pump: [0.86, 0.56, 1.76], canopy: [5, 2.6, 3.25], fuel_sign: [1.28, 0.24, 3.4], soda_machine: [1, 0.74, 1.93], snacks_machine: [1, 0.74, 1.93],
   water_machine: [1, 0.74, 1.93], ice_chest: [1.62, 0.8, 1.07], concrete_block: [2, 0.52, 0.85], hazard_block: [2, 0.52, 0.85], road_block: [2, 0.52, 0.85],
@@ -105,11 +105,47 @@ const RS: Record<string, [number, number, number]> = {
   cargo_crate: [1.1, 0.92, 0.86], supply_crate: [1.1, 0.92, 0.86], freight_crate: [1.1, 0.92, 0.86], toolbox: [0.54, 0.32, 0.38],
   grocery_shelf: [1.8, 0.54, 1.85], hardware_shelf: [1.8, 0.54, 1.85], pharmacy_shelf: [1.8, 0.54, 1.85], pallet: [1.4, 1, 0.18],
 };
+const CITY: Record<string, [number, number, number]> = {
+  safe: [0.55, 0.42, 0.8], duffel: [0.8, 0.42, 0.4], backpack: [0.55, 0.42, 0.6], filing_cabinet: [0.77, 0.68, 1.3], toolbox: [0.55, 0.42, 0.4],
+  medical_box: [0.55, 0.42, 0.4], weapon_crate: [1.32, 0.42, 0.5],
+};
+// a picture's registry id and size: "rs:<name>" (Roadside) or "city:<name>" (City Kit; a stash's picture has an _open
+// twin it switches to once searched)
+const artId = (a: string, open = false): string => a.startsWith("rs:") ? `props.rs_${a.slice(3)}` : `city.${a.slice(5)}${a.slice(5) in CITY && a !== "city:filing_cabinet" ? (open ? "_open" : "_closed") : ""}`;
+const artSize = (a: string): [number, number, number] => (a.startsWith("rs:") ? RS[a.slice(3)] : CITY[a.slice(5)]) ?? [0.6, 0.5, 0.6];
 // the picture a stash is drawn with (none: a plain box), picked by its id so every player sees the same one
 function stashArt(kind: string, id: number): string | null {
   const pick = (a: string[]): string => a[id % a.length]!;
-  return kind === "locker" ? pick(["staff_locker", "tools_locker", "medical_locker", "parcel_locker"]) : kind === "crate" ? pick(["cargo_crate", "supply_crate", "freight_crate"])
-    : kind === "toolbox" ? "toolbox" : kind === "shelf" ? pick(["hardware_shelf", "grocery_shelf", "pharmacy_shelf"]) : null;
+  return kind === "locker" ? pick(["rs:staff_locker", "rs:tools_locker", "rs:medical_locker", "rs:parcel_locker"]) : kind === "crate" ? pick(["rs:cargo_crate", "rs:supply_crate", "rs:freight_crate", "city:weapon_crate"])
+    : kind === "toolbox" ? pick(["city:toolbox", "city:medical_box"]) : kind === "shelf" ? pick(["rs:hardware_shelf", "rs:grocery_shelf", "rs:pharmacy_shelf"])
+    : kind === "safe" ? "city:safe" : kind === "bag" ? pick(["city:duffel", "city:backpack"]) : kind === "cabinet" ? "city:filing_cabinet" : null;
+}
+// The City Kit's ground (art/objects/city/ground.json): surfaces seen straight from above, laid on the floor, a texture
+// every `meters`; decals the same way, once.
+let groundDefs: Record<string, { file: string; kind: string; meters: number }> | null = null;
+const groundPics = new Map<string, HTMLImageElement>();
+function loadGround(): Promise<void> {
+  return fetch("art/objects/city/ground.json").then((r) => r.json()).then((j) => { groundDefs = j as typeof groundDefs; }).catch(() => undefined);
+}
+function groundPic(id: string): HTMLImageElement | null {
+  const d = groundDefs?.[id];
+  if (!d) return null;
+  let im = groundPics.get(id);
+  if (!im) { im = new Image(); im.decoding = "async"; im.src = `art/objects/city/${d.file}`; groundPics.set(id, im); }
+  return im.complete && im.naturalWidth > 0 ? im : null;
+}
+// the surface at a tile (as groundAt's colours: the street, the roads, gravel, the car park, concrete, the rooms' floors)
+function surfaceAt(x: number, y: number): string | null {
+  const block = ((Math.floor(x / 2) * 7 + Math.floor(y / 2) * 13) % 6) === 0;
+  if (x >= N + 4) {
+    const rm = ROOMS.find((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.d);
+    return !rm ? null : rm.floor === "carpet" ? "shop_tiles" : rm.floor === "wood" ? "wood_floor" : "warehouse_floor";
+  }
+  if (x < 0 || y < 0 || x >= N || y >= N) return x < -2 || y < -2 || x >= N + 2 || y >= N + 2 ? "grass" : "cracked_asphalt";
+  if ((y >= ROAD_EW[0] && y < ROAD_EW[1]) || (x >= ROAD_NS[0] && x < ROAD_NS[1])) return block ? "cracked_asphalt" : "asphalt";
+  if (inYard(x, y)) return "gravel";
+  if (inLot(x, y)) return block ? "cracked_asphalt" : "asphalt";
+  return "concrete";
 }
 // the stash spots, in the order the server fills them (086 raid_spots)
 const SPOTS: Array<[number, number, Stash["kind"], string]> = [
@@ -309,9 +345,9 @@ const GOODS: Good[] = [
   { id: "bandage", label: "Bandage", icon: "🩹", price: 60, about: "+30 health (key 1)", kind: "item" },
   { id: "medkit", label: "Medkit", icon: "🧰", price: 180, about: "Full health (key 2)", kind: "item" },
   { id: "drink", label: "Energy drink", icon: "🥤", price: 100, about: "Faster for 20 s (key 3)", kind: "item" },
-  { id: "wood", label: "Wooden barricade", icon: "🪵", price: 90, about: "Blocks zombies until they break it", kind: "build", hp: 160, w: 1.6, d: 0.35 },
-  { id: "metal", label: "Metal barricade", icon: "🧱", price: 260, about: "Much tougher", kind: "build", hp: 480, w: 1.6, d: 0.35 },
-  { id: "spikes", label: "Spike strip", icon: "📍", price: 140, about: "Hurts zombies that cross it", kind: "build", hp: 1, w: 1.4, d: 0.9 },
+  { id: "wood", label: "Wooden barricade", icon: "🪵", price: 90, about: "Blocks zombies until they break it", kind: "build", hp: 160, w: 2, d: 0.48 },
+  { id: "metal", label: "Metal barricade", icon: "🧱", price: 260, about: "Much tougher", kind: "build", hp: 480, w: 2, d: 0.48 },
+  { id: "spikes", label: "Spike strip", icon: "📍", price: 140, about: "Hurts zombies that cross it", kind: "build", hp: 1, w: 2, d: 0.48 },
 ];
 interface Build { id: number; kind: "wood" | "metal" | "spikes"; x: number; y: number; w: number; d: number; hp: number; max: number; solid: boolean; hitT: number }
 const WAVE_BREAK_S = 45;      // between waves: time to get to the supply truck and loot (owner: "give time inbetween rounds")
@@ -366,7 +402,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const solids = objs.filter((o) => o.solid && o.w > 0.01 && o.d > 0.01);
   const stashBox = (st: Stash): { x: number; y: number; w: number; d: number } => {
     if (st.box) return st.box;
-    const art = stashArt(st.kind, st.id), [w, d] = art ? RS[art]! : [0.6, 0.5];
+    const art = stashArt(st.kind, st.id), [w, d] = art ? artSize(art) : [0.6, 0.5];
     return { x: st.x - Math.max(0.6, w) / 2, y: st.y - Math.max(0.5, d) / 2, w: Math.max(0.6, w), d: Math.max(0.5, d) };
   };
 
@@ -505,7 +541,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     spr = s;
     dressMe();
   }).catch(() => undefined),
-    zombieSprites(220).then(async (s) => { zspr = s; zArt = true; await setWear(s, { damage: 45, dirt: 80 }).catch(() => undefined); }).catch(() => spritesFor({ body: 0 }).then((s) => { zspr = s; })).catch(() => undefined), loadCars().catch(() => undefined), loadObjects().catch(() => undefined), startRaid]).then(() => undefined);
+    zombieSprites(220).then(async (s) => { zspr = s; zArt = true; await setWear(s, { damage: 45, dirt: 80 }).catch(() => undefined); }).catch(() => spritesFor({ body: 0 }).then((s) => { zspr = s; })).catch(() => undefined), loadCars().catch(() => undefined), loadObjects().catch(() => undefined), loadGround(), startRaid]).then(() => undefined);
   const bag: Item[] = [];
   const bagKg = (): number => bag.reduce((t, i) => t + i.kg, 0);
   let open: { st: Stash; t: number } | null = null, inZone: { z: Zone; t: number } | null = null;
@@ -1311,6 +1347,13 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   }
   function drawBuild(bd: Build, now: number): void {
     const hit = now / 1000 - bd.hitT < 0.15;
+    {
+      const f0 = bd.hp / bd.max, id = `city.${bd.kind === "spikes" ? "spike_strip" : bd.kind === "metal" ? "metal_barricade" : "wood_barricade"}_${f0 > 0.5 || bd.kind === "spikes" ? "whole" : "damaged"}`;
+      if (drawObject(ctx, id, bd.x + bd.w / 2, bd.y + bd.d / 2, { TW, TH: TW / 2, ZH: TW * 0.56 }, { flip: bd.d > bd.w, ...(hit ? { alpha: 0.6 } : {}) })) {
+        if (f0 < 1 && bd.kind !== "spikes") { const [hx, hy] = P(bd.x + bd.w / 2, bd.y + bd.d / 2, 1.5), w = TW * 0.6; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(hx - w / 2, hy, w, 4); ctx.fillStyle = f0 > 0.5 ? "#7fe39a" : f0 > 0.25 ? "#ffd27a" : "#e0584c"; ctx.fillRect(hx - w / 2, hy, w * f0, 4); }
+        return;
+      }
+    }
     if (bd.kind === "spikes") {
       ft(ctx, bd.x, bd.y, bd.x + bd.w, bd.y + bd.d, 0.01, "#3a3d42");
       for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) { const sx = bd.x + 0.12 + i * (bd.w - 0.24) / 5, sy = bd.y + 0.15 + j * (bd.d - 0.3) / 2; line(ctx, [P(sx - 0.05, sy, 0.02), P(sx, sy, 0.25), P(sx + 0.05, sy, 0.02)], "#c9ccd0", 1.5); }
@@ -1752,7 +1795,28 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     // the ground: tarmac slabs, painted lines and bays, cracks, puddles, oil, weeds
     // (outside the yard: the street and the verge, so the edge is not a void)
     const x0 = Math.floor(me.x - 16), x1 = Math.ceil(me.x + 16), y0 = Math.floor(me.y - 16), y1 = Math.ceil(me.y + 16);
-    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (near(x, y)) { const g = groundAt(x, y); if (g) ft(ctx, x, y, x + 1, y + 1, 0, g); }
+    {
+      // the City Kit's surfaces (a plain colour until they load), then the night laid over them
+      const [ox, oy] = P(0, 0);
+      ctx.save(); ctx.transform(TW / 2, TW / 4, -TW / 2, TW / 4, ox, oy);
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (near(x, y)) {
+        const sid = surfaceAt(x, y), im = sid ? groundPic(sid) : null;
+        if (im) { const m = groundDefs![sid!]!.meters, sw = im.naturalWidth / m, u = ((x % m) + m) % m, v = ((y % m) + m) % m; ctx.drawImage(im, u * sw, v * sw, sw, sw, x - 0.01, y - 0.01, 1.02, 1.02); }
+        else { const g = groundAt(x, y); if (g) { ctx.fillStyle = g; ctx.fillRect(x, y, 1, 1); } }
+      }
+      ctx.restore();
+      ctx.fillStyle = "rgba(6,9,14,.52)"; ctx.fillRect(0, 0, W, H);
+    }
+    // a City Kit decal flat on the ground, centred on (x, y), `size` metres, turned in quarter turns
+    const decal = (id: string, x: number, y: number, size: number, turn: number, alpha = 1): boolean => {
+      const im = groundPic(id);
+      if (!im) return false;
+      const [cx, cy] = P(x, y);
+      ctx.save(); ctx.globalAlpha *= alpha; ctx.transform(TW / 2, TW / 4, -TW / 2, TW / 4, cx, cy); ctx.rotate(turn * Math.PI / 2);
+      ctx.drawImage(im, -size / 2, -size / 2, size, size); ctx.restore();
+      return true;
+    };
+    for (const z of zs) if (z.state === "dead" && near(z.x, z.y)) decal(z.id % 2 ? "blood_pool" : "blood_spatter", z.x, z.y, 1.5, z.id % 4, Math.max(0, Math.min(1, z.t * 2, 1 - Math.max(0, z.t - (BODY_S - 2)) / 2)) * 0.8);
     // the roads' edges and middle lines, the car park's bays, zebra lines at the crossing, the rail line
     const seg = (a: number, b: number, c: number, d: number, col: string, w: number, dash = 0): void => {
       if (!near((a + c) / 2, (b + d) / 2, Math.abs(c - a) + Math.abs(d - b))) return;
@@ -1773,6 +1837,13 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     ft(ctx, 20, 2.4, 23, 2.6, 0.002, "rgba(240,240,230,.4)");
     for (const d of decor) {
       if (!near(d.x, d.y)) continue;
+      const turn = Math.floor(d.x * 3 + d.y * 7) % 4;
+      if (d.kind === "puddle" && decal("puddle", d.x, d.y, 1.6 * d.s, turn, 0.4)) continue;
+      if (d.kind === "oil" && decal("oil", d.x, d.y, 1.4 * d.s, turn, 0.8)) continue;
+      if (d.kind === "crack" && decal("crack", d.x, d.y, 1.5 * d.s, turn, 0.7)) continue;
+      if (d.kind === "litter" && decal(turn % 2 ? "litter" : "paper", d.x, d.y, 1.1 * d.s, turn, 0.5)) continue;
+      if (d.kind === "drain" && decal(turn % 2 ? "drain" : "manhole", d.x, d.y, 1, 0, 0.9)) continue;
+      if (d.kind === "skid" && decal("skid", d.x + (d.s > 0 ? Math.abs(d.s) : 0), d.y + (d.s > 0 ? 0 : Math.abs(d.s)), 2 * Math.abs(d.s), d.s > 0 ? 0 : 1, 0.6)) continue;
       const [px, py] = P(d.x, d.y);
       if (d.kind === "puddle") { ctx.fillStyle = "rgba(255,225,160,.07)"; ctx.beginPath(); ctx.ellipse(px + TW * 0.1 * d.s, py - TW * 0.03, TW * 0.15 * d.s, TW * 0.05 * d.s, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = "rgba(70,100,130,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.45 * d.s, TW * 0.2 * d.s, 0, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = "rgba(160,190,220,.25)"; ctx.lineWidth = 1; ctx.stroke(); }
       else if (d.kind === "oil") { ctx.fillStyle = "rgba(10,10,14,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.3 * d.s, TW * 0.13 * d.s, 0.3, 0, Math.PI * 2); ctx.fill(); }
@@ -1839,7 +1910,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const h = o.prop ? RS[o.prop]![2] : (HEIGHT[o.kind] ?? 1) * (o.tall ? 2 : 1);
       items.push({ x0: o.x, y0: o.y, x1: o.x + o.w, y1: o.y + o.d, draw: () => drawObj(o, now), tall: h >= 1.25 && o.kind !== "lamp" && !o.fade, h });
     }
-    for (const s of stashes) if (near(s.x, s.y) && s.kind !== "car") { const b = stashBox(s), art = stashArt(s.kind, s.id), sh = art ? RS[art]![2] : 0.6; items.push({ x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.d, draw: () => drawStash(s, now), tall: sh >= 1.25, h: sh }); }
+    for (const s of stashes) if (near(s.x, s.y) && s.kind !== "car") { const b = stashBox(s), art = stashArt(s.kind, s.id), sh = art ? artSize(art)[2] : 0.6; items.push({ x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.d, draw: () => drawStash(s, now), tall: sh >= 1.25, h: sh }); }
     for (const bd of builds) if (near(bd.x, bd.y)) items.push({ x0: bd.x, y0: bd.y, x1: bd.x + bd.w, y1: bd.y + bd.d, draw: () => drawBuild(bd, now), tall: bd.solid, h: bd.solid ? 1.1 : 0.2 });
     const meItem: Drawn = { x0: me.x - 0.2, y0: me.y - 0.2, x1: me.x + 0.2, y1: me.y + 0.2, draw: () => drawMe(now) };
     items.push(meItem);
@@ -1929,6 +2000,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       box(ctx, { x, y, w, d, h, z, top, ...(side ? { side } : {}), ...(front ? { front } : {}) } as Thing);
     };
     const x1 = o.x + o.w, y1 = o.y + o.d;
+    const swap = o.kind === "skip" ? "city.skip" : o.kind === "barrel" ? "city.oil_barrel" : o.kind === "generator" ? "city.generator" : o.kind === "plant" ? "city.plant"
+      : o.kind === "crates" && o.w < 1.2 ? "city.crates_small" : o.kind === "pallet" && o.w <= 1.3 ? "city.pallet" : null;
+    if (swap && o.w >= o.d && drawObject(ctx, swap, o.x + o.w / 2, o.y + o.d / 2, { TW, TH: TW / 2, ZH: TW * 0.56 })) return;
     if (o.kind === "prop") {
       if (!o.prop) return;   // (a collider drawn by another prop)
       // a roof you walk under (the canopy) fades while you, or anyone near you, are under or behind it
@@ -2255,10 +2329,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const b = stashBox(s);
     const col = s.kind === "safe" ? "#4a4f57" : s.kind === "locker" ? "#5b6f86" : s.kind === "bag" ? "#3b4a2f" : s.kind === "toolbox" ? "#b33a2c"
       : s.kind === "shelf" ? "#3a6aa0" : s.kind === "desk" ? "#5a3e24" : s.kind === "cabinet" ? "#8a9096" : "#8a6234";
-    const h = stashArt(s.kind, s.id) ? RS[stashArt(s.kind, s.id)!]![2] : s.kind === "locker" ? 1.5 : s.kind === "safe" ? 0.8 : s.kind === "bag" ? 0.35 : s.kind === "toolbox" ? 0.4 : s.kind === "shelf" ? 0.35 : s.kind === "desk" ? 0.7 : s.kind === "cabinet" ? 1.2 : 0.6;
+    const h = stashArt(s.kind, s.id) ? artSize(stashArt(s.kind, s.id)!)[2] : s.kind === "locker" ? 1.5 : s.kind === "safe" ? 0.8 : s.kind === "bag" ? 0.35 : s.kind === "toolbox" ? 0.4 : s.kind === "shelf" ? 0.35 : s.kind === "desk" ? 0.7 : s.kind === "cabinet" ? 1.2 : 0.6;
     const empty = emptyStash(s), art = stashArt(s.kind, s.id);
     // its picture (dimmed once it is empty), or a plain box until that loads
-    if (!art || !drawObject(ctx, `props.rs_${art}`, s.x, s.y, { TW, TH: TW / 2, ZH: TW * 0.56 }, empty ? { alpha: 0.55 } : {}))
+    const opened = empty || (srv ? searched.has(s) : s.revealed > 0);   // (searched: a box, bag or safe stands open)
+    if (!art || !drawObject(ctx, artId(art, opened), s.x, s.y, { TW, TH: TW / 2, ZH: TW * 0.56 }, empty ? { alpha: 0.55 } : {}))
       box(ctx, { x: b.x, y: b.y, w: b.w, d: b.d, h, top: empty ? "#3a3a3a" : col } as Thing);
     if ((srv || waves) && searching?.st === s) {
       const [gx, gy] = P(s.x, s.y, h + 0.55), f = Math.min(1, searching.t / SEARCH_S);
@@ -2538,6 +2613,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   (root as HTMLElement & { waves?: () => unknown }).waves = () => ({ wave, cash, kills, waveLeft, breakT, weapon: weapon.id, kit: { ...kit }, builds: builds.map((b) => ({ kind: b.kind, hp: b.hp })), alive: zs.filter((z) => z.state !== "dead").length, hp });   // (tests)
   (root as HTMLElement & { skipBreak?: () => void }).skipBreak = () => { if (breakT > 0) breakT = 0.01; };   // (tests)
   (root as HTMLElement & { calm?: () => void }).calm = () => { for (let i = zs.length - 1; i >= 0; i--) if (zs[i]!.state !== "dead") zs.splice(i, 1); respawnT = -1e9; };   // (tests)
+  (root as HTMLElement & { killAll?: () => void }).killAll = () => { for (const z of zs) if (z.state !== "dead") { z.hp = 0; z.state = "dead"; z.t = 0; } };   // (tests)
   (root as HTMLElement & { zombieAt?: (x: number, y: number) => void }).zombieAt = (x, y) => { zs.push({ id: ++zid, x, y, hp: ZZ.hp, row: 0, walked: 0, state: "wander", t: 9, cd: 0, dir: [0, 0], kb: { x: 0, y: 0, t: 0 }, hitT: -9, stuckT: 0, lx: x, ly: y }); };   // (tests)
   // (tests) every stash and way out reachable on foot from the start; stashes not inside anything
   (root as HTMLElement & { check?: () => unknown }).check = () => {

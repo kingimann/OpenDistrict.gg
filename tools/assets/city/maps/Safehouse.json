@@ -1,0 +1,348 @@
+{
+  "width": 12,
+  "depth": 10,
+  "ground": [
+    {
+      "id": "wood_floor",
+      "x": 0,
+      "y": 0,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "wood_floor",
+      "x": 0,
+      "y": 2,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "wood_floor",
+      "x": 0,
+      "y": 4,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "wood_floor",
+      "x": 0,
+      "y": 6,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "wood_floor",
+      "x": 0,
+      "y": 8,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "wood_floor",
+      "x": 2,
+      "y": 0,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "wood_floor",
+      "x": 2,
+      "y": 2,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "wood_floor",
+      "x": 2,
+      "y": 4,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "wood_floor",
+      "x": 2,
+      "y": 6,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "wood_floor",
+      "x": 2,
+      "y": 8,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "wood_floor",
+      "x": 4,
+      "y": 0,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "wood_floor",
+      "x": 4,
+      "y": 2,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "wood_floor",
+      "x": 4,
+      "y": 4,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "wood_floor",
+      "x": 4,
+      "y": 6,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "wood_floor",
+      "x": 4,
+      "y": 8,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "wood_floor",
+      "x": 6,
+      "y": 0,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "wood_floor",
+      "x": 6,
+      "y": 2,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "wood_floor",
+      "x": 6,
+      "y": 4,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "wood_floor",
+      "x": 6,
+      "y": 6,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "wood_floor",
+      "x": 6,
+      "y": 8,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "shop_tiles",
+      "x": 8,
+      "y": 0,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "shop_tiles",
+      "x": 8,
+      "y": 2,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "shop_tiles",
+      "x": 8,
+      "y": 4,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "shop_tiles",
+      "x": 8,
+      "y": 6,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "shop_tiles",
+      "x": 8,
+      "y": 8,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "shop_tiles",
+      "x": 10,
+      "y": 0,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "shop_tiles",
+      "x": 10,
+      "y": 2,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "shop_tiles",
+      "x": 10,
+      "y": 4,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "shop_tiles",
+      "x": 10,
+      "y": 6,
+      "size": 2,
+      "turn": 0
+    },
+    {
+      "id": "shop_tiles",
+      "x": 10,
+      "y": 8,
+      "size": 2,
+      "turn": 0
+    }
+  ],
+  "objects": [
+    {
+      "id": "city.rug",
+      "x": 2.62,
+      "y": 7.15
+    },
+    {
+      "id": "city.wall_x",
+      "x": 1.5,
+      "y": 0.08
+    },
+    {
+      "id": "city.wall_y",
+      "x": 0.08,
+      "y": 1.65
+    },
+    {
+      "id": "city.bed",
+      "x": 1.5,
+      "y": 1.35
+    },
+    {
+      "id": "city.plant",
+      "x": 2.7,
+      "y": 0.72
+    },
+    {
+      "id": "city.window_x",
+      "x": 4.5,
+      "y": 0.08
+    },
+    {
+      "id": "city.window_y",
+      "x": 0.08,
+      "y": 4.65
+    },
+    {
+      "id": "city.office_desk",
+      "x": 4.55,
+      "y": 1.15
+    },
+    {
+      "id": "city.floor_lamp",
+      "x": 1.03,
+      "y": 5.7
+    },
+    {
+      "id": "city.bookcase",
+      "x": 6.6,
+      "y": 0.5
+    },
+    {
+      "id": "city.wall_x",
+      "x": 7.5,
+      "y": 0.08
+    },
+    {
+      "id": "city.wall_y",
+      "x": 0.08,
+      "y": 7.65
+    },
+    {
+      "id": "city.sofa",
+      "x": 2.55,
+      "y": 5.7
+    },
+    {
+      "id": "city.locker",
+      "x": 0.7,
+      "y": 8.7
+    },
+    {
+      "id": "city.low_wall_y",
+      "x": 7.9,
+      "y": 1.78
+    },
+    {
+      "id": "city.coffee_table",
+      "x": 2.6,
+      "y": 7.15
+    },
+    {
+      "id": "city.stove",
+      "x": 9.18,
+      "y": 0.7
+    },
+    {
+      "id": "city.wall_x",
+      "x": 10.5,
+      "y": 0.08
+    },
+    {
+      "id": "city.sink",
+      "x": 10.25,
+      "y": 0.7
+    },
+    {
+      "id": "city.medical_box_open",
+      "x": 7.8,
+      "y": 4.2
+    },
+    {
+      "id": "city.fridge",
+      "x": 11.3,
+      "y": 0.7
+    },
+    {
+      "id": "city.metal_rack",
+      "x": 9.6,
+      "y": 4
+    },
+    {
+      "id": "city.duffel_open",
+      "x": 6.9,
+      "y": 7.4
+    },
+    {
+      "id": "city.safe_closed",
+      "x": 6.94,
+      "y": 8.8
+    },
+    {
+      "id": "city.low_wall_y",
+      "x": 7.9,
+      "y": 8.5
+    },
+    {
+      "id": "city.workbench",
+      "x": 10.5,
+      "y": 8.5
+    }
+  ]
+}

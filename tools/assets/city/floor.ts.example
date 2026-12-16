@@ -1,0 +1,12 @@
+// Pass interior.ts P and the active view's TW and TH.
+export function drawTile(ctx: CanvasRenderingContext2D, image: CanvasImageSource,
+  t: {x:number; y:number; size:number; turn:number}, P:(x:number,y:number)=>[number,number],
+  v:{TW:number;TH:number}) {
+  const s=t.size, [x,y]=P(t.x+s/2,t.y+s/2);
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.transform(v.TW/2,v.TH/2,-v.TW/2,v.TH/2,0,0);
+  ctx.rotate(t.turn*Math.PI/2);
+  ctx.drawImage(image,-s/2,-s/2,s,s);
+  ctx.restore();
+}
