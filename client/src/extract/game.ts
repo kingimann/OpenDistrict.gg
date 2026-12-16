@@ -1179,6 +1179,17 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       if(d<.001) continue;
       picked=z; part=hit; front=py; gx=dx/d; gy=dy/d;
     }
+    // (owner: "improve the aiming. i missing so much") the pointer on a figure's drawn body (feet to head, a little
+    // either side) aims at that figure: the ground under the pointer is behind it, so aiming there missed
+    let onBody: Zed | null = null, onFoe: Peer | null = null, frontY = -Infinity;
+    if (mouseS) {
+      const hh = TW * 0.56 * 1.95, half = TW * 0.32;
+      const over = (x: number, y: number): boolean => { const [px, py] = P(x, y); return mouseS![0] > px - half && mouseS![0] < px + half && mouseS![1] > py - hh - 6 && mouseS![1] < py + 8; };
+      for (const z of zs) if (z.state !== "dead" && Math.hypot(z.x - me.x, z.y - me.y) <= GUN.range && over(z.x, z.y)) { const py = P(z.x, z.y)[1]; if (py > frontY) { frontY = py; onBody = z; onFoe = null; } }
+      for (const pr of foes()) if (Math.hypot(pr.x - me.x, pr.y - me.y) <= GUN.range && over(pr.x, pr.y)) { const py = P(pr.x, pr.y)[1]; if (py > frontY) { frontY = py; onFoe = pr; onBody = null; } }
+      const aimAt = picked ?? onBody ?? onFoe;
+      if (aimAt) { const dx = aimAt.x - me.x, dy = aimAt.y - me.y, d = Math.hypot(dx, dy); if (d > 0.001) { gx = dx / d; gy = dy / d; } }
+    }
     if (mag <= 0) { reload(); return; }
     mag--; lastShot = now; play("shot");
     act("pistolfire", 16);
@@ -1189,7 +1200,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const dx = z.x - me.x, dy = z.y - me.y, t = dx * gx + dy * gy;
       if (t <= 0 || t > bt) continue;
       const off = Math.abs(dx * gy - dy * gx);
-      if (off > ZZ.r + (target ? 0 : 0.1 + t * Math.tan(GUN.help))) continue;
+      if (z !== picked && z !== onBody && off > ZZ.r + (target ? 0.22 + t * Math.tan(GUN.help * 0.5) : 0.1 + t * Math.tan(GUN.help))) continue;
       best = z; bt = t;
     }
     let end = bt;
@@ -1202,7 +1213,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     for (const pr of foes()) {
       const dx = pr.x - me.x, dy = pr.y - me.y, t = dx * gx + dy * gy;
       if (t <= 0 || t > (best ? bt : end)) continue;
-      if (Math.abs(dx * gy - dy * gx) > R + 0.1 + t * Math.tan(GUN.help)) continue;
+      if (pr !== onFoe && Math.abs(dx * gy - dy * gx) > R + 0.1 + t * Math.tan(GUN.help)) continue;
       foe = pr; end = t; best = null;
     }
     // from the gun as it is drawn (GUN_AT, by the row you face)
@@ -2823,6 +2834,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   (root as HTMLElement & { skipBreak?: () => void }).skipBreak = () => { if (breakT > 0) breakT = 0.01; };   // (tests)
   (root as HTMLElement & { calm?: () => void }).calm = () => { for (let i = zs.length - 1; i >= 0; i--) if (zs[i]!.state !== "dead") zs.splice(i, 1); respawnT = -1e9; };   // (tests)
   (root as HTMLElement & { killAll?: () => void }).killAll = () => { for (const z of zs) if (z.state !== "dead") { z.hp = 0; z.state = "dead"; z.t = 0; } };   // (tests)
+  // (tests) the zombies, and where each stands on the screen (its feet)
+  (root as HTMLElement & { zeds?: () => unknown }).zeds = () => zs.filter((z) => z.state !== "dead").map((z) => { const [sx, sy] = P(z.x, z.y); return { id: z.id, x: z.x, y: z.y, hp: z.hp, sx, sy, h: TW * 0.56 * 1.95 }; });
   (root as HTMLElement & { zombieAt?: (x: number, y: number) => void }).zombieAt = (x, y) => { zs.push({ id: ++zid, x, y, hp: ZZ.hp, row: 0, walked: 0, state: "wander", t: 9, cd: 0, dir: [0, 0], kb: { x: 0, y: 0, t: 0 }, hitT: -9, stuckT: 0, lx: x, ly: y }); };   // (tests)
   // (tests) every stash and way out reachable on foot from the start; stashes not inside anything
   (root as HTMLElement & { check?: () => unknown }).check = () => {
