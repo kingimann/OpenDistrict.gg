@@ -362,6 +362,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
 
   const root = document.createElement("div");
   root.className = "xr";
+  root.dataset.mode = hooks.mode ?? "raid";
   root.innerHTML = `<canvas></canvas>
     <header class="xr-top"><div class="xr-title"><b>${hooks.mode === "waves" ? "Zombie mode" : "Extraction"}</b><span>${hooks.mode === "waves" ? "Hold the yard" : "Night shift · the yard"}</span></div>
       <div class="xr-clock" id="xr-clock">6:00</div>
@@ -371,7 +372,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     <div class="xr-prompt" id="xr-prompt" hidden></div>
     <div class="xr-help${hooks.server || hooks.mode === "waves" ? " top" : ""}" id="xr-help">${HELP}</div>
     <div class="xr-loot" id="xr-loot" hidden></div>
-    <div class="xr-stick" id="xr-stick"><i></i></div><button type="button" class="xr-use" id="xr-use">E</button><button type="button" class="xr-fist" id="xr-fist" aria-label="Punch">👊</button>
+    <div class="xr-stick" id="xr-stick"><i></i></div><button type="button" class="xr-use" id="xr-use">E</button><button type="button" class="xr-fist" id="xr-fist" aria-label="Punch">👊</button><button type="button" class="xr-kick" id="xr-kick" aria-label="Kick">🦶</button><button type="button" class="xr-swap" id="xr-swap" aria-label="Swap weapon" hidden>⇄</button>
     <div class="xr-hp" id="xr-hp"><span>Health</span><div><i></i></div><b></b></div><canvas class="xr-mini" id="xr-mini" width="150" height="150"></canvas>
     <div class="xr-over" id="xr-over" hidden></div>`;
   host.appendChild(root);
@@ -483,8 +484,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       else if (k === "n" && breakT > 0 && !sandbox) breakT = 0.01;
       else if (k === "r" && placing) placing.rot = !placing.rot;
       else if (k === "r") reload();
-      else if (k === "x" && live()) swapHands();
-      else if (k === "x" && hasGun) { gunOut = !gunOut; flash(gunOut ? `Pistol out: ${mag}/${GUN.mag}, ${ammo} spare` : `${weapon.label} in hand`); play("click"); }
+      else if (k === "x") toggleWeapon();
       else if (k === "escape") { if (placing) { placing = null; flash("Cancelled"); } else if (shopOpen()) closeShop(); }
     }
     if (down && !e.repeat && k === "e") use();
@@ -513,6 +513,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   }
   $("xr-use").addEventListener("click", () => use());
   $("xr-fist").addEventListener("pointerdown", (e) => { e.preventDefault(); punch(); });
+  // touch: the kick (with the pistol out, the gun butt) and the swap between the two weapons (X)
+  $("xr-kick").addEventListener("pointerdown", (e) => { e.preventDefault(); punch(undefined, undefined, "kick"); });
+  $("xr-swap").addEventListener("pointerdown", (e) => { e.preventDefault(); toggleWeapon(); });
   $("xr-close").addEventListener("click", () => {
     // leaving a server raid part way loses what you found: ask first
     if (live() && !over) {
@@ -966,9 +969,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   function drawTest(): void {
     if (!sandbox) return;
     const b = (id: string, label: string, on = false): string => `<button type="button" data-t="${id}" class="${on ? "on" : ""}">${label}</button>`;
-    $("xr-test").innerHTML = `<b>Test zone</b>${b("one", "+1 zombie")}${b("five", "+5 zombies")}${b("wave", "Next wave")}${b("kill", "Kill all")}${b("heal", "Heal")}${b("god", god ? "Can't die: on" : "Can't die: off", god)}${b("wear", "Wear clothes")}${b("new", "New clothes")}${b("cash", "+$10,000")}`;
+    $("xr-test").innerHTML = `<b data-tfold>Test zone <i>▾</i></b>${b("one", "+1 zombie")}${b("five", "+5 zombies")}${b("wave", "Next wave")}${b("kill", "Kill all")}${b("heal", "Heal")}${b("god", god ? "Can't die: on" : "Can't die: off", god)}${b("wear", "Wear clothes")}${b("new", "New clothes")}${b("cash", "+$10,000")}`;
   }
   $("xr-test").addEventListener("click", (e) => {
+    if ((e.target as HTMLElement).closest("[data-tfold]")) { $("xr-test").classList.toggle("open"); return; }
     const t = (e.target as HTMLElement).closest<HTMLElement>("[data-t]")?.dataset.t;
     if (!t) return;
     if (t === "one") spawnNear(1);
@@ -1000,6 +1004,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     weapon = WEAPONS.find((w) => w.id === (h ? HELD[h] : undefined)) ?? WEAPONS[0]!;
     const name = (c: string | null): string => c === "pistol" ? "Pistol" : c ? (WEAPONS.find((w) => w.id === HELD[c])?.label ?? c.replace(/_/g, " ")) : "Fists";
     heldNames = [name(p), name(q)];
+  }
+  function toggleWeapon(): void {
+    if (live()) swapHands();
+    else if (hasGun) { gunOut = !gunOut; flash(gunOut ? `Pistol out: ${mag}/${GUN.mag}, ${ammo} spare` : `${weapon.label} in hand`); play("click"); }
   }
   function swapHands(): void {
     if (!live()) return;
@@ -1193,7 +1201,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const alive = zs.filter((z) => z.state !== "dead").length;
     const html = `<b>${wave ? `Wave ${wave}` : "Get ready"}</b><span>${breakT > 0 ? `Next wave in ${Math.ceil(breakT)} s` : `${waveLeft} zombie${waveLeft === 1 ? "" : "s"} left`}</span>`
       + `<span class="xr-cash">$${cash}</span><small>${live() ? `<u>${useSecond ? "2nd" : "1st"}</u> ` : ""}${gunOut ? `🔫 Pistol ${mag}/${GUN.mag} · ${ammo} spare${performance.now() / 1000 < reloadUntil ? " · reloading" : ""}` : `${weapon.icon} ${weapon.label}`}${srv ? "" : ` · 🩹${kit.bandage} 🧰${kit.medkit} 🥤${kit.drink}`} · kills ${kills}${live() ? ` · <i>X: ${heldNames[useSecond ? 0 : 1]}</i>` : ""}</small>`;
-    if (html !== waveHtml) { waveHtml = html; $("xr-wave").innerHTML = html; }
+    if (html !== waveHtml) {
+      waveHtml = html; $("xr-wave").innerHTML = html;
+      $("xr-fist").textContent = gunOut ? "🔫" : weapon.id === "fists" ? "👊" : weapon.icon; $("xr-kick").textContent = gunOut ? "💥" : "🦶";
+      ($("xr-swap") as HTMLElement).hidden = !(live() ? (srv!.holding?.() || srv!.second?.()) : hasGun);
+    }
   }
   function drawBuild(bd: Build, now: number): void {
     const hit = now / 1000 - bd.hitT < 0.15;
@@ -2275,6 +2287,42 @@ function injectStyles(): void {
 .xr-use { position: absolute; right: 26px; bottom: 76px; width: 64px; height: 64px; border-radius: 50%; border: 0; background: #ffd27a; color: #17130a; font: 800 20px system-ui; display: none; }
 @media (pointer: coarse) { .xr-stick, .xr-use { display: block; } .xr-help { display: none; } }
 @media (max-width: 600px) { .xr-lcols { grid-template-columns: 1fr; } }
+.xr-kick, .xr-swap { position: absolute; border: 0; border-radius: 50%; display: none; color: #fff; }
+.xr-kick { right: 96px; bottom: 120px; width: 52px; height: 52px; background: #b4572f; font-size: 22px; }
+.xr-swap { right: 30px; bottom: 236px; width: 44px; height: 44px; background: rgba(255,255,255,.16); font: 800 20px system-ui; }
+.xr-test b i { font-style: normal; display: none; }
+@media (pointer: coarse) { .xr-kick { display: block; } .xr-swap:not([hidden]) { display: block; } }
+/* a phone (owner: "to much going on mobile"): smaller, fewer, and nothing under the thumbs */
+@media (max-width: 600px) {
+  .xr-top { padding: 6px 10px; gap: 8px; }
+  .xr-title span { display: none; } .xr-title b { font-size: 14px; }
+  .xr-clock { font-size: 15px; padding: 2px 10px; }
+  .xr-x { width: 32px; height: 32px; font-size: 18px; }
+  .xr[data-mode="waves"] .xr-compass { display: none; }
+  .xr-compass { top: 46px; padding: 4px 8px; } .xr-compass i { font-size: 16px; }
+  .xr-hp { top: 50px; width: 96px; } .xr-hp span { display: none; } .xr-hp b { top: -14px; font-size: 10px; }
+  .xr[data-mode="raid"] .xr-hp { top: 106px; }
+  .xr-mini { top: 66px; width: 84px; height: 84px; opacity: .85; }
+  .xr[data-mode="raid"] .xr-mini { top: 120px; }
+  .xr-wave { top: 46px; right: 8px; width: auto; max-width: 160px; padding: 5px 9px; gap: 0; text-align: right; }
+  .xr-wave b { font-size: 13px; } .xr-wave span { font-size: 11px; } .xr-wave small { font-size: 10px; } .xr-wave small i { display: none; }
+  .xr-break { top: 168px; padding: 6px 12px 8px; }
+  .xr-compass { left: 10px; right: 10px; } .xr-compass span { font-size: 11px; }
+  .xr-bag { top: 100px; right: 8px; width: auto; padding: 5px 8px; } .xr-bag h5 { margin: 0; font-size: 11px; }
+  .xr-bag > div:not(:first-child), .xr-bag p { display: none; }
+  .xr-test { top: 160px; width: auto; padding: 5px 8px; gap: 3px; }
+  .xr-test b { cursor: pointer; font-size: 11px; } .xr-test b i { display: inline; }
+  .xr-test:not(.open) button { display: none; }
+  .xr-test button { padding: 4px 7px; font-size: 11px; }
+  .xr-stick { left: 14px; bottom: 96px; width: 100px; height: 100px; }
+  .xr-use { right: 22px; bottom: 170px; width: 54px; height: 54px; font-size: 18px; }
+  .xr-fist { right: 22px; bottom: 96px; width: 62px; height: 62px; }
+  .xr-kick { right: 94px; bottom: 100px; width: 48px; height: 48px; font-size: 20px; }
+  .xr-swap { right: 88px; bottom: 166px; width: 40px; height: 40px; font-size: 18px; }
+  body:has(.xr) #hotbar { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+  body:has(.xr) #hotbar .hb-vitals { display: none; }
+  body:has(.xr) #hotbar .slot { width: 40px; height: 40px; }
+}
 .xr-over { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(4,6,9,.6); z-index: 4; }
 .xr-overbox { width: min(90%, 420px); text-align: center; padding: 22px; border-radius: 18px; background: #14171d; border: 2px solid #5dff9a; }
 .xr-overbox.lost { border-color: #ff5a4f; }
