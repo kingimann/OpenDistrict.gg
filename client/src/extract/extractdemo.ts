@@ -2,6 +2,7 @@
 // when signed in (GET /api/empire/look). Signed in, the raid is the server's (086) and you loot with the game's own
 // inventory (inventory.ts: the same grid, hotbar and drag and drop as on the map); a guest gets the local scene.
 import * as Api from "../api.js";
+import { reloadIfStale } from "../updater.js";
 import { openExtraction } from "./game.js";
 import { raidServer } from "./raidserver.js";
 import { joinRoom, roomConfigFrom } from "./joinroom.js";
@@ -12,6 +13,7 @@ async function main(): Promise<void> {
     if (s) s.textContent = t; if (p) p.textContent = `${pct}%`; if (bar) bar.style.width = `${Math.max(4, pct)}%`;
   };
   step("Getting ready…", 15);
+  if (await reloadIfStale()) return;   // (an old copy of the page: get the new one)
   try {
     const r = await fetch("config.json");
     if (r.ok) { const cfg = await r.json() as { api?: string; rpc?: { url: string; key: string }; supabase?: { url: string; key: string }; realtime?: { url: string; key: string } }; roomConfigFrom(cfg); if (cfg.api) Api.setBase(cfg.api); if (cfg.supabase) Api.setSupabase(cfg.supabase.url, cfg.supabase.key); if (cfg.rpc) Api.setRpc(cfg.rpc); }

@@ -95,3 +95,17 @@ export class Updater {
     window.location.replace(`${window.location.pathname}?v=${encodeURIComponent(sha)}`);
   }
 }
+
+// The game's other pages (zombie mode, extraction) have no banner: they load a new build on their own. A page's own
+// build is the v/<commit>/ folder its code was served from (the Pages workflow; none in a checkout); when version.json
+// names another, the page reloads once to get it (a browser may keep an old page for up to ten minutes).
+export async function reloadIfStale(): Promise<boolean> {
+  const own = /\/v\/([0-9a-f]+)\//.exec(import.meta.url)?.[1];
+  if (!own) return false;
+  const latest = (await readJson<VersionFile>("version.json"))?.sha;
+  const key = `openwar.reloadedFor.${latest}`;
+  if (!latest || latest === own || sessionStorage.getItem(key)) return false;
+  sessionStorage.setItem(key, "1");
+  location.reload();
+  return true;
+}
