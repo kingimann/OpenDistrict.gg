@@ -163,6 +163,16 @@ function matched(o: Opponent, me: FighterSpec): Opponent {
   return out;
 }
 
+// A free tile near a corner spot (within two tiles, not in cover, not taken): each fight starts a little differently.
+function spotNear(x: number, y: number, n: number, taken: Array<[number, number]>, blocked: Obstacle[]): [number, number] {
+  const free = (a: number, c: number): boolean => a >= 0 && c >= 0 && a < n && c < n && !blocked.some((o) => o.x === a && o.y === c) && !taken.some(([p, q]) => p === a && q === c);
+  const options: Array<[number, number]> = [];
+  for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) if (free(x + dx, y + dy)) options.push([x + dx, y + dy]);
+  const pick = options.length ? options[Math.floor(Math.random() * options.length)]! : [x, y] as [number, number];
+  taken.push(pick);
+  return pick;
+}
+
 function start(): void {
   view?.close();
   const opp0 = data.opponents[opponent]!;
@@ -187,6 +197,11 @@ function start(): void {
   if (mode === "laststand") for (const s of specs) s.health = Math.max(1, Math.round(Math.min(derive(s, data).maxHealth * 0.5, s.health ?? Infinity)));
   const foes = specs.filter((s) => s.team === 1).map((s) => s.name).join(" & ");
   const styleName = data.styles?.[styleOverride || opp.style || ""]?.label;
+  // each fighter starts somewhere near its corner (not with the NPC beside you, ?near=1)
+  if (!(near && mode === "duel")) {
+    const taken: Array<[number, number]> = [];
+    for (const sp of specs) sp.at = spotNear(sp.at[0], sp.at[1], n, taken, lay.obstacles);
+  }
   view = openBattle(document.body, data, specs, lay.obstacles, { title: `${MODES.find((m) => m.id === mode)!.name} · ${lay.name} · vs ${foes}${styleName && specs.length === 2 ? ` (${styleName})` : ""}`, onRestart: () => void begin(), extra: { label: "⚙", onClick: () => togglePanel() },
     onClose: () => { if (leaving()) location.href = new URL("./", document.baseURI).href; },
     stake: fight?.stake ?? 0, onOver: finish,
