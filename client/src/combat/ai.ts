@@ -80,7 +80,8 @@ export function legalActions(b: Battle, data: CombatData): Action[] {
   const u = current(b), out: Action[] = [];
   const add = (a: Action): void => { if (!check(b, data, a)) out.push(a); };
   for (const t of targets(b, u.id)) add({ type: "attack", unit: u.id, target: t.id });
-  for (const t of b.units) if (t.alive && t.team !== u.team && dist(u.x, u.y, t.x, t.y) === 1) add({ type: "push", unit: u.id, target: t.id });
+  for (const t of b.units) if (t.alive && t.team !== u.team && dist(u.x, u.y, t.x, t.y) === 1)
+    for (let pw = 1; pw <= (data.rules.push?.costs.length ?? 0); pw++) add({ type: "push", unit: u.id, target: t.id, power: pw });
   for (const c of u.carried) add({ type: "item", unit: u.id, code: c.code });
   add({ type: "defend", unit: u.id });
   add({ type: "rest", unit: u.id });

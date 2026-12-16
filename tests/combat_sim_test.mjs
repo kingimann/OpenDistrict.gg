@@ -162,25 +162,38 @@ for (const style of Object.keys(data.styles)) {
   const e0 = sim.unit(bt, 'a').stamina, hp0 = sim.unit(bt, 'b').hp;
   ok(sim.pushPreview(bt, data, 'a', 'b').to, [5, 3], 'a push sends them one tile straight back');
   const pe = sim.apply(bt, data, { type: 'push', unit: 'a', target: 'b' });
-  ok([sim.unit(bt, 'b').x, sim.unit(bt, 'b').hp, sim.unit(bt, 'a').stamina, pe.at(-1).t], [5, hp0, e0 - PU.cost, 'turn'], 'pushed back, unhurt; it costs energy and ends the turn');
+  ok([sim.unit(bt, 'b').x, sim.unit(bt, 'b').hp, sim.unit(bt, 'a').stamina, pe.at(-1).t], [5, hp0, e0 - PU.costs[0], 'turn'], 'pushed back, unhurt; it costs energy and ends the turn');
   bt = mk({ at: [3, 3] }, { at: [4, 4] });
   ok(sim.pushPreview(bt, data, 'a', 'b').to, [5, 5], 'diagonally too');
   bt = mk({ at: [6, 3] }, { at: [7, 3] });
   const pw = sim.pushPreview(bt, data, 'a', 'b');
   sim.apply(bt, data, { type: 'push', unit: 'a', target: 'b' });
   ok([pw.to, pw.into, sim.unit(bt, 'b').x, sim.unit(bt, 'b').hp], [null, 'the wall', 7, hp0 - PU.slamDamage], 'against the wall: they slam into it');
+  // harder pushes go farther and cost more
+  bt = mk({ at: [1, 3] }, { at: [2, 3] });
+  ok([1, 2, 3].map((pw) => sim.pushPreview(bt, data, 'a', 'b', pw).to), [[3, 3], [4, 3], [5, 3]], 'a push of 1, 2 or 3 tiles');
+  sim.apply(bt, data, { type: 'push', unit: 'a', target: 'b', power: 3 });
+  ok([sim.unit(bt, 'b').x, sim.unit(bt, 'a').stamina], [5, e0 - PU.costs[2]], 'the hardest push costs the most energy');
+  // cut short by the wall: they stop at it and slam, harder the more push was left
+  bt = mk({ at: [4, 3] }, { at: [5, 3] });
+  const p3 = sim.pushPreview(bt, data, 'a', 'b', 3);
+  ok([p3.to, p3.tiles, p3.slam, p3.into], [[7, 3], 2, PU.slamDamage, 'the wall'], 'three tiles of push, two of room: two back, then a slam');
+  bt = mk({ at: [6, 3] }, { at: [7, 3] });
+  ok(sim.pushPreview(bt, data, 'a', 'b', 3).slam, PU.slamDamage + 2 * PU.slamPerTile, 'no room at all: the full push goes into the slam');
+  bt = mk({ at: [3, 3] }, { at: [4, 3] }); sim.unit(bt, 'a').stamina = PU.costs[1];
+  ok([sim.check(bt, data, { type: 'push', unit: 'a', target: 'b', power: 2 }), sim.check(bt, data, { type: 'push', unit: 'a', target: 'b', power: 3 })], [null, `not enough energy for that push: ${PU.costs[2]} needed`], 'only the pushes you have the energy for');
   bt = mk({ at: [3, 3] }, { at: [4, 3] }, [[5, 3]]);
   ok(sim.pushPreview(bt, data, 'a', 'b').into, 'the cover', 'into cover: a slam too');
   bt = mk({ at: [3, 3] }, { at: [5, 3] });
   ok(sim.check(bt, data, { type: 'push', unit: 'a', target: 'b' }), 'get next to them to push', 'only someone next to you');
-  bt = mk({ at: [3, 3] }, { at: [4, 3] }); sim.unit(bt, 'a').stamina = PU.cost - 1;
-  ok(sim.check(bt, data, { type: 'push', unit: 'a', target: 'b' }), 'not enough energy to push: rest first', 'not without the energy');
+  bt = mk({ at: [3, 3] }, { at: [4, 3] }); sim.unit(bt, 'a').stamina = PU.costs[0] - 1;
+  ok(sim.check(bt, data, { type: 'push', unit: 'a', target: 'b' }), `not enough energy for that push: ${PU.costs[0]} needed`, 'not without the energy');
   // the NPC uses it when it is the right thing: too tired to hit (12 energy: a blow costs 15, a push 10) and its enemy
   // against the wall on 5 health: the slam finishes them
   bt = sim.createBattle(data, [spec({ at: [7, 3] }), fighter('B', 1, 'brawler', [6, 3])], []);
   while (sim.current(bt).id !== 'B') sim.apply(bt, data, { type: 'end', unit: sim.current(bt).id });
   sim.unit(bt, 'B').stamina = 12; sim.unit(bt, 'a').hp = 5;
-  ok(decide(bt, data), { type: 'push', unit: 'B', target: 'a' }, 'the NPC shoves a tired-out enemy into the wall to finish them');
+  ok([decide(bt, data).type, decide(bt, data).target], ['push', 'a'], 'the NPC shoves a tired-out enemy into the wall to finish them');
   // and in ordinary fights the NPCs push now and then
   let pushes = 0, actions = 0;
   for (const st of Object.keys(data.styles)) for (const lay of LAYS) {
