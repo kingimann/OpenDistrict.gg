@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.33",
+    "date": "2026-12-17",
+    "title": "Raid zones, exploring places and XP",
+    "notes": [
+      "Raid zones: every day neighbourhoods light up on the map, from common to very rare. Walk in and raid solo or with your party; each shows how many people are inside.",
+      "A raided neighbourhood has streets, alleys, parked cars to search and buildings you can walk into, with police on patrol, a passer-by with a favour and a hidden stash.",
+      "Explore any place on the map: walk inside a shop, bank, garage, hospital or police station, search it, dodge the guards and talk to the people there. Closed places can be broken into.",
+      "Earn XP from raids, extraction and zombie kills. Levels now go to 100, with 50 new titles up to Kingpin Supreme.",
+      "Extraction has a lobby like zombie mode: pick the map and raid solo, with your party, in the open yard or a private match.",
+      "Aiming: click on a zombie and you hit it."
+    ]
+  },
+  {
     "version": "0.32",
     "date": "2026-12-16",
     "title": "Zombie mode lobby, a new map and multiplayer",

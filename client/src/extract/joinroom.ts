@@ -10,7 +10,7 @@ const YARD_MAX = 8, YARD_ROOMS = 20;
 
 export function roomConfigFrom(cfg: { realtime?: RoomConfig }): void { if (cfg.realtime?.url && cfg.realtime.key) setRoomConfig(cfg.realtime); }
 
-export async function joinRoom(kind: "zombies" | "yard" | "duel", who: { id: number | null; name: string }, test = false): Promise<{ room: Room | null; seed: string; party: number }> {
+export async function joinRoom(kind: "zombies" | "yard" | "duel" | "district", who: { id: number | null; name: string }, test = false): Promise<{ room: Room | null; seed: string; party: number }> {
   const asked = new URLSearchParams(location.search).get("room")?.replace(/[^a-z0-9_-]/gi, "").slice(0, 24) ?? "";
   let party = 0;
   if (Api.signedIn()) {
@@ -22,7 +22,9 @@ export async function joinRoom(kind: "zombies" | "yard" | "duel", who: { id: num
   let name = "";
   // (each map has its own rooms: the countryside's names end in -farm)
   const tail = new URLSearchParams(location.search).get("map") === "farm" ? "-farm" : "";
-  if (kind === "duel") name = `duel-${new URLSearchParams(location.search).get("duel")?.replace(/[^a-z0-9]/gi, "").slice(0, 12) || "open"}`;
+  // a neighbourhood raid with your party: your party's own copy of it (solo: no room)
+  if (kind === "district") { const q = new URLSearchParams(location.search); if (!party || !q.has("party")) return { room: null, seed: "", party }; name = `d-${q.get("district")?.replace(/[^0-9]/g, "")}-p${party}`; }
+  else if (kind === "duel") name = `duel-${new URLSearchParams(location.search).get("duel")?.replace(/[^a-z0-9]/gi, "").slice(0, 12) || "open"}`;
   else if (kind === "yard" && new URLSearchParams(location.search).has("solo")) return { room: null, seed: "", party };   // (the lobby's Solo: a yard to yourself)
   else if (kind === "yard" && party && !asked && new URLSearchParams(location.search).has("party")) name = `yard-p${party}`;   // (With my party: your party's own yard)
   else if (kind === "yard") name = asked ? `yard-${asked}` : "yard-1";
