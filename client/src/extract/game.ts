@@ -881,7 +881,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (dirX !== undefined && dirY !== undefined && Math.hypot(dirX, dirY) > 1e-3) { const a = dirX / (TW / 2), b = dirY / (TW / 4); aim = [(a + b) / 2, (b - a) / 2]; }
     else { const a = me.row * Math.PI / 4, sxv = Math.sin(a), syv = Math.cos(a); aim = [sxv / 2 + syv, -sxv / 2 + syv]; }
     let am = Math.hypot(aim[0], aim[1]); aim = [aim[0] / am, aim[1] / am];
-    let best: Zed | null = null, bestA = 1.25;
+    let best: Zed | null = null, bestA = 0.6;   // (about 35° either side of where you face)
     for (const z of zs) {
       if (z.state === "dead") continue;
       const dx = z.x - me.x, dy = z.y - me.y, d = Math.hypot(dx, dy);
@@ -924,9 +924,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       return;
     }
     if ((e.button !== 0 && e.button !== 2) || e.pointerType === "touch") return;
-    const [px, py] = P(me.x, me.y, 0.6);
-    const r = cv.getBoundingClientRect();
-    punch(e.clientX - r.left - px, e.clientY - r.top - py, e.button === 2 ? "kick" : "punch");   // left: punch, right: kick
+    // left: punch, right: kick; the way you face (owner: "it doesnt kick or punch in the direction im facing"), with
+    // a little help toward a zombie in front of you
+    punch(undefined, undefined, e.button === 2 ? "kick" : "punch");
   });
   cv.addEventListener("contextmenu", (e) => e.preventDefault());
 
@@ -1697,7 +1697,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
 
   drawBag();
   raf = requestAnimationFrame(frame);
-  (root as HTMLElement & { state?: () => unknown }).state = () => ({ x: me.x, y: me.y, clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, raid: raidId, hp, zombies: zs.map((z) => ({ x: +z.x.toFixed(2), y: +z.y.toFixed(2), hp: z.hp, state: z.state })), searching: !!searching, invOpen: !!srv?.isOpen(), speed: srv?.speed() ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0 });
+  (root as HTMLElement & { state?: () => unknown }).state = () => ({ x: me.x, y: me.y, row: me.row, clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, raid: raidId, hp, zombies: zs.map((z) => ({ x: +z.x.toFixed(2), y: +z.y.toFixed(2), hp: z.hp, state: z.state })), searching: !!searching, invOpen: !!srv?.isOpen(), speed: srv?.speed() ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0 });
   (root as HTMLElement & { teleport?: (x: number, y: number) => void }).teleport = (x, y) => { [me.x, me.y] = resolve(x, y); };   // (tests)
   (root as HTMLElement & { setClock?: (t: number) => void }).setClock = (t) => { clock = t; };   // (tests)
   (root as HTMLElement & { give?: (n: number) => void }).give = (n) => { cash += n; };   // (tests)
