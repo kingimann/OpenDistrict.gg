@@ -128,8 +128,29 @@ function score(b: Battle, data: CombatData, team: number, st: StyleDef): number 
 }
 
 // The style's choice: every legal action tried, with the enemy's best answer when the style looks ahead.
+// The style's choice, with a little variety (owner, 2026-12-16: "goes the same way everytime, moves the same way
+// everytime"): among the actions within the style's `variety` of its best, one picked by the battle's dice, the better
+// ones more often. Never one that loses the fight or misses a knock-out it could have had; the same seed and battle
+// give the same choice (a fight can be replayed).
 export function decide(b: Battle, data: CombatData): Action {
-  return rank(b, data)[0]?.a ?? { type: "end", unit: current(b).id };
+  const ranked = rank(b, data);
+  const best = ranked[0];
+  if (!best) return { type: "end", unit: current(b).id };
+  const margin = styleOf(current(b), data).variety ?? 6;
+  if (margin <= 0 || !Number.isFinite(best.v) || best.v >= 90000) return best.a;   // (a sure win, a forced heal: no dice)
+  const pool = ranked.filter((r) => r.v >= best.v - margin && r.v > -90000 && (r.a.type !== "end" || r === best));
+  if (pool.length < 2) return best.a;
+  const weights = pool.map((r) => 1 + (r.v - (best.v - margin)));
+  const total = weights.reduce((t, w) => t + w, 0);
+  let roll = dice(b) * total;
+  for (let i = 0; i < pool.length; i++) { roll -= weights[i]!; if (roll <= 0) return pool[i]!.a; }
+  return best.a;
+}
+// A number in [0, 1) from the battle's seed and where the fight is (the same moment, the same number).
+function dice(b: Battle): number {
+  let h = (b.seed ^ Math.imul(b.round, 0x9e3779b1) ^ Math.imul(b.turn + 1, 0x85ebca6b) ^ Math.imul(b.log.length + 7, 0xc2b2ae35)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d); h = Math.imul(h ^ (h >>> 15), 0x846ca68b); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
 }
 // Every action with its value, best first (decide's reasoning, for tests and tuning).
 export function rank(b: Battle, data: CombatData): Array<{ a: Action; v: number }> {

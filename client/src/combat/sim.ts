@@ -45,6 +45,9 @@ export interface Rules {
 export interface StyleDef {
   label: string; about: string; aggression: number; caution: number; energy: number; positioning: number;
   kite?: boolean | undefined; lookahead: boolean; healAt: number;
+  // how far below its best idea a choice may be and still be picked now and then (in score points): the fight goes a
+  // different way each time, never into a plainly bad move
+  variety?: number | undefined;
 }
 export interface CombatData {
   rules: Rules; fists: WeaponDef & { label: string }; items: Record<string, ItemDef>; effects: Record<string, EffectDef>;
@@ -87,6 +90,7 @@ export interface Battle {
   order: string[]; turn: number; round: number;
   winner: number | null; log: string[];
   lastHit?: number | undefined;   // the round of the last blow that landed (the AI grows impatient without one)
+  seed: number;                   // the battle's own dice: the NPCs vary their choices by it (the same seed, the same fight)
 }
 
 export type Action =
@@ -162,7 +166,9 @@ export function derive(spec: FighterSpec, data: CombatData, extraEffects: string
 // ---- making a battle
 
 // `size`: the arena's side in tiles (small alleys to big warehouses; rules.board when not given).
-export function createBattle(data: CombatData, specs: FighterSpec[], obstacles: Array<[number, number]>, size = data.rules.board): Battle {
+// `seed`: the battle's dice for the NPCs' variety (a page passes a fresh one each fight; tests keep 1, a server would
+// keep it to replay the fight).
+export function createBattle(data: CombatData, specs: FighterSpec[], obstacles: Array<[number, number]>, size = data.rules.board, seed = 1): Battle {
   const blocked = new Array<boolean>(size * size).fill(false);
   for (const [x, y] of obstacles) if (x >= 0 && y >= 0 && x < size && y < size) blocked[y * size + x] = true;
   const units: Unit[] = specs.map((s) => {
@@ -177,7 +183,7 @@ export function createBattle(data: CombatData, specs: FighterSpec[], obstacles: 
   for (const u of units) blocked[u.y * size + u.x] = false;   // never a unit standing in a wall
   // initiative: the more agile first; on a tie, the lower team (the player's side), then the order given
   const order = units.map((u, i) => ({ u, i })).sort((a, b) => b.u.d.initiative - a.u.d.initiative || a.u.team - b.u.team || a.i - b.i).map((o) => o.u.id);
-  const b: Battle = { size, blocked, units, order, turn: 0, round: 1, winner: null, log: [] };
+  const b: Battle = { size, blocked, units, order, turn: 0, round: 1, winner: null, log: [], seed: Math.floor(seed) >>> 0 };
   const first = unit(b, order[0]!);
   b.log.push(`Round 1. ${first.name} ${first.name === "You" ? "go" : "goes"} first.`);
   startTurn(b, data);

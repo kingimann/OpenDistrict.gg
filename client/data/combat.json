@@ -1,5 +1,5 @@
 {
-  "_about": "Tactical combat (client/src/combat). Every number here is a balancing value, not a fixed decision. rules: the formulas' coefficients. items: what an item does in a fight, keyed by item_kinds code (the real items) or by a combat-only code (test weapons, until weapons are real items). A worn item gives its bonuses only while equipped; a consumable gives a usable action while carried. opponents: NPCs for the dev battle page (each has its own stats and kit; they fight by the same rules). Movement (owner, 2026-12-15): one tile per move and one move a turn, like a chess piece; rules.move and rules.movesPerTurn can widen it again. Armour (owner, 2026-12-16: hits must always hurt): it lowers every hit (rules.defense.perArmour), it is not a pool that soaks whole hits. Energy (owner, 2026-12-16: no spamming attacks): rules.stamina is the battle's energy; an attack costs attackCost and a move moveCost, neither without enough; Rest (1 AP) gives restGain back, and a turn starts with regenPerTurn more. One action a turn (owner, 2026-12-16: \"one move should end your turn\"): rules.apPerTurn 1, so a move, an attack, defend, an item or a rest each ends the turn. styles: how an AI fights (ai.ts weighs every action by them); each opponent has one. allies: fighters on the player's side (tag team). Push (owner, 2026-12-16): shove someone next to you one tile straight back for rules.push.cost energy; with a wall, cover or someone behind them they slam into it for slamDamage instead. Push strengths (owner, 2026-12-16: \"harder the push the farther away. 2-3 tiles ... more energy it uses\"): rules.push.costs is the energy for a push of 1, 2 and 3 tiles; cut short by a wall, cover or someone, they slam for slamDamage plus slamPerTile for each tile left. Items in a fight are the player's own pockets (084): every food, drink and first-aid kind has a use here.",
+  "_about": "Tactical combat (client/src/combat). Every number here is a balancing value, not a fixed decision. rules: the formulas' coefficients. items: what an item does in a fight, keyed by item_kinds code (the real items) or by a combat-only code (test weapons, until weapons are real items). A worn item gives its bonuses only while equipped; a consumable gives a usable action while carried. opponents: NPCs for the dev battle page (each has its own stats and kit; they fight by the same rules). Movement (owner, 2026-12-15): one tile per move and one move a turn, like a chess piece; rules.move and rules.movesPerTurn can widen it again. Armour (owner, 2026-12-16: hits must always hurt): it lowers every hit (rules.defense.perArmour), it is not a pool that soaks whole hits. Energy (owner, 2026-12-16: no spamming attacks): rules.stamina is the battle's energy; an attack costs attackCost and a move moveCost, neither without enough; Rest (1 AP) gives restGain back, and a turn starts with regenPerTurn more. One action a turn (owner, 2026-12-16: \"one move should end your turn\"): rules.apPerTurn 1, so a move, an attack, defend, an item or a rest each ends the turn. styles: how an AI fights (ai.ts weighs every action by them); each opponent has one. allies: fighters on the player's side (tag team). Push (owner, 2026-12-16): shove someone next to you one tile straight back for rules.push.cost energy; with a wall, cover or someone behind them they slam into it for slamDamage instead. Push strengths (owner, 2026-12-16: \"harder the push the farther away. 2-3 tiles ... more energy it uses\"): rules.push.costs is the energy for a push of 1, 2 and 3 tiles; cut short by a wall, cover or someone, they slam for slamDamage plus slamPerTile for each tile left. Items in a fight are the player's own pockets (084): every food, drink and first-aid kind has a use here. variety (per style): how far below its best idea an NPC may pick, for fights that go a different way each time.",
   "rules": {
     "board": 8,
     "apPerTurn": 1,
@@ -491,7 +491,8 @@
       "energy": 0.5,
       "positioning": 1.2,
       "lookahead": false,
-      "healAt": 0.2
+      "healAt": 0.2,
+      "variety": 14
     },
     "tactician": {
       "label": "Tactician",
@@ -501,7 +502,8 @@
       "energy": 1.0,
       "positioning": 0.8,
       "lookahead": true,
-      "healAt": 0.4
+      "healAt": 0.4,
+      "variety": 6
     },
     "defender": {
       "label": "Defender",
@@ -511,7 +513,8 @@
       "energy": 1.2,
       "positioning": 0.6,
       "lookahead": true,
-      "healAt": 0.5
+      "healAt": 0.5,
+      "variety": 6
     },
     "kiter": {
       "label": "Kiter",
@@ -522,7 +525,8 @@
       "positioning": 1.6,
       "kite": true,
       "lookahead": true,
-      "healAt": 0.4
+      "healAt": 0.4,
+      "variety": 8
     },
     "coward": {
       "label": "Coward",
@@ -532,7 +536,8 @@
       "energy": 1.0,
       "positioning": 0.4,
       "lookahead": false,
-      "healAt": 0.6
+      "healAt": 0.6,
+      "variety": 10
     }
   },
   "allies": {

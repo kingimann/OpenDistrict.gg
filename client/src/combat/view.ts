@@ -54,9 +54,10 @@ const SVG = {
 const WALL = 1.5;   // the back walls' height, in tiles
 const TEAM_COL = ["#4aa3ff", "#ff5a4f", "#5fd08a", "#e8c35a", "#b07cff", "#4fd6d0"];
 
-export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSpec[], obstacles: Obstacle[], hooks: BattleHooks = {}, size?: number): BattleView {
+export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSpec[], obstacles: Obstacle[], hooks: BattleHooks = {}, size?: number, seed?: number): BattleView {
   injectStyles();
-  const b = createBattle(data, specs, obstacles.map((o) => [o.x, o.y]), size);
+  // a fresh seed each battle: the NPCs play it differently every time (ai.ts decide)
+  const b = createBattle(data, specs, obstacles.map((o) => [o.x, o.y]), size, seed ?? Math.floor(Math.random() * 2 ** 31));
   // one action a turn (rules.apPerTurn 1): every action ends the turn, and the buttons say so
   const oneAction = data.rules.apPerTurn === 1, apCost = oneAction ? "Ends turn" : "1 AP";
   const root = document.createElement("div");

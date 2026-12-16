@@ -203,6 +203,19 @@ for (const style of Object.keys(data.styles)) {
   console.log(`      in 20 NPC fights: ${pushes} pushes in ${actions} actions`);
   ok(pushes > 0, true, 'NPCs use Push in their fights');
 }
+// ---- variety: the same fight goes differently with another seed, and exactly the same with the same one
+{
+  const play = (seed) => {
+    const bt = sim.createBattle(data, [fighter('A', 0, 'tactician', [1, 6]), fighter('B', 1, 'brawler', [6, 1])], LAYS[0], 8, seed);
+    const moves = [];
+    for (let k = 0; k < 16 && bt.winner === null; k++) { const a = decide(bt, data); moves.push(a.type + (a.to ? a.to.join('') : '') + (a.target ?? '')); sim.apply(bt, data, a); }
+    return moves.join(' ');
+  };
+  const runs = new Set(); for (let seed = 1; seed <= 12; seed++) runs.add(play(seed * 7919));
+  console.log(`      12 seeds: ${runs.size} different openings`);
+  ok(runs.size >= 6, true, 'the NPC plays the same fight differently with different seeds');
+  ok(play(4242), play(4242), 'and the same seed gives the same fight (a fight can be replayed)');
+}
 // ---- arenas of any size, and team modes (2v2, 1v2)
 for (const n of [6, 8, 10, 12]) {
   const bt = sim.createBattle(data, [fighter('A', 0, 'tactician', [1, n - 2]), fighter('B', 1, 'brawler', [n - 2, 1])], [], n);
