@@ -241,7 +241,9 @@ function buildYard(seed: number): { objs: Obj[]; stashes: Stash[]; zones: Zone[]
 // (the same grid, hotbar and drag and drop as on the map), what you carry is what you wear and weight slows you as
 // there; getting out you keep or sell each find; not getting out loses the finds, dying loses everything.
 export interface RaidFind { slot: number; kind: string; label: string; icon: string; price: number; sell: number; weightG: number }
-export interface RaidStart { raid: number; seed: number; left: number; stashes: Array<{ inv: number; n: number; kind: string; label: string; count: number }> }
+export interface ShopGood { code: string; label: string; icon: string; price: number; qty: number }
+export interface RaidStart { raid: number; seed: number; left: number; stashes: Array<{ inv: number; n: number; kind: string; label: string; count: number }>;
+  mode?: string; cash?: number; shop?: ShopGood[]; builds?: Record<string, number> }
 export interface RaidEnd { state: string; finds: RaidFind[]; line: string }
 export interface RaidServer {
   start(): Promise<RaidStart>;
@@ -256,6 +258,14 @@ export interface RaidServer {
   body(raid: number, zombie: number): Promise<{ inv: number; count: number }>;   // a fallen zombie's pockets (087)
   icon(code: string): string;              // an inventory icon (svg)
   worn?(): { shirt?: number | undefined; pants?: number | undefined; shoes?: number | undefined } | null;   // what you wear: each thing's condition
+  // a zombie run (088): real cash for kills, the truck's real goods, ammo out of your pockets, healing from your hotbar
+  mode?: "raid" | "waves";
+  money?(): number | null; holding?(): string | null; ammoHeld?(): number; onHeal?(f: (k: { health: number; restore: number; code: string }) => void): void;
+  kill?(raid: number, wave: number): Promise<{ pay: number; cash: number }>;
+  buy?(raid: number, code: string): Promise<{ line: string; cash: number }>;
+  build?(raid: number, kind: string): Promise<{ cash: number; price: number }>;
+  repair?(raid: number, cost: number): Promise<{ cash: number; cost: number }>;
+  load?(raid: number, n: number): Promise<{ used: number; ammo: number }>;
 }
 export interface ExtractHooks { look: KianLook; name: string; onClose(): void; onDone?(result: { extracted: boolean; loot: Item[] }): void; server?: RaidServer | null; mode?: "raid" | "waves"; sandbox?: boolean }
 // ---- zombie mode's shop: weapons (your punch hits harder and further), items, and base parts (all configurable)
@@ -281,6 +291,8 @@ const WAVE_BREAK_S = 20;      // between waves
 // The pistol (owner: "add the gun, cause its hard to kill zombies with no gun"): bought at the supply truck, fired the
 // way you face (left click) at the first zombie in line within range (a little aim help), walls stop the shot; up
 // close it strikes with the butt instead (no ammo); R reloads, X switches between it and your melee weapon.
+// where a shot leaves the gun: this far ahead and to the gun hand's side (tiles), this high (the figure is about 1.95)
+const MUZZLE = { fwd: 0.55, side: 0.12, z: 1.2 };
 const GUN = { price: 500, mag: 12, damage: 45, range: 9, help: 0.22, cooldown: 0.28, reloadS: 1.0, ammoPrice: 40, ammoBox: 24, bash: 30, bashReach: 1.05 };
 const KILL_CASH = (wave: number): number => 10 + wave * 3;
 // what stashes, cars, rooms and bodies hold in zombie mode (owner: "i cant loot in zombie mode, search buildings or see
@@ -367,7 +379,14 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   let meAct: { clip: string; t0: number; fps: number; frames: number; row: number } | null = null;
   // standing still while an attack plays (owner: "he slides when he punches and kicks ... while running or walking"):
   // the punch, kick, swings and the pistol are drawn standing, so you stop for most of the move, then carry on
-  let rootUntil = 0;
+  let rootUntil = 0, syncT = 0;
+  // ---- punches and kicks on the move (owner's movement pack: "more animations to stop the sliding"): pressed while
+  // walking or running, the strike waits for the next foot contact (1 or 5 of the gait's 8), then plays its 17 frames
+  // in the way you aim; the support foot stays put on frames 3-13 (no travel), the step in and out carries you a
+  // little (STRIKE_STEP); the blow lands on frame 8; then the same gait carries on from contact + 2
+  const STRIKE_STEP = { walk: 0.32, run: 0.5 }, STRIKE_RATE = { walk: 20, run: 24 }, GAIT_FPS = { walk: 10, run: 13 }, GAIT_STEP = { walk: 0.16, run: 0.42 };
+  let strike: { clip: string; t0: number; gait: "walk" | "run"; row: number; gx: number; gy: number; lead: number; prev: number } | null = null;
+  const striking = (t: number): boolean => !!strike && t >= strike.t0;
   // aiming with the mouse (owner: "aiming with mouse and moving around with wasd is better", "the problem i have is
   // character has to stop and shoot"): you face the pointer while WASD moves you; with no mouse (touch, keys only),
   // the way you walk
@@ -416,7 +435,14 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const srvStash = new Map<Stash, { inv: number; count: number }>(), searched = new Set<Stash>();
   let searching: { st: Stash; t: number } | null = null;
   const startRaid = srv ? srv.start().then((r) => {
+    if (waves && r.mode !== "waves") {
+      // (a server without zombie runs started an ordinary raid: end it, and play this run as a guest does)
+      const s0 = srv!; srv = null; void s0.end(r.raid, false).catch(() => undefined);
+      for (const st of stashes) { st.items = zr() < 0.75 ? zroll(1 + Math.floor(zr() * 3)) : []; st.revealed = 0; }
+      return;
+    }
     raidId = r.raid; clock = r.left; pickExit(r.seed);
+    if (r.mode === "waves") { shopGoods = r.shop ?? []; buildPrice = r.builds ?? {}; if (r.cash !== undefined) cash = r.cash; }
     stashes.forEach((st, i) => {
       const q = r.stashes.find((x) => x.n === i + 1);
       st.items = []; st.revealed = 0;
@@ -426,7 +452,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   }).catch(() => { srv = null; }) : Promise.resolve();
   if (!waves) for (let k = 0; k < ZZ.count; k++) spawnZed(spawn);
   let zArt = false;   // the zombie's own sheets (the owner's action pack); without them, the man tinted green
-  const ready = Promise.all([spritesFor(hooks.look).then(async (s) => { spr = s; await ensureClips(s, ["run", "search", "shoved", "batswing", "pipeswing", "bandage", "drink", ...(hooks.mode === "waves" ? ["pistolhold", "pistolfire", "pistolreload", "pistolbash"] : [])]).catch(() => undefined); dressMe(); }).catch(() => undefined),
+  const ready = Promise.all([spritesFor(hooks.look).then(async (s) => { spr = s; await ensureClips(s, ["run", "search", "shoved", "batswing", "pipeswing", "bandage", "drink", "walkx", "walkpunch1", "walkpunch5", "walkkick1", "walkkick5", "runpunch1", "runpunch5", "runkick1", "runkick5", "pistolwalk", "pistolrun", ...(hooks.mode === "waves" ? ["pistolhold", "pistolfire", "pistolreload", "pistolbash"] : [])]).catch(() => undefined); dressMe(); }).catch(() => undefined),
     zombieSprites(220).then(async (s) => { zspr = s; zArt = true; await setWear(s, { damage: 45, dirt: 80 }).catch(() => undefined); }).catch(() => spritesFor({ body: 0 }).then((s) => { zspr = s; })).catch(() => undefined), loadCars().catch(() => undefined), startRaid]).then(() => undefined);
   const bag: Item[] = [];
   const bagKg = (): number => bag.reduce((t, i) => t + i.kg, 0);
@@ -442,17 +468,18 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift", "e", "escape", "f", "q", " "].includes(k)) e.preventDefault();
     if (down) keys.add(k); else keys.delete(k);
     if (waves && down && !e.repeat) {
-      if (k === "1") useItem("bandage"); else if (k === "2") useItem("medkit"); else if (k === "3") useItem("drink");
-      else if (k === "4") { gunOut = false; play("click"); }
-      else if (k === "5" && hasGun) { gunOut = true; play("click"); }
-      else if (k === "i" || k === "tab") { e.preventDefault(); const el = $("xr-zinv"); if (el.hidden) drawZinv(); else el.hidden = true; }
+      if (srv && /^[1-9]$/.test(k)) { /* (signed in: the shared hotbar's own keys) */ }
+      else if (k === "1") useItem("bandage"); else if (k === "2") useItem("medkit"); else if (k === "3") useItem("drink");
+      else if (k === "4" && !srv) { gunOut = false; play("click"); }
+      else if (k === "5" && hasGun && !srv) { gunOut = true; play("click"); }
+      else if ((k === "i" || k === "tab") && !srv) { e.preventDefault(); const el = $("xr-zinv"); if (el.hidden) drawZinv(); else el.hidden = true; }
       else if (k === "r" && placing) placing.rot = !placing.rot;
       else if (k === "r") reload();
       else if (k === "x" && hasGun) { gunOut = !gunOut; flash(gunOut ? `Pistol out: ${mag}/${GUN.mag}, ${ammo} spare` : `${weapon.label} in hand`); play("click"); }
       else if (k === "escape") { if (placing) { placing = null; flash("Cancelled"); } else if (shopOpen()) closeShop(); }
     }
     if (down && !e.repeat && k === "e") use();
-    if (down && !e.repeat && (k === "i" || k === "tab") && srv && !over) { e.preventDefault(); if (srv.isOpen()) srv.close(); else void srv.open(); }
+    if (down && !e.repeat && (k === "i" || k === "tab") && srv && !over && !(waves && shopOpen())) { e.preventDefault(); if (srv.isOpen()) srv.close(); else void srv.open(); }
     if (down && k === "escape" && open) closeLoot();
     if (down && !e.repeat && k === "f" && open) takeAll();
     else if (down && !e.repeat && k === "f" && !open) punch();
@@ -479,6 +506,12 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   $("xr-fist").addEventListener("pointerdown", (e) => { e.preventDefault(); punch(); });
   $("xr-close").addEventListener("click", () => {
     // leaving a server raid part way loses what you found: ask first
+    if (live() && !over) {
+      $("xr-over").innerHTML = `<div class="xr-overbox won"><h2>Leave the run?</h2><p>You held out to wave ${wave} with ${kills} kill${kills === 1 ? "" : "s"}. You keep what you found (or sell it); the cash you earned is already yours.</p>
+        <div class="xr-btns"><button type="button" class="xr-ghost" data-x="stay">Stay</button><button type="button" class="xr-gold" data-x="leaverun">Leave the run</button></div></div>`;
+      $("xr-over").hidden = false;
+      return;
+    }
     if (srv && raidId && !over) {
       $("xr-over").innerHTML = `<div class="xr-overbox lost"><h2>Leave the raid?</h2><p>You lose everything you found in this raid.</p>
         <div class="xr-btns"><button type="button" class="xr-ghost" data-x="stay">Stay</button><button type="button" class="xr-gold" data-x="quit">Leave the raid</button></div></div>`;
@@ -540,8 +573,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       if (bd) {
         const need = Math.ceil((bd.max - bd.hp) / 4), pay = Math.min(need, cash);
         if (pay <= 0) { play("no"); flash("No cash to repair it"); return; }
+        if (live()) { void srv!.repair!(raidId, pay).then((r) => { cash = r.cash; bd.hp = Math.min(bd.max, bd.hp + r.cost * 4); play("coin"); }).catch((e2: unknown) => flash(e2 instanceof Error ? e2.message : String(e2))); return; }
         cash -= pay; bd.hp = Math.min(bd.max, bd.hp + pay * 4); play("coin"); return;
       }
+      if (live()) { /* the doors, bodies and stashes below, as on a raid */ }
+      else {
       const dr = nearDoor(), st0 = nearStash();
       if (dr && (!st0 || Math.hypot(dr.x - me.x, dr.y - me.y) <= rectDist(stashBox(st0), me.x, me.y) + 0.35)) { goThrough(dr); return; }
       if (searching) return;
@@ -549,6 +585,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       if (zb && !st0) { const st = bodyOf(zb); if (!localSeen.has(st)) { localSeen.add(st); st.items = zr() < 0.6 ? zroll(1 + Math.floor(zr() * 2)) : []; } searching = { st, t: 0 }; play("open"); act("search", 8); return; }
       if (st0) { searching = { st: st0, t: 0 }; play("open"); act("search", 8); }
       return;
+      }
     }
     {
       const d = nearDoor(), st = nearStash();
@@ -634,7 +671,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // ---- the loop (other actors, zombies later, would move here too, through the same resolve())
   function step(dt: number): void {
     if (over) return;
-    if (waves) stepWaves(dt);
+    if (waves) { stepWaves(dt); if (live() && (syncT += dt) > 0.5) { syncT = 0; syncHeld(); } }
     else { clock -= dt; if (clock <= 0) { clock = 0; timedOut = true; finish(false, true); return; } }   // (owner: "if time runs out they die. and lose everything")
     let sx = 0, sy = 0;
     if (keys.has("w") || keys.has("arrowup")) sy -= 1;
@@ -643,6 +680,18 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (keys.has("d") || keys.has("arrowright")) sx += 1;
     if (stick.on) { sx = stick.x; sy = stick.y; }
     if (hp <= 0 || performance.now() / 1000 < rootUntil) { sx = 0; sy = 0; }   // (an attack plays in place: no sliding)
+    if (strike) {
+      const tnow = performance.now() / 1000;
+      if (tnow >= strike.t0) {
+        sx = 0; sy = 0;
+        const rate = STRIKE_RATE[strike.gait], f = Math.min(16, Math.floor((tnow - strike.t0) * rate + 1e-7)), D = STRIKE_STEP[strike.gait];
+        const dist = D * (1 + (f < 3 ? -(((3 - f) / 3) ** 2) : f > 13 ? ((f - 13) / 3) ** 2 : 0)), stepD = dist - strike.prev;
+        strike.prev = dist;
+        if (stepD > 0) { const n2 = Math.max(1, Math.ceil(stepD / 0.08)); for (let k = 0; k < n2; k++) [me.x, me.y] = resolve(me.x + strike.gx * stepD / n2, me.y + strike.gy * stepD / n2); }
+        me.row = strike.row;
+        if (tnow - strike.t0 >= 17 / rate) { me.walked = Math.floor(me.walked / (8 * GAIT_STEP[strike.gait])) * 8 * GAIT_STEP[strike.gait] + ((strike.lead + 2) % 8) * GAIT_STEP[strike.gait]; strike = null; }
+      }
+    }
     // shoved: the push carries you (and slides along what you hit)
     if (kb.t > 0) {
       const f = Math.min(dt, kb.t) / 0.25;
@@ -673,7 +722,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     } else { me.sprinting = false; const ar = aimRow(); if (ar !== null && performance.now() / 1000 >= rootUntil) me.row = ar; }
     if (searching) {
       searching.t += dt;
-      if (searching.t >= SEARCH_S && waves) { const st = searching.st; searching = null; zloot(st); }
+      if (searching.t >= SEARCH_S && waves && !live()) { const st = searching.st; searching = null; zloot(st); }
       else if (searching.t >= SEARCH_S) {
         const st = searching.st; searching = null; searched.add(st); play("click");
         const zb = zs.find((z) => z.body === st);
@@ -805,6 +854,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (!gunOut || now < reloadUntil || mag >= GUN.mag) return;
     if (ammo <= 0) { flash("Out of ammo: buy more at the supply truck"); play("no"); return; }
     reloadUntil = now + GUN.reloadS; act("pistolreload", 9); play("click");
+    if (live()) {
+      const want = Math.min(GUN.mag - mag, ammo);
+      void srv!.load!(raidId, want).then((r) => { setTimeout(() => { mag += r.used; ammo = r.ammo; play("click"); }, Math.max(0, reloadUntil * 1000 - performance.now())); }).catch(() => { reloadUntil = 0; });
+      return;
+    }
     setTimeout(() => { const n = Math.min(GUN.mag - mag, ammo); mag += n; ammo -= n; play("click"); }, GUN.reloadS * 1000);
   }
   function fireGun(): void {
@@ -836,7 +890,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const x = me.x + gx * t, y = me.y + gy * t;
       if (solids.some((o) => (HEIGHT[o.kind] ?? 1) > 0.8 && o.kind !== "lamp" && o.kind !== "bollard" && o.kind !== "fence" && x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.d) || builds.some((b) => b.solid && x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.d)) { end = t; best = null; break; }
     }
-    tracers.push({ x0: me.x + gx * 0.45, y0: me.y + gy * 0.45, x1: me.x + gx * end, y1: me.y + gy * end, t: now });
+    // from the gun: out in front at arm's height, a little to the gun hand's side (the right hand)
+    const mx0 = me.x + gx * MUZZLE.fwd - gy * MUZZLE.side, my0 = me.y + gy * MUZZLE.fwd + gx * MUZZLE.side;
+    tracers.push({ x0: mx0, y0: my0, x1: me.x + gx * end, y1: me.y + gy * end, t: now });
     if (best) hitZed(best, GUN.damage, 0.5, 0.3, "#ff9f43");
     if (mag <= 0 && ammo > 0) setTimeout(reload, 250);
   }
@@ -913,7 +969,19 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     play("click"); drawTest();
   });
   drawTest();
-  if (waves) for (const st of stashes) { st.items = zr() < 0.75 ? zroll(1 + Math.floor(zr() * 3)) : []; st.revealed = 0; }
+  if (waves && !srv) for (const st of stashes) { st.items = zr() < 0.75 ? zroll(1 + Math.floor(zr() * 3)) : []; st.revealed = 0; }
+  // ---- a signed-in zombie run (088): what you hold, your ammo and cash are your real inventory's
+  let shopGoods: ShopGood[] = [], buildPrice: Record<string, number> = {};
+  const live = (): boolean => waves && !!srv && raidId > 0;
+  const HELD: Record<string, string> = { brass_knuckles: "knuckles", baseball_bat: "bat", pipe: "pipe" };
+  function syncHeld(): void {
+    if (!live()) return;
+    const h = srv!.holding?.() ?? null;   // (cash comes from the server's answers: the inventory's copy can be older)
+    ammo = srv!.ammoHeld?.() ?? 0;
+    hasGun = h === "pistol"; gunOut = hasGun;
+    weapon = WEAPONS.find((w) => w.id === (h ? HELD[h] : undefined)) ?? WEAPONS[0]!;
+  }
+  srv?.onHeal?.((k) => { if (!waves || hp <= 0) return; const add = k.code === "first_aid" ? ME_HP : Math.max(10, (k.health || 0) * 2 + (k.restore || 0)); hp = Math.min(ME_HP, hp + add); hpShown = -1; act(k.code === "water" || k.code === "soda" ? "drink" : "bandage", 7); floats.push({ x: me.x, y: me.y, text: `+${Math.min(add, ME_HP)}`, col: "#7fe39a", t: performance.now() / 1000 }); });
   function stepWaves(dt: number): void {
     // spikes hurt what crosses them
     for (const bd of builds) if (bd.kind === "spikes" && bd.hp > 0) for (const z of zs) {
@@ -930,13 +998,17 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         spawnQ--;
       }
     }
-    if (!sandbox && wave > 0 && waveLeft <= 0 && spawnQ <= 0 && breakT <= 0) { breakT = WAVE_BREAK_S; cash += 50 + wave * 10; flash(`Wave ${wave} cleared! +$${50 + wave * 10}. Next wave in ${WAVE_BREAK_S} s: shop at the supply truck (E)`); play("coin"); }
+    if (!sandbox && wave > 0 && waveLeft <= 0 && spawnQ <= 0 && breakT <= 0) { breakT = WAVE_BREAK_S; if (!live()) cash += 50 + wave * 10; flash(`Wave ${wave} cleared! +$${50 + wave * 10}. Next wave in ${WAVE_BREAK_S} s: shop at the supply truck (E)`); play("coin"); }
     if (breakT > 0) { breakT -= dt; if (breakT <= 0) { breakT = 0; startWave(); } }
     drawWaveHud();
   }
   function killed(z: Zed): void {
     if (!waves || z.paid) return;
     z.paid = true; kills++; waveLeft = Math.max(0, waveLeft - 1);
+    if (live()) {
+      void srv!.kill!(raidId, Math.max(1, wave)).then((r) => { cash = r.cash; floats.push({ x: z.x, y: z.y, text: `+$${r.pay}`, col: "#7fe39a", t: performance.now() / 1000 }); }).catch(() => undefined);
+      return;
+    }
     const pay = KILL_CASH(wave); cash += pay;
     floats.push({ x: z.x, y: z.y, text: `+$${pay}`, col: "#7fe39a", t: performance.now() / 1000 + 0.15 });
   }
@@ -950,6 +1022,15 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const nearRepair = (): Build | null => builds.find((bd) => bd.kind !== "spikes" && bd.hp < bd.max && rectDist(bd, me.x, me.y) < 0.9) ?? null;
   function drawShop(): void {
     const el = $("xr-shop");
+    if (live()) {
+      const btn = (g: ShopGood): string => `<button type="button" class="xr-good" data-rbuy="${g.code}" ${cash < g.price ? "disabled" : ""}><span>${g.code === "pistol" ? '<img src="art/items/pistol.webp" alt="" width="30" height="30">' : srv!.icon(g.icon)}</span><b>${g.label}${g.qty > 1 ? ` × ${g.qty}` : ""}</b><small>$${g.price}</small><em>into your pockets</em></button>`;
+      el.innerHTML = `<div class="xr-shopbox"><header><b>Supply truck</b><span class="xr-cash">$${cash}</span><button type="button" class="xr-lx" data-sclose aria-label="Close">×</button></header>
+        <p class="xr-note">Real things for your real cash; what you buy goes in your inventory. Hold a weapon in your hands slot to fight with it (the pistol shoots).</p>
+        <div class="xr-goods">${shopGoods.map(btn).join("")}</div>
+        <h5>Build your base <small>paid in cash; click where it goes (R turns it, Esc cancels)</small></h5><div class="xr-goods">${GOODS.filter((g) => g.kind === "build").map((g) => `<button type="button" class="xr-good" data-buyg="${g.id}" ${cash < (buildPrice[g.id] ?? g.price) ? "disabled" : ""}><span>${g.icon}</span><b>${g.label}</b><small>$${buildPrice[g.id] ?? g.price}</small><em>${g.about}</em></button>`).join("")}</div></div>`;
+      el.hidden = false;
+      return;
+    }
     const wbtn = (w: Weapon): string => owned.has(w.id) ? `<button type="button" class="xr-good${weapon.id === w.id ? " on" : ""}" data-equip="${w.id}"><span>${w.icon}</span><b>${w.label}</b><small>${weapon.id === w.id ? "In hand" : "Owned: tap to hold"}</small><em>${w.damage} dmg</em></button>`
       : `<button type="button" class="xr-good" data-buyw="${w.id}" ${cash < w.price ? "disabled" : ""}><span>${w.icon}</span><b>${w.label}</b><small>$${w.price}</small><em>${w.damage} dmg · reach ${w.reach}</em></button>`;
     const gbtn = (g: Good): string => `<button type="button" class="xr-good" data-buyg="${g.id}" ${cash < g.price ? "disabled" : ""}><span>${g.icon}</span><b>${g.label}</b><small>$${g.price}</small><em>${g.about}${g.kind === "item" ? ` · have ${kit[g.id] ?? 0}` : ""}</em></button>`;
@@ -969,6 +1050,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const t = e.target as HTMLElement;
     if (t.closest("[data-sclose]")) { closeShop(); return; }
     const eq = t.closest<HTMLElement>("[data-equip]")?.dataset.equip, bw = t.closest<HTMLElement>("[data-buyw]")?.dataset.buyw, bg = t.closest<HTMLElement>("[data-buyg]")?.dataset.buyg;
+    const rb = t.closest<HTMLElement>("[data-rbuy]")?.dataset.rbuy;
+    if (rb && live()) { void srv!.buy!(raidId, rb).then((r) => { cash = r.cash; flash(r.line); play("coin"); syncHeld(); drawShop(); }).catch((e2: unknown) => { flash(e2 instanceof Error ? e2.message : String(e2)); play("no"); }); return; }
+    if (bg && live()) { const g = GOODS.find((x) => x.id === bg)!; if (cash < (buildPrice[g.id] ?? g.price)) return; placing = { good: { ...g, price: buildPrice[g.id] ?? g.price }, rot: false }; closeShop(); flash(`Click where the ${g.label.toLowerCase()} goes (R turns it, Esc cancels)`); return; }
     if (t.closest("[data-buygun]") && !hasGun && cash >= GUN.price) { cash -= GUN.price; hasGun = true; gunOut = true; mag = GUN.mag; ammo = GUN.ammoBox; play("coin"); }
     else if (t.closest("[data-gun]")) { gunOut = !gunOut; play("click"); }
     else if (t.closest("[data-ammo]") && cash >= GUN.ammoPrice) { cash -= GUN.ammoPrice; ammo += GUN.ammoBox; play("coin"); }
@@ -1018,12 +1102,19 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (!b || !placing) return;
     if (!placeOk(b)) { play("no"); flash("Can't build there: clear ground, near you"); return; }
     if (cash < placing.good.price) { placing = null; return; }
+    if (live()) {
+      const kind = placing.good.id; b.id = ++buildId; builds.push(b);
+      void srv!.build!(raidId, kind).then((r) => { cash = r.cash; play("coin"); }).catch((e2: unknown) => { builds.splice(builds.indexOf(b), 1); flash(e2 instanceof Error ? e2.message : String(e2)); play("no"); });
+      if (cash - placing.good.price < placing.good.price) placing = null;
+      return;
+    }
     cash -= placing.good.price; b.id = ++buildId; builds.push(b); play("coin");
     if (cash < placing.good.price) placing = null;   // (keep placing while you can pay)
   }
   // ---- zombie mode's hotbar (bottom middle): your health, your weapons and items, tap or 1-5; and the inventory (I)
   let zbarHtml = "";
   function drawZbar(): void {
+    if (srv) { $("xr-zbar").hidden = true; return; }
     const reloading = performance.now() / 1000 < reloadUntil;
     const slot = (key: string, icon: string, label: string, n: string, on: boolean, act2: string, dis = false): string =>
       `<button type="button" class="xr-zslot${on ? " on" : ""}" data-zuse="${act2}" ${dis ? "disabled" : ""} title="${label}"><u>${key}</u><span>${icon}</span><b>${n}</b></button>`;
@@ -1122,6 +1213,28 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const r = dir8(aim[0] - aim[1], (aim[0] + aim[1]) / 2); if (r !== null) me.row = r;
     face = me.row;
     const swing = kind === "punch" && weapon.id !== "fists" && weapon.id !== "knuckles" && spr?.clips?.[weapon.id === "pipe" ? "pipeswing" : "batswing"] ? (weapon.id === "pipe" ? "pipeswing" : "batswing") : null;
+    const gait: "walk" | "run" = me.sprinting ? "run" : "walk", what = kind === "kick" ? "kick" : "punch";
+    if (me.walking && !swing && !strike && spr?.clips?.[`${gait}${what}1`] && spr?.clips?.[`${gait}${what}5`]) {
+      const ph = (me.walked / GAIT_STEP[gait]) % 8, wait = ((1 - ph) % 4 + 4) % 4, lead = Math.round(ph + wait) % 8 === 5 ? 5 : 1;
+      strike = { clip: `${gait}${what}${lead}`, t0: now + wait / GAIT_FPS[gait], gait, row: me.row, gx: aim[0], gy: aim[1], lead, prev: 0 };
+      if (kind === "kick") kickT = -9; else punchT = -9;
+      if (searching) searching = null;
+      play("click");
+      const at = (wait / GAIT_FPS[gait] + 8 / STRIKE_RATE[gait]) * 1000;
+      setTimeout(() => {
+        const [gx, gy] = aim;
+        let hit = false;
+        for (const z of zs) {
+          if (z.state === "dead") continue;
+          const dx = z.x - me.x, dy = z.y - me.y, d = Math.hypot(dx, dy);
+          if (d > A.reach + ZZ.r || d < 1e-4) continue;
+          if (Math.acos(Math.max(-1, Math.min(1, (dx * gx + dy * gy) / d))) > A.arc / 2 + 0.25) continue;
+          hit = true; hitZed(z, A.damage, A.shove, kind === "kick" ? 0.9 : 0.55, kind === "kick" ? "#ff9f43" : "#ffd27a");
+        }
+        if (hit) play("coin");
+      }, at);
+      return;
+    }
     if (kind === "kick") { kickT = now; kickRow = me.row; rootUntil = now + ROOT.kick; }   // (all 8 directions, like the punch)
     else if (swing) { act(swing, 12); punchT = now - 1; rootUntil = now + ROOT.swing; }
     else { punchT = now; rootUntil = now + ROOT.punch; }
@@ -1336,7 +1449,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     for (let i = tracers.length - 1; i >= 0; i--) {
       const tr = tracers[i]!, age = now / 1000 - tr.t;
       if (age > 0.12) { tracers.splice(i, 1); continue; }
-      const [ax, ay] = P(tr.x0, tr.y0, 1.05), [bx, by] = P(tr.x1, tr.y1, 1.05), a = 1 - age / 0.12;
+      const [ax, ay] = P(tr.x0, tr.y0, MUZZLE.z), [bx, by] = P(tr.x1, tr.y1, MUZZLE.z - 0.05), a = 1 - age / 0.12;
       ctx.strokeStyle = `rgba(255,230,150,${0.85 * a})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
       if (age < 0.05) { const g = ctx.createRadialGradient(ax, ay, 0, ax, ay, TW * 0.3); g.addColorStop(0, "rgba(255,240,180,.95)"); g.addColorStop(1, "rgba(255,180,60,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ax, ay, TW * 0.3, 0, Math.PI * 2); ctx.fill(); }
     }
@@ -1728,7 +1841,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (hp > 0 && spr) {
       // a one-off action (it plays in place, facing the way it started), or running
       if (meAct && spr.clips?.[meAct.clip] && drawClip(ctx, spr, meAct.clip, meAct.row, (tn2 - meAct.t0) * meAct.fps, px, py - h + TW * 0.03, h)) { /* drawn */ }
+      else if (strike && striking(tn2) && spr.clips?.[strike.clip]) drawClip(ctx, spr, strike.clip, strike.row, Math.min(16, (tn2 - strike.t0) * STRIKE_RATE[strike.gait]), px, py - h + TW * 0.03, h);
+      else if (me.walking && gunOut && spr.clips?.[me.sprinting ? "pistolrun" : "pistolwalk"]) drawClip(ctx, spr, me.sprinting ? "pistolrun" : "pistolwalk", me.row, (me.walked / (me.sprinting ? 0.42 : 0.16)) % 8, px, py - h + TW * 0.03, h);
       else if (me.walking && me.sprinting && spr.clips?.run && !(tn2 - punchT < 0.5) && !(tn2 - kickT < 0.75)) drawClip(ctx, spr, "run", me.row, (me.walked / 0.42) % 8, px, py - h + TW * 0.03, h);
+      else if (me.walking && !me.sprinting && spr.clips?.walkx && !(tn2 - punchT < 0.5) && !(tn2 - kickT < 0.75)) drawClip(ctx, spr, "walkx", me.row, (me.walked / 0.16) % 8, px, py - h + TW * 0.03, h);
       else if (gunOut && !me.walking && spr.clips?.pistolhold && !(tn2 - kickT < 0.75)) drawClip(ctx, spr, "pistolhold", me.row, (tn2 * 6) % 8, px, py - h + TW * 0.03, h);
       else figure(spr, px, py, h, me.row, me.walking, me.walked, now, (tn2 - punchT), -1, tn2 - hurtT, false, tn2 - kickT);
     } else figure(spr, px, py, h, me.row, me.walking, me.walked, now, (tn2 - punchT), hp <= 0 ? tn2 - deadT : -1, tn2 - hurtT, false, tn2 - kickT);
@@ -1887,6 +2003,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     clearTimeout(flashTimer); flashTimer = window.setTimeout(() => { pr.classList.remove("hot"); pr.textContent = HELP; }, 2200);
   }
   function finish(extracted: boolean, died = false): void {
+    if (live()) { const b2 = best(); try { if (wave > b2) localStorage.setItem("openwar.zombies.best", String(wave)); } catch { /* not kept */ } void finishRaid(extracted, died); return; }
     if (waves) { gameOver(); return; }
     if (srv && raidId) { void finishRaid(extracted, died); return; }
     over = true; open = null; inZone = null; drawLoot();
@@ -1943,6 +2060,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       }).catch((err: unknown) => flash(err instanceof Error ? err.message : String(err)));
     } else if (x === "stay") { $("xr-over").hidden = true; }
     else if (x === "quit") { $("xr-over").hidden = true; finish(false); }
+    else if (x === "leaverun") { $("xr-over").hidden = true; finish(true); }
     else if (x === "again") { close(); openExtraction(host, hooks); } else if (x === "leave") hooks.onClose();
   });
 
