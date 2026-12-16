@@ -54,6 +54,8 @@ const TEAM_COL = ["#4aa3ff", "#ff5a4f", "#5fd08a", "#e8c35a", "#b07cff", "#4fd6d
 export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSpec[], obstacles: Obstacle[], hooks: BattleHooks = {}): BattleView {
   injectStyles();
   const b = createBattle(data, specs, obstacles.map((o) => [o.x, o.y]));
+  // one action a turn (rules.apPerTurn 1): every action ends the turn, and the buttons say so
+  const oneAction = data.rules.apPerTurn === 1, apCost = oneAction ? "Ends turn" : "1 AP";
   const root = document.createElement("div");
   root.className = "bt";
   root.innerHTML = `
@@ -75,12 +77,12 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     </div>
     <nav class="bt-actions" id="bt-actions">
       <div class="bt-apbox" id="bt-apbox"></div>
-      <button type="button" data-act="move" title="Move (M)">${SVG.move}<span>Move</span><small>1 AP · ${data.rules.stamina.moveCost}⚡</small></button>
-      <button type="button" data-act="attack" title="Attack (A)">${SVG.attack}<span>Attack</span><small>1 AP · ${data.rules.stamina.attackCost}⚡</small></button>
-      <button type="button" data-act="defend" title="Defend (D)">${SVG.defend}<span>Defend</span><small>1 AP</small></button>
-      <button type="button" data-act="rest" title="Rest (R): get energy back; it takes your whole turn">${SVG.rest}<span>Rest</span><small>Whole turn · +${data.rules.stamina.restGain}⚡</small></button>
-      <button type="button" data-act="items" title="Items (I)">${SVG.items}<span>Items</span><small>1 AP</small></button>
-      <button type="button" data-act="end" class="bt-end" title="End turn (E)">${SVG.end}<span>End turn</span></button>
+      <button type="button" data-act="move" title="Move (M)">${SVG.move}<span>Move</span><small>${apCost} · ${data.rules.stamina.moveCost}⚡</small></button>
+      <button type="button" data-act="attack" title="Attack (A)">${SVG.attack}<span>Attack</span><small>${apCost} · ${data.rules.stamina.attackCost}⚡</small></button>
+      <button type="button" data-act="defend" title="Defend (D)">${SVG.defend}<span>Defend</span><small>${apCost}</small></button>
+      <button type="button" data-act="rest" title="Rest (R): get energy back; it takes your whole turn">${SVG.rest}<span>Rest</span><small>${oneAction ? "Ends turn" : "Whole turn"} · +${data.rules.stamina.restGain}⚡</small></button>
+      <button type="button" data-act="items" title="Items (I)">${SVG.items}<span>Items</span><small>${apCost}</small></button>
+      <button type="button" data-act="end" class="bt-end" title="${oneAction ? "Skip your turn" : "End turn"} (E)">${SVG.end}<span>${oneAction ? "Skip turn" : "End turn"}</span></button>
     </nav>
     <div class="bt-items" id="bt-items" hidden></div>
     <div class="bt-over" id="bt-over" hidden></div>`;
@@ -359,6 +361,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     $("bt-turn").innerHTML = b.winner !== null ? "Battle over" : `<i style="background:${TEAM_COL[cu.team % TEAM_COL.length]}"></i>${mine(cu) ? "Your turn" : `${esc(cu.name)}'s turn`}`;
     const myTurn = mine(cu) && !busy && b.winner === null;
     $("bt-apbox").innerHTML = b.winner !== null ? "<span>Battle over</span>"
+      : mine(cu) && oneAction ? `<span>Your move</span><div class="bt-pips"><i class="on"></i></div>`
       : mine(cu) ? `<span>Action points</span><div class="bt-pips">${Array.from({ length: data.rules.apPerTurn }, (_, i) => `<i class="${i < cu.ap ? "on" : ""}"></i>`).join("")}</div>`
       : `<span class="bt-think"><i></i><i></i><i></i></span><span>${esc(cu.name)} is thinking</span>`;
     $("bt-actions").classList.toggle("wait", !mine(cu) && b.winner === null);
@@ -380,10 +383,10 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     let html = "";
     if (pending.kind === "move") {
       const n = moves(b, cu.id).get(`${pending.to[0]},${pending.to[1]}`)?.length ?? 0;
-      html = `<p><b>Move ${n} tile${n === 1 ? "" : "s"}</b> · 1 AP</p>`;
+      html = `<p><b>Move ${n} tile${n === 1 ? "" : "s"}</b> · ${apCost.toLowerCase()}</p>`;
     } else if (pending.kind === "attack") {
       const t = unit(b, pending.target), p = pending.p;
-      html = `<p><b>${esc(cu.d.abilityLabel)} ${esc(t.name)}</b> · 1 AP${p.tired ? ' · <span class="warn">tired: half damage</span>' : ""}</p>
+      html = `<p><b>${esc(cu.d.abilityLabel)} ${esc(t.name)}</b> · ${apCost.toLowerCase()}</p>
         <p class="bt-prev"><span class="dmg">${p.damage} damage</span>${p.toArmour ? ` <span class="arm">${p.toArmour} to armour</span>` : ""} <span>${p.toHealth} to health</span></p>
         <div class="bt-ghost-bar"><span class="keep" style="width:${p.hpAfter / t.d.maxHealth * 100}%"></span><span class="lose" style="width:${(t.hp - p.hpAfter) / t.d.maxHealth * 100}%"></span></div>
         <p class="bt-prev">${esc(t.name)}: HP ${t.hp} → <b>${p.hpAfter}</b>${t.d.armour ? ` · armour cuts each hit` : ""}${p.lethal ? ' · <b class="dmg">knocks them out</b>' : ""}</p>`;
@@ -391,7 +394,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
       html = `<p><b>Surrender?</b></p><p class="bt-prev">You lose the fight${hooks.stake ? ` and the <b class="dmg">$${hooks.stake.toLocaleString()}</b> on it` : ""}.</p>`;
     } else {
       const def = data.items[pending.code]!, heal = Math.min(def.use?.heal ?? 0, cu.d.maxHealth - cu.hp), st = Math.min(def.use?.stamina ?? 0, cu.d.maxStamina - cu.stamina);
-      html = `<p><b>Use ${esc(def.label)}</b> · 1 AP</p><p class="bt-prev">${heal ? `<span class="heal">+${heal} health</span> (HP ${cu.hp} → ${cu.hp + heal}) ` : ""}${st ? `<span class="arm">+${st} energy</span>` : ""}${!heal && !st ? "No effect now" : ""}</p>`;
+      html = `<p><b>Use ${esc(def.label)}</b> · ${apCost.toLowerCase()}</p><p class="bt-prev">${heal ? `<span class="heal">+${heal} health</span> (HP ${cu.hp} → ${cu.hp + heal}) ` : ""}${st ? `<span class="arm">+${st} energy</span>` : ""}${!heal && !st ? "No effect now" : ""}</p>`;
     }
     confirmEl.innerHTML = `${html}<div class="bt-cbtns"><button type="button" class="bt-ghost" data-c="no">Cancel</button><button type="button" class="${pending.kind === "surrender" ? "bt-red" : "bt-gold"}" data-c="yes">${pending.kind === "surrender" ? "Surrender" : "Confirm"}</button></div>`;
     confirmEl.hidden = false;
@@ -399,7 +402,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
   function drawItems(): void {
     const cu = current(b);
     if (mode !== "items" || busy || !mine(cu)) { itemsEl.hidden = true; return; }
-    itemsEl.innerHTML = `<h4>Use an item <small>1 AP</small></h4><div class="bt-itemlist">${cu.carried.map((c) => {
+    itemsEl.innerHTML = `<h4>Use an item <small>${apCost.toLowerCase()}</small></h4><div class="bt-itemlist">${cu.carried.map((c) => {
       const d = data.items[c.code]!;
       const fxs = [d.use?.heal ? `+${d.use.heal} health` : "", d.use?.stamina ? `+${d.use.stamina} energy` : ""].filter(Boolean).join(", ");
       return `<button type="button" data-item="${esc(c.code)}">${icon(d.icon)}<span><b>${esc(d.label)}</b><small>${fxs} · ×${c.qty}</small></span></button>`;
