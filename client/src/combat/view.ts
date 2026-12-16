@@ -78,7 +78,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
       <button type="button" data-act="move" title="Move (M)">${SVG.move}<span>Move</span><small>1 AP · ${data.rules.stamina.moveCost}⚡</small></button>
       <button type="button" data-act="attack" title="Attack (A)">${SVG.attack}<span>Attack</span><small>1 AP · ${data.rules.stamina.attackCost}⚡</small></button>
       <button type="button" data-act="defend" title="Defend (D)">${SVG.defend}<span>Defend</span><small>1 AP</small></button>
-      <button type="button" data-act="rest" title="Rest (R): get energy back">${SVG.rest}<span>Rest</span><small>1 AP · +${data.rules.stamina.restGain}⚡</small></button>
+      <button type="button" data-act="rest" title="Rest (R): get energy back; it takes your whole turn">${SVG.rest}<span>Rest</span><small>Whole turn · +${data.rules.stamina.restGain}⚡</small></button>
       <button type="button" data-act="items" title="Items (I)">${SVG.items}<span>Items</span><small>1 AP</small></button>
       <button type="button" data-act="end" class="bt-end" title="End turn (E)">${SVG.end}<span>End turn</span></button>
     </nav>
@@ -367,9 +367,9 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
       const a = btn.dataset.act!;
       let ok = myTurn && (a === "end" || cu.ap > 0);
       if (a === "attack") ok &&= cu.attacks < data.rules.attacksPerTurn && cu.stamina >= data.rules.stamina.attackCost;
-      if (a === "rest") ok &&= cu.stamina < cu.d.maxStamina;
+      if (a === "rest") ok &&= cu.stamina < cu.d.maxStamina && cu.ap === data.rules.apPerTurn;   // (resting is the whole turn)
       if (a === "items") ok &&= cu.carried.length > 0;
-      if (a === "move") ok &&= moves(b, cu.id, data.rules.movesPerTurn).size > 0 && cu.stamina >= data.rules.stamina.moveCost;
+      if (a === "move") ok &&= moves(b, cu.id, data.rules.movesPerTurn).size > 0 && cu.stamina >= data.rules.stamina.moveCost && !cu.rested;
       btn.disabled = !ok;
       btn.classList.toggle("on", mode === a);
     }

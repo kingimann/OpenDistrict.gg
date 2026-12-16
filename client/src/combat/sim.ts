@@ -64,7 +64,7 @@ export interface Unit {
   spec: FighterSpec; d: Derived;
   x: number; y: number; facing: number;   // facing: 0..7 on the screen (kian.ts rows), for the picture
   hp: number; stamina: number; armour: number;
-  ap: number; moved: number; attacks: number; defending: boolean; alive: boolean; surrendered: boolean;
+  ap: number; moved: number; rested: boolean; attacks: number; defending: boolean; alive: boolean; surrendered: boolean;
   carried: Array<{ code: string; qty: number }>;
 }
 
@@ -154,7 +154,7 @@ export function createBattle(data: CombatData, specs: FighterSpec[], obstacles: 
       id: s.id, name: s.name, team: s.team, control: s.control, look: s.look, spec: s, d,
       x: s.at[0], y: s.at[1], facing: s.team === 0 ? 3 : 7,
       hp: clamp(Math.round(s.health ?? d.maxHealth), 1, d.maxHealth), stamina: d.maxStamina, armour: d.armour,
-      ap: 0, moved: 0, attacks: 0, defending: false, alive: true, surrendered: false, carried: s.carried.filter((c) => c.qty > 0 && data.items[c.code]?.use).map((c) => ({ ...c })),
+      ap: 0, moved: 0, rested: false, attacks: 0, defending: false, alive: true, surrendered: false, carried: s.carried.filter((c) => c.qty > 0 && data.items[c.code]?.use).map((c) => ({ ...c })),
     };
   });
   for (const u of units) blocked[u.y * size + u.x] = false;   // never a unit standing in a wall
@@ -180,6 +180,7 @@ function startTurn(b: Battle, data: CombatData): void {
   u.ap = data.rules.apPerTurn;
   u.attacks = 0;
   u.moved = 0;
+  u.rested = false;
   u.defending = false;   // defending lasts until the unit's own next turn
   u.stamina = Math.min(u.d.maxStamina, u.stamina + data.rules.stamina.regenPerTurn);
 }
@@ -192,7 +193,7 @@ function startTurn(b: Battle, data: CombatData): void {
 export function moves(b: Battle, id: string, limit = Infinity): Map<string, Array<[number, number]>> {
   const u = unit(b, id);
   const out = new Map<string, Array<[number, number]>>();
-  if (u.moved >= limit) return out;
+  if (u.moved >= limit || (limit !== Infinity && u.rested)) return out;   // (no walking after resting this turn)
   const seen = new Map<string, number>([[`${u.x},${u.y}`, 0]]);
   let frontier: Array<{ x: number; y: number; path: Array<[number, number]> }> = [{ x: u.x, y: u.y, path: [] }];
   for (let step = 1; step <= u.d.move && frontier.length; step++) {
@@ -276,12 +277,18 @@ export function check(b: Battle, data: CombatData, a: Action): string | null {
   if (u.ap < 1) return "no action points left";
   if (a.type === "move") {
     if (u.moved >= data.rules.movesPerTurn) return "already moved this turn";
+    if (u.rested) return "you rested this turn: no moving";
     if (u.stamina < data.rules.stamina.moveCost) return "not enough energy to move: rest first";
     if (!moves(b, u.id).has(`${a.to[0]},${a.to[1]}`)) return "cannot move there";
   } else if (a.type === "attack") {
     if (u.attacks >= data.rules.attacksPerTurn) return "already attacked this turn";
     if (u.stamina < data.rules.stamina.attackCost) return "not enough energy to attack: rest first";
     if (!targets(b, u.id).some((t) => t.id === a.target)) return "no target there";
+  } else if (a.type === "rest") {
+    // resting takes the whole turn (owner, 2026-12-16): not after moving, attacking, defending or an item, and it ends
+    // the turn
+    if (u.moved > 0) return "you moved this turn: no resting";
+    if (u.ap < data.rules.apPerTurn) return "resting takes your whole turn";
   } else if (a.type === "item") {
     if (!u.carried.some((c) => c.code === a.code && c.qty > 0)) return "not carrying that";
   }
@@ -331,7 +338,7 @@ export function apply(b: Battle, data: CombatData, a: Action): BattleEvent[] {
   } else if (a.type === "rest") {
     const got = Math.min(data.rules.stamina.restGain, u.d.maxStamina - u.stamina);
     u.stamina += got;
-    u.ap -= 1;
+    u.ap = 0; u.rested = true;   // (the turn ends below)
     ev.push({ t: "rest", unit: u.id, energy: got });
     b.log.push(`${says(u, "catches", "catch")} ${u.name === "You" ? "your" : "their"} breath: +${got} energy.`);
   } else if (a.type === "defend") {

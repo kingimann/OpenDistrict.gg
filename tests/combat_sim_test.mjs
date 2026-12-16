@@ -68,11 +68,24 @@ ok([sim.check(b, data, { type: 'attack', unit: 'a', target: 'b' }), sim.check(b,
 sim.unit(b, 'a').stamina = E.moveCost - 1;
 ok(sim.check(b, data, { type: 'move', unit: 'a', to: [3, 4] }), 'not enough energy to move: rest first', 'too tired to walk');
 sim.apply(b, data, { type: 'rest', unit: 'a' });
-ok(sim.unit(b, 'a').stamina, E.moveCost - 1 + E.restGain, 'Rest gives energy back');
+ok(sim.unit(b, 'a').stamina, E.moveCost - 1 + E.restGain, 'Rest gives energy back (the next turn adds its own)');
 b = mk({ at: [3, 3] }, { at: [4, 3] });
 let blows = 0;
 for (let k = 0; k < 20; k++) { const u = sim.current(b); if (u.id === 'a') { if (!sim.check(b, data, { type: 'attack', unit: 'a', target: 'b' })) { sim.apply(b, data, { type: 'attack', unit: 'a', target: 'b' }); blows++; } else sim.apply(b, data, { type: 'end', unit: 'a' }); } else sim.apply(b, data, { type: 'end', unit: 'b' }); if (b.winner !== null) break; }
 ok(blows < 10, true, `no spamming: without resting, ${blows} blows in 10 turns`);
+// a turn has a move or a rest, not both
+b = mk({ at: [3, 3] }, { at: [6, 6] }); sim.unit(b, 'a').stamina = 20;
+sim.apply(b, data, { type: 'move', unit: 'a', to: [3, 4] });
+ok(sim.check(b, data, { type: 'rest', unit: 'a' }), 'you moved this turn: no resting', 'no resting after a move');
+b = mk({ at: [3, 3] }, { at: [6, 6] }); sim.unit(b, 'a').stamina = 20;
+const re = sim.apply(b, data, { type: 'rest', unit: 'a' });
+ok([re.map((e) => e.t), sim.current(b).id], [['rest', 'turn'], 'b'], 'resting ends the turn');
+b = mk({ at: [3, 3] }, { at: [4, 3] }); sim.unit(b, 'a').stamina = 40;
+sim.apply(b, data, { type: 'defend', unit: 'a' });
+ok(sim.check(b, data, { type: 'rest', unit: 'a' }), 'resting takes your whole turn', 'no resting after defending');
+b = mk({ at: [3, 3] }, { at: [4, 3] }); sim.unit(b, 'a').stamina = 40;
+sim.apply(b, data, { type: 'attack', unit: 'a', target: 'b' });
+ok(sim.check(b, data, { type: 'rest', unit: 'a' }), 'resting takes your whole turn', 'no resting after attacking');
 // the NPC rests when it is out of breath next to someone
 b = mk({ at: [3, 3] }, { at: [4, 3] });
 while (sim.current(b).id !== 'b') sim.apply(b, data, { type: 'end', unit: sim.current(b).id });
