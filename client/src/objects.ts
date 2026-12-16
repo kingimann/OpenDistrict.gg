@@ -116,5 +116,5 @@ export function drawObject(ctx: CanvasRenderingContext2D, id: string, x: number,
 
 // Every picture of the objects for a place, started loading (so a scene opens with them ready).
 export function preloadObjects(place: string): void {
-  for (const id of objectIds(place)) if (!id.startsWith("city.") && !id.startsWith("props.rs_")) picture(defs![id]!);   // (not the packs: 160+ pictures)
+  for (const id of objectIds(place)) if (!id.startsWith("city.") && !id.startsWith("props.rs_") && !id.startsWith("district.")) picture(defs![id]!);   // (not the packs: 160+ pictures)
 }
