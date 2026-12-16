@@ -45,7 +45,7 @@ async function main(): Promise<void> {
   const sandbox = new URLSearchParams(location.search).get("test") === "1";   // (the test zone: everything bought, waves when asked)
   // signed in (and not the test zone): a real run with your own inventory (088); a guest plays with the run's own cash
   // the test zone: the same inventory, its own copy in the page (never the account's)
-  const server = sandbox ? await mockRaidServer(name).catch(() => null) : Api.signedIn() ? raidServer(name, level, "waves") : null;
+  const server = sandbox ? await mockRaidServer(name).catch(() => null) : Api.signedIn() ? raidServer(name, level, "waves") : await mockRaidServer(name, { practice: false }).catch(() => null);   // (a guest: the same inventory, kept for the run only)
   // co-op: your party's room (joinroom.ts)
   const mp = await joinRoom("zombies", { id: myId, name: name === "You" ? "Survivor" : name }, sandbox);
   const lobby = (): void => { location.href = new URL("zombies.html", document.baseURI).href; };

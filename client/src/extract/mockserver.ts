@@ -22,10 +22,14 @@ const LOOT: Record<string, string[]> = {
   zombie: ["wallet", "watch", "ammo_9mm", "bandage", "work_gloves"],
 };
 
-export async function mockRaidServer(name: string): Promise<RaidServer> {
+// opts.practice (the test zone, the default): everything unlocked, $99,999. Otherwise a guest's run (owner: "make the
+// inventory the same everywhere"): the same inventory as signed in, starting dressed with a backpack, a little first
+// aid and no cash; mode "raid" for extraction (a clock, nothing kept at the end), "waves" for zombie mode.
+export async function mockRaidServer(name: string, opts: { practice?: boolean; mode?: "waves" | "raid" } = {}): Promise<RaidServer> {
+  const practice = opts.practice ?? true, mode = opts.mode ?? "waves";
   const kinds: Kind[] = await (await fetch(new URL("data/item-kinds.json", document.baseURI).href)).json() as Kind[];
   const K = new Map(kinds.map((k) => [k.code, k]));
-  let nextId = 10, cash = 99999, shown: number | null = null, view: InvView | null = null, ending = false;
+  let nextId = 10, cash = practice ? 99999 : 0, shown: number | null = null, view: InvView | null = null, ending = false;
   const me: Box = { id: 1, label: "You", kind: "player", items: [], cols: 6, rows: 5 };
   const boxes = new Map<number, Box>([[1, me]]);
   const dims = (code: string): [number, number] => { const k = K.get(code); return [k?.w ?? 1, k?.h ?? 1]; };
@@ -62,9 +66,14 @@ export async function mockRaidServer(name: string): Promise<RaidServer> {
     return true;
   }
   // the start: dressed, a large backpack, the pistol in hand, every weapon, ammo and medicine
-  me.items.push(item(-2, "hoodie"), item(-3, "jeans"), item(-4, "sneakers"), item(-5, "large_backpack"), item(-6, "pistol"), item(-7, "baseball_bat"));   // (the bat as the secondary: X swaps)
-  give("ammo_9mm", 300); give("bandage", 5); give("first_aid", 5); give("energy_bar", 5); give("water", 3);
-  give("pipe", 1); give("brass_knuckles", 1);
+  if (practice) {
+    me.items.push(item(-2, "hoodie"), item(-3, "jeans"), item(-4, "sneakers"), item(-5, "large_backpack"), item(-6, "pistol"), item(-7, "baseball_bat"));   // (the bat as the secondary: X swaps)
+    give("ammo_9mm", 300); give("bandage", 5); give("first_aid", 5); give("energy_bar", 5); give("water", 3);
+    give("pipe", 1); give("brass_knuckles", 1);
+  } else {
+    me.items.push(item(-2, "hoodie"), item(-3, "jeans"), item(-4, "sneakers"), item(-5, "large_backpack"));
+    give("bandage", 2); give("water", 1);
+  }
   const weight = (): number => me.items.reduce((t, i) => t + (K.get(i.kind)?.weightG ?? 0) * i.qty, 0);
   const asInv = (b: Box): Inventory => b.kind === "player"
     ? { id: b.id, kind: "player", label: b.label, slots: 30, carryG: 30000, weightG: weight(), speed: Math.max(0.6, Math.min(1, 1 - Math.max(0, weight() / 30000 - 0.5) * 0.8)), items: b.items, store: null,
@@ -149,7 +158,7 @@ export async function mockRaidServer(name: string): Promise<RaidServer> {
   const kg = (g: number): string => `${(g / 1000).toFixed(1).replace(/\.0$/, "")} kg`;
   const shop: ShopGood[] = SHOP.map(([code, price, qty]) => ({ code, label: K.get(code)?.label ?? code, icon: K.get(code)?.icon ?? "", price, qty }));
   const server: RaidServer & { give(n: number): void } = {
-    mode: "waves",
+    mode,
     give: (n) => { cash += n; },
     start: async (): Promise<RaidStart> => {
       const kindsBySpot = ["crate", "locker", "bag", "safe", "crate", "bag", "locker", "toolbox", "toolbox", "crate", "crate", "locker", "bag", "toolbox", "safe", "crate", "bag", "locker",
@@ -159,7 +168,7 @@ export async function mockRaidServer(name: string): Promise<RaidServer> {
         boxes.set(id, b);
         return { inv: id, n: i + 1, kind, label: b.label, count: b.items.length };
       });
-      return { raid: 1, seed: Math.floor(Math.random() * 1e6), left: 99999, stashes, mode: "waves", cash, shop, builds: { wood: 90, metal: 260, spikes: 140 } };
+      return { raid: 1, seed: Math.floor(Math.random() * 1e6), left: mode === "raid" ? 360 : 99999, stashes, mode, cash, shop, builds: { wood: 90, metal: 260, spikes: 140 } };
     },
     open: (id) => inv.open(id === undefined ? undefined : { inv: id }),
     close: () => inv.close(),
@@ -167,8 +176,8 @@ export async function mockRaidServer(name: string): Promise<RaidServer> {
     speed: () => view?.me.speed ?? 1,
     carry: () => (view ? `${kg(view.me.weightG)} / ${kg(view.me.carryG ?? 0)}` : "…"),
     onStash: (f) => { stashWatch.push(f); },
-    end: async (_id, out): Promise<RaidEnd> => { ending = true; return { state: out ? "done" : "dead", finds: [], line: out ? "You left the test zone." : "You were overrun. (The test zone keeps nothing: it starts afresh next time.)" }; },
-    cash: async () => ({ line: "Test zone: nothing is kept.", cash }),
+    end: async (_id, out): Promise<RaidEnd> => { ending = true; return { state: out ? "done" : "dead", finds: [], line: !practice ? (out ? "You got out. Guests keep nothing: sign in to keep what you find." : "You did not make it. Sign in to play for real.") : out ? "You left the test zone." : "You were overrun. (The test zone keeps nothing: it starts afresh next time.)" }; },
+    cash: async () => ({ line: practice ? "Test zone: nothing is kept." : "Guests keep nothing: sign in to keep what you find.", cash }),
     body: async () => {
       const id = nextId++, items = Math.random() < 0.6 ? roll("zombie", 1 + Math.floor(Math.random() * 2)) : [];
       boxes.set(id, { id, label: "Body", kind: "raid", items, cols: 4, rows: 1 });
