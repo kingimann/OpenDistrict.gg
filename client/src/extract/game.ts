@@ -365,6 +365,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // ---- you and the zombies
   let hp = ME_HP, punchT = -9, kickT = -9, kickRow = 2, hurtT = -9, deadT = 0;
   let meAct: { clip: string; t0: number; fps: number; frames: number; row: number } | null = null;
+  // standing still while an attack plays (owner: "he slides when he punches and kicks ... while running or walking"):
+  // the punch, kick, swings and the pistol are drawn standing, so you stop for most of the move, then carry on
+  let rootUntil = 0;
+  const ROOT = { punch: 0.42, kick: 0.62, swing: 0.62, fire: 0.3, bash: 0.55 };
   // the clothes' wear on your figure (wear.ts): a raid shows the condition of what you wear (the server's); zombie mode
   // keeps its own, a little worse with every shove and dirtier wave by wave
   const runWear = { shirt: 0, pants: 0, shoes: 0, dirt: 0 };
@@ -626,7 +630,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (keys.has("a") || keys.has("arrowleft")) sx -= 1;
     if (keys.has("d") || keys.has("arrowright")) sx += 1;
     if (stick.on) { sx = stick.x; sy = stick.y; }
-    if (hp <= 0 || performance.now() / 1000 - kickT < KICK.still) { sx = 0; sy = 0; }
+    if (hp <= 0 || performance.now() / 1000 < rootUntil) { sx = 0; sy = 0; }   // (an attack plays in place: no sliding)
     // shoved: the push carries you (and slides along what you hit)
     if (kb.t > 0) {
       const f = Math.min(dt, kb.t) / 0.25;
@@ -641,7 +645,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (me.walking) {
       if (open) closeLoot();   // walking off closes the stash
       if (searching) searching = null;
-      if (meAct && (meAct.clip === "search" || meAct.clip === "bandage" || meAct.clip === "drink")) meAct = null;
+      if (meAct && (meAct.clip === "search" || meAct.clip === "bandage" || meAct.clip === "drink" || meAct.clip === "pistolreload" || meAct.clip === "shoved")) meAct = null;
       if (srv?.isOpen()) srv.close();
       const nx = sx / Math.max(1, m), ny = sy / Math.max(1, m);
       let tx = nx + ny * 2, ty = -nx + ny * 2;   // the same speed in every screen direction (screen x: tx - ty; y: (tx + ty) / 2)
@@ -798,12 +802,12 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     // a zombie right there: the butt of the gun
     const close = zs.find((z) => z.state !== "dead" && Math.hypot(z.x - me.x, z.y - me.y) < GUN.bashReach + ZZ.r && ((z.x - me.x) * gx + (z.y - me.y) * gy) > 0.2);
     if (close) {
-      lastShot = now; act("pistolbash", 12); play("click");
+      lastShot = now; act("pistolbash", 12); play("click"); rootUntil = now + ROOT.bash; me.walking = false;
       setTimeout(() => { if (close.state !== "dead" && Math.hypot(close.x - me.x, close.y - me.y) < GUN.bashReach + ZZ.r + 0.3) { hitZed(close, GUN.bash, 1.4, 0.6, "#ffd27a"); play("coin"); } }, 4 / 12 * 1000);
       return;
     }
     if (mag <= 0) { reload(); return; }
-    mag--; lastShot = now; act("pistolfire", 16); play("shot");
+    mag--; lastShot = now; act("pistolfire", 16); play("shot"); rootUntil = now + ROOT.fire; me.walking = false;
     // the first zombie in line (within the aim help), unless something solid is in the way first
     let best: Zed | null = null, bt = GUN.range;
     for (const z of zs) {
@@ -1071,9 +1075,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const r = dir8(aim[0] - aim[1], (aim[0] + aim[1]) / 2); if (r !== null) me.row = r;
     face = me.row;
     const swing = kind === "punch" && weapon.id !== "fists" && weapon.id !== "knuckles" && spr?.clips?.[weapon.id === "pipe" ? "pipeswing" : "batswing"] ? (weapon.id === "pipe" ? "pipeswing" : "batswing") : null;
-    if (kind === "kick") { kickT = now; kickRow = me.row; }   // (all 8 directions, like the punch)
-    else if (swing) { act(swing, 12); punchT = now - 1; }
-    else punchT = now;
+    if (kind === "kick") { kickT = now; kickRow = me.row; rootUntil = now + ROOT.kick; }   // (all 8 directions, like the punch)
+    else if (swing) { act(swing, 12); punchT = now - 1; rootUntil = now + ROOT.swing; }
+    else { punchT = now; rootUntil = now + ROOT.punch; }
+    me.walking = false; me.sprinting = false;
     const impact = swing ? 4 / 12 : A.impact;
     if (searching) searching = null;
     play("click");
