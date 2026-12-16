@@ -525,7 +525,18 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
         refresh();
         await sleep(anim ? CLIP_INFO.surrender.frames / CLIP_INFO.surrender.fps * 1000 + 250 : 700);
       } else if (e.t === "over") {
-        await sleep(400);
+        // the results: the winners still standing celebrate, any loser still standing hangs his head (when the body
+        // has the art); the knocked out and those who gave up keep their poses. Held under the end screen.
+        await sleep(350);
+        const t0 = performance.now();
+        let anim = false;
+        for (const u of b.units) {
+          const l = looks.get(u.id)!;
+          if (!u.alive || u.surrendered) continue;
+          const kind = u.team === e.winner ? "victory" : "defeat";
+          if (l.spr?.clips?.[kind]) { l.clip = { kind, t0 }; anim = true; }
+        }
+        await sleep(anim ? CLIP_INFO.victory.frames / CLIP_INFO.victory.fps * 1000 + 300 : 400);
       }
     }
   }

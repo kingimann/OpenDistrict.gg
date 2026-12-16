@@ -150,7 +150,8 @@ export class Kian {
 // the feet at (147, 236.9), at the walk's scale. Drawn straight from the sheet (no frame canvases: 168 frames a body).
 // Hurt (owner, 2026-12-16, "Male-Hurt"): 8 frames at 15 fps when a blow lands and the fighter stays up.
 export const CLIP_INFO = { punch: { frames: 9, impact: 4, fps: 12 }, death: { frames: 12, impact: 11, fps: 12 }, hurt: { frames: 8, impact: 2, fps: 15 },
-  surrender: { frames: 9, impact: 8, fps: 12 } } as const;   // (owner, 2026-12-16, "Male-Surrender": hands up, held)
+  surrender: { frames: 9, impact: 8, fps: 12 },   // (owner, 2026-12-16, "Male-Surrender": hands up, held)
+  victory: { frames: 9, impact: 8, fps: 10 }, defeat: { frames: 9, impact: 8, fps: 10 } } as const;   // ("Male-Results", held)
 export const CLIP_FPS = 12;   // (punch and death; each clip has its own in CLIP_INFO)
 export type CombatClip = keyof typeof CLIP_INFO;
 const C8_CELL = 294, C8_FEET_X = 147, C8_FEET_Y = 236.9;
@@ -202,12 +203,10 @@ export async function sprites(look: KianLook, h: number, frames = 8): Promise<Sp
     }
     {
       const body = look.body === 1 ? "female" : "male";
-      const [punch, death, hurt, surrender] = await Promise.all([loadClip(body, "punch"), loadClip(body, "death"), loadClip(body, "hurt"), loadClip(body, "surrender")]);
+      const names: CombatClip[] = ["punch", "death", "hurt", "surrender", "victory", "defeat"];
+      const got = await Promise.all(names.map((n) => loadClip(body, n)));
       out.clips = {};
-      if (punch) out.clips.punch = punch;
-      if (death) out.clips.death = death;
-      if (hurt) out.clips.hurt = hurt;
-      if (surrender) out.clips.surrender = surrender;
+      names.forEach((n, i) => { if (got[i]) out.clips![n] = got[i]!; });
       const a = await loadWalk8(body).catch(() => null);
       if (a) {
         // the same scale and feet as the snaps: feet (FEET_Y - box top) down an h-tall picture, centred

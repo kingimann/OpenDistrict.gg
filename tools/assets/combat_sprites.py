@@ -4,7 +4,7 @@
 The supplied cells are 448 x 448 with the feet at (224, 361), at the walk art's scale (tools/assets/fullbody_walk.py),
 8 rows (S, SE, E, NE, N, NW, W, SW). They are scaled like the walk (168/256): cells 294 x 294, feet at (147, 236.9).
 Punch: 9 frames (impact on frame 4). Death: 12 frames, Death-A then Death-B, one sheet here. Hurt (Male-Hurt):
-8 frames at 15 fps. Surrender (Male-Surrender): 9 frames, hands up, held. Each clip is converted when its sheets are in the folder given.
+8 frames at 15 fps. Surrender (Male-Surrender): 9 frames, hands up, held. Victory and Defeat (Male-Results): 9 frames at 10 fps, held. Each clip is converted when its sheets are in the folder given.
 Usage: combat_sprites.py <folder> male""" 
 import sys
 from PIL import Image
@@ -20,7 +20,8 @@ def sheet(files_cols, frames):
         x += CELL * cols
     return full
 import os
-for name, parts, frames in (("punch", [("Punch.png", 9)], 9), ("death", [("Death-A.png", 6), ("Death-B.png", 6)], 12), ("hurt", [("Hurt.png", 8)], 8), ("surrender", [("Surrender.png", 9)], 9)):
+for name, parts, frames in (("punch", [("Punch.png", 9)], 9), ("death", [("Death-A.png", 6), ("Death-B.png", 6)], 12), ("hurt", [("Hurt.png", 8)], 8), ("surrender", [("Surrender.png", 9)], 9),
+                           ("victory", [("Victory.png", 9)], 9), ("defeat", [("Defeat.png", 9)], 9)):
     if not all(os.path.exists(f"{src}/{f}") for f, _ in parts):
         continue
     im = sheet(parts, frames)
