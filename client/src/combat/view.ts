@@ -9,7 +9,7 @@ import { ICON } from "../inventory.js";
 import { play } from "../sound.js";
 import {
   type Battle, type BattleEvent, type CombatData, type FighterSpec, type Unit, type Action, type Preview,
-  createBattle, current, moves, targets, preview, apply, check, unit, facingOf, STAT_KEYS, STAT_LABEL,
+  createBattle, current, moves, targets, preview, pushPreview, apply, check, unit, facingOf, dist, STAT_KEYS, STAT_LABEL,
 } from "./sim.js";
 import { decide } from "./ai.js";
 
@@ -22,7 +22,7 @@ export interface BattleHooks {
 }
 export interface BattleView { close(): void; battle(): Battle }
 
-type Mode = "idle" | "move" | "attack" | "items";
+type Mode = "idle" | "move" | "attack" | "push" | "items";
 interface Float { x: number; y: number; text: string; col: string; t0: number; big: boolean; lift: number }
 interface Look { x: number; y: number; walking: boolean; walked: number; lunge: number; shake: number; fall: number; spr: Sprites | null;
   clip: { kind: CombatClip; t0: number } | null }   // a combat clip playing (the punch, the fall), when the body has the art
@@ -46,6 +46,7 @@ const SVG = {
   items: svg("M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2M12 11v6M9 14h6"),
   end: svg("M5 12h12M13 6l6 6-6 6"),
   rest: svg("M4 18h16M6 18v-4a6 6 0 0 1 12 0v4M14 4h4l-4 4h4"),
+  push: svg("M4 12h9M10 8l4 4-4 4M17 5v14M20 7v10"),
   flag: svg("M5 21V4M5 4h11l-2 4 2 4H5"),
 };
 const WALL = 1.5;   // the back walls' height, in tiles
@@ -79,6 +80,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
       <div class="bt-apbox" id="bt-apbox"></div>
       <button type="button" data-act="move" title="Move (M)">${SVG.move}<span>Move</span><small>${apCost} · ${data.rules.stamina.moveCost}⚡</small></button>
       <button type="button" data-act="attack" title="Attack (A)">${SVG.attack}<span>Attack</span><small>${apCost} · ${data.rules.stamina.attackCost}⚡</small></button>
+      ${data.rules.push ? `<button type="button" data-act="push" title="Push (P): shove someone next to you one tile back">${SVG.push}<span>Push</span><small>${apCost} · ${data.rules.push.cost}⚡</small></button>` : ""}
       <button type="button" data-act="defend" title="Defend (D)">${SVG.defend}<span>Defend</span><small>${apCost}</small></button>
       <button type="button" data-act="rest" title="Rest (R): get energy back; it takes your whole turn">${SVG.rest}<span>Rest</span><small>${oneAction ? "Ends turn" : "Whole turn"} · +${data.rules.stamina.restGain}⚡</small></button>
       <button type="button" data-act="items" title="Items (I)">${SVG.items}<span>Items</span><small>${apCost}</small></button>
@@ -101,7 +103,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
   const mine = (u: Unit): boolean => u.control === "player";
   const myTeam = (): number => b.units.find(mine)?.team ?? 0;
   let mode: Mode = "idle", selected = (b.units.find(mine) ?? b.units[0]!).id, busy = false, alive = true;
-  let pending: { kind: "move"; to: [number, number] } | { kind: "attack"; target: string; p: Preview } | { kind: "item"; code: string } | { kind: "surrender" } | null = null;
+  let pending: { kind: "move"; to: [number, number] } | { kind: "attack"; target: string; p: Preview } | { kind: "item"; code: string } | { kind: "surrender" } | { kind: "push"; target: string } | null = null;
   let hover: [number, number] | null = null;
   const floats: Float[] = [];
   let W = 0, H = 0, dpr = 1, TW = 64, TH = 32, ZH = 34, OX = 0, OY = 0, raf = 0;
@@ -146,6 +148,11 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
 
   // ---- drawing
   const moveSet = (): Map<string, Array<[number, number]>> => (mode === "move" && !busy && mine(current(b)) && current(b).ap > 0 && current(b).stamina >= data.rules.stamina.moveCost ? moves(b, current(b).id, data.rules.movesPerTurn) : new Map());
+  const pushSet = (): Unit[] => {
+    const cu = current(b);
+    if (mode !== "push" || busy || !mine(cu) || cu.ap <= 0 || !data.rules.push || cu.stamina < data.rules.push.cost) return [];
+    return b.units.filter((t) => t.alive && t.team !== cu.team && dist(cu.x, cu.y, t.x, t.y) === 1);
+  };
   const attackSet = (): Unit[] => (mode === "attack" && !busy && mine(current(b)) && current(b).ap > 0 && current(b).attacks < data.rules.attacksPerTurn && current(b).stamina >= data.rules.stamina.attackCost ? targets(b, current(b).id) : []);
   function tile(x: number, y: number, fill: string, stroke?: string, inset = 0.04): void {
     poly(ctx, [P(x + inset, y + inset), P(x + 1 - inset, y + inset), P(x + 1 - inset, y + 1 - inset), P(x + inset, y + 1 - inset)]);
@@ -185,6 +192,17 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     const ms = moveSet();
     for (const k of ms.keys()) { const [x, y] = k.split(",").map(Number) as [number, number]; tile(x, y, "rgba(64,140,255,.32)", "rgba(120,180,255,.85)"); }
     for (const t of attackSet()) tile(t.x, t.y, `rgba(255,70,60,${0.3 + 0.15 * Math.sin(now / 200)})`, "rgba(255,120,110,.95)");
+    for (const t of pushSet()) {
+      tile(t.x, t.y, `rgba(255,150,40,${0.3 + 0.15 * Math.sin(now / 200)})`, "rgba(255,190,110,.95)");
+      // where they would go: an arrow to the next tile back, or a red X where they would slam
+      const pp = pushPreview(b, data, current(b).id, t.id);
+      if (pp.to) tile(pp.to[0], pp.to[1], "rgba(255,150,40,.15)", "rgba(255,190,110,.6)", 0.2);
+    }
+    if (pending?.kind === "push") {
+      const t = unit(b, pending.target), pp = pushPreview(b, data, current(b).id, t.id);
+      tile(t.x, t.y, "rgba(255,150,40,.5)", "#fff");
+      if (pp.to) tile(pp.to[0], pp.to[1], "rgba(255,190,110,.45)", "#fff", 0.12);
+    }
     const cu = current(b);
     if (b.winner === null) tile(cu.x, cu.y, "rgba(0,0,0,0)", `rgba(232,207,122,${0.55 + 0.35 * Math.sin(now / 260)})`, 0.08);
     const sel = b.units.find((u) => u.id === selected);
@@ -375,6 +393,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
       const a = btn.dataset.act!;
       let ok = myTurn && (a === "end" || cu.ap > 0);
       if (a === "attack") ok &&= cu.attacks < data.rules.attacksPerTurn && cu.stamina >= data.rules.stamina.attackCost;
+      if (a === "push") ok &&= !!data.rules.push && cu.stamina >= (data.rules.push?.cost ?? 0) && b.units.some((t) => t.alive && t.team !== cu.team && dist(cu.x, cu.y, t.x, t.y) === 1);
       if (a === "rest") ok &&= cu.stamina < cu.d.maxStamina && cu.ap === data.rules.apPerTurn;   // (resting is the whole turn)
       if (a === "items") ok &&= cu.carried.length > 0;
       if (a === "move") ok &&= moves(b, cu.id, data.rules.movesPerTurn).size > 0 && cu.stamina >= data.rules.stamina.moveCost && !cu.rested;
@@ -395,6 +414,10 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
         <p class="bt-prev"><span class="dmg">${p.damage} damage</span>${p.toArmour ? ` <span class="arm">${p.toArmour} to armour</span>` : ""} <span>${p.toHealth} to health</span></p>
         <div class="bt-ghost-bar"><span class="keep" style="width:${p.hpAfter / t.d.maxHealth * 100}%"></span><span class="lose" style="width:${(t.hp - p.hpAfter) / t.d.maxHealth * 100}%"></span></div>
         <p class="bt-prev">${esc(t.name)}: HP ${t.hp} → <b>${p.hpAfter}</b>${t.d.armour ? ` · armour cuts each hit` : ""}${p.lethal ? ' · <b class="dmg">knocks them out</b>' : ""}</p>`;
+    } else if (pending.kind === "push") {
+      const t = unit(b, pending.target), pp = pushPreview(b, data, cu.id, t.id);
+      html = `<p><b>Push ${esc(t.name)}</b> · ${apCost.toLowerCase()} · ${data.rules.push?.cost ?? 0}⚡</p>
+        <p class="bt-prev">${pp.to ? "Back one tile, out of your reach." : `Into ${esc(pp.into)}: <span class="dmg">${pp.slam} damage</span> (HP ${t.hp} → ${Math.max(0, t.hp - pp.slam)})${pp.lethal ? ' · <b class="dmg">knocks them out</b>' : ""}`}</p>`;
     } else if (pending.kind === "surrender") {
       html = `<p><b>Surrender?</b></p><p class="bt-prev">You lose the fight${hooks.stake ? ` and the <b class="dmg">$${hooks.stake.toLocaleString()}</b> on it` : ""}.</p>`;
     } else {
@@ -422,6 +445,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     pending = null;
     if (mine(current(b))) selected = current(b).id;
     if (mode === "attack" && !targets(b, current(b).id).length) banner_("No one in reach: move closer first", 1400);
+    if (mode === "push" && !pushSet().length) banner_("Get next to someone to push them", 1400);
     refresh();
   }
   async function act(a: Action): Promise<void> {
@@ -498,6 +522,33 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
           float(t, "KO", "#ffffff", true);
         }
         await sleep(250);
+      } else if (e.t === "push") {
+        const u = unit(b, e.unit), t = unit(b, e.target), lu = looks.get(u.id)!, lt = looks.get(t.id)!;
+        // (no push art yet: the punch clip when the body has it, else a lunge; the one pushed slides back a tile)
+        const clip = !!lu.spr?.clips?.punch;
+        if (clip) { lu.clip = { kind: "punch", t0: performance.now() }; await sleep(CLIP_INFO.punch.impact / CLIP_FPS * 1000); }
+        else await tween(160, (k) => { lu.lunge = k; });
+        play(e.to ? "click" : "no");
+        if (e.to) {
+          const sx = lt.x, sy = lt.y, [tx, ty] = e.to;
+          await tween(260, (k) => { const q = 1 - (1 - k) * (1 - k); lt.x = sx + (tx - sx) * q; lt.y = sy + (ty - sy) * q; lu.lunge = clip ? 0 : 1 - k; });
+          lt.x = tx; lt.y = ty;
+          float(t, "Pushed", "#ffc27a", false);
+        } else {
+          lt.shake = 1;
+          float(t, `-${e.slam}`, "#ff6b5e", true);
+          float(t, "Slammed", "#ffc27a", false, 120);
+          await tween(260, (k) => { lt.shake = 1 - k; lu.lunge = clip ? 0 : 1 - k; });
+          lt.shake = 0;
+          if (e.killed) {
+            if (lt.spr?.clips?.death) { lt.clip = { kind: "death", t0: performance.now() }; await sleep(CLIP_INFO.death.frames / CLIP_INFO.death.fps * 1000); }
+            else await tween(500, (k) => { lt.fall = k; });
+            float(t, "KO", "#ffffff", true);
+          }
+        }
+        lu.lunge = 0;
+        refresh();
+        await sleep(clip ? 350 : 200);
       } else if (e.t === "rest") {
         play("ok");
         float(unit(b, e.unit), `+${e.energy} energy`, "#ecc865", true);
@@ -590,6 +641,13 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
         pending = { kind: "attack", target: tg.id, p: preview(b, data, cu.id, tg.id) }; selected = tg.id; refresh(); return;
       }
     }
+    if (my && mode === "push") {
+      const tg = who ?? (t ? b.units.find((u) => u.alive && u.x === t[0] && u.y === t[1]) : undefined);
+      if (tg && pushSet().some((x) => x.id === tg.id)) {
+        if (pending?.kind === "push" && pending.target === tg.id) { void act({ type: "push", unit: cu.id, target: tg.id }); return; }
+        pending = { kind: "push", target: tg.id }; selected = tg.id; refresh(); return;
+      }
+    }
     if (my && mode === "move" && t && !who) {
       // one tile a move: the blue tile is the preview, one tap walks there
       if (moves(b, cu.id, data.rules.movesPerTurn).has(`${t[0]},${t[1]}`)) { void act({ type: "move", unit: cu.id, to: t }); return; }
@@ -637,6 +695,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     const cu = current(b), p = pending;
     if (c === "no") { pending = null; play("close"); refresh(); return; }
     if (p.kind === "surrender") { const me = b.units.find(mine); if (me) void act({ type: "surrender", unit: me.id }); return; }
+    if (p.kind === "push") { void act({ type: "push", unit: cu.id, target: p.target }); return; }
     if (p.kind === "move") void act({ type: "move", unit: cu.id, to: p.to });
     else if (p.kind === "attack") void act({ type: "attack", unit: cu.id, target: p.target });
     else void act({ type: "item", unit: cu.id, code: p.code });
@@ -675,7 +734,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     if (e.key === "Escape") { pending = null; mode = "idle"; refresh(); return; }
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
     if (e.key === "Enter" && pending && !confirmEl.hidden) { confirmEl.querySelector<HTMLButtonElement>('[data-c="yes"]')?.click(); return; }
-    const k = ({ m: "move", a: "attack", d: "defend", r: "rest", i: "items", e: "end" } as Record<string, string>)[e.key.toLowerCase()];
+    const k = ({ m: "move", a: "attack", p: "push", d: "defend", r: "rest", i: "items", e: "end" } as Record<string, string>)[e.key.toLowerCase()];
     if (k) root.querySelector<HTMLButtonElement>(`#bt-actions [data-act="${k}"]`)?.click();
   };
   window.addEventListener("keydown", onKey);
@@ -817,6 +876,7 @@ function injectStyles(): void {
   background: rgba(255,255,255,.08); font-weight: 700; font-size: 13px; }
 .bt-actions button i { font-style: normal; font-size: 18px; line-height: 1; }
 .bt-actions button.on { background: #2f5e9e; box-shadow: inset 0 0 0 2px #7fb3ff; }
+.bt-actions button[data-act="push"].on { background: #8e5a1e; box-shadow: inset 0 0 0 2px #ffc27a; }
 .bt-actions button[data-act="attack"].on { background: #8e2f28; box-shadow: inset 0 0 0 2px #ff8a7e; }
 .bt-actions button:disabled { opacity: .35; cursor: default; }
 .bt-actions .bt-end { background: #d4a843; color: #17130a !important; }
