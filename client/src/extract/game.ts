@@ -35,7 +35,7 @@ const REACH = 1.25;           // how near a stash must be to search it
 const Z = { count: 5, walk: 0.8, chase: 2.3, see: 7, lose: 11, hp: 60, reach: 0.8, windup: 0.4, cooldown: 1.4, shove: 1.5, damage: 9, respawnS: 40, r: 0.28 };
 const ME_HP = 100;
 const PUNCH = { cooldown: 0.45, reach: 1.2, arc: 1.2, damage: 22, shove: 1.3, impact: 0.13 };
-// the kick (right mouse button, or Q): as quick to throw as a punch, longer, harder, a bigger shove; a beat to recover
+// the kick (right mouse button, or Q; with the pistol out these are the gun butt instead): as quick to throw as a punch, longer, harder, a bigger shove; a beat to recover
 const KICK = { cooldown: 0.7, reach: 1.45, arc: 1.0, damage: 34, shove: 2.3, impact: 4 / 12, still: 0.3 };   // (the kick clip: 9 frames at 12 fps, the blow on frame 4)
 
 type Kind = "wall" | "fence" | "warehouse" | "container" | "car" | "crates" | "barrel" | "pallet" | "skip" | "lamp" | "tyres" | "forklift" | "drums"
@@ -869,19 +869,22 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }
     setTimeout(() => { const n = Math.min(GUN.mag - mag, ammo); mag += n; ammo -= n; play("click"); }, GUN.reloadS * 1000);
   }
+  // the butt of the gun (right click, or Q, with the pistol out): a short swing at whatever is just in front
+  function gunBash(): void {
+    const now = performance.now() / 1000;
+    if (now < reloadUntil || now - lastShot < GUN.cooldown) return;
+    const [gx, gy] = facingVec();
+    lastShot = now; act("pistolbash", 12); play("click"); rootUntil = now + ROOT.bash; me.walking = false;
+    const close = zs.filter((z) => z.state !== "dead" && Math.hypot(z.x - me.x, z.y - me.y) < GUN.bashReach + ZZ.r && ((z.x - me.x) * gx + (z.y - me.y) * gy) > 0.2)
+      .sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0];
+    if (close) setTimeout(() => { if (close.state !== "dead" && Math.hypot(close.x - me.x, close.y - me.y) < GUN.bashReach + ZZ.r + 0.3) { hitZed(close, GUN.bash, 1.4, 0.6, "#ffd27a"); play("coin"); } }, 4 / 12 * 1000);
+  }
   function fireGun(): void {
     const now = performance.now() / 1000;
     if (now < reloadUntil || now - lastShot < GUN.cooldown) return;
     // the way the gun points: the facing (one of 8, turned to your pointer), so a shot always leaves the barrel; the aim
     // help takes any zombie in that direction's sector
     const [gx, gy] = facingVec();
-    // a zombie right there: the butt of the gun
-    const close = zs.find((z) => z.state !== "dead" && Math.hypot(z.x - me.x, z.y - me.y) < GUN.bashReach + ZZ.r && ((z.x - me.x) * gx + (z.y - me.y) * gy) > 0.2);
-    if (close) {
-      lastShot = now; act("pistolbash", 12); play("click"); rootUntil = now + ROOT.bash; me.walking = false;
-      setTimeout(() => { if (close.state !== "dead" && Math.hypot(close.x - me.x, close.y - me.y) < GUN.bashReach + ZZ.r + 0.3) { hitZed(close, GUN.bash, 1.4, 0.6, "#ffd27a"); play("coin"); } }, 4 / 12 * 1000);
-      return;
-    }
     if (mag <= 0) { reload(); return; }
     mag--; lastShot = now; play("shot");
     if (!me.walking) act("pistolfire", 16);   // (standing: the shot; moving: you keep walking or running)
@@ -1225,7 +1228,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
 
   // ---- punching: towards where you clicked (or the way you face), a short arc in front; it lands a beat later
   function punch(dirX?: number, dirY?: number, kind: "punch" | "kick" = "punch"): void {
-    if (waves && gunOut && kind === "punch") { if (!over && hp > 0) fireGun(); return; }
+    if (waves && gunOut) { if (!over && hp > 0) { if (kind === "punch") fireGun(); else gunBash(); } return; }   // (no fists or feet with the pistol out)
     const now = performance.now() / 1000, A = kind === "kick" ? KICK : { ...PUNCH, damage: weapon.damage, reach: weapon.reach, arc: weapon.arc };
     if (over || hp <= 0 || now - punchT < PUNCH.cooldown || now - kickT < (kind === "kick" ? KICK.cooldown : 0.45)) return;
     // the aim on the ground: where you clicked (a screen direction), else the way you face; a zombie close to that
@@ -1478,13 +1481,20 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       if ((srv || waves) && searching?.st === s) { const f = Math.min(1, searching.t / SEARCH_S); ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.5)"; ctx.beginPath(); ctx.arc(gx, gy, 11, 0, Math.PI * 2); ctx.stroke(); ctx.strokeStyle = "#ffd27a"; ctx.beginPath(); ctx.arc(gx, gy, 11, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); ctx.stroke(); }
       else if (!empty && !(srv ? searched.has(s) : s.revealed)) { const gl = 0.5 + 0.5 * Math.sin(now / 250 + s.id); ctx.fillStyle = `rgba(255,230,140,${0.4 + 0.5 * gl})`; ctx.beginPath(); ctx.arc(gx, gy, 3 + gl * 2, 0, Math.PI * 2); ctx.fill(); }
     }
-    // the pistol's shots: a flash at the muzzle (owner: no trail)
+    // the pistol's shots: a flash at the muzzle and a thin, short streak that leaves it
     for (let i = tracers.length - 1; i >= 0; i--) {
       const tr = tracers[i]!, age = now / 1000 - tr.t;
       if (age > 0.12) { tracers.splice(i, 1); continue; }
       const hh = TW * 0.56 * 1.95, k = hh / FIG_PX, [g0x, g0y] = GUN_AT[tr.row]!, [fx0, fy0] = P(me.x, me.y);   // (on the gun as you move)
       const ra = tr.row * Math.PI / 4, ux = Math.sin(ra), uy = Math.cos(ra) * 0.5;   // (along the barrel, on the screen)
-      const ax = fx0 + (g0x + ux * BARREL_PX) * k, ay = fy0 - g0y * k + uy * BARREL_PX * k;   // (just the flash at the barrel: no trail)
+      const ax = fx0 + (g0x + ux * BARREL_PX) * k, ay = fy0 - g0y * k + uy * BARREL_PX * k;
+      // the streak: thin, from the barrel to where the shot ended, at the gun's height
+      const [ex0, ey0] = P(tr.x1, tr.y1), ex = ex0, ey = ey0 - g0y * k, L = Math.hypot(ex - ax, ey - ay);
+      if (L > 4) {
+        const head = Math.min(1, age / 0.025), tail = Math.min(head, (age / 0.12) ** 0.7);   // (out from the barrel at once, then drawn in toward the hit)
+        ctx.strokeStyle = `rgba(255,226,150,${0.7 * (1 - age / 0.12)})`; ctx.lineWidth = 1.2; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(ax + (ex - ax) * tail, ay + (ey - ay) * tail); ctx.lineTo(ax + (ex - ax) * head, ay + (ey - ay) * head); ctx.stroke();
+      }
       if (age < 0.05) { const g = ctx.createRadialGradient(ax, ay, 0, ax, ay, TW * 0.3); g.addColorStop(0, "rgba(255,240,180,.95)"); g.addColorStop(1, "rgba(255,180,60,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ax, ay, TW * 0.3, 0, Math.PI * 2); ctx.fill(); }
     }
     // numbers that float up off a blow
@@ -2100,7 +2110,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
 
   drawBag();
   raf = requestAnimationFrame(frame);
-  (root as HTMLElement & { state?: () => unknown }).state = () => ({ x: me.x, y: me.y, row: me.row, clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, raid: raidId, hp, zombies: zs.map((z) => ({ x: +z.x.toFixed(2), y: +z.y.toFixed(2), hp: z.hp, state: z.state })), searching: !!searching, invOpen: !!srv?.isOpen(), speed: srv?.speed() ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0 });
+  (root as HTMLElement & { state?: () => unknown }).state = () => ({ x: me.x, y: me.y, row: me.row, clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, raid: raidId, hp, zombies: zs.map((z) => ({ x: +z.x.toFixed(2), y: +z.y.toFixed(2), hp: z.hp, state: z.state })), searching: !!searching, invOpen: !!srv?.isOpen(), speed: srv?.speed() ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0, act: meAct?.clip ?? null, kickT, shots: tracers.map((t) => +Math.hypot(t.x1 - t.x0, t.y1 - t.y0).toFixed(2)) });
   (root as HTMLElement & { teleport?: (x: number, y: number) => void }).teleport = (x, y) => { [me.x, me.y] = resolve(x, y); };   // (tests)
   (root as HTMLElement & { setClock?: (t: number) => void }).setClock = (t) => { clock = t; };   // (tests)
   (root as HTMLElement & { give?: (n: number) => void }).give = (n) => { cash += n; };   // (tests)
