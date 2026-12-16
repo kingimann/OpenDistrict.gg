@@ -13,7 +13,8 @@
 // your outline shows through. Drawn with the rooms' 2:1 projection and helpers (interior.ts), the player's own
 // character and 8-way walk and combat clips (kian.ts), the owner's car pictures (carsprites.ts).
 import { setView, P, box, ft, fx, fy, cyl, disc, line, spritesFor, type Thing } from "../interior.js";
-import { dir8, pose, drawClip, CLIP_INFO, ensureClips, zombieSprites, type Sprites, type KianLook } from "../kian.js";
+import { dir8, pose, drawClip, CLIP_INFO, ensureClips, zombieSprites, setWear, type Sprites, type KianLook } from "../kian.js";
+import { wearFromCondition, type Wear } from "../wear.js";
 import { loadCars, pickCar, drawCar } from "../carsprites.js";
 import { play } from "../sound.js";
 
@@ -254,6 +255,7 @@ export interface RaidServer {
   cash(raid: number, sell: number[]): Promise<{ line: string; cash: number }>;
   body(raid: number, zombie: number): Promise<{ inv: number; count: number }>;   // a fallen zombie's pockets (087)
   icon(code: string): string;              // an inventory icon (svg)
+  worn?(): { shirt?: number | undefined; pants?: number | undefined; shoes?: number | undefined } | null;   // what you wear: each thing's condition
 }
 export interface ExtractHooks { look: KianLook; name: string; onClose(): void; onDone?(result: { extracted: boolean; loot: Item[] }): void; server?: RaidServer | null; mode?: "raid" | "waves" }
 // ---- zombie mode's shop: weapons (your punch hits harder and further), items, and base parts (all configurable)
@@ -276,7 +278,21 @@ const GOODS: Good[] = [
 ];
 interface Build { id: number; kind: "wood" | "metal" | "spikes"; x: number; y: number; w: number; d: number; hp: number; max: number; solid: boolean; hitT: number }
 const WAVE_BREAK_S = 20;      // between waves
+// The pistol (owner: "add the gun, cause its hard to kill zombies with no gun"): bought at the supply truck, fired the
+// way you face (left click) at the first zombie in line within range (a little aim help), walls stop the shot; up
+// close it strikes with the butt instead (no ammo); R reloads, X switches between it and your melee weapon.
+const GUN = { price: 500, mag: 12, damage: 45, range: 9, help: 0.22, cooldown: 0.28, reloadS: 1.0, ammoPrice: 40, ammoBox: 24, bash: 30, bashReach: 1.05 };
 const KILL_CASH = (wave: number): number => 10 + wave * 3;
+// what stashes, cars, rooms and bodies hold in zombie mode (owner: "i cant loot in zombie mode, search buildings or see
+// my inventory"): taken all at once when searched; empty ones fill again as the waves go on
+const ZLOOT: Array<Omit<Item, "id">> = [
+  { label: "Cash", value: 40, kg: 0, icon: "💵", rarity: "common" }, { label: "Cash", value: 90, kg: 0, icon: "💵", rarity: "uncommon" },
+  { label: "Bandage", value: 0, kg: 0, icon: "🩹", rarity: "common" }, { label: "Medkit", value: 0, kg: 0, icon: "🧰", rarity: "rare" },
+  { label: "Energy drink", value: 0, kg: 0, icon: "🥤", rarity: "uncommon" }, { label: "Ammo", value: 12, kg: 0, icon: "📦", rarity: "uncommon" },
+  { label: "Brass knuckles", value: 0, kg: 0, icon: "🥊", rarity: "rare" }, { label: "Baseball bat", value: 0, kg: 0, icon: "🏏", rarity: "epic" },
+];
+const ZLOOT_W = [26, 10, 22, 6, 12, 16, 5, 3];
+const RESTOCK = 0.4;          // of the empty stashes, refilled when a wave starts
 const SEARCH_S = 1.2;
 const FIND_R = 8, FLARE_R = 15;   // you have found the way out within FIND_R; its flare shows within FLARE_R
 const BODY_S = 90;             // a fallen zombie lies this long (search its pockets)          // searching a stash before it opens (on the server raid)
@@ -290,9 +306,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // the supply truck on weapons, items and base parts you place yourself
   const waves = hooks.mode === "waves";
   const ZZ = { ...Z };
-  if (waves) { stashes.length = 0; doors.length = 0; zones.length = 0; objs.push({ x: 13.6, y: 14.6, w: 2.6, d: 1.4, kind: "kiosk", seed: 999, solid: true }); spawn[0] = 14.9; spawn[1] = 17.2; }
+  if (waves) { zones.length = 0; objs.push({ x: 13.6, y: 14.6, w: 2.6, d: 1.4, kind: "kiosk", seed: 999, solid: true }); spawn[0] = 14.9; spawn[1] = 17.2; }
   const builds: Build[] = [];
-  const HELP = waves ? "WASD to move · Shift to sprint · left click punch · right click kick · E shop / repair · 1-3 use items"
+  const HELP = waves ? "WASD move · Shift sprint · left click punch / shoot · right click kick · E search, shop, doors · 1-5 hotbar · R reload · I inventory"
     : "WASD or arrows to move · Shift to sprint · E to search · left click to punch · right click to kick · find the way out before the clock runs out";   // what you have built: barricades (solid, zombies break them) and spike strips
   const solids = objs.filter((o) => o.solid && o.w > 0.01 && o.d > 0.01);
   const stashBox = (st: Stash): { x: number; y: number; w: number; d: number } => st.box ?? ({ x: st.x - 0.3, y: st.y - 0.25, w: 0.6, d: 0.5 });
@@ -331,10 +347,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     <header class="xr-top"><div class="xr-title"><b>${hooks.mode === "waves" ? "Zombie mode" : "Extraction"}</b><span>${hooks.mode === "waves" ? "Hold the yard" : "Night shift · the yard"}</span></div>
       <div class="xr-clock" id="xr-clock">6:00</div>
       <button type="button" class="xr-x" id="xr-close" aria-label="Leave">×</button></header>
-    <div class="xr-bag" id="xr-bag"${hooks.mode === "waves" ? " hidden" : ""}></div><div class="xr-wave" id="xr-wave"${hooks.mode === "waves" ? "" : " hidden"}></div><div class="xr-shop" id="xr-shop" hidden></div>
+    <div class="xr-bag" id="xr-bag"${hooks.mode === "waves" ? " hidden" : ""}></div><div class="xr-wave" id="xr-wave"${hooks.mode === "waves" ? "" : " hidden"}></div><div class="xr-shop" id="xr-shop" hidden></div><div class="xr-zbar" id="xr-zbar"${hooks.mode === "waves" ? "" : " hidden"}></div><div class="xr-zinv" id="xr-zinv" hidden></div>
     <div class="xr-compass" id="xr-compass"></div>
     <div class="xr-prompt" id="xr-prompt" hidden></div>
-    <div class="xr-help${hooks.server ? " top" : ""}" id="xr-help">${HELP}</div>
+    <div class="xr-help${hooks.server || hooks.mode === "waves" ? " top" : ""}" id="xr-help">${HELP}</div>
     <div class="xr-loot" id="xr-loot" hidden></div>
     <div class="xr-stick" id="xr-stick"><i></i></div><button type="button" class="xr-use" id="xr-use">E</button><button type="button" class="xr-fist" id="xr-fist" aria-label="Punch">👊</button>
     <div class="xr-hp" id="xr-hp"><span>Health</span><div><i></i></div><b></b></div><canvas class="xr-mini" id="xr-mini" width="150" height="150"></canvas>
@@ -349,6 +365,17 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // ---- you and the zombies
   let hp = ME_HP, punchT = -9, kickT = -9, kickRow = 2, hurtT = -9, deadT = 0;
   let meAct: { clip: string; t0: number; fps: number; frames: number; row: number } | null = null;
+  // the clothes' wear on your figure (wear.ts): a raid shows the condition of what you wear (the server's); zombie mode
+  // keeps its own, a little worse with every shove and dirtier wave by wave
+  const runWear = { shirt: 0, pants: 0, shoes: 0, dirt: 0 };
+  let wearAt = 0;
+  function dressMe(): void {
+    if (!spr) return;
+    let w: Wear | null = null;
+    if (waves) w = { dirt: runWear.dirt, shirt: { damage: runWear.shirt }, pants: { damage: runWear.pants }, shoes: { damage: runWear.shoes } };
+    else { const c = srv?.worn?.(); if (c) w = wearFromCondition(c); }
+    void setWear(spr, w).catch(() => undefined);
+  }
   const act = (clip: string, fps: number, frames = 9): void => { meAct = { clip, t0: performance.now() / 1000, fps, frames, row: me.row }; };
   let face = 0;   // the row the punch faces
   const kb = { x: 0, y: 0, t: 0 };   // being shoved: a push that fades over kb.t seconds
@@ -383,8 +410,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   }).catch(() => { srv = null; }) : Promise.resolve();
   if (!waves) for (let k = 0; k < ZZ.count; k++) spawnZed(spawn);
   let zArt = false;   // the zombie's own sheets (the owner's action pack); without them, the man tinted green
-  const ready = Promise.all([spritesFor(hooks.look).then(async (s) => { spr = s; await ensureClips(s, ["run", "search", "shoved", "batswing", "pipeswing", "bandage", "drink"]).catch(() => undefined); }).catch(() => undefined),
-    zombieSprites(220).then((s) => { zspr = s; zArt = true; }).catch(() => spritesFor({ body: 0 }).then((s) => { zspr = s; })).catch(() => undefined), loadCars().catch(() => undefined), startRaid]).then(() => undefined);
+  const ready = Promise.all([spritesFor(hooks.look).then(async (s) => { spr = s; await ensureClips(s, ["run", "search", "shoved", "batswing", "pipeswing", "bandage", "drink", ...(hooks.mode === "waves" ? ["pistolhold", "pistolfire", "pistolreload", "pistolbash"] : [])]).catch(() => undefined); dressMe(); }).catch(() => undefined),
+    zombieSprites(220).then(async (s) => { zspr = s; zArt = true; await setWear(s, { damage: 45, dirt: 80 }).catch(() => undefined); }).catch(() => spritesFor({ body: 0 }).then((s) => { zspr = s; })).catch(() => undefined), loadCars().catch(() => undefined), startRaid]).then(() => undefined);
   const bag: Item[] = [];
   const bagKg = (): number => bag.reduce((t, i) => t + i.kg, 0);
   let open: { st: Stash; t: number } | null = null, inZone: { z: Zone; t: number } | null = null;
@@ -400,7 +427,12 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (down) keys.add(k); else keys.delete(k);
     if (waves && down && !e.repeat) {
       if (k === "1") useItem("bandage"); else if (k === "2") useItem("medkit"); else if (k === "3") useItem("drink");
+      else if (k === "4") { gunOut = false; play("click"); }
+      else if (k === "5" && hasGun) { gunOut = true; play("click"); }
+      else if (k === "i" || k === "tab") { e.preventDefault(); const el = $("xr-zinv"); if (el.hidden) drawZinv(); else el.hidden = true; }
       else if (k === "r" && placing) placing.rot = !placing.rot;
+      else if (k === "r") reload();
+      else if (k === "x" && hasGun) { gunOut = !gunOut; flash(gunOut ? `Pistol out: ${mag}/${GUN.mag}, ${ammo} spare` : `${weapon.label} in hand`); play("click"); }
       else if (k === "escape") { if (placing) { placing = null; flash("Cancelled"); } else if (shopOpen()) closeShop(); }
     }
     if (down && !e.repeat && k === "e") use();
@@ -458,7 +490,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     let best: Zed | null = null, bd = 1.1;
     for (const z of zs) {
       if (z.state !== "dead" || z.t < 0.8) continue;
-      if (z.body && ((srv && srvStash.has(z.body) && srvStash.get(z.body)!.count === 0) || (!srv && z.body.revealed >= 0 && z.body.items.length === 0 && localSeen.has(z.body)))) continue;
+      if (z.body && ((srv && srvStash.has(z.body) && srvStash.get(z.body)!.count === 0) || (!srv && z.body.items.length === 0 && localSeen.has(z.body) && searching?.st !== z.body))) continue;
       const q = Math.hypot(z.x - me.x, z.y - me.y); if (q < bd) { bd = q; best = z; }
     }
     return best;
@@ -494,6 +526,12 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         if (pay <= 0) { play("no"); flash("No cash to repair it"); return; }
         cash -= pay; bd.hp = Math.min(bd.max, bd.hp + pay * 4); play("coin"); return;
       }
+      const dr = nearDoor(), st0 = nearStash();
+      if (dr && (!st0 || Math.hypot(dr.x - me.x, dr.y - me.y) <= rectDist(stashBox(st0), me.x, me.y) + 0.35)) { goThrough(dr); return; }
+      if (searching) return;
+      const zb = nearBody();
+      if (zb && !st0) { const st = bodyOf(zb); if (!localSeen.has(st)) { localSeen.add(st); st.items = zr() < 0.6 ? zroll(1 + Math.floor(zr() * 2)) : []; } searching = { st, t: 0 }; play("open"); act("search", 8); return; }
+      if (st0) { searching = { st: st0, t: 0 }; play("open"); act("search", 8); }
       return;
     }
     {
@@ -619,7 +657,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     } else me.sprinting = false;
     if (searching) {
       searching.t += dt;
-      if (searching.t >= SEARCH_S) {
+      if (searching.t >= SEARCH_S && waves) { const st = searching.st; searching = null; zloot(st); }
+      else if (searching.t >= SEARCH_S) {
         const st = searching.st; searching = null; searched.add(st); play("click");
         const zb = zs.find((z) => z.body === st);
         if (zb && srv && !srvStash.has(st)) {
@@ -643,6 +682,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
 
   // ---- the zombies: wander; see you near and chase (slower than you walk); up close, wind up and shove
   function stepZeds(dt: number): void {
+    // what you wear can change on a raid (the inventory): look again now and then
+    if (!waves && srv?.worn && (wearAt += dt) > 2) { wearAt = 0; dressMe(); }
     const now = performance.now() / 1000;
     for (const z of zs) {
       if (z.state === "dead") { z.t += dt; continue; }
@@ -652,13 +693,25 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         [z.x, z.y] = resolve(z.x + z.kb.x * f, z.y + z.kb.y * f, ZZ.r);
         z.kb.t -= dt;
       }
-      const dx = me.x - z.x, dy = me.y - z.y, d = Math.hypot(dx, dy);
+      let dx = me.x - z.x, dy = me.y - z.y, d = Math.hypot(dx, dy), via = false;
+      {
+        // you are somewhere else (a room, or out of one): it heads for the door and comes through
+        const zrm = roomAt(z.x, z.y), mrm = roomAt(me.x, me.y);
+        if (zrm !== mrm) {
+          const door = zrm ? doors.find((dd) => dd.label === "Go back out" && roomAt(dd.x, dd.y) === zrm) : doors.find((dd) => roomAt(dd.to[0], dd.to[1]) === mrm);
+          if (door) {
+            if (Math.hypot(door.x - z.x, door.y - z.y) < 0.75) [z.x, z.y] = resolve(door.to[0], door.to[1], ZZ.r);
+            dx = door.x - z.x; dy = door.y - z.y; d = Math.max(1e-3, Math.hypot(dx, dy)); via = true;
+          }
+        }
+      }
       if (z.state === "stunned") { z.t -= dt; if (z.t <= 0) z.state = "chase"; continue; }
       if (z.state === "windup") {
         z.t -= dt;
         if (z.t <= 0) {
           z.state = "chase"; z.cd = ZZ.cooldown; z.shoveT = performance.now() / 1000;
-          if (z.tgt) { const bd = z.tgt; z.tgt = null; if (bd.hp > 0 && rectDist(bd, z.x, z.y) < ZZ.reach + 0.3) hitBuild(bd, ZZ.damage * 2); }
+          if (roomAt(z.x, z.y) !== roomAt(me.x, me.y)) { /* (you went through a door) */ }
+          else if (z.tgt) { const bd = z.tgt; z.tgt = null; if (bd.hp > 0 && rectDist(bd, z.x, z.y) < ZZ.reach + 0.3) hitBuild(bd, ZZ.damage * 2); }
           else if (d < ZZ.reach + 0.35 && hp > 0 && !over) hurtMe(dx / Math.max(d, 1e-3), dy / Math.max(d, 1e-3));
         }
         continue;
@@ -667,7 +720,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       else if (z.state === "chase") { z.state = "wander"; z.t = 0; }
       let vx = 0, vy = 0, sp = 0;
       if (z.state === "chase") {
-        if (d < ZZ.reach && z.cd <= 0) { z.state = "windup"; z.t = ZZ.windup; continue; }
+        if (!via && d < ZZ.reach && z.cd <= 0) { z.state = "windup"; z.t = ZZ.windup; continue; }
         if (d > ZZ.reach * 0.7) { vx = dx / d; vy = dy / d; sp = ZZ.chase; }
         // stuck on something: sidestep for a moment
         if (z.stuckT > 0) { vx = z.dir[0]; vy = z.dir[1]; z.stuckT -= dt; }
@@ -709,6 +762,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     kb.x = nx * ZZ.shove; kb.y = ny * ZZ.shove; kb.t = 0.25;
     hurtT = performance.now() / 1000;
     if (spr?.clips?.shoved) { me.row = dir8(-(nx - ny), -(nx + ny) / 2) ?? me.row; act("shoved", 12); }   // (staggering back, facing the zombie)
+    if (waves) { const k = (["shirt", "pants", "shoes"] as const)[Math.floor(zr() * 3)]!; runWear[k] = Math.min(100, runWear[k] + 6); runWear.dirt = Math.min(100, runWear.dirt + 3); dressMe(); }
     floats.push({ x: me.x, y: me.y, text: `-${ZZ.damage}`, col: "#ff6b5e", t: hurtT });
     play("no");
     if (searching) searching = null;
@@ -719,21 +773,96 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // ---- zombie mode: waves, cash, the shop, building
   let wave = 0, waveLeft = 0, breakT = 5, cash = 0, kills = 0, boostUntil = 0, buildId = 0;
   let weapon: Weapon = WEAPONS[0]!;
+  let hasGun = false, gunOut = false, mag = 0, ammo = 0, reloadUntil = 0, lastShot = -9;
+  const tracers: Array<{ x0: number; y0: number; x1: number; y1: number; t: number }> = [];
+  // the way you face, on the ground
+  const facingVec = (): [number, number] => { const a = me.row * Math.PI / 4, sx = Math.sin(a), sy = Math.cos(a); const gx = sx / 2 + sy, gy = -sx / 2 + sy, m = Math.hypot(gx, gy); return [gx / m, gy / m]; };
+  function hitZed(z: Zed, dmg: number, shove: number, stun: number, col: string): void {
+    const dx = z.x - me.x, dy = z.y - me.y, d = Math.max(1e-3, Math.hypot(dx, dy));
+    z.hp -= dmg; z.hitT = performance.now() / 1000;
+    z.kb = { x: dx / d * shove, y: dy / d * shove, t: 0.2 };
+    floats.push({ x: z.x, y: z.y, text: `-${dmg}`, col, t: z.hitT });
+    if (z.hp <= 0) { z.state = "dead"; z.t = 0; killed(z); } else { z.state = "stunned"; z.t = stun; }
+  }
+  function reload(): void {
+    const now = performance.now() / 1000;
+    if (!gunOut || now < reloadUntil || mag >= GUN.mag) return;
+    if (ammo <= 0) { flash("Out of ammo: buy more at the supply truck"); play("no"); return; }
+    reloadUntil = now + GUN.reloadS; act("pistolreload", 9); play("click");
+    setTimeout(() => { const n = Math.min(GUN.mag - mag, ammo); mag += n; ammo -= n; play("click"); }, GUN.reloadS * 1000);
+  }
+  function fireGun(): void {
+    const now = performance.now() / 1000;
+    if (now < reloadUntil || now - lastShot < GUN.cooldown) return;
+    const [gx, gy] = facingVec();
+    // a zombie right there: the butt of the gun
+    const close = zs.find((z) => z.state !== "dead" && Math.hypot(z.x - me.x, z.y - me.y) < GUN.bashReach + ZZ.r && ((z.x - me.x) * gx + (z.y - me.y) * gy) > 0.2);
+    if (close) {
+      lastShot = now; act("pistolbash", 12); play("click");
+      setTimeout(() => { if (close.state !== "dead" && Math.hypot(close.x - me.x, close.y - me.y) < GUN.bashReach + ZZ.r + 0.3) { hitZed(close, GUN.bash, 1.4, 0.6, "#ffd27a"); play("coin"); } }, 4 / 12 * 1000);
+      return;
+    }
+    if (mag <= 0) { reload(); return; }
+    mag--; lastShot = now; act("pistolfire", 16); play("shot");
+    // the first zombie in line (within the aim help), unless something solid is in the way first
+    let best: Zed | null = null, bt = GUN.range;
+    for (const z of zs) {
+      if (z.state === "dead") continue;
+      const dx = z.x - me.x, dy = z.y - me.y, t = dx * gx + dy * gy;
+      if (t <= 0 || t > bt) continue;
+      const off = Math.abs(dx * gy - dy * gx);
+      if (off > ZZ.r + 0.12 + t * Math.tan(GUN.help) * 0.5) continue;
+      best = z; bt = t;
+    }
+    let end = bt;
+    for (let t = 0.4; t < bt; t += 0.1) {
+      const x = me.x + gx * t, y = me.y + gy * t;
+      if (solids.some((o) => (HEIGHT[o.kind] ?? 1) > 0.8 && o.kind !== "lamp" && o.kind !== "bollard" && o.kind !== "fence" && x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.d) || builds.some((b) => b.solid && x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.d)) { end = t; best = null; break; }
+    }
+    tracers.push({ x0: me.x + gx * 0.45, y0: me.y + gy * 0.45, x1: me.x + gx * end, y1: me.y + gy * end, t: now });
+    if (best) hitZed(best, GUN.damage, 0.5, 0.3, "#ff9f43");
+    if (mag <= 0 && ammo > 0) setTimeout(reload, 250);
+  }
   const owned = new Set<string>(["fists"]);
   const kit: Record<string, number> = { bandage: 0, medkit: 0, drink: 0 };
   let placing: { good: Good; rot: boolean } | null = null, mouseW: [number, number] | null = null;
   const best = (): number => { try { return Number(localStorage.getItem("openwar.zombies.best") ?? 0) || 0; } catch { return 0; } };
   // where zombies come from: the gaps in the fence and wall, and along the edges
   const EDGE: Array<[number, number]> = [[21.5, 0.8], [0.8, 31], [N - 0.8, RAIL_Y], [8, 0.8], [36, 0.8], [0.8, 8], [0.8, 40], [N - 0.8, 30], [12, N - 0.8], [32, N - 0.8]];
+  function zroll(n: number): Item[] {
+    const out: Item[] = [], tot = ZLOOT_W.reduce((a, b) => a + b, 0);
+    for (let k = 0; k < n; k++) { let r = zr() * tot, i = 0; while (r > ZLOOT_W[i]!) { r -= ZLOOT_W[i]!; i++; } out.push({ ...ZLOOT[i]!, id: 300000 + Math.floor(zr() * 1e9) }); }
+    return out;
+  }
+  function restock(share: number): void { for (const st of stashes) if (!st.items.length && zr() < share) { st.items = zroll(1 + Math.floor(zr() * 3)); st.revealed = 0; searched.delete(st); } }
+  // taking what was found: each thing to where it goes (cash, the kit, ammo, a weapon)
+  function zloot(st: Stash): void {
+    const got: string[] = [];
+    for (const it of st.items) {
+      if (it.label === "Cash") cash += it.value;
+      else if (it.label === "Bandage") kit.bandage = (kit.bandage ?? 0) + 1;
+      else if (it.label === "Medkit") kit.medkit = (kit.medkit ?? 0) + 1;
+      else if (it.label === "Energy drink") kit.drink = (kit.drink ?? 0) + 1;
+      else if (it.label === "Ammo") ammo += it.value;
+      else { const w = WEAPONS.find((x) => x.label === it.label); if (w) { if (owned.has(w.id)) { cash += Math.round(w.price / 3); it.label = `${w.label} (sold, $${Math.round(w.price / 3)})`; } else { owned.add(w.id); if (weapon.id === "fists") weapon = w; } } }
+      got.push(`${it.icon} ${it.label}${it.label === "Cash" ? ` $${it.value}` : it.label === "Ammo" ? ` ×${it.value}` : ""}`);
+    }
+    st.items = []; st.revealed = 0;
+    if (got.length) { flash(`Found: ${got.join(" · ")}`); play("coin"); floats.push({ x: st.x, y: st.y, text: got.length > 1 ? `+${got.length} things` : got[0]!, col: "#7fe39a", t: performance.now() / 1000 }); }
+    else { flash("Nothing here"); play("click"); }
+  }
   function startWave(): void {
     wave++;
+    if (wave > 1) restock(RESTOCK);
     ZZ.hp = Math.round(Z.hp * (1 + 0.15 * (wave - 1))); ZZ.chase = Math.min(3.1, Z.chase + 0.06 * wave); ZZ.damage = Z.damage + Math.floor(wave / 2);
     ZZ.see = 999; ZZ.lose = 999;
     waveLeft = 4 + wave * 2;
     spawnQ = waveLeft; spawnT = 0;
     flash(`Wave ${wave}: ${waveLeft} zombies`); play("no");
+    runWear.dirt = Math.min(100, runWear.dirt + 6); dressMe();
   }
   let spawnQ = 0, spawnT = 0;
+  if (waves) for (const st of stashes) { st.items = zr() < 0.75 ? zroll(1 + Math.floor(zr() * 3)) : []; st.revealed = 0; }
   function stepWaves(dt: number): void {
     // spikes hurt what crosses them
     for (const bd of builds) if (bd.kind === "spikes" && bd.hp > 0) for (const z of zs) {
@@ -775,6 +904,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const gbtn = (g: Good): string => `<button type="button" class="xr-good" data-buyg="${g.id}" ${cash < g.price ? "disabled" : ""}><span>${g.icon}</span><b>${g.label}</b><small>$${g.price}</small><em>${g.about}${g.kind === "item" ? ` · have ${kit[g.id] ?? 0}` : ""}</em></button>`;
     el.innerHTML = `<div class="xr-shopbox"><header><b>Supply truck</b><span class="xr-cash">$${cash}</span><button type="button" class="xr-lx" data-sclose aria-label="Close">×</button></header>
       <h5>Weapons</h5><div class="xr-goods">${WEAPONS.slice(1).map(wbtn).join("")}</div>
+      <h5>Firearms</h5><div class="xr-goods">${hasGun
+        ? `<button type="button" class="xr-good${gunOut ? " on" : ""}" data-gun><span><img src="art/items/pistol.webp" alt="" width="30" height="30"></span><b>Pistol</b><small>${gunOut ? "In hand" : "Owned: tap to hold"}</small><em>${mag}/${GUN.mag} loaded · ${ammo} spare · X to switch</em></button>
+           <button type="button" class="xr-good" data-ammo ${cash < GUN.ammoPrice ? "disabled" : ""}><span>📦</span><b>Ammo × ${GUN.ammoBox}</b><small>$${GUN.ammoPrice}</small><em>${ammo} spare</em></button>`
+        : `<button type="button" class="xr-good" data-buygun ${cash < GUN.price ? "disabled" : ""}><span><img src="art/items/pistol.webp" alt="" width="30" height="30"></span><b>Pistol</b><small>$${GUN.price}</small><em>${GUN.damage} dmg · ${GUN.mag} rounds · range ${GUN.range}</em></button>`}</div>
       <h5>Items</h5><div class="xr-goods">${GOODS.filter((g) => g.kind === "item").map(gbtn).join("")}</div>
       <h5>Build your base <small>buy one, then click where it goes (R turns it, Esc cancels)</small></h5><div class="xr-goods">${GOODS.filter((g) => g.kind === "build").map(gbtn).join("")}</div></div>`;
     el.hidden = false;
@@ -785,8 +918,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const t = e.target as HTMLElement;
     if (t.closest("[data-sclose]")) { closeShop(); return; }
     const eq = t.closest<HTMLElement>("[data-equip]")?.dataset.equip, bw = t.closest<HTMLElement>("[data-buyw]")?.dataset.buyw, bg = t.closest<HTMLElement>("[data-buyg]")?.dataset.buyg;
-    if (eq) { weapon = WEAPONS.find((w) => w.id === eq)!; play("click"); }
-    else if (bw) { const w = WEAPONS.find((x) => x.id === bw)!; if (cash >= w.price) { cash -= w.price; owned.add(w.id); weapon = w; play("coin"); } }
+    if (t.closest("[data-buygun]") && !hasGun && cash >= GUN.price) { cash -= GUN.price; hasGun = true; gunOut = true; mag = GUN.mag; ammo = GUN.ammoBox; play("coin"); }
+    else if (t.closest("[data-gun]")) { gunOut = !gunOut; play("click"); }
+    else if (t.closest("[data-ammo]") && cash >= GUN.ammoPrice) { cash -= GUN.ammoPrice; ammo += GUN.ammoBox; play("coin"); }
+    else if (eq) { weapon = WEAPONS.find((w) => w.id === eq)!; gunOut = false; play("click"); }
+    else if (bw) { const w = WEAPONS.find((x) => x.id === bw)!; if (cash >= w.price) { cash -= w.price; owned.add(w.id); weapon = w; gunOut = false; play("coin"); } }
     else if (bg) {
       const g = GOODS.find((x) => x.id === bg)!;
       if (cash < g.price) return;
@@ -834,11 +970,52 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     cash -= placing.good.price; b.id = ++buildId; builds.push(b); play("coin");
     if (cash < placing.good.price) placing = null;   // (keep placing while you can pay)
   }
+  // ---- zombie mode's hotbar (bottom middle): your health, your weapons and items, tap or 1-5; and the inventory (I)
+  let zbarHtml = "";
+  function drawZbar(): void {
+    const reloading = performance.now() / 1000 < reloadUntil;
+    const slot = (key: string, icon: string, label: string, n: string, on: boolean, act2: string, dis = false): string =>
+      `<button type="button" class="xr-zslot${on ? " on" : ""}" data-zuse="${act2}" ${dis ? "disabled" : ""} title="${label}"><u>${key}</u><span>${icon}</span><b>${n}</b></button>`;
+    const html = `<div class="xr-zhp"><i style="width:${hp / ME_HP * 100}%"></i><span>❤ ${Math.max(0, Math.round(hp))}</span></div><div class="xr-zslots">`
+      + slot("1", "🩹", "Bandage: +30 health", String(kit.bandage ?? 0), false, "bandage", !(kit.bandage ?? 0))
+      + slot("2", "🧰", "Medkit: full health", String(kit.medkit ?? 0), false, "medkit", !(kit.medkit ?? 0))
+      + slot("3", "🥤", "Energy drink: faster for 20 s", String(kit.drink ?? 0), false, "drink", !(kit.drink ?? 0))
+      + slot("4", weapon.icon, weapon.label, "", !gunOut, "melee")
+      + slot("5", hasGun ? '<img src="art/items/pistol.webp" alt="" width="26" height="26">' : "🔫", hasGun ? "Pistol" : "Pistol (buy at the supply truck)", hasGun ? `${mag}/${ammo}${reloading ? "…" : ""}` : "", gunOut, "gun", !hasGun)
+      + `</div>`;
+    if (html !== zbarHtml) { zbarHtml = html; $("xr-zbar").innerHTML = html; }
+  }
+  $("xr-zbar").addEventListener("click", (e) => {
+    const u = (e.target as HTMLElement).closest<HTMLElement>("[data-zuse]")?.dataset.zuse;
+    if (!u) return;
+    if (u === "melee") gunOut = false; else if (u === "gun") { if (hasGun) gunOut = true; } else useItem(u);
+    play("click");
+  });
+  function drawZinv(): void {
+    const el = $("xr-zinv"), pct = (n: number): string => `${Math.max(0, 100 - Math.round(n))}%`;
+    el.innerHTML = `<div class="xr-shopbox"><header><b>Inventory</b><span class="xr-cash">$${cash}</span><button type="button" class="xr-lx" data-zclose aria-label="Close">×</button></header>
+      <h5>Health</h5><div class="xr-zhp big"><i style="width:${hp / ME_HP * 100}%"></i><span>❤ ${Math.max(0, Math.round(hp))} / ${ME_HP}</span></div>
+      <h5>Weapons <small>tap to hold</small></h5><div class="xr-goods">${WEAPONS.filter((w) => owned.has(w.id)).map((w) => `<button type="button" class="xr-good${!gunOut && weapon.id === w.id ? " on" : ""}" data-zequip="${w.id}"><span>${w.icon}</span><b>${w.label}</b><small>${!gunOut && weapon.id === w.id ? "In hand" : ""}</small><em>${w.damage} damage · reach ${w.reach}</em></button>`).join("")}
+        ${hasGun ? `<button type="button" class="xr-good${gunOut ? " on" : ""}" data-zequip="gun"><span><img src="art/items/pistol.webp" alt="" width="30" height="30"></span><b>Pistol</b><small>${gunOut ? "In hand" : ""}</small><em>${mag}/${GUN.mag} loaded · ${ammo} spare</em></button>` : ""}</div>
+      <h5>Items <small>tap to use</small></h5><div class="xr-goods">${GOODS.filter((g) => g.kind === "item").map((g) => `<button type="button" class="xr-good" data-zitem="${g.id}" ${(kit[g.id] ?? 0) ? "" : "disabled"}><span>${g.icon}</span><b>${g.label} × ${kit[g.id] ?? 0}</b><em>${g.about}</em></button>`).join("")}</div>
+      <h5>Clothes</h5><p class="xr-note">Shirt ${pct(runWear.shirt)} · Trousers ${pct(runWear.pants)} · Shoes ${pct(runWear.shoes)} · they get dirtier and tear as the waves hit you</p>
+      <p class="xr-note">Kills ${kills} · wave ${wave} · best wave ${best()}</p></div>`;
+    el.hidden = false;
+  }
+  $("xr-zinv").addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest("[data-zclose]")) { $("xr-zinv").hidden = true; return; }
+    const q = t.closest<HTMLElement>("[data-zequip]")?.dataset.zequip, it = t.closest<HTMLElement>("[data-zitem]")?.dataset.zitem;
+    if (q === "gun") gunOut = true; else if (q) { weapon = WEAPONS.find((w) => w.id === q)!; gunOut = false; }
+    if (it) useItem(it);
+    if (q || it) { play("click"); drawZinv(); }
+  });
   let waveHtml = "";
   function drawWaveHud(): void {
+    drawZbar();
     const alive = zs.filter((z) => z.state !== "dead").length;
     const html = `<b>${wave ? `Wave ${wave}` : "Get ready"}</b><span>${breakT > 0 ? `Next wave in ${Math.ceil(breakT)} s` : `${waveLeft} zombie${waveLeft === 1 ? "" : "s"} left`}</span>`
-      + `<span class="xr-cash">$${cash}</span><small>${weapon.icon} ${weapon.label} · 🩹${kit.bandage} 🧰${kit.medkit} 🥤${kit.drink} · kills ${kills}${alive ? "" : ""}</small>`;
+      + `<span class="xr-cash">$${cash}</span><small>${gunOut ? `🔫 Pistol ${mag}/${GUN.mag} · ${ammo} spare${performance.now() / 1000 < reloadUntil ? " · reloading" : ""}` : `${weapon.icon} ${weapon.label}`} · 🩹${kit.bandage} 🧰${kit.medkit} 🥤${kit.drink} · kills ${kills}${alive ? "" : ""}</small>`;
     if (html !== waveHtml) { waveHtml = html; $("xr-wave").innerHTML = html; }
   }
   function drawBuild(bd: Build, now: number): void {
@@ -873,6 +1050,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
 
   // ---- punching: towards where you clicked (or the way you face), a short arc in front; it lands a beat later
   function punch(dirX?: number, dirY?: number, kind: "punch" | "kick" = "punch"): void {
+    if (waves && gunOut && kind === "punch") { if (!over && hp > 0) fireGun(); return; }
     const now = performance.now() / 1000, A = kind === "kick" ? KICK : { ...PUNCH, damage: weapon.damage, reach: weapon.reach, arc: weapon.arc };
     if (over || hp <= 0 || now - punchT < PUNCH.cooldown || now - kickT < (kind === "kick" ? KICK.cooldown : 0.45)) return;
     // the aim on the ground: where you clicked (a screen direction), else the way you face; a zombie close to that
@@ -1092,8 +1270,16 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     // the cars you can search: a glint over the roof, the search ring
     for (const s of stashes) if (s.kind === "car" && near(s.x, s.y)) {
       const empty = emptyStash(s), [gx, gy] = P(s.x, s.y, 1.5);
-      if (srv && searching?.st === s) { const f = Math.min(1, searching.t / SEARCH_S); ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.5)"; ctx.beginPath(); ctx.arc(gx, gy, 11, 0, Math.PI * 2); ctx.stroke(); ctx.strokeStyle = "#ffd27a"; ctx.beginPath(); ctx.arc(gx, gy, 11, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); ctx.stroke(); }
+      if ((srv || waves) && searching?.st === s) { const f = Math.min(1, searching.t / SEARCH_S); ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.5)"; ctx.beginPath(); ctx.arc(gx, gy, 11, 0, Math.PI * 2); ctx.stroke(); ctx.strokeStyle = "#ffd27a"; ctx.beginPath(); ctx.arc(gx, gy, 11, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); ctx.stroke(); }
       else if (!empty && !(srv ? searched.has(s) : s.revealed)) { const gl = 0.5 + 0.5 * Math.sin(now / 250 + s.id); ctx.fillStyle = `rgba(255,230,140,${0.4 + 0.5 * gl})`; ctx.beginPath(); ctx.arc(gx, gy, 3 + gl * 2, 0, Math.PI * 2); ctx.fill(); }
+    }
+    // the pistol's shots: a muzzle flash and a fading trail
+    for (let i = tracers.length - 1; i >= 0; i--) {
+      const tr = tracers[i]!, age = now / 1000 - tr.t;
+      if (age > 0.12) { tracers.splice(i, 1); continue; }
+      const [ax, ay] = P(tr.x0, tr.y0, 1.05), [bx, by] = P(tr.x1, tr.y1, 1.05), a = 1 - age / 0.12;
+      ctx.strokeStyle = `rgba(255,230,150,${0.85 * a})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+      if (age < 0.05) { const g = ctx.createRadialGradient(ax, ay, 0, ax, ay, TW * 0.3); g.addColorStop(0, "rgba(255,240,180,.95)"); g.addColorStop(1, "rgba(255,180,60,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ax, ay, TW * 0.3, 0, Math.PI * 2); ctx.fill(); }
     }
     // numbers that float up off a blow
     const tn = now / 1000;
@@ -1464,7 +1650,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const h = s.kind === "locker" ? 1.5 : s.kind === "safe" ? 0.8 : s.kind === "bag" ? 0.35 : s.kind === "toolbox" ? 0.4 : s.kind === "shelf" ? 0.35 : s.kind === "desk" ? 0.7 : s.kind === "cabinet" ? 1.2 : 0.6;
     const empty = emptyStash(s);
     box(ctx, { x: b.x, y: b.y, w: b.w, d: b.d, h, top: empty ? "#3a3a3a" : col } as Thing);
-    if (srv && searching?.st === s) {
+    if ((srv || waves) && searching?.st === s) {
       const [gx, gy] = P(s.x, s.y, h + 0.55), f = Math.min(1, searching.t / SEARCH_S);
       ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.5)"; ctx.beginPath(); ctx.arc(gx, gy, 11, 0, Math.PI * 2); ctx.stroke();
       ctx.strokeStyle = "#ffd27a"; ctx.beginPath(); ctx.arc(gx, gy, 11, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); ctx.stroke();
@@ -1484,6 +1670,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       // a one-off action (it plays in place, facing the way it started), or running
       if (meAct && spr.clips?.[meAct.clip] && drawClip(ctx, spr, meAct.clip, meAct.row, (tn2 - meAct.t0) * meAct.fps, px, py - h + TW * 0.03, h)) { /* drawn */ }
       else if (me.walking && me.sprinting && spr.clips?.run && !(tn2 - punchT < 0.5) && !(tn2 - kickT < 0.75)) drawClip(ctx, spr, "run", me.row, (me.walked / 0.42) % 8, px, py - h + TW * 0.03, h);
+      else if (gunOut && !me.walking && spr.clips?.pistolhold && !(tn2 - kickT < 0.75)) drawClip(ctx, spr, "pistolhold", me.row, (tn2 * 6) % 8, px, py - h + TW * 0.03, h);
       else figure(spr, px, py, h, me.row, me.walking, me.walked, now, (tn2 - punchT), -1, tn2 - hurtT, false, tn2 - kickT);
     } else figure(spr, px, py, h, me.row, me.walking, me.walked, now, (tn2 - punchT), hp <= 0 ? tn2 - deadT : -1, tn2 - hurtT, false, tn2 - kickT);
     // weighed down: a sweat drop over the head
@@ -1598,7 +1785,12 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       else if (shopOpen()) pr.hidden = true;
       else if (nearKiosk()) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> Shop at the supply truck`; }
       else if (bd) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> Repair ($${Math.ceil((bd.max - bd.hp) / 4)})`; }
-      else pr.hidden = true;
+      else if (searching) { pr.hidden = false; pr.textContent = `Searching the ${searching.st.label.toLowerCase()}…`; }
+      else { const dr = nearDoor(), st2 = nearStash(), zb = nearBody();
+        if (dr && (!st2 || Math.hypot(dr.x - me.x, dr.y - me.y) <= rectDist(stashBox(st2), me.x, me.y) + 0.35)) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> ${dr.label}`; }
+        else if (st2) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> Search the ${st2.label.toLowerCase()}`; }
+        else if (zb) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> Search the body`; }
+        else pr.hidden = true; }
       return;
     }
     const inRoom = roomAt(me.x, me.y);
@@ -1701,6 +1893,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   (root as HTMLElement & { teleport?: (x: number, y: number) => void }).teleport = (x, y) => { [me.x, me.y] = resolve(x, y); };   // (tests)
   (root as HTMLElement & { setClock?: (t: number) => void }).setClock = (t) => { clock = t; };   // (tests)
   (root as HTMLElement & { give?: (n: number) => void }).give = (n) => { cash += n; };   // (tests)
+  (root as HTMLElement & { gun?: () => unknown }).gun = () => ({ hasGun, gunOut, mag, ammo });   // (tests)
   (root as HTMLElement & { waves?: () => unknown }).waves = () => ({ wave, cash, kills, waveLeft, breakT, weapon: weapon.id, kit: { ...kit }, builds: builds.map((b) => ({ kind: b.kind, hp: b.hp })), alive: zs.filter((z) => z.state !== "dead").length, hp });   // (tests)
   (root as HTMLElement & { skipBreak?: () => void }).skipBreak = () => { if (breakT > 0) breakT = 0.01; };   // (tests)
   (root as HTMLElement & { calm?: () => void }).calm = () => { for (let i = zs.length - 1; i >= 0; i--) if (zs[i]!.state !== "dead") zs.splice(i, 1); respawnT = -1e9; };   // (tests)
@@ -1783,6 +1976,17 @@ function injectStyles(): void {
 .xr-good span { grid-row: 1 / 4; font-size: 26px; align-self: center; } .xr-good b { font-size: 13px; } .xr-good small { color: #7fe39a; font-weight: 700; font-size: 12px; } .xr-good em { font-style: normal; font-size: 11px; color: #9a968d; }
 .xr-good:disabled { opacity: .45; cursor: not-allowed; } .xr-good.on { border-color: #d4a843; background: rgba(212,168,67,.12); }
 .xr-good:hover:not(:disabled) { border-color: rgba(212,168,67,.6); }
+.xr-zbar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: grid; gap: 4px; justify-items: center; }
+.xr-zhp { position: relative; width: 300px; height: 14px; border-radius: 7px; background: rgba(0,0,0,.6); overflow: hidden; border: 1px solid rgba(255,255,255,.12); }
+.xr-zhp i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #c0392b, #e0584c); }
+.xr-zhp span { position: relative; display: block; text-align: center; font: 800 10px/14px system-ui; color: #fff; text-shadow: 0 1px 2px #000; }
+.xr-zhp.big { width: 100%; height: 18px; } .xr-zhp.big span { line-height: 18px; font-size: 12px; }
+.xr-zslots { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(13,15,18,.88); border: 1px solid rgba(255,255,255,.1); }
+.xr-zslot { position: relative; width: 52px; height: 52px; border-radius: 8px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05); color: #f2ead8; cursor: pointer; display: grid; place-items: center; padding: 0; }
+.xr-zslot span { font-size: 24px; line-height: 1; } .xr-zslot u { position: absolute; left: 4px; top: 2px; font: 700 9px system-ui; text-decoration: none; color: #9a968d; }
+.xr-zslot b { position: absolute; right: 4px; bottom: 2px; font: 800 10px system-ui; color: #ffd27a; } .xr-zslot.on { border-color: #d4a843; box-shadow: 0 0 0 2px #d4a843 inset; }
+.xr-zslot:disabled { opacity: .4; cursor: default; }
+.xr-zinv { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(94vw, 640px); max-height: 86vh; overflow: auto; z-index: 5; }
 .xr-help.top { bottom: auto; top: 62px; }
 .xr-carry { margin: 4px 0 2px; font-size: 12px; color: #9fe0b4; } .xr-carry.heavy { color: #ffd27a; } .xr-carry.over { color: #ff8a7e; }
 .xr-keys { margin: 0; font-size: 11px; color: #9a968d; } .xr-keys b { color: #e8dcc0; }

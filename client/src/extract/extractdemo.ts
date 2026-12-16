@@ -44,6 +44,12 @@ function raidServer(name: string, level: number): RaidServer {
     cash: async (id, sell) => { const r = await Api.post<{ line: string; cash: number }>("/api/empire/raid", { action: "cash", raid: id, sell }); void inv.peek(); return r; },
     body: (id, zombie) => Api.post<{ inv: number; count: number }>("/api/empire/raid", { action: "body", raid: id, zombie }),
     icon: iconSvg,
+    // what you wear and its condition (085): the body's thing, the legs', the feet's
+    worn: () => {
+      if (!view) return null;
+      const c = (slot: number): number | undefined => view!.me.items.find((i) => i.slot === slot)?.cond;
+      return { shirt: c(-2), pants: c(-3), shoes: c(-4) };
+    },
   };
 }
 

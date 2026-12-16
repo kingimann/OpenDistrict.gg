@@ -39,7 +39,7 @@ function noise(dur: number, vol: number, at = 0, hp = 4000, bus?: GainNode | nul
   src.connect(f); f.connect(g); g.connect(bus ?? sfxBus!); src.start(t);
 }
 
-export type Cue = "click" | "coin" | "ok" | "no" | "open" | "close";
+export type Cue = "click" | "coin" | "ok" | "no" | "open" | "close" | "shot";
 export function play(cue: Cue): void {
   if (!sfxOn) return;
   if (cue === "click") { tone(1800, 0.035, "triangle", 0.18, 900); noise(0.02, 0.05, 0, 6000); }
@@ -47,6 +47,7 @@ export function play(cue: Cue): void {
   else if (cue === "close") { tone(700, 0.08, "sine", 0.12, 420); }
   else if (cue === "coin") { tone(1320, 0.09, "square", 0.08); tone(1980, 0.22, "square", 0.07, undefined, 0.07); }
   else if (cue === "ok") { tone(660, 0.1, "triangle", 0.16); tone(880, 0.1, "triangle", 0.16, undefined, 0.09); tone(1320, 0.2, "triangle", 0.14, undefined, 0.18); }
+  else if (cue === "shot") { noise(0.12, 0.32, 0, 900); tone(110, 0.12, "square", 0.12, 50); }   // (a pistol shot)
   else if (cue === "no") { tone(220, 0.16, "sawtooth", 0.08, 160); tone(185, 0.2, "sawtooth", 0.07, 140, 0.12); }
 }
 

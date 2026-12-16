@@ -4,7 +4,8 @@
 // and defeat. The rules are all in sim.ts and the NPC's choices in ai.ts: this file only shows and animates what
 // they return, so the same battle could be run by the server later and only watched here.
 import { setView, P, box, ft, fx, fy, cyl, disc, poly, spritesFor, type Thing } from "../interior.js";
-import { pose, drawClip, CLIP_INFO, ensureClips, type Sprites } from "../kian.js";
+import { pose, drawClip, CLIP_INFO, ensureClips, setWear, type Sprites } from "../kian.js";
+import { wearFromCondition } from "../wear.js";
 // Every clip a fight plays (the owner's art: the first combat pack and the action pack, tools/assets/action_sprites.py):
 // its frames, its fps, the frame the blow lands on, and whether it is held on its last frame.
 const CLIPS: Record<string, { frames: number; fps: number; event: number; hold?: boolean }> = {
@@ -18,6 +19,9 @@ const CLIPS: Record<string, { frames: number; fps: number; event: number; hold?:
 };
 const FIGHT_CLIPS = ["block", "shoved", "rest", "pushlight", "pushmedium", "pushheavy", "bandage", "eat", "drink", "batswing", "pipeswing", "slingshot"];
 const DRINKS = new Set(["water", "soda", "coffee", "slushie"]), MEDS = new Set(["bandage", "first_aid"]);
+// The clothes' wear on the figure (owner's "OpenDistrict-Wear" pack, wear.ts): each worn thing's condition (085), less
+// the wear this fight's hits will give it (085's wear.clothing_per_hit, 2 a hit), so it frays as the blows land.
+const WEAR_PER_HIT = 2;
 import { ICON } from "../inventory.js";
 import { play } from "../sound.js";
 import {
@@ -115,11 +119,22 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
 
   // what is shown for each unit (moved smoothly between tiles by the animations)
   const looks = new Map<string, Look>();
+
+  async function dressWear(u: Unit): Promise<void> {
+    const l = looks.get(u.id);
+    if (!l?.spr) return;
+    const cond = (slot: string): number | undefined => {
+      const code = u.spec.equipped.find((c) => data.items[c]?.slot === slot);
+      if (!code) return undefined;
+      return Math.max(0, (u.spec.condition?.[code] ?? 100) - u.hits * WEAR_PER_HIT);
+    };
+    await setWear(l.spr, wearFromCondition({ shirt: cond("body"), pants: cond("legs"), shoes: cond("feet") }));
+  }
   const loading: Array<Promise<unknown>> = [];
   for (const u of b.units) {
     const l: Look = { x: u.x, y: u.y, walking: false, walked: 0, lunge: 0, shake: 0, fall: 0, spr: null, clip: null };
     looks.set(u.id, l);
-    loading.push(spritesFor(u.look).then(async (s) => { l.spr = s; drawCards(); await ensureClips(s, FIGHT_CLIPS).catch(() => undefined); }).catch(() => undefined));
+    loading.push(spritesFor(u.look).then(async (s) => { l.spr = s; drawCards(); await ensureClips(s, FIGHT_CLIPS).catch(() => undefined); await dressWear(u).catch(() => undefined); }).catch(() => undefined));
   }
   const mine = (u: Unit): boolean => u.control === "player";
   const myTeam = (): number => b.units.find(mine)?.team ?? 0;
@@ -547,6 +562,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
         play("no");
         // the hit reaction when they stay up and the body has it; else a shake
         const hurtClip = !e.killed && !!lt.spr?.clips?.hurt;
+        void dressWear(t).catch(() => undefined);
         if (hurtClip) lt.clip = { kind: "hurt", t0: performance.now() }; else lt.shake = 1;
         if (e.toHealth) float(t, `-${e.toHealth}`, "#ff6b5e", true);
         if (e.toArmour) float(t, e.toHealth ? `-${e.toArmour} armour` : `-${e.toArmour}`, "#a9c8ea", !e.toHealth, 120);
