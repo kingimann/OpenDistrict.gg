@@ -349,10 +349,14 @@ function drawHud(): void {
 
 let pockets: Array<{ slot: number; kind: string; qty: number }> = [];
 function giveHtml(to: number): string {
+  const giftable = party?.giftable ?? 0;
   const m = party?.party?.members.find((x) => x.id === to);
   return `<button type="button" class="ghost small so-back" data-back>‹ Back</button>
     <h4>Give to ${esc(m?.name ?? "")}</h4><p class="muted">In person: stand within 15 m of each other.</p>
-    <form class="so-send" id="so-cash"><input id="so-amount" type="number" min="1" max="5000" placeholder="Cash, up to $5,000" inputmode="numeric"><button type="submit" class="gold small">Give cash</button></form>
+    ${giftable > 0
+      ? `<form class="so-send" id="so-cash"><input id="so-amount" type="number" min="1" max="${Math.min(5000, giftable)}" placeholder="Cash, up to $${Math.min(5000, giftable).toLocaleString()}" inputmode="numeric"><button type="submit" class="gold small">Give cash</button></form>
+        <p class="muted small" id="so-giftable">You can give money you've earned: $${giftable.toLocaleString()} so far. The money you started with stays yours.</p>`
+      : `<p class="muted small" id="so-giftable">You can only give money you've earned (jobs, finds, business). The money you started with stays yours.</p>`}
     <h4>Or something from your pockets</h4>
     <ul class="so-list">${pockets.filter((p) => p.slot >= 0).map((p) => `<li><div><b>${esc(p.kind.replace(/_/g, " "))}</b><small>${p.qty > 1 ? "×" + p.qty : ""}</small></div>
       <button type="button" class="ghost small" data-giveslot="${p.slot}">Give</button></li>`).join("") || '<p class="muted">Your pockets are empty.</p>'}</ul>`;

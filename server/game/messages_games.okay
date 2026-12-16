@@ -313,6 +313,7 @@ public struct PartyStatus : json.Fields {
     @json(required) public string? line
     @json(required) public long cash
     @json(required) public PartyBonus? bonus
+    @json(required) public long giftable   // cash that may still be given: money earned, not the starting money (081)
 }
 
 // What being together is worth now (060): other members online within `metres`, at most `max` counted; reward and
