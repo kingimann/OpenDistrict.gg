@@ -2,7 +2,7 @@
 // (after tools/build_client.sh). No browser: the simulation has no DOM.
 import { readFileSync } from 'node:fs';
 const sim = await import('../client/dist/combat/sim.js');
-const { decide } = await import('../client/dist/combat/ai.js');
+const { decide, decideSimple, legalActions } = await import('../client/dist/combat/ai.js');
 const data = JSON.parse(readFileSync(new URL('../client/data/combat.json', import.meta.url)));
 let pass = 0, fail = 0;
 const ok = (got, want, name) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) { pass++; console.log('  pass ', name); } else { fail++; console.log('  FAIL ', name, 'got', g, 'want', w); } };
@@ -73,6 +73,10 @@ b = mk({ at: [3, 3] }, { at: [4, 3] });
 let blows = 0;
 for (let k = 0; k < 20; k++) { const u = sim.current(b); if (u.id === 'a') { if (!sim.check(b, data, { type: 'attack', unit: 'a', target: 'b' })) { sim.apply(b, data, { type: 'attack', unit: 'a', target: 'b' }); blows++; } else sim.apply(b, data, { type: 'end', unit: 'a' }); } else sim.apply(b, data, { type: 'end', unit: 'b' }); if (b.winner !== null) break; }
 ok(blows < 10, true, `no spamming: without resting, ${blows} blows in 10 turns`);
+// no wasting an item that would do nothing
+ok(sim.check(mk({ carried: [{ code: 'bandage', qty: 1 }] }), data, { type: 'item', unit: 'a', code: 'bandage' }), 'that would do nothing now', 'no bandage at full health');
+// no resting at full energy
+ok(sim.check(mk(), data, { type: 'rest', unit: 'a' }), 'you are not tired', 'no resting when energy is full');
 // a turn has a move or a rest, not both
 b = mk({ at: [3, 3] }, { at: [6, 6] }); sim.unit(b, 'a').stamina = 20;
 sim.apply(b, data, { type: 'move', unit: 'a', to: [3, 4] });
@@ -108,6 +112,48 @@ for (const [o, name] of [['thug', 'thug'], ['bruiser', 'bruiser'], ['slinger', '
   let steps = 0;
   while (b.winner === null && steps < 500) { sim.apply(b, data, decide(b, data)); steps++; }
   ok(b.winner !== null, true, `two NPCs fight to the end (vs ${name}: team ${b.winner} wins in ${b.round} rounds)`);
+}
+// ---- play styles and the smarter NPC
+const LAYS = [[[3, 2], [4, 5], [2, 4], [5, 3], [6, 6]], [[3, 3], [4, 3], [1, 2], [6, 5], [5, 6]], [[2, 2], [2, 5], [5, 2], [5, 5], [3, 4], [4, 3]], []];
+const fighter = (id, team, style, at, kit = ['hoodie', 'jeans', 'pipe']) => spec({ id, name: id, team, control: 'ai', style, at, equipped: kit, carried: [{ code: 'bandage', qty: 1 }, { code: 'water', qty: 1 }] });
+// play a fight: `brainA` for team 0, `brainB` for team 1
+function fight(sa, sb, lay, brainA, brainB, swap = false) {
+  // (both sides the same kit; a kiter's match is fought with slingshots, the weapon the style is for)
+  const kit = sa === 'kiter' || sb === 'kiter' ? ['hoodie', 'jeans', 'slingshot'] : undefined;
+  const A = fighter('A', 0, sa, swap ? [6, 1] : [1, 6], kit), B = fighter('B', 1, sb, swap ? [1, 6] : [6, 1], kit);
+  const bt = sim.createBattle(data, [A, B], lay);
+  let n = 0;
+  while (bt.winner === null && n < 400) { const u = sim.current(bt); sim.apply(bt, data, (u.team === 0 ? brainA : brainB)(bt, data)); n++; }
+  return { winner: bt.winner, rounds: bt.round };
+}
+for (const style of Object.keys(data.styles)) {
+  let wins = 0, losses = 0, draws = 0, rounds = 0;
+  for (const lay of LAYS) for (const swap of [false, true]) {
+    const r1 = fight(style, null, lay, decide, decideSimple, swap); r1.winner === 0 ? wins++ : r1.winner === 1 ? losses++ : draws++; rounds += r1.rounds;
+    const r2 = fight(null, style, lay, decideSimple, decide, swap); r2.winner === 1 ? wins++ : r2.winner === 0 ? losses++ : draws++; rounds += r2.rounds;
+  }
+  console.log(`      ${style}: vs the simple NPC, same kit: ${wins} won, ${losses} lost, ${draws} unfinished, ${(rounds / 16).toFixed(1)} rounds a fight`);
+  if (['tactician', 'defender', 'kiter'].includes(style)) ok(wins > losses, true, `the ${style} beats the simple NPC more often than not`);
+  ok(draws, 0, `the ${style}'s fights all end`);
+}
+// a style changes what the NPC does in the same spot
+{
+  const at = (style, kit) => { const bt = sim.createBattle(data, [spec({ at: [3, 3] }), fighter('B', 1, style, [3, 5], kit)], []); while (sim.current(bt).id !== 'B') sim.apply(bt, data, { type: 'end', unit: sim.current(bt).id }); return { bt, a: decide(bt, data) }; };
+  const br = at('brawler').a, ki = at('kiter', ['hoodie', 'jeans', 'slingshot']).a;
+  ok(br.type === 'move' && br.to[1] < 5, true, 'a brawler two tiles off closes in');
+  ok(ki.type === 'attack', true, 'a kiter in range shoots instead of closing in');
+  const { bt: low } = at('coward'); sim.unit(low, 'B').hp = Math.round(sim.unit(low, 'B').d.maxHealth * 0.5);
+  ok(decide(low, data).type, 'item', 'a coward at half health patches itself up');
+}
+// it never picks something the rules forbid, and it is quick
+{
+  let bad = 0, worst = 0;
+  for (const style of Object.keys(data.styles)) for (const lay of LAYS) {
+    const bt = sim.createBattle(data, [fighter('A', 0, style, [1, 6]), fighter('B', 1, style, [6, 1])], lay);
+    for (let k = 0; k < 60 && bt.winner === null; k++) { const t0 = performance.now(); const a = decide(bt, data); worst = Math.max(worst, performance.now() - t0); if (sim.check(bt, data, a)) { bad++; break; } sim.apply(bt, data, a); }
+  }
+  ok(bad, 0, 'every choice is allowed by the rules');
+  ok(worst < 150, true, `quick enough (slowest choice ${worst.toFixed(1)} ms)`);
 }
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

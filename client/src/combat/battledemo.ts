@@ -8,7 +8,7 @@ import type { InvView, Player, TrainingStatus } from "../generated/messages.js";
 import { openBattle, type BattleView, type Obstacle, type Outcome } from "./view.js";
 import { STAT_KEYS, STAT_LABEL, derive, type CombatData, type FighterSpec, type StatKey } from "./sim.js";
 
-interface Opponent { name: string; look: { body: number }; stats: Record<StatKey, number>; equipped: string[]; carried: Array<{ code: string; qty: number }> }
+interface Opponent { name: string; look: { body: number }; style?: string; stats: Record<StatKey, number>; equipped: string[]; carried: Array<{ code: string; qty: number }> }
 type Data = CombatData & { opponents: Record<string, Opponent> };
 interface Kit { name: string; look: { body: number }; stats: Record<StatKey, number>; equipped: string[]; carried: Array<{ code: string; qty: number }>; effects: string[]; healthShare: number; real: boolean }
 
@@ -24,7 +24,7 @@ const SAMPLE: Kit = { name: "You", look: { body: 0 }, stats: { strength: 12, def
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 let data: Data, real: Kit | null = null, kit: Kit = structuredClone(SAMPLE), view: BattleView | null = null;
-let opponent = "thug", layout = 0, note = "", near = false;
+let opponent = "thug", layout = 0, note = "", near = false, styleOverride = "";
 // the fight on the server (082): its stake was taken when it started; a win gives it back
 let fight: { id: number; stake: number; done: boolean } | null = null;
 
@@ -104,10 +104,10 @@ function start(): void {
   const lay = LAYOUTS[layout]!;
   const me: FighterSpec = { id: "you", name: kit.name, team: 0, control: "player", look: kit.look, stats: kit.stats, equipped: kit.equipped,
     carried: kit.carried, effects: kit.effects, at: [1, 6] };
-  const npc: FighterSpec = { id: "npc", name: opp.name, team: 1, control: "ai", look: opp.look, stats: opp.stats, equipped: opp.equipped, carried: opp.carried, effects: [], at: near ? [2, 5] : [6, 1] };
+  const npc: FighterSpec = { id: "npc", name: opp.name, team: 1, control: "ai", look: opp.look, style: styleOverride || opp.style, stats: opp.stats, equipped: opp.equipped, carried: opp.carried, effects: [], at: near ? [2, 5] : [6, 1] };
   // start hurt when the character is hurt in the game (their share of health, of the battle's maximum)
   if (kit.healthShare < 1) me.health = Math.max(1, Math.round(derive(me, data).maxHealth * kit.healthShare));
-  view = openBattle(document.body, data, [me, npc], lay.obstacles, { title: `${lay.name} · vs ${opp.name}`, onRestart: () => void begin(), extra: { label: "⚙", onClick: () => togglePanel() },
+  view = openBattle(document.body, data, [me, npc], lay.obstacles, { title: `${lay.name} · vs ${opp.name}${data.styles?.[styleOverride || opp.style || ""] ? ` (${data.styles[styleOverride || opp.style || ""]!.label})` : ""}`, onRestart: () => void begin(), extra: { label: "⚙", onClick: () => togglePanel() },
     onClose: () => { if (leaving()) location.href = new URL("./", document.baseURI).href; },
     stake: fight?.stake ?? 0, onOver: finish });
 }
@@ -124,6 +124,7 @@ function togglePanel(force?: boolean): void {
     <p class="bd-note">${esc(note)}</p>
     <div class="bd-row"><button type="button" data-src="real" ${real ? "" : "disabled"} class="${kit.real ? "on" : ""}">My character</button><button type="button" data-src="sample" class="${kit.real ? "" : "on"}">Sample</button></div>
     <h5>Opponent</h5><select id="bd-opp">${Object.entries(data.opponents).map(([k, o]) => `<option value="${k}" ${k === opponent ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select>
+    <h5>Their play style</h5><select id="bd-style"><option value="">Their own (${esc(data.styles?.[data.opponents[opponent]!.style ?? ""]?.label ?? "Tactician")})</option>${Object.entries(data.styles ?? {}).map(([k, v]) => `<option value="${k}" ${k === styleOverride ? "selected" : ""}>${esc(v.label)}: ${esc(v.about)}</option>`).join("")}</select>
     <h5>Street</h5><select id="bd-lay">${LAYOUTS.map((l, i) => `<option value="${i}" ${i === layout ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select>
     <h5>Equipment (test only)</h5>
     <div class="bd-grid">${SLOTS.map(([s, label]) => `<label>${label}<select data-slot="${s}"><option value="">Nothing</option>${bySlot(s).map(([c, l]) => `<option value="${c}" ${worn(s) === c ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`).join("")}</div>
@@ -141,6 +142,7 @@ function togglePanel(force?: boolean): void {
   p.querySelector("#bd-go")!.addEventListener("click", () => {
     const q = p!;
     opponent = q.querySelector<HTMLSelectElement>("#bd-opp")!.value;
+    styleOverride = q.querySelector<HTMLSelectElement>("#bd-style")!.value;
     layout = Number(q.querySelector<HTMLSelectElement>("#bd-lay")!.value);
     kit.equipped = [...q.querySelectorAll<HTMLSelectElement>("[data-slot]")].map((s) => s.value).filter(Boolean);
     kit.carried = [...q.querySelectorAll<HTMLInputElement>("[data-use]")].map((i) => ({ code: i.dataset.use!, qty: Math.max(0, Math.min(9, Number(i.value) || 0)) })).filter((c) => c.qty > 0);
