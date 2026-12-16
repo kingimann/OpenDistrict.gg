@@ -8,6 +8,7 @@ import { openExtraction } from "./game.js";
 import { raidServer } from "./raidserver.js";
 import { joinRoom, roomConfigFrom } from "./joinroom.js";
 import { mockRaidServer } from "./mockserver.js";
+import { chosenInAddress, showLobby } from "./zombielobby.js";
 
 async function main(): Promise<void> {
   const step = (t: string, pct: number): void => {
@@ -26,6 +27,16 @@ async function main(): Promise<void> {
     if (l.status === "fulfilled" && l.value.look?.body === 1) look = { body: 1 };
     if (me.status === "fulfilled") { name = me.value.username; level = me.value.level ?? 1; myId = me.value.id ?? null; }
   }
+  // the lobby (zombielobby.ts): the map, the mode and who you play with, unless the address already says (a shared
+  // link, "play again")
+  if (!chosenInAddress()) {
+    let party = 0;
+    if (Api.signedIn()) { try { party = (await Api.get<{ party: { members: unknown[] } | null }>("/api/party/status")).party?.members.length ?? 0; } catch { /* none */ } }
+    const load = document.getElementById("bd-loading");
+    if (load) load.hidden = true;
+    await showLobby(party, Api.signedIn());
+    if (load) load.hidden = false;
+  }
   step("Boarding up the yard…", 70);
   const back = (): void => { location.href = new URL("./", document.baseURI).href; };
   const sandbox = new URLSearchParams(location.search).get("test") === "1";   // (the test zone: everything bought, waves when asked)
@@ -34,7 +45,8 @@ async function main(): Promise<void> {
   const server = sandbox ? await mockRaidServer(name).catch(() => null) : Api.signedIn() ? raidServer(name, level, "waves") : null;
   // co-op: your party's room (joinroom.ts)
   const mp = await joinRoom("zombies", { id: myId, name: name === "You" ? "Survivor" : name }, sandbox);
-  const x = openExtraction(document.body, { look, name, onClose: back, mode: "waves", sandbox, server, room: mp.room, roomSeed: mp.seed, party: mp.party, map: new URLSearchParams(location.search).get("map") === "farm" ? "farm" : "yard" });
+  const lobby = (): void => { location.href = new URL("zombies.html", document.baseURI).href; };
+  const x = openExtraction(document.body, { look, name, onClose: back, onLobby: lobby, mode: "waves", sandbox, server, room: mp.room, roomSeed: mp.seed, party: mp.party, map: new URLSearchParams(location.search).get("map") === "farm" ? "farm" : "yard" });
   await x.ready;
   step("Here they come", 100);
   const el = document.getElementById("bd-loading");

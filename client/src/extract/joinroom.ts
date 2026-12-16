@@ -17,6 +17,8 @@ export async function joinRoom(kind: "zombies" | "yard" | "duel", who: { id: num
     try { party = (await Api.get<{ party: { id: number } | null }>("/api/party/status")).party?.id ?? 0; } catch { /* no party */ }
   }
   if (!roomsAvailable()) return { room: null, seed: "", party };
+  // (zombie mode, solo: no room, even in a party)
+  if (kind === "zombies" && new URLSearchParams(location.search).has("solo")) return { room: null, seed: "", party };
   let name = "";
   // (each map has its own rooms: the countryside's names end in -farm)
   const tail = new URLSearchParams(location.search).get("map") === "farm" ? "-farm" : "";
