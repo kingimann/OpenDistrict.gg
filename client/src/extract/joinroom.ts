@@ -23,6 +23,8 @@ export async function joinRoom(kind: "zombies" | "yard" | "duel", who: { id: num
   // (each map has its own rooms: the countryside's names end in -farm)
   const tail = new URLSearchParams(location.search).get("map") === "farm" ? "-farm" : "";
   if (kind === "duel") name = `duel-${new URLSearchParams(location.search).get("duel")?.replace(/[^a-z0-9]/gi, "").slice(0, 12) || "open"}`;
+  else if (kind === "yard" && new URLSearchParams(location.search).has("solo")) return { room: null, seed: "", party };   // (the lobby's Solo: a yard to yourself)
+  else if (kind === "yard" && party && !asked && new URLSearchParams(location.search).has("party")) name = `yard-p${party}`;   // (With my party: your party's own yard)
   else if (kind === "yard") name = asked ? `yard-${asked}` : "yard-1";
   else if (asked) name = `${test ? "zt" : "z"}-${asked}`;
   else if (party && !test) name = `z-p${party}`;
@@ -32,7 +34,7 @@ export async function joinRoom(kind: "zombies" | "yard" | "duel", who: { id: num
   // (a guest's name gets a short tag, so two guests are not the same name)
   const me = (): { id: string; name: string } => ({ id, name: who.id ? who.name : `${who.name} ${id.slice(-3).toUpperCase()}` });
   // the shared yard holds YARD_MAX raiders: when one is full, the next (your party goes where the first of you is)
-  if (kind === "yard" && !asked) {
+  if (kind === "yard" && !asked && !name.startsWith("yard-p")) {
     for (let n = 1; n <= YARD_ROOMS; n++) {
       const r = new Room(`yard-${n}${tail}`, me());
       await r.present();
