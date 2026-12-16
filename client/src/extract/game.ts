@@ -269,7 +269,7 @@ export interface RaidServer {
   repair?(raid: number, cost: number): Promise<{ cash: number; cost: number }>;
   load?(raid: number, n: number): Promise<{ used: number; ammo: number }>;
 }
-export interface ExtractHooks { look: KianLook; name: string; onClose(): void; onDone?(result: { extracted: boolean; loot: Item[] }): void; server?: RaidServer | null; mode?: "raid" | "waves"; sandbox?: boolean;
+export interface ExtractHooks { look: KianLook; name: string; onClose(): void; onDone?(result: { extracted: boolean; loot: Item[] }): void; server?: RaidServer | null; mode?: "raid" | "waves" | "duel"; sandbox?: boolean;
   // multiplayer (owner: "improve the multiplayer"): the live room this scene shares (room.ts), the yard's shared seed, your party
   room?: LiveRoom | null; roomSeed?: string; party?: number }
 // ---- zombie mode's shop: weapons (your punch hits harder and further), items, and base parts (all configurable)
@@ -330,11 +330,15 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // ways out; waves that keep coming, harder each time; cash for each kill (this mode's own, for this game) spent at
   // the supply truck on weapons, items and base parts you place yourself
   const waves = hooks.mode === "waves";
+  // a duel (owner: "keep going"): the yard with nothing but the players in the room: no zombies, loot, clock or raid;
+  // everyone is fair game, a knockout puts you back in after a moment, and the room keeps score
+  const duel = hooks.mode === "duel";
   const room = hooks.room ?? null;
   const ZZ = { ...Z };
+  if (duel) { zones.length = 0; stashes.length = 0; }
   if (waves) { zones.length = 0; objs.push({ x: 13.6, y: 14.6, w: 2.6, d: 1.4, kind: "kiosk", seed: 999, solid: true }); spawn[0] = 14.9; spawn[1] = 17.2; }
   const builds: Build[] = [];
-  const HELP = waves ? "WASD move · Shift sprint · left click punch / shoot · right click kick · E search, shop, doors · 1-5 hotbar · R reload · I inventory"
+  const HELP = hooks.mode === "duel" ? "WASD move · Shift sprint · left click punch · right click kick · knock the others out" : waves ? "WASD move · Shift sprint · left click punch / shoot · right click kick · E search, shop, doors · 1-5 hotbar · R reload · I inventory"
     : "WASD or arrows to move · Shift to sprint · E to search · left click to punch · right click to kick · find the way out before the clock runs out";   // what you have built: barricades (solid, zombies break them) and spike strips
   const solids = objs.filter((o) => o.solid && o.w > 0.01 && o.d > 0.01);
   const stashBox = (st: Stash): { x: number; y: number; w: number; d: number } => st.box ?? ({ x: st.x - 0.3, y: st.y - 0.25, w: 0.6, d: 0.5 });
@@ -371,10 +375,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   root.className = "xr";
   root.dataset.mode = hooks.mode ?? "raid";
   root.innerHTML = `<canvas></canvas>
-    <header class="xr-top"><div class="xr-title"><b>${hooks.mode === "waves" ? "Zombie mode" : "Extraction"}</b><span>${hooks.mode === "waves" ? "Hold the yard" : "Night shift · the yard"}</span><em class="xr-mp" id="xr-mp" hidden></em></div>
+    <header class="xr-top"><div class="xr-title"><b>${hooks.mode === "waves" ? "Zombie mode" : hooks.mode === "duel" ? "Duel" : "Extraction"}</b><span>${hooks.mode === "waves" ? "Hold the yard" : hooks.mode === "duel" ? "Fists only · first to knock the others out" : "Night shift · the yard"}</span><em class="xr-mp" id="xr-mp" hidden></em></div>
       <div class="xr-clock" id="xr-clock">6:00</div>
       <button type="button" class="xr-x" id="xr-close" aria-label="Leave">×</button></header>
-    <div class="xr-bag" id="xr-bag"${hooks.mode === "waves" ? " hidden" : ""}></div><div class="xr-wave" id="xr-wave"${hooks.mode === "waves" ? "" : " hidden"}></div><div class="xr-shop" id="xr-shop" hidden></div><div class="xr-zbar" id="xr-zbar"${hooks.mode === "waves" ? "" : " hidden"}></div><div class="xr-zinv" id="xr-zinv" hidden></div><div class="xr-banner" id="xr-banner" hidden></div><div class="xr-break" id="xr-break" hidden></div><div class="xr-test" id="xr-test"${hooks.sandbox ? "" : " hidden"}></div>
+    <div class="xr-bag" id="xr-bag"${hooks.mode === "waves" || hooks.mode === "duel" ? " hidden" : ""}></div><div class="xr-wave" id="xr-wave"${hooks.mode === "waves" || hooks.mode === "duel" ? "" : " hidden"}></div><div class="xr-shop" id="xr-shop" hidden></div><div class="xr-zbar" id="xr-zbar"${hooks.mode === "waves" ? "" : " hidden"}></div><div class="xr-zinv" id="xr-zinv" hidden></div><div class="xr-banner" id="xr-banner" hidden></div><div class="xr-break" id="xr-break" hidden></div><div class="xr-test" id="xr-test"${hooks.sandbox ? "" : " hidden"}></div>
     <div class="xr-compass" id="xr-compass"></div>
     <div class="xr-prompt" id="xr-prompt" hidden></div>
     <div class="xr-help${hooks.server || hooks.mode === "waves" ? " top" : ""}" id="xr-help">${HELP}</div>
@@ -464,7 +468,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     });
     srv!.onStash((inv, count) => { for (const [, v] of srvStash) if (v.inv === inv) v.count = count; });
   }).catch(() => { srv = null; }) : Promise.resolve();
-  if (!waves) for (let k = 0; k < ZZ.count; k++) spawnZed(spawn);
+  if (!waves && !duel) for (let k = 0; k < ZZ.count; k++) spawnZed(spawn);
   let zArt = false;   // the zombie's own sheets (the owner's action pack); without them, the man tinted green
   const ready = Promise.all([spritesFor(hooks.look).then(async (cached) => {
     // The look cache is shared with interiors. Keep mutable clothing state local to this raid.
@@ -591,8 +595,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (srv?.isOpen()) srv.close();
     searching = null;
   }
+  const nearDowned = (): Peer | null => [...peers.values()].find((q) => q.down && !q.dead && friendly(q) && fresh(q) && Math.hypot(q.x - me.x, q.y - me.y) < 1.3) ?? null;
   function use(): void {
-    if (over) return;
+    if (over || hp <= 0) return;
+    const dn = nearDowned();
+    if (dn) { reviving = { id: dn.id, t: 0 }; act("search", 8); play("open"); return; }
     if (waves) {
       if (shopOpen()) { closeShop(); return; }
       if (nearKiosk()) { drawShop(); play("open"); return; }
@@ -699,7 +706,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   function step(dt: number): void {
     if (over) return;
     if (waves) { if (guest()) { drawWaveHud(); drawBreak(); } else stepWaves(dt); if (live() && (syncT += dt) > 0.5) { syncT = 0; syncHeld(); } }
-    else { clock -= dt; if (clock <= 0) { clock = 0; timedOut = true; finish(false, true); return; } }   // (owner: "if time runs out they die. and lose everything")
+    else if (!duel) { clock -= dt; if (clock <= 0) { clock = 0; timedOut = true; finish(false, true); return; } }   // (owner: "if time runs out they die. and lose everything")
     let sx = 0, sy = 0;
     if (keys.has("w") || keys.has("arrowup")) sy -= 1;
     if (keys.has("s") || keys.has("arrowdown")) sy += 1;
@@ -726,6 +733,12 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       for (let k = 0; k < n2; k++) [me.x, me.y] = resolve(me.x + kb.x * f / n2, me.y + kb.y * f / n2);
       kb.t -= dt;
     }
+    if (reviving) {
+      const q = peers.get(reviving.id);
+      if (!q || !q.down || me.walking || hp <= 0 || Math.hypot(q.x - me.x, q.y - me.y) > 1.6) reviving = null;
+      else if ((reviving.t += dt) >= REVIVE_S) { room?.send("revive", { to: q.id }); flash(`You picked up ${q.name}`); play("ok"); reviving = null; }
+    }
+    if (downedUntil && performance.now() / 1000 >= downedUntil) { downedUntil = 0; if (!over) finish(false, true); }
     if (guest()) followZeds(dt); else stepZeds(dt);
     netTick(dt);
     if (over) return;
@@ -851,10 +864,20 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }
     // the dead fade away; a new one turns up now and then, far from you, while there are fewer than ZZ.count
     for (let i = zs.length - 1; i >= 0; i--) if (zs[i]!.state === "dead" && zs[i]!.t > BODY_S) zs.splice(i, 1);   // (the body lies a while: search it)
-    if (!waves && zs.filter((z) => z.state !== "dead").length < ZZ.count + Math.min(4, peers.size * 2)) { respawnT += dt; if (respawnT >= ZZ.respawnS) { respawnT = 0; spawnZed([me.x, me.y]); } }
+    if (!waves && !duel && zs.filter((z) => z.state !== "dead").length < ZZ.count + Math.min(4, peers.size * 2)) { respawnT += dt; if (respawnT >= ZZ.respawnS) { respawnT = 0; spawnZed([me.x, me.y]); } }
     void now;
   }
-  let killedBy = "";
+  let downs = 0, knockouts = 0;
+  const DUEL_BACK_S = 3;
+  function respawn(): void {
+    if (over) return;
+    const a = Math.random() * Math.PI * 2, r = 3 + Math.random() * 5;
+    [me.x, me.y] = resolve(spawn[0] + Math.cos(a) * r, spawn[1] + 3 + Math.sin(a) * r);
+    hp = ME_HP; hpShown = -1; deadT = 0; killedBy = ""; meAct = null; kb.t = 0;
+    flash("Back in!"); play("ok"); room?.send("s", stateMsg());
+  }
+  let killedBy = "", downedUntil = 0, reviving: { id: string; t: number } | null = null;
+  const DOWN_S = 25, REVIVE_S = 2.5, REVIVE_HP = 40;
   function hurtMe(nx: number, ny: number, dmg = ZZ.damage, by = ""): void {
     if (hp <= 0 || over) return;
     if (!god) hp = Math.max(0, hp - dmg);
@@ -867,7 +890,16 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (searching) searching = null;
     if (srv?.isOpen()) srv.close();
     if (open) closeLoot();
-    if (hp <= 0) { deadT = hurtT; killedBy = by; if (by) flash(`${by} knocked you out`); room?.send("s", stateMsg()); setTimeout(() => { if (!over) finish(false, true); }, 1300); }
+    if (hp <= 0) {
+      deadT = hurtT; killedBy = by;
+      // co-op (owner: "keep going"): with a friend up, you go down instead; they can pick you up before the time runs out
+      if (!by && [...peers.values()].some((q) => friendly(q) && !q.dead && !q.down && fresh(q))) {
+        downedUntil = hurtT + DOWN_S; flash(`You're down! A teammate can pick you up (${DOWN_S} s)`); room?.send("s", stateMsg()); return;
+      }
+      if (by) flash(`${by} knocked you out`);
+      if (duel) { downs++; room?.send("s", stateMsg()); setTimeout(respawn, DUEL_BACK_S * 1000); return; }
+      room?.send("s", stateMsg()); setTimeout(() => { if (!over) finish(false, true); }, 1300);
+    }
   }
   // ---- zombie mode: waves, cash, the shop, building
   let wave = 0, waveLeft = 0, breakT = FIRST_BREAK_S, cash = 0, kills = 0, boostUntil = 0, buildId = 0;
@@ -1283,6 +1315,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const html = on ? `<small>${wave ? `Next: wave ${wave + 1}` : "Wave 1"}</small><b>${Math.floor(breakT / 60)}:${String(Math.ceil(breakT % 60) === 60 ? 0 : Math.ceil(breakT % 60)).padStart(2, "0")}</b><span>Shop at the supply truck, loot, build</span><button type="button" data-ready>Ready <kbd>N</kbd></button>` : "";
     if (html !== breakHtml) { breakHtml = html; el.innerHTML = html; el.hidden = !on; el.classList.toggle("low", breakT > 0 && breakT <= 5); }
   }
+  $("xr-wave").addEventListener("click", (e) => {
+    if (!(e.target as HTMLElement).closest("[data-copylink]")) return;
+    const url = location.href;
+    void navigator.clipboard?.writeText(url).then(() => flash("Invite link copied: send it to a friend"), () => flash(url));
+  });
   $("xr-break").addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-ready]") && breakT > 0) { if (guest()) room!.send("cmd", { t: "ready" }); else breakT = 0.01; play("click"); } });
   function gameOver(): void {
     over = true; closeShop(); placing = null;
@@ -1305,13 +1342,13 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   interface Peer {
     id: string; name: string; body: number; party: number; x: number; y: number; tx: number; ty: number; row: number;
     walking: boolean; sprinting: boolean; walked: number; gun: boolean; hp: number; dead: boolean; seen: number;
-    act: { clip: string; t0: number; fps: number; frames: number; row: number } | null; hurtT: number; deadT: number; mineT?: number;
+    act: { clip: string; t0: number; fps: number; frames: number; row: number } | null; hurtT: number; deadT: number; mineT?: number; down?: boolean; ko?: number; downs?: number;
   }
   const peers = new Map<string, Peer>();
   const myId = room?.me.id ?? "me", myParty = hooks.party ?? 0, myBody = (hooks.look as { body?: number }).body ?? 0;
   const PEER_GONE_S = 6;
   const fresh = (pr: Peer): boolean => performance.now() / 1000 - pr.seen < PEER_GONE_S;
-  const friendly = (pr: Peer): boolean => waves || (myParty > 0 && pr.party === myParty);
+  const friendly = (pr: Peer): boolean => waves || (!duel && myParty > 0 && pr.party === myParty);
   const foes = (): Peer[] => (waves ? [] : [...peers.values()].filter((pr) => !pr.dead && fresh(pr) && !friendly(pr)));
   function hostId(): string {
     let h = over || hp <= 0 ? "" : myId;
@@ -1324,7 +1361,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   function targetOf(z: Zed): { x: number; y: number; id: string; alive: boolean } {
     let best = { x: me.x, y: me.y, id: myId, alive: hp > 0 && !over }, bd = best.alive ? Math.hypot(me.x - z.x, me.y - z.y) : Infinity;
     for (const pr of peers.values()) {
-      if (pr.dead || !fresh(pr)) continue;
+      if (pr.dead || pr.down || !fresh(pr)) continue;
       const d = Math.hypot(pr.x - z.x, pr.y - z.y);
       if (d < bd) { bd = d; best = { x: pr.x, y: pr.y, id: pr.id, alive: true }; }
     }
@@ -1353,7 +1390,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   }
   // what the others see of me
   const stateMsg = (): Record<string, unknown> => ({ x: +me.x.toFixed(2), y: +me.y.toFixed(2), r: me.row, w: me.walking ? 1 : 0, sp: me.sprinting ? 1 : 0,
-    g: gunOut ? 1 : 0, hp: Math.round(hp), d: hp <= 0 || over ? 1 : 0, n: room?.me.name ?? hooks.name, b: myBody, p: myParty });
+    g: gunOut ? 1 : 0, hp: Math.round(hp), d: (hp <= 0 && !downedUntil) || over ? 1 : 0, dn: downedUntil ? 1 : 0, ...(duel ? { k: knockouts, dw: downs } : {}), n: room?.me.name ?? hooks.name, b: myBody, p: myParty });
   function peerOf(id: string, p: Record<string, unknown>): Peer {
     let pr = peers.get(id);
     if (!pr) {
@@ -1385,7 +1422,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       pr.seen = t; pr.tx = Number(p.x); pr.ty = Number(p.y); pr.row = Number(p.r) || 0; pr.walking = !!p.w; pr.sprinting = !!p.sp; pr.gun = !!p.g;
       pr.name = String(p.n ?? pr.name); pr.party = Number(p.p ?? 0);
       const hpNow = Number(p.hp ?? ME_HP); if (hpNow < pr.hp) pr.hurtT = t; pr.hp = hpNow;
-      const dead = !!p.d; if (dead && !pr.dead) { pr.deadT = t; if (!waves && t - (pr.mineT ?? -9) < 3) { flash(`You knocked out ${pr.name}`); play("ok"); } } pr.dead = dead;
+      const down = !!p.dn; if (down && !pr.down) { pr.deadT = t; if (friendly(pr)) flash(`${pr.name} is down! Get to them and press E`); } pr.down = down;
+      const dead = !!p.d; if (dead && !pr.dead) { pr.deadT = t; if (!waves && t - (pr.mineT ?? -9) < 3) { knockouts++; flash(`You knocked out ${pr.name}`); play("ok"); } } pr.dead = dead;
+      pr.ko = Number(p.k ?? 0); pr.downs = Number(p.dw ?? 0);
       if (Math.hypot(pr.tx - pr.x, pr.ty - pr.y) > 4) { pr.x = pr.tx; pr.y = pr.ty; }   // (too far to glide: they went through a door)
     });
     room.on("a", (p, from) => {
@@ -1397,6 +1436,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const pr = peers.get(from); if (!pr) return;
       tracers.push({ x0: pr.x, y0: pr.y, row: Number(p.r) || 0, x1: Number(p.x), y1: Number(p.y), t: performance.now() / 1000, pid: from });
       play("shot");
+    });
+    room.on("revive", (p, from) => {
+      if (p.to !== myId || !downedUntil || over) return;
+      downedUntil = 0; hp = REVIVE_HP; hpShown = -1; deadT = 0; killedBy = "";
+      flash(`${peers.get(from)?.name ?? "A teammate"} picked you up`); play("ok"); room!.send("s", stateMsg());
     });
     room.on("hurt", (p) => { if (p.to === myId) hurtMe(Number(p.nx) || 0, Number(p.ny) || 0, Math.min(40, Number(p.dmg) || ZZ.damage)); });
     room.on("pvp", (p, from) => {
@@ -1519,7 +1563,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.22, TW * 0.11, 0, 0, Math.PI * 2); ctx.fill();
     const h = TW * 0.56 * 1.95, top = py - h + TW * 0.03, sp = pr.body === myBody ? spr : peerSpr.get(pr.body) ?? null;
     const a = pr.act;
-    if (pr.dead || !sp) figure(sp, px, py, h, pr.row, pr.walking && !pr.dead, pr.walked, now, -1, pr.dead ? t - pr.deadT : -1, t - pr.hurtT, false);
+    if (pr.dead || pr.down || !sp) figure(sp, px, py, h, pr.row, pr.walking && !pr.dead && !pr.down, pr.walked, now, -1, pr.dead || pr.down ? t - pr.deadT : -1, t - pr.hurtT, false);
     else if (a && t >= a.t0 && sp.clips?.[a.clip] && drawClip(ctx, sp, a.clip, a.row, (t - a.t0) * a.fps, px, top, h)) { /* drawn */ }
     else if (pr.walking && pr.gun && sp.clips?.[pr.sprinting ? "pistolrun" : "pistolwalk"]) drawClip(ctx, sp, pr.sprinting ? "pistolrun" : "pistolwalk", pr.row, (pr.walked / (pr.sprinting ? 0.42 : 0.16)) % 8, px, top, h);
     else if (pr.walking && pr.sprinting && sp.clips?.run) drawClip(ctx, sp, "run", pr.row, (pr.walked / 0.42) % 8, px, top, h);
@@ -1529,9 +1573,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     // the name: green for a friend, red for anyone who can hurt you; their health when it is down
     const fr = friendly(pr);
     ctx.font = `800 ${Math.max(10, TW * 0.15)}px system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    const label2 = pr.dead ? `${pr.name} (down)` : pr.name, w = ctx.measureText(label2).width + 10;
+    const label2 = pr.dead ? `${pr.name} (out)` : pr.down ? `${pr.name}: down, press E` : pr.name, w = ctx.measureText(label2).width + 10;
     ctx.fillStyle = "rgba(8,10,14,.75)"; ctx.beginPath(); ctx.roundRect(px - w / 2, top - 18, w, 15, 7); ctx.fill();
-    ctx.fillStyle = pr.dead ? "#9a968d" : fr ? "#9fe0b4" : "#ff8a7e"; ctx.fillText(label2, px, top - 10.5);
+    ctx.fillStyle = pr.dead ? "#9a968d" : pr.down && fr ? "#ffd27a" : fr ? "#9fe0b4" : "#ff8a7e"; ctx.fillText(label2, px, top - 10.5);
+    if (pr.down && reviving?.id === pr.id) { const f = Math.min(1, reviving.t / REVIVE_S); ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.5)"; ctx.beginPath(); ctx.arc(px, top + h * 0.45, 13, 0, Math.PI * 2); ctx.stroke(); ctx.strokeStyle = "#7fe39a"; ctx.beginPath(); ctx.arc(px, top + h * 0.45, 13, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); ctx.stroke(); }
     if (!pr.dead && pr.hp < ME_HP) { const bw = TW * 0.5; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(px - bw / 2, top - 1, bw, 3); ctx.fillStyle = fr ? "#5fd08a" : "#e0584c"; ctx.fillRect(px - bw / 2, top - 1, bw * Math.max(0, pr.hp) / ME_HP, 3); }
   }
   function punch(dirX?: number, dirY?: number, kind: "punch" | "kick" = "punch"): void {
@@ -2313,9 +2358,21 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     mctx.fillStyle = "#fff"; mctx.beginPath(); mctx.arc(me.x * S, me.y * S, 3, 0, Math.PI * 2); mctx.fill();
     mctx.strokeStyle = "rgba(255,255,255,.25)"; mctx.strokeRect(0.5, 0.5, mini.width - 1, mini.height - 1);
   }
+  let duelHtml = "";
+  const esc = (t: string): string => t.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
   function hud(): void {
     const m = Math.floor(clock / 60), s = Math.floor(clock % 60);
     const c = $("xr-clock"); c.textContent = `${m}:${String(s).padStart(2, "0")}`; c.classList.toggle("low", clock < 60);
+    if (duel) {
+      c.textContent = "Duel"; c.classList.remove("low");
+      $("xr-compass").innerHTML = `<i class="q">⚔️</i><span><b>${knockouts} knockout${knockouts === 1 ? "" : "s"}</b>down ${downs} time${downs === 1 ? "" : "s"}</span>`;
+      const pr = $("xr-prompt");
+      if (hp <= 0) { pr.hidden = false; pr.textContent = "Knocked out: back in a moment"; } else pr.hidden = true;
+      const rows = [{ name: `${room?.me.name ?? hooks.name} (you)`, ko: knockouts, dw: downs }, ...[...peers.values()].map((q) => ({ name: q.name, ko: q.ko ?? 0, dw: q.downs ?? 0 }))].sort((a, b) => b.ko - a.ko || a.dw - b.dw);
+      const html = `<b>Duel</b>${peers.size ? "" : `<span>Waiting for someone: send them the link</span><button type="button" class="xr-copy" data-copylink>Copy invite link</button>`}${rows.map((r) => `<span>${esc(r.name)} · ${r.ko} KO · ${r.dw} down</span>`).join("")}`;
+      if (html !== duelHtml) { duelHtml = html; $("xr-wave").innerHTML = html; }
+      return;
+    }
     if (waves) {
       c.textContent = wave ? `Wave ${wave}` : "Ready"; c.classList.remove("low");
       $("xr-compass").innerHTML = `<i class="q">🧟</i><span><b>Zombie mode</b>best: wave ${best()}</span>`;
@@ -2325,6 +2382,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       else if (nearKiosk()) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> Shop at the supply truck`; }
       else if (bd) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> Repair ($${Math.ceil((bd.max - bd.hp) / 4)})`; }
       else if (searching) { pr.hidden = false; pr.textContent = `Searching the ${searching.st.label.toLowerCase()}…`; }
+      else if (downedUntil) { pr.hidden = false; pr.textContent = `You're down: a teammate can pick you up · ${Math.max(0, Math.ceil(downedUntil - performance.now() / 1000))} s`; }
+      else if (reviving) { pr.hidden = false; pr.textContent = `Picking up ${peers.get(reviving.id)?.name ?? "them"}…`; }
+      else if (nearDowned()) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> Pick up ${nearDowned()!.name}`; }
       else { const dr = nearDoor(), st2 = nearStash(), zb = nearBody();
         if (dr && (!st2 || Math.hypot(dr.x - me.x, dr.y - me.y) <= rectDist(stashBox(st2), me.x, me.y) + 0.35)) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> ${dr.label}`; }
         else if (st2) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> Search the ${st2.label.toLowerCase()}`; }
@@ -2340,8 +2400,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     mini.style.visibility = inRoom ? "hidden" : "visible";
     $("xr-compass").innerHTML = exitDoor || found ? `<i style="transform:rotate(${Math.atan2(ay - by, ax - bx) * 180 / Math.PI}deg)">➜</i><span><b>${z.q.name}</b>${Math.round(z.d * 1.5)} m</span>`
       : `<i class="q">?</i><span><b>Find the way out</b>one exit is open: look for the green flare</span>`;
-    const pr = $("xr-prompt"), st2 = nearStash(), dr = nearDoor(), body = nearBody();
+    const pr = $("xr-prompt"), st2 = nearStash(), dr = nearDoor(), body = nearBody(), dn = nearDowned();
     if (open) pr.hidden = true;
+    else if (downedUntil) { pr.hidden = false; pr.textContent = `You're down: your party can pick you up · ${Math.max(0, Math.ceil(downedUntil - performance.now() / 1000))} s`; }
+    else if (reviving) { pr.hidden = false; pr.textContent = `Picking up ${peers.get(reviving.id)?.name ?? "them"}…`; }
+    else if (dn) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> Pick up ${dn.name}`; }
     else if (dr && !srv?.isOpen() && !searching && (!st2 || Math.hypot(dr.x - me.x, dr.y - me.y) <= rectDist(stashBox(st2), me.x, me.y) + 0.35)) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> ${dr.label}`; }
     else if (body && !st2 && !srv?.isOpen() && !searching) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> Search the body`; }
     else if (inZone) { pr.hidden = false; pr.textContent = `Hold on… out in ${Math.ceil(EXTRACT_S - inZone.t)}`; }
@@ -2430,7 +2493,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
 
   drawBag();
   raf = requestAnimationFrame(frame);
-(root as HTMLElement & { state?: () => unknown }).state = () => ({ x: me.x, y: me.y, row: me.row, moveRow: gaitState.travel, legs: selectLayers(motion(performance.now() / 1000)).row, upper: selectLayers(motion(performance.now() / 1000)).upper, phase: gaitState.phase, aim: aimVec(), clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, raid: raidId, hp, zombies: zs.map((z) => ({ x: +z.x.toFixed(2), y: +z.y.toFixed(2), hp: z.hp, state: z.state })), searching: !!searching, invOpen: !!srv?.isOpen(), speed: srv?.speed() ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0, act: meAct?.clip ?? null, kickT, shots: tracers.map((t) => +Math.hypot(t.x1 - t.x0, t.y1 - t.y0).toFixed(2)), peers: [...peers.values()].map((p) => ({ name: p.name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, dead: p.dead })), host: !guest(), wave, kills, cash, waveLeft });
+(root as HTMLElement & { state?: () => unknown }).state = () => ({ x: me.x, y: me.y, row: me.row, moveRow: gaitState.travel, legs: selectLayers(motion(performance.now() / 1000)).row, upper: selectLayers(motion(performance.now() / 1000)).upper, phase: gaitState.phase, aim: aimVec(), clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, raid: raidId, hp, zombies: zs.map((z) => ({ x: +z.x.toFixed(2), y: +z.y.toFixed(2), hp: z.hp, state: z.state })), searching: !!searching, invOpen: !!srv?.isOpen(), speed: srv?.speed() ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0, act: meAct?.clip ?? null, kickT, shots: tracers.map((t) => +Math.hypot(t.x1 - t.x0, t.y1 - t.y0).toFixed(2)), peers: [...peers.values()].map((p) => ({ name: p.name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, dead: p.dead })), host: !guest(), wave, kills, cash, waveLeft, downed: downedUntil > 0, knockouts, downs, roomName: room?.name ?? null });
+  (root as HTMLElement & { hurt?: (n: number) => void }).hurt = (n) => { hurtMe(0, 0, n); };   // (tests)
   (root as HTMLElement & { teleport?: (x: number, y: number) => void }).teleport = (x, y) => { [me.x, me.y] = resolve(x, y); };   // (tests)
   (root as HTMLElement & { setClock?: (t: number) => void }).setClock = (t) => { clock = t; };   // (tests)
   (root as HTMLElement & { give?: (n: number) => void }).give = (n) => { cash += n; };   // (tests)
@@ -2475,6 +2539,7 @@ function injectStyles(): void {
 .xr kbd { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 5px; background: #ffd27a; color: #17130a; font: 800 11px system-ui; text-align: center; }
 .xr-top { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: linear-gradient(rgba(8,10,14,.85), rgba(8,10,14,0)); }
 .xr-title b { font-size: 16px; margin-right: 8px; } .xr-title span { color: #b9b2a2; font-size: 12px; }
+.xr-copy { margin-top: 4px; justify-self: end; border: 0; border-radius: 8px; padding: 5px 10px; background: #d4a843; color: #17130a; font: 800 12px system-ui; cursor: pointer; }
 .xr-mp { margin-left: 10px; font: 700 11px system-ui; font-style: normal; color: #9fe0b4; background: rgba(95,208,138,.14); border: 1px solid rgba(95,208,138,.35); border-radius: 99px; padding: 2px 8px; }
 .xr-clock { margin: 0 auto; font: 800 22px ui-monospace, Menlo, monospace; padding: 3px 14px; border-radius: 10px; background: rgba(8,10,14,.75); border: 1px solid rgba(255,255,255,.12); }
 .xr-clock.low { color: #ff7a6e; border-color: rgba(255,90,79,.6); animation: xrp 1s infinite; }

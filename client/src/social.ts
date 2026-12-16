@@ -496,6 +496,9 @@ function drawLayer(): void {
   }
 }
 
+// from a player's name on the map (maplive.ts): a friend request, a party invite (the server checks who may)
+export function addFriend(name: string): void { void friendsDo("request", { name }); }
+export function inviteToParty(id: number): void { void partyDo("invite", { id }); }
 // the other members of my party (maplive.ts marks them in the party's colour)
 export function partyIds(): Set<number> { return new Set((party?.party?.members ?? []).map((m) => m.id)); }
 

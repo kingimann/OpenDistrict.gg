@@ -322,6 +322,10 @@ button.bad { color: var(--red-text); }
 .lv-mark .lv-emote { position: absolute; bottom: calc(100% + 2px); font-size: 26px; font-style: normal; animation: lv-pop .25s ease-out, lv-float 4s ease-out forwards; }
 .lv-mark q + * { } .lv-mark .lv-emote + q { bottom: calc(100% + 34px); }
 @keyframes lv-pop { from { transform: scale(.6); opacity: 0; } } @keyframes lv-float { to { transform: translateY(-10px); opacity: .2; } }
+#live-card { position: fixed; z-index: 40; width: 160px; display: grid; gap: 4px; padding: 8px; border-radius: 12px; background: var(--surface, #15171c); border: 1px solid var(--line, rgba(255,255,255,.14)); box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+#live-card[hidden] { display: none; } #live-card b { font: 800 13px system-ui; padding: 0 2px 2px; }
+#live-card button { text-align: left; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line, rgba(255,255,255,.12)); background: var(--surface-2, #1d2027); color: inherit; font: 600 13px system-ui; cursor: pointer; }
+#live-card button.bad { color: #ff8a7e; }
 #live-bar { position: fixed; left: 12px; bottom: calc(86px + env(safe-area-inset-bottom, 0px)); z-index: 6; display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 6px; }
 #live-bar[hidden] { display: none; }
 #live-bar .lb-toggle { position: relative; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line, rgba(255,255,255,.15)); background: var(--surface, #15171c); font-size: 20px; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
