@@ -257,7 +257,7 @@ export interface RaidServer {
   icon(code: string): string;              // an inventory icon (svg)
   worn?(): { shirt?: number | undefined; pants?: number | undefined; shoes?: number | undefined } | null;   // what you wear: each thing's condition
 }
-export interface ExtractHooks { look: KianLook; name: string; onClose(): void; onDone?(result: { extracted: boolean; loot: Item[] }): void; server?: RaidServer | null; mode?: "raid" | "waves" }
+export interface ExtractHooks { look: KianLook; name: string; onClose(): void; onDone?(result: { extracted: boolean; loot: Item[] }): void; server?: RaidServer | null; mode?: "raid" | "waves"; sandbox?: boolean }
 // ---- zombie mode's shop: weapons (your punch hits harder and further), items, and base parts (all configurable)
 interface Weapon { id: string; label: string; icon: string; price: number; damage: number; reach: number; arc: number }
 const WEAPONS: Weapon[] = [
@@ -347,7 +347,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     <header class="xr-top"><div class="xr-title"><b>${hooks.mode === "waves" ? "Zombie mode" : "Extraction"}</b><span>${hooks.mode === "waves" ? "Hold the yard" : "Night shift · the yard"}</span></div>
       <div class="xr-clock" id="xr-clock">6:00</div>
       <button type="button" class="xr-x" id="xr-close" aria-label="Leave">×</button></header>
-    <div class="xr-bag" id="xr-bag"${hooks.mode === "waves" ? " hidden" : ""}></div><div class="xr-wave" id="xr-wave"${hooks.mode === "waves" ? "" : " hidden"}></div><div class="xr-shop" id="xr-shop" hidden></div><div class="xr-zbar" id="xr-zbar"${hooks.mode === "waves" ? "" : " hidden"}></div><div class="xr-zinv" id="xr-zinv" hidden></div>
+    <div class="xr-bag" id="xr-bag"${hooks.mode === "waves" ? " hidden" : ""}></div><div class="xr-wave" id="xr-wave"${hooks.mode === "waves" ? "" : " hidden"}></div><div class="xr-shop" id="xr-shop" hidden></div><div class="xr-zbar" id="xr-zbar"${hooks.mode === "waves" ? "" : " hidden"}></div><div class="xr-zinv" id="xr-zinv" hidden></div><div class="xr-test" id="xr-test"${hooks.sandbox ? "" : " hidden"}></div>
     <div class="xr-compass" id="xr-compass"></div>
     <div class="xr-prompt" id="xr-prompt" hidden></div>
     <div class="xr-help${hooks.server || hooks.mode === "waves" ? " top" : ""}" id="xr-help">${HELP}</div>
@@ -762,12 +762,12 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     void now;
   }
   function hurtMe(nx: number, ny: number): void {
-    hp = Math.max(0, hp - ZZ.damage);
+    if (!god) hp = Math.max(0, hp - ZZ.damage);
     kb.x = nx * ZZ.shove; kb.y = ny * ZZ.shove; kb.t = 0.25;
     hurtT = performance.now() / 1000;
     if (spr?.clips?.shoved) { me.row = dir8(-(nx - ny), -(nx + ny) / 2) ?? me.row; act("shoved", 12); }   // (staggering back, facing the zombie)
     if (waves) { const k = (["shirt", "pants", "shoes"] as const)[Math.floor(zr() * 3)]!; runWear[k] = Math.min(100, runWear[k] + 6); runWear.dirt = Math.min(100, runWear.dirt + 3); dressMe(); }
-    floats.push({ x: me.x, y: me.y, text: `-${ZZ.damage}`, col: "#ff6b5e", t: hurtT });
+    floats.push({ x: me.x, y: me.y, text: god ? "0" : `-${ZZ.damage}`, col: "#ff6b5e", t: hurtT });
     play("no");
     if (searching) searching = null;
     if (srv?.isOpen()) srv.close();
@@ -866,6 +866,40 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     runWear.dirt = Math.min(100, runWear.dirt + 6); dressMe();
   }
   let spawnQ = 0, spawnT = 0;
+  // ---- the test zone (owner: "give me a demo scene with everything so i can test everything out"): zombie mode with
+  // everything bought, no waves until asked, and a panel to spawn zombies, heal, not die and wear the clothes
+  const sandbox = waves && !!hooks.sandbox;
+  let god = false;
+  if (sandbox) {
+    cash = 99999; for (const w of WEAPONS) owned.add(w.id); weapon = WEAPONS.find((w) => w.id === "axe")!;
+    hasGun = true; gunOut = true; mag = GUN.mag; ammo = 300; kit.bandage = 10; kit.medkit = 10; kit.drink = 10; breakT = 0;
+  }
+  function spawnNear(n: number): void {
+    for (let k = 0; k < n; k++) {
+      const a = zr() * Math.PI * 2, r = 5 + zr() * 3, [x, y] = resolve(me.x + Math.cos(a) * r, me.y + Math.sin(a) * r, ZZ.r);
+      zs.push({ id: ++zid, x, y, hp: ZZ.hp, max: ZZ.hp, row: 0, walked: 0, state: "chase", t: 0, cd: 0, dir: [0, 0], kb: { x: 0, y: 0, t: 0 }, hitT: -9, stuckT: 0, lx: x, ly: y });
+    }
+  }
+  function drawTest(): void {
+    if (!sandbox) return;
+    const b = (id: string, label: string, on = false): string => `<button type="button" data-t="${id}" class="${on ? "on" : ""}">${label}</button>`;
+    $("xr-test").innerHTML = `<b>Test zone</b>${b("one", "+1 zombie")}${b("five", "+5 zombies")}${b("wave", "Next wave")}${b("kill", "Kill all")}${b("heal", "Heal")}${b("god", god ? "Can't die: on" : "Can't die: off", god)}${b("wear", "Wear clothes")}${b("new", "New clothes")}${b("cash", "+$10,000")}`;
+  }
+  $("xr-test").addEventListener("click", (e) => {
+    const t = (e.target as HTMLElement).closest<HTMLElement>("[data-t]")?.dataset.t;
+    if (!t) return;
+    if (t === "one") spawnNear(1);
+    else if (t === "five") spawnNear(5);
+    else if (t === "wave") startWave();
+    else if (t === "kill") { for (const z of zs) if (z.state !== "dead") { z.hp = 0; z.state = "dead"; z.t = 0; killed(z); } }
+    else if (t === "heal") { hp = ME_HP; hpShown = -1; }
+    else if (t === "god") god = !god;
+    else if (t === "wear") { runWear.shirt = Math.min(100, runWear.shirt + 25); runWear.pants = Math.min(100, runWear.pants + 25); runWear.shoes = Math.min(100, runWear.shoes + 25); runWear.dirt = Math.min(100, runWear.dirt + 25); dressMe(); }
+    else if (t === "new") { runWear.shirt = runWear.pants = runWear.shoes = runWear.dirt = 0; dressMe(); }
+    else if (t === "cash") cash += 10000;
+    play("click"); drawTest();
+  });
+  drawTest();
   if (waves) for (const st of stashes) { st.items = zr() < 0.75 ? zroll(1 + Math.floor(zr() * 3)) : []; st.revealed = 0; }
   function stepWaves(dt: number): void {
     // spikes hurt what crosses them
@@ -883,7 +917,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         spawnQ--;
       }
     }
-    if (wave > 0 && waveLeft <= 0 && spawnQ <= 0 && breakT <= 0) { breakT = WAVE_BREAK_S; cash += 50 + wave * 10; flash(`Wave ${wave} cleared! +$${50 + wave * 10}. Next wave in ${WAVE_BREAK_S} s: shop at the supply truck (E)`); play("coin"); }
+    if (!sandbox && wave > 0 && waveLeft <= 0 && spawnQ <= 0 && breakT <= 0) { breakT = WAVE_BREAK_S; cash += 50 + wave * 10; flash(`Wave ${wave} cleared! +$${50 + wave * 10}. Next wave in ${WAVE_BREAK_S} s: shop at the supply truck (E)`); play("coin"); }
     if (breakT > 0) { breakT -= dt; if (breakT <= 0) { breakT = 0; startWave(); } }
     drawWaveHud();
   }
@@ -1992,6 +2026,10 @@ function injectStyles(): void {
 .xr-zslot b { position: absolute; right: 4px; bottom: 2px; font: 800 10px system-ui; color: #ffd27a; } .xr-zslot.on { border-color: #d4a843; box-shadow: 0 0 0 2px #d4a843 inset; }
 .xr-zslot:disabled { opacity: .4; cursor: default; }
 .xr-zinv { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(94vw, 640px); max-height: 86vh; overflow: auto; z-index: 5; }
+.xr-test { position: absolute; left: 14px; top: 312px; width: 150px; display: grid; gap: 4px; padding: 8px; border-radius: 12px; background: rgba(14,16,21,.9); border: 1px solid rgba(212,168,67,.35); }
+.xr-test b { font: 800 12px system-ui; color: #ffd27a; letter-spacing: .04em; }
+.xr-test button { border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.06); color: #f2ead8; border-radius: 8px; padding: 5px 8px; font: 600 12px system-ui; cursor: pointer; text-align: left; }
+.xr-test button.on { border-color: #5fd08a; color: #9fe0b4; } .xr-test button:hover { border-color: rgba(212,168,67,.6); }
 .xr-help.top { bottom: auto; top: 62px; }
 .xr-carry { margin: 4px 0 2px; font-size: 12px; color: #9fe0b4; } .xr-carry.heavy { color: #ffd27a; } .xr-carry.over { color: #ff8a7e; }
 .xr-keys { margin: 0; font-size: 11px; color: #9a968d; } .xr-keys b { color: #e8dcc0; }
