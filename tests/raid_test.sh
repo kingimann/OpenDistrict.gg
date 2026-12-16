@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Extraction raids (086): the server rolls each stash, a stash is an inventory of kind 'raid' opened and looted with the
+# ordinary inventory requests; finds carry meta.raid until settled and cannot leave the player's grid; getting out keeps
+# them (sell some for cash, keep the rest); not getting out loses them; dying loses everything but bank cards and phones.
+#
+# Usage: DB=openwar_test_d PORT=18097 tests/raid_test.sh
+set -u
+cd "$(dirname "$0")/.."
+DB=${DB:-openwar_test_d}
+PORT=${PORT:-18097}
+CHECK_PASSWORD=${CHECK_PASSWORD:-openwar_dev}
+export OPENWAR_DB_PASSWORD=${OPENWAR_DB_PASSWORD:-openwar_dev} OPENWAR_DB_NAME=$DB OPENWAR_PORT=$PORT \
+       OPENWAR_WORKERS=8 OPENWAR_DB_CONNECTIONS=4 OPENWAR_AUTH_BURST=100 OPENWAR_MIGRATIONS=server/migrations OPENWAR_STATIC=client
+B=http://127.0.0.1:$PORT
+J='Content-Type: application/json'
+PSQL() { PGOPTIONS="-c search_path=openwar,public,extensions" PGPASSWORD=$CHECK_PASSWORD psql -qtA -h 127.0.0.1 -U openwar "$DB" -c "$1"; }
+pass=0; fail=0
+ok() { if [ "$1" = "$2" ]; then pass=$((pass+1)); echo "  pass  $3"; else fail=$((fail+1)); echo "  FAIL  $3: got [$1] want [$2]"; fi; }
+
+PSQL "DROP SCHEMA IF EXISTS openwar CASCADE" 2>/dev/null
+./build/openwar-server migrate >/dev/null || { echo "migrate failed"; exit 1; }
+IMP="env OPENWAR_DB_PORT=5432 OPENWAR_DB_USER=openwar OPENWAR_DB_PASSWORD=$CHECK_PASSWORD ./build/openwar-import"
+$IMP region test-city "Test City" CA -79.40 43.64 -79.37 43.66 >/dev/null
+$IMP load test-city tests/fixtures/overpass_small.json >/dev/null
+LOG=$(mktemp)
+./build/openwar-server > "$LOG" 2>&1 & SERVER=$!
+trap 'kill $SERVER 2>/dev/null; rm -f "$LOG"' EXIT
+for i in $(seq 50); do curl -s -m1 $B/healthz >/dev/null && break; sleep 0.1; done
+
+reg() { curl -s -XPOST $B/api/register -H "$J" -d "{\"username\":\"$1\",\"password\":\"$1-password-1\"}" | jq -r .token; }
+TOK=$(reg raider1); A="Authorization: Bearer $TOK"
+P=$(PSQL "SELECT id FROM players WHERE username = 'raider1'")
+PSQL "UPDATE players SET cash = 100 WHERE id = $P; UPDATE settings SET value = '0' WHERE key = 'raid.cooldown_s'" >/dev/null
+curl -s -o /dev/null -XPOST $B/api/travel/place -H "$J" -H "$A" -d '{"lon":-79.3852,"lat":43.6498}'
+raid() { curl -sS -XPOST $B/api/empire/raid -H "$J" -H "$A" -d "$1"; }
+inv() { curl -sS -XPOST $B/api/inv/$1 -H "$J" -H "$A" -d "$2"; }
+finds() { PSQL "SELECT count(*) FROM inv_items i JOIN inventories v ON v.id = i.inventory_id WHERE v.player_id = $P AND i.meta ? 'raid'"; }
+mine() { PSQL "SELECT count(*) FROM inv_items i JOIN inventories v ON v.id = i.inventory_id WHERE v.player_id = $P"; }
+
+R=$(raid '{"action":"start"}')
+RID=$(echo "$R" | jq .raid)
+ok "$(echo "$R" | jq -c '[.state, (.stashes | length), .seconds, ([.stashes[].count] | min >= 2), ([.stashes[].count] | max <= 4)]')" '["on",18,360,true,true]' "a raid: 18 stashes, 2 to 4 things each"
+ok "$(raid '{"action":"start"}' | jq .raid)" "$RID" "starting again answers the same raid"
+STASH=$(echo "$R" | jq '.stashes[3].inv')   # the first safe
+O=$(inv open "{\"inv\":$STASH}")
+ok "$(echo "$O" | jq -c '[.other.kind, .other.label, (.other.items | length > 0)]')" '["raid","Safe",true]' "a stash opens with the ordinary inventory"
+BEFORE=$(mine)
+T=$(inv take "{\"inv\":$STASH}")
+N=$(finds)
+ok "$([ "$N" -ge 1 ] && echo yes)" "yes" "take all puts finds in the grid ($N)"
+SLOT=$(PSQL "SELECT i.slot FROM inv_items i JOIN inventories v ON v.id = i.inventory_id WHERE v.player_id = $P AND i.meta ? 'raid' ORDER BY i.slot LIMIT 1")
+ok "$(inv drop "{\"slot\":$SLOT}" | jq -r .error)" "that is from your raid: keep or sell it first" "a find cannot be dropped on the street"
+OTHER=$(curl -sS -XPOST $B/api/inv/open -H "$J" -H "Authorization: Bearer $(reg raider2)" -d "{\"inv\":$STASH}" | jq -r .error)
+ok "$OTHER" "that is not there any more" "nobody else can open your stashes"
+
+E=$(raid "{\"action\":\"end\",\"raid\":$RID,\"out\":true}")
+ok "$(echo "$E" | jq -c '[.state, (.finds | length)]')" "[\"out\",$N]" "getting out lists the finds"
+ok "$(inv open "{\"inv\":$STASH}" | jq -r .error)" "that is not there any more" "the stashes are gone after the raid"
+S1=$(echo "$E" | jq '.finds[0].slot'); SELL=$(echo "$E" | jq '.finds[0].sell'); PR=$(echo "$E" | jq '.finds[0].price')
+ok "$SELL" "$(python3 -c "print(max(1, round($PR * 0.6)))")" "a find sells for its price times raid.sell_share"
+C=$(raid "{\"action\":\"cash\",\"raid\":$RID,\"sell\":[$S1]}")
+ok "$(echo "$C" | jq -c '[.state, .sold, .cash]')|$(PSQL "SELECT cash FROM players WHERE id = $P")" "[\"done\",1,$SELL]|$((100 + SELL))" "sell one: paid in cash"
+ok "$(finds)|$(mine)" "0|$((BEFORE + N - 1))" "the rest are kept as ordinary things"
+ok "$(raid "{\"action\":\"cash\",\"raid\":$RID,\"sell\":[]}" | jq -r .error)" "that raid is settled" "settled once"
+
+R2=$(raid '{"action":"start"}'); R2ID=$(echo "$R2" | jq .raid)
+inv take "{\"inv\":$(echo "$R2" | jq '.stashes[0].inv')}" >/dev/null
+BEFORE2=$(mine); N2=$(finds)
+L=$(raid "{\"action\":\"end\",\"raid\":$R2ID,\"out\":false}")
+ok "$(echo "$L" | jq -r .state)|$(finds)|$(mine)" "lost|0|$((BEFORE2 - N2))" "not getting out loses the finds, nothing else"
+
+R3=$(raid '{"action":"start"}'); R3ID=$(echo "$R3" | jq .raid)
+PSQL "UPDATE raids SET ends_at = now() - interval '1 minute' WHERE id = $R3ID" >/dev/null
+inv me '{}' >/dev/null
+ok "$(PSQL "SELECT state FROM raids WHERE id = $R3ID")" "lost" "a raid left past its clock is lost when the inventory is next used"
+
+R4=$(raid '{"action":"start"}'); R4ID=$(echo "$R4" | jq .raid)
+inv take "{\"inv\":$(echo "$R4" | jq '.stashes[1].inv')}" >/dev/null
+D=$(raid "{\"action\":\"end\",\"raid\":$R4ID,\"died\":true}")
+ok "$(echo "$D" | jq -r .state)|$(PSQL "SELECT count(*) FROM inv_items i JOIN inventories v ON v.id = i.inventory_id WHERE v.player_id = $P AND i.kind NOT LIKE 'phone\_%' AND i.kind NOT IN ('debit_card', 'credit_card')")" "dead|0" "dying loses everything carried and worn"
+ok "$(PSQL "SELECT relrowsecurity FROM pg_class WHERE relname = 'raids'")" "t" "row level security on raids"
+
+echo "$pass passed, $fail failed"
+[ "$fail" = 0 ]
