@@ -435,7 +435,9 @@ export interface RaidFind { slot: number; kind: string; label: string; icon: str
 export interface ShopGood { code: string; label: string; icon: string; price: number; qty: number }
 export interface RaidStart { raid: number; seed: number; left: number; stashes: Array<{ inv: number; n: number; kind: string; label: string; count: number }>;
   mode?: string; cash?: number; shop?: ShopGood[]; builds?: Record<string, number> }
-export interface RaidEnd { state: string; finds: RaidFind[]; line: string }
+// (090) what a raid's end or a kill earned: XP, the level and its title, whether it went up, where it stands
+export interface XpGain { xp?: number; xpTotal?: number; level?: number; levelTitle?: string; levelUp?: boolean; xpFloor?: number; xpNext?: number }
+export interface RaidEnd extends XpGain { state: string; finds: RaidFind[]; line: string }
 export interface RaidServer {
   start(): Promise<RaidStart>;
   open(inv?: number): Promise<void>;       // a stash beside your inventory; nothing: your inventory alone
@@ -452,7 +454,7 @@ export interface RaidServer {
   // a zombie run (088): real cash for kills, the truck's real goods, ammo out of your pockets, healing from your hotbar
   mode?: "raid" | "waves";
   money?(): number | null; holding?(): string | null; second?(): string | null; ammoHeld?(): number; onHeal?(f: (k: { health: number; restore: number; code: string }) => void): void;
-  kill?(raid: number, wave: number): Promise<{ pay: number; cash: number }>;
+  kill?(raid: number, wave: number): Promise<{ pay: number; cash: number } & XpGain>;
   buy?(raid: number, code: string): Promise<{ line: string; cash: number }>;
   build?(raid: number, kind: string): Promise<{ cash: number; price: number }>;
   repair?(raid: number, cost: number): Promise<{ cash: number; cost: number }>;
@@ -1353,7 +1355,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (!waves || z.paid) return;
     z.paid = true; kills++; waveLeft = Math.max(0, waveLeft - 1);
     if (live()) {
-      void srv!.kill!(raidId, Math.max(1, wave)).then((r) => { cash = r.cash; floats.push({ x: z.x, y: z.y, text: `+$${r.pay}`, col: "#7fe39a", t: performance.now() / 1000 }); }).catch(() => undefined);
+      void srv!.kill!(raidId, Math.max(1, wave)).then((r) => {
+        cash = r.cash; floats.push({ x: z.x, y: z.y, text: `+$${r.pay}`, col: "#7fe39a", t: performance.now() / 1000 });
+        if (r.xp) { runXp += r.xp; lastXp = r; floats.push({ x: z.x + 0.35, y: z.y - 0.35, text: `+${r.xp} XP`, col: "#9fe7e0", t: performance.now() / 1000 + 0.12 }); }
+        if (r.levelUp) { runLevelUp = true; banner("Level up!", `Level ${r.level}${r.levelTitle ? `: ${r.levelTitle}` : ""}`, "clear"); play("ok"); }
+      }).catch(() => undefined);
       return;
     }
     const pay = KILL_CASH(wave); cash += pay;
@@ -2753,6 +2759,14 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   let finds: RaidFind[] = [];
   const selling = new Set<number>();
   const money = (n: number): string => `$${n.toLocaleString("en-US")}`;
+  // (090) the XP a run earned: its kills' (zombie mode) and its end's, shown at the end with the level bar
+  let runXp = 0, lastXp: XpGain | null = null, runLevelUp = false;
+  function xpLine(): string {
+    const g = lastXp;
+    if (!runXp || !g || g.level === undefined) return "";
+    const span = Math.max(1, (g.xpNext ?? 0) - (g.xpFloor ?? 0)), into = Math.max(0, Math.min(span, (g.xpTotal ?? 0) - (g.xpFloor ?? 0)));
+    return `<div class="xr-xp${runLevelUp ? " up" : ""}"><b>+${runXp} XP</b>${runLevelUp ? "<em>Level up!</em>" : ""}<span>Level ${g.level}${g.levelTitle ? ` · ${g.levelTitle}` : ""}</span><i><u style="width:${Math.round(into / span * 100)}%"></u></i></div>`;
+  }
   async function finishRaid(extracted: boolean, died: boolean): Promise<void> {
     over = true; searching = null; inZone = null; srv!.close();
     const box = (cls: string, body: string): void => { $("xr-over").innerHTML = `<div class="xr-overbox ${cls}">${body}</div>`; $("xr-over").hidden = false; };
@@ -2760,14 +2774,15 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     let r: RaidEnd;
     try { r = await srv!.end(raidId, extracted, died); } catch (e) { box("lost", `<h2>Something went wrong</h2><p>${e instanceof Error ? e.message : String(e)}</p>${endBtns()}`); return; }
     play(r.state === "out" ? "coin" : "no");
+    if (r.xp) { runXp += r.xp; lastXp = r; if (r.levelUp) { runLevelUp = true; play("ok"); } }
     hooks.onDone?.({ extracted: r.state === "out", loot: [] });
-    if (r.state !== "out") { box("lost", `<h2>${r.state === "dead" ? (timedOut ? "Out of time" : "You died") : "Missing in action"}</h2><p>${timedOut && r.state === "dead" ? "Time ran out before you found the way out. " : ""}${r.line}</p>${endBtns()}`); return; }
+    if (r.state !== "out") { box("lost", `<h2>${r.state === "dead" ? (timedOut ? "Out of time" : "You died") : "Missing in action"}</h2><p>${timedOut && r.state === "dead" ? "Time ran out before you found the way out. " : ""}${r.line}</p>${xpLine()}${endBtns()}`); return; }
     finds = r.finds; selling.clear();
     drawCashout(r.line);
   }
   function drawCashout(line: string): void {
     const total = finds.filter((f) => selling.has(f.slot)).reduce((t, f) => t + f.sell, 0);
-    $("xr-over").innerHTML = `<div class="xr-overbox won wide"><h2>Extracted</h2><p>${finds.length ? line : "You got out, empty-handed."}</p>
+    $("xr-over").innerHTML = `<div class="xr-overbox won wide"><h2>Extracted</h2><p>${finds.length ? line : "You got out, empty-handed."}</p>${xpLine()}
       ${finds.length ? `<div class="xr-finds">${finds.map((f) => `<div class="xr-find${selling.has(f.slot) ? " sell" : ""}"><span class="xr-fic">${srv!.icon(f.icon)}</span>
           <b>${f.label}<small>${(f.weightG / 1000).toFixed(1)} kg · worth ${money(f.price)}</small></b>
           <div class="xr-seg"><button type="button" data-keep="${f.slot}" class="${selling.has(f.slot) ? "" : "on"}">Keep</button><button type="button" data-sell="${f.slot}" class="${selling.has(f.slot) ? "on" : ""}">Sell ${money(f.sell)}</button></div></div>`).join("")}</div>
@@ -3027,6 +3042,11 @@ function injectStyles(): void {
 .xr-hp div { border-radius: 999px !important; }
 .xr-hp i { background: linear-gradient(90deg, #ff5d73, #ff8a6a) !important; }
 .xr-good span svg, .xr-fic svg { width: 26px; height: 26px; fill: none; stroke: #fff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.xr-xp { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 10px; margin: 10px auto 4px; max-width: 360px; padding: 10px 14px; border-radius: 16px; background: rgba(79,209,197,.12); border: 1px solid rgba(79,209,197,.4); text-align: left; }
+.xr-xp b { font-size: 18px; color: #7fe3da; } .xr-xp em { font-style: normal; justify-self: end; font-weight: 800; color: #052a26; background: #f3c969; padding: 2px 10px; border-radius: 999px; font-size: 12px; animation: xr-pop .6s ease-out; }
+.xr-xp span { grid-column: 1 / -1; font-size: 12px; color: #cfe9e6; } .xr-xp i { grid-column: 1 / -1; height: 6px; border-radius: 999px; background: rgba(255,255,255,.12); overflow: hidden; }
+.xr-xp i u { display: block; height: 100%; background: linear-gradient(90deg, #4fd1c5, #9fe7e0); border-radius: 999px; transition: width .8s ease-out; }
+.xr-xp.up { border-color: #f3c969; box-shadow: 0 0 24px rgba(243,201,105,.25); } @keyframes xr-pop { 0% { transform: scale(.4); } 70% { transform: scale(1.15); } 100% { transform: scale(1); } }
 .xr kbd { background: #4fd1c5 !important; color: #052a26 !important; border-radius: 6px !important; }
 `;
   document.head.appendChild(s);

@@ -261,7 +261,9 @@ function levelTitle(level: number): string {
 function showLevel(level: number): void {
   const title = levelTitle(level);
   const el = $("stat-level");
-  el.innerHTML = `${level}${title ? ` <em class="lvl-title">${esc(title)}</em>` : ""}`;
+  const xp = me?.xp ?? 0, ex = me as unknown as { xpFloor?: number; xpNext?: number } | null;
+  const floor = ex?.xpFloor ?? (level - 1) ** 2 * 250, next = ex?.xpNext ?? level ** 2 * 250, pct = Math.max(0, Math.min(100, Math.round((xp - floor) / Math.max(1, next - floor) * 100)));
+  el.innerHTML = `${level}${title ? ` <em class="lvl-title">${esc(title)}</em>` : ""}<i class="lvl-bar" title="${Math.max(0, xp - floor).toLocaleString("en-US")} / ${(next - floor).toLocaleString("en-US")} XP to level ${level + 1}"><u style="width:${pct}%"></u></i>`;
   el.parentElement?.setAttribute("title", title ? `Level ${level}: ${title}` : `Level ${level}`);
   if (title && shownLevel && level > shownLevel) toast(`Level ${level}: you're a ${title} now.`, "good");
   if (title) shownLevel = level;
