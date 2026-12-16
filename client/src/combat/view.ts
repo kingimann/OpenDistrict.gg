@@ -317,7 +317,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     $("bt-info").innerHTML = `<h4>${esc(u.name)} <small>${mine(u) ? "you" : "NPC"}</small></h4>
       <dl class="bt-stats">
         <div><dt>Attack</dt><dd>${u.d.attack}</dd></div><div><dt>${esc(u.d.abilityLabel)}</dt><dd>range ${u.d.range}</dd></div>
-        <div><dt>Move</dt><dd>${u.d.move} tile${u.d.move === 1 ? "" : "s"}</dd></div><div><dt>Armour</dt><dd>${u.armour}/${u.d.armour}</dd></div>
+        <div><dt>Move</dt><dd>${u.d.move} tile${u.d.move === 1 ? "" : "s"}</dd></div><div><dt>Armour</dt><dd>${u.d.armour}</dd></div>
         <div><dt>Damage taken</dt><dd>×${u.d.damageFactor.toFixed(2)}</dd></div><div><dt>Initiative</dt><dd>${Math.round(u.d.initiative)}</dd></div>
         ${STAT_KEYS.map((k) => `<div><dt>${STAT_LABEL[k]}</dt><dd>${u.d.stats[k]}${u.d.stats[k] !== Math.round(u.spec.stats[k]) ? ` <small>(${Math.round(u.spec.stats[k])})</small>` : ""}</dd></div>`).join("")}
       </dl>
@@ -367,7 +367,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
       html = `<p><b>${esc(cu.d.abilityLabel)} ${esc(t.name)}</b> · 1 AP${p.tired ? ' · <span class="warn">tired: half damage</span>' : ""}</p>
         <p class="bt-prev"><span class="dmg">${p.damage} damage</span>${p.toArmour ? ` <span class="arm">${p.toArmour} to armour</span>` : ""} <span>${p.toHealth} to health</span></p>
         <div class="bt-ghost-bar"><span class="keep" style="width:${p.hpAfter / t.d.maxHealth * 100}%"></span><span class="lose" style="width:${(t.hp - p.hpAfter) / t.d.maxHealth * 100}%"></span></div>
-        <p class="bt-prev">${esc(t.name)}: HP ${t.hp} → <b>${p.hpAfter}</b>${t.d.armour ? ` · armour ${t.armour} → ${p.armourAfter}` : ""}${p.lethal ? ' · <b class="dmg">knocks them out</b>' : ""}</p>`;
+        <p class="bt-prev">${esc(t.name)}: HP ${t.hp} → <b>${p.hpAfter}</b>${t.d.armour ? ` · armour cuts each hit` : ""}${p.lethal ? ' · <b class="dmg">knocks them out</b>' : ""}</p>`;
     } else {
       const def = data.items[pending.code]!, heal = Math.min(def.use?.heal ?? 0, cu.d.maxHealth - cu.hp), st = Math.min(def.use?.stamina ?? 0, cu.d.maxStamina - cu.stamina);
       html = `<p><b>Use ${esc(def.label)}</b> · 1 AP</p><p class="bt-prev">${heal ? `<span class="heal">+${heal} health</span> (HP ${cu.hp} → ${cu.hp + heal}) ` : ""}${st ? `<span class="arm">+${st} stamina</span>` : ""}${!heal && !st ? "No effect now" : ""}</p>`;

@@ -1,5 +1,5 @@
 {
-  "_about": "Tactical combat (client/src/combat). Every number here is a balancing value, not a fixed decision. rules: the formulas' coefficients. items: what an item does in a fight, keyed by item_kinds code (the real items) or by a combat-only code (test weapons, until weapons are real items). A worn item gives its bonuses only while equipped; a consumable gives a usable action while carried. opponents: NPCs for the dev battle page (each has its own stats and kit; they fight by the same rules). Movement (owner, 2026-12-15): one tile per move and one move a turn, like a chess piece; rules.move and rules.movesPerTurn can widen it again.",
+  "_about": "Tactical combat (client/src/combat). Every number here is a balancing value, not a fixed decision. rules: the formulas' coefficients. items: what an item does in a fight, keyed by item_kinds code (the real items) or by a combat-only code (test weapons, until weapons are real items). A worn item gives its bonuses only while equipped; a consumable gives a usable action while carried. opponents: NPCs for the dev battle page (each has its own stats and kit; they fight by the same rules). Movement (owner, 2026-12-15): one tile per move and one move a turn, like a chess piece; rules.move and rules.movesPerTurn can widen it again. Armour (owner, 2026-12-16: hits must always hurt): it lowers every hit (rules.defense.perArmour), it is not a pool that soaks whole hits.",
   "rules": {
     "board": 8,
     "apPerTurn": 2,
@@ -22,7 +22,8 @@
     },
     "defense": {
       "perDefense": 0.6,
-      "scale": 100
+      "scale": 100,
+      "perArmour": 1.5
     },
     "move": {
       "base": 1,

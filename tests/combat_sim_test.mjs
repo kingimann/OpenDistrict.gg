@@ -40,7 +40,9 @@ const pv = sim.preview(b, data, 'a', 'b');
 const before = { hp: sim.unit(b, 'b').hp, ar: sim.unit(b, 'b').armour };
 const e2 = sim.apply(b, data, { type: 'attack', unit: 'a', target: 'b' });
 ok([e2[0].damage, sim.unit(b, 'b').hp, sim.unit(b, 'b').armour], [pv.damage, pv.hpAfter, pv.armourAfter], 'the preview is exactly what happens');
-ok(pv.toArmour, Math.min(before.ar, pv.damage), 'armour soaks the damage first');
+ok([pv.toArmour, pv.toHealth > 0], [0, true], 'every hit takes health (armour does not soak it)');
+const bare = mk({ at: [3, 3], equipped: ['pipe'] }, { at: [4, 3] });
+ok(sim.preview(bare, data, 'a', 'b').damage > pv.damage, true, 'armour lowers the damage of each hit');
 ok(sim.check(b, data, { type: 'attack', unit: 'a', target: 'b' }), 'already attacked this turn', 'one attack per activation');
 const b2 = mk({ at: [3, 3], equipped: ['pipe'] }, { at: [4, 3] }), b3 = mk({ at: [3, 3], equipped: ['pipe'] }, { at: [4, 3] });
 sim.unit(b3, 'b').defending = true;
@@ -55,6 +57,12 @@ ok(step !== null && sim.walkSteps(b, step[0], step[1], 2, 5) < sim.walkSteps(b, 
 b = mk({ carried: [{ code: 'bandage', qty: 1 }] }); sim.unit(b, 'a').hp = 20;
 sim.apply(b, data, { type: 'item', unit: 'a', code: 'bandage' });
 ok([sim.unit(b, 'a').hp, sim.unit(b, 'a').carried.length], [35, 0], 'a bandage heals 15 and is used up');
+// surrender: at any time, the side that gives up loses
+b = mk();
+while (sim.current(b).id !== 'b') sim.apply(b, data, { type: 'end', unit: sim.current(b).id });
+const se = sim.apply(b, data, { type: 'surrender', unit: 'a' });
+ok([se.map((e) => e.t), b.winner, sim.unit(b, 'a').surrendered], [['surrender', 'over'], 1, true], 'surrendering (even on their turn) loses the fight');
+ok(sim.check(b, data, { type: 'end', unit: 'b' }), 'the battle is over', 'nothing more after a surrender');
 // the NPC plays by the same rules to the end
 for (const [o, name] of [['thug', 'thug'], ['bruiser', 'bruiser'], ['slinger', 'slingshot']]) {
   const op = data.opponents[o];
