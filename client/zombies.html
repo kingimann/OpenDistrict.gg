@@ -44,8 +44,7 @@ html, body { margin: 0; height: 100%; background: #0d0f13; }
    map's intel and your squad on the right, START MATCH bottom right */
 .zl { position: fixed; inset: 0; z-index: 110; overflow: auto; color: #f4f1ea; background: #07080a;
   font: 14px/1.35 "Arial Narrow", "Roboto Condensed", "Helvetica Neue", system-ui, sans-serif; font-stretch: condensed; }
-.zl-bg { position: fixed; inset: -20px; background: center / cover no-repeat; filter: blur(6px) saturate(1.1) brightness(.55); transform: scale(1.04); animation: zl-pan 30s ease-in-out infinite alternate; }
-@keyframes zl-pan { to { transform: scale(1.1) translate(-1.5%, -1%); } }
+.zl-bg { position: fixed; inset: -20px; background: center / cover no-repeat; filter: blur(6px) saturate(1.1) brightness(.55); transform: scale(1.04); }
 .zl-shade { position: fixed; inset: 0; background: linear-gradient(90deg, rgba(4,5,7,.94) 0%, rgba(4,5,7,.78) 34%, rgba(4,5,7,.25) 62%, rgba(4,5,7,.7) 100%),
   linear-gradient(0deg, rgba(4,5,7,.9), transparent 30%), repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0 1px, transparent 1px 3px); }
 .zl-card { position: relative; min-height: 100%; box-sizing: border-box; padding: 16px 40px 16px; display: grid; gap: 12px 40px;
@@ -110,7 +109,7 @@ html, body { margin: 0; height: 100%; background: #0d0f13; }
 .zl { font-family: "Inter", "Segoe UI", system-ui, sans-serif; font-stretch: normal; }
 .zl h1, .zl h2, .zl h3 { font-family: "Inter", "Segoe UI", system-ui, sans-serif !important; font-stretch: normal; }
 .zl-shade { background: linear-gradient(90deg, rgba(8,12,18,.7) 0%, rgba(8,12,18,.45) 40%, rgba(8,12,18,.15) 65%, rgba(8,12,18,.5) 100%), linear-gradient(0deg, rgba(8,12,18,.7), transparent 35%); }
-.zl-bg { filter: blur(10px) saturate(1.2) brightness(.7); }
+.zl-bg { filter: blur(10px) saturate(1.2) brightness(.7); animation: none; }   /* (owner: "the main menu for zombies camera shakes": the picture stands still) */
 .zl-brand small, .zl-menu h2, .zl-map small, .zl-player small { color: #9fe7e0; }
 .zl-brand h1, .zl-map h3 { font-style: normal; font-weight: 800; letter-spacing: -0.02em; }
 .zl-tabs .on { box-shadow: inset 0 -3px #4fd1c5; }
