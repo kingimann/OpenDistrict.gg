@@ -19,6 +19,8 @@ const GUEST: Array<string | null> = ["red", "navy", null, "plum", "gold"];
 const BODY: Array<[number, number, number]> = [[0.98, 0.38, 0.28], [0.816, 0.79, 0.28], [0.5, 0.98, 0.3], [0.184, 0.79, 0.28], [0.02, 0.38, 0.28]];
 // each seat's betting circle on the felt
 export const BET: Array<[number, number]> = [[0.79, 0.5], [0.63, 0.73], [0.5, 0.782], [0.37, 0.73], [0.21, 0.5]];
+// the player's own hands at the rail (owner: "the chip i bet should come from me"): bets leave them, chips come back to them
+const HAND: [number, number] = [0.57, 1.03];   // (the right hand in the player's first frame)
 const DEALER: [number, number, number] = [0.3825, -0.1485, 0.235], PLAYER: [number, number, number] = [0.3622, 0.7569, 0.3063];
 // the canvas reaches past the table: the dealer above, the player and the chip rack below, the guests at the sides
 const PAD = { l: 0.17, r: 0.17, t: 0.2, b: 0.5 };
@@ -114,7 +116,7 @@ export class Stage {
     const k = this.stacks[pos]!.length + this.flying[pos]!;
     if (!m || !clip) { this.stacks[pos]!.push(value); return; }
     this.flying[pos]!++;
-    const src = from ?? [BODY[pos]![0], BODY[pos]![1]];
+    const src = pos === 2 ? HAND : from ?? [BODY[pos]![0], BODY[pos]![1]];
     const so = [src[0] - m.tray[0], src[1] - m.tray[1]], eo = [BET[pos]![0] - m.bet[0], BET[pos]![1] - m.bet[1] - k * m.stackStep];
     const fly: Flying = { value, track: clip.a, from: 1, to: 24, delay: 0, at: (f, x, y) => {
       const e = ease(f / 18);
@@ -130,7 +132,7 @@ export class Stage {
     const m = this.motion, clip = m?.clips.clear, st = this.stacks[pos]!;
     if (!st.length) return;
     if (!m || !clip) { this.stacks[pos] = []; return; }
-    const dst = to ?? (pos === 2 ? m.tray : [BODY[pos]![0], BODY[pos]![1]]);
+    const dst = to ?? (pos === 2 ? HAND : [BODY[pos]![0], BODY[pos]![1]]);
     const chips = st.map((value, k): Flying => {
       const so = [BET[pos]![0] - m.bet[0], BET[pos]![1] - m.bet[1] - k * m.stackStep], eo = [dst[0] - m.tray[0], dst[1] - m.tray[1]];
       return { value, track: clip.a, from: 0, to: 24, delay: (st.length - 1 - k) * 2, at: (f, x, y) => {

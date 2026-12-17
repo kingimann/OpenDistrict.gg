@@ -61,7 +61,7 @@ function count(cards: string[]): { total: number; soft: boolean } {
 }
 const RESULT: Record<string, [string, string]> = { blackjack: ["Blackjack", "good"], win: ["Win", "good"], push: ["Push", "even"], lose: ["Lose", "bad"], bust: ["Bust", "bad"], surrender: ["Surrender", "even"] };
 // where each seat's cards sit (centre x, top y), as fractions of the table; the player's chair is the middle
-const CARDS: Array<[number, number]> = [[0.7, 0.385], [0.635, 0.495], [0.5, 0.5], [0.365, 0.495], [0.3, 0.385]];
+const CARDS: Array<[number, number]> = [[0.75, 0.385], [0.67, 0.5], [0.5, 0.5], [0.33, 0.5], [0.25, 0.385]];
 const SHOE: [number, number] = [0.79, 0.25];   // the card shoe in the table art
 
 function styles(): void {
@@ -77,8 +77,8 @@ function styles(): void {
 .cs-back { width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); color: #fff; font: 700 20px system-ui; cursor: pointer; }
 .cs-leave { margin-left: auto; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); color: #eef3f8; font: 700 13px system-ui; cursor: pointer; }
 .cs-leave + .cs-cash { margin-left: 0; }
-.cs-table { position: relative; align-self: start; justify-self: center; width: min(92vw, 960px); aspect-ratio: 1400 / 1058; max-height: calc(100vh - 330px);
-  margin-top: clamp(48px, 11vh, 120px); background: url("${art("table.webp")}") center / contain no-repeat; --cw: clamp(44px, 6.6vw, 74px); }
+.cs-table { position: relative; align-self: start; justify-self: center; width: min(92vw, 960px, calc((100vh - 370px) * 1.3233)); aspect-ratio: 1400 / 1058;
+  margin-top: clamp(40px, 9vh, 100px); background: url("${art("table.webp")}") center / contain no-repeat; --cw: clamp(44px, 6.6vw, 74px); }
 .cs-table.shared { --cw: clamp(34px, 4.6vw, 54px); }
 .cs-table > *:not(canvas) { position: absolute; z-index: 1; }
 .cs-dealer { left: 50%; top: 27%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; }
@@ -132,7 +132,7 @@ function styles(): void {
 .cs-pick .seats { margin-top: 8px; display: flex; gap: 4px; } .cs-pick .seats u { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #d4a843; text-decoration: none; box-sizing: border-box; }
 .cs-pick .seats u.on { background: #d4a843; }
 .cs-pick.solo { background: linear-gradient(160deg, rgba(91,66,20,.55), rgba(20,14,6,.85)); }
-@media (max-width: 640px) { .cs-chip { width: 46px; height: 46px; } .cs-btn { min-width: 70px; padding: 10px 10px; } .cs-table { max-height: calc(100vh - 340px); } }`;
+@media (max-width: 640px) { .cs-chip { width: 46px; height: 46px; } .cs-btn { min-width: 70px; padding: 10px 10px; } .cs-table { width: min(94vw, calc((100vh - 380px) * 1.3233)); } }`;
   document.head.append(el);
 }
 
