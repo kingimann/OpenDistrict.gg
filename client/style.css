@@ -367,7 +367,7 @@ dialog.start input { display: block; width: 100%; margin: var(--s3) 0 var(--s2);
    both hands the other) with your name under it; on the right what you carry: the pockets first (their top row is
    the hotbar), then each container you wear as its own card. A shop or container you open goes beside those (or
    under them on a narrower window). On a phone: one column. The ground is a panel of its own (#inv-ground, below). */
-#inv { container-type: inline-size; }
+#inv { container: inv / inline-size; }
 #inv .inv-head { flex-wrap: nowrap; }
 #inv .inv-body { display: grid; gap: 14px 22px; margin-top: 14px; align-items: start;
   grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "me bag" "foot foot" "near near"; }
@@ -424,22 +424,21 @@ dialog.start input { display: block; width: 100%; margin: var(--s3) 0 var(--s2);
 /* a shop or container open: under what you carry, or beside it when the window is wide */
 #inv .inv-body.two { grid-template-areas: "me bag" "other other" "foot foot"; }
 #inv .inv-body.two .inv-other { padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.07); }
-#inv .inv-body.two .grid.g { --cell: 50px; }
-@container (min-width: 1150px) {
+@container inv (min-width: 1150px) {
   #inv .inv-body.two { grid-template-columns: auto minmax(0, 1.15fr) minmax(0, 1fr); grid-template-areas: "me bag other" "foot foot foot"; }
   #inv .inv-body.two .inv-other { align-self: stretch; padding: 0 0 0 22px; border-top: 0; border-left: 1px solid rgba(255, 255, 255, 0.07); }
 }
 /* a narrow window (the ground panel open beside it on a laptop): smaller cells, so the cards still fit */
-@container (max-width: 800px) { #inv .inv-body .grid.g, #inv .inv-body.two .grid.g { --cell: 44px; } #inv .inv-sec.card { padding: 0 8px 8px; } #inv .inv-sec.card h5 { margin: 0 -8px 8px; } }
+@container inv (max-width: 800px) { #inv .inv-sec.card { padding: 0 8px 8px; } #inv .inv-sec.card h5 { margin: 0 -8px 8px; } }
 #inv .inv-other .grid.g + .grid.g { margin-top: 10px; }
 #inv .inv-other h3 { margin: 0 0 10px; font: 600 11px var(--sans, inherit); letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold); }
 #inv .inv-other h3 small { letter-spacing: 0; text-transform: none; }
 /* The ground near you (owner: "i want ground to be a seperate UI from inventory"): a panel of its own beside the
    inventory window (the window moves over to make room), folded to a small "Ground (n)" tab when a container you
    opened needs the room, or on a phone (a bar along the bottom; tap it to open). Drop on it anywhere. */
-body { --gw: 0px; --iw: min(1320px, calc(100vw - 32px - var(--gw))); }
-body:has(#inv:not([hidden]) + #inv-ground:not([hidden])) { --gw: 344px; }
-body:has(#inv:not([hidden]) + #inv-ground.min:not([hidden])) { --gw: 118px; }
+body { --gw: 0px; --iw: min(1760px, 92vw, calc(100vw - 32px - var(--gw))); }
+body:has(#inv:not([hidden]) + #inv-ground:not([hidden])) { --gw: clamp(344px, 30vw, 600px); }
+body:has(#inv:not([hidden]) + #inv-ground.min:not([hidden])) { --gw: 132px; }
 #inv { width: var(--iw); transform: translate(calc(-50% - var(--gw) / 2), -50%); }
 #inv-ground { position: fixed; z-index: 30; top: 50%; left: calc(50% + (var(--iw) - var(--gw)) / 2 + 14px); transform: translateY(-50%);
   width: calc(var(--gw) - 14px); max-height: calc(100vh - 24px); overflow: auto; padding: 14px; border-radius: var(--r3); background: rgba(22, 28, 38, 0.55);
@@ -453,10 +452,10 @@ body:has(#inv:not([hidden]) + #inv-ground.min:not([hidden])) { --gw: 118px; }
 #inv-ground .gp-head b { min-width: 20px; padding: 1px 7px; border-radius: 999px; background: rgba(79, 209, 197, 0.16); color: var(--gold-hi); text-align: center; letter-spacing: 0; }
 #inv-ground .gp-head small { margin-left: auto; color: var(--muted); font-weight: 400; letter-spacing: 0; text-transform: none; }
 #inv-ground .gp-body { container-type: inline-size; }
-#inv-ground .gp-body .grid.g { --cell: min(46px, calc((100cqi - (var(--cols) - 1) * 4px) / var(--cols))); }   /* (always fits the panel) */
+#inv-ground .gp-body .grid.g { --cell: min(var(--cellmax, 46px), calc((100cqi - (var(--cols) - 1) * 4px) / var(--cols))); }   /* (always fits the panel) */
 #inv-ground .grid.g + .grid.g { margin-top: 8px; }
-#inv-ground .gp-empty { display: grid; grid-template-columns: repeat(6, 46px); grid-auto-rows: 46px; gap: 4px; }
-#inv-ground .gp-empty i { border-radius: var(--r1); border: 1px dashed rgba(255, 255, 255, 0.12); }
+#inv-ground .gp-empty { display: grid; grid-template-columns: repeat(6, minmax(0, var(--cellmax, 46px))); gap: 4px; }
+#inv-ground .gp-empty i { aspect-ratio: 1; border-radius: var(--r1); border: 1px dashed rgba(255, 255, 255, 0.12); }
 #inv-ground .gp-hint { margin: 10px 0 0; font-size: 12px; color: var(--muted); line-height: 1.4; }
 #inv-ground #gp-takeall { margin-top: 10px; width: 100%; }
 #inv-ground.min { padding: 12px 10px; }
@@ -491,7 +490,8 @@ body:has(#inv:not([hidden]) + #inv-ground.min:not([hidden])) { --gw: 118px; }
 :is(#inv, #inv-ground) .grid.g .slot { aspect-ratio: auto; min-width: 0; }
 :is(#inv, #inv-ground) .grid.g .thing, #hotbar .grid.g .thing { z-index: 1; border-radius: var(--r1, 6px); background: var(--surface-3);
   border: 1px solid rgba(255, 255, 255, 0.14); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05); }
-:is(#inv, #inv-ground) .grid.g .thing svg, #hotbar .grid.g .thing svg { width: 32px; height: 32px; }
+:is(#inv, #inv-ground) .grid.g .thing svg { width: calc(var(--cell) * 0.5); height: calc(var(--cell) * 0.5); }
+#hotbar .grid.g .thing svg { width: 32px; height: 32px; }
 :is(#inv, #inv-ground) .grid.g .thing.big { background: linear-gradient(180deg, var(--surface-3), var(--surface-2)); }
 :is(#inv, #inv-ground) .thing.rot svg, .ghost-thing.rot svg, #hotbar .thing.rot svg { transform: rotate(90deg); }
 .grid.g .foot { z-index: 2; pointer-events: none; border-radius: var(--r1, 6px); border: 2px solid; }
@@ -499,10 +499,8 @@ body:has(#inv:not([hidden]) + #inv-ground.min:not([hidden])) { --gw: 118px; }
 .grid.g .foot.nofit { background: rgba(224, 82, 90, 0.28); border-color: #e0525a; }
 #hotbar .grid.g .thing { position: relative; }
 :is(#inv, #inv-ground) .thing.over, #hotbar .thing.over { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold-soft, rgba(212,168,67,.3)) inset; }
-.ghost-thing svg { width: 32px !important; height: 32px !important; }
-@media (max-width: 640px) { #inv .grid.g { --cell: 44px; } }
+.ghost-thing svg { width: calc(var(--cell, 64px) * 0.5) !important; height: calc(var(--cell, 64px) * 0.5) !important; }
 /* a big screen: bigger cells, so the bigger window is filled with your things, not empty space */
-@media (min-width: 1200px) and (min-height: 760px) { #inv .grid.g { --cell: 64px; } #inv .inv-body.two .grid.g { --cell: 56px; } }
 #hotbar .hb-slots { display: block; }
 #hotbar .grid.g { display: grid; grid-template-columns: repeat(var(--cols), 48px); grid-auto-rows: 48px; gap: 4px; }
 #hotbar .grid.g .thing.picked { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold) inset; }
@@ -789,8 +787,8 @@ body:has(#travelbar:not([hidden])) #toasts { bottom: 116px; }
   #inv-ground.min .gp-head { flex-direction: row; align-items: baseline; }
   #inv-ground .gp-head { margin-bottom: 8px; }
   #inv-ground.min .gp-head small { margin-left: auto; }
-  #inv-ground .gp-body .grid.g { --cell: min(44px, calc((100cqi - (var(--cols) - 1) * 3px) / var(--cols))); gap: 3px; }
-  #inv-ground .gp-empty { grid-template-columns: repeat(6, 44px); grid-auto-rows: 44px; gap: 3px; }
+  #inv-ground .gp-body .grid.g { --cell: min(52px, calc((100cqi - (var(--cols) - 1) * 3px) / var(--cols))); gap: 3px; }
+  #inv-ground .gp-empty { gap: 3px; }
 }
 /* a phone: the hotbar is hidden in the inventory (its cells are the pockets, shown there), so only a little room below */
 @media (max-width: 640px) { body #gm .gm-content > #inv { padding-bottom: 24px; } }
@@ -822,8 +820,7 @@ body:has(#travelbar:not([hidden])) #toasts { bottom: 116px; }
   #inv .inv-weight { font-size: 11px; }
   #inv .inv-body { gap: 10px; margin-top: 8px; }
   #inv h3 { font-size: 13px; margin-bottom: 6px; }
-  #inv .grid.g, #inv .inv-body.two .grid.g { --cell: 44px; gap: 3px; }
-  :is(#inv, #inv-ground) .grid.g .thing svg { width: 22px; height: 22px; }
+  #inv .grid.g { gap: 3px; }
   :is(#inv, #inv-ground) .thing b { font-size: 10px; right: 3px; bottom: 1px; }
   #inv .inv-bag .inv-secs { gap: 8px; }
   #inv .inv-sec h5 { font-size: 10px; margin-bottom: 4px; }
@@ -880,7 +877,7 @@ button.danger { background: linear-gradient(90deg, #ff5d73, #ff8a6a); }
 [data-tier="epic"] { --tier: #b277ff; } [data-tier="cash"] { --tier: #f3c969; }
 :is(#inv, #inv-ground) .thing svg, #hotbar .thing svg { position: relative; z-index: 1; stroke: #fff; }
 :is(#inv, #inv-ground) .thing b, #hotbar .thing b { z-index: 1; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
-:is(#inv, #inv-ground) .thing .nm { position: absolute; left: 6px; top: 3px; z-index: 1; max-width: calc(100% - 10px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+:is(#inv, #inv-ground) .thing .nm, .ghost-thing .nm { position: absolute; left: 6px; top: 3px; z-index: 1; max-width: calc(100% - 10px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font: 500 9px/1.2 var(--sans); font-style: normal; color: rgba(255, 255, 255, 0.78); pointer-events: none; }
 :is(#inv, #inv-ground) .thing.big .nm { font-size: 10px; }
 :is(#inv, #inv-ground) .slot.over, :is(#inv, #inv-ground) .thing.over, #hotbar .thing.over { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold-soft) inset; }
@@ -892,7 +889,7 @@ button.danger { background: linear-gradient(90deg, #ff5d73, #ff8a6a); }
 .inv-menu { border-radius: var(--r2); }
 .inv-menu > button { border-radius: var(--r1); }
 .ghost-thing { border-radius: var(--r1); background: rgba(255, 255, 255, 0.16); -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); }
-@media (max-width: 640px) { :is(#inv, #inv-ground) .thing .nm { display: none; } }
+@media (max-width: 640px) { :is(#inv, #inv-ground) .thing .nm, .ghost-thing .nm { display: none; } }
 /* Glass on the map's own windows (owner: "about the main ui on the map. I want that ui to match"): the game menu,
    the phone tab bar and its More sheet, the errand screens; these carry their own styles (gamemenu.ts, tabbar.ts,
    gamestyle.ts), so the rules here are a step more specific */
@@ -941,3 +938,70 @@ html body #game.errand { background: rgba(10, 14, 20, 0.8); -webkit-backdrop-fil
 #mapcover .mc-text { font-size: 17px; color: #eef3f8; letter-spacing: .02em; }
 #mapcover .mc-tip { font-size: 13px; color: #9fb0c2; line-height: 1.5; min-height: 2.6em; }
 @keyframes mc-spin { to { transform: rotate(360deg); } }
+
+/* The inventory, much bigger (owner: "i want the inventory in game to be much bigger, that goes for all modes"): the
+   window takes most of the screen and its cells grow with it. --cellmax is the biggest a cell gets: by the screen's
+   width, and by its height so the usual seven rows (pockets and a backpack) still fit without scrolling; each grid
+   then takes that or less, so its columns always fit the card it is in (.inv-bag and .inv-other are containers for
+   that). The figure keeps its tuned size (owner: "character preview smaller"); only the worn places beside it grow a
+   little. The drag ghost measures the grid it leaves (inventory.ts lift()), so it always matches. */
+body { --cellmax: clamp(56px, min(5.6vw, calc((100vh - 370px) / 7)), 100px); --eqcell: clamp(54px, calc(var(--cellmax) * 0.74), 66px);
+  --iw: min(92vw, calc(100vw - 32px - var(--gw)), calc(440px + 6 * var(--cellmax))); }
+/* (the window as wide as six big columns need, so the cards are not half empty; a shop or container you open gets the rest) */
+body:has(#inv .inv-body.two) { --iw: min(1760px, 92vw, calc(100vw - 32px - var(--gw))); }
+#inv .inv-bag, #inv .inv-other { container-type: inline-size; }
+#inv .inv-bag .grid.g { --cell: min(var(--cellmax), calc((100cqi - 26px - (var(--cols) - 1) * 4px) / var(--cols))); }
+#inv .inv-other .grid.g { --cell: min(var(--cellmax), calc((100cqi - (var(--cols) - 1) * 4px) / var(--cols))); }
+#inv .doll-wrap { grid-template-columns: var(--eqcell) auto var(--eqcell); }
+#inv .eqs .slot { width: var(--eqcell); height: var(--eqcell); }
+.ghost-thing { z-index: 100; }   /* (over the window wherever it sits: zombies, extraction and the demo fight raise it to 70-75) */
+:is(#inv, #inv-ground, .ghost-thing) .it-img { max-width: 140px; max-height: 140px; }
+:is(#inv, #inv-ground, .ghost-thing) .wd-thumb { max-width: 120px; max-height: 120px; }
+:is(#inv, #inv-ground) .thing.big .it-img { max-width: 260px; max-height: 260px; }
+:is(#inv, #inv-ground) .grid.g .thing .nm, .ghost-thing .nm { font-size: clamp(9px, calc(var(--cell, 56px) * 0.125), 12.5px); }
+:is(#inv, #inv-ground) .grid.g .thing b, .ghost-thing b { font-size: clamp(11px, calc(var(--cell, 56px) * 0.16), 15px); right: 5px; bottom: 3px; }
+:is(#inv, #inv-ground) .grid.g .slot.hb > u { font-size: clamp(10px, calc(var(--cell, 56px) * 0.13), 13px); left: 6px; bottom: 3px; }
+@media (min-width: 641px) {
+  #inv { padding: 18px 24px 14px; }
+  #inv h2 { font-size: 30px; }
+  #inv .inv-weight { font-size: 14px; }
+  #inv .inv-weight .bar { height: 8px; margin-bottom: 4px; }
+  #inv .inv-body { gap: 14px 26px; margin-top: 12px; }
+  #inv .inv-bag { padding-left: 26px; }
+  #inv .inv-colhead, #inv .inv-other h3 { font-size: 13px; margin-bottom: 10px; }
+  #inv .inv-colhead small, #inv .inv-other h3 small { font-size: 13px; }
+  #inv .inv-sec h5 { font-size: 13px; }
+  #inv .inv-sec.card h5 { font-size: 14px; padding: 9px 12px; gap: 10px; }
+  #inv .inv-sec.card h5 > svg { width: 22px; height: 22px; }
+  #inv .inv-sec.card h5 > .it-img, #inv .inv-sec.card h5 > .wd-thumb { width: 24px; height: 24px; max-width: 24px; max-height: 24px; }
+  #inv .inv-bag .inv-secs { gap: 14px; }
+  #inv .eqs .slot > span { font-size: 10px; }
+  #inv .doll figcaption b { font-size: 16px; }
+  #inv .doll figcaption small { font-size: 12px; }
+  #inv .inv-tip { font-size: 12px; }
+  #inv .inv-tip kbd { font-size: 12px; padding: 1px 5px; }
+  #inv .inv-none { font-size: 15px; padding: 18px; }
+  #inv-ground { padding: 18px; }
+  #inv-ground .gp-head { font-size: 13px; margin-bottom: 14px; }
+  #inv-ground .gp-head b { min-width: 24px; padding: 2px 8px; }
+  #inv-ground .gp-head small { font-size: 13px; }
+  #inv-ground .gp-hint { font-size: 14px; }
+  #inv-ground.min { padding: 14px 12px; }
+}
+/* inside the game menu (the map): the window grows while the inventory is its section; less height to work with */
+#gm { --cellmax: clamp(56px, min(5.6vw, calc((100vh - 440px) / 5)), 100px); }
+html body #gm[data-section=inventory] .gm-win { width: min(1840px, calc(100vw - 32px)); top: 20px; bottom: 84px; }
+html body #gm .gm-content > #inv-ground { width: clamp(300px, calc(100vw - 1140px), 520px); }
+html body #gm .gm-content > #inv-ground.min { width: 124px; }
+/* a phone: as big as the screen allows (each grid fits its card), with tighter cards to give the cells the room */
+@media (max-width: 640px) {
+  body, #gm { --cellmax: 64px; --eqcell: auto; }
+  #inv .inv-bag .grid.g { --cell: min(var(--cellmax), calc((100cqi - 14px - (var(--cols) - 1) * 3px) / var(--cols))); }
+  #inv .inv-other .grid.g { --cell: min(var(--cellmax), calc((100cqi - (var(--cols) - 1) * 3px) / var(--cols))); }
+  #inv .inv-sec.card { padding: 0 6px 6px; }
+  #inv .inv-sec.card h5 { margin: 0 -6px 6px; padding: 6px 8px; }
+  #inv .doll-wrap { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  #inv .eqs .slot { width: auto; height: auto; }
+  html body #gm[data-section=inventory] .gm-win { width: 100%; top: 0; bottom: 0; }
+  html body #gm .gm-content > #inv-ground, html body #gm .gm-content > #inv-ground.min { width: auto; }
+}
