@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.56",
+    "date": "2026-12-17",
+    "title": "A real casino floor: many tables, people seated",
+    "notes": [
+      "The casino hall is bigger: three rows of tables, each with a blackjack table and a roulette table. Corner table ($5–$500), Main floor ($25–$2,500) and High rollers ($100–$5,000) for blackjack; two roulette tables and a high-stakes one.",
+      "Walk up to any table and press E to sit down. A sign over each table shows its stakes and how many are seated. Sit at an empty table to play alone, or join the others at theirs.",
+      "Roulette is now played at shared tables too: everyone at the table bets, then one spin for all. Alone at a table, the wheel spins as soon as you bet.",
+      "You walk the floor as your own character, in your own clothes, and you can see the other players as theirs, sitting at the tables they play at.",
+      "You move with WASD (or the arrow keys); clicking the floor no longer walks you. On a phone, drag to walk. M shows every table and who sits there."
+    ]
+  },
+  {
     "version": "0.52",
     "date": "2026-12-17",
     "title": "A bigger, smoother inventory",

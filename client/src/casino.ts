@@ -16,7 +16,10 @@ import { play } from "./sound.js";
 import { Stage, chipsOf, BET, type Pos } from "./casinoStage.js";
 import { mountRoulette } from "./roulette.js";
 import { mountPrizeWheel } from "./prizewheel.js";
-import { mountFloor, type Floor } from "./casinoFloor.js";
+import { mountFloor, type Floor, type TableDef } from "./casinoFloor.js";
+import { spritesFor } from "./interior.js";
+import { pose, sideOfRow, cleanLook, type KianLook, type Sprites } from "./kian.js";
+import { loadWardrobe, outfitOf, drawPerson } from "./npclooks.js";
 import { setupInventory } from "./inventory.js";
 import { Room, loadRoomConfig, roomsAvailable, guestId } from "./room.js";
 
@@ -219,11 +222,62 @@ async function main(): Promise<void> {
   };
   const inv = setupInventory({ post: Api.post, get: Api.get, toast: say, message: (e) => (e instanceof Error ? e.message : String(e)),
     onCash: (c) => floor.setCash(c), who: () => ({ name: meP?.username ?? "Player", level: 1 }) });
+  // ---- the people on the floor: your own character (owner: "the character should match the players character"), and
+  // each other player's, from what they tell the live room (their look, and the clothes they found and wear)
+  interface Looks { lk: KianLook; o: string[] }
+  let mine: Looks | null = null;
+  void (async () => {
+    const [l, v] = await Promise.allSettled([Api.get<{ look: unknown }>("/api/empire/look"), Api.post<{ me: { items: Array<{ slot: number; look?: string | null }> } }>("/api/inv/me", {})]);
+    const lk = cleanLook(l.status === "fulfilled" ? l.value.look : {});
+    const o = v.status === "fulfilled" ? v.value.me.items.filter((i) => i.slot <= -1 && i.slot >= -4 && i.look).map((i) => i.look!) : [];
+    mine = { lk, o };
+    if (o.length) void loadWardrobe();
+    floorRoom?.track({ lk, o });
+  })();
+  const sprites = new Map<string, Sprites | null>();
+  function spritesOf(lk: KianLook): Sprites | null {
+    const key = JSON.stringify(lk);
+    if (!sprites.has(key)) { sprites.set(key, null); void spritesFor(lk).then((sp) => sprites.set(key, sp)).catch(() => sprites.delete(key)); }
+    return sprites.get(key) ?? null;
+  }
+  function looksOf(id: string | null): Looks | null {
+    if (id === null) return mine;
+    const m = floorRoom?.members.get(id) as { lk?: unknown; o?: unknown } | undefined;
+    if (!m?.lk) return null;
+    const o = Array.isArray(m.o) ? (m.o as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 4) : [];
+    if (o.length) void loadWardrobe();
+    return { lk: cleanLook(m.lk), o };
+  }
+  function paintPerson(g: CanvasRenderingContext2D, id: string | null, x: number, y: number, dir: number, moving: boolean, phase: number, h: number): boolean {
+    const who = looksOf(id);
+    if (!who) return false;
+    if (who.o.length) {
+      const wl = outfitOf(who.o, who.lk.body ?? 0, (who.lk as { skin?: number }).skin ?? 0);
+      if (wl && drawPerson(g, wl, moving ? "walk" : "idle", dir, moving ? phase % 1 : (performance.now() / 2600) % 1, x, y, h)) return true;
+    }
+    const sp = spritesOf(who.lk);
+    if (!sp) return false;
+    const { img, w } = pose(sp, moving, dir, sideOfRow(dir, 0), phase * 8, performance.now() / 1000, h);
+    g.drawImage(img, x - w / 2, y - h, w, h);
+    return true;
+  }
+  // who sits at each table, from the servers (the signs over the tables, and full tables turning you away)
+  const occ = new Map<string, { names: string[]; max: number }>();
+  async function pollTables(): Promise<void> {
+    const [b, r] = await Promise.allSettled([
+      Api.post<{ tables: Array<{ id: number; seats: number; players: string[] }> }>("/api/empire/bjtable", { action: "tables" }),
+      Api.post<{ tables: Array<{ id: number; seats: number; players: string[] }> }>("/api/empire/rltable", { action: "tables" })]);
+    if (b.status === "fulfilled") for (const t of b.value.tables) occ.set(`bj:${t.id}`, { names: t.players, max: t.seats });
+    if (r.status === "fulfilled") for (const t of r.value.tables) occ.set(`rl:${t.id}`, { names: t.players, max: t.seats });
+  }
+  void pollTables(); window.setInterval(() => { if (mode === "floor" && !document.hidden) void pollTables(); }, 3000);
   const floor: Floor = mountFloor({
     name: meP?.username ?? "Player", room: floorRoom,
     inventory: () => { if (inv.shown()) inv.close(); else void inv.open(); },
     busy: () => inv.shown(),
-    table: (id) => { if (id === "roulette") void roulette(); else void lobby("blackjack"); },
+    table: (t: TableDef) => { if (t.kind === "roulette") void roulette(t.id); else void table(t.id); },
+    occupancy: (t) => occ.get(t.key) ?? null,
+    paint: paintPerson,
     wheel: () => void prizeWheel(), map: toMap,
   });
   // a room opens over the floor (which waits, hidden), and closes back onto it
@@ -492,13 +546,15 @@ async function main(): Promise<void> {
   }
 
   // ---- roulette ----
-  async function roulette(): Promise<void> {
-    leave?.(); leave = null; mode = "roulette"; enter(); history.replaceState(null, "", "#roulette");
-    frame("ROULETTE", "EUROPEAN · SINGLE ZERO", false);
+  async function roulette(tableId?: number): Promise<void> {
+    leave?.(); leave = null; mode = "roulette"; enter(); history.replaceState(null, "", tableId ? `#roulette=${tableId}` : "#roulette");
+    frame("ROULETTE", tableId === 3 ? "HIGH STAKES · SINGLE ZERO" : "EUROPEAN · SINGLE ZERO", false);
+    if (tableId) void Api.post("/api/empire/bjtable", { action: "leave" }).catch(() => {});   // (one table at a time)
     root.classList.add("rl");
     let stop: (() => void) | null = null, gone = false;
     leave = () => { gone = true; stop?.(); root.classList.remove("rl"); };
-    const s = await mountRoulette(root, (n) => { const el = document.getElementById("cs-cash"); if (el) el.textContent = money(n); });
+    const s = await mountRoulette(root, (n) => { const el = document.getElementById("cs-cash"); if (el) el.textContent = money(n); },
+      tableId ? { id: tableId, onSeat: (n) => floor.seat(n) } : undefined);
     if (gone) s(); else stop = s;
   }
 
@@ -519,7 +575,9 @@ async function main(): Promise<void> {
     leave?.(); leave = null; mode = "table"; enter();
     let st: TAnswer;
     try { st = await Api.post<TAnswer>("/api/empire/bjtable", { action: "join", table: id }); }
-    catch (e) { await lobby("blackjack"); const n = document.getElementById("cs-lnote"); if (n) n.textContent = e instanceof Error ? e.message : String(e); return; }
+    catch (e) { home(); say(e instanceof Error ? e.message : String(e), "bad"); return; }
+    void Api.post("/api/empire/rltable", { action: "leave" }).catch(() => {});   // (one table at a time)
+    floor.seat(st.seat);
     history.replaceState(null, "", `#table=${id}`);
     frame("BLACKJACK", st.table.name.toUpperCase(), true);
     const f = felt(true);
@@ -669,6 +727,7 @@ async function main(): Promise<void> {
   const h = location.hash;
   if (h === "#solo") await solo();
   else if (h === "#roulette") await roulette();
+  else if (h.startsWith("#roulette=")) await roulette(Number(h.slice(10)));
   else if (h === "#wheel") await prizeWheel();
   else if (h.startsWith("#table=")) await table(Number(h.slice(7)));
   else if (h === "#tables") void lobby();
