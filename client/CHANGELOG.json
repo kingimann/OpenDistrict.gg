@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.48",
+    "date": "2026-12-17",
+    "title": "Crouch and dive everywhere",
+    "notes": [
+      "Crouch (Z) and the dolphin dive (B) now work in every mode: raids, zombie runs, co-op and duels. Before, they only worked in zombie practice.",
+      "Other players see you crouch and dive in co-op and duels.",
+      "Wearing clothes you found? Your character squats for a crouch and throws forward for a dive in them too.",
+      "Both keys can be changed in the pause menu's controls."
+    ]
+  },
+  {
     "version": "0.47",
     "date": "2026-12-17",
     "title": "The prize wheel moves to the casino",
