@@ -22,6 +22,10 @@ import { loadCars, pickCar, drawCar } from "../carsprites.js";
 import { loadObjects, drawObject } from "../objects.js";
 import { loadWardrobe, npcLook, drawPerson, wardrobe, outfitOf, hasMotion, type NpcRole } from "../npclooks.js";
 import { play, soundState, setSfx, setMusic } from "../sound.js";
+import { Callouts } from "../callouts.js";
+import { drawLowPose } from "./lowPose.js";
+import { drawMovingKick } from "./kickPose.js";
+import { ACTIONS, keyLabel, keyOf, reserved, resetKeys, setKey, translate, type Action } from "../controls.js";
 import type { Room as LiveRoom } from "../room.js";
 
 const N = 44;                 // the yard: N x N tiles
@@ -813,8 +817,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     objs.push({ x: kx, y: ky, w: 2.6, d: 1.4, kind: "kiosk", seed: 999, solid: true }); spawn[0] = sx; spawn[1] = sy;
   }
   const builds: Build[] = [];
-  const HELP = hooks.mode === "duel" ? "WASD move · Shift sprint · left click punch · right click kick · knock the others out" : waves ? "WASD move · Shift sprint · left click punch / shoot · right click kick · E search, shop, doors · 1-5 hotbar · R reload · I inventory"
-    : "WASD or arrows to move · Shift to sprint · E to search · left click to punch · right click to kick · find the way out before the clock runs out";   // what you have built: barricades (solid, zombies break them) and spike strips
+  const localMovement = !duel && !room && (!hooks.server || (waves && !!hooks.sandbox));   // (the motion pack: crouch and dive here)
+  const K = (a: Action): string => keyLabel(keyOf(a));   // (the player's own keys, controls.ts)
+  const HELP = (localMovement ? `${K("crouch")} crouch · ${K("dive")} dive · ` : "") + (hooks.mode === "duel" ? "WASD move · Shift sprint · left click punch · right click kick · knock the others out" : waves ? "WASD move · Shift sprint · left click punch / shoot · right click kick · E search, shop, doors · 1-5 hotbar · R reload · I inventory"
+    : "WASD or arrows to move · Shift to sprint · E to search · left click to punch · right click to kick · find the way out before the clock runs out")   // what you have built: barricades (solid, zombies break them) and spike strips
   const solids = objs.filter((o) => o.solid && o.w > 0.01 && o.d > 0.01);
   const stashBox = (st: Stash): { x: number; y: number; w: number; d: number } => {
     if (st.box) return st.box;
@@ -881,13 +887,18 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   let meAct: { clip: string; t0: number; fps: number; frames: number; row: number } | null = null;
   // Only full-body actions need to plant both feet.
   let rootUntil = 0, syncT = 0;
-  // ---- kicks on the move (owner's movement pack: "more animations to stop the sliding"): pressed while
-  // walking or running, the strike waits for the next foot contact (1 or 5 of the gait's 8), then plays its 17 frames
-  // in the way you aim; the support foot stays put on frames 3-13 (no travel), the step in and out carries you a
-  // little (STRIKE_STEP); the blow lands on frame 8; then the same gait carries on from contact + 2
-  const STRIKE_STEP = { walk: 0.32, run: 0.5 }, STRIKE_RATE = { walk: 20, run: 24 }, GAIT_FPS = { walk: 10, run: 13 }, GAIT_STEP = { walk: 0.16, run: 0.42 };
-  let strike: { clip: string; t0: number; gait: "walk" | "run"; row: number; gx: number; gy: number; lead: number; prev: number } | null = null;
-  const striking = (t: number): boolean => !!strike && t >= strike.t0;
+  // ---- kicks on the move (the owner's Motion pack: "keep WASD input live during kicks"): a kick has its own clock
+  // and a locked aim and never owns the movement: you keep walking or running through it (kickPose.ts draws the legs
+  // carrying on under the strike). The blow lands at half extension.
+  const STRIKE_RATE = { walk: 28, run: 32 };
+  let strike: { t0: number; gait: "walk" | "run"; row: number; lead: number } | null = null;
+  const striking = (t: number): boolean => !!strike && t >= strike.t0 && t - strike.t0 < 16 / STRIKE_RATE[strike.gait];
+  // crouch (slower, no sprint) and the dolphin dive (2.35 tiles over 1.2 s, then up again): lowPose.ts draws them
+  let low = false, crouch = 0, wasMovingKick = false;
+  let dive: { t: number; row: number; dx: number; dy: number; path: number; distance: number } | null = null;
+  const diveDuration = 1.2;
+  // the callouts: recorded voices for a headshot, a double and a reload (callouts.ts)
+  const voices = new Callouts();
   // aiming with the mouse (owner: "aiming with mouse and moving around with wasd is better", "the problem i have is
   // character has to stop and shoot"): you face the pointer while WASD moves you; with no mouse (touch, keys only),
   // the way you walk
@@ -1007,8 +1018,37 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   let W = 0, H = 0, dpr = 1, TW = 64;
 
   // ---- input
+  function posture(action: "z" | "b"): void {
+    if (!localMovement || !alive || over || dive || hp <= 0 || placing || open || (waves && shopOpen()) || srv?.isOpen() || searching || strike || kb.t > 0) return;
+    const now = performance.now() / 1000;
+    if (now < rootUntil || now - kickT < .75 || now - punchT < .5) return;
+    if (action === "z") { low = !low; return; }
+    if (now < reloadUntil || now - lastShot < .3 || meAct) return;
+    const sx = stick.on ? stick.x : Number(keys.has("d") || keys.has("arrowright")) - Number(keys.has("a") || keys.has("arrowleft"));
+    const sy = stick.on ? stick.y : Number(keys.has("s") || keys.has("arrowdown")) - Number(keys.has("w") || keys.has("arrowup"));
+    const row = dir8(sx, sy) ?? aimRow() ?? me.row;
+    const angle = row * Math.PI / 4, fx = Math.sin(angle), fy = Math.cos(angle);
+    const dx = fx + 2 * fy, dy = 2 * fy - fx, norm = Math.hypot(dx, dy);
+    const factor = srv ? srv.speed() : loadFactor(bagKg()).f;
+    dive = { t: 0, row, dx: dx / norm, dy: dy / norm, path: 0, distance: 2.35 * factor };
+    me.row = row; me.walking = false; me.sprinting = false; low = false;
+  }
+  if (localMovement) {
+    const controls = document.createElement("div");
+    controls.className = "xr-posture";
+    for (const key of ["z", "b"] as const) {
+      const button = document.createElement("button"); button.type = "button";
+      button.textContent = key === "z" ? "Crouch" : "Dive";
+      button.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); posture(key); });
+      controls.append(button);
+    }
+    root.append(controls);
+  }
   const onKey = (e: KeyboardEvent, down: boolean): void => {
-    const k = e.key.toLowerCase();
+    const tk = translate(e.key.toLowerCase());   // (the player's own keys: controls.ts)
+    if (tk === null) return;
+    const k = tk;
+    if (localMovement && down && (k === "z" || k === "b") && !e.ctrlKey && !e.altKey && !e.metaKey && !menuOpen) { e.preventDefault(); if (!e.repeat) posture(k); return; }
     if (menuOpen) { if (down && !e.repeat && (k === "escape" || k === "p")) closeMenu(); e.preventDefault(); return; }
     if (down && !e.repeat && !over && (k === "p" || (k === "escape" && !open && !placing && !(waves && shopOpen()) && !srv?.isOpen()))) { e.preventDefault(); openMenu(); return; }
     if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift", "e", "escape", "f", "q", " "].includes(k)) e.preventDefault();
@@ -1058,9 +1098,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   $("xr-zin").addEventListener("click", () => setZoom(zoomK * 1.2));
   $("xr-zout").addEventListener("click", () => setZoom(zoomK / 1.2));
   const zoomKeys = (e: KeyboardEvent): void => {
-    if ((e.target as HTMLElement)?.closest?.("input, textarea")) return;
-    if (e.key === "+" || e.key === "=") setZoom(zoomK * 1.15);
-    else if (e.key === "-" || e.key === "_") setZoom(zoomK / 1.15);
+    if ((e.target as HTMLElement)?.closest?.("input, textarea") || menuOpen) return;
+    const zk = translate(e.key.toLowerCase());
+    if (zk === "+" || zk === "=") setZoom(zoomK * 1.15);
+    else if (zk === "-" || zk === "_") setZoom(zoomK / 1.15);
   };
   window.addEventListener("keydown", zoomKeys);
   const kd = (e: KeyboardEvent): void => onKey(e, true), ku = (e: KeyboardEvent): void => onKey(e, false);
@@ -1101,10 +1142,27 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       <div class="xr-prow"><span>Sound effects</span><button type="button" class="xr-tog${snd.sfx ? " on" : ""}" data-p="sfx">${snd.sfx ? "On" : "Off"}</button></div>
       <div class="xr-prow"><span>Music</span><button type="button" class="xr-tog${snd.music ? " on" : ""}" data-p="music">${snd.music ? "On" : "Off"}</button></div>
       <div class="xr-prow"><span>Zoom</span><span class="xr-pz"><button type="button" data-p="zout" aria-label="Zoom out">−</button><b>${Math.round(zoomK * 100)}%</b><button type="button" data-p="zin" aria-label="Zoom in">+</button></span></div>
-      <details class="xr-pkeys"><summary>Controls</summary><p>${HELP}</p><p>Esc or P: pause · mouse wheel or + / −: zoom</p></details>
+      <details class="xr-pkeys"${keysOpen ? " open" : ""}><summary>Controls</summary>
+        <p>Click a key, then press the one you want. Arrow keys, Space, Esc and 1-9 keep their jobs.</p>
+        <div class="xr-binds">${ACTIONS.filter((x) => localMovement || (x.a !== "crouch" && x.a !== "dive")).map((x) => `<div class="xr-bind"><span>${x.label}</span><button type="button" data-bind="${x.a}" class="${binding === x.a ? "wait" : ""}">${binding === x.a ? "Press a key…" : keyLabel(keyOf(x.a))}</button></div>`).join("")}</div>
+        <button type="button" class="xr-ghost xr-reset" data-p="resetkeys">Reset to defaults</button>
+      </details>
       <button type="button" class="xr-ghost" data-p="leave">Leave</button>
     </div>`;
   }
+  // rebinding: the next key pressed (caught before the game sees it) becomes the action's key; Esc leaves it
+  let binding: Action | null = null, keysOpen = false;
+  const catchKey = (e: KeyboardEvent): void => {
+    if (!binding) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const k = e.key.toLowerCase();
+    if (k !== "escape") {
+      if (reserved(k)) { flash(`${keyLabel(k)} is kept for the game`); return; }
+      setKey(binding, k);
+    }
+    binding = null; window.removeEventListener("keydown", catchKey, true);
+    drawMenu();
+  };
   function openMenu(): void {
     if (menuOpen || over) return;
     menuOpen = true; paused = solo(); keys.clear();
@@ -1116,10 +1174,18 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (!menuOpen) return;
     menuOpen = false; paused = false; last = performance.now();
     $("xr-pausemenu").hidden = true;
+    if (binding) { binding = null; window.removeEventListener("keydown", catchKey, true); }
     const hb = document.getElementById("hotbar"); if (hb) hb.style.visibility = "";
   }
   $("xr-pause").addEventListener("click", () => (menuOpen ? closeMenu() : openMenu()));
+  $("xr-pausemenu").addEventListener("toggle", (e) => { if ((e.target as HTMLElement).classList?.contains("xr-pkeys")) keysOpen = (e.target as HTMLDetailsElement).open; }, true);
   $("xr-pausemenu").addEventListener("click", (e) => {
+    const bk = (e.target as HTMLElement).closest<HTMLElement>("[data-bind]");
+    if (bk) {
+      binding = bk.dataset.bind as Action; keysOpen = true;
+      window.addEventListener("keydown", catchKey, true);
+      drawMenu(); return;
+    }
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-p]");
     if (!b) { if (e.target === $("xr-pausemenu")) closeMenu(); return; }
     const a = b.dataset.p;
@@ -1129,6 +1195,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     else if (a === "zin") { setZoom(zoomK * 1.2); drawMenu(); }
     else if (a === "zout") { setZoom(zoomK / 1.2); drawMenu(); }
     else if (a === "leave") { closeMenu(); $("xr-close").click(); }
+    else if (a === "resetkeys") { resetKeys(); keysOpen = true; drawMenu(); }
   });
   $("xr-close").addEventListener("click", () => {
     // leaving a server raid part way loses what you found: ask first
@@ -1192,7 +1259,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   }
   const nearDowned = (): Peer | null => [...peers.values()].find((q) => q.down && !q.dead && friendly(q) && fresh(q) && Math.hypot(q.x - me.x, q.y - me.y) < 1.3) ?? null;
   function use(): void {
-    if (over || hp <= 0) return;
+    if (over || hp <= 0 || dive) return;
     if (nearNpc() && !searching && !srv?.isOpen()) { talk(); return; }
     const dn = nearDowned();
     if (dn) { reviving = { id: dn.id, t: 0 }; act("search", 8); play("open"); return; }
@@ -1309,19 +1376,27 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (keys.has("a") || keys.has("arrowleft")) sx -= 1;
     if (keys.has("d") || keys.has("arrowright")) sx += 1;
     if (stick.on) { sx = stick.x; sy = stick.y; }
-    if (hp <= 0 || performance.now() / 1000 < rootUntil) { sx = 0; sy = 0; }   // (an attack plays in place: no sliding)
-    if (strike) {
-      const tnow = performance.now() / 1000;
-      if (tnow >= strike.t0) {
-        sx = 0; sy = 0;
-        const rate = STRIKE_RATE[strike.gait], f = Math.min(16, Math.floor((tnow - strike.t0) * rate + 1e-7)), D = STRIKE_STEP[strike.gait];
-        const dist = D * (1 + (f < 3 ? -(((3 - f) / 3) ** 2) : f > 13 ? ((f - 13) / 3) ** 2 : 0)), stepD = dist - strike.prev;
-        strike.prev = dist;
-        if (stepD > 0) { const n2 = Math.max(1, Math.ceil(stepD / 0.08)); for (let k = 0; k < n2; k++) [me.x, me.y] = resolve(me.x + strike.gx * stepD / n2, me.y + strike.gy * stepD / n2); }
-        me.row = strike.row;
-        if (tnow - strike.t0 >= 17 / rate) { me.walked = Math.floor(me.walked / (8 * GAIT_STEP[strike.gait])) * 8 * GAIT_STEP[strike.gait] + ((strike.lead + 2) % 8) * GAIT_STEP[strike.gait]; gaitState.phase = strike.lead + 2; gaitState.reverse = false; strike = null; }
-      }
+    if (hp <= 0) { dive = null; low = false; crouch = 0; strike = null; }
+    const stepClock = performance.now() / 1000;
+    if (strike && !striking(stepClock)) strike = null;
+    if (!wasMovingKick && hp > 0 && stepClock - kickT < .75 && Math.hypot(sx, sy) > .15) {
+      // a step pressed during a standing kick picks up the same strike
+      const gait = keys.has("shift") ? "run" : "walk", progress = Math.min(1, (stepClock - kickT) / .75);
+      strike = { gait, lead: 1, row: kickRow, t0: stepClock - progress * 16 / STRIKE_RATE[gait] };
+      wasMovingKick = true;
     }
+    crouch = Math.min(1, Math.max(0, crouch + (low ? 1 : -1) * dt / .26));
+    if (dive) {
+      // push off after the squat, brake into the landing and get up in place
+      const q = dive;
+      q.t = Math.min(1, q.t + dt / diveDuration);
+      const t = Math.min(1, Math.max(0, (q.t - .095) / .51)), path = t * t * (3 - 2 * t);
+      const distance = q.distance * (path - q.path), n = Math.max(1, Math.ceil(distance / .075));
+      for (let i = 0; i < n; i++) [me.x, me.y] = resolve(me.x + q.dx * distance / n, me.y + q.dy * distance / n);
+      q.path = path; me.row = q.row; sx = 0; sy = 0;
+      if (q.t >= 1) dive = null;
+    }
+    if (hp <= 0 || performance.now() / 1000 < rootUntil) { sx = 0; sy = 0; }   // (a swing plays in place: no sliding)
     // shoved: the push carries you (and slides along what you hit)
     if (kb.t > 0) {
       const f = Math.min(dt, kb.t) / 0.25;
@@ -1349,8 +1424,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       let tx = nx + ny * 2, ty = -nx + ny * 2;   // the same speed in every screen direction (screen x: tx - ty; y: (tx + ty) / 2)
       const tm = Math.hypot(tx, ty); tx /= tm; ty /= tm;
       const lf = srv ? { f: srv.speed(), sprint: srv.speed() >= 0.75, label: "" } : loadFactor(bagKg());
-      me.sprinting = (keys.has("shift") || (stick.on && m > 0.9)) && lf.sprint;   // (Shift, or the stick pushed to its edge)
-      const dist = (me.sprinting ? SPRINT : WALK) * lf.f * Math.min(1, m) * dt * (performance.now() / 1000 < boostUntil ? 1.3 : 1);
+      me.sprinting = (keys.has("shift") || (stick.on && m > 0.9)) && lf.sprint && crouch < .01;   // (Shift, or the stick pushed to its edge; not crouched)
+      const dist = (me.sprinting ? SPRINT : WALK) * (1 - .48 * crouch) * lf.f * Math.min(1, m) * dt * (performance.now() / 1000 < boostUntil ? 1.3 : 1);
       const ox = me.x, oy = me.y;
       const n = Math.max(1, Math.ceil(dist / 0.08));
       for (let k = 0; k < n; k++) [me.x, me.y] = resolve(me.x + tx * dist / n, me.y + ty * dist / n);
@@ -1358,8 +1433,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       me.walked += Math.hypot(dx,dy);
       me.walking = Math.hypot(dx,dy) > 1e-6;
       gaitState.advance(dx,dy,aimRow() ?? dir8(sx,sy) ?? me.row,me.sprinting);
-      const r = aimRow() ?? dir8(sx, sy); if (r !== null) me.row = r;
-    } else { me.sprinting = false; const ar = aimRow(); if (ar !== null && performance.now() / 1000 >= rootUntil) me.row = ar; }
+      const r = strike?.row ?? aimRow() ?? dir8(sx, sy); if (r !== null) me.row = r;
+    } else { me.sprinting = false; const ar = dive?.row ?? strike?.row ?? aimRow(); if (ar !== null && performance.now() / 1000 >= rootUntil) me.row = ar; }
     if (searching) {
       searching.t += dt;
       if (searching.t >= SEARCH_S && waves && !live()) { const st = searching.st; searching = null; zloot(st); }
@@ -1588,9 +1663,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   }
   function reload(): void {
     const now = performance.now() / 1000;
-    if (!gunOut || now < reloadUntil || mag >= GUN.mag) return;
+    if (!gunOut || now < reloadUntil || mag >= GUN.mag || dive) return;
     if (ammo <= 0) { flash("Out of ammo: buy more at the supply truck"); play("no"); return; }
-    reloadUntil = now + GUN.reloadS; act("pistolreload", 9); play("click");
+    reloadUntil = now + GUN.reloadS; act("pistolreload", 9 / GUN.reloadS); play("click"); voices.reload(now);
     if (live()) {
       const want = Math.min(GUN.mag - mag, ammo);
       void srv!.load!(raidId, want).then((r) => { setTimeout(() => { mag += r.used; ammo = r.ammo; play("click"); }, Math.max(0, reloadUntil * 1000 - performance.now())); }).catch(() => { reloadUntil = 0; });
@@ -1695,23 +1770,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (!el) { el = document.createElement("div"); el.className = "xr-hs"; el.setAttribute("aria-live", "polite"); root.append(el); }
     el.textContent = word.replace("!", "").toUpperCase();
     el.classList.remove("on"); void el.offsetWidth; el.classList.add("on");
-    say(word);
-  }
-  let voice: SpeechSynthesisVoice | null | undefined;
-  function say(text: string): void {
-    if (!soundState().sfx || typeof speechSynthesis === "undefined") return;
-    try {
-      if (voice === undefined) {
-        const vs = speechSynthesis.getVoices().filter((v) => v.lang.startsWith("en"));
-        voice = vs.find((v) => /male|daniel|alex|fred|david|google uk english male/i.test(v.name) && !/female/i.test(v.name)) ?? vs[0] ?? null;
-        if (!vs.length) voice = undefined;   // (the list comes in late in some browsers: look again next time)
-      }
-      speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      if (voice) u.voice = voice;
-      u.rate = 0.92; u.pitch = 0.45; u.volume = 1;
-      speechSynthesis.speak(u);
-    } catch { /* no voice here */ }
+    voices.headshot(t);
   }
   const owned = new Set<string>(["fists"]);
   const kit: Record<string, number> = { bandage: 0, medkit: 0, drink: 0 };
@@ -2345,36 +2404,23 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const r = dir8(aim[0] - aim[1], (aim[0] + aim[1]) / 2); if (r !== null) me.row = r;
     face = me.row;
     const swing = kind === "punch" && weapon.id !== "fists" && weapon.id !== "knuckles" && spr?.clips?.[weapon.id === "pipe" ? "pipeswing" : "batswing"] ? (weapon.id === "pipe" ? "pipeswing" : "batswing") : null;
-    const gait: "walk" | "run" = me.sprinting ? "run" : "walk", what = kind === "kick" ? "kick" : "punch";
-    if (me.walking && kind === "kick" && !swing && !strike && spr?.clips?.[`${gait}${what}1`] && spr?.clips?.[`${gait}${what}5`]) {
-      const ph = gaitState.reverse ? (12-gaitState.phase)%8 : gaitState.phase;
-      const wait = ((1 - ph) % 4 + 4) % 4, lead = Math.round(ph + wait) % 8 === 5 ? 5 : 1;
-      strike = { clip: `${gait}${what}${lead}`, t0: now + wait / GAIT_FPS[gait], gait, row: me.row, gx: aim[0], gy: aim[1], lead, prev: 0 };
-      room?.send("a", { c: strike.clip, f: STRIKE_RATE[gait], n: 16, r: me.row, w: +(wait / GAIT_FPS[gait]).toFixed(3) });
-      kickT = -9;
-      if (searching) searching = null;
-      play("click");
-      const at = (wait / GAIT_FPS[gait] + 8 / STRIKE_RATE[gait]) * 1000;
-      setTimeout(() => {
-        const [gx, gy] = aim;
-        let hit = false;
-        for (const z of zs) {
-          if (z.state === "dead") continue;
-          const dx = z.x - me.x, dy = z.y - me.y, d = Math.hypot(dx, dy);
-          if (d > A.reach + ZZ.r || d < 1e-4) continue;
-          if (Math.acos(Math.max(-1, Math.min(1, (dx * gx + dy * gy) / d))) > A.arc / 2 + 0.25) continue;
-          hit = true; hitZed(z, A.damage, A.shove, kind === "kick" ? 0.9 : 0.55, kind === "kick" ? "#ff9f43" : "#ffd27a");
-        }
-        if (hitPlayers(gx, gy, A.reach, A.arc, A.damage, A.shove)) hit = true;
-        if (hit) play("coin");
-      }, at);
-      return;
+    const gait: "walk" | "run" = me.sprinting ? "run" : "walk";
+    if (kind === "kick") {
+      low = false;
+      kickT = now; kickRow = me.row;
+      const lead = gaitState.cycles < .5 ? 5 : 1;
+      const moving = me.walking || stick.on || ["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].some((k) => keys.has(k));
+      wasMovingKick = moving;
+      if (moving) {
+        strike = { t0: now, gait, row: me.row, lead };
+        room?.send("a", { c: gait + "kick" + lead, f: STRIKE_RATE[gait], n: 16, r: me.row });
+      } else room?.send("a", { c: "kick", f: CLIP_INFO.kick.fps, n: CLIP_INFO.kick.frames, r: me.row });
     }
-    if (kind === "kick") { kickT = now; kickRow = me.row; rootUntil = now + ROOT.kick; room?.send("a", { c: "kick", f: CLIP_INFO.kick.fps, n: CLIP_INFO.kick.frames, r: me.row }); }   // (all 8 directions, like the punch)
+    if (kind === "kick") { /* (above) */ }
     else if (swing) { act(swing, 12); punchT = now - 1; rootUntil = now + ROOT.swing; }
     else { punchT = now; room?.send("a", { c: "punch", f: 18, n: 9, r: me.row }); }
-    if (kind === "kick" || swing) { me.walking = false; me.sprinting = false; }
-    const impact = swing ? 4 / 12 : kind === "punch" ? 4 / 18 : A.impact;
+    if (swing) { me.walking = false; me.sprinting = false; }
+    const impact = swing ? 4 / 12 : kind === "punch" ? 4 / 18 : strike ? 8 / STRIKE_RATE[gait] : A.impact;
     if (searching) searching = null;
     play("click");
     setTimeout(() => {
@@ -3081,12 +3127,15 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const fit = myOutfit();
     if (fit && drawOutfit(fit, tn2, px, py, h)) { /* drawn in the clothes they found (091) */ }
     else if (hp > 0 && spr) {
+      const drawTop = py - h + TW * .03;
+      if (strike && striking(tn2) && drawMovingKick(ctx, spr, { ...motion(tn2), facing: strike.row }, px, drawTop, h, (tn2 - strike.t0) * STRIKE_RATE[strike.gait] / 16, strike.lead)) return;
+      if ((dive || (crouch > 0 && !strike && (!meAct || meAct.clip === "pistolfire" || meAct.clip === "pistolreload"))) &&
+          drawLowPose(ctx, spr, motion(tn2), px, drawTop, h, crouch, dive?.t ?? -1)) return;
       const split = !meAct || meAct.clip === "pistolfire" || meAct.clip === "pistolreload";
-      if (split && !striking(tn2) && tn2-kickT >= .75 &&
+      if (split && (wasMovingKick || me.walking || tn2-kickT >= .75) &&
           drawLayers(ctx,spr,motion(tn2),px,py-h+TW*.03,h)) return;
-      if (meAct && spr.clips?.[meAct.clip] && drawClip(ctx, spr, meAct.clip, meAct.row, (tn2 - meAct.t0) * meAct.fps, px, py - h + TW * 0.03, h)) { /* drawn */ }
-      else if (strike && striking(tn2) && spr.clips?.[strike.clip]) drawClip(ctx, spr, strike.clip, strike.row, Math.min(16, (tn2 - strike.t0) * STRIKE_RATE[strike.gait]), px, py - h + TW * 0.03, h);
-      else if (me.walking && gunOut && spr.clips?.[me.sprinting ? "pistolrun" : "pistolwalk"]) drawClip(ctx, spr, me.sprinting ? "pistolrun" : "pistolwalk", gunRow(me.row), (me.walked / (me.sprinting ? 0.42 : 0.16)) % 8, px, py - h + TW * 0.03, h);
+      if (meAct && !(me.walking && split) && spr.clips?.[meAct.clip] && drawClip(ctx, spr, meAct.clip, split ? gunRow(me.row) : meAct.row, (tn2 - meAct.t0) * meAct.fps, px, py - h + TW * 0.03, h)) { /* drawn */ }
+      else if (me.walking && gunOut && spr.clips?.[me.sprinting ? "pistolrun" : "pistolwalk"]) drawClip(ctx, spr, me.sprinting ? "pistolrun" : "pistolwalk", gunRow(me.row), gaitState.phase, px, py - h + TW * 0.03, h);
       else if (me.walking && me.sprinting && spr.clips?.run && !(tn2 - punchT < 0.5) && !(tn2 - kickT < 0.75)) drawClip(ctx, spr, "run", me.row, (me.walked / 0.42) % 8, px, py - h + TW * 0.03, h);
       else if (me.walking && !me.sprinting && spr.clips?.walkx && !(tn2 - punchT < 0.5) && !(tn2 - kickT < 0.75)) drawClip(ctx, spr, "walkx", me.row, (me.walked / 0.16) % 8, px, py - h + TW * 0.03, h);
       else if (gunOut && !me.walking && spr.clips?.pistolhold && !(tn2 - kickT < 0.75)) drawClip(ctx, spr, "pistolhold", gunRow(me.row), (tn2 * 6) % 8, px, py - h + TW * 0.03, h);
@@ -3106,8 +3155,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   }
   function drawOutfit(look: WardrobeLook, t: number, px: number, py: number, h: number): boolean {
     let key = "idle", ph = (t / 2.6) % 1, row = me.row;
-    const sk = strike ? strike.clip.replace(/[0-9]+$/, "") : "";
+    const sk = strike ? `${strike.gait}kick` : "";
     if (hp <= 0) { key = "death"; ph = Math.min(1, (t - deadT) / 1.1); }
+    else if (meAct && (meAct.clip === "pistolreload" || meAct.clip === "pistolfire") && me.walking) {   // (on the move: the legs keep going)
+      key = me.sprinting ? "pistolrun" : "pistolwalk"; ph = (me.walked / (me.sprinting ? 0.42 : 0.16) / 8) % 1; row = gunRow(me.row);
+    }
     else if (meAct && hasMotion(meAct.clip)) { key = meAct.clip; ph = (t - meAct.t0) * meAct.fps / Math.max(1, meAct.frames); row = meAct.row; }
     else if (strike && striking(t) && hasMotion(sk)) { key = sk; ph = Math.min(1, Math.max(0, (t - strike.t0) * STRIKE_RATE[strike.gait] / 16)); row = strike.row; }
     else if (t - kickT < 0.75) { key = "kick"; ph = (t - kickT) / 0.75; row = kickRow; }
@@ -3341,6 +3393,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     clearTimeout(flashTimer); flashTimer = window.setTimeout(() => { pr.classList.remove("hot"); pr.textContent = HELP; }, 2200);
   }
   function finish(extracted: boolean, died = false): void {
+    voices.close();
     if (live()) { const b2 = best(); try { if (wave > b2) localStorage.setItem(BEST_KEY, String(wave)); } catch { /* not kept */ } void finishRaid(extracted, died); return; }
     if (waves) { gameOver(); return; }
     if (srv && raidId) { void finishRaid(extracted, died); return; }
@@ -3434,7 +3487,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   });
   drawBag();
   raf = requestAnimationFrame(frame);
-(root as HTMLElement & { state?: () => unknown }).state = () => ({ x: me.x, y: me.y, row: me.row, moveRow: gaitState.travel, legs: selectLayers(motion(performance.now() / 1000)).row, upper: selectLayers(motion(performance.now() / 1000)).upper, phase: gaitState.phase, aim: aimVec(), clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, raid: raidId, hp, zombies: zs.map((z) => ({ x: +z.x.toFixed(2), y: +z.y.toFixed(2), hp: z.hp, state: z.state })), searching: !!searching, invOpen: !!srv?.isOpen(), speed: srv?.speed() ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0, act: meAct?.clip ?? null, kickT, shots: tracers.map((t) => +Math.hypot(t.x1 - t.x0, t.y1 - t.y0).toFixed(2)), peers: [...peers.values()].map((p) => ({ name: p.name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, dead: p.dead })), host: !guest(), wave, kills, cash, waveLeft, downed: downedUntil > 0, knockouts, downs, roomName: room?.name ?? null });
+(root as HTMLElement & { state?: () => unknown }).state = () => ({ crouch, dive: dive?.t ?? -1, kicking: !!strike, x: me.x, y: me.y, row: me.row, moveRow: gaitState.travel, legs: selectLayers(motion(performance.now() / 1000)).row, upper: selectLayers(motion(performance.now() / 1000)).upper, phase: gaitState.phase, aim: aimVec(), clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, raid: raidId, hp, zombies: zs.map((z) => ({ x: +z.x.toFixed(2), y: +z.y.toFixed(2), hp: z.hp, state: z.state })), searching: !!searching, invOpen: !!srv?.isOpen(), speed: srv?.speed() ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0, act: meAct?.clip ?? null, kickT, shots: tracers.map((t) => +Math.hypot(t.x1 - t.x0, t.y1 - t.y0).toFixed(2)), peers: [...peers.values()].map((p) => ({ name: p.name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, dead: p.dead })), host: !guest(), wave, kills, cash, waveLeft, downed: downedUntil > 0, knockouts, downs, roomName: room?.name ?? null });
   (root as HTMLElement & { hurt?: (n: number) => void }).hurt = (n) => { hurtMe(0, 0, n); };   // (tests)
   (root as HTMLElement & { headshot?: () => void }).headshot = () => { const z = zs.find((q) => q.state !== "dead"); if (z) headshot(z); };   // (tests)
   (root as HTMLElement & { teleport?: (x: number, y: number) => void }).teleport = (x, y) => { [me.x, me.y] = resolve(x, y); };   // (tests)
@@ -3465,6 +3518,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   };
   root.dataset.ready = "1";
   function close(): void {
+    voices.close();
     room?.close();
     alive = false; cancelAnimationFrame(raf); srv?.close();
     window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); window.removeEventListener("keydown", zoomKeys); window.removeEventListener("blur", blur);
@@ -3691,6 +3745,15 @@ function injectStyles(): void {
 .xr-pz { display: flex; align-items: center; gap: 8px; } .xr-pz b { min-width: 46px; text-align: center; }
 .xr-pz button { width: 32px; height: 32px; border-radius: 10px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); color: #eef3f8; font: 700 18px system-ui, sans-serif; cursor: pointer; }
 .xr-pkeys { font-size: 12px; color: #9fb0c2; padding: 4px 2px; } .xr-pkeys summary { cursor: pointer; font-weight: 700; color: #cfe0ee; } .xr-pkeys p { margin: 6px 0 0; line-height: 1.5; }
+.xr-posture { display: none; position: absolute; bottom: 17px; left: 14px; gap: 6px; z-index: 2; }
+.xr-posture button { min-height: 38px; padding: 0 10px; border: 1px solid #ffffff40; border-radius: 12px; background: #17212be6; color: white; font: 600 13px system-ui; }
+@media (pointer: coarse) { .xr-posture { display: flex; } }
+.xr-pbox { max-height: calc(100% - 40px); overflow: auto; }
+.xr-binds { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin-top: 8px; }
+.xr-bind { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; color: #cfe0ee; }
+.xr-bind button { min-width: 58px; padding: 5px 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.07); color: #fff; font: 700 12px system-ui, sans-serif; cursor: pointer; }
+.xr-bind button.wait { background: #ffd27a; color: #2a1e00; border-color: transparent; }
+.xr-reset { width: 100%; margin-top: 10px; padding: 8px; border-radius: 10px; font: 700 12px system-ui, sans-serif; cursor: pointer; }
 .xr-zoom { position: absolute; right: 14px; bottom: 120px; z-index: 12; display: flex; flex-direction: column; border-radius: 12px; overflow: hidden;
   background: rgba(20,26,36,.72); border: 1px solid rgba(255,255,255,.12); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 .xr-zoom button { width: 40px; height: 40px; border: 0; background: none; color: #e8f3f2; font: 700 22px/1 system-ui, sans-serif; cursor: pointer; }

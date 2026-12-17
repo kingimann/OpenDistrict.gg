@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.40",
+    "date": "2026-12-17",
+    "title": "Moves, voices and your own controls",
+    "notes": [
+      "Change the controls to suit you: open the pause menu, go to Controls, click a key and press the one you want.",
+      "Kick on the move: you keep walking or running through a kick instead of stopping.",
+      "Crouch (Z) and dolphin dive (B) in guest runs and the test zone. On a phone, use the buttons.",
+      "A real announcer now calls your headshots and double headshots, and a radio voice calls your reloads.",
+      "Reloading or shooting on the move keeps your legs moving, even in clothes you found.",
+      "The character preview in your inventory shows the clothes you're wearing."
+    ]
+  },
+  {
     "version": "0.39",
     "date": "2026-12-17",
     "title": "Headshots and zoom",

@@ -15,6 +15,8 @@ export class Gait {
   phase = 0;
   reverse = false;
   get row(): number { return (this.travel + (this.reverse ? 4 : 0)) % 8; }
+  // the cycle (0..1) moving forward with distance whichever way you face (which leg leads a moving kick)
+  get cycles(): number { return (this.reverse ? wrap(4 - this.phase) : this.phase) / 8; }
   advance(dx: number, dy: number, facing: number, running: boolean): void {
     const travel = dir8(dx-dy, (dx+dy)/2);
     if (travel === null) return;

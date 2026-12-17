@@ -34,7 +34,11 @@ let art: Promise<Art[]> | null = null;
 function picture(name: string): Promise<HTMLImageElement> {
   const im = new Image();
   im.src = new URL(`art/people/${name}.webp`, document.baseURI).href;
-  return im.decode().then(() => im);
+  // (a large sheet can be dropped by the decoder during a busy preload; a fully loaded image still draws)
+  return im.decode().then(() => im, (error: unknown) => {
+    if (!im.complete || !im.naturalWidth || !im.naturalHeight) throw error;
+    return im;
+  });
 }
 function loadArt(): Promise<Art[]> {
   art ??= Promise.all(["male", "female"].map(async (n) => {
