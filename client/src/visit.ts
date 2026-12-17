@@ -4,6 +4,7 @@
 import { openScene, bankRoom, type Scene, type Thing, type Who, type Room } from "./interior.js";
 import { placeRoom, hasRoom, forecourtRoom, ROOM_LINES } from "./rooms.js";
 import { ICON } from "./inventory.js";
+import { closeWalk } from "./walkgame.js";
 import { loadCars, pickCar } from "./carsprites.js";
 import { play as playSound } from "./sound.js";
 import type { KianLook } from "./kian.js";
@@ -41,12 +42,13 @@ export function leave(): void {
 }
 
 export function enterPlace(p: VisitPlace, h: VisitHooks): void {
+  closeWalk();   // (inside a place, the walk is over: its full-screen scene would cover the room)
   leave();
   injectStyles();
   const box = document.createElement("div");
   box.id = "visit";
   box.innerHTML = `<div class="vi-box" role="dialog" aria-label="${esc(p.name)}">
-    <div class="vi-head"><div class="vi-title"><b>${esc(p.name)}</b><small>Tap the floor to walk · tap a counter to use it</small></div>
+    <div class="vi-head"><div class="vi-title"><b>${esc(p.name)}</b><small>WASD to walk · E to use a counter or talk</small></div>
       <span class="vi-money" id="vi-money"></span>
       <button type="button" class="vi-x" id="vi-leave" aria-label="Leave" title="Leave">×</button></div>
     <div class="vi-stage" id="vi-stage"></div>

@@ -5,6 +5,7 @@
 // /api/places/use), a notice to read. The server is stubbed (recorded calls): the services themselves have their own
 // tests. Screenshots of every room go to the folder given as the first argument (desktop; "phone" as the second).
 const { chromium } = require('playwright');
+const { walkUp } = require('./steer.js');
 const out = process.argv[2] || '.';
 const phone = process.argv[3] === 'phone';
 const dev = phone ? 'phone' : 'desktop';
@@ -61,17 +62,19 @@ const EXPECT = {
         const bx = await box();
         // the thing, on screen (a phone: the room may be wider than the screen; the camera follows the player)
         const nearest = async () => (await things()).filter((x) => x.use === code).sort((a, c) => Math.abs(a.x - bx.w / 2) - Math.abs(c.x - bx.w / 2))[0];
+        // walk up to it with the keys (the stick on a phone): the rooms have no tap to walk
         let t = await nearest();
-        // off the edge (a phone): drag the room until it shows, as a player would (as tests/browser/inside.js)
-        for (let i = 0; i < 4 && (t.x < 30 || t.x > bx.w - 30); i++) {
-          const by = Math.min(bx.w * 0.6, Math.abs(bx.w / 2 - t.x)) * Math.sign(bx.w / 2 - t.x), yy = bx.y + bx.h * 0.85;
-          await p.mouse.move(bx.x + bx.w / 2, yy); await p.mouse.down();
-          await p.mouse.move(bx.x + bx.w / 2 + by / 2, yy, { steps: 4 }); await p.mouse.move(bx.x + bx.w / 2 + by, yy, { steps: 4 });
-          await p.mouse.up(); await p.waitForTimeout(500);
-          t = await nearest();
+        const label0 = t.label;
+        const goal = async () => { const l = (await things()).filter((x) => x.use === code); const m = l.find((x) => x.label === label0) || l[0]; return [m.gx, m.gy]; };
+        await walkUp(p, '#vi-stage', phone, goal, 5, (me) => me.near === code);
+        t = (await things()).find((x) => x.use === code && x.label === label0) || await nearest();
+        // use it as a player does: E (on a phone, the prompt)
+        const promptText = () => p.$eval('#vi-stage', (e) => e.querySelector('.in-prompt:not([hidden])')?.textContent || '');
+        for (let i = 0; i < 20 && !(await promptText()).includes(t.label); i++) {   // (a passer-by can take the prompt for a moment)
+          if (i % 5 === 4) await walkUp(p, '#vi-stage', phone, goal, 5, async () => (await promptText()).includes(t.label)).catch(() => {});
+          await p.waitForTimeout(250);
         }
-        const x = Math.max(8, Math.min(bx.w - 8, t.x)), y = Math.max(8, Math.min(bx.h - 8, t.y));
-        if (phone) await p.touchscreen.tap(bx.x + x, bx.y + y); else await p.mouse.click(bx.x + x, bx.y + y);
+        if (phone) await p.tap('#vi-stage .in-prompt'); else await p.keyboard.press('e');
         try {
           if (code === 'inside') await p.waitForFunction(() => JSON.parse(document.getElementById('vi-stage').dataset.things || '[]').some((x) => x.label === 'Till'), null, { timeout: 9000 });
           else await p.waitForSelector('#vi-sheet:not([hidden])', { timeout: 9000 });

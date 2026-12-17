@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.62",
+    "date": "2026-12-17",
+    "title": "WASD on the walk and inside places",
+    "notes": [
+      "The walk now plays like zombie mode: it fills the screen, the camera follows you up close, and the HUD sits over the street (the time left, what you found, the controls). Walk with WASD or the arrow keys, run with Shift, and press E to pick things up or talk to people. On a phone, drag to walk (further to run) and tap the prompt.",
+      "Inside stores, banks, the gym and every other place, and in homes for sale or rent, you move the same way: WASD to walk, Shift to run, E to use a counter, talk to someone or leave by the door. A prompt shows what E will do. Click to walk is now only on the main map.",
+      "You slip round lamp posts, stools and benches instead of getting stuck on them."
+    ]
+  },
+  {
     "version": "0.61",
     "date": "2026-12-17",
     "title": "A much bigger inventory",

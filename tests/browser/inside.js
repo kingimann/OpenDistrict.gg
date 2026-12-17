@@ -5,6 +5,7 @@
 // the money moves are the server's (POST /api/places/use). Screenshots go to the folder given as the first argument
 // (desktop, and a phone with "phone" as the second). Fails on any page error.
 const { chromium } = require('playwright');
+const { walkUp } = require('./steer.js');
 const { execFileSync } = require('child_process');
 const out = process.argv[2] || '.';
 const phone = process.argv[3] === 'phone';
@@ -69,28 +70,29 @@ PSQL("UPDATE settings SET value = '1' WHERE key = 'start.radius_m'");   // no st
         return t;
       };
       // where a thing is on the screen; off the edge (a phone), drag the room until it shows, as a player would
+      // walk up to a thing with the keys (the stick on a phone), then where it is on the screen (a tap on it in reach uses it)
       const thing = async (label) => {
-        let t = await find(label);
-        for (let i = 0; i < 4 && (t.x < 30 || t.x > box.w - 30); i++) {
-          const by = Math.min(box.w * 0.6, Math.abs(box.w / 2 - t.x)) * Math.sign(box.w / 2 - t.x), y = box.y + box.h * 0.85;
-          await p.mouse.move(box.x + box.w / 2, y); await p.mouse.down();
-          await p.mouse.move(box.x + box.w / 2 + by / 2, y, { steps: 4 }); await p.mouse.move(box.x + box.w / 2 + by, y, { steps: 4 });
-          await p.mouse.up(); await p.waitForTimeout(500);
-          t = await find(label);
-          console.log(dev, 'dragged the room to see', label);
-        }
+        await walkUp(p, '#vi-stage', phone, async () => { const t = await find(label); return [t.gx, t.gy]; }, 5);
+        const t = await find(label);
         return [box.x + t.x, box.y + t.y];
       };
       // talking: anyone in the room can be tapped; the character walks up and the conversation opens
-      const person = async (name) => {
+      const who = async (name) => {
         const l = JSON.parse(await p.$eval('#vi-stage', (e) => e.dataset.people || '[]'));
         const t = l.find((x) => x.name === name);
         if (!t) throw new Error(name + ' is not on screen: ' + l.map((x) => x.name).join(', '));
+        return t;
+      };
+      const person = async (name) => {   // walk up to them first (their counter, or beside them)
+        await walkUp(p, '#vi-stage', phone, async () => (await who(name)).g, 6).catch(() => {});
+        const t = await who(name);
         return [box.x + t.x, box.y + t.y];
       };
       const talkTo = async (name) => {
-        for (let i = 0; i < 4; i++) {   // (customers walk about: aim again if they moved away)
-          await tap(await person(name));
+        for (let i = 0; i < 8; i++) {   // (customers walk about: aim again if they moved away), then E (the prompt on a phone)
+          const prompted = async () => (await p.$eval('#vi-stage', (e) => e.querySelector('.in-prompt:not([hidden])')?.textContent || '')).includes(name);
+          await walkUp(p, '#vi-stage', phone, async () => (await who(name)).g, 6, prompted).catch(() => {});
+          if (await prompted()) { if (phone) await p.tap('#vi-stage .in-prompt'); else await p.keyboard.press('e'); } else await tap(await person(name));
           if (await p.waitForFunction((n) => { const h = document.querySelector('#vi-sheet:not([hidden]) h4'); return h && h.textContent.startsWith(n); }, name, { timeout: 8000 }).then(() => true, () => false)) return;
         }
         throw new Error('could not talk to ' + name);
