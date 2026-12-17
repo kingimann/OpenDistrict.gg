@@ -26,7 +26,7 @@ export class Callouts {
   private say(cue:Cue):void {
     if (this.closed || !soundState().sfx || typeof Audio === "undefined") return;
     this.playing?.pause();
-    const clip = this.playing = new Audio(new URL("art/voices/"+files[cue],document.baseURI).href);
+    const clip = this.playing = new Audio(new URL("art/voices/"+files[cue]+"?v=male1",document.baseURI).href);
     clip.volume = .65;
     void clip.play().catch(()=>{ /* browsers can block audio until user input */ });
   }

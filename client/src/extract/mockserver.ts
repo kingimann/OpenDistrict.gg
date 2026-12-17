@@ -12,7 +12,7 @@ import { loadCatalog, rollPiece } from "../npclooks.js";
 interface Kind extends ItemKind { w: number; h: number }
 interface Box { id: number; label: string; kind: "player" | "raid"; items: InvItem[]; cols: number; rows: number }
 
-const POCKETS = { offset: 0, cols: 6, rows: 1 }, PACK = { offset: 6, cols: 6, rows: 4 };
+const POCKETS = { offset: 0, cols: 6, rows: 3 }, PACK = { offset: 500, cols: 6, rows: 4 };   // (096: pockets 6×3; a bag starts at 500, as the server numbers it)
 const SHOP: Array<[string, number, number]> = [["brass_knuckles", 150, 1], ["baseball_bat", 400, 1], ["pipe", 650, 1], ["pistol", 500, 1], ["ammo_9mm", 40, 24],
   ["bandage", 60, 1], ["first_aid", 180, 1], ["energy_bar", 40, 1], ["water", 20, 1]];
 // (094) the pack's parts, medicine and contraband, by stash
@@ -40,7 +40,7 @@ export async function mockRaidServer(name: string, opts: { practice?: boolean; m
   const dims = (code: string): [number, number] => { const k = K.get(code); return [k?.w ?? 1, k?.h ?? 1]; };
   const item = (slot: number, kind: string, qty = 1): InvItem => { const [w, h] = dims(kind); return { slot, kind, qty, price: null, w, h, rot: false, cond: 100, look: null, name: null, rarity: null }; };
   // where a thing fits in the player's grid (the pockets, then the backpack), or in a container (one cell each)
-  const sectionOf = (slot: number): typeof POCKETS | null => (slot >= 0 && slot < 6 ? POCKETS : slot >= 6 && slot < 30 ? PACK : null);
+  const sectionOf = (slot: number): typeof POCKETS | null => (slot >= POCKETS.offset && slot < POCKETS.offset + POCKETS.cols * POCKETS.rows ? POCKETS : slot >= PACK.offset && slot < PACK.offset + PACK.cols * PACK.rows ? PACK : null);
   function fits(b: Box, slot: number, w: number, h: number, ignore?: InvItem): boolean {
     if (b.kind !== "player") return slot >= 0 && slot < b.cols * b.rows && !b.items.some((i) => i !== ignore && i.slot === slot);
     const sec = sectionOf(slot);
@@ -54,8 +54,8 @@ export async function mockRaidServer(name: string, opts: { practice?: boolean; m
     });
   }
   function freeSlot(b: Box, w: number, h: number): number | null {
-    const n = b.kind === "player" ? 30 : b.cols * b.rows;
-    for (let s = 0; s < n; s++) if (fits(b, s, w, h)) return s;
+    if (b.kind === "player") { for (const sec of [POCKETS, PACK]) for (let s = sec.offset; s < sec.offset + sec.cols * sec.rows; s++) if (fits(b, s, w, h)) return s; return null; }
+    for (let s = 0; s < b.cols * b.rows; s++) if (fits(b, s, w, h)) return s;
     return null;
   }
   // into the player's pockets: onto stacks first, then free places; false when there is no room
@@ -82,7 +82,7 @@ export async function mockRaidServer(name: string, opts: { practice?: boolean; m
   const weight = (): number => me.items.reduce((t, i) => t + (K.get(i.kind)?.weightG ?? 0) * i.qty, 0);
   const asInv = (b: Box): Inventory => b.kind === "player"
     ? { id: b.id, kind: "player", label: b.label, slots: 30, carryG: 30000, weightG: weight(), speed: Math.max(0.6, Math.min(1, 1 - Math.max(0, weight() / 30000 - 0.5) * 0.8)), items: b.items, store: null,
-        sections: [{ offset: 0, cols: 6, rows: 1, equip: null, label: "Pockets" }, { offset: 6, cols: 6, rows: 4, equip: "back", label: "Large backpack" }] }
+        sections: [{ ...POCKETS, equip: null, label: "Pockets" }, { ...PACK, equip: "back", label: "Large backpack" }] }
     : { id: b.id, kind: "raid", label: b.label, slots: b.cols * b.rows, carryG: null, weightG: b.items.reduce((t, i) => t + (K.get(i.kind)?.weightG ?? 0) * i.qty, 0), speed: null, items: b.items, store: null,
         sections: [{ offset: 0, cols: b.cols, rows: b.rows, equip: null, label: b.label }] };
   const viewOf = (other: number | null, line: string | null = null): InvView => {

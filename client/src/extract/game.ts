@@ -50,7 +50,7 @@ const KICK = { cooldown: 0.7, reach: 1.45, arc: 1.0, damage: 34, shove: 2.3, imp
 
 type Kind = "wall" | "fence" | "warehouse" | "container" | "car" | "crates" | "barrel" | "pallet" | "skip" | "lamp" | "tyres" | "forklift" | "drums"
   | "office" | "tank" | "boxcar" | "dock" | "generator" | "shed" | "bollard" | "iwall" | "rack" | "bench" | "desk" | "cabinet" | "plant" | "kiosk" | "prop";
-interface Obj { x: number; y: number; w: number; d: number; kind: Kind; col?: string; seed: number; car?: string | null; round?: boolean; solid: boolean; tall?: boolean; low?: boolean; enter?: boolean; prop?: string; fade?: boolean; ph?: number }
+interface Obj { flat?: boolean; x: number; y: number; w: number; d: number; kind: Kind; col?: string; seed: number; car?: string | null; round?: boolean; solid: boolean; tall?: boolean; low?: boolean; enter?: boolean; prop?: string; fade?: boolean; ph?: number }
 type Rarity = "common" | "uncommon" | "rare" | "epic";
 interface Item { id: number; label: string; value: number; kg: number; icon: string; rarity: Rarity }
 type StashKind = "crate" | "locker" | "bag" | "safe" | "toolbox" | "car" | "shelf" | "desk" | "cabinet";
@@ -649,8 +649,9 @@ function layFarm(add: (x: number, y: number, w: number, d: number, kind: Kind, e
       if (!wet && run >= 0) { add(run, y, x - run, 1, "prop", { col: "water" }); run = -1; }
     }
   }
-  put("district.bridge", 21, 25, { solid: false }); put("district.bridge", 37, 25, { solid: false });
-  put("district.pier", 11, 9, { solid: false }); put("district.rowboat", 8.4, 8.6); put("district.mooring-post", 12.7, 10.2);
+  // (bridges and the pier are walked on: drawn with the ground, under everyone; owner: "the bridge isnt layered properly")
+  put("district.bridge", 21, 25, { solid: false, flat: true }); put("district.bridge", 37, 25, { solid: false, flat: true });
+  put("district.pier", 11, 9, { solid: false, flat: true }); put("district.rowboat", 8.4, 8.6); put("district.mooring-post", 12.7, 10.2);
   // north: the campsite either side of the track, the forest with a cabin and a hunting tower
   put("district.tent", 16, 6); put("district.tent", 16.5, 10.6); put("district.army-tent", 25.5, 6.5); put("city.campfire", 26, 11);
   put("district.logs", 24, 12.5); put("city.picnic_table", 29.5, 10.5);
@@ -925,7 +926,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const act = (clip: string, fps: number, frames = 9): void => { meAct = { clip, t0: performance.now() / 1000, fps, frames, row: gunRow(me.row) }; room?.send("a", { c: clip, f: fps, n: frames, r: gunRow(me.row) }); };
   let face = 0;   // the row the punch faces
   const kb = { x: 0, y: 0, t: 0 };   // being shoved: a push that fades over kb.t seconds
-  interface Zed extends Injury { id: number; x: number; y: number; hp: number; row: number; walked: number; state: "wander" | "chase" | "windup" | "stunned" | "dead";
+  interface Zed extends Injury { near?: number | undefined; nearT?: number; id: number; x: number; y: number; hp: number; row: number; walked: number; state: "wander" | "chase" | "windup" | "stunned" | "dead";
     t: number; cd: number; dir: [number, number]; kb: { x: number; y: number; t: number }; hitT: number; stuckT: number; lx: number; ly: number; body?: Stash; max?: number; tgt?: Build | null; paid?: boolean; shoveT?: number; tx?: number; ty?: number; guard?: boolean;
     shotCd?: number; shotT?: number; aim?: boolean; cuff?: number; warnT?: number }   // (police: their gun and the cuffs)
   const zs: Zed[] = [];
@@ -1517,8 +1518,77 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     return false;
   }
 
+  // ---- the way to you (owner: "make the zombies navigation better. they get stuck and lost, i gotta find them"): a
+  // flow field over the outdoor map in half-tile cells: how many steps from where you stand, round everything solid
+  // (walls, containers, water, barricades, stashes). A zombie follows it downhill, so it walks round a building and
+  // through the gap instead of pushing into the wall; up close with nothing between, it walks straight at you. Worked
+  // out again when you move into another cell (at most NAV.everyS), and the walls again when a barricade goes up or down.
+  const NAV = { cell: 0.5, everyS: 0.25, clearAt: 3, stuckS: 10, lostAt: 14 };
+  const NW = Math.ceil((N + 2) / NAV.cell), NOFF = 1;   // (cells from -1 to N + 1)
+  const navBlocked = new Uint8Array(NW * NW), navDist = new Int32Array(NW * NW).fill(-1);
+  let navWalls = "", navFrom = -1, navAt = -9;
+  const navCell = (x: number, y: number): number => {
+    const cx = Math.floor((x + NOFF) / NAV.cell), cy = Math.floor((y + NOFF) / NAV.cell);
+    return cx < 0 || cy < 0 || cx >= NW || cy >= NW ? -1 : cy * NW + cx;
+  };
+  function navBuildWalls(): void {
+    navBlocked.fill(0);
+    const pad = ZZ.r + 0.06;   // (a zombie's whole width: no path through a gap it cannot pass)
+    const mark = (o: { x: number; y: number; w: number; d: number }): void => {
+      for (let cy = Math.max(0, Math.floor((o.y - pad + NOFF) / NAV.cell)); cy <= Math.min(NW - 1, Math.floor((o.y + o.d + pad + NOFF) / NAV.cell)); cy++)
+        for (let cx = Math.max(0, Math.floor((o.x - pad + NOFF) / NAV.cell)); cx <= Math.min(NW - 1, Math.floor((o.x + o.w + pad + NOFF) / NAV.cell)); cx++) {
+          const mx = cx * NAV.cell - NOFF + NAV.cell / 2, my = cy * NAV.cell - NOFF + NAV.cell / 2;
+          if (mx > o.x - pad && mx < o.x + o.w + pad && my > o.y - pad && my < o.y + o.d + pad) navBlocked[cy * NW + cx] = 1;
+        }
+    };
+    for (const o of solids) if (o.x < N + 2 && o.y < N + 2) mark(o);
+    for (const st of stashes) if (!(st.secret && !st.found) && st.x < N + 2) mark(stashBox(st));
+    for (const bd of builds) if (bd.solid && bd.hp > 0) mark(bd);
+    navFrom = -1;
+  }
+  function navUpdate(): void {
+    const walls = builds.filter((b) => b.solid && b.hp > 0).map((b) => `${b.x},${b.y}`).join(";");
+    if (walls !== navWalls || !navWalls.length && navFrom < 0 && navAt < 0) { navWalls = walls; navBuildWalls(); }
+    const t = performance.now() / 1000, from = me.x < N + 2 ? navCell(me.x, me.y) : -1;
+    if (from < 0 || (from === navFrom && t - navAt < 2) || t - navAt < NAV.everyS) return;
+    navFrom = from; navAt = t;
+    navDist.fill(-1);
+    const q = new Int32Array(NW * NW); let head = 0, tail = 0;
+    navDist[from] = 0; q[tail++] = from;
+    while (head < tail) {
+      const c = q[head++]!, cx = c % NW, cy = (c - cx) / NW, dd = navDist[c]! + 1;
+      for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+        if (!ox && !oy) continue;
+        const nx = cx + ox, ny = cy + oy;
+        if (nx < 0 || ny < 0 || nx >= NW || ny >= NW) continue;
+        const n = ny * NW + nx;
+        if (navDist[n]! >= 0 || navBlocked[n]) continue;
+        if (ox && oy && (navBlocked[cy * NW + nx] || navBlocked[ny * NW + cx])) continue;   // (no cutting corners)
+        navDist[n] = dd; q[tail++] = n;
+      }
+    }
+  }
+  // which way to go from (x, y): toward the neighbouring cell nearest you; null when there is no way (or no field)
+  function navDir(x: number, y: number): [number, number] | null {
+    const c = navCell(x, y);
+    if (c < 0) return null;
+    let best = navDist[c]! >= 0 ? navDist[c]! : 1e9, bx = 0, by = 0;
+    const cx = c % NW, cy = (c - cx) / NW;
+    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+      const nx = cx + ox, ny = cy + oy;
+      if ((!ox && !oy) || nx < 0 || ny < 0 || nx >= NW || ny >= NW) continue;
+      const v = navDist[ny * NW + nx]!;
+      if (v >= 0 && v < best) { best = v; bx = nx; by = ny; }
+    }
+    if (best >= 1e9 || (bx === 0 && by === 0 && best === navDist[c])) return null;
+    const tx = bx * NAV.cell - NOFF + NAV.cell / 2 - x, ty = by * NAV.cell - NOFF + NAV.cell / 2 - y, m = Math.hypot(tx, ty);
+    return m > 1e-6 ? [tx / m, ty / m] : null;
+  }
+  const onScreen = (x: number, y: number): boolean => { const [sx, sy] = P(x, y); return sx > -40 && sx < W + 40 && sy > -80 && sy < H + 40; };
+
   // ---- the zombies: wander; see you near and chase (slower than you walk); up close, wind up and shove
   function stepZeds(dt: number): void {
+    if (waves || MAP === "farm" || MAP === "yard") navUpdate();
     // what you wear can change on a raid (the inventory): look again now and then
     if (!waves && srv?.worn && (wearAt += dt) > 2) { wearAt = 0; dressMe(); }
     const now = performance.now() / 1000;
@@ -1563,8 +1633,21 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       if (z.state === "chase") {
         if (!via && d < ZZ.reach && z.cd <= 0) { z.state = "windup"; z.t = ZZ.windup; continue; }
         if (d > ZZ.reach * 0.7) { vx = dx / d; vy = dy / d; sp = ZZ.chase; }
-        // stuck on something: sidestep for a moment
+        const plain = d < NAV.clearAt && clearShot(z.x, z.y, T.x, T.y);
+        const nd = !via && T.id === myId && !plain && z.x < N + 2 ? navDir(z.x, z.y) : null;
+        // stuck on something: sidestep for a moment (even on the path: a corner it shaves)
         if (z.stuckT > 0) { vx = z.dir[0]; vy = z.dir[1]; z.stuckT -= dt; }
+        else if (nd) { vx = nd[0]; vy = nd[1]; }
+        // lost (zombie mode): off screen and no nearer for NAV.stuckS, it finds its way back toward you (still off screen)
+        const tnow = performance.now() / 1000;
+        if (z.near === undefined || d < z.near - 0.5) { z.near = d; z.nearT = tnow; }
+        else if (waves && !guest() && tnow - (z.nearT ?? tnow) > NAV.stuckS && d > NAV.lostAt && !onScreen(z.x, z.y)) {
+          for (let k = 0; k < 12; k++) {
+            const a = zr() * Math.PI * 2, r = NAV.lostAt * (0.75 + zr() * 0.35), [nx2, ny2] = resolve(T.x + Math.cos(a) * r, T.y + Math.sin(a) * r, ZZ.r);
+            if (!onScreen(nx2, ny2) && navDist[navCell(nx2, ny2)]! >= 0) { z.x = nx2; z.y = ny2; break; }
+          }
+          z.near = undefined; z.nearT = tnow;
+        }
       } else {
         z.t -= dt;
         if (z.t <= 0) { const a = zr() * Math.PI * 2; z.dir = zr() < 0.35 ? [0, 0] : [Math.cos(a), Math.sin(a)]; z.t = 1.5 + zr() * 2.5; }
@@ -2654,9 +2737,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       g.addColorStop(0, `rgba(90,255,150,${0.3 + 0.2 * pulse})`); g.addColorStop(1, "rgba(90,255,150,0)");
       ctx.fillStyle = g; ctx.fillRect(fxp - TW * 1.6, fyp - TW * 1.6, TW * 3.2, TW * 3.2);
     }
-    const items: Drawn[] = [];
+    const items: Drawn[] = [], flats: Obj[] = [];
     for (const o of objs) if (o.w > 0.01 && o.d > 0.01 && near(o.x + o.w / 2, o.y + o.d / 2, Math.max(o.w, o.d))) {
       if (o.col === "water") continue;
+      if (o.flat) { flats.push(o); continue; }   // (walked on: under the sorted things)
     const h = o.prop ? o.ph ?? RS[o.prop]![2] : (HEIGHT[o.kind] ?? 1) * (o.tall ? 2 : 1);
       items.push({ x0: o.x, y0: o.y, x1: o.x + o.w, y1: o.y + o.d, draw: () => drawObj(o, now), tall: h >= 1.25 && o.kind !== "lamp" && !(o.fade && (o.ph ?? 0) <= 3), h, key: o });
     }
@@ -2667,6 +2751,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     for (const z of zs) if (near(z.x, z.y)) items.push({ x0: z.x - 0.2, y0: z.y - 0.2, x1: z.x + 0.2, y1: z.y + 0.2, draw: () => drawZed(z, now) });
     for (const pr of peers.values()) if (near(pr.x, pr.y)) items.push({ x0: pr.x - 0.2, y0: pr.y - 0.2, x1: pr.x + 0.2, y1: pr.y + 0.2, draw: () => drawPeer(pr, now) });
     if (npc && npc.state >= 0) items.push({ x0: npc.x - 0.2, y0: npc.y - 0.2, x1: npc.x + 0.2, y1: npc.y + 0.2, draw: () => drawNpc(now) });
+    for (const o of flats) drawObj(o, now);
     const sorted = order(items);
     // what stands in front of you fades (owner: "improve the layering and what the character can see, hide building and
     // stuff so player can navigate map better"): anything tall drawn after you whose picture covers the space around
@@ -2702,6 +2787,26 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const empty = emptyStash(s), [gx, gy] = P(s.x, s.y, 1.5);
       if ((srv || waves) && searching?.st === s) { const f = Math.min(1, searching.t / SEARCH_S); ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.5)"; ctx.beginPath(); ctx.arc(gx, gy, 11, 0, Math.PI * 2); ctx.stroke(); ctx.strokeStyle = "#ffd27a"; ctx.beginPath(); ctx.arc(gx, gy, 11, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); ctx.stroke(); }
       else if (!empty && !(srv ? searched.has(s) : s.revealed)) { const gl = 0.5 + 0.5 * Math.sin(now / 250 + s.id); ctx.fillStyle = `rgba(255,230,140,${0.4 + 0.5 * gl})`; ctx.beginPath(); ctx.arc(gx, gy, 3 + gl * 2, 0, Math.PI * 2); ctx.fill(); }
+    }
+    // zombie mode, the last few of a wave: an arrow at the screen's edge for each one out of sight
+    if (waves && wave > 0) {
+      const left = zs.filter((z) => z.state !== "dead" && !z.guard);
+      if (left.length > 0 && left.length <= 4 && spawnQ === 0) {
+        const [mx2, my2] = P(me.x, me.y, 0.6);
+        for (const z of left) {
+          const [zx, zy] = P(z.x, z.y, 0.6);
+          if (zx > 20 && zx < W - 20 && zy > 70 && zy < H - 20) continue;
+          const a = Math.atan2(zy - my2, zx - mx2), ex = Math.cos(a), ey = Math.sin(a);
+          const k = Math.min((W / 2 - 34) / Math.max(1e-3, Math.abs(ex)), (H / 2 - 54) / Math.max(1e-3, Math.abs(ey)));
+          const ax = W / 2 + ex * k, ay = H / 2 + ey * k;
+          ctx.save(); ctx.translate(ax, ay); ctx.rotate(a);
+          ctx.fillStyle = "rgba(255,70,60,.92)"; ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -10); ctx.lineTo(-3, 0); ctx.lineTo(-8, 10); ctx.closePath(); ctx.stroke(); ctx.fill();
+          ctx.restore();
+          ctx.font = "800 11px system-ui"; ctx.textAlign = "center"; ctx.fillStyle = "#ffd0cc";
+          ctx.fillText(`${Math.round(Math.hypot(z.x - me.x, z.y - me.y) * 2)} m`, ax - ex * 26, ay - ey * 26 + 4);
+        }
+      }
     }
     // the pistol's shots: a flash at the muzzle and a thin, short streak that leaves it
     for (let i = tracers.length - 1; i >= 0; i--) {
