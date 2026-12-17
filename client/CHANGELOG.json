@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.43",
+    "date": "2026-12-17",
+    "title": "The casino: blackjack",
+    "notes": [
+      "New: the Casino (in the menu). Play blackjack with the cash on you: pick your chips, deal, then hit, stand or double.",
+      "Blackjack pays 3:2, a win pays 1:1, and the dealer stands on 17. Bets go from $5 to $5,000."
+    ]
+  },
+  {
     "version": "0.42",
     "date": "2026-12-17",
     "title": "Loading screens",
