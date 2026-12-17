@@ -107,7 +107,7 @@ function build(): HTMLElement {
   }).join("") + "</div>";
   gm.innerHTML = `<div class="gm-shade" data-gm-close></div>
     <div class="gm-win" role="dialog" aria-modal="true" aria-labelledby="gm-title">
-      <aside class="gm-side"><div class="gm-brand">Open<b>District</b></div><nav class="gm-nav" aria-label="Sections">${nav}</nav></aside>
+      <aside class="gm-side"><div class="gm-brand"><span>Open<b>District</b></span><button type="button" class="gm-fold" id="gm-fold" aria-label="Fold the sidebar" title="Fold the sidebar">${svg("M15 6l-6 6 6 6")}</button></div><nav class="gm-nav" aria-label="Sections">${nav}</nav></aside>
       <div class="gm-main">
         <header class="gm-top"><div class="gm-titles"><h2 id="gm-title"></h2><small id="gm-sub"></small></div>
           <div class="gm-stats" id="gm-stats"></div>
@@ -117,8 +117,18 @@ function build(): HTMLElement {
     </div>`;
   document.body.appendChild(gm);
   win = gm;
+  // the sidebar folds to its icons (owner: "make the side bar foldable"); remembered in this browser
+  const winEl = gm.querySelector<HTMLElement>(".gm-win")!;
+  const fold = (on: boolean): void => {
+    winEl.classList.toggle("folded", on);
+    const fb = gm.querySelector<HTMLElement>("#gm-fold")!;
+    fb.setAttribute("aria-label", on ? "Open the sidebar" : "Fold the sidebar"); fb.title = on ? "Open the sidebar" : "Fold the sidebar";
+    try { localStorage.setItem("od.gm.folded", on ? "1" : "0"); } catch { /* not remembered */ }
+  };
+  try { if (localStorage.getItem("od.gm.folded") === "1") fold(true); } catch { /* open */ }
   gm.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
+    if (t.closest("#gm-fold")) { fold(!winEl.classList.contains("folded")); return; }
     if (t.closest("[data-gm-close]")) {
       closeMenu();
       return;
@@ -248,9 +258,20 @@ body:has(#gm:not([hidden])) #hotbar { z-index: 31; }   /* the bar stays usable o
 @keyframes gmFade { from { opacity: 0; } }
 @keyframes gmIn { from { opacity: 0; transform: translateX(-50%) translateY(10px) scale(.985); } }
 #gm .gm-side { display: flex; flex-direction: column; min-height: 0; background: linear-gradient(180deg, #15171c, #101216); border-right: 1px solid #2d2a24; }
-#gm .gm-brand { padding: 18px 20px 6px; font-family: var(--serif); font-size: 17px; letter-spacing: 3px; text-transform: uppercase; color: var(--text); }
+#gm .gm-brand { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 14px 10px 6px 20px; font-family: var(--serif); font-size: 17px; letter-spacing: 3px; text-transform: uppercase; color: var(--text); white-space: nowrap; }
+#gm .gm-fold { flex: none; width: 30px; height: 30px; padding: 0; display: grid; place-items: center; border-radius: 8px; border: 1px solid transparent; background: none; color: var(--muted); cursor: pointer; }
+#gm .gm-fold:hover { background: rgba(255,255,255,.06); color: var(--text); } #gm .gm-fold svg { width: 18px; height: 18px; transition: transform .2s; }
+/* folded: only the icons (their names on hover) */
+#gm .gm-win { transition: grid-template-columns .2s; }
+#gm .gm-win.folded { grid-template-columns: 64px minmax(0, 1fr); }
+#gm .gm-win.folded .gm-brand { padding: 14px 0 6px; justify-content: center; } #gm .gm-win.folded .gm-brand > span { display: none; }
+#gm .gm-win.folded .gm-fold svg { transform: rotate(180deg); }
+#gm .gm-win.folded .gm-nav { padding: 4px 8px 16px; } #gm .gm-win.folded .gm-group h5 { height: 1px; margin: 10px 8px; overflow: hidden; color: transparent; background: rgba(255,255,255,.08); }
+#gm .gm-win.folded .gm-nav button { justify-content: center; padding: 8px 0; } #gm .gm-win.folded .gm-nav button span { display: none; }
+#gm .gm-win.folded .gm-nav button.on::before { left: -8px; } #gm .gm-win.folded .gm-dot { position: absolute; top: 5px; right: 8px; }
 #gm .gm-brand b { color: var(--gold); font-weight: 400; }
-#gm .gm-nav { flex: 1; overflow-y: auto; padding: 4px 10px 16px; scrollbar-width: thin; overscroll-behavior: contain; }
+#gm .gm-nav { flex: 1; overflow-y: auto; padding: 4px 10px 16px; scrollbar-width: none; overscroll-behavior: contain; }   /* (no scrollbar showing: owner) */
+#gm .gm-nav::-webkit-scrollbar { display: none; }
 #gm .gm-group h5 { margin: 12px 10px 3px; font-size: 10.5px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase; color: var(--faint); }
 #gm .gm-nav button { position: relative; display: flex; align-items: center; gap: 11px; width: 100%; padding: 7px 10px; margin: 0; border: 0;
   border-radius: 9px; background: none; color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 500; text-align: left; cursor: pointer; }
