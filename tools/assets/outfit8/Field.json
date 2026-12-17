@@ -1,0 +1,22 @@
+{
+  "wear": 0,
+  "body": 1,
+  "head": 6,
+  "top": 6,
+  "legs": 6,
+  "hat": 4,
+  "shoes": 7,
+  "gloves": 1,
+  "glasses": 0,
+  "bag": 5,
+  "fabric": 0,
+  "legFabric": 0,
+  "topColor": 0,
+  "legColor": 0,
+  "shoeColor": 0,
+  "hatColor": 0,
+  "bagColor": 0,
+  "gloveColor": 0,
+  "hairColor": 0,
+  "skin": 0
+}
