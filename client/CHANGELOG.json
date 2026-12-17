@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.39",
+    "date": "2026-12-17",
+    "title": "Headshots and zoom",
+    "notes": [
+      "Land a headshot and it flashes HEADSHOT across the screen with an announcer calling it out. Chain them for a double or triple.",
+      "Zoom in and out while you play (extraction, raids, zombie mode): mouse wheel, + and − keys, pinch, or the new zoom buttons."
+    ]
+  },
+  {
     "version": "0.38",
     "date": "2026-12-17",
     "title": "Ontario only, and a smoother map",
