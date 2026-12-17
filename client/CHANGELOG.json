@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.64",
+    "date": "2026-12-17",
+    "title": "More room in the inventory",
+    "notes": [
+      "The inventory has more breathing room: wider gaps between the slots, roomier cards for your pockets and each container, and more space between the cards and the columns. This applies in every mode and on phones."
+    ]
+  },
+  {
     "version": "0.63",
     "date": "2026-12-17",
     "title": "New 3D renders for every object, item icons and prone shooting",

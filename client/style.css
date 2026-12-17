@@ -1009,3 +1009,28 @@ html body #gm .gm-content > #inv-ground.min { width: 124px; }
   html body #gm[data-section=inventory] .gm-win { width: 100%; top: 0; bottom: 0; }
   html body #gm .gm-content > #inv-ground, html body #gm .gm-content > #inv-ground.min { width: auto; }
 }
+
+/* More room in the inventory (owner: "Maybe add some more spacing"): wider gaps between the slots, roomier cards, more
+   space between the cards and the columns. --sgap is the gap between slots, --cpad a card's inner padding; the cell sizes
+   below take both into account so every grid still fits its card (the drag code measures the real gap). */
+#inv, #inv-ground { --sgap: 8px; --cpad: 18px; }
+:is(#inv, #inv-ground) .grid.g { gap: var(--sgap); }
+#inv .inv-body { gap: 20px 34px; margin-top: 18px; }
+#inv .inv-bag .inv-secs { gap: 18px; }
+#inv .inv-sec.card { padding: 0 var(--cpad) var(--cpad); border-radius: 16px; }
+#inv .inv-sec.card h5 { margin: 0 calc(-1 * var(--cpad)) 14px; padding-left: var(--cpad); padding-right: var(--cpad); border-radius: 16px 16px 0 0; }
+#inv .inv-colhead { margin-bottom: 14px; }
+#inv .doll-wrap { gap: 12px; padding: 16px; }
+#inv .eqs { gap: 10px; }
+#inv .inv-bag .grid.g { --cell: min(var(--cellmax), calc((100cqi - 2 * var(--cpad) - 2px - (var(--cols) - 1) * var(--sgap)) / var(--cols))); }
+#inv .inv-other .grid.g { --cell: min(var(--cellmax), calc((100cqi - (var(--cols) - 1) * var(--sgap)) / var(--cols))); }
+#inv-ground .gp-body .grid.g { --cell: min(var(--cellmax, 46px), calc((100cqi - (var(--cols) - 1) * var(--sgap)) / var(--cols))); }
+#inv-ground .gp-empty { gap: var(--sgap); }
+@container inv (max-width: 800px) { #inv .inv-sec.card { --cpad: 12px; } }
+@media (max-width: 640px) {
+  #inv, #inv-ground { --sgap: 5px; --cpad: 10px; }
+  #inv .inv-body { gap: 14px; margin-top: 10px; }
+  #inv .inv-bag .inv-secs { gap: 12px; }
+  #inv .doll-wrap { gap: 7px; padding: 10px; }
+  #inv .eqs { gap: 6px; }
+}
