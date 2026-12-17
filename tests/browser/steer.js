@@ -17,10 +17,11 @@ async function push(p, sel, phone, dx, dy, ms) {
     setTimeout(() => { ev('pointerup', tx, ty); res(); }, ms);
   }), [dx, dy, ms]);
 }
-async function walkUp(p, sel, phone, goal, near = 6) {
+async function walkUp(p, sel, phone, goal, near = 6, done = null) {
   let last = null, stuck = 0, side = 1, detours = 0;
   for (let k = 0; k < 120; k++) {
     const me = JSON.parse(await p.$eval(sel, (e) => e.dataset.me || '{}'));
+    if (done && await done(me)) return me;   // (the scene already offers what we came for: its E prompt)
     const [tx0, ty0] = await goal();
     // the scene's own route round what is in the way, where it offers one (the rooms); else straight at it
     const [gx, gy] = await p.$eval(sel, (e, [x, y]) => (e.route ? e.route(x, y) : [x, y]), [tx0, ty0]);

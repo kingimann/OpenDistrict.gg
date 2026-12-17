@@ -75,7 +75,7 @@ export async function enterHome(id: number, h: HomeHooks): Promise<void> {
 
   function header(): void {
     box.querySelector("#hm-name")!.textContent = dec.name;
-    box.querySelector("#hm-sub")!.textContent = dec.mine ? (editing ? "Customizing · tap a piece to move or sell it" : "Your property · tap the floor to walk")
+    box.querySelector("#hm-sub")!.textContent = dec.mine ? (editing ? "Customizing · tap a piece to move or sell it" : "Your property · WASD to walk")
       : dec.owned ? `${dec.owner ?? "Someone"}'s · a look inside` : `For sale · ${money(dec.value)} · a viewing`;
     box.querySelector("#hm-acts")!.innerHTML = dec.mine
       ? `<span>Cash <b>${money(dec.cash)}</b></span>${editing ? `<button type="button" class="hm-btn" id="hm-add">Add furniture</button>` : ""}<button type="button" class="hm-btn ${editing ? "on" : ""}" id="hm-edit">${editing ? "Done" : "Customize"}</button>`

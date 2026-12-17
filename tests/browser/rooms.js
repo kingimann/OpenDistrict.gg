@@ -66,10 +66,10 @@ const EXPECT = {
         let t = await nearest();
         const label0 = t.label;
         const goal = async () => { const l = (await things()).filter((x) => x.use === code); const m = l.find((x) => x.label === label0) || l[0]; return [m.gx, m.gy]; };
-        await walkUp(p, '#vi-stage', phone, goal, 5);
+        await walkUp(p, '#vi-stage', phone, goal, 5, (me) => me.near === code);
         t = (await things()).find((x) => x.use === code && x.label === label0) || await nearest();
-        const x = Math.max(8, Math.min(bx.w - 8, t.x)), y = Math.max(8, Math.min(bx.h - 8, t.y));
-        if (phone) await p.touchscreen.tap(bx.x + x, bx.y + y); else await p.mouse.click(bx.x + x, bx.y + y);
+        // use it as a player does: E (on a phone, the prompt)
+        if (phone) await p.tap('#vi-stage .in-prompt'); else await p.keyboard.press('e');
         try {
           if (code === 'inside') await p.waitForFunction(() => JSON.parse(document.getElementById('vi-stage').dataset.things || '[]').some((x) => x.label === 'Till'), null, { timeout: 9000 });
           else await p.waitForSelector('#vi-sheet:not([hidden])', { timeout: 9000 });

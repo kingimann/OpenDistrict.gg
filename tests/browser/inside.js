@@ -89,8 +89,10 @@ PSQL("UPDATE settings SET value = '1' WHERE key = 'start.radius_m'");   // no st
         return [box.x + t.x, box.y + t.y];
       };
       const talkTo = async (name) => {
-        for (let i = 0; i < 4; i++) {   // (customers walk about: aim again if they moved away)
-          await tap(await person(name));
+        for (let i = 0; i < 4; i++) {   // (customers walk about: aim again if they moved away), then E (the prompt on a phone)
+          const prompted = async () => (await p.$eval('#vi-stage', (e) => e.querySelector('.in-prompt:not([hidden])')?.textContent || '')).includes(name);
+          await walkUp(p, '#vi-stage', phone, async () => (await who(name)).g, 6, prompted).catch(() => {});
+          if (await prompted()) { if (phone) await p.tap('#vi-stage .in-prompt'); else await p.keyboard.press('e'); } else await tap(await person(name));
           if (await p.waitForFunction((n) => { const h = document.querySelector('#vi-sheet:not([hidden]) h4'); return h && h.textContent.startsWith(n); }, name, { timeout: 8000 }).then(() => true, () => false)) return;
         }
         throw new Error('could not talk to ' + name);
