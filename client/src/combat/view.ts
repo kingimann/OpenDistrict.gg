@@ -1,3 +1,4 @@
+import { cast, actorShadow, paintAlley, packingCrate } from "../extract/sceneDepth.js";
 // Tactical combat, the page: draws a battle (combat/sim.ts) on an 8 x 8 board in the rooms' 2:1 view (interior.ts's
 // projection and drawing helpers), with the game's own characters and their 8-way walks (kian.ts), and the controls:
 // select, Move / Attack / Defend / Items / End turn, a preview to confirm, portraits and bars, the history, victory
@@ -195,35 +196,33 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     ctx.fillStyle = fill; ctx.fill();
     if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.5; ctx.stroke(); }
   }
+  const setCanvas = document.createElement("canvas");
+  let lastSet = "";
   function ground(now: number): void {
-    const n = b.size;
-    // brick walls along the two back edges: a back street, with a door, a window and a pipe
-    fy(ctx, 0, 0, n, 0, WALL, "#7a4536");
-    fx(ctx, 0, 0, n, 0, WALL, "#6a3b2e");
-    ctx.strokeStyle = "rgba(40,20,14,.35)"; ctx.lineWidth = 1;
-    for (let z = 0.25; z < WALL; z += 0.25) {
-      ctx.beginPath(); let [ax0, ay0] = P(0, 0, z), [bx0, by0] = P(n, 0, z); ctx.moveTo(ax0, ay0); ctx.lineTo(bx0, by0);
-      [ax0, ay0] = P(0, 0, z); [bx0, by0] = P(0, n, z); ctx.moveTo(ax0, ay0); ctx.lineTo(bx0, by0); ctx.stroke();
+    // Paint the stationary slab and the obstacles' footprints below every marker.
+    // Include the actual projection because the mobile heads-up layout can change
+    // the origin even if the stage dimensions themselves stay the same.
+    const revision = [cv.width, cv.height, b.size, TW, OX, OY, dpr].join("/");
+    if (revision !== lastSet) {
+      setCanvas.width = cv.width; setCanvas.height = cv.height;
+      const base = setCanvas.getContext("2d")!;
+      base.setTransform(dpr,0,0,dpr,0,0);
+      paintAlley(base, b.size, TW, WALL);
+      poly(base, [P(0,0),P(b.size,0),P(b.size,b.size),P(0,b.size)]); base.clip();
+      for (const o of obstacles) {
+        const size = o.kind === "cone" ? 0.36 : 0.74;
+        cast(base,TW,{x:o.x+(1-size)/2,y:o.y+(1-size)/2,w:size,d:size},
+          o.kind === "crates" ? 1.2 : o.kind === "bin" ? 1 : 0.75, o.kind === "cone" || o.kind === "barrel");
+      }
+      lastSet = revision;
     }
-    const k8 = n / 8;   // (the wall's things placed for an 8-tile street, spread over this one)
-    fy(ctx, 0.001, 5.2 * k8, 5.2 * k8 + 1.2, 0, 1.15, "#3b3f46"); fy(ctx, 0.002, 5.2 * k8 + 0.1, 5.2 * k8 + 1.1, 0, 1.05, "#4a4f57");   // a steel door
-    fx(ctx, 0.001, 2.2 * k8, 2.2 * k8 + 1.4, 0.6, 1.2, "#2c3440"); fx(ctx, 0.002, 2.2 * k8 + 0.1, 2.2 * k8 + 1.3, 0.68, 1.12, "#5d7186");  // a window
-    if (n >= 10) { fx(ctx, 0.001, 6.6 * k8, 6.6 * k8 + 1.4, 0.6, 1.2, "#2c3440"); fx(ctx, 0.002, 6.6 * k8 + 0.1, 6.6 * k8 + 1.3, 0.68, 1.12, "#5d7186"); }
-    fy(ctx, 0.003, 1.6 * k8, 1.6 * k8 + 0.08, 0, WALL, "#56595e");                                   // a drainpipe
-    fy(ctx, 0.002, 2.4 * k8, 2.4 * k8 + 2, 0.55, 0.95, "rgba(232,105,42,.55)");                      // a faded painted sign
-    // the slab's edges, then the tiles: worn concrete paving with a kerb
-    fx(ctx, n, 0, n, -0.25, 0, "#3a3d42");
-    fy(ctx, n, 0, n, -0.25, 0, "#2e3135");
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-      ft(ctx, x, y, x + 1, y + 1, 0, (x + y) % 2 ? "#8d8f8c" : "#9b9d99");
-      poly(ctx, [P(x, y), P(x + 1, y), P(x + 1, y + 1), P(x, y + 1)]);
-      ctx.strokeStyle = "rgba(40,42,46,.35)"; ctx.lineWidth = 1; ctx.stroke();
+    ctx.save(); ctx.resetTransform(); ctx.drawImage(setCanvas,0,0); ctx.restore();
+    ctx.save(); poly(ctx, [P(0,0),P(b.size,0),P(b.size,b.size),P(0,b.size)]); ctx.clip();
+    for (const u of b.units) {
+      const l = looks.get(u.id)!;
+      actorShadow(ctx, TW, l.x + 0.5, l.y + 0.5, 1 - l.fall);
     }
-    ctx.fillStyle = "rgba(0,0,0,.16)"; poly(ctx, [P(0, 0), P(n, 0), P(n - 0.3, 0.3), P(0.3, 0.3), P(0.3, n - 0.3), P(0, n)]); ctx.fill();
-    // a painted line and a drain, so it reads as a street corner
-    ctx.strokeStyle = "rgba(240,210,90,.55)"; ctx.lineWidth = Math.max(1.5, TW * 0.03);
-    ctx.beginPath(); const [ax, ay] = P(0, n / 2), [bx, by] = P(n, n / 2); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
-    ft(ctx, n - 2.7, 1.3, n - 2.3, 1.7, 0.001, "#4b4e52");
+    ctx.restore();
     // highlights: where the selected one can go (blue), whom they can hit (red), the tile under the pointer
     const ms = moveSet();
     for (const k of ms.keys()) { const [x, y] = k.split(",").map(Number) as [number, number]; tile(x, y, "rgba(64,140,255,.32)", "rgba(120,180,255,.85)"); }
@@ -260,21 +259,45 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
   function obstacle(o: Obstacle): void {
     const x = o.x, y = o.y;
     if (o.kind === "crate" || o.kind === "crates") {
-      box(ctx, { x: x + 0.12, y: y + 0.12, w: 0.76, d: 0.76, h: 0.7, top: "#b98a52", side: "#a0743f", front: "#8a6234" } as Thing);
-      if (o.kind === "crates") box(ctx, { x: x + 0.22, y: y + 0.2, w: 0.55, d: 0.55, h: 0.5, z: 0.7, top: "#c79a60", side: "#ad8048", front: "#93683a" } as Thing);
+      packingCrate(ctx, x+0.12, y+0.12, 0.76, 0.7, 0);
+      if (o.kind === "crates") packingCrate(ctx, x+0.22, y+0.21, 0.55, 0.5, 0.7);
     } else if (o.kind === "barrel") {
-      cyl(ctx, x + 0.35, y + 0.4, 0.24, 0, 0.85, "#2f6b8f"); disc(ctx, x + 0.35, y + 0.4, 0.85, 0.24, "#3d82ad");
-      cyl(ctx, x + 0.68, y + 0.66, 0.22, 0, 0.8, "#a33a2c"); disc(ctx, x + 0.68, y + 0.66, 0.8, 0.22, "#c04a3a");
+      const drum = (u: number, v: number, r: number, h: number, col: string): void => {
+        cyl(ctx, u, v, r, 0, h, col);
+        const radius = r*TW/Math.SQRT2;
+        for (const z of [0.025,h*0.32,h*0.71,h]) {
+          const [px,py] = P(u,v,z);
+          ctx.beginPath(); ctx.ellipse(px,py,radius,radius/2,0,0,z === h ? Math.PI*2 : Math.PI);
+          ctx.strokeStyle="#303746"; ctx.lineWidth=TW*0.025; ctx.stroke();
+          ctx.strokeStyle="#b6a891"; ctx.lineWidth=TW*0.009; ctx.stroke();
+        }
+        disc(ctx,u,v,h,r*0.88,col); disc(ctx,u+r*0.47,v,h,0.034,"#203044");
+      };
+      drum(x+0.35,y+0.4,0.24,0.85,"#327997"); drum(x+0.68,y+0.66,0.22,0.8,"#b3432b");
     } else if (o.kind === "bin") {
       box(ctx, { x: x + 0.15, y: y + 0.2, w: 0.7, d: 0.6, h: 0.95, top: "#2f5a3a", side: "#3d6b48", front: "#2a4f33" } as Thing);
       box(ctx, { x: x + 0.12, y: y + 0.17, w: 0.76, d: 0.66, h: 0.06, z: 0.95, top: "#244a2e" } as Thing);
+      for (const offset of [0.22,0.7]) {
+        fy(ctx,y+0.8,x+offset,x+offset+0.04,0.08,0.91,"#214536");
+        fx(ctx,x+0.85,y+offset,y+offset+0.04,0.08,0.91,"#203c30");
+      }
+      fy(ctx,y+0.8,x+0.35,x+0.65,0.56,0.74,"#e3b043");
+      fy(ctx,y+0.8,x+0.32,x+0.68,0.82,0.89,"#222e37");
     } else if (o.kind === "barrier") {
       box(ctx, { x: x + 0.05, y: y + 0.3, w: 0.9, d: 0.4, h: 0.65, top: "#c9c6bd", side: "#b3afa5", front: "#9d998f" } as Thing);
       box(ctx, { x: x + 0.05, y: y + 0.28, w: 0.9, d: 0.44, h: 0.08, z: 0.4, top: "#d8642a", side: "#c0561f", front: "#a8491a" } as Thing);
+      for (let i=0;i<5;i++) fy(ctx,y+0.72,x+0.07+i*0.18,x+0.145+i*0.18,0.41,0.48,"#f7e3b4");
     } else {
-      const [cx, cy] = P(x + 0.5, y + 0.5);
-      ctx.fillStyle = "#e8692a"; ctx.beginPath(); ctx.moveTo(cx, cy - ZH * 0.6); ctx.lineTo(cx + TW * 0.13, cy); ctx.lineTo(cx - TW * 0.13, cy); ctx.fill();
-      ctx.fillStyle = "#fff"; ctx.fillRect(cx - TW * 0.06, cy - ZH * 0.35, TW * 0.12, ZH * 0.08);
+      box(ctx,{x:x+0.31,y:y+0.31,w:0.38,d:0.38,h:0.05,top:"#323843"} as Thing);
+      const [cx, cy] = P(x+0.5,y+0.5,0.055);
+      const g=ctx.createLinearGradient(cx-TW*0.12,0,cx+TW*0.12,0);
+      g.addColorStop(0,"#ff7a21");g.addColorStop(0.34,"#ffa13f");g.addColorStop(1,"#9f3419");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.ellipse(cx,cy,TW*0.12,TW*0.058,0,0,Math.PI);
+      ctx.lineTo(cx-TW*0.023,cy-ZH*0.55);ctx.lineTo(cx+TW*0.023,cy-ZH*0.55);ctx.fill();
+      poly(ctx, [[cx-TW*0.076,cy-ZH*0.22],[cx-TW*0.056,cy-ZH*0.33],
+        [cx+TW*0.056,cy-ZH*0.33],[cx+TW*0.076,cy-ZH*0.22],[cx,cy-ZH*0.19]]);
+      ctx.fillStyle = "#fff9ed"; ctx.fill();
     }
   }
   function person(u: Unit, now: number): void {

@@ -1,3 +1,4 @@
+import { pool, wallShade } from "./sceneDepth.js";
 // Detailed street pieces for the walk (walkgame.ts), drawn from shapes in the same 2.5D projection as the rooms
 // (interior.ts: P): vehicles with shaped bodies (bonnet, windscreen, boot), wheels, lights and doors; dogs, cats and
 // pigeons that move; trees of three kinds; lamp posts by neighbourhood with their light; street-name plates, stop
@@ -20,8 +21,14 @@ export function prism(a: Art, x0: number, x1: number, y0: number, y1: number, z0
   face([A, B, tb, ta], f.ny ?? shade(f.top, -0.3));
   face([A, D, td, ta], f.nx ?? shade(f.top, -0.25));
   face([B, C, tc, tb], f.px);
+  wallShade(c, C, tc, B, true);
   face([D, C, tc, td], f.py);
+  wallShade(c, C, tc, D);
   face([ta, tb, tc, td], f.top);
+  const sheen = c.createLinearGradient(...td, ...tb);
+  sheen.addColorStop(0, "#fff1bd40"); sheen.addColorStop(1, "#06152f30");
+  c.fillStyle = sheen; c.fill();
+  line(c, [td, tc, tb], "rgba(255,243,215,.58)", Math.min(1.5, a.TW * 0.01));
   c.strokeStyle = "rgba(0,0,0,.18)"; c.lineWidth = 0.8;
   poly(c, [D, C, tc, td]); c.stroke();
 }
@@ -152,12 +159,16 @@ export function vehicle(a: Art, x: number, y: number, dir: number, kind: Vehicle
     const squash = Math.sqrt(Math.min(1, (a.ZH / a.TH) / (34 / 32)));
     const rx = a.TW * (kind === "bus" ? 0.13 : 0.11) * squash, ry = a.TH * 0.2 * squash;
     c.fillStyle = "#121214"; c.beginPath(); c.ellipse(wx, wy, rx, ry, 0, 0, Math.PI * 2); c.fill();
-    c.fillStyle = "#a8aeb4"; c.beginPath(); c.ellipse(wx, wy, rx * 0.45, ry * 0.45, 0, 0, Math.PI * 2); c.fill();
+    const hub = c.createLinearGradient(wx - rx * 0.26, wy - ry * 0.43, wx + rx * 0.26, wy + ry * 0.43);
+    hub.addColorStop(0, "#f4eeee"); hub.addColorStop(0.5, "#9bacbc"); hub.addColorStop(1, "#566573");
+    c.fillStyle = hub; c.beginPath(); c.ellipse(wx, wy, rx * 0.54, ry * 0.54, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#2c3845"; c.beginPath(); c.ellipse(wx, wy, rx * 0.2, ry * 0.2, 0, 0, Math.PI * 2); c.fill();
   }
   const lz = kind === "bus" ? 0.4 : 0.36;
   for (const ly of [y0 + 0.16, y1 - 0.16]) {
     const [lx, lyy] = P(x1, ly, lz);
     const front = dir > 0;
+    if (a.night || a.dusk) pool(c, lx, lyy, a.TW * 0.15, a.TW * 0.15, front ? "255,227,157" : "242,73,54", 0.55);
     c.fillStyle = front ? (a.night || a.dusk || moving ? "#fff6d0" : "#e8e4d8") : (a.night ? "#ff4a3a" : "#c0392b");
     c.beginPath(); c.ellipse(lx, lyy, 3, 2.2, 0, 0, Math.PI * 2); c.fill();
   }
@@ -323,7 +334,10 @@ export function lamp(a: Art, x: number, y: number, kind: LampKind, reach = -0.45
   const [lx, ly] = P(x, y + reach, h + 0.02);
   if (kind === "modern") { c.fillStyle = "#5a6068"; c.fillRect(lx - 9, ly - 3, 18, 4); c.fillStyle = lit ? "#fff2c8" : "#e8ecef"; c.fillRect(lx - 7, ly + 1, 14, 2); }
   else { c.fillStyle = lit ? "#ffe6a8" : "#e8e8e0"; c.beginPath(); c.ellipse(lx, ly, a.TW * 0.09, a.TH * 0.07, 0, 0, Math.PI * 2); c.fill(); }
-  if (lit) glow(a, lx, ly + 2, 0.9);
+  if (lit) {
+    pool(c, lx, ly + 2, a.TW * 0.43, a.TW * 0.055, "255,238,174", 0.65);
+    glow(a, lx, ly + 2, 0.9);
+  }
 }
 function glow(a: Art, x: number, y: number, k: number): void {
   const c = a.ctx;

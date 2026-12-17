@@ -18,6 +18,15 @@ interface WardrobeClip {
   width: number
   height: number
 }
+interface WardrobeMovement {
+  moving: boolean
+  travel: number
+  run: number
+  gait: number
+  low: number
+  lead: number
+  distanceDriven: boolean
+}
 interface WardrobeRuntime {
   readonly ready: Promise<unknown>
   readonly order: readonly string[]
@@ -31,7 +40,7 @@ interface WardrobeRuntime {
   remove(input: WardrobeLook, slot: WardrobeSlot): WardrobeLook
   restore(input: WardrobeLook, slot: WardrobeSlot, previous: WardrobeLook): WardrobeLook
   draw(out: HTMLCanvasElement, look: WardrobeLook, dir?: WardrobeDirection): HTMLCanvasElement
-  animate(out: HTMLCanvasElement, look: WardrobeLook, dir: WardrobeDirection, key: string, phase: number, raw?: boolean): HTMLCanvasElement
+  animate(out: HTMLCanvasElement, look: WardrobeLook, dir: WardrobeDirection, key: string, phase: number, raw?: boolean, expression?: string, movement?: WardrobeMovement): HTMLCanvasElement
   sheet(input: WardrobeLook): HTMLCanvasElement
   motionSheet(input: WardrobeLook, key: string): HTMLCanvasElement
 }

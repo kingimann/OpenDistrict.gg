@@ -1,3 +1,4 @@
+import { pool } from "./sceneDepth.js";
 // The casino floor (owner, 2026-12-17: "build a casino where users can walk around and join tables and leave"), from
 // the owner's walkable-casino pack (art/casino/floor; the pack's world.js, walk.js and lobby.js, typed and joined
 // here). A 1600 x 1200 room seen from above at an angle: walk with WASD or the arrows (Shift runs), click the floor to
@@ -553,7 +554,32 @@ export function mountFloor(hooks: FloorHooks): Floor {
       for (let r = 1; r < ROWS; r++) g.drawImage(I.floor, 0, 290 * k, 1600 * k, BAND * k, 0, 650 + (r - 1) * BAND, 1600, BAND);
       g.drawImage(I.floor, 0, 650 * k, 1600 * k, 550 * k, 0, 650 + SHIFT, 1600, 550);
     }
-    for (const x of [39, 514, 1086, 1560]) halo(x, 117, 98, "#ffe49823", 1.23);
+    // Brass inlays at joins between carpet runs. These are painted flush and do not block movement.
+    for (let row = 1; row < ROWS; row++) {
+      const y = 650 + (row - 1) * BAND;
+      const inlay = g.createLinearGradient(0, y - 11, 0, y + 11);
+      inlay.addColorStop(0, "#190f1b00"); inlay.addColorStop(0.34, "#130a18b8");
+      inlay.addColorStop(0.41, "#d4a356"); inlay.addColorStop(0.47, "#f5d987");
+      inlay.addColorStop(0.52, "#775235"); inlay.addColorStop(0.58, "#3e2822");
+      inlay.addColorStop(0.67, "#140918a0"); inlay.addColorStop(1, "#190f1b00");
+      g.fillStyle = inlay; g.fillRect(0, y - 11, 1600, 22);
+      for (const x of [207, 609, 800, 991, 1393]) {
+        diamond(x, y, 12, "#3a211a"); diamond(x, y, 9, "#c59852"); diamond(x, y, 5, "#712133");
+      }
+    }
+    // The room's illumination stays fixed to the floor, even while panning between table rows.
+    const walls = g.createLinearGradient(0, 0, 1600, 0);
+    walls.addColorStop(0, "#090a204a"); walls.addColorStop(0.18, "#090a2000");
+    walls.addColorStop(0.5, "#e8ab570c"); walls.addColorStop(0.82, "#090a2000"); walls.addColorStop(1, "#090a204a");
+    g.fillStyle = walls; g.fillRect(0, 0, 1600, 1200 + SHIFT);
+    for (const x of [39, 514, 1086, 1560]) {
+      halo(x, 117, 98, "#ffe49823", 1.23);
+      pool(g, x, 276, 116, 55, "255,188,96", 0.23);
+    }
+    for (const t of TABLES) {
+      pool(g, t.x - 14, t.y - 32, 252, 152, "255,183,73", 0.18);
+      pool(g, t.x + 26, t.y - 16, 219, 85, "12,5,22", 0.78);
+    }
     const actors: any[] = [...world.people, ...patrols, ...guests.values(), hero];
     for (const p of world.props) {
       const { kind: k, x, y, w: wd, h: ht } = p;
@@ -562,13 +588,21 @@ export function mountFloor(hooks: FloorHooks): Floor {
       const a = ({ roulette: 37, blackjack: 38, slots: 11, palm: 7, lamp: 7, brass: 7, piano: 24, sofa: 22 } as Record<string, number>)[k] ?? 6;
       shadow(x + 2, y - a, wd * (k === "palm" ? 0.25 : 0.56), a * 1.53 + 6);
       if (k === "lamp") halo(x, y - 6, 91, "#ffba4358", 0.55);
+      if (k === "slots") {
+        const pulse = 0.86 + Math.sin(clock * 3.5 + x + y) * 0.14;
+        pool(g, x - 46, y + 16, 72, 39, "237,62,132", 0.28 * pulse);
+        pool(g, x + 38, y + 16, 80, 41, "255,167,68", 0.28 * pulse);
+      }
     }
     if (path.length) {
       g.save(); g.beginPath(); g.moveTo(hero.x, hero.y); for (const [x, y] of path) g.lineTo(x, y);
       g.lineWidth = 3.2 / cam.k; g.setLineDash([1, 11 / cam.k]); g.lineCap = "round"; g.lineDashOffset = -clock * 18; g.strokeStyle = "#fff1bbaf"; g.stroke(); g.restore();
       const [x, y] = path[path.length - 1]!, d = 3 * Math.sin(6 * clock); oval(x, y, 18 + d, 9 + d / 2, "#f6da8533", "#ffe59e", 1.9); diamond(x, y - 3, 6, "#ffeca8");
     }
-    for (const n of actors) if (n.pose !== "staff" && n.pose !== "seat" && !(n === hero && chair)) shadow(n.x, n.y + 1, 26, 9);
+    for (const n of actors) if (n.pose !== "staff" && n.pose !== "seat" && !(n === hero && chair)) {
+      pool(g, n.x + 18, n.y + 6, 42, 11, "12,5,26", 0.53, 0.26);
+      shadow(n.x, n.y + 1, 26, 9);
+    }
     const layers: any[] = (world.props.filter((p) => !flat.has(p.kind)) as any[]).concat(actors)
       .sort((a, b) => (a.z ?? (a.pose === "seat" ? a.y + 8 : a.y)) - (b.z ?? (b.pose === "seat" ? b.y + 8 : b.y)));
     for (const l of layers) if (l.kind) furniture(l); else actor(l);

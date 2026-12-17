@@ -1,3 +1,4 @@
+import { cast, footLight, pool, sunPanes, wallShade } from "./sceneDepth.js";
 // Inside a place, in 2.5D: an isometric room drawn on a canvas (floor, two back walls, furniture as solid boxes), the
 // player's own character walking where they tap (around the furniture), staff behind the counters, and things to use
 // (a counter, an ATM, a desk) that the character walks up to first. The rooms are drawn here, from shapes: no pictures
@@ -93,13 +94,21 @@ export function box(ctx: CanvasRenderingContext2D, t: Thing): Path2D {
   // the face toward the viewer on the right (x = x1) and on the left (y = y1), then the top
   poly(ctx, [P(x1, t.y, z0), P(x1, y1, z0), P(x1, y1, z1), P(x1, t.y, z1)]);
   ctx.fillStyle = front; ctx.fill();
+  if (!t.glass) wallShade(ctx, P(x1, y1, z0), P(x1, y1, z1), P(x1, t.y, z0), true);
   poly(ctx, [P(t.x, y1, z0), P(x1, y1, z0), P(x1, y1, z1), P(t.x, y1, z1)]);
   ctx.fillStyle = side; ctx.fill();
+  if (!t.glass) wallShade(ctx, P(x1, y1, z0), P(x1, y1, z1), P(t.x, y1, z0));
   poly(ctx, [P(t.x, t.y, z1), P(x1, t.y, z1), P(x1, y1, z1), P(t.x, y1, z1)]);
   ctx.fillStyle = top; ctx.fill();
-  ctx.strokeStyle = t.glass ? "rgba(255,255,255,.9)" : "rgba(0,0,0,.18)";
-  ctx.lineWidth = 1;
-  ctx.stroke();
+  if (t.w * TW > 7 && t.d * TW > 7) {
+    const sheen = ctx.createLinearGradient(...P(t.x, y1, z1), ...P(x1, t.y, z1));
+    sheen.addColorStop(0, "rgba(255,241,211,.19)"); sheen.addColorStop(1, "rgba(22,41,72,.09)");
+    ctx.fillStyle = sheen; ctx.fill();
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = t.glass ? "#fff" : "rgba(11,24,42,.25)"; ctx.lineWidth = 0.95; ctx.stroke();
+    line(ctx, [P(t.x, y1, z1), P(x1, y1, z1), P(x1, t.y, z1)], "rgba(255,245,216,.58)", Math.min(1.6, TW * 0.018));
+    if (t.h * ZH > 10) line(ctx, [P(x1, y1, z1), P(x1, y1, z0)], "rgba(255,245,218,.23)", 1);
+  }
   ctx.restore();
   const hull = new Path2D();
   [P(t.x, t.y, z1), P(x1, t.y, z1), P(x1, t.y, z0), P(x1, y1, z0), P(t.x, y1, z0), P(t.x, y1, z1)]
@@ -266,10 +275,15 @@ export function disc(ctx: CanvasRenderingContext2D, x: number, y: number, z: num
 export function cyl(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, z0: number, z1: number, col: string): void {
   const [ax, ay] = P(x, y, z0), [, by] = P(x, y, z1), rx = r * TW / Math.SQRT2, ry = r * TH / Math.SQRT2;
   const g = ctx.createLinearGradient(ax - rx, 0, ax + rx, 0);
-  g.addColorStop(0, shade(col, 0.1)); g.addColorStop(0.6, col); g.addColorStop(1, shade(col, -0.35));
+  g.addColorStop(0, shade(col, -0.12)); g.addColorStop(0.22, shade(col, 0.20)); g.addColorStop(0.46, col);
+  g.addColorStop(0.85, shade(col, -0.38)); g.addColorStop(1, shade(col, -0.23));
   ctx.beginPath(); ctx.ellipse(ax, ay, rx, ry, 0, 0, Math.PI); ctx.lineTo(ax - rx, by); ctx.ellipse(ax, by, rx, ry, 0, Math.PI, 0, true); ctx.closePath();
   ctx.fillStyle = g; ctx.fill();
   ctx.beginPath(); ctx.ellipse(ax, by, rx, ry, 0, 0, Math.PI * 2); ctx.fillStyle = shade(col, 0.15); ctx.fill();
+  if (rx > 3) {
+    ctx.save(); ctx.strokeStyle = "rgba(255,246,221,.52)"; ctx.lineWidth = Math.min(1.5, rx * 0.16); ctx.stroke();
+    ctx.restore();
+  }
 }
 export function leaves(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, r: number, col: string, seed = 1): void {
   let a = seed * 9301 + 49297;
@@ -279,7 +293,8 @@ export function leaves(ctx: CanvasRenderingContext2D, x: number, y: number, z: n
     const ang = rnd() * Math.PI * 2, d = rnd() * R * 0.75, up = -rnd() * R * 0.9;
     ctx.beginPath();
     ctx.ellipse(cx + Math.cos(ang) * d, cy + up + Math.sin(ang) * d * 0.5, R * (0.28 + rnd() * 0.2), R * (0.2 + rnd() * 0.15), ang, 0, Math.PI * 2);
-    ctx.fillStyle = shade(col, (rnd() - 0.6) * 0.5); ctx.fill();
+    const sun = -Math.cos(ang) * 0.105 - Math.sin(ang) * 0.055 + (-up / R - 0.44) * 0.26;
+    ctx.fillStyle = shade(col, (rnd() - 0.65) * 0.34 + sun); ctx.fill();
   }
 }
 export function line(ctx: CanvasRenderingContext2D, pts: Array<[number, number]>, col: string, w: number): void {
@@ -505,18 +520,27 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
   function drawRoom(): void {
     const W = cv.width / dpr, H = cv.height / dpr;
     const bg = ctx.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, "#14171d"); bg.addColorStop(1, "#0b0d11");
+    bg.addColorStop(0, "#243043"); bg.addColorStop(1, "#090f19");
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    const [cx, cy] = P(room.w / 2, room.d / 2);
+    pool(ctx, cx + 0.78 * TW, cy + 0.85 * TH, (room.w + room.d) * TW * 0.34, (room.w + room.d) * TH * 0.34, "1,5,13", 0.90);
     // the floor slab's edge (the cut-away front), then the tiles, with a faint vein across each
     const e = 0.35;
     poly(ctx, [P(room.w, 0, 0), P(room.w, room.d, 0), P(room.w, room.d, -e), P(room.w, 0, -e)]);
     ctx.fillStyle = "#2a2622"; ctx.fill();
     poly(ctx, [P(0, room.d, 0), P(room.w, room.d, 0), P(room.w, room.d, -e), P(0, room.d, -e)]);
     ctx.fillStyle = "#38322c"; ctx.fill();
+    fx(ctx, room.w, 0, room.d, -0.29, 0, "#334456");
+    fy(ctx, room.d, 0, room.w, -0.29, 0, "#4b5e70");
+    line(ctx, [P(0, room.d, -0.075), P(room.w, room.d, -0.075), P(room.w, 0, -0.075)], "rgba(239,211,156,.7)", 1.2);
+    const floor = [P(0, 0), P(room.w, 0), P(room.w, room.d), P(0, room.d)];
+    ctx.save(); poly(ctx, floor); ctx.clip();
+    ctx.fillStyle = shade(room.floor[0], -0.23); ctx.fill();
     for (let j = 0; j < room.d; j++) for (let i = 0; i < room.w; i++) {
       poly(ctx, [P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)]);
       ctx.fillStyle = room.floor[(i + j) & 1]!; ctx.fill();
       ctx.strokeStyle = "rgba(90,80,70,.18)"; ctx.lineWidth = 0.6; ctx.stroke();
+      line(ctx, [P(i + 0.025, j + 0.99), P(i + 0.025, j + 0.025), P(i + 0.99, j + 0.025)], "rgba(255,247,219,.18)", 0.83);
       const r = ((i * 73 + j * 151) % 97) / 97;
       ctx.beginPath();
       ctx.moveTo(...P(i + 0.1, j + r * 0.8 + 0.1));
@@ -532,6 +556,7 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
       ctx.strokeStyle = "rgba(0,0,0,.25)"; ctx.lineWidth = 1; ctx.stroke();
     }
     room.floorArt?.(ctx, room);
+    ctx.restore();
     // walls: the left one (x = 0) and the back one (y = 0), with a lower band and a trim
     const wallFace = (pts: Array<[number, number]>, col: string | CanvasGradient): void => { poly(ctx, pts); ctx.fillStyle = col; ctx.fill(); };
     const [lx0, ly0] = P(0, room.d, room.wallH), [lx1] = P(0, 0, room.wallH);
@@ -545,8 +570,8 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
     wallFace([P(0, 0, 0), P(room.w, 0, 0), P(room.w, 0, room.wallH), P(0, 0, room.wallH)], bgr);
     wallFace([P(0, 0, 0), P(room.w, 0, 0), P(room.w, 0, 1), P(0, 0, 1)], room.wallLow);
     // panels on the lower band, a skirting board, the dado rail and a crown moulding
-    for (let u = 0.25; u < room.w - 0.2; u += 1) wallRect(ctx, "back", u, 0.22, 0.75, 0.6, "rgba(0,0,0,0)", "rgba(255,230,190,.16)");
-    for (let u = 0.25; u < room.d - 0.2; u += 1) wallRect(ctx, "left", u, 0.22, 0.75, 0.6, "rgba(0,0,0,0)", "rgba(255,230,190,.12)");
+    for (let u = 0.25; u + 0.75 <= room.w; u += 1) wallRect(ctx, "back", u, 0.22, 0.75, 0.6, "rgba(0,0,0,0)", "rgba(255,230,190,.16)");
+    for (let u = 0.25; u + 0.75 <= room.d; u += 1) wallRect(ctx, "left", u, 0.22, 0.75, 0.6, "rgba(0,0,0,0)", "rgba(255,230,190,.12)");
     wallFace([P(0, 0, 0), P(room.w, 0, 0), P(room.w, 0, 0.12), P(0, 0, 0.12)], shade(room.wallLow, -0.3));
     wallFace([P(0, 0, 0), P(0, room.d, 0), P(0, room.d, 0.12), P(0, 0, 0.12)], shade(room.wallLow, -0.38));
     ctx.strokeStyle = room.trim; ctx.lineWidth = Math.max(1.5, TH / 12);
@@ -556,26 +581,48 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
     // the walls' tops (thickness)
     const t = 0.25;
     wallFace([P(-t, -t, room.wallH), P(room.w, -t, room.wallH), P(room.w, 0, room.wallH), P(0, 0, room.wallH), P(0, room.d, room.wallH), P(-t, room.d, room.wallH)], "#d9d2c4");
-    room.walls?.(ctx, room);
-    // soft shadows where the furniture meets the floor
-    for (const th of room.things) {
-      if (th.bare || (th.z ?? 0) > 0 || th.glass) continue;
-      poly(ctx, [P(th.x - 0.04, th.y - 0.04), P(th.x + th.w + 0.14, th.y - 0.04), P(th.x + th.w + 0.14, th.y + th.d + 0.14), P(th.x - 0.04, th.y + th.d + 0.14)]);
-      ctx.fillStyle = "rgba(30,20,10,.14)"; ctx.fill();
+    // Finish both cut ends, with a dark reveal behind each cap.
+    fx(ctx, room.w, -t, 0, 0, room.wallH, "#455767");
+    fy(ctx, room.d, -t, 0, 0, room.wallH, "#627586");
+    line(ctx, [P(0, room.d, room.wallH), P(0, 0, room.wallH), P(room.w, 0, room.wallH)], "#fff1cf", 1.5);
+    for (const face of ["left", "back"] as const) onWall(ctx, face, () => {
+      const len = face === "back" ? room.w : room.d;
+      const rim = ctx.createLinearGradient(0, 0, 0, room.wallH);
+      rim.addColorStop(0, "#0b182759"); rim.addColorStop(0.46, "#121e3205");
+      rim.addColorStop(0.90, "#ffdf931e"); rim.addColorStop(1, "#05183545");
+      ctx.fillStyle = rim; ctx.fillRect(0, 0, len, room.wallH - 0.16);
+      const seam = ctx.createLinearGradient(0, 0, 1.3, 0);
+      seam.addColorStop(0, "#0a192d54"); seam.addColorStop(1, "#0a192d00");
+      ctx.fillStyle = seam; ctx.fillRect(0, 0, 1.3, room.wallH - 0.16);
+      ctx.fillStyle = "#ffefbd99"; ctx.fillRect(0, 1.03, len, 0.018);
+    });
+    const sunlight: Pane[] = [];
+    panes.set(ctx, sunlight);
+    try { room.walls?.(ctx, room); } finally { panes.delete(ctx); }
+    // Clip all projections to the floor, including furniture by the cutaway.
+    ctx.save(); poly(ctx, floor); ctx.clip();
+    const light = ctx.createLinearGradient(...P(0, room.d * 0.85), ...P(room.w, 0));
+    light.addColorStop(0, "rgba(255,221,146,.16)"); light.addColorStop(1, "rgba(22,42,70,.21)");
+    ctx.fillStyle = light; ctx.fillRect(0, 0, W, H);
+    for (const isLeft of [false, true]) {
+      // Use local floor axes so the corner shadow remains parallel to the skirting.
+      ctx.save(); ctx.transform(TW / 2, TH / 2, -TW / 2, TH / 2, OX, OY);
+      const edge = ctx.createLinearGradient(0, 0, isLeft ? 1 : 0, isLeft ? 0 : 1);
+      edge.addColorStop(0, "#06102766"); edge.addColorStop(0.34, "#13233c29"); edge.addColorStop(1, "#13233c00");
+      ctx.fillStyle = edge; ctx.fillRect(0, 0, room.w, room.d); ctx.restore();
     }
-    // a soft light from above, darker toward the corners
-    const [cx, cy] = P(room.w / 2, room.d / 2);
-    const light = ctx.createRadialGradient(cx, cy - TH * 2, TH, cx, cy, TW * (room.w + room.d) / 3);
-    light.addColorStop(0, "rgba(255,240,210,.08)"); light.addColorStop(1, "rgba(0,0,0,.2)");
-    ctx.fillStyle = light;
-    poly(ctx, [P(0, 0), P(room.w, 0), P(room.w, room.d), P(0, room.d)]); ctx.fill();
+    for (const win of sunlight) sunPanes(ctx, P, ...win);
+    for (const th of room.things) {
+      if (th.bare || (th.z ?? 0) > 0 || th.glass || th.h <= 0.05) continue;
+      cast(ctx, P, th.x, th.y, th.w, th.d, th.h);
+    }
+    for (const b of [...staff, ...visitors, me]) if (b.spr) footLight(ctx, ...P(b.x, b.y), TW * 0.28, 0.85);
+    ctx.restore();
   }
 
   type Item = { x: number; y: number; w: number; d: number; z: number; draw: () => void };
   function drawBody(b: Body, now: number): void {
     const [sx, sy] = P(b.x, b.y);
-    ctx.fillStyle = "rgba(0,0,0,.26)";
-    ctx.beginPath(); ctx.ellipse(sx, sy, TW * 0.22, TH * 0.22, 0, 0, Math.PI * 2); ctx.fill();
     const s = b.spr;
     if (!s) return;
     const h = ZH * 1.95, top = sy - h + TH * 0.06;
@@ -690,11 +737,16 @@ export function wallRect(ctx: CanvasRenderingContext2D, wall: "back" | "left", u
     if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 0.04; ctx.strokeRect(u, v, w, h); }
   });
 }
+type Pane = ["left" | "back", number, number, number, number];
+const panes = new WeakMap<CanvasRenderingContext2D, Pane[]>();
 // a window on a wall: sky, the frame, the bars and the sill
 export function wallWindow(ctx: CanvasRenderingContext2D, wall: "back" | "left", u: number, v: number, w: number, h: number): void {
+  panes.get(ctx)?.push([wall, u, v, w, h]);
   onWall(ctx, wall, () => {
+    ctx.fillStyle = "#06132860"; ctx.fillRect(u - 0.085, v - 0.16, w + 0.19, h + 0.21);
+    ctx.fillStyle = "#253b4c"; ctx.fillRect(u - 0.07, v - 0.06, w + 0.14, h + 0.13);
     const g = ctx.createLinearGradient(0, v + h, 0, v);
-    g.addColorStop(0, "#8fbfe0"); g.addColorStop(1, "#d6ecf7");
+    g.addColorStop(0, "#5c90ae"); g.addColorStop(0.61, "#d7eef8"); g.addColorStop(1, "#ffe6a9");
     ctx.fillStyle = g; ctx.fillRect(u, v, w, h);
     ctx.fillStyle = "rgba(255,255,255,.35)";
     ctx.beginPath(); ctx.moveTo(u + w * 0.15, v + h); ctx.lineTo(u + w * 0.45, v + h); ctx.lineTo(u + w * 0.1, v); ctx.lineTo(u, v); ctx.lineTo(u, v + h * 0.4); ctx.fill();

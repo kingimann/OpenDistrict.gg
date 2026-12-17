@@ -273,6 +273,7 @@ globalThis.drawBag = function drawBag(g, angle, look, anchor) {
   g.restore();
 };
 
+;
 // Coordinates are local to each unmirrored source view.
 // Front centers, near/far three-quarter centers, profile center,
 // front temple span, three-quarter ear, profile ear, back temple tip.
@@ -370,7 +371,7 @@ globalThis.drawBag = function drawBag(g, angle, look, anchor) {
         g.beginPath();g.moveTo(w*.42,-ht);g.lineTo(-w*.92,ht*.65);stroke('rgba(237,248,253,.29)',1.3);
       }
       g.restore();
- 
+
       g.beginPath();g.moveTo(-w*.44,-ht+.28);g.quadraticCurveTo(-w*.22,-ht-.4,w*.04,-ht+.03);
       stroke(shine,.85);
       if(!pilot && !round){
@@ -384,6 +385,7 @@ globalThis.drawBag = function drawBag(g, angle, look, anchor) {
   };
 })();
 
+;
 // Small wardrobe props in palm-local coordinates. The caller draws the hand last.
 globalThis.drawToy = function drawToy(g, type, angle, phase) {
   if (!type) return;
@@ -504,6 +506,7 @@ globalThis.drawToy = function drawToy(g, type, angle, phase) {
   g.restore();
 };
 
+;
 // Authored shoulder-relative gestures in local 3D coordinates. A segment is
 // [outward, down, forward]. Its projected length changes with camera angle.
 globalThis.gesturePose=(()=>{
@@ -590,6 +593,7 @@ globalThis.gesturePose=(()=>{
   }
 })();
 
+;
 // Hat anchors are in each original head's 300 px wide local space.
 // Each entry sets crown center x, half-width, forehead and crown top.
 (() => {
@@ -762,6 +766,7 @@ globalThis.gesturePose=(()=>{
   };
 })();
 
+;
 // The boot and its matching ankle are a pair. For each source row and view,
 // measure the contact line, left and right ankle centres and the original hip span.
 ;(()=>{
@@ -856,6 +861,990 @@ globalThis.fitShoes=function fitShoes(sourceCanvas,shoesCanvas,j,socks,options={
 }
 })();
 
+;
+// Head atlas coordinates before the neck transform. Each view has two eye
+// centers (one in profile), an eye line and a mouth center.
+(() => {
+const marks=[
+ [[132,170,95,151,121],[161,191,95,179,120],[194,0,95,200,119]],
+ [[132,171,88,152,111],[162,193,87,180,110],[200,0,87,208,111]],
+ [[134,173,82,154,106],[154,186,80,173,105],[197,0,81,205,106]],
+ [[134,170,87,152,109],[162,190,88,177,110],[199,0,87,204,110]],
+ [[133,169,81,151,106],[157,187,80,174,105],[193,0,79,201,104]],
+ [[131,169,90,150,113],[169,200,90,184,114],[214,0,90,220,113]],
+ [[134,171,83,152,107],[160,188,82,178,106],[191,0,82,200,106]],
+ [[129,171,87,151,109],[162,196,87,181,109],[193,0,87,200,109]],
+ [[133,167,78,150,102],[155,183,77,172,102],[190,0,77,198,101]],
+ [[130,170,70,150,94],[154,187,71,173,95],[193,0,72,201,96]],
+ [[133,170,82,151,106],[163,192,82,182,105],[191,0,82,198,105]],
+ [[132,169,76,151,99],[162,192,74,179,97],[193,0,77,200,101]],
+ [[135,169,85,152,108],[154,181,84,171,107],[192,0,84,200,108]],
+ [[132,169,87,150,109],[157,189,87,175,109],[193,0,88,201,109]],
+ [[133,169,90,151,114],[157,188,89,175,113],[200,0,88,206,111]],
+ [[134,169,80,152,102],[165,193,79,180,100],[203,0,78,210,99]]
+];
+globalThis.faceMouth=function faceMouth(H,j){
+ const row=marks[H]||marks[0],m=row[j];
+ return m?[m[3],m[4]]:[j===3?row[1][3]:150,row[0][4]];
+};
+const pixels=new WeakMap();
+const expressions=new Set(['happy','angry','sad','surprised','hurt','sleepy','blink','bite','chew','sip','scared']);
+function shade(rgb,f){
+ return 'rgb('+rgb.map(v=>Math.round(Math.min(255,v*f))).join(',')+')'
+}
+globalThis.drawExpression=function drawExpression(g,H,j,expression,skin,patch){
+ const mark=marks[H]?.[j];
+ if(!mark||!expressions.has(expression))return;
+ const [lx,rx,ey,mx,my]=mark,girl=H%2===1,profile=j===2;
+ const complex=skin?[1,3,5].map(i=>parseInt(skin.slice(i,i+2),16)):[246,169,102];
+ let raw=patch&&pixels.get(patch);
+ if(!raw&&patch?.getContext){
+   raw=patch.getContext('2d').getImageData(0,0,300,160).data;
+   pixels.set(patch,raw);
+ }
+ function tone(x,y){
+   if(!raw)return complex;
+   const k=(Math.round(y)*300+Math.round(x))*4;
+   if(raw[k+3]<160)return complex;
+   return [raw[k],raw[k+1],raw[k+2]];
+ }
+ // Sample the bridge and the mid cheek to preserve the chosen complexion.
+ const bridge=tone(profile?lx-5:(lx+rx)/2,profile?(girl?ey+9:ey-6):ey-7);
+ const cheek=tone(profile?lx-5:lx+4,ey+13);
+ const mood=expression;
+ const happy=mood==='happy', shocked=mood==='surprised', sore=mood==='hurt', sad=mood==='sad', panic=mood==='scared', angry=mood==='angry', sleepy=mood==='sleepy', shut=sleepy||mood==='blink';
+ const mouthOpen=shocked||panic||sore||happy||mood==='bite';
+ const tint='#371e1e';
+ g.save();
+ g.globalCompositeOperation='source-atop';
+ g.lineCap='round';g.lineJoin='round';
+ function oval(x,y,w,h,c,a=1){
+   g.save();g.globalAlpha*=a;g.fillStyle=c;g.beginPath();g.ellipse(x,y,w,h,0,0,2*Math.PI);g.fill();g.restore()
+ }
+ function curve(x,y,cx,cy,x2,y2,w,color){
+   g.lineWidth=w;g.strokeStyle=color;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(cx,cy,x2,y2);g.stroke()
+ }
+ function cover(x,y,w,h,col){
+   const r=Math.min(h,w)*.88;
+   g.save();
+   g.beginPath();g.moveTo(x-w+r,y-h);g.arcTo(x+w,y-h,x+w,y+h,r);g.arcTo(x+w,y+h,x-w,y+h,r);
+   g.arcTo(x-w,y+h,x-w,y-h,r);g.arcTo(x-w,y-h,x+w,y-h,r);g.closePath();
+   g.fillStyle=col;g.fill();g.strokeStyle=col;
+   for(const b of [1,2,3]){
+     g.globalAlpha*=b===1?.48:.61;g.lineWidth=b;g.stroke()
+   }
+   g.restore()
+ }
+ function eye(x,side){
+   const far=j===1&&side>0;
+   const dir=-side;
+   const scale=profile?.66:far?.68:1;
+   const w=(girl?8.6:7.6)*scale;
+   const h=H===2?11.9:11.1;
+   const plate=far?bridge.map(q=>q*.96):bridge;
+   const skinPaint=g.createLinearGradient(x,ey-h,x,ey+h+2);
+   skinPaint.addColorStop(0,shade(plate,.98));skinPaint.addColorStop(1,shade(cheek,far?.96:1));
+   if(shut||sore||happy){
+     const lash=girl&&!far;
+     cover(x+(lash?side*2.4:0),ey,w+(lash?3.9:1.1),h+.6,skinPaint);
+     if(lash)cover(x+side*(profile?7:10),ey-5,5.6,5.2,skinPaint);
+     if(sore){
+       const a=x+w*dir*.7,b=x-w*dir;
+       curve(b,ey-4,x,ey-2.6,a,ey+1,3.4,tint);
+       curve(b,ey+6,x,ey+2,a,ey+1,3.4,tint)
+     }else{
+       const y=ey+(sleepy?4:2);
+       curve(x-w,y,x,y+(happy?-9:5),x+w,y,3.3,'#241b1c');
+       if(lash)curve(x+side*w*.7,y+1,x+side*(w+2),y+1,x+side*(w+4),y-2,2.4,tint);
+     }
+   }
+   if(!shut&&!sore&&!happy){
+     const startled=shocked||panic;
+     const ew=scale*(girl?7.05:5.98)*(startled?1.14:1),eh=startled?11.1:angry?9.45:10.45;
+     const glossy=g.createRadialGradient(x-1.8,ey-5,1,x,ey-4,eh*1.2);
+     glossy.addColorStop(0,startled?'#3d2428':'#503b35');
+     glossy.addColorStop(1,'#1b1418');
+     oval(x,ey,ew,eh,glossy);
+     oval(x-1.2,ey-4.2,(startled?2.5:1.65)*scale,startled?2.96:1.9,'#fff9e2',startled?.96:.70);
+     if(startled)oval(x+1.9,ey+5,1.1*scale,1.4,'#bfa09e',.79)
+   }
+   if(angry||sore||sad||panic){
+     const worry=sad||panic;
+     const middle=profile?x-1:x+(girl?0:-dir*2.2);
+     const by=ey-(H===2?22:H===12?18:H===11?21:H===7?18:20);
+     const hair=girl?[56,33,32]:tone(middle,by-1);
+     const color=shade(hair,.81);
+     const span=(girl?10.4:11.85)*(far?.66:profile?.63:1);
+     const tuck=girl&&side<0&&H!==11&&H!==7?(profile?1:j===1?.81:.58):far?.08:0;
+     const edge=middle+side*span*(1-tuck),inner=middle-side*span;
+     const fill=shade(bridge,far?.951:.977);
+     // Follow the curved arch so that the outer brow still meets the hairline.
+     const floor=by+(H===2&&!j?.5:0);
+     g.save();
+     if((girl&&side<0&&H!==7)||far||profile){
+       const slope=profile?.52:j===1?.65:1;
+       const trim=H===11?10:H===9?6.9:H===5?3:j===1?2.3:3.6;
+       const left=girl&&side<0&&H!==7?x-(profile?2:trim):x-27;
+       const right=profile?x+5.1:far?x+(girl?3.55:5.25):x+27;
+       g.beginPath();g.moveTo(left+slope*10,by-10);g.lineTo(right-3,by-10);g.lineTo(right+3.6,by+14);g.lineTo(left-slope*14,by+14);g.closePath();g.clip()
+     }
+     const outer=edge+side*(girl?.7:1.1);
+     const top=by-(girl?1:2.4);
+     const reach=inner-side*(girl?.2:-1);
+     curve(reach,floor,middle,top-5,outer,floor+(girl?1.5:2.8),girl?8:11.2,fill);
+     if(!girl)oval(middle,top+1,span*.94,5.5,fill);
+     const ax=edge-side,ay=by+(worry?5.9:-2), bx=inner+side, bey=by+(worry?-2:7.5);
+     const weight=girl?3.3:6.9;
+     curve(ax,ay,middle,by-1,bx,bey,weight,color);
+     if(!girl)curve(ax,ay-1,middle,by-2,bx,bey-1,weight*.48,'rgba(255,225,185,.11)');
+     g.restore();
+   }
+   if(sad&&(side<0||profile)){
+      const x0=x-w*.73,y0=ey+8.6;
+      g.fillStyle='#8cdcf5';g.beginPath();g.moveTo(x0,y0);g.bezierCurveTo(x0-8,y0+13,x0+7,y0+13,x0,y0);g.fill();
+      oval(x0-.6,y0+6,1.1,1.5,'white',.86)
+   }
+   if(happy){
+     oval(x,ey+12,w*1.25,4.3,'#ff6471',.18)
+   }
+ }
+ eye(lx,-1);
+ if(rx)eye(rx,1);
+ if(mood!=='blink'){
+   g.save();
+   g.translate(mx-(profile?1:0),my+(!girl?1:0));
+   g.scale(profile?.36:j===1?.80:1,1);
+   const lip=shade(tone(mx-(profile?6:j===1?14:16),my),1.005);
+   if(girl)cover(0,0,profile?16:14,4.4,lip);
+   else {
+     // Inner lip opening sits just below the moustache.
+     const fill=shade(cheek,.97);
+     g.fillStyle=fill;
+     g.beginPath();g.moveTo(-16.1,-5.2);g.quadraticCurveTo(0,-2.4,16.1,-5.2);
+     g.bezierCurveTo(18,1.5,12,6,0,6);g.bezierCurveTo(-12,6,-18,1.5,-16.1,-5.2);g.fill();
+     curve(-15,-4.9,0,-2.6,15,-4.9,1.15,'rgba(67,30,13,.21)')
+   }
+   if(profile)g.rotate(-.22);
+   if(mouthOpen){
+     const h=shocked?7.8:happy?6.8:6.35, a=shocked?7.7:panic?11.1:sore?10:happy?12.4:9.5;
+     g.save();
+     g.fillStyle='#481c1d';g.beginPath();
+     if(happy){
+       g.moveTo(-a,-3.4);g.quadraticCurveTo(0,-1.4,a,-3.4);g.bezierCurveTo(a*.66,10,-a*.66,10,-a,-3.4)
+     }else if(sore||panic){
+       g.moveTo(-a,2.9);g.bezierCurveTo(-a,-8,a,-8,a,2.9);g.quadraticCurveTo(0,1,-a,2.9);
+     }else g.ellipse(0,0,a,h,0,0,Math.PI*2);
+     g.closePath();g.fill();g.strokeStyle="#57212a";g.lineWidth=1.3;g.stroke();g.clip();
+     if(!sore)oval(1,h+1,a*.84,h*.73,'#ee7c77');
+     if(happy||sore||mood==='bite'){
+       g.fillStyle='#fff2df';g.fillRect(-a,-h,a*2,h+(happy||sore?0:-3.3));
+     }
+     g.restore()
+   }else if(mood==='chew'){
+     curve(-6,.3,-2,3.8,3,.1,2.5,tint);
+     curve(5,-2,8,0,6,2,1.7,'#713c28');
+     oval(-13,-.4,5,3.2,'#f87762',.21)
+   }else if(mood==='sip'||sleepy){
+     oval(0,.4,sleepy?4:3.1,sleepy?4.9:3.4,'#421e20');
+   }else{
+     curve(-9,2.1,0,sad?-5.8:-1,9,angry?.4:2.1,2.8,'#542926')
+   }
+   g.restore()
+ }
+ if(panic){
+   const bx=lx-14,by=ey-20;
+   g.fillStyle='#a2ecfe';g.beginPath();g.moveTo(bx,by-7);g.bezierCurveTo(bx-14,by+12,bx+7,by+15,bx,by-7);g.fill();oval(bx-3,by+3,1.4,2,'#fff',.9)
+ }
+ g.restore()
+};
+})();
+
+;
+// The contact point at the lips is (0,0). The caller rotates the prop as a unit
+// and places the hand at (0,mealGrip(code)). Never erase pixels on the underlying face.
+(() => {
+  const grips = {
+    water:40, soda:36, coffee:37, slushie:45, energy_drink:39,
+    sandwich:32, chips:23, chips_bag:43, energy_bar:34, hot_dog:36,
+    candy_bar:34, donut:33, jerky:33
+  };
+  const paths = new Map();
+  const size = {M:2,L:2,Q:4,C:6,Z:0};
+  function commands(d) {
+    let cached = paths.get(d);
+    if (cached) return cached;
+    const t = d.trim().split(/\s+/);
+    cached = [];
+    for (let i=0; i<t.length;) {
+      const op=t[i++], n=size[op];
+      if(n==null) throw new Error('Invalid path command '+op);
+      cached.push([op,...t.slice(i,i+n).map(Number)]);
+      i+=n;
+    }
+    paths.set(d,cached);
+    return cached;
+  }
+  globalThis.mealGrip = code => Object.prototype.hasOwnProperty.call(grips,code) ? grips[code] : 32;
+  globalThis.drawMeal = function drawMeal(g,code,phase=0,angle=0) {
+    if (!Object.prototype.hasOwnProperty.call(grips,code)) return;
+    const bite=phase>=.70?2:phase>=.40?1:0;
+    const consumed=Math.max(0,Math.min(1,(phase-.36)/.34));
+    const ink='rgba(53,34,27,.67)', light='rgba(255,255,246,.73)', shade='rgba(69,27,15,.28)';
+    g.save();
+    g.lineJoin='round';g.lineCap='round';
+    function paint(fill,stroke,width=1.2) {
+      if(fill) {g.fillStyle=fill;g.fill()}
+      if(stroke) {g.strokeStyle=stroke;g.lineWidth=width;g.stroke()}
+    }
+    function shape(d,fill,stroke,width) {
+      g.beginPath();
+      for (const [op,x,y,a,b,r,s] of commands(d)) {
+        if(op==='M')g.moveTo(x,y);
+        else if(op==='L')g.lineTo(x,y);
+        else if(op==='Q')g.quadraticCurveTo(x,y,a,b);
+        else if(op==='C')g.bezierCurveTo(x,y,a,b,r,s);
+        else g.closePath();
+      }
+      paint(fill,stroke,width);
+    }
+    function line(d,stroke,width=1.3){shape(d,null,stroke,width)}
+    function oval(x,y,w,h,fill,stroke,width) {
+      g.beginPath();g.ellipse(x,y,w,h,0,0,Math.PI*2);paint(fill,stroke,width)
+    }
+    function box(x,y,w,h,r,fill,stroke,width){
+      const u=x+w,v=y+h;
+      g.beginPath();g.moveTo(x+r,y);g.lineTo(u-r,y);g.quadraticCurveTo(u,y,u,y+r);
+      g.lineTo(u,v-r);g.quadraticCurveTo(u,v,u-r,v);g.lineTo(x+r,v);
+      g.quadraticCurveTo(x,v,x,v-r);g.lineTo(x,y+r);g.quadraticCurveTo(x,y,x+r,y);
+      g.closePath();paint(fill,stroke,width);
+    }
+    function grad(x,y,X,Y,...colors) {
+      const p=g.createLinearGradient(x,y,X,Y);
+      colors.forEach((c,i)=>p.addColorStop(i/(colors.length-1),c));return p;
+    }
+    function horiz(r,...colors){return grad(-r,0,r,0,...colors)}
+    function vert(a,b,...colors){return grad(0,a,0,b,...colors)}
+    // An inward scallop at the contact point. A later bite takes a larger piece.
+    function cut(type) {
+      if(!bite) return;
+      const edge = type==='triangle'
+        ? 'M -45 -12 L -13 -12 L -12 7 Q -10 12 -6 11 Q -4 15 0 12 Q 5 14 6 10 Q 11 10 11 6 L 13 -12 L 45 -12'
+        : type==='bar'
+        ? 'M -45 -12 L -18 -12 L -16 3 Q -12 8 -8 5 Q -5 10 -1 7 Q 3 11 6 6 Q 11 8 14 3 L 15 -12 L 45 -12'
+        : 'M -45 -12 L -12 -12 L -11 2 Q -11 7 -7 6 Q -4 11 0 8 Q 4 11 8 6 Q 12 6 12 2 L 13 -12 L 45 -12';
+      const dx=bite===2 ? -1.5 : 0,dy=bite===2?(type==='triangle'?5:4.5):0;
+      g.translate(dx,dy);
+      shape(edge+' L 45 80 L -45 80 Z');g.clip();
+      g.translate(-dx,-dy);
+      return () => {
+        g.save();
+        g.translate(dx,dy);
+        const ridge=type==='triangle'
+          ? 'M -11 9 Q -10 12 -6 11 Q -4 15 0 12 Q 5 14 6 10 Q 10 10 11 8'
+          : 'M -10 5 Q -9 7 -7 6 Q -4 11 0 8 Q 4 11 8 6 Q 10 6 11 5';
+        line(ridge,type==='triangle'?'#e4a456':'#ffdf95',3.2);
+        line(ridge,type==='triangle'?'#b26a32':'#b4534b',1.2);
+        g.restore();
+      };
+    }
+    const silver=horiz(14,'#77808c','#eaeeeb','#fbfff9','#c4ced1','#77808d');
+    switch(code) {
+      case 'water': {
+        const glass=horiz(12,'#5889a4','#bce4ef','#e4fafa','#9cd1df','#4584a5');
+        const body='M -6 2 L 6 2 L 6 10 C 6 14 12 14 12 21 L 12 47 Q 12 54 7 53 Q 3 56 0 53 Q -3 56 -7 53 Q -12 54 -12 47 L -12 21 C -12 14 -6 14 -6 10 Z';
+        shape(body,glass,'#365c78');
+        g.save();g.clip();
+        const at=17+22*consumed;
+        g.translate(0,at);
+        shape('M -14 1 Q -9 -2 0 0 Q 8 2 14 -1 L 14 44 L -14 44 Z',
+          horiz(12,'#187db5','#54cfef','#2fb5e8','#137dc1','#116fa6'));
+        line('M -14 1 Q -9 -2 0 0 Q 8 2 14 -1','#b9f9fa',1.35);
+        oval(6,6,1.3,1.6,light);oval(2,4,.9,1.1,light);g.restore();
+        for(const y of [21,40,45]){g.save();g.translate(0,y);line('M -10 0 Q 0 4 10 0','#195c8322',2.5);line('M -10 0 Q 0 4 10 0',light,.85);g.restore()}
+        shape('M -12 24 Q 0 27 12 24 L 12 36 Q 0 39 -12 36 Z',horiz(12,'#2995a0','#7ee1ce','#57c9db','#198eab'),'#135e83',.7);
+        shape('M -11 30 C -2 35 2 24 11 28 L 11 32 C 2 28 -3 39 -11 33 Z','#ecfffb');
+        line('M -4 12 Q -9 16 -9 19 M -9 23 L -9 34 M -9 40 L -9 46',light,2.4);
+        box(-7,5,14,3,1,'#147ab8','#20547b',.8);
+        oval(0,2,6.5,2.2,glass,'#2c6279',1);oval(0,1.8,4.3,1.1,'#286180');
+        break;
+      }
+      case 'soda': case 'energy_drink': {
+        const boost=code==='energy_drink',h=boost?52:45;
+        const colors=boost?['#111a20','#465066','#2a3143','#171b2b','#111424']:['#ae2134','#fa6753','#ee382f','#c32532','#8e1933'];
+        g.scale(boost?.89:1,h/45);
+        oval(0,41,11,3.7,silver,ink);
+        shape('M -11 3 L 11 3 L 13 8 L 13 39 Q 13 44 0 43 Q -13 44 -13 39 L -13 8 Z',horiz(13,...colors),ink);
+        if(boost){
+          shape('M -13 13 L -5 9 L -9 19 L 3 10 L 0 19 L 13 10 L 13 15 L 3 23 L 7 14 L -13 29 Z',
+            horiz(13,'#71b40b','#d4ff45','#8edf18'));
+          shape('M -13 31 L 0 20 L -3 29 L 13 18 L 13 22 L -11 38 L -6 28 Z','#85cc14');
+          line('M -5 10 L -11 16 M 13 25 L 1 34','#dbff7e',1);
+        } else {
+          shape('M -13 21 C -4 25 5 6 13 13 L 13 23 C 4 17 -2 35 -13 29 Z','#fff4cf');
+          line('M -12 32 C -1 36 6 19 12 26','#ffb454',1.8);
+          oval(-3,13,2.5,2.4,'#ffc165');oval(2,10,1.4,1.4,'#ffe7ba');
+          oval(4,33,2,2,'#ffc96d');oval(9,31,1.1,1.1,'#fff9ca');
+        }
+        line('M -10 9 L -10 36','rgba(255,255,255,.31)',2.1);
+        oval(0,3.3,11.4,3.4,silver,'#5a5661',1);
+        oval(-1,2.5,4,1.65,'#34303d');oval(3,4.1,2.9,1.4,'#c2c9c8','#727481',.8);
+        break;
+      }
+      case 'coffee': {
+        shape('M -14 6 L 14 6 L 10 45 Q 0 49 -10 45 Z',horiz(14,'#b5a78d','#fffff0','#eadcc2','#b79e78'),ink);
+        shape('M -14 15 Q 0 19 14 15 L 12 36 Q 0 40 -12 36 Z',horiz(14,'#804323','#de9858','#b06c33','#713918'),ink,.9);
+        line('M -12 18 Q 0 22 12 18 M -10 34 Q 0 38 10 34','#f7c785',1);
+        oval(0,27,6.5,6.6,'#f8d992');
+        shape('M 1 22 C -5 21 -7 32 -2 31 C 0 27 -2 25 1 22 M 3 23 C 0 25 2 28 0 32 C 6 31 6 24 3 23','#70402c');
+        box(-16,5,32,6,2,horiz(16,'#312531','#685554','#302432','#251d22'),ink);
+        box(-14,2,28,6,2,'#463538',ink);
+        oval(0,3,13.5,3.1,'#786360','#2b2329');oval(0,2.5,4,1.3,'#241e25');
+        line('M -12 4 Q -9 6 -6 5 M -14 7 L -7 8',light,1);
+        break;
+      }
+      case 'slushie': {
+        line('M 0 1 L 4 8 L 1 28','#923254',4.6);
+        line('M 0 1 L 4 8 L 1 28','#ff7fa2',3.1);
+        line('M 0 1 L 3 6 M 3 9 L 3 12','#ffede3',1.8);
+        const body='M -15 23 L 15 23 L 11 54 Q 0 58 -11 54 Z';
+        shape(body,horiz(15,'#72a7b6','#d6f6ff','#b4dfeb','#76a5bb'),ink);
+        g.save();g.clip();
+        line('M 2 21 L -2 48','#e4809c',3);
+        g.translate(0,consumed*15);
+        shape('M -16 21 Q -10 19 0 23 Q 10 25 16 21 L 16 58 L -16 58 Z',horiz(15,'#235295','#22d4ee','#00a3c9','#246bb1'));
+        shape('M -16 38 Q -4 42 4 32 Q 10 29 16 31 L 16 60 L -16 60 Z',horiz(15,'#b12367','#ff699b','#ef2e69','#ac2065'));
+        line('M -12 40 Q -4 43 4 35 Q 10 31 13 32','#ffc1e8',1.3);
+        g.restore();
+        shape('M -15 23 C -15 6 15 6 15 23 Z','#cefbffab','#43829c');
+        g.save();g.clip();g.translate(0,consumed*10);
+        shape('M -14 23 Q -13 15 -7 16 Q -4 11 2 16 Q 7 14 10 18 Q 13 18 14 24 L -14 25 Z',
+          vert(13,24,'#5be6ff','#228dd4'));
+        g.restore();
+        line('M -11 18 Q -9 14 -5 14 M -10 29 L -8 48',light,2.3);
+        box(-16,22,32,4,2,'#d5f7f9','#37738d',1.1);
+        break;
+      }
+      case 'sandwich': {
+        const edge=cut('triangle');
+        shape('M -24 23 L -3 13 L 24 23 L 24 32 Q 24 36 20 36 L -20 36 Q -24 36 -24 32 Z',
+          vert(20,36,'#a76429','#f2be6a','#ce702a'),'#875023');
+        box(-23,25,46,7,3,'#ffedb4','#dba155',.8);
+        shape('M -24 23 L 24 22 L 24 27 L 10 28 L 2 33 L -3 28 L -24 27 Z','#ffb619','#b55c16',1);
+        shape('M -24 22 Q -26 27 -19 27 L -9 26 Q -5 29 2 26 Q 4 24 7 26 Q 12 30 22 25 Q 25 23 22 21 Z','#d5533e','#a73d28',1);
+        shape('M -24 18 L 24 18 L 27 22 Q 26 26 19 24 Q 13 21 10 25 Q 5 27 0 23 Q -4 22 -8 25 Q -12 27 -18 23 Q -31 26 -24 18 Z',
+          vert(17,26,'#d9ef4c','#70ae20','#478020'),'#4a791e');
+        shape('M -24 16 L 0 1 L 24 16 L 24 21 Q 22 24 0 23 Q -23 24 -24 21 Z',
+          vert(15,23,'#c16b2d','#f9bd64','#c0702b'),'#9e541e');
+        shape('M -23 15 L -3 1 Q 0 -1 3 1 L 23 15 Q 27 19 21 19 L -21 19 Q -26 19 -23 15 Z',
+          vert(1,19,'#ffefb2','#fff8cc','#ffd780'),'#b77438');
+        line('M -17 15 L -1 3 L 2 3 L 16 13','#fffce1',2.4);
+        oval(-9,13,1.6,1.1,'#e9b563');oval(6,10,1,1,'#e6ae52');oval(11,15,1.4,.8,'#edb558');
+        if(edge)edge();
+        break;
+      }
+      case 'chips_bag': {
+        shape('M -21 10 Q 0 2 21 10 L 20 42 L -20 42 Z','#7d2324',ink);
+        for(const [x,y,rot] of [[-10,12,-.39],[0,8,.15],[11,11,.55]].slice(0,3-bite)){
+          g.save();g.translate(x,y);g.rotate(rot);
+          oval(0,0,7,9,vert(-9,9,'#fff6aa','#ffcd42','#ec8c17'),'#af5812',.9);
+          line('M -4 -5 Q -1 -8 2 -6','#fff7c9',1.3);g.restore();
+        }
+        shape('M -23 8 L -17 12 L -11 10 L -4 13 L 2 11 L 9 13 L 16 10 L 22 9 Q 19 30 22 51 L -22 51 Q -19 32 -23 8 Z',
+          horiz(23,'#a61d2d','#f7482d','#ed3f22','#c2291c','#8a191b'),ink);
+        shape('M -21 25 Q -9 12 10 17 L 20 19 L 20 40 Q 0 49 -21 39 Z',
+          horiz(20,'#f0a421','#ffec7e','#ffc238','#ef9c13'));
+        oval(-4,29,11,7,'#e78419','#bc5516',1);
+        shape('M -9 29 C -8 19 12 18 13 31 Q 6 41 -9 29 Z',
+          vert(21,35,'#fff8b0','#ffbc28'),'#d17b16',1.1);
+        line('M -4 26 Q 3 22 8 26','#fff7cc',2.1);
+        line('M -18 16 L -17 36 M -18 44 L -19 47',light,2);
+        line('M -21 47 L 21 47',shade,1.8);
+        line('M -20 49 L 20 49','#f55c2f',1);
+        break;
+      }
+      case 'chips': {
+        if(bite===2)break;
+        cut('round');
+        shape('M -10 12 Q -8 0 2 0 C 15 0 16 20 5 25 Q -3 29 -12 18 Q -12 15 -10 12 Z',
+          grad(-10,1,10,24,'#fff8ac','#ffd637','#e98913'),'#af5b15');
+        line('M -6 14 Q 1 11 6 16 M -3 9 Q 2 7 8 11 M -5 18 Q 0 17 4 20','#d48618',1.2);
+        line('M -8 11 Q -6 3 1 3','#fff8c8',2);
+        break;
+      }
+      case 'jerky': {
+        cut('bar');
+        shape('M -13 8 L -5 4 L 1 13 L 2 28 L 10 40 L -4 42 L -10 32 L -13 19 Z',
+          horiz(14,'#722e23','#c6653c','#72271c'),'#6d2a1c');
+        line('M -10 11 L -7 26 M -6 7 L -3 16','#ed9861',1.4);
+        shape('M -3 1 L 4 0 L 12 4 L 10 13 L 14 22 L 9 33 L 11 39 L 1 43 L -4 38 L -6 29 L -4 13 Z',
+          grad(-6,0,12,0,'#873224','#cb6540','#9d3a1e','#70211a'),'#612818');
+        line('M -1 6 L 1 14 L -2 23 L -1 29 M 4 3 L 6 12 L 4 17 L 7 23 L 3 34','#ef9860',1.5);
+        line('M 8 6 L 7 16 L 10 22 L 7 29 M 2 18 L 1 23 L 3 30','#67221d',1.4);
+        break;
+      }
+      case 'energy_bar': case 'candy_bar': {
+        const oat=code==='energy_bar';
+        cut('bar');
+        if(oat) {
+          box(-11,.5,22,35,3,horiz(11,'#b35523','#f5b75e','#db863e','#a64525'),ink);
+          for(let j=0;j<5;j++)for(let i=0;i<3;i++){
+            const a=(3*j+i)*7;
+            oval(-7+i*6.7+(j%2)*1.5,j*4.3+3,1.6+a%3*.4,1.6,['#ffdfa0','#ffe6af','#85442b','#fbd77e','#b44b23'][a%5],shade,.55);
+          }
+        }else{
+          box(-12,0,24,36,3,'#59251d',ink);
+          for(const x of [-11,1])for(const y of [1,12]) {
+            box(x,y,10,10,2,vert(y,y+10,'#be744b','#91442b','#74331e'),'#4e2119',.9);
+            lineAt(x,y);
+          }
+        }
+        function lineAt(x,y){g.save();g.translate(x,y);line('M 2 6 L 2 2 L 7 2','#df9e6d',1.1);g.restore()}
+        shape('M -14 18 L -9 21 L -1 16 L 6 20 L 14 15 L 13 32 L -13 32 Z',silver,'#776c72',.85);
+        const wrap=oat?horiz(14,'#087076','#36d9bc','#0baa99','#00565c'):horiz(14,'#4b236b','#bd68d8','#9035ae','#4a1f6c');
+        shape('M -14 21 L -9 25 L -2 20 L 5 25 L 14 19 L 13 39 L 15 47 L -15 47 L -13 41 Z',wrap,ink);
+        shape('M -13 30 L 13 25 L 13 31 L -13 36 Z',oat?'#f8eb96':'#ffe2ad');
+        line('M -11 25 L -10 39 M -12 45 L 12 45',light,1.2);
+        break;
+      }
+      case 'hot_dog': {
+        cut('bar');
+        shape('M -13 8 Q -7 -1 5 2 Q 20 3 19 19 L 18 30 Q 17 45 5 45 Q -18 45 -18 30 L -18 20 Q -17 12 -13 8 Z',
+          horiz(19,'#c46921','#ffdc86','#eea739','#ffc060','#a74c1a'),'#894324');
+        box(-9,0,18,42,9,horiz(9,'#952926','#f36744','#d73723','#8b241e'),'#8e3623');
+        shape('M -7 7 Q -18 6 -19 23 Q -19 42 -7 43 L -5 38 L -6 15 Z',
+          horiz(17,'#e48229','#ffdc87','#fdac4a'),'#bd611e',1.2);
+        line('M -11 11 Q -16 16 -15 26 M 11 10 Q 15 13 15 18','#ffe5a6',2.4);
+        line('M -2 4 C -12 10 13 10 4 16 Q -9 20 -1 23 Q 11 28 1 30 Q -8 32 -2 37','#912c1c',5);
+        line('M -2 4 C -12 10 13 10 4 16 Q -9 20 -1 23 Q 11 28 1 30 Q -8 32 -2 37','#ffd134',3.4);
+        break;
+      }
+      case 'donut': {
+        const edge=cut('round');
+        // Punch the hole by clipping the pastry, keeping the character underneath intact.
+        g.beginPath();g.rect(-25,-2,50,48);g.moveTo(6,19);g.ellipse(0,19,6,5,0,0,2*Math.PI,true);g.clip('evenodd');
+        oval(0,21,22,20,vert(1,42,'#ffeeaa','#cc6b2e','#ffbd58','#b95621'),'#843b22');
+        oval(0,18,22,18,vert(0,36,'#ffe288','#ffb860','#dc7c2f'),'#984022');
+        shape('M -21 16 C -19 -3 14 -6 20 12 C 24 18 17 20 20 23 Q 21 29 15 28 Q 11 27 9 31 Q 6 35 2 31 Q -1 28 -5 32 Q -11 35 -13 29 Q -21 31 -19 24 Q -24 21 -21 16 Z',
+          vert(0,34,'#ffb7d2','#ff79aa','#f15587'),'#b54664',1);
+        oval(0,17,7.7,6.7,'#b85626','#b53b61',1);
+        line('M -16 11 Q -12 5 -7 5 M 1 3 Q 6 3 10 6 M -5 23 Q 0 27 5 23',light,2.2);
+        line('M -15 17 L -12 14 M -5 8 L -3 10 M 11 23 L 15 23 M 3 29 L 6 28','#ffffa6',2.2);
+        line('M 12 10 L 15 14 M 0 8 L 4 7 M -11 21 L -9 23','#52e6dc',2.2);
+        line('M 11 18 L 14 17 M -16 24 L -14 27 M -5 28 L -2 28','#974169',2.2);
+        if(edge)edge();
+        break;
+      }
+    }
+    g.restore();
+  };
+})();
+
+;
+// Hat anchors are in each original head's 300 px wide local space.
+// Each entry sets crown center x, half-width, forehead and crown top.
+(() => {
+  const fit = {
+    2:[[150,62,46,-7],[141,63,45,-8],[145,62,45,-8],[143,62,45,-8],[149,63,46,-7]],
+    3:[[150,58,49,-4],[150,58,49,-4],[155,57,49,-4],[150,60,49,-4],[150,58,49,-4]],
+    4:[[150,63,44,-8],[144,64,43,-8],[149,62,42,-8],[142,62,42,-8],[150,64,44,-8]],
+    5:[[150,58,53,0],[161,58,53,0],[171,57,53,0],[166,60,53,0],[150,58,53,0]],
+    8:[[149,54,43,-6],[140,56,42,-6],[147,55,42,-6],[145,57,42,-6],[149,54,43,-6]],
+    9:[[148,62,35,-9],[143,62,36,-9],[146,61,36,-9],[142,62,36,-9],[150,61,35,-9]],
+   10:[[149,57,46,-6],[146,58,46,-6],[146,56,46,-6],[145,57,46,-6],[150,57,46,-6]],
+   11:[[150,58,39,-7],[150,63,38,-7],[148,60,40,-7],[151,63,40,-7],[150,58,39,-7]]
+  };
+  // These use the same forehead mounts as the standard headwear. All detail and
+  // trim are drawn in local helmet coordinates before the full head is posed.
+  globalThis.uniformHat = function uniformHat(g,H,j,hat,o) {
+    if (!fit[H] || hat<6 || hat>9) return;
+    const [x,w,y,t]=fit[H][j];
+    const color = o.hatColor>0 && globalThis.Wardrobe.colors.hatColor[o.hatColor]?.[1];
+    const base=parseInt((color || ['#263956','#224261','#f3af25','#c32b34'][hat-6]).slice(1),16);
+    const ink='#161d2c', glow='#fff8dc69', shadow='#0d0f1f66', silver='#d6e3e4', gold='#f6ca6c';
+    const tint=f=>'rgb('+[16,8,0].map(i=>{const v=(base>>i)&255;return Math.round(f<0?v*(1+f):v+(255-v)*f)}).join(',')+')';
+    const gr=(x1,y1,x2,y2,...stops)=>{
+      const grad=g.createLinearGradient(x1,y1,x2,y2);
+      stops.forEach((s,i)=>grad.addColorStop(i/(stops.length-1),typeof s==='number'?tint(s):s));
+      return grad;
+    };
+    function draw(paint,edge,width,...pts){
+      g.beginPath();g.moveTo(pts[0],pts[1]);
+      for(let i=2;i<pts.length;){
+        const p=pts[i++];
+        if(!Array.isArray(p))g.lineTo(p,pts[i++]);
+        else if(p.length===4)g.quadraticCurveTo(...p);
+        else g.bezierCurveTo(...p);
+      }
+      if(paint){g.closePath();g.fillStyle=paint;g.fill()}
+      if(edge){g.strokeStyle=edge;g.lineWidth=width;g.stroke()}
+    }
+    const line=(c,r,...p)=>draw(null,c,r,...p);
+    function dot(x,y,rx,ry,c,edge=null,width=1){
+      g.beginPath();g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.fillStyle=c;g.fill();
+      if(edge){g.strokeStyle=edge;g.lineWidth=width;g.stroke()}
+    }
+    const arcs=[[16,-5,-5,16],[23,6,-9,6],[26,25,-2,-2],[26,32,26,11],[22,31,31,22]];
+    function rim(u){
+      const [a,b,c,d]=arcs[j],s=Math.max(0,Math.min(1,(u+60)/120)),q=1-s;
+      return q*q*q*a+3*q*q*s*b+3*q*s*s*c+s*s*s*d;
+    }
+    function ribbon(low,height,fill,stroke,half=62,top=half,shift=0) {
+      const p=[];
+      for(let i=-60;i<=60;i+=4)p.push(i*top/60,rim(i)+low-height);
+      for(let i=60;i>=-60;i-=4)p.push(i*half/60+shift,rim(i)+low);
+      draw(fill,stroke,1,...p);
+    }
+    function crown(wide=61,peak=-53){
+      const p=[-wide,rim(-60),[-wide,-27,-45,peak,0,peak],[46,peak,wide,-26,wide,rim(60)]];
+      for(let i=60;i>=-60;i-=5)p.push(i*wide/60,rim(i));
+      draw(gr(-35,peak,25,24,.32,.12,0,-.24,-.53),tint(-.55),1.2,...p);
+      g.save();g.clip();
+      draw(gr(-61,0,61,0,'#080b2359','#fffad01c','#00000000','#03061778'),null,0,-80,-70,80,-70,80,42,-80,42);
+      g.restore();
+    }
+    function badge(kind){
+      if(j>2)return;
+      const bx=[0,39,kind===7?55:58][j];
+      const by=rim(bx)-(kind===8?18:kind===6?23:22);
+      g.save();g.translate(bx,by);g.rotate([0,-.16,-.17][j]);g.scale([1,.82,.28][j],1);
+      if(kind===6){
+        const brass=gr(-8,-12,9,14,'#fff6bf','#d59a48','#ffd86a','#ac641e');
+        draw(brass,'#211809',1.5,-13,-10,-5,-12,0,-15,5,-12,13,-10,12,2,[12,10,0,15],[-12,10,-12,2]);
+        draw('#173255','#ffeeac',1,-9,-7,0,-11,9,-7,8,2,[7,7,0,11],[-9,6,-9,1]);
+        const star=[];for(let i=0;i<10;i++){const a=i*Math.PI/5,r=i%2?3.7:7.5;star.push(Math.sin(a)*r,-Math.cos(a)*r)}
+        draw(gold,null,0,...star);dot(0,0,2,2,'#fff8c3');
+      }
+      if(kind===7){
+        dot(0,0,16,16,ink);
+        dot(0,0,14,14,'#f4fbf9','#28cec1',2);
+        draw('#078f95',null,0,-4,-10,4,-10,4,-4,10,-4,10,4,4,4,4,10,-4,10,-4,4,-10,4,-10,-4,-4,-4);
+      }
+      if(kind===8){
+        draw('#45291d',ink,1,-18,-11,-9,-20,0,-23,9,-20,18,-11,17,9,[0,20,-17,9]);
+        draw('#a52824','#ffdc76',2,-14,-9,-8,-16,0,-19,8,-16,14,-9,13,7,[0,15,-13,7]);
+        draw('#fff4c0',null,0,-7,3,[-10,-3,-3,-5,-5,-10],[-1,-9,0,-5,0,-5],[4,-9,3,-14,3,-14],[14,-4,9,9,0,8],[-5,8,-7,3]);
+        draw('#f09820',null,0,-3,6,[-4,2,1,1,1,-4],[8,5,2,10,-3,6]);
+      }
+      g.restore();
+    }
+    function officer(){
+      const a=rim(-60),b=rim(60);
+      const edge=j===0?-58:-54;
+      draw(gr(-55,-50,37,13,.25,.1,0,-.19,-.52),tint(-.52),1.4,
+        -59,a-3,-70,a-25,[-83,-37,-41,edge,0,edge],[47,edge,82,-32,70,b-25],59,b-3,0,rim(0)-4);
+      draw(gr(-4,edge,0,-28,.23,.05,-.19),tint(-.37),1,
+        -69,a-29,[-66,-50,-21,edge,0,edge],[47,edge,68,-35,69,b-29],[34,rim(26)-44,-33,rim(-27)-43,-69,a-29]);
+      line('#cee6ff55',1.4,-65,a-26,[0,rim(0)-58,65,b-26]);
+      ribbon(1,16,gr(-60,-20,59,0,'#0b0d18','#303746','#181e2a','#080b14'),ink,61,63);
+      ribbon(-6,3,gr(-60,0,60,0,'#986738','#ffe6a9',gold,'#bf8838'),null,62,62);
+      for(const px of [[-52,52],[-19],[18],[51],[]][j]){
+        dot(px,rim(px)-5,4,4,gold,'#5f4c2f');dot(px-1,rim(px)-6,1.3,1.3,'#fff7d7');
+      }
+      if(j===3){
+        draw('#111923',ink,1,57,rim(57)-5,[67,-3,78,2,80,7],[70,4,63,9,58,rim(57)]);
+        line('#657180',1,61,4,[73,-1,78,6]);
+      }
+      if(j<3){
+        const a=[-53,-12,20][j],b=[52,83,88][j],d=[0,1,-1][j],r=rim(a);
+        draw(gr(a,d-9,b,d+14,'#293445','#0c131e','#3e4956','#070d17'),ink,1.5,
+          a,r,[a+7,d-13,b-18,d-13,b,d-3],[b+3,d+4,b-4,d+7,b-10,d+6],[(a+b)/2,d-1,a+9,r+4,a,r]);
+        line('#d3e6f982',1.4,a+6,r-2,[(a+b)/2,d-13,b-6,d-2]);
+      }
+      badge(6);
+    }
+    function medic(){
+      const rear=[0,-51,-62,-41,0][j];
+      if(j===1||j===2){
+        draw(tint(-.1),tint(-.45),1,rear+4,12,rear-13,31,rear-20,19,rear-12,10);
+      }
+      crown(62,-50);
+      for(const n of [-51,-33,30,49]){
+        line(shadow,1,n*.4,-46,[n*.95,-33,n,rim(n)-4]);
+        line('#eaffff2b',1.25,n*.4+2,-46,[n*.95+2,-33,n+2,rim(n)-4]);
+      }
+      ribbon(1,15,gr(-60,0,60,0,-.24,.12,-.04,-.37),tint(-.56));
+      ribbon(-3,2,'#40c8bc',null);
+      if(j>=2){
+        const r=rim(rear)-4;
+        draw(tint(-.21),tint(-.58),1,rear,r,rear-12,r+15,rear-4,r+16,rear+1,r+6,rear+7,r+19,rear+12,r+15);
+        dot(rear,r,7,6,tint(.05),tint(-.41));
+      }
+      badge(7);
+    }
+    function fire(){
+      const offset=[0,-5,-9,-6,0][j];
+      crown(63,-53);
+      for(const k of [-38,0,38]){
+        const px=k*.5+[0,13,27,13,0][j];
+        line(tint(-.44),8,px*.22,-52,[k*.98,-46,k+1,rim(k)-9]);
+        line(tint(.24),5,px*.22-1,-53,[k*.98-1,-46,k,rim(k)-9]);
+      }
+      ribbon(4,17,ink,tint(-.54),65,64);
+      for(let u=-49;u<60;u+=24){
+        draw('#fbf57b','#fffdda',.8,u-7,rim(u-7)-10,u+7,rim(u+7)-10,u+7,rim(u+7)-4,u-7,rim(u-7)-4);
+      }
+      ribbon(8,7,ink,'#263039',76,70,offset);
+      ribbon(5,10,gr(-50,-4,47,12,.19,.35,0,-.27),tint(-.48),76,65,offset);
+      badge(8);
+    }
+    function boxing(){
+      crown(64,-53);
+      const shell=gr(-55,-17,51,14,-.25,.28,0,-.15,-.53);
+      const a=rim(-60),b=rim(60);
+      if(j!==0){
+        const edge=[0,-20,18,50,65][j];
+        const base=rim(edge);
+        draw(shell,tint(-.58),1.4,-62,a-14,[-74,a+58,-51,72],[edge-12,82,edge,67],edge,base-10);
+        line(ink,4,-59,60,[-24,89,edge-3,66]);
+        if(j>1){
+          const l=[0,0,-54,-29,0][j];
+          draw('#20212c',ink,1,l-6,9,l+6,9,l+8,73,l-8,73);
+          for(let k=9;k<=60;k+=13){
+            line('#d2d7d6',2.4,l-8,k,l+8,k+9);line('#e2e6dc',2,l+8,k,l-8,k+9);
+          }
+        }
+      }
+      ribbon(7,31,shell,tint(-.54),64,61);
+      ribbon(7,3,ink,null,64,64);
+      ribbon(-20,2,glow,null);
+      for(const px of [[-54,54],[-40],[-1],[35],[-54,54]][j]){
+        const wide=j===0||j===4?14:23;
+        const center=[46,46,47,46,46][j];
+        g.save();g.translate(px,center);g.scale(wide/22,1);
+        draw(gr(-13,-36,13,28,.23,.03,-.17,-.42),ink,1.7,-17,-37,[-24,-24,-25,4,-19,19],[-16,34,8,35,17,24],[25,9,23,-24,16,-36],[-1,-45,-17,-37]);
+        line(glow,2,-16,14,[-24,-25,-10,-33]);
+        dot(0,-1,13,17,tint(-.46));dot(0,-1,10,13,ink,'#331520');
+        for(let n=-1;n<=1;n++)line('#684a4c',1.4,n*4-1,-7,n*4+1,6);
+        g.restore();
+      }
+      if(j<2){
+        const px=j===0?0:36,py=rim(px)-9;
+        g.save();g.translate(px,py);g.rotate(-j*.2);g.scale(j===1?.75:1,1);
+        draw('#f5e7d3',ink,1,-15,-8,15,-8,15,8,-15,8);
+        for(const k of [-8,-2,4])draw('#272d39',null,0,k-3,4,k+1,-4,k+5,-4,k+1,4);
+        g.restore();
+      }
+    }
+    g.save();g.translate(x,y);g.scale(w/60,(y-t)/53);g.lineJoin='round';g.lineCap='round';
+    [officer,medic,fire,boxing][hat-6]();
+    g.restore();
+  };
+})();
+
+;
+// Side seams and cuffs authored in the five local views of each source patch.
+// Draw these while the garment is still flat so trim follows knees and ankles.
+;(()=>{
+ const seams=[
+  [[111,104,101,193,196,197],[127,121,112],[165,160,153],[175,178,181],[110,103,101,190,195,197]],
+  [[112,104,98,188,195,201],[126,117,108],[165,157,147],[175,176,178],[111,103,97,189,195,202]]
+ ];
+ const cuffs=[
+  [[94,148,208],[96,148,203],[122,185],[95,147,201],[91,149,207]],
+  [[87,149,213],[92,150,208],[116,182],[83,137,195],[84,149,214]]
+ ];
+ const hem=[
+  [[92,149,207],[95,155,203],[111,190],[94,139,205],[92,150,208]],
+  [[88,149,211],[93,156,209],[111,192],[95,147,210],[88,150,211]]
+ ];
+ globalThis.uniformLegs=function uniformLegs(g,k,j,o){
+   if(o.legs<9||o.legs>12||j<0||j>4)return;
+   const f=k%2, police=o.legs===9, medic=o.legs===10, fire=o.legs===11, ring=o.legs===12;
+   const waist=ring?(f?20:50):(f?36:61), end=ring?(f?103:124):(f?163:168);
+   const drop=Math.max(0,1-(o.wear||0)*.085);
+   const navy='#151e32',shadow='#0c1120',gold='#ffd56c',red='#bd2036';
+   function gradient(a,b,colors){
+     const grad=g.createLinearGradient(a,0,b,0);
+     colors.forEach((c,i)=>grad.addColorStop(i/(colors.length-1),c));return grad
+   }
+   function arc(x,y,u,v,z,w,color,width){
+     g.strokeStyle=color;g.lineWidth=width;
+     g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(u,v,z,w);g.stroke()
+   }
+   function patch(x,y,w,h,r,c){
+     g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);
+     g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();g.fillStyle=c;g.fill()
+   }
+   g.save();
+   g.globalCompositeOperation='source-atop';
+   g.lineCap='butt';
+   const edges=(ring?hem:cuffs)[f][j];
+   const side=j===2;
+   const top=seams[f][j];
+   // Preserve the waist and seams of the supplied cloth. Reduce the relief of
+   // the workwear knee pieces under the pressed trousers.
+   for(let i=1;i<edges.length;i++){
+     const a=edges[i-1],b=edges[i],mid=(a+b)/2;
+     g.save();g.beginPath();g.rect(a,waist-1,b-a,end-waist+1);g.clip();
+     g.globalAlpha=(police?.83:medic?.49:ring?.78:.18)*drop;
+     g.fillStyle=gradient(a,b,fire?['#6e4228','#dbab6d','#eec480','#a0734a','#614227']:
+       ring?['#131421','#262637','#343446','#191926','#070813']:
+       ['#0c1728','#1f3451','#304966','#1c2b45','#0c1629']);
+     g.fillRect(a,waist-1,b-a,end-waist+1);
+     g.restore();
+     if(police){
+       const tilt=i===1?5:-4;
+       arc(mid+tilt,waist+12,mid+1,115,mid-2,end-1,'#0b142949',2.9);
+       arc(mid+tilt-1,waist+12,mid,115,mid-3,end-1,'#c9e2ff40',1.1);
+       g.fillStyle='#102039bb';g.fillRect(a,end,b-a,10);
+     }
+     if(medic||fire){
+       let sy=fire?(f?147:151):(f?143:148);
+       const silver=gradient(a,b,['#676f7d','#dbe7e4','#fffef0','#cad9d8','#728089']);
+       const tape=gradient(a,b,fire?['#90711a','#f7dc3c','#fff667','#efd623','#99822d']:['#066268','#0ebdb7','#51e9e2','#048e94','#17484e']);
+       g.save();g.globalAlpha=drop;
+       for(const [dy,col,width] of [[0,shadow,18],[0,tape,15],[0,silver,7],[-3,'#ffffffe0',.85],[7,'#fffad484',1]]){
+         arc(a,sy+dy,mid,sy+5+dy,b,sy+dy,col,width)
+       }
+       if(fire){g.fillStyle='#282933b3';g.fillRect(a,end,b-a,10)}
+       g.restore()
+     }
+   }
+   // Vertical piping is visible on both sides in front and back views.
+   for(let n=0;n<top.length;n+=3){
+     let [x,c,b]=top.slice(n,n+3);
+     if(ring){
+       const sideX=[[111,188],[123],[152],[178],[111,188]][j][n/3];
+       x=sideX;c=x+(n>0||j===3?4:side?0:-5);b=c+(c-x)*.64;
+     }
+     const y1=ring?end-8:end;
+     function stripe(col,w,off=0){arc(x+off,waist-2,c+off,(waist+y1)/2,b+off,y1,col,w)}
+     g.save();g.globalAlpha=drop;
+     if(police){stripe(shadow,8);stripe('#547eb2',5.6);stripe('#a7d6f5',1.25,-1.45)}
+     if(ring){stripe(gold,14);stripe(red,11);stripe('#ff8075',1.3,-3.5)}
+     if(medic||fire){
+       arc(x,waist,c,76,(c+x)*0.5,96,'#28190f63',1.6);
+       const size=f?(side?28:(j===0||j===4)?16:23):side?32:(j===0||j===4)?22:32;
+       const yy=f?68:88,xx=f?(c+x)/2-size*.5:[[99,179],[110],[153],[168],[97,181]][j][n/3];
+       const flap=fire?'#80512d':'#1e344c',base=fire?'#ab7948':'#273e5b';
+       patch(xx-1,yy+2,size+2,33,3,'#0d132678');
+       patch(xx,yy,size,32,2,base);
+       patch(xx+2,yy+11,size-4,18,2,flap);
+       patch(xx+2,yy+11,size-5,17,2,base);
+       patch(xx,yy,size,10,2,flap);
+       patch(xx+.7,yy+.8,size-1.4,6.8,1.4,fire?'#c7975c':'#385170');
+       patch(xx+size/2-1.3,yy+3,2.6,2.6,1.3,'#171c27');
+       if(medic){
+         patch(xx+size*.5-5,yy+15,10,10,2,'#118f99');
+         g.fillStyle='#e3fffa';g.fillRect(xx+size*.5-1,yy+16.5,2,7);g.fillRect(xx+size*.5-3.5,yy+19,7,2);
+       }
+     }
+     g.restore()
+   }
+   if(ring){
+     // Elastic waist, piping, gold token and a pair of curved satin hems.
+     g.globalAlpha=drop;
+     g.fillStyle=gradient(102,199,['#6f1429','#ea3544','#ca1a31','#721527']);
+     g.fillRect(90,waist-1,128,16);
+     g.fillStyle=gold;g.fillRect(90,waist+12,128,2.7);
+     g.fillStyle='#5a182870';
+     for(let x=92;x<206;x+=4)g.fillRect(x,waist,1,10);
+     if(j===0||j===1){
+       const mid=j===0?150:169;
+       patch(mid-10,waist,20,14,2,gold);patch(mid-8,waist+1,16,11,1,shadow);
+       g.fillStyle=gold;g.beginPath();g.moveTo(mid,waist+2);g.lineTo(mid+5,waist+6);g.lineTo(mid,waist+11);g.lineTo(mid-5,waist+6);g.fill()
+     }
+     for(let i=1;i<edges.length;i++){
+       const a=edges[i-1],b=edges[i],mid=(a+b)*.5;
+       const slope=(j===1||j===3)?((i===1)?4:-4):0;
+       const y=end-(f?15:14.5),h=(j===2?2:6);
+       for(const [dy,col,w] of [[0,'#8c162d',18],[0,red,15.3],[-6,gold,2.6],[5,gold,2.3],[1,'#f35450',1]]){
+         arc(a,y+dy-slope/2,mid,y+dy+h,b,y+dy+slope/2,col,w)
+       }
+     }
+   }
+   g.restore()
+ }
+})();
+
+;
+// Fitted service workwear. Coordinates are local to each 300 x 210 upper-body sprite.
+// Details are part of the cloth before the rig extracts the moving arms.
+globalThis.uniformTop=function uniformTop(g,k,j,o){
+ if(o.top<9||o.top>12)return
+ const f=k%2, police=o.top===9, med=o.top===10, fire=o.top===11, sport=o.top===12
+ const ivory='#faf5df'
+ g.save()
+ g.globalCompositeOperation='source-atop'
+ g.globalAlpha*=1-.065*(o.wear||0)
+ g.lineJoin='round';g.lineCap='round'
+ function path(a){
+  g.beginPath()
+  for(let i=0;i<a.length;i+=2)if(i===0)g.moveTo(a[i],a[i+1]);else g.lineTo(a[i],a[i+1])
+ }
+ function poly(color,...a){path(a);g.closePath();g.fillStyle=color;g.fill()}
+ function line(color,w,...a){path(a);g.strokeStyle=color;g.lineWidth=w;g.stroke()}
+ function dot(x,y,r,color){g.fillStyle=color;g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill()}
+ function badge(x,y,scale,squash,angle,arm=false){
+   g.save();g.translate(x,y);g.rotate(angle);g.scale(scale*squash,scale)
+   poly('#060d1d8f',-9,-6,0,-9,9,-6,8,4,5,9,0,12,-5,9,-8,4)
+   poly('#f2bd49',-8,-7,0,-9,8,-7,7,3,4,7,0,10,-4,7,-7,3)
+   poly(arm?'#233b62':'#c5802a',-6.5,-5.5,0,-7.3,6.5,-5.5,5.5,3,0,8,-5.5,3)
+   line('#ffe399',1.2,-6,-6,0,-8,6,-6)
+   poly('#ffe59a',0,-5,1.6,-1.6,5.5,-1.4,2.4,1.4,3.5,5.2,0,3.2,-3.5,5.2,-2.4,1.4,-5.5,-1.4,-1.6,-1.6)
+   dot(0,0,1.55,arm?'#799abb':'#2c4a70')
+   g.restore()
+ }
+ function pulse(x,y,scale,squash,angle){
+   g.save();g.translate(x,y);g.rotate(angle);g.scale(scale*squash,scale)
+   dot(0,.9,10.8,'#053642a8');dot(0,0,10,ivory);dot(0,0,8.5,'#087273')
+   line('#fffdf3',1.8,-8,0,-4,0,-2,-4.8,1.3,5,3.5,-1.7,4.5,0,8,0)
+   g.restore()
+ }
+ if(sport){
+   // At profile the nearer arm covers most of the lower shirt.
+   if(j===2) {
+     const gap=f?[135,165]:[136,163]
+     g.beginPath();g.rect(0,0,gap[0],210);g.rect(gap[1],0,300-gap[1],210);g.clip()
+   }
+   // Inset side panels, opposing satin piping, and a two-tone bout waistband.
+   const [l,r,h,mid,fw]=[
+    [[109,191,150,150,1],[114,189,150,164,.82],[119,185,149,191,.36],[110,178,149,137,.78],[109,191,150,149,1]],
+    [[112,188,121,150,1],[121,189,121,165,.82],[125,182,122,186,.36],[121,176,122,139,.78],[113,187,122,150,1]]
+   ][f][j]
+   for(const side of [-1,1]){
+     if((j===1&&side===1)||(j===3&&side===-1))continue
+     const x=side<0?l:j===3?r-5:r, n=-side, inset=f?11:9
+     const y=h-(f?37:52),top=x+n*(j===2?2:j===3?15:inset)
+     poly('#151f31dd',top,y,x+n*(j===2?7:18),h-7,x,h,x+n*5,h-27)
+     line('#f7ce78',2,top,y,x+n*(j===2?7:18),h-7)
+   }
+   const b=f?10:13
+   poly('#151d2d',l+1,h-b-2,mid,h-b+1,r-1,h-b-2,r+1,h+3,l-1,h+3)
+   line('#e3ae44',2,l+1,h-b-1,mid,h-b+2,r-1,h-b-1)
+   line('#d5a54d',1.3,l,h-2,mid,h+1,r,h-2)
+   if(j<2){
+     const x=mid,y=h-(f?4:5)
+     poly('#e1b258',x-11*fw,y-5,x+11*fw,y-5,x+10*fw,y+5,x-10*fw,y+5)
+     poly('#282736',x-5*fw,y-3,x-1*fw,y,x-4*fw,y+3,x+5*fw,y,x+1*fw,y)
+   }
+   if(j!==2){
+     const y=(j<2?f?74:87:f?64:72)
+     g.save();g.translate(mid,y);g.transform(fw,j===1?.08:j===3?-.08:0,0,f?.86:1,0,0)
+     // Layered athletic chevrons.
+     poly('#172638e8',-22,-8,0,1,22,-8,19,4,0,15,-19,4)
+     poly('#fbeabc',-22,-11,0,-2,22,-11,21,-5,0,5,-21,-5)
+     poly('#e3ad47',-16,0,0,7,16,0,14,5,0,12,-14,5)
+     g.restore()
+   }
+   g.restore();return
+ }
+ // Torso boundaries, zipper, back/front patch center, shoulder level, lower hem,
+ // then each sleeve center at the shoulder and at the cuff.
+ const [l,r,z,m,u,h,sleeves]=[
+  [[107,193,150,150,58,164,[[102,80,38],[198,219,38]]],
+   [122,195,170,164,58,164,[[110,98,42],[190,211,27]]],
+   [124,199,195,181,59,164,[[149,156,48]]],
+   [112,187,0,140,57,163,[[117,101,24],[186,201,42]]],
+   [106,194,0,150,56,163,[[102,79,37],[198,221,37]]]],
+  [[111,189,152,152,41,140,[[107,83,36],[195,215,36]]],
+   [123,198,175,167,42,140,[[115,101,39],[191,212,28]]],
+   [129,202,198,187,43,139,[[153,157,43]]],
+   [110,185,0,137,45,138,[[117,97,23],[183,202,39]]],
+   [108,192,0,150,44,139,[[105,82,36],[195,217,36]]]]
+ ][f][j]
+ const front=j<2,back=j>2
+ // Sewn reflective tape wraps around the panel. The three grades model the fabric's
+ // dark stitched edge, fluorescent binding, and the retroreflective silver center.
+ function tape(a,w){
+   g.save();g.lineCap="butt"
+   line('#0d1a1e75',w+2,...a)
+   line(fire?'#f9dc31':'#a9decb',w,...a)
+   line(fire?'#edeeda':'#f3f6e7',w*.43,...a)
+   line('#ffffff53',w*.14,...a)
+   g.restore()
+ }
+ g.save()
+ if(j===2){
+   g.beginPath();g.rect(0,0,127,210);g.rect(f?171:170,0,130,210);g.clip()
+ }else if(j===1){
+   path([128,55,190,55,196,100,198,169,117,169,123,112]);g.closePath();g.clip()
+ }else if(j===3){
+   path([113,45,175,45,167,87,182,167,112,167]);g.closePath();g.clip()
+ }
+ const belt=h-(f?8:9)
+ if(police){
+   poly('#0d1420e9',l-1,belt-7,m,belt-5,r+1,belt-7,r+1,belt+7,m,belt+8,l-1,belt+7)
+   line('#60708c',1,l,belt-6,m,belt-4,r,belt-6)
+   for(let x=l+7;x<r-3;x+=24)line('#35485d',3.8,x,belt-6,x,belt+6)
+   if(front){
+     poly('#b4b3a5',z-8,belt-4,z+8,belt-4,z+8,belt+5,z-8,belt+5)
+     poly('#1c2634',z-5,belt-2,z+5,belt-2,z+5,belt+3,z-5,belt+3)
+     line('#dad9cd',1.5,z,belt,z+5,belt)
+   }
+   if(front){
+     const x=j===0?z-23:z-19,y=u+17
+     line('#0e192e',7,x-8,y,x+8,y)
+     line('#ffdf8a',2.9,x-7,y,x+7,y)
+     badge(j===0?175:j===1?(f?185:184):191,u+24,.99,j===1?.68:1,j===1?-.06:0)
+     for(const s of [-1,1]){
+       const x1=z+s*(j===0?17:13)
+       line('#101b32',5,x1,u+5,x1+s*14,u-1)
+       dot(x1,u+5,1.5,'#efd085')
+     }
+   }else if(back){
+     g.save();g.translate(m,u+32);g.scale(j===3?.74:1,1)
+     poly('#0d182ae3',-30,-9,30,-9,30,9,-30,9)
+     line('#52627c',1,-29,-8,29,-8)
+     for(const s of [-1,1])for(let i=0;i<2;i++)line('#b6cde0',2.1,s*12,-2+i*4,s*24,-2+i*4)
+     badge(0,0,.72,1,0)
+     g.restore()
+   }
+ }else{
+   const y=h-(f?19:21),cap=u+(f?38:42)
+   tape([l-1,y-1,m,y+2,r+1,y-1],fire?12:9)
+   tape([l,cap-1,m,cap+2,r,cap-1],fire?10:7)
+   if(front||j===2){
+     const x=j===0?z:j===1?z-1:z-2, slope=j===0?0:j===1?4:7
+     line(fire?'#684327':'#074e56',5,x-slope,u+11,x,cap+1,x+1,h-2)
+     line(fire?'#eed5a6':'#98d8ca',1.2,x-slope-1,u+11,x-1,cap+1,x,h-2)
+     if(fire&&front)for(let i=0;i<3;i++){
+       const bx=x-(i===0?slope*.4:0),by=u+22+i*(f?23:25)
+       line('#47382a',5,bx-6,by,bx+6,by)
+       line('#d8c39e',2,bx-2,by,bx+4,by)
+     }
+     if(med&&front)pulse(j===0?175:j===1?(f?185:184):191,u+22,.93,j===1?.7:1,0)
+     if(front){
+       const x=j===0?z-23:z-19
+       line('#14262bba',5,x-8,u+15,x+8,u+15)
+       line(ivory,2,x-6,u+15,x+6,u+15)
+     }
+   }else{
+     const y1=u+18
+     if(fire){
+       const span=(r-l)*.32
+       for(const side of [-1,1])tape([m+side*span,y1-9,m+side*(span-6),cap-2],9)
+       poly('#423b33',m-15,y1-6,m+15,y1-6,m+15,y1+7,m-15,y1+7)
+       for(let i=-1;i<=1;i++)line('#f5dc79',2,m+7*i-2,y1+3,m+7*i+2,y1-3)
+     }else pulse(m,y1,1.48,j===3?.78:1,0)
+   }
+ }
+ g.restore()
+ // Shoulder patches and cuffs follow the sleeve angle for both source bodies.
+ for(const [a,b,w] of sleeves){
+   if(w<29&&police)continue
+   const x=(y)=>a+(b-a)*(y-u)/(h-u-16)
+   const angle=-Math.atan2(b-a,h-u-16)
+   const ax=x(u+25)+(j===0||j===4?(a<150?3:-3):0),ay=u+25
+   const band=(y,wide)=>{
+    const dx=(w*.47)*Math.cos(angle),dy=(w*.47)*Math.sin(angle)
+    if(w<29){
+      const start=j===1?r+1:l-1
+      tape([start,y+(j===1?0:1),x(y)+(j===1?16:-16),y-4],wide)
+    }else tape([x(y)-dx,y-dy,x(y),y+1.5,x(y)+dx,y+dy],wide)
+   }
+   if(police){
+     badge(ax,ay,1.02,j===0||j===4?.78:1,angle,true)
+     line('#7a98b9',2,ax-6,ay+12,ax,ay+15,ax+6,ay+12)
+   }else{
+     band(h-(f?24:31),fire?10:8)
+     if(fire&&w>28)band(u+23,10)
+     else if(med&&w>28)pulse(ax,ay,.95,j===0||j===4?.78:1,angle)
+   }
+ }
+ g.restore()
+}
+
 // Stand sprites. Atlas rows contain heads, upper bodies with hands and lower bodies.
 globalThis.Wardrobe=(()=>{
 const anchors=[[[150,144,107,193,258],[148,143,111,192,258],[147,136,111,183,258],[144,138,110,190,258],[150,140,108,192,258]],[[151,132,113,189,236],[154,128,125,193,236],[167,128,140,194,236],[151,149,118,190,235],[150,147,112,188,234]],[[150,134,107,193,251],[145,130,111,190,251],[151,125,123,189,251],[146,127,105,187,251],[148,129,106,193,251]],[[150,128,114,185,229],[149,128,119,185,229],[161,125,139,194,228],[152,125,125,189,226],[150,128,114,186,228]],[[150,130,109,191,261],[149,127,110,194,260],[157,119,124,192,260],[150,119,110,189,259],[150,120,110,190,261]],[[150,132,110,190,249],[158,132,118,200,249],[173,129,136,201,248],[154,129,122,199,247],[149,143,111,189,249]],[[151,134,106,196,260],[148,130,112,194,260],[150,127,120,184,260],[149,124,109,192,259],[149,125,106,193,260]],[[150,128,106,193,251],[155,128,118,194,250],[159,130,121,182,250],[152,140,113,190,249],[150,140,107,193,252]],[[150,126,108,192,251],[146,123,111,191,250],[150,119,124,185,250],[151,117,109,188,248],[150,119,110,190,249]],[[149,114,113,187,220],[150,115,117,188,220],[156,117,127,183,221],[151,117,118,185,221],[150,116,116,184,220]],[[150,130,109,191,250],[149,127,114,189,250],[150,121,118,185,249],[149,121,109,185,249],[149,121,109,191,249]],[[150,119,112,188,220],[152,119,121,189,220],[152,119,125,182,221],[152,117,121,188,221],[150,119,113,187,221]],[[150,131,111,189,240],[141,128,109,185,240],[148,122,120,183,239],[149,124,113,186,238],[149,127,109,189,239]],[[150,128,111,188,232],[151,126,122,190,232],[159,126,122,185,232],[154,139,118,184,232],[150,140,113,187,232]],[[150,136,107,193,261],[149,132,115,193,261],[160,128,128,194,260],[153,130,114,192,260],[150,132,107,193,260]],[[151,121,109,192,236],[155,119,117,195,236],[165,120,130,195,236],[155,129,111,188,234],[150,133,109,190,235]]];
@@ -866,15 +1855,19 @@ const rgb=s=>[1,3,5].map(i=>parseInt(s.slice(i,i+2),16))
 const opts=(s)=>[['Original',null],...s.split(' ').map(x=>[x.split('-')[0],'#'+x.split('-')[1]])]
 const dye=opts('Ink-282934 Graphite-545a63 Fog-abb2b1 Ivory-eee0c8 Wheat-b99061 Rust-c96032 Cherry-a52d39 Rose-e3949b Gold-dea538 Olive-858344 Pine-28573e Mint-8ebfa4 Teal-1d8b95 Sky-65a8db Marine-354f83 Indigo-494071 Violet-8964a5 Plum-763956 Cocoa-6b4537 Sand-d8bd88')
 const colors={topColor:dye,legColor:dye,shoeColor:dye,hatColor:dye,bagColor:dye,gloveColor:dye,hairColor:opts('Onyx-241f22 Espresso-472d29 Auburn-823d2b Copper-b6532b Chestnut-84583f Honey-cd9147 Blonde-e2bd78 Platinum-e6d8bd Silver-afa9a8 Snow-ece7db Lavender-86699d Cyan-358c99 Pink-c36588'),skin:opts('Porcelain-ffdbbd Peach-f9bc89 Golden-e4a168 Almond-c58652 Bronze-ab683f Chestnut-894f32 Mocha-693f2b Umber-4a2c23')}
-const limits={wear:4,body:2,head:8,top:9,legs:9,hat:6,shoes:9,gloves:4,glasses:5,bag:9,fabric:8,legFabric:8}
+const limits={taser:2,cuffs:2,wear:4,body:2,head:8,top:13,legs:13,hat:10,shoes:9,gloves:4,glasses:5,bag:9,fabric:8,legFabric:8}
 for(const k in colors)limits[k]=colors[k].length
 function clean(input){
  const out={}
  for(const k in limits){let n=input&&input[k];out[k]=Number.isInteger(n)&&n>=0&&n<limits[k]?n:0}
 
+ // Individual garment levels survive every pose and cached piece.
+ for(const key of ['shirtWear','pantsWear','shoeWear']){
+  if(Number.isInteger(input?.[key]))out[key]=Math.max(0,Math.min(3,input[key]))
+ }
  if(input?.hat==null)out.hat=out.head===0?out.body+1:hatsFor[out.head]
- if(input?.shoes==null)out.shoes=out.legs===8?0:out.legs+1
- if(input?.gloves==null)out.gloves=handsFor[out.top]
+ if(input?.shoes==null)out.shoes=out.legs>=9?[5,7,8,6][out.legs-9]:out.legs===8?0:out.legs+1
+ if(input?.gloves==null)out.gloves=handsFor[out.top]??0
  return out
 }
 const channel=[null,'hairColor','skin','hatColor','topColor','gloveColor','legColor','shoeColor']
@@ -920,28 +1913,33 @@ const range=[[0,160],[160,210],[370,230]]
 function piece(k,j,row,o){
  const [start,h]=range[row], fabric=row===1?o.fabric:row===2?o.legFabric:0
  const values=row===0?[o.hairColor,o.hatColor,o.skin]:row===1?[o.topColor,o.gloveColor,o.skin]:[o.legColor,o.shoeColor,o.skin]
- const key=[k,j,row,o.wear,fabric,...values].join(':')
+ const style=row===1?o.top:row===2?o.legs:0
+ const key=[k,j,row,style,o.wear,o.shirtWear,o.pantsWear,o.shoeWear,fabric,...values].join(':')
  if(cache.has(key))return cache.get(key)
  const {image,mask}=sprites[k],c=create(300,h),g=c.getContext('2d')
  g.drawImage(image,j*300,start,300,h,0,0,300,h)
- if(o.wear||fabric||values.some(Boolean)){
+ if(style>=9||o.wear||o.shirtWear||o.pantsWear||o.shoeWear||fabric||values.some(Boolean)){
  const img=g.getImageData(0,0,300,h),d=img.data
  const palette=channel.map(name=>name&&o[name]?rgb(colors[name][o[name]][1]):null),pat=fabric?pattern(fabric):null
  const norm=[0,[71,70,67,59,49,48,57,57,42,40,104,100,60,62,158,169][k],166, [47,136,0,0,0,0,152,147,0,0,0,0,80,80,56,56][k],
  [51,124,122,122,79,79,77,77,42,42,91,91,64,64,64,64][k],k>=14?149:51,[45,76,160,155,42,43,50,57,94,96,86,86,65,65,145,145][k], [57,138,55,55,83,83,137,137,53,53,87,87,74,75,152,152][k]]
+ if(row===1&&o.top>=9&&!o.topColor)palette[4]=rgb(['#233c61','#198485','#ba894e','#a82938'][o.top-9])
+ if(row===2&&o.legs>=9&&!o.legColor)palette[6]=rgb(['#24344e','#22384a','#b98d58','#2a2939'][o.legs-9])
  for(let y=0;y<h;y++)for(let x=0;x<300;x++){
   let i=(y*300+x)*4
   if(!d[i+3])continue
   let id=mask[(y+start)*1500+j*300+x],color=palette[id]
+  if(row===1&&(k===10||k===11)&&id===4&&d[i]>d[i+1]+20&&d[i+1]>d[i+2]+15){id=2;color=palette[2]}
   if(color){
    const l=.29*d[i]+.58*d[i+1]+.13*d[i+2],n=norm[id]||90
    const p=Math.min(1,Math.pow(l/n,.84)),b=Math.max(0,(l-n)/(265-n))
    for(let a=0;a<3;a++)d[i+a]=color[a]*p+(255-color[a])*b
   }
-  if(o.wear&&(id===4||id===6||id===7)){
+  const level=(id===4?o.shirtWear:id===6?o.pantsWear:id===7?o.shoeWear:0)??o.wear
+  if(level){
     // Position scuffs on the garment, so their placement follows each bone.
     const hash=Math.abs(Math.sin(Math.floor(x/2)*79+Math.floor(y/2)*253.5)*199)
-    const grain=hash-Math.floor(hash),factor=o.wear/3
+    const grain=hash-Math.floor(hash),factor=level/3
     const patch=Math.sin(x*.081+y*.13)*Math.sin(x*.156-y*.03)*.42+.44+grain*.28
     const stain=clamp((patch-.83+factor*.44)*.87,0,.75)
     const wearMark=(Math.sin(y*.72+.14*x+.6*Math.sin(.25*x))>.8&&patch>1.12-factor*.34)
@@ -957,11 +1955,13 @@ function piece(k,j,row,o){
  }
  g.putImageData(img,0,0)
  }
+ if(row===1&&style>=9&&Math.floor(k/2)===(style===12?5:7))uniformTop(g,k,j,o)
+ if(row===2&&style>=9&&Math.floor(k/2)===(style===12?5:7))uniformLegs(g,k,j,o)
  if(cache.size>=90)cache.delete(cache.keys().next().value)
  cache.set(key,c)
  return c
 }
-const hatsFor=[1,0,0,3,0,0,4,5],handsFor=[1,0,0,0,2,0,1,3,0]
+const hatsFor=[1,0,0,3,0,0,4,5],handsFor=[1,0,0,0,2,0,1,3,0,3,3,3,0]
 const baseLooks={hat:0,gloves:0,shoes:0,head:1,top:8,legs:8}
 const rigs=new Map()
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))
@@ -981,25 +1981,93 @@ clip('pistolfire','Sidearm · fire',9,16);clip('pistolreload','Sidearm · reload
 clip('batswing','Bat swing');clip('pipeswing','Pipe swing');clip('slingshot','Slingshot')
 for(const a of ['walk','run'])for(const b of ['punch','kick'])clip(a+b,(a==='walk'?'Walking ':'Running ')+b,12,14)
 clip('strafe','Sidestep',8,9,true);clip('retreat','Retreat',8,9,true)
+clip('pistolwalkreload','Walk and reload',16,16)
+clip('pistolrunreload','Run and reload',16,16)
+for(const prefix of ['','pistol']){
+ const name=prefix?'Sidearm · ':''
+ clip(prefix+'crouch',name+'Lower to crouch',11,38)
+ clip(prefix+'crouchidle',name+'Crouched',12,6,true)
+ clip(prefix+'crouchwalk',name+'Crouch walk',16,24,true)
+ for(const [suffix,label] of [['left','left'],['right','right'],['back','backward']])
+  clip(prefix+'crouchwalk'+suffix,name+'Crouch '+label,16,24,true)
+ clip(prefix+'dive',name+'Dolphin dive and recover',37,30)
+ clip(prefix+'prone',name+'Prone',12,6,true)
+ clip(prefix+'lowdown',name+'Lower to prone',17,30)
+ clip(prefix+'getup',name+'Get up from prone',18,30)
+ clip(prefix+'crawl',name+'Prone crawl',18,22,true)
+ for(const speed of ['walk','run']){
+  for(const [dir,desc] of [['left','left'],['right','right'],['back','backwards']])
+   clip(prefix+speed+dir,name+(speed==='walk'?'Walk ':'Run ')+desc,12,speed==='run'?20:15,true)
+ }
+}
+for(const speed of ['walk','run'])clip(speed+'kick',speed==='walk'?'Walking kick':'Running kick',17,speed==='walk'?28:32)
+const pantry={
+ water:['Bottle of water','drink',1.2],soda:['Can of soda','drink',.95],coffee:['Coffee','drink',.48],slushie:['Slushie','drink',.06],energy_drink:['Energy drink','drink',1.05],
+ sandwich:['Sandwich','eat',.18],chips:['Bag of chips','eat',.22],energy_bar:['Energy bar','eat',.28],hot_dog:['Hot dog','eat',.21],candy_bar:['Candy bar','eat',.3],donut:['Donut','eat',.13],jerky:['Beef jerky','eat',.45]
+}
+const expressions=['auto','neutral','happy','angry','sad','surprised','scared','hurt','sleepy','blink','bite','chew','sip']
+for(const [code,[name,kind]] of Object.entries(pantry))clip('use_'+code,(kind==='eat'?'Eat':'Drink')+' · '+name,17,9)
+const ease=x=>{x=clamp(x,0,1);return x*x*(3-2*x)}
+const rangeEase=(p,a,b)=>ease((p-a)/(b-a))
+function intake(mode,p){
+ const code=mode.startsWith('use_')?mode.slice(4):mode==='eat'?'sandwich':mode==='drink'?'water':''
+ if(!Object.prototype.hasOwnProperty.call(pantry,code))return null
+ const [,kind,tilt]=pantry[code],drink=kind==='drink'
+ const first=rangeEase(p,.115,.315)-rangeEase(p,.4,.518)
+ const second=rangeEase(p,.532,.645)-rangeEase(p,.71,.88)
+ const sip=rangeEase(p,.13,.345)-rangeEase(p,.704,.88)
+ const amount=drink?sip:first+second
+ const hold=rangeEase(p,.012,.18)-rangeEase(p,.82,.987)
+ let face='neutral'
+ if(drink&&p>.29&&p<.74)face='sip'
+ if(!drink&&p>.264&&p<.89)face=first>.93||second>.92?'bite':(Math.cos(p*65)<.3?'chew':'happy')
+ if(p>=.79&&p<.972&&face==='neutral')face='happy'
+ return {code,drink,tilt,amount,hold,face}
+}
+function expressionAt(mode,p,choice,food){
+ if(expressions.includes(choice)&&choice!=='auto')return choice
+ if(food)return food.face
+ if(mode==='idle'&&p>.49&&p<.545)return 'blink'
+ if(mode==='hurt'||mode==='shoved')return p<.8?'hurt':'neutral'
+ if(mode==='victory')return 'happy'
+ if(mode==='surrender')return 'scared'
+ if(mode==='death')return p>.32?'blink':'hurt'
+ if(mode==='defeat')return 'sad'
+ if(mode==='rest')return 'sleepy'
+ if(mode.endsWith('punch')||mode.endsWith('kick')||mode.startsWith('push')||mode==='block')return p>.08&&p<.9?'angry':'neutral'
+ return 'neutral'
+}
+
 function canvas(){return create(336,504)}
 function crop(c,x,y,w,h){let result=create(w,h);result.getContext('2d').drawImage(c,-x,-y);return result}
 function skeleton(o,j){
  let hash=JSON.stringify(o)+j
  if(rigs.has(hash))return rigs.get(hash)
  const f=o.body,h=o.head,hd=(h===0&&(o.hat===(f?2:1))||h===3&&o.hat===3||h===6&&o.hat===4||h===7&&o.hat===5)
- const H=2*(hd?h:([1,1,2,4,4,5,4,1][h]))+f,T=2*(o.top===8?1:o.top)+f,L=2*(o.legs===8?5:o.legs)+f
+ const H=2*(hd?h:([1,1,2,4,4,5,4,1][h]))+f,T=2*(o.top>=9?(o.top===12?5:7):o.top===8?1:o.top)+f,L=2*(o.legs>=9?(o.legs===12?5:7):o.legs===8?5:o.legs)+f
  const [hx,hy]=anchors[H][j],[nx,ny,l,r,m]=anchors[T][j],tw=r-l
  const ox=168-(r+l)*.5,neckX=ox+nx
  let torso=canvas(),head=canvas(),pack=canvas(),flat=canvas()
  let g=head.getContext('2d')
- g.save();g.translate(neckX,179)
  const mult=Math.min(1.06,148/hy)
+ const mouth=faceMouth(H,j),lips=[neckX+(mouth[0]-hx)*mult,179+(mouth[1]-hy)*mult]
+ const faces=new Map()
+ function makeFace(expr){
+   if(faces.has(expr))return faces.get(expr)
+   const head=canvas(),g=head.getContext('2d')
+   g.save();g.translate(neckX,179)
  g.scale(mult,mult);g.translate(-hx,-hy)
  g.save()
  if(!hd&&o.hat)hatClip(g,H,j,o.hat)
- g.drawImage(piece(H,j,0,o),0,0);g.restore()
- if(!hd&&o.hat)wearHat(g,H,j,o.hat,o)
+ const patch=piece(H,j,0,o)
+ g.drawImage(patch,0,0)
+ if(expr!=='neutral')drawExpression(g,H,j,expr,colors.skin[o.skin][1],patch)
+ g.restore()
+ if(o.hat>=6)uniformHat(g,H,j,o.hat,o);else if(!hd&&o.hat)wearHat(g,H,j,o.hat,o)
  drawEyewear(g,H,j,o.glasses);g.restore()
+ if(faces.size>=6)faces.delete(faces.keys().next().value)
+ faces.set(expr,head);return head
+ }
  const skin=colors.skin[o.skin][1]||'#eca05c'
  function lower(i,v){
   let [,,ll,rr,mm]=anchors[i][j],c=canvas(),z=c.getContext('2d')
@@ -1058,6 +2126,7 @@ function skeleton(o,j){
   g.beginPath();g.moveTo(start,211);g.lineTo(end,214);g.lineTo(end+2,293);g.lineTo(start-3,293);g.closePath();g.clip()
   g.drawImage(panel,144,209,46,83,start-4,209,end-start+8,83);g.restore()
  }
+ belt(g,o,j,tw);belt(flat.getContext("2d"),o,j,tw)
  drawBag(g,j,o,{x:168,y:292,neckX,neckY:178,width:tw})
  if(o.bag){
   let z=flat.getContext('2d')
@@ -1107,7 +2176,14 @@ function skeleton(o,j){
   footX=center(434,ax)
   legParts.push({layer,ax,knee:center(371,ax),footX})
  }
- const result={head,torso,legs,flat,arm:upperTex,palm,sx,ex,wx,tw,legParts,neckX,skin}
+ const dyeAt=(px,py)=>{
+   const shade=sleeve.getContext('2d').getImageData(px-13,py-3,26,6).data
+   let r=0,g=0,b=0,n=0
+   for(let k=0;k<shade.length;k+=4)if(shade[k+3]>200){r+=shade[k];g+=shade[k+1];b+=shade[k+2];n++}
+   return n?'rgb('+[r,g,b].map(a=>Math.round(a/n)).join(',')+')':skin
+ }
+ const fore=dyeAt(wx,275),upperShade=dyeAt(sx,219)
+ const result={fore,upperShade,makeFace,lips,torso,legs,flat,arm:upperTex,palm,sx,ex,wx,tw,legParts,neckX,skin}
  if(rigs.size>=12)rigs.delete(rigs.keys().next().value)
  rigs.set(hash,result);return result
 }
@@ -1115,7 +2191,7 @@ function bone(g,img,from,to,a,b,top,btm,w,flip=false){
  const x=to[0]-from[0],y=to[1]-from[1],dx=b[0]-a[0],dy=b[1]-a[1]
  const base=Math.hypot(x,y),length=Math.hypot(dx,dy)
  g.save();g.translate(a[0],a[1]);g.rotate(Math.atan2(-dx,dy));g.scale(flip?-1:1,Math.max(.16,length/base))
- 
+
  const rr=Math.min(17,w*.75,Math.max(1,(base+top+btm)*.35)),y1=-top,y2=base+btm
  g.beginPath();g.moveTo(-w+rr,y1);g.arcTo(w,y1,w,y2,rr);g.arcTo(w,y2,-w,y2,rr);g.arcTo(-w,y2,-w,y1,rr);g.arcTo(-w,y1,w,y1,rr);g.closePath();g.clip();g.rotate(Math.atan2(x,y));g.drawImage(img,-from[0],-from[1]);g.restore()
 }
@@ -1123,20 +2199,390 @@ function transform(g,lean,dx,dy){
  g.translate(168+dx,292+dy);g.rotate(lean);g.translate(-168,-292)
 }
 const pulse=(p,at,w)=>Math.max(0,1-Math.abs(p-at)/w)**2*(3-2*Math.max(0,1-Math.abs(p-at)/w))
-function pose(g,o,j,mode,p){
+// Coordinates are in the same untransformed 336 x 504 space as pose().
+// Call once at each arm's normal draw depth, using the torso's transform.
+function reloadHands(g,R,j,p,near,sn,walk,headX,pass='both'){
+  const u=Math.sin(j*Math.PI/4),v=Math.cos(j*Math.PI/4)
+  function ease(a,b){
+    const t=clamp((p-a)/(b-a),0,1)
+    return t*t*(3-2*t)
+  }
+  const mix=(a,b,t)=>a+(b-a)*t
+  const pull=ease(.015,.265)*(1-ease(.766,.996))
+  const reach=ease(.045,.215)*(1-ease(.745,.952))
+  const drop=ease(.227,.447)*(1-ease(.496,.69))
+  const press=ease(.64,.698)*(1-ease(.698,.77))
+  const bob=walk?3*sn:0
+  const tilt=(-.41*u+.12*near*v)*pull-.09*u*press
+  const gx=168+mix(near*8*v+74*u,near*(j===4?25:12)*v+55*u,pull)
+  const gy=219+bob-4*pull-4*press
+  const gripX=gx-26*Math.sin(tilt),gripY=gy+26*Math.cos(tilt)
+  function arm(s){
+    const off=s!==near,sign=s*v>0
+    const shoulder=[168+s*(R.tw*.5+1)*v,208]
+    const x0=168+s*8*v+u*(off?59:74),y0=219+(off?9:0)+bob
+    const e0=168+s*42*v+(off?18:28)*u
+    const wx=off?mix(x0,mix(gripX,168+s*(j===4?66:28)*v+56*u,drop),reach):gx
+    const wy=off?mix(y0,mix(gripY,287+bob*.3,drop)-press*3,reach):gy
+    const ex=e0+pull*(s*6*v-u*(off?3:16))+drop*(off?(j===4?-12:7*u):0)
+    const ey=246+(off?10*reach+drop*5:3*pull)+bob*.5*pull
+    const elbow=[ex,ey],wrist=[wx,wy]
+    g.save()
+    if(pull>0){
+      g.save()
+      g.globalAlpha*=pull
+      g.lineCap='round'
+      for(const [a,b,color,width] of [[shoulder,elbow,R.upperShade,20],[elbow,wrist,R.fore,17]]){
+        g.strokeStyle=color;g.lineWidth=width
+        g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke()
+      }
+      g.restore()
+    }
+    bone(g,R.arm,[R.sx,211],[R.ex,257],shoulder,elbow,19,9,23,sign)
+    bone(g,R.arm,[R.ex,257],[R.wx,293],elbow,wrist,10,-4,23,sign)
+    g.translate(wx,wy)
+    if(!off){
+      g.save();g.rotate(tilt);drawToy(g,'pistol',j,p);g.restore()
+    }else if(p>.19&&p<.726){
+      // The insert follows the supporting palm. Its tip is hidden by the gun hand at seating.
+      g.save()
+      g.rotate(tilt+(j===4?-.19:.18*u-.22*s*v)*drop)
+      g.globalAlpha*=ease(.19,.237)*(1-ease(.676,.726))
+      const metal=g.createLinearGradient(-7,0,7,0)
+      metal.addColorStop(0,'#24384b');metal.addColorStop(.57,'#55728b');metal.addColorStop(1,'#18273a')
+      g.fillStyle=metal;g.strokeStyle='#1b2530';g.lineWidth=1.8
+      g.fillRect(-6.5,-35,13,40);g.strokeRect(-6.5,-35,13,40)
+      g.fillStyle='#ec952b';g.fillRect(-5.8,-34,11.6,4)
+      g.fillStyle='#69e3df';g.fillRect(-5.8,-27,11.6,3)
+      g.restore()
+    }
+    // Interpolating the grip angle avoids an atan2 wrap as the palm crosses the elbow.
+    const start=clamp(Math.atan2(e0-x0,y0-246),-1.4,1.4)
+    g.rotate(off?mix(start,tilt-.72*u+.68*s*v,reach):start+tilt*.45)
+    g.scale(sign?-1:1,1)
+    g.drawImage(R.palm,-21,-20)
+    g.restore()
+  }
+  if(pass!=='near')arm(-near)
+  if(pass!=='far')arm(near)
+}
+
+// Root translation belongs to the collision controller. Poses below are local to its feet.
+"use strict";
+const strideLength = 184;
+function lowStep(cycle, side) {
+    // There are two short double-support periods. The planted foot travels
+    // backward at exactly the rate the actor travels forward in the world.
+    const stance = .54, t = ((cycle + (side > 0 ? .5 : 0) + .02) % 1 + 1) % 1;
+    if (t <= stance)
+        return { offset: strideLength * (stance / 2 - t), lift: 0, planted: true };
+    const r = (t - stance) / (1 - stance), b = Math.sin(Math.PI * r);
+    // Match the velocity of the planted foot on both sides of the handoff.
+    return { offset: strideLength * (stance / 2 - t + r * r * (3 - 2 * r)), lift: 20 * b * b, planted: false };
+}
+function lowRoot(face, cycle, moving, depth) {
+    const a = face * Math.PI / 4, u = Math.sin(a), v = Math.cos(a);
+    const wave = Math.sin(Math.PI * 2 * cycle);
+    return { x: (-27 * u + (moving ? 4 * wave * v : 0)) * depth,
+        y: (61 + 3 * Math.abs(v) + (moving ? 3.4 * Math.cos(Math.PI * 4 * cycle) : 1.35 * wave)) * depth };
+}
+function lowJoints(q, s, j, travel, gait, moving, depth, dx, dy) {
+    const a = j * Math.PI / 4, u = Math.sin(a), v = Math.cos(a);
+    const b = travel * Math.PI / 4, m = Math.hypot(Math.sin(b), 2 * Math.cos(b));
+    const tx = Math.sin(b) / m, tz = 2 * Math.cos(b) / m;
+    const step = lowStep(gait, s);
+    const sideStep = Math.abs(Math.sin(b - a));
+    const inc = moving ? step.offset * (1 - .34 * sideStep) : 0, lift = moving ? step.lift : 0;
+    const forward = s * (j === 3 ? 1 : -1);
+    const stagger = (moving ? 4 + 12 * sideStep : 23) * Math.pow(u, 7) * depth;
+    const spread = depth * s * (5 + (3 + (moving ? 4 * sideStep : 0)) * Math.abs(v));
+    const shoeX = q.footX + spread + forward * stagger + tx * inc;
+    const shoeY = 439 + tz * inc * .5 - lift + (s * 1.6 * v + forward * 5 * u) * depth;
+    const hip = [q.ax + dx, 305 + dy + s * 3 * u * depth];
+    const ankle = [shoeX, shoeY];
+    // Solve in a shallow sagittal plane. Project the outward knee axis only
+    // after bending, so the front and rear rows keep separate kneecaps.
+    const fore = (shoeX - hip[0]) * u + (tz * inc + forward * 8 * depth) * v;
+    const drop = Math.max(18, 134 - dy - lift);
+    const span = Math.max(1, Math.hypot(fore, drop));
+    const flex = Math.sqrt(Math.max(0, 67 * 67 - Math.min(67, span * .5) ** 2));
+    const push = flex * drop / span, up = flex * fore / span;
+    const bow = depth * (Math.abs(v) * s * (j === 0 || j === 4 ? 21 : 13) + u * 3);
+    const knee = [(ankle[0] + hip[0]) * .5 + push * u + bow + (q.knee - (q.ax + q.footX) / 2) * (1 - depth),
+        (hip[1] + 439 - lift) * .5 - up + .5 * tz * inc * .5 + v * push * .24 - 2 * depth];
+    return { hip, knee, ankle, lift, planted: !moving || step.planted };
+}
+// The source images already contain finished pants, wear masks and footwear.
+// Draw them between anchors with rounded joins and a separate rigid shoe.
+function paintBentLeg(g, q, hip, knee, ankle, roll, sideView, back, far, depth) {
+    const art = q.layer, w = sideView ? 26 : 24;
+    function section(A, B, srcX, srcY, endX, endY, thigh) {
+        const x = B[0] - A[0], y = B[1] - A[1], len = Math.max(.1, Math.hypot(x, y));
+        const dx = endX - srcX, dy = endY - srcY, axis = Math.hypot(dx, dy);
+        const t = thigh ? 12 : 14, bot = thigh ? 15 : 6;
+        g.save();
+        g.translate(...A);
+        g.rotate(Math.atan2(-x, y));
+        g.beginPath();
+        g.roundRect(-w, -t, w * 2, len + t + bot, Math.min(19, (len + t + bot) / 2));
+        g.clip();
+        // Preserve the widths of fabric folds as the leg turns toward the viewer.
+        const sy = (len + t + bot) / (axis + (thigh ? 22 : 20));
+        g.translate(0, -t);
+        g.scale(1, sy);
+        g.translate(0, thigh ? 10 : 13);
+        g.rotate(Math.atan2(dx, dy));
+        g.drawImage(art, 0, 0, 336, thigh ? 405 : 431, -srcX, -srcY, 336, thigh ? 405 : 431);
+        g.restore();
+    }
+    function roundedCap(P, cx, cy, r) {
+        g.save();
+        g.translate(...P);
+        g.beginPath();
+        g.ellipse(0, 0, r, r * .92, 0, 0, Math.PI * 2);
+        g.clip();
+        g.drawImage(art, cx - 14, cy - 15, 28, 30, -r, -r, r * 2, r * 2);
+        g.restore();
+    }
+    const thigh = () => section(hip, knee, q.ax, 305, q.knee, 372, true);
+    const shin = () => section(knee, ankle, q.knee, 372, q.footX, 439, false);
+    if (back) {
+        thigh();
+        shin();
+    }
+    else {
+        shin();
+        thigh();
+    }
+    // A rounded piece of the same fabric closes the inside seam at deep flexion.
+    roundedCap(knee, q.knee, 373, (sideView ? 20 : 18) * (.75 + .25 * depth));
+    // Fill the trouser cuff at the ankle before the shoe is drawn, without
+    // shearing the shoe to match the shin's rotation.
+    roundedCap([ankle[0], ankle[1] - 7], q.footX, 416, sideView ? 18 : 17);
+    g.save();
+    g.translate(...ankle);
+    g.rotate(roll);
+    g.drawImage(art, q.footX - 68, 430, 136, 59, -68, -9, 136, 59);
+    g.restore();
+}
+
+// The room controller owns root translation. Joint keys remain local to the feet.
+// Each sample gives phase, pelvis height, forward pitch, pelvic shift, then 
+// forward distance and elevation for knee, ankle, elbow and wrist respectively.
+const diveKeys8=[
+ [0,    182,0,     0,  0,102,  0,35,  0,122,  0, 84],
+ [.055, 154,.24, -13, 29, 96,  0,35,-12,115,-32, 80],
+ [.112, 113,.54, -25, 48, 92,  0,35,-13,146,-49,122],
+ [.153, 132,.66,  -9, 39, 74, -9,35, 55,157, 73,122],
+ [.192, 168,.86,   0,  2, 90,-41,40,100,190,136,179],
+ [.248, 197,1.09,  0,-39,127,-95,95,124,229,166,240],
+ [.313, 203,1.33,  0,-67,164,-128,157,134,227,175,240],
+ [.382, 177,1.54,  0,-73,166,-137,194,133,182,177,185],
+ [.440, 119,1.70,  0,-74,130,-130,170,132,102,175,93],
+ [.491,  64,1.72,  0,-73, 76,-124,128,123,47,157,17],
+ [.529,  33,1.52,  0,-73, 29,-125, 83,103,21,143,17],
+ [.565,  42,1.45,  0,-75, 30,-135, 45, 99,26,139,17],
+ [.600,  36,1.476, 0,-76, 30,-139, 36, 96,22,136,17],
+ [.659,  36,1.476, 0,-76, 30,-139, 36, 96,22,136,17],
+ [.727,  49,1.22, -6,-63, 28,-125, 36, 81,44,114,17],
+ [.783,  85,1.01,-12,-27, 24, -91, 36, 62,84, 91,46],
+ [.835, 108,.78, -20, 14, 48, -42, 36, 43,119,82,91],
+ [.885, 120,.52, -22, 45, 82,  -8, 35, 29,135,48,99],
+ [.950, 168,.14,  -8, 23, 94,   0, 35,  9,127,15,89],
+ [1,    182,0,     0,  0,102,   0, 35,  0,122, 0,84]
+]
+function divePose(g,R,j,p,expr,armed,breath,crawl=null){
+ const a=j*Math.PI/4,u=Math.sin(a),v=Math.cos(a),side=Math.abs(v),near=j===3?1:-1
+ const keys=diveKeys8
+ let i=1;while(i<keys.length-1&&p>keys[i][0])i++
+ const A=keys[i-1],B=keys[i],C=keys[Math.max(0,i-2)],D=keys[Math.min(keys.length-1,i+1)]
+ const dt=B[0]-A[0],k=clamp((p-A[0])/dt,0,1)
+ // Time-weighted monotone tangents prevent overshoot below the ground plane.
+ function slope(a,b,c,n){
+    if(a===b||b===c)return 0
+    const h=b[0]-a[0],l=c[0]-b[0],x=(b[n]-a[n])/h,y=(c[n]-b[n])/l
+    return x*y>0?3*(h+l)/((h+2*l)/x+(2*h+l)/y):0
+ }
+ const at=n=>A[n]+(B[n]-A[n])*ease(k)+dt*k*(1-k)*((1-k)*slope(C,A,B,n)-k*slope(A,B,D,n))
+ const mix=(x,y,t)=>x+(y-x)*t
+ const band=(a,b,c,d)=>rangeEase(p,a,b)-rangeEase(p,c,d)
+ const fold=band(.09,.36,.698,.946),speed=band(.15,.304,.44,.565),reach=band(.11,.32,.73,.953)
+ const set=band(.016,.107,.881,.995),recover=band(.67,.795,.814,.899),plant=band(.46,.527,.725,.854)
+ const wave=crawl==null?0:Math.sin(crawl*Math.PI*2)
+ const pull=crawl==null?0:Math.cos(crawl*Math.PI*2)
+ const h=at(1)+breath*1.6+pull*pull*4,angle=at(2)-breath*.022-.028*wave*wave,center=at(3)+3*wave
+ function drawStroke(point,advance,raise=0){
+  const d=project(advance,raise),z=project(0,0)
+  point[0]+=d[0]-z[0];point[1]+=d[1]-z[1]
+ }
+ const depth=.32+.29*fold
+ const project=(f,z)=>[168+u*f,474-z+depth*v*f]
+ const pelvis=project(center,h)
+ const forward=Math.sin(angle),rise=Math.cos(angle)
+ const fx=u*forward,fy=rise-depth*v*forward
+ const roll=side>.999?0:Math.atan2(fx,fy)
+ const c=Math.cos(roll),s=Math.sin(roll)
+ const axialScale=side>.999?fy:Math.hypot(fx,fy)
+ const spine=(x,y)=>[pelvis[0]+c*x-s*y*axialScale,pelvis[1]+s*x+c*y*axialScale]
+ const collar=spine(R.neckX-168,-114)
+ function torso(){
+   if(Math.abs(axialScale)<.005)return
+   g.save();g.translate(...pelvis);g.rotate(roll);g.scale(1,axialScale);g.translate(-168,-292)
+   g.save();g.beginPath();g.ellipse(168,294,R.tw*.49,20,0,0,6.29);g.clip()
+   g.drawImage(R.legs,75,281,190,38,75,281,190,38);g.restore()
+   g.drawImage(R.torso,0,0);g.restore()
+ }
+ function head(){
+   const brace=band(.432,.522,.536,.599)
+   g.save()
+   g.translate(collar[0],collar[1]+Math.max(v,0)*fold*34+8*brace)
+   g.rotate(u*(angle*.37+.19*brace-.075*plant));g.scale(1,1-(.075+side*.14)*fold)
+   g.translate(-R.neckX,-178);g.drawImage(R.makeFace(p>.477&&p<.553&&expr==='neutral'?'blink':expr),0,0);g.restore()
+ }
+ function leg(which){
+   const q=R.legParts[which<0?0:1],adj=which*near
+   const lift=band(.172,.31,.425,.55)
+   const bend=band(.011,.111,.128,.191)+band(.82,.889,.899,.995)
+   const knee=project(at(4)+adj*(6*speed+15*recover+3*bend),at(5)+adj*(10*speed+10*recover+4*bend)+7*plant)
+   const ankle=project(at(6)+adj*(7*speed+24*recover-12*bend),at(7)+adj*(19*lift+8*band(.46,.51,.514,.58))+16*plant*u)
+   if(crawl!=null){
+    const beat=lowStep(crawl,-which)
+    const tuck=(beat.offset+51)/102
+    drawStroke(knee,tuck*52,3+beat.lift*.32)
+    drawStroke(ankle,beat.offset*.58+17,beat.lift*.53)
+    knee[0]+=which*tuck*28*side;knee[1]+=adj*7*tuck
+   }
+   const hip=project(center,h-13+13*fold)
+   hip[0]+=q.ax-168
+   knee[0]+=mix(q.knee-168,which*(R.tw*.246+4)*side,set)+which*side*(11*bend+6*recover)
+   ankle[0]+=q.footX-168+which*side*(6*set+12*fold)
+   hip[1]+=adj*5*u*set;knee[1]+=adj*8*u*set;ankle[1]+=adj*6*u*set
+   const toe=band(.145,.34,.72,.91)
+   const pitch=u*(1.11*toe+.24*speed+.20*recover)-which*Math.max(0,v)**3*fold*.86
+   g.save()
+   bone(g,q.layer,[q.ax,305],[q.knee,372],hip,knee,13,13,j===2?38:34)
+   bone(g,q.layer,[q.knee,372],[q.footX,439],knee,ankle,15,8,j===2?38:34)
+   if(j===0)ankle[1]-=fold*6
+   g.translate(...ankle);g.rotate(pitch);g.scale(1,1-.25*fold*side);g.drawImage(q.layer,q.footX-71,431,142,51,-71,-8,142,51)
+   g.restore()
+ }
+ function arm(which){
+   const other=which!==near,sign=which*v>0
+   const lateral=which*(j===3?mix(v,-v,reach):v)
+   const shoulder=spine(lateral*(R.tw*.5+1),-84)
+   shoulder[1]+=which*near*reach*u*11
+   const w=project(at(10)-(other?8:0)*reach,at(11)+(other?8:-3)*speed)
+   const e=project(at(8)-(other?9:0)*reach,at(9)+(other?6:-4)*speed)
+   const spread=armed?47:73+12*plant
+   const stretch=band(.18,.27,.66,.78)
+   const outward=armed?24:1
+   e[0]+=lateral*(59+7*reach)+u*stretch*(other?20:27)
+   e[1]+=u*stretch*(other?-8:7)-Math.max(0,-v)*reach*13
+   w[0]+=lateral*mix(67,spread+outward,reach)+u*stretch*((other?19:39)+11*plant)
+   w[1]+=reach*(Math.max(0,v)*(12-16*band(.43,.477,.512,.551))-Math.max(0,-v)*48)
+   w[1]+=which*near*u*(9*reach-5*plant)
+   e[1]+=which*near*u*(12*reach-4*plant)
+   if(j===1&&!other){
+    e[1]+=17*stretch
+    w[1]+=22*stretch
+   }
+   if(crawl!=null){
+    const beat=lowStep(crawl,which)
+    const reachDist=beat.offset*(128/184)
+    drawStroke(e,.73*reachDist-8,.52*beat.lift)
+    drawStroke(w,reachDist-9-(j===0?14:0),.61*beat.lift+(j===0?6:0))
+   }
+   if(armed){
+    const ready=1-band(.038,.242,.754,.972)
+    const w0=spine(which*8*v+u*(other?59:74),-73+(other?9:0))
+    const e0=spine(which*42*v+u*(other?18:28),-46)
+    for(let n=0;n<2;n++){w[n]=mix(w[n],w0[n],ready);e[n]=mix(e[n],e0[n],ready)}
+   }
+   g.save();g.lineCap='round'
+   for(const [x,y,c,d] of [[shoulder,e,R.upperShade,21],[e,w,R.fore,18]]){
+     g.strokeStyle=c;g.lineWidth=d;g.beginPath();g.moveTo(...x);g.lineTo(...y);g.stroke()
+   }
+   bone(g,R.arm,[R.sx,211],[R.ex,257],shoulder,e,19,9,23,sign)
+   bone(g,R.arm,[R.ex,257],[R.wx,293],e,w,10,-2,23,sign)
+   g.translate(...w)
+   if(armed&&!other){g.save();g.rotate(.13*u*speed);drawToy(g,'pistol',j,p);g.restore()}
+   const hand=clamp(Math.atan2(e[0]-w[0],Math.max(7,w[1]-e[1])),-1.5,1.5)
+   g.rotate(hand);g.scale(sign?-1:1,1);g.drawImage(R.palm,-21,-20);g.restore()
+ }
+ leg(-near);leg(near)
+ if(j!==0)arm(-near)
+ torso()
+ if(j>=3)arm(near)
+ head()
+ if(j===0)arm(-near)
+ if(j<3)arm(near)
+}
+
+function pose(g,o,j,mode,p,expression,movement=null){
+ const food=intake(mode,p),expr=expressionAt(mode,p,expression,food)
  const R=skeleton(o,j),a=j*Math.PI/4,u=Math.sin(a),v=Math.cos(a)
- const run=mode.includes('run'),walk=run||mode.includes('walk')||mode==='strafe'||mode==='retreat'
+ const low=mode.includes('crouch')
+ const depth=clamp(movement?.low??(low?(mode.endsWith('crouch')?ease(p):1):0),0,1)
+ const reloading=mode.startsWith("pistol")&&mode.endsWith("reload")
+ const run=mode.includes('run'),walk=run||mode.includes('walk')||mode==='strafe'||mode==='retreat'||!!movement?.moving
  const ready=mode.startsWith('pistol'),fist=mode.endsWith('punch'),kick=mode.endsWith('kick')
  const swing=mode==='batswing'||mode==='pipeswing',sling=mode==='slingshot'
- const fall=mode==='death',idle=mode==='idle',stand=mode==='stand'
- const e=gesturePose(mode,p,j,-1),theta=p*tau*(walk&&(kick||fist)?1.5:1),t=Math.cos(theta),sn=Math.sin(theta)
+ const fall=mode==='death',idle=mode==='idle'&&!depth,stand=mode==='stand'&&!depth
+ if(mode.endsWith('crawl'))return divePose(g,R,j,.615,expr,ready,0,p)
+ if(mode.endsWith('lowdown')||mode.endsWith('getup')){
+   const k=mode.endsWith('getup')?1-p:p
+   if(k<=.00001)return pose(g,o,j,depth?(ready?'pistolcrouchidle':'crouchidle'):(ready?'pistolhold':'stand'),0,expression,{low:depth,gait:0,moving:false})
+   const start=1-.12*depth
+   return divePose(g,R,j,start+(.615-start)*ease(k),expr,ready,0)
+ }
+ if(mode.endsWith('dive')||mode.endsWith('prone')){
+  const prone=mode.endsWith('prone')
+  if(!prone&&movement?.low>0&&p<.105){
+   const down=clamp(movement.low,0,1)
+   const enter=p/.105
+   return pose(g,o,j,ready?'pistolcrouchidle':'crouchidle',0,expression,{low:down+(1-down)*ease(enter),gait:0,moving:false})
+  }
+  if(!prone&&(p===0||p===1))return pose(g,o,j,ready?'pistolhold':'stand',0,expression)
+  return divePose(g,R,j,prone?.615:p,expr,ready,prone?Math.sin(p*tau):0)
+ }
+ const lead=movement?.lead===5?1:-1
+ const speed=clamp(movement?.run??(run?1:0),0,1)
+ const gait=movement?.gait??(p*(walk&&reloading&&run?2:walk&&fist?1.5:1))
+ const e=food?null:gesturePose(mode,p,j,-1),theta=gait*tau,t=Math.cos(theta),sn=Math.sin(theta)
+ // Project the actual ground direction independently of the shoulder row.
+ const row=movement?.travel??(j+(mode.endsWith('left')?2:mode.endsWith('right')?-2:mode.endsWith('back')?4:0))
+ const rad=row*Math.PI/4
+ const travelX=Math.sin(rad),travelY=Math.cos(rad)
+ const movingKick=kick&&walk
+ const chamber=rangeEase(p,.025,.34)-rangeEase(p,.72,.99)
+ const extend=rangeEase(p,.27,.49)-rangeEase(p,.53,.78)
+ const air=movingKick?Math.sin(Math.PI*clamp((p-.085)/.80,0,1))**1.4:0
+
  const thrust=pulse(p,.5,.31),recoil=pulse(p,.25,.2),wind=pulse(p,.24,.22),rise=pulse(p,.41,.29)
  const drop=fall?Math.min(1,p*1.6)**2:0
- const sideway=mode==='strafe',fw=sideway?v:mode==='retreat'?-u:u
- let sway=walk?4*sn*v:0,dip=e?e.dip:walk?(run?-4:1)+(run?8:4)*Math.cos(2*theta):idle||ready?1.9*Math.cos(theta):0
- let lean=e?e.lean:walk?(run?.105:.027)*u:0,head=e?e.head:0
+ const sideway=mode==='strafe',fw=sideway&&!movement?v:mode==='retreat'&&!movement?-u:travelX
+ let sway=walk?4*sn*v:0,dip=e?e.dip:walk?1-5*speed+(4+4*speed)*Math.cos(2*theta):idle||ready||low?1.9*Math.cos(theta):0
+ let lean=e?e.lean:walk?(.027+.078*speed)*travelX:0,head=e?e.head:0
+ if(food){
+  const a=food.amount
+  const lift=food.drink?-.12: .07
+  head=u*lift*a+v*.045*(food.drink?-1:1)*a
+  dip=(food.drink?-1:4)*a+(food.drink?0:1.3*food.hold*Math.sin(p*49))
+  lean=u*lift*.47*a
+ }
  if(fist||swing)lean+=u*(.13*thrust-.12*wind)
- if(kick)lean-=.18*u*thrust
+ if(kick)lean-=u*(.095*chamber+.135*extend)
+ if(movingKick){
+   dip=Math.max(-18,dip-(15+8*speed)*air)
+   sway-=u*6*extend
+ }
+ if(depth){
+   const root=lowRoot(j,gait,walk,depth)
+   sway=sway*(1-depth)+root.x
+   dip=dip*(1-depth)+root.y
+   lean+=u*(ready?.29:.395)*depth
+   head-=u*(ready?.265:.34)*depth
+ }
  if(ready&&mode==='pistolfire')lean-=.08*u*recoil
  if(fall){dip=31*Math.sin(drop*Math.PI);lean=-.21*Math.sin(drop*Math.PI)}
  g.save()
@@ -1146,7 +2592,7 @@ function pose(g,o,j,mode,p){
  function doHead(){
    g.save();transform(g,lean,sway,dip)
    g.translate(R.neckX,178);g.rotate(head);g.translate(-R.neckX,-178)
-   g.drawImage(R.head,0,0);g.restore()
+   g.drawImage(R.makeFace(expr),0,0);g.restore()
  }
  if(stand||idle){
    g.drawImage(R.legs,0,0)
@@ -1158,17 +2604,63 @@ function pose(g,o,j,mode,p){
  function leg(s){
    const q=R.legParts[s===-1?0:1],h=R.tw*.25
    let stride=walk?(s===-1?1:-1)*(s*sn>0?t:Math.asin(t)*2/Math.PI):0, lift=walk?Math.max(0,s*sn):0
-   let hip=[168+s*h*Math.abs(v)+sway,305+dip],dx=fw*stride*(run?65:45),dz=(sideway?-u:v)*stride*(run?11:9)
-   let ankle=[q.footX+dx,439+dz-lift*(run?51:22)],bend=lift*(run?36:17)+Math.max(0,dip)*.67
+   const lateral=walk?Math.abs(Math.sin(rad-a)):0
+   // A planted boot travels linearly under the hips. Only the returning foot lifts.
+   const span=(45+20*speed)*(1-.30*depth)*(1-.25*lateral)
+   if(walk&&movement?.distanceDriven){
+     // Shorter ground contact at sprint speed, with an airborne return.
+     const cycle=(340+240*speed)*(1-.28*depth)
+     const contact=2*span/cycle
+     const local=((gait+(s===1?.5:0)-.25+1.5)%1)-.5
+     if(Math.abs(local)<=contact*.5){stride=-2*local/contact;lift=0}
+     else{
+       const r=(local-contact*.5+1)%1/(1-contact)
+       stride=-Math.cos(r*Math.PI);lift=Math.sin(r*Math.PI)
+     }
+   }
+   const sideStep=(sideway&&!movement?-u:travelY)
+   let hip=[168+s*h*Math.abs(v)+sway,305+dip],dx=fw*stride*span,dz=sideStep*stride*span*.50
+   let ankle=[q.footX+dx,439+dz-lift*(22+29*speed)*(1-.33*depth)],bend=lift*(17+19*speed)+Math.max(0,dip)*.67
+   if(depth){
+     ankle[0]-=s*u*18*depth
+     ankle[1]-=s*v*6*depth
+   }
    let knee=[(hip[0]+ankle[0])/2+bend*u+(q.knee-(q.ax+q.footX)/2)*.55+s*dip*.34*Math.abs(v),(hip[1]+ankle[1])/2-bend*.2]
    let pitch=(walk?lift*.35:0)*u
-   if(kick&&s===-1){
-    let r=rise*.62+thrust*.38
-    knee=[knee[0]+u*r*56+v*10*r,knee[1]-r*89]
-    ankle=[ankle[0]*(1-thrust)+(168+111*u-12*v)*thrust,ankle[1]-thrust*139-28*rise]
-    pitch=-thrust*.55*u
+   if(depth){
+    knee[0]+=depth*(u*12+s*Math.abs(v)*6)
+    knee[1]-=depth*(12+9*s+7*lift)
+   }
+   if(depth){
+    const joint=lowJoints(q,s,j,row,gait,walk,depth,sway,dip)
+    const blend=walk?rangeEase(depth,0,.82):1
+    hip=joint.hip
+    for(let axis=0;axis<2;axis++){
+      knee[axis]+=(joint.knee[axis]-knee[axis])*blend
+      ankle[axis]+=(joint.ankle[axis]-ankle[axis])*blend
+    }
+    pitch+=(joint.lift*.008*travelX-pitch)*blend
+   }
+   if(kick){
+    const lerp=(x,y,w)=>x+(y-x)*w
+    if(s===lead){
+     const h0=hip[1]
+     knee=[lerp(knee[0],hip[0]+u*(54+12*extend)+s*5*v,chamber),lerp(knee[1],h0-13-15*extend+v*15,chamber)]
+     ankle=[lerp(ankle[0],hip[0]+u*(26+109*extend)+6*s*v,chamber),lerp(ankle[1],h0+44-82*extend+v*(10+23*extend),chamber)]
+     pitch=lerp(pitch,u*(.36-.98*extend),chamber)
+    }else if(movingKick){
+     // The trailing leg tucks under the body during the travelling kick.
+     const pull=air
+     ankle=[lerp(ankle[0],hip[0]-64*travelX,pull),lerp(ankle[1],hip[1]+80-19*speed-15*travelY,pull)]
+     knee=[lerp(knee[0],hip[0]+10*u-4*travelX,pull),lerp(knee[1],hip[1]+58-12*speed,pull)]
+     pitch=lerp(pitch,.82*travelX,pull)
+    }
    }
    g.save()
+   if(depth>0&&!kick){
+     paintBentLeg(g,q,hip,knee,ankle,pitch,j===2,j>=3,s!==(j===3?1:-1),depth)
+     g.restore();return
+   }
    const off=s===1&&j===2
    if(off)g.globalAlpha=.99
    bone(g,q.layer,[q.ax,305],[q.knee,372],hip,knee,8,12,j===2?39:33)
@@ -1176,13 +2668,21 @@ function pose(g,o,j,mode,p){
    g.translate(...ankle);g.rotate(pitch)
    g.drawImage(q.layer,q.footX-71,431,142,51,-71,-8,142,51);g.restore()
  }
- if(!idle&&!stand&&!walk&&!kick&&dip<4&&!fall)g.drawImage(R.legs,0,0)
+ if(!idle&&!stand&&!walk&&!kick&&dip<4&&!fall&&depth<=0)g.drawImage(R.legs,0,0)
  else if(!idle&&!stand){
+   if(depth){
+    g.save();g.translate(sway,dip);g.beginPath();g.ellipse(168,303,R.tw*.51,23,0,0,6.29);g.clip();g.drawImage(R.legs,0,0);g.restore()
+   }
    if(j===3||j===4){leg(-1);leg(1)}else{leg(1);leg(-1)}
    g.save();g.beginPath();g.ellipse(168+sway,296+dip,R.tw*.49,18,0,0,6.29);g.clip();g.drawImage(R.legs,65,281,205,34,65+sway,281+dip,205,34);g.restore()
  }
  const near=j===3?1:-1
  function arm(s){
+   if(reloading){
+     g.save();transform(g,lean,sway,dip)
+     reloadHands(g,R,j,p,near,sn,walk,R.neckX,s===near?'near':'far')
+     g.restore();return
+   }
    let fwd=s===near?-1:1,other=(s!==near)
    const shoulder=[168+s*(R.tw*.5+1)*v,208]
    let wx=168+s*67*v,wy=308,ex=168+s*59*v,ey=260
@@ -1198,6 +2698,10 @@ function pose(g,o,j,mode,p){
      let move=gesturePose(mode,p,j,s);[ex,ey,wx,wy]=move.arm;item=move.prop
      if(item==='bottle')propAngle=-.9*u*Math.sin(p*Math.PI)
    }
+   if(depth&&!ready){
+     ex+=(168+s*58*v+2*u-ex)*depth;ey+=(252-ey)*depth
+     wx+=(168+s*40*v+56*u-wx)*depth;wy+=(253+(other?12:0)-wy)*depth
+   }
    if(fist||kick||swing||sling){
      let push=thrust*(other?.25:1),guard=Math.min(1,rise+thrust)
      if(!other&&(swing||sling))item=sling?'sling':mode==='batswing'?'bat':'pipe'
@@ -1205,7 +2709,13 @@ function pose(g,o,j,mode,p){
      ey-=guard*(other?16:40)
      wx+=(168+s*27*v+101*u-wx)*push-wind*55*u
      wy-=guard*(other?65:102)
-     if(kick){wx-=u*push*109;wy+=26*guard}
+     if(kick){
+       const b=chamber
+       ex+=(168+s*52*v+(other?-30:10)*u-ex)*b
+       ey+=(252-ey)*b
+       wx+=(168+s*38*v+(other?-37:56)*u-wx)*b
+       wy+=(other?264-wy:218-wy)*b
+     }
      if(swing){propAngle=(-.8*wind+1.65*thrust)*u+v*(thrust-.4);wx-=push*37*u;wy+=20*guard}
      if(sling&&other){wx=168+u*12;wy=220;ex=168+s*64*v-23*u;ey=232}
    }
@@ -1219,13 +2729,60 @@ function pose(g,o,j,mode,p){
      propAngle=(reload*.4-fire*.23)*u
    }
    if(fall){wx-=drop*35;wy-=drop*37}
+   let mealProp=null
+   if(food){
+     const {amount,hold,code,tilt,drink}=food
+     const grab=s<0,packet=!grab&&code==='chips',weight=hold
+     const both=!grab&&['sandwich','hot_dog'].includes(code)
+     const hX=R.neckX+(R.lips[0]-R.neckX)*Math.cos(head)-(R.lips[1]-178)*Math.sin(head)
+     const hY=178+(R.lips[0]-R.neckX)*Math.sin(head)+(R.lips[1]-178)*Math.cos(head)
+     const turn=grab?-(.18*v+tilt*u)*(drink?(.52+.48*rangeEase(p,.33,.54)):1)*amount:-.08*v
+     const grip=mealGrip(packet?"chips_bag":code)+(drink?3:4)
+     let atX=hX-Math.sin(turn)*grip,atY=hY+Math.cos(turn)*grip
+     if(both){atX+=18*v+7*u;atY+=6}
+     if(grab||packet||both){
+       let readyX=168+(grab?-32:33)*v+58*u,readyY=packet?269:246
+       if(grab&&code==='chips'){
+         const dipIn=pulse(p,.177,.076)+pulse(p,.518,.094)
+         readyX+=(168+23*v+64*u-readyX)*dipIn;readyY-=16*dipIn
+       }
+       const amt=packet?0:amount
+       wx+=(readyX+(atX-readyX)*amt-wx)*weight
+       wy+=(readyY+(atY-readyY)*amt-wy)*weight
+       const out=s*(59+3*amt)*v
+       ex+=(168+out+u*(29+22*amt)-ex)*weight
+       ey+=(261-amt*(drink?24:19)+(packet?9:0)-ey)*weight
+       if((grab||packet)&&p>.028&&p<.954){
+         const show=rangeEase(p,.03,.1)-rangeEase(p,.884,.952)
+         mealProp={code:packet?'chips_bag':code,turn,grip,show}
+       }
+     }else{wx-=v*s*13*weight;wy-=weight*8}
+   }
    let elbow=[ex,ey],wrist=[wx,wy]
    g.save();transform(g,lean,sway,dip)
+   if(food){
+     g.lineCap='round'
+     for(const [a,b,color,width] of [[shoulder,elbow,R.upperShade,20],[elbow,wrist,R.fore,17]]){
+       g.strokeStyle=color;g.lineWidth=width;g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke()
+     }
+   }
    const sign=s*v>0
    bone(g,R.arm,[R.sx,211],[R.ex,257],shoulder,elbow,19,9,23,sign)
    bone(g,R.arm,[R.ex,257],[R.wx,293],elbow,wrist,10,-4,23,sign)
-   g.save();g.translate(wx,wy);g.rotate(propAngle);if(item)drawToy(g,item,j,p);g.restore()
-   g.translate(wx,wy);g.rotate(clamp(Math.atan2(ex-wx,wy-ey),-1.4,1.4));g.scale(sign?-1:1,1);g.drawImage(R.palm,-21,-20);g.restore()
+   g.save();g.translate(wx,wy);g.rotate(propAngle)
+   if(item==='pistol'&&mode==='pistolfire'&&g.getTransform){
+     // Record the barrel in output pixels, after mirroring, bob, crouch, and recoil.
+     const m=g.getTransform(), mx=j===0?1:j===4?-1:11+21*u, my=-21
+     g.canvas.wardrobeMuzzle=[m.a*mx+m.c*my+m.e,m.b*mx+m.d*my+m.f]
+   }
+   if(item)drawToy(g,item,j,p)
+   g.restore()
+   if(mealProp){
+     const {code,turn,grip,show}=mealProp
+     g.save();g.translate(wx,wy);g.rotate(turn);g.globalAlpha*=show
+     g.translate(0,-grip);drawMeal(g,code,p,j);g.restore()
+   }
+   g.translate(wx,wy);if(food)g.scale(.87,.87);g.rotate(clamp(Math.atan2(ex-wx,wy-ey),-1.4,1.4));g.scale(sign?-1:1,1);g.drawImage(R.palm,-21,-20);g.restore()
  }
  const rear=j>=3
  if(j!==0)arm(-near)
@@ -1236,29 +2793,3920 @@ function pose(g,o,j,mode,p){
  if(!rear)arm(near)
  g.restore()
 }
-function animate(c,input,dir,mode,phase,raw=false){
+function animate(c,input,dir,mode,phase,raw=false,expression="auto",movement=null){
  const o=clean(input),d=((dir%8)+8)%8,j=d>4?8-d:d
  c.width=raw?588:336;c.height=raw?588:504
+ c.wardrobeMuzzle=null
  const g=c.getContext('2d')
- const zoom=raw?1:mode==='death'?.73:mode.endsWith('kick')?.86:mode==='batswing'||mode==='pipeswing'?.83:1
+ const zoom=raw?1:(/(dive|prone|crawl|lowdown|getup)$/.test(mode))?.62:mode==='death'?.73:mode.endsWith('kick')?.86:mode==='batswing'||mode==='pipeswing'?.83:1
  g.translate(c.width/2,474);g.scale((d>4?-1:1)*zoom,zoom);g.translate(-168,-474)
- pose(g,o,j,mode,clamp(phase,0,1))
+ // Mirror BOTH the travel row and the lateral command on west-facing sprites.
+ const relative=mode.endsWith('right')?-2:mode.endsWith('left')?2:mode.endsWith('back')?4:0
+ let mv=movement
+ if(relative||movement?.travel!=null){
+   const travel=movement?.travel??((d+relative+8)%8)
+   mv={...movement,travel:d>4?(8-travel)%8:travel}
+ }
+ pose(g,o,j,mode,clamp(phase,0,1),expression,mv)
  return c
 }
-function motionSheet(input,key){
+function motionSheet(input,key,expression="auto"){
  const m=motions[key],c=create(m.frames*m.width,8*m.height),g=c.getContext('2d'),tmp=canvas()
  g.imageSmoothingQuality='high'
  for(let j=0;j<8;j++)for(let i=0;i<m.frames;i++){
-  animate(tmp,input,j,key,i/(m.loop?m.frames:m.frames-1),m.width===294)
+  animate(tmp,input,j,key,i/(m.loop?m.frames:m.frames-1),m.width===294,expression)
   g.drawImage(tmp,m.width*i,m.height*j,m.width,m.height)
  }
  return c
 }
-function draw(c,o,d=0){return animate(c,o,d,'stand',0)}
+function draw(c,o,d=0,expression='auto'){return animate(c,o,d,'stand',0,false,expression)}
+function portrait(look,expression='neutral',d=0){
+ const j=d>4?8-d:d
+ const c=create(180,180),g=c.getContext('2d')
+ if(d>4){g.translate(180,0);g.scale(-1,1)}
+ g.drawImage(skeleton(clean(look),j).makeFace(expression==='auto'?'neutral':expression),-78,0)
+ return c
+}
 
-const catalog=[{"id":"top-0-original","slot":"top","name":"Original","style":"Varsity / Bomber","values":{"top":0,"topColor":0,"fabric":0}},{"id":"top-0-night-shift","slot":"top","name":"Night shift","style":"Varsity / Bomber","values":{"top":0,"topColor":1,"fabric":0}},{"id":"top-0-brush-camo","slot":"top","name":"Brush camo","style":"Varsity / Bomber","values":{"top":0,"topColor":10,"fabric":1}},{"id":"top-0-cherry-check","slot":"top","name":"Cherry check","style":"Varsity / Bomber","values":{"top":0,"topColor":7,"fabric":2}},{"id":"top-0-sea-spray","slot":"top","name":"Sea spray","style":"Varsity / Bomber","values":{"top":0,"topColor":13,"fabric":3}},{"id":"top-0-speedway","slot":"top","name":"Speedway","style":"Varsity / Bomber","values":{"top":0,"topColor":15,"fabric":4}},{"id":"top-0-ash-fleck","slot":"top","name":"Ash fleck","style":"Varsity / Bomber","values":{"top":0,"topColor":2,"fabric":5}},{"id":"top-0-wildflower","slot":"top","name":"Wildflower","style":"Varsity / Bomber","values":{"top":0,"topColor":17,"fabric":7}},{"id":"legs-0-original","slot":"legs","name":"Original","style":"Cargos / Cuffed jeans","values":{"legs":0,"legColor":0,"legFabric":0}},{"id":"legs-0-midnight","slot":"legs","name":"Midnight","style":"Cargos / Cuffed jeans","values":{"legs":0,"legColor":1,"legFabric":0}},{"id":"legs-0-woodland","slot":"legs","name":"Woodland","style":"Cargos / Cuffed jeans","values":{"legs":0,"legColor":11,"legFabric":1}},{"id":"legs-0-tattersall","slot":"legs","name":"Tattersall","style":"Cargos / Cuffed jeans","values":{"legs":0,"legColor":5,"legFabric":2}},{"id":"legs-0-indigo","slot":"legs","name":"Indigo","style":"Cargos / Cuffed jeans","values":{"legs":0,"legColor":16,"legFabric":0}},{"id":"legs-0-granite","slot":"legs","name":"Granite","style":"Cargos / Cuffed jeans","values":{"legs":0,"legColor":2,"legFabric":5}},{"id":"legs-0-honeycomb","slot":"legs","name":"Honeycomb","style":"Cargos / Cuffed jeans","values":{"legs":0,"legColor":15,"legFabric":6}},{"id":"legs-0-summer","slot":"legs","name":"Summer","style":"Cargos / Cuffed jeans","values":{"legs":0,"legColor":13,"legFabric":7}},{"id":"bag-1-original","slot":"bag","name":"Original","style":"Daypack","values":{"bag":1,"bagColor":0}},{"id":"bag-1-jet","slot":"bag","name":"Jet","style":"Daypack","values":{"bag":1,"bagColor":1}},{"id":"bag-1-clay","slot":"bag","name":"Clay","style":"Daypack","values":{"bag":1,"bagColor":6}},{"id":"bag-1-wine","slot":"bag","name":"Wine","style":"Daypack","values":{"bag":1,"bagColor":18}},{"id":"bag-1-amber","slot":"bag","name":"Amber","style":"Daypack","values":{"bag":1,"bagColor":9}},{"id":"bag-1-ranger","slot":"bag","name":"Ranger","style":"Daypack","values":{"bag":1,"bagColor":11}},{"id":"bag-1-ocean","slot":"bag","name":"Ocean","style":"Daypack","values":{"bag":1,"bagColor":13}},{"id":"bag-1-cobalt","slot":"bag","name":"Cobalt","style":"Daypack","values":{"bag":1,"bagColor":15}},{"id":"head-1-original","slot":"head","name":"Original","style":"Quiff / Bun","values":{"head":1,"hairColor":0}},{"id":"head-1-raven","slot":"head","name":"Raven","style":"Quiff / Bun","values":{"head":1,"hairColor":1}},{"id":"head-1-espresso","slot":"head","name":"Espresso","style":"Quiff / Bun","values":{"head":1,"hairColor":2}},{"id":"head-1-copper","slot":"head","name":"Copper","style":"Quiff / Bun","values":{"head":1,"hairColor":4}},{"id":"head-1-golden","slot":"head","name":"Golden","style":"Quiff / Bun","values":{"head":1,"hairColor":7}},{"id":"head-1-silver","slot":"head","name":"Silver","style":"Quiff / Bun","values":{"head":1,"hairColor":9}},{"id":"head-1-orchid","slot":"head","name":"Orchid","style":"Quiff / Bun","values":{"head":1,"hairColor":11}},{"id":"head-1-lagoon","slot":"head","name":"Lagoon","style":"Quiff / Bun","values":{"head":1,"hairColor":12}},{"id":"top-1-original","slot":"top","name":"Original","style":"Stripe tee","values":{"top":1,"topColor":0,"fabric":0}},{"id":"top-1-night-shift","slot":"top","name":"Night shift","style":"Stripe tee","values":{"top":1,"topColor":1,"fabric":0}},{"id":"top-1-brush-camo","slot":"top","name":"Brush camo","style":"Stripe tee","values":{"top":1,"topColor":10,"fabric":1}},{"id":"top-1-cherry-check","slot":"top","name":"Cherry check","style":"Stripe tee","values":{"top":1,"topColor":7,"fabric":2}},{"id":"top-1-sea-spray","slot":"top","name":"Sea spray","style":"Stripe tee","values":{"top":1,"topColor":13,"fabric":3}},{"id":"top-1-speedway","slot":"top","name":"Speedway","style":"Stripe tee","values":{"top":1,"topColor":15,"fabric":4}},{"id":"top-1-ash-fleck","slot":"top","name":"Ash fleck","style":"Stripe tee","values":{"top":1,"topColor":2,"fabric":5}},{"id":"top-1-wildflower","slot":"top","name":"Wildflower","style":"Stripe tee","values":{"top":1,"topColor":17,"fabric":7}},{"id":"legs-1-original","slot":"legs","name":"Original","style":"Cargo shorts","values":{"legs":1,"legColor":0,"legFabric":0}},{"id":"legs-1-midnight","slot":"legs","name":"Midnight","style":"Cargo shorts","values":{"legs":1,"legColor":1,"legFabric":0}},{"id":"legs-1-woodland","slot":"legs","name":"Woodland","style":"Cargo shorts","values":{"legs":1,"legColor":11,"legFabric":1}},{"id":"legs-1-tattersall","slot":"legs","name":"Tattersall","style":"Cargo shorts","values":{"legs":1,"legColor":5,"legFabric":2}},{"id":"legs-1-indigo","slot":"legs","name":"Indigo","style":"Cargo shorts","values":{"legs":1,"legColor":16,"legFabric":0}},{"id":"legs-1-granite","slot":"legs","name":"Granite","style":"Cargo shorts","values":{"legs":1,"legColor":2,"legFabric":5}},{"id":"legs-1-honeycomb","slot":"legs","name":"Honeycomb","style":"Cargo shorts","values":{"legs":1,"legColor":15,"legFabric":6}},{"id":"legs-1-summer","slot":"legs","name":"Summer","style":"Cargo shorts","values":{"legs":1,"legColor":13,"legFabric":7}},{"id":"bag-2-original","slot":"bag","name":"Original","style":"Expedition pack","values":{"bag":2,"bagColor":0}},{"id":"bag-2-jet","slot":"bag","name":"Jet","style":"Expedition pack","values":{"bag":2,"bagColor":1}},{"id":"bag-2-clay","slot":"bag","name":"Clay","style":"Expedition pack","values":{"bag":2,"bagColor":6}},{"id":"bag-2-wine","slot":"bag","name":"Wine","style":"Expedition pack","values":{"bag":2,"bagColor":18}},{"id":"bag-2-amber","slot":"bag","name":"Amber","style":"Expedition pack","values":{"bag":2,"bagColor":9}},{"id":"bag-2-ranger","slot":"bag","name":"Ranger","style":"Expedition pack","values":{"bag":2,"bagColor":11}},{"id":"bag-2-ocean","slot":"bag","name":"Ocean","style":"Expedition pack","values":{"bag":2,"bagColor":13}},{"id":"bag-2-cobalt","slot":"bag","name":"Cobalt","style":"Expedition pack","values":{"bag":2,"bagColor":15}},{"id":"head-2-original","slot":"head","name":"Original","style":"Curls / Ponytail","values":{"head":2,"hairColor":0}},{"id":"head-2-raven","slot":"head","name":"Raven","style":"Curls / Ponytail","values":{"head":2,"hairColor":1}},{"id":"head-2-espresso","slot":"head","name":"Espresso","style":"Curls / Ponytail","values":{"head":2,"hairColor":2}},{"id":"head-2-copper","slot":"head","name":"Copper","style":"Curls / Ponytail","values":{"head":2,"hairColor":4}},{"id":"head-2-golden","slot":"head","name":"Golden","style":"Curls / Ponytail","values":{"head":2,"hairColor":7}},{"id":"head-2-silver","slot":"head","name":"Silver","style":"Curls / Ponytail","values":{"head":2,"hairColor":9}},{"id":"head-2-orchid","slot":"head","name":"Orchid","style":"Curls / Ponytail","values":{"head":2,"hairColor":11}},{"id":"head-2-lagoon","slot":"head","name":"Lagoon","style":"Curls / Ponytail","values":{"head":2,"hairColor":12}},{"id":"top-2-original","slot":"top","name":"Original","style":"Hoodie","values":{"top":2,"topColor":0,"fabric":0}},{"id":"top-2-night-shift","slot":"top","name":"Night shift","style":"Hoodie","values":{"top":2,"topColor":1,"fabric":0}},{"id":"top-2-brush-camo","slot":"top","name":"Brush camo","style":"Hoodie","values":{"top":2,"topColor":10,"fabric":1}},{"id":"top-2-cherry-check","slot":"top","name":"Cherry check","style":"Hoodie","values":{"top":2,"topColor":7,"fabric":2}},{"id":"top-2-sea-spray","slot":"top","name":"Sea spray","style":"Hoodie","values":{"top":2,"topColor":13,"fabric":3}},{"id":"top-2-speedway","slot":"top","name":"Speedway","style":"Hoodie","values":{"top":2,"topColor":15,"fabric":4}},{"id":"top-2-ash-fleck","slot":"top","name":"Ash fleck","style":"Hoodie","values":{"top":2,"topColor":2,"fabric":5}},{"id":"top-2-wildflower","slot":"top","name":"Wildflower","style":"Hoodie","values":{"top":2,"topColor":17,"fabric":7}},{"id":"legs-2-original","slot":"legs","name":"Original","style":"Track pants","values":{"legs":2,"legColor":0,"legFabric":0}},{"id":"legs-2-midnight","slot":"legs","name":"Midnight","style":"Track pants","values":{"legs":2,"legColor":1,"legFabric":0}},{"id":"legs-2-woodland","slot":"legs","name":"Woodland","style":"Track pants","values":{"legs":2,"legColor":11,"legFabric":1}},{"id":"legs-2-tattersall","slot":"legs","name":"Tattersall","style":"Track pants","values":{"legs":2,"legColor":5,"legFabric":2}},{"id":"legs-2-indigo","slot":"legs","name":"Indigo","style":"Track pants","values":{"legs":2,"legColor":16,"legFabric":0}},{"id":"legs-2-granite","slot":"legs","name":"Granite","style":"Track pants","values":{"legs":2,"legColor":2,"legFabric":5}},{"id":"legs-2-honeycomb","slot":"legs","name":"Honeycomb","style":"Track pants","values":{"legs":2,"legColor":15,"legFabric":6}},{"id":"legs-2-summer","slot":"legs","name":"Summer","style":"Track pants","values":{"legs":2,"legColor":13,"legFabric":7}},{"id":"bag-3-original","slot":"bag","name":"Original","style":"Crossbody","values":{"bag":3,"bagColor":0}},{"id":"bag-3-jet","slot":"bag","name":"Jet","style":"Crossbody","values":{"bag":3,"bagColor":1}},{"id":"bag-3-clay","slot":"bag","name":"Clay","style":"Crossbody","values":{"bag":3,"bagColor":6}},{"id":"bag-3-wine","slot":"bag","name":"Wine","style":"Crossbody","values":{"bag":3,"bagColor":18}},{"id":"bag-3-amber","slot":"bag","name":"Amber","style":"Crossbody","values":{"bag":3,"bagColor":9}},{"id":"bag-3-ranger","slot":"bag","name":"Ranger","style":"Crossbody","values":{"bag":3,"bagColor":11}},{"id":"bag-3-ocean","slot":"bag","name":"Ocean","style":"Crossbody","values":{"bag":3,"bagColor":13}},{"id":"bag-3-cobalt","slot":"bag","name":"Cobalt","style":"Crossbody","values":{"bag":3,"bagColor":15}},{"id":"top-3-original","slot":"top","name":"Original","style":"Flannel","values":{"top":3,"topColor":0,"fabric":0}},{"id":"top-3-night-shift","slot":"top","name":"Night shift","style":"Flannel","values":{"top":3,"topColor":1,"fabric":0}},{"id":"top-3-brush-camo","slot":"top","name":"Brush camo","style":"Flannel","values":{"top":3,"topColor":10,"fabric":1}},{"id":"top-3-cherry-check","slot":"top","name":"Cherry check","style":"Flannel","values":{"top":3,"topColor":7,"fabric":2}},{"id":"top-3-sea-spray","slot":"top","name":"Sea spray","style":"Flannel","values":{"top":3,"topColor":13,"fabric":3}},{"id":"top-3-speedway","slot":"top","name":"Speedway","style":"Flannel","values":{"top":3,"topColor":15,"fabric":4}},{"id":"top-3-ash-fleck","slot":"top","name":"Ash fleck","style":"Flannel","values":{"top":3,"topColor":2,"fabric":5}},{"id":"top-3-wildflower","slot":"top","name":"Wildflower","style":"Flannel","values":{"top":3,"topColor":17,"fabric":7}},{"id":"legs-3-original","slot":"legs","name":"Original","style":"Denim and boots","values":{"legs":3,"legColor":0,"legFabric":0}},{"id":"legs-3-midnight","slot":"legs","name":"Midnight","style":"Denim and boots","values":{"legs":3,"legColor":1,"legFabric":0}},{"id":"legs-3-woodland","slot":"legs","name":"Woodland","style":"Denim and boots","values":{"legs":3,"legColor":11,"legFabric":1}},{"id":"legs-3-tattersall","slot":"legs","name":"Tattersall","style":"Denim and boots","values":{"legs":3,"legColor":5,"legFabric":2}},{"id":"legs-3-indigo","slot":"legs","name":"Indigo","style":"Denim and boots","values":{"legs":3,"legColor":16,"legFabric":0}},{"id":"legs-3-granite","slot":"legs","name":"Granite","style":"Denim and boots","values":{"legs":3,"legColor":2,"legFabric":5}},{"id":"legs-3-honeycomb","slot":"legs","name":"Honeycomb","style":"Denim and boots","values":{"legs":3,"legColor":15,"legFabric":6}},{"id":"legs-3-summer","slot":"legs","name":"Summer","style":"Denim and boots","values":{"legs":3,"legColor":13,"legFabric":7}},{"id":"bag-4-original","slot":"bag","name":"Original","style":"Sling","values":{"bag":4,"bagColor":0}},{"id":"bag-4-jet","slot":"bag","name":"Jet","style":"Sling","values":{"bag":4,"bagColor":1}},{"id":"bag-4-clay","slot":"bag","name":"Clay","style":"Sling","values":{"bag":4,"bagColor":6}},{"id":"bag-4-wine","slot":"bag","name":"Wine","style":"Sling","values":{"bag":4,"bagColor":18}},{"id":"bag-4-amber","slot":"bag","name":"Amber","style":"Sling","values":{"bag":4,"bagColor":9}},{"id":"bag-4-ranger","slot":"bag","name":"Ranger","style":"Sling","values":{"bag":4,"bagColor":11}},{"id":"bag-4-ocean","slot":"bag","name":"Ocean","style":"Sling","values":{"bag":4,"bagColor":13}},{"id":"bag-4-cobalt","slot":"bag","name":"Cobalt","style":"Sling","values":{"bag":4,"bagColor":15}},{"id":"head-4-original","slot":"head","name":"Original","style":"Undercut / Pixie","values":{"head":4,"hairColor":0}},{"id":"head-4-raven","slot":"head","name":"Raven","style":"Undercut / Pixie","values":{"head":4,"hairColor":1}},{"id":"head-4-espresso","slot":"head","name":"Espresso","style":"Undercut / Pixie","values":{"head":4,"hairColor":2}},{"id":"head-4-copper","slot":"head","name":"Copper","style":"Undercut / Pixie","values":{"head":4,"hairColor":4}},{"id":"head-4-golden","slot":"head","name":"Golden","style":"Undercut / Pixie","values":{"head":4,"hairColor":7}},{"id":"head-4-silver","slot":"head","name":"Silver","style":"Undercut / Pixie","values":{"head":4,"hairColor":9}},{"id":"head-4-orchid","slot":"head","name":"Orchid","style":"Undercut / Pixie","values":{"head":4,"hairColor":11}},{"id":"head-4-lagoon","slot":"head","name":"Lagoon","style":"Undercut / Pixie","values":{"head":4,"hairColor":12}},{"id":"top-4-original","slot":"top","name":"Original","style":"Biker jacket","values":{"top":4,"topColor":0,"fabric":0}},{"id":"top-4-night-shift","slot":"top","name":"Night shift","style":"Biker jacket","values":{"top":4,"topColor":1,"fabric":0}},{"id":"top-4-brush-camo","slot":"top","name":"Brush camo","style":"Biker jacket","values":{"top":4,"topColor":10,"fabric":1}},{"id":"top-4-cherry-check","slot":"top","name":"Cherry check","style":"Biker jacket","values":{"top":4,"topColor":7,"fabric":2}},{"id":"top-4-sea-spray","slot":"top","name":"Sea spray","style":"Biker jacket","values":{"top":4,"topColor":13,"fabric":3}},{"id":"top-4-speedway","slot":"top","name":"Speedway","style":"Biker jacket","values":{"top":4,"topColor":15,"fabric":4}},{"id":"top-4-ash-fleck","slot":"top","name":"Ash fleck","style":"Biker jacket","values":{"top":4,"topColor":2,"fabric":5}},{"id":"top-4-wildflower","slot":"top","name":"Wildflower","style":"Biker jacket","values":{"top":4,"topColor":17,"fabric":7}},{"id":"legs-4-original","slot":"legs","name":"Original","style":"Ripped jeans","values":{"legs":4,"legColor":0,"legFabric":0}},{"id":"legs-4-midnight","slot":"legs","name":"Midnight","style":"Ripped jeans","values":{"legs":4,"legColor":1,"legFabric":0}},{"id":"legs-4-woodland","slot":"legs","name":"Woodland","style":"Ripped jeans","values":{"legs":4,"legColor":11,"legFabric":1}},{"id":"legs-4-tattersall","slot":"legs","name":"Tattersall","style":"Ripped jeans","values":{"legs":4,"legColor":5,"legFabric":2}},{"id":"legs-4-indigo","slot":"legs","name":"Indigo","style":"Ripped jeans","values":{"legs":4,"legColor":16,"legFabric":0}},{"id":"legs-4-granite","slot":"legs","name":"Granite","style":"Ripped jeans","values":{"legs":4,"legColor":2,"legFabric":5}},{"id":"legs-4-honeycomb","slot":"legs","name":"Honeycomb","style":"Ripped jeans","values":{"legs":4,"legColor":15,"legFabric":6}},{"id":"legs-4-summer","slot":"legs","name":"Summer","style":"Ripped jeans","values":{"legs":4,"legColor":13,"legFabric":7}},{"id":"bag-5-original","slot":"bag","name":"Original","style":"Tactical pack","values":{"bag":5,"bagColor":0}},{"id":"bag-5-jet","slot":"bag","name":"Jet","style":"Tactical pack","values":{"bag":5,"bagColor":1}},{"id":"bag-5-clay","slot":"bag","name":"Clay","style":"Tactical pack","values":{"bag":5,"bagColor":6}},{"id":"bag-5-wine","slot":"bag","name":"Wine","style":"Tactical pack","values":{"bag":5,"bagColor":18}},{"id":"bag-5-amber","slot":"bag","name":"Amber","style":"Tactical pack","values":{"bag":5,"bagColor":9}},{"id":"bag-5-ranger","slot":"bag","name":"Ranger","style":"Tactical pack","values":{"bag":5,"bagColor":11}},{"id":"bag-5-ocean","slot":"bag","name":"Ocean","style":"Tactical pack","values":{"bag":5,"bagColor":13}},{"id":"bag-5-cobalt","slot":"bag","name":"Cobalt","style":"Tactical pack","values":{"bag":5,"bagColor":15}},{"id":"head-5-original","slot":"head","name":"Original","style":"Spikes / Double buns","values":{"head":5,"hairColor":0}},{"id":"head-5-raven","slot":"head","name":"Raven","style":"Spikes / Double buns","values":{"head":5,"hairColor":1}},{"id":"head-5-espresso","slot":"head","name":"Espresso","style":"Spikes / Double buns","values":{"head":5,"hairColor":2}},{"id":"head-5-copper","slot":"head","name":"Copper","style":"Spikes / Double buns","values":{"head":5,"hairColor":4}},{"id":"head-5-golden","slot":"head","name":"Golden","style":"Spikes / Double buns","values":{"head":5,"hairColor":7}},{"id":"head-5-silver","slot":"head","name":"Silver","style":"Spikes / Double buns","values":{"head":5,"hairColor":9}},{"id":"head-5-orchid","slot":"head","name":"Orchid","style":"Spikes / Double buns","values":{"head":5,"hairColor":11}},{"id":"head-5-lagoon","slot":"head","name":"Lagoon","style":"Spikes / Double buns","values":{"head":5,"hairColor":12}},{"id":"top-5-original","slot":"top","name":"Original","style":"Basketball jersey","values":{"top":5,"topColor":0,"fabric":0}},{"id":"top-5-night-shift","slot":"top","name":"Night shift","style":"Basketball jersey","values":{"top":5,"topColor":1,"fabric":0}},{"id":"top-5-brush-camo","slot":"top","name":"Brush camo","style":"Basketball jersey","values":{"top":5,"topColor":10,"fabric":1}},{"id":"top-5-cherry-check","slot":"top","name":"Cherry check","style":"Basketball jersey","values":{"top":5,"topColor":7,"fabric":2}},{"id":"top-5-sea-spray","slot":"top","name":"Sea spray","style":"Basketball jersey","values":{"top":5,"topColor":13,"fabric":3}},{"id":"top-5-speedway","slot":"top","name":"Speedway","style":"Basketball jersey","values":{"top":5,"topColor":15,"fabric":4}},{"id":"top-5-ash-fleck","slot":"top","name":"Ash fleck","style":"Basketball jersey","values":{"top":5,"topColor":2,"fabric":5}},{"id":"top-5-wildflower","slot":"top","name":"Wildflower","style":"Basketball jersey","values":{"top":5,"topColor":17,"fabric":7}},{"id":"legs-5-original","slot":"legs","name":"Original","style":"Basketball shorts","values":{"legs":5,"legColor":0,"legFabric":0}},{"id":"legs-5-midnight","slot":"legs","name":"Midnight","style":"Basketball shorts","values":{"legs":5,"legColor":1,"legFabric":0}},{"id":"legs-5-woodland","slot":"legs","name":"Woodland","style":"Basketball shorts","values":{"legs":5,"legColor":11,"legFabric":1}},{"id":"legs-5-tattersall","slot":"legs","name":"Tattersall","style":"Basketball shorts","values":{"legs":5,"legColor":5,"legFabric":2}},{"id":"legs-5-indigo","slot":"legs","name":"Indigo","style":"Basketball shorts","values":{"legs":5,"legColor":16,"legFabric":0}},{"id":"legs-5-granite","slot":"legs","name":"Granite","style":"Basketball shorts","values":{"legs":5,"legColor":2,"legFabric":5}},{"id":"legs-5-honeycomb","slot":"legs","name":"Honeycomb","style":"Basketball shorts","values":{"legs":5,"legColor":15,"legFabric":6}},{"id":"legs-5-summer","slot":"legs","name":"Summer","style":"Basketball shorts","values":{"legs":5,"legColor":13,"legFabric":7}},{"id":"bag-6-original","slot":"bag","name":"Original","style":"Medical pack","values":{"bag":6,"bagColor":0}},{"id":"bag-6-jet","slot":"bag","name":"Jet","style":"Medical pack","values":{"bag":6,"bagColor":1}},{"id":"bag-6-clay","slot":"bag","name":"Clay","style":"Medical pack","values":{"bag":6,"bagColor":6}},{"id":"bag-6-wine","slot":"bag","name":"Wine","style":"Medical pack","values":{"bag":6,"bagColor":18}},{"id":"bag-6-amber","slot":"bag","name":"Amber","style":"Medical pack","values":{"bag":6,"bagColor":9}},{"id":"bag-6-ranger","slot":"bag","name":"Ranger","style":"Medical pack","values":{"bag":6,"bagColor":11}},{"id":"bag-6-ocean","slot":"bag","name":"Ocean","style":"Medical pack","values":{"bag":6,"bagColor":13}},{"id":"bag-6-cobalt","slot":"bag","name":"Cobalt","style":"Medical pack","values":{"bag":6,"bagColor":15}},{"id":"top-6-original","slot":"top","name":"Original","style":"Tactical vest","values":{"top":6,"topColor":0,"fabric":0}},{"id":"top-6-night-shift","slot":"top","name":"Night shift","style":"Tactical vest","values":{"top":6,"topColor":1,"fabric":0}},{"id":"top-6-brush-camo","slot":"top","name":"Brush camo","style":"Tactical vest","values":{"top":6,"topColor":10,"fabric":1}},{"id":"top-6-cherry-check","slot":"top","name":"Cherry check","style":"Tactical vest","values":{"top":6,"topColor":7,"fabric":2}},{"id":"top-6-sea-spray","slot":"top","name":"Sea spray","style":"Tactical vest","values":{"top":6,"topColor":13,"fabric":3}},{"id":"top-6-speedway","slot":"top","name":"Speedway","style":"Tactical vest","values":{"top":6,"topColor":15,"fabric":4}},{"id":"top-6-ash-fleck","slot":"top","name":"Ash fleck","style":"Tactical vest","values":{"top":6,"topColor":2,"fabric":5}},{"id":"top-6-wildflower","slot":"top","name":"Wildflower","style":"Tactical vest","values":{"top":6,"topColor":17,"fabric":7}},{"id":"legs-6-original","slot":"legs","name":"Original","style":"Field trousers","values":{"legs":6,"legColor":0,"legFabric":0}},{"id":"legs-6-midnight","slot":"legs","name":"Midnight","style":"Field trousers","values":{"legs":6,"legColor":1,"legFabric":0}},{"id":"legs-6-woodland","slot":"legs","name":"Woodland","style":"Field trousers","values":{"legs":6,"legColor":11,"legFabric":1}},{"id":"legs-6-tattersall","slot":"legs","name":"Tattersall","style":"Field trousers","values":{"legs":6,"legColor":5,"legFabric":2}},{"id":"legs-6-indigo","slot":"legs","name":"Indigo","style":"Field trousers","values":{"legs":6,"legColor":16,"legFabric":0}},{"id":"legs-6-granite","slot":"legs","name":"Granite","style":"Field trousers","values":{"legs":6,"legColor":2,"legFabric":5}},{"id":"legs-6-honeycomb","slot":"legs","name":"Honeycomb","style":"Field trousers","values":{"legs":6,"legColor":15,"legFabric":6}},{"id":"legs-6-summer","slot":"legs","name":"Summer","style":"Field trousers","values":{"legs":6,"legColor":13,"legFabric":7}},{"id":"bag-7-original","slot":"bag","name":"Original","style":"Gym duffel","values":{"bag":7,"bagColor":0}},{"id":"bag-7-jet","slot":"bag","name":"Jet","style":"Gym duffel","values":{"bag":7,"bagColor":1}},{"id":"bag-7-clay","slot":"bag","name":"Clay","style":"Gym duffel","values":{"bag":7,"bagColor":6}},{"id":"bag-7-wine","slot":"bag","name":"Wine","style":"Gym duffel","values":{"bag":7,"bagColor":18}},{"id":"bag-7-amber","slot":"bag","name":"Amber","style":"Gym duffel","values":{"bag":7,"bagColor":9}},{"id":"bag-7-ranger","slot":"bag","name":"Ranger","style":"Gym duffel","values":{"bag":7,"bagColor":11}},{"id":"bag-7-ocean","slot":"bag","name":"Ocean","style":"Gym duffel","values":{"bag":7,"bagColor":13}},{"id":"bag-7-cobalt","slot":"bag","name":"Cobalt","style":"Gym duffel","values":{"bag":7,"bagColor":15}},{"id":"top-7-original","slot":"top","name":"Original","style":"Work jacket","values":{"top":7,"topColor":0,"fabric":0}},{"id":"top-7-night-shift","slot":"top","name":"Night shift","style":"Work jacket","values":{"top":7,"topColor":1,"fabric":0}},{"id":"top-7-brush-camo","slot":"top","name":"Brush camo","style":"Work jacket","values":{"top":7,"topColor":10,"fabric":1}},{"id":"top-7-cherry-check","slot":"top","name":"Cherry check","style":"Work jacket","values":{"top":7,"topColor":7,"fabric":2}},{"id":"top-7-sea-spray","slot":"top","name":"Sea spray","style":"Work jacket","values":{"top":7,"topColor":13,"fabric":3}},{"id":"top-7-speedway","slot":"top","name":"Speedway","style":"Work jacket","values":{"top":7,"topColor":15,"fabric":4}},{"id":"top-7-ash-fleck","slot":"top","name":"Ash fleck","style":"Work jacket","values":{"top":7,"topColor":2,"fabric":5}},{"id":"top-7-wildflower","slot":"top","name":"Wildflower","style":"Work jacket","values":{"top":7,"topColor":17,"fabric":7}},{"id":"legs-7-original","slot":"legs","name":"Original","style":"Utility pants","values":{"legs":7,"legColor":0,"legFabric":0}},{"id":"legs-7-midnight","slot":"legs","name":"Midnight","style":"Utility pants","values":{"legs":7,"legColor":1,"legFabric":0}},{"id":"legs-7-woodland","slot":"legs","name":"Woodland","style":"Utility pants","values":{"legs":7,"legColor":11,"legFabric":1}},{"id":"legs-7-tattersall","slot":"legs","name":"Tattersall","style":"Utility pants","values":{"legs":7,"legColor":5,"legFabric":2}},{"id":"legs-7-indigo","slot":"legs","name":"Indigo","style":"Utility pants","values":{"legs":7,"legColor":16,"legFabric":0}},{"id":"legs-7-granite","slot":"legs","name":"Granite","style":"Utility pants","values":{"legs":7,"legColor":2,"legFabric":5}},{"id":"legs-7-honeycomb","slot":"legs","name":"Honeycomb","style":"Utility pants","values":{"legs":7,"legColor":15,"legFabric":6}},{"id":"legs-7-summer","slot":"legs","name":"Summer","style":"Utility pants","values":{"legs":7,"legColor":13,"legFabric":7}},{"id":"bag-8-original","slot":"bag","name":"Original","style":"Hydration pack","values":{"bag":8,"bagColor":0}},{"id":"bag-8-jet","slot":"bag","name":"Jet","style":"Hydration pack","values":{"bag":8,"bagColor":1}},{"id":"bag-8-clay","slot":"bag","name":"Clay","style":"Hydration pack","values":{"bag":8,"bagColor":6}},{"id":"bag-8-wine","slot":"bag","name":"Wine","style":"Hydration pack","values":{"bag":8,"bagColor":18}},{"id":"bag-8-amber","slot":"bag","name":"Amber","style":"Hydration pack","values":{"bag":8,"bagColor":9}},{"id":"bag-8-ranger","slot":"bag","name":"Ranger","style":"Hydration pack","values":{"bag":8,"bagColor":11}},{"id":"bag-8-ocean","slot":"bag","name":"Ocean","style":"Hydration pack","values":{"bag":8,"bagColor":13}},{"id":"bag-8-cobalt","slot":"bag","name":"Cobalt","style":"Hydration pack","values":{"bag":8,"bagColor":15}},{"id":"hat-1-original","slot":"hat","name":"Original","style":"Cap","values":{"hat":1,"hatColor":0}},{"id":"hat-1-jet","slot":"hat","name":"Jet","style":"Cap","values":{"hat":1,"hatColor":1}},{"id":"hat-1-clay","slot":"hat","name":"Clay","style":"Cap","values":{"hat":1,"hatColor":6}},{"id":"hat-1-wine","slot":"hat","name":"Wine","style":"Cap","values":{"hat":1,"hatColor":18}},{"id":"hat-1-amber","slot":"hat","name":"Amber","style":"Cap","values":{"hat":1,"hatColor":9}},{"id":"hat-1-ranger","slot":"hat","name":"Ranger","style":"Cap","values":{"hat":1,"hatColor":11}},{"id":"hat-1-ocean","slot":"hat","name":"Ocean","style":"Cap","values":{"hat":1,"hatColor":13}},{"id":"hat-1-cobalt","slot":"hat","name":"Cobalt","style":"Cap","values":{"hat":1,"hatColor":15}},{"id":"hat-2-original","slot":"hat","name":"Original","style":"Beanie","values":{"hat":2,"hatColor":0}},{"id":"hat-2-jet","slot":"hat","name":"Jet","style":"Beanie","values":{"hat":2,"hatColor":1}},{"id":"hat-2-clay","slot":"hat","name":"Clay","style":"Beanie","values":{"hat":2,"hatColor":6}},{"id":"hat-2-wine","slot":"hat","name":"Wine","style":"Beanie","values":{"hat":2,"hatColor":18}},{"id":"hat-2-amber","slot":"hat","name":"Amber","style":"Beanie","values":{"hat":2,"hatColor":9}},{"id":"hat-2-ranger","slot":"hat","name":"Ranger","style":"Beanie","values":{"hat":2,"hatColor":11}},{"id":"hat-2-ocean","slot":"hat","name":"Ocean","style":"Beanie","values":{"hat":2,"hatColor":13}},{"id":"hat-2-cobalt","slot":"hat","name":"Cobalt","style":"Beanie","values":{"hat":2,"hatColor":15}},{"id":"hat-3-original","slot":"hat","name":"Original","style":"Bucket","values":{"hat":3,"hatColor":0}},{"id":"hat-3-jet","slot":"hat","name":"Jet","style":"Bucket","values":{"hat":3,"hatColor":1}},{"id":"hat-3-clay","slot":"hat","name":"Clay","style":"Bucket","values":{"hat":3,"hatColor":6}},{"id":"hat-3-wine","slot":"hat","name":"Wine","style":"Bucket","values":{"hat":3,"hatColor":18}},{"id":"hat-3-amber","slot":"hat","name":"Amber","style":"Bucket","values":{"hat":3,"hatColor":9}},{"id":"hat-3-ranger","slot":"hat","name":"Ranger","style":"Bucket","values":{"hat":3,"hatColor":11}},{"id":"hat-3-ocean","slot":"hat","name":"Ocean","style":"Bucket","values":{"hat":3,"hatColor":13}},{"id":"hat-3-cobalt","slot":"hat","name":"Cobalt","style":"Bucket","values":{"hat":3,"hatColor":15}},{"id":"hat-4-original","slot":"hat","name":"Original","style":"Field helmet","values":{"hat":4,"hatColor":0}},{"id":"hat-4-jet","slot":"hat","name":"Jet","style":"Field helmet","values":{"hat":4,"hatColor":1}},{"id":"hat-4-clay","slot":"hat","name":"Clay","style":"Field helmet","values":{"hat":4,"hatColor":6}},{"id":"hat-4-wine","slot":"hat","name":"Wine","style":"Field helmet","values":{"hat":4,"hatColor":18}},{"id":"hat-4-amber","slot":"hat","name":"Amber","style":"Field helmet","values":{"hat":4,"hatColor":9}},{"id":"hat-4-ranger","slot":"hat","name":"Ranger","style":"Field helmet","values":{"hat":4,"hatColor":11}},{"id":"hat-4-ocean","slot":"hat","name":"Ocean","style":"Field helmet","values":{"hat":4,"hatColor":13}},{"id":"hat-4-cobalt","slot":"hat","name":"Cobalt","style":"Field helmet","values":{"hat":4,"hatColor":15}},{"id":"hat-5-original","slot":"hat","name":"Original","style":"Snapback","values":{"hat":5,"hatColor":0}},{"id":"hat-5-jet","slot":"hat","name":"Jet","style":"Snapback","values":{"hat":5,"hatColor":1}},{"id":"hat-5-clay","slot":"hat","name":"Clay","style":"Snapback","values":{"hat":5,"hatColor":6}},{"id":"hat-5-wine","slot":"hat","name":"Wine","style":"Snapback","values":{"hat":5,"hatColor":18}},{"id":"hat-5-amber","slot":"hat","name":"Amber","style":"Snapback","values":{"hat":5,"hatColor":9}},{"id":"hat-5-ranger","slot":"hat","name":"Ranger","style":"Snapback","values":{"hat":5,"hatColor":11}},{"id":"hat-5-ocean","slot":"hat","name":"Ocean","style":"Snapback","values":{"hat":5,"hatColor":13}},{"id":"hat-5-cobalt","slot":"hat","name":"Cobalt","style":"Snapback","values":{"hat":5,"hatColor":15}},{"id":"gloves-1-original","slot":"gloves","name":"Original","style":"Fingerless","values":{"gloves":1,"gloveColor":0}},{"id":"gloves-1-jet","slot":"gloves","name":"Jet","style":"Fingerless","values":{"gloves":1,"gloveColor":1}},{"id":"gloves-1-clay","slot":"gloves","name":"Clay","style":"Fingerless","values":{"gloves":1,"gloveColor":6}},{"id":"gloves-1-wine","slot":"gloves","name":"Wine","style":"Fingerless","values":{"gloves":1,"gloveColor":18}},{"id":"gloves-1-amber","slot":"gloves","name":"Amber","style":"Fingerless","values":{"gloves":1,"gloveColor":9}},{"id":"gloves-1-ranger","slot":"gloves","name":"Ranger","style":"Fingerless","values":{"gloves":1,"gloveColor":11}},{"id":"gloves-1-ocean","slot":"gloves","name":"Ocean","style":"Fingerless","values":{"gloves":1,"gloveColor":13}},{"id":"gloves-1-cobalt","slot":"gloves","name":"Cobalt","style":"Fingerless","values":{"gloves":1,"gloveColor":15}},{"id":"gloves-2-original","slot":"gloves","name":"Original","style":"Leather","values":{"gloves":2,"gloveColor":0}},{"id":"gloves-2-jet","slot":"gloves","name":"Jet","style":"Leather","values":{"gloves":2,"gloveColor":1}},{"id":"gloves-2-clay","slot":"gloves","name":"Clay","style":"Leather","values":{"gloves":2,"gloveColor":6}},{"id":"gloves-2-wine","slot":"gloves","name":"Wine","style":"Leather","values":{"gloves":2,"gloveColor":18}},{"id":"gloves-2-amber","slot":"gloves","name":"Amber","style":"Leather","values":{"gloves":2,"gloveColor":9}},{"id":"gloves-2-ranger","slot":"gloves","name":"Ranger","style":"Leather","values":{"gloves":2,"gloveColor":11}},{"id":"gloves-2-ocean","slot":"gloves","name":"Ocean","style":"Leather","values":{"gloves":2,"gloveColor":13}},{"id":"gloves-2-cobalt","slot":"gloves","name":"Cobalt","style":"Leather","values":{"gloves":2,"gloveColor":15}},{"id":"gloves-3-original","slot":"gloves","name":"Original","style":"Work gloves","values":{"gloves":3,"gloveColor":0}},{"id":"gloves-3-jet","slot":"gloves","name":"Jet","style":"Work gloves","values":{"gloves":3,"gloveColor":1}},{"id":"gloves-3-clay","slot":"gloves","name":"Clay","style":"Work gloves","values":{"gloves":3,"gloveColor":6}},{"id":"gloves-3-wine","slot":"gloves","name":"Wine","style":"Work gloves","values":{"gloves":3,"gloveColor":18}},{"id":"gloves-3-amber","slot":"gloves","name":"Amber","style":"Work gloves","values":{"gloves":3,"gloveColor":9}},{"id":"gloves-3-ranger","slot":"gloves","name":"Ranger","style":"Work gloves","values":{"gloves":3,"gloveColor":11}},{"id":"gloves-3-ocean","slot":"gloves","name":"Ocean","style":"Work gloves","values":{"gloves":3,"gloveColor":13}},{"id":"gloves-3-cobalt","slot":"gloves","name":"Cobalt","style":"Work gloves","values":{"gloves":3,"gloveColor":15}},{"id":"shoes-1-original","slot":"shoes","name":"Original","style":"Retro","values":{"shoes":1,"shoeColor":0}},{"id":"shoes-1-jet","slot":"shoes","name":"Jet","style":"Retro","values":{"shoes":1,"shoeColor":1}},{"id":"shoes-1-clay","slot":"shoes","name":"Clay","style":"Retro","values":{"shoes":1,"shoeColor":6}},{"id":"shoes-1-wine","slot":"shoes","name":"Wine","style":"Retro","values":{"shoes":1,"shoeColor":18}},{"id":"shoes-1-amber","slot":"shoes","name":"Amber","style":"Retro","values":{"shoes":1,"shoeColor":9}},{"id":"shoes-1-ranger","slot":"shoes","name":"Ranger","style":"Retro","values":{"shoes":1,"shoeColor":11}},{"id":"shoes-1-ocean","slot":"shoes","name":"Ocean","style":"Retro","values":{"shoes":1,"shoeColor":13}},{"id":"shoes-1-cobalt","slot":"shoes","name":"Cobalt","style":"Retro","values":{"shoes":1,"shoeColor":15}},{"id":"shoes-2-original","slot":"shoes","name":"Original","style":"Runners","values":{"shoes":2,"shoeColor":0}},{"id":"shoes-2-jet","slot":"shoes","name":"Jet","style":"Runners","values":{"shoes":2,"shoeColor":1}},{"id":"shoes-2-clay","slot":"shoes","name":"Clay","style":"Runners","values":{"shoes":2,"shoeColor":6}},{"id":"shoes-2-wine","slot":"shoes","name":"Wine","style":"Runners","values":{"shoes":2,"shoeColor":18}},{"id":"shoes-2-amber","slot":"shoes","name":"Amber","style":"Runners","values":{"shoes":2,"shoeColor":9}},{"id":"shoes-2-ranger","slot":"shoes","name":"Ranger","style":"Runners","values":{"shoes":2,"shoeColor":11}},{"id":"shoes-2-ocean","slot":"shoes","name":"Ocean","style":"Runners","values":{"shoes":2,"shoeColor":13}},{"id":"shoes-2-cobalt","slot":"shoes","name":"Cobalt","style":"Runners","values":{"shoes":2,"shoeColor":15}},{"id":"shoes-3-original","slot":"shoes","name":"Original","style":"High tops","values":{"shoes":3,"shoeColor":0}},{"id":"shoes-3-jet","slot":"shoes","name":"Jet","style":"High tops","values":{"shoes":3,"shoeColor":1}},{"id":"shoes-3-clay","slot":"shoes","name":"Clay","style":"High tops","values":{"shoes":3,"shoeColor":6}},{"id":"shoes-3-wine","slot":"shoes","name":"Wine","style":"High tops","values":{"shoes":3,"shoeColor":18}},{"id":"shoes-3-amber","slot":"shoes","name":"Amber","style":"High tops","values":{"shoes":3,"shoeColor":9}},{"id":"shoes-3-ranger","slot":"shoes","name":"Ranger","style":"High tops","values":{"shoes":3,"shoeColor":11}},{"id":"shoes-3-ocean","slot":"shoes","name":"Ocean","style":"High tops","values":{"shoes":3,"shoeColor":13}},{"id":"shoes-3-cobalt","slot":"shoes","name":"Cobalt","style":"High tops","values":{"shoes":3,"shoeColor":15}},{"id":"shoes-4-original","slot":"shoes","name":"Original","style":"Work boots","values":{"shoes":4,"shoeColor":0}},{"id":"shoes-4-jet","slot":"shoes","name":"Jet","style":"Work boots","values":{"shoes":4,"shoeColor":1}},{"id":"shoes-4-clay","slot":"shoes","name":"Clay","style":"Work boots","values":{"shoes":4,"shoeColor":6}},{"id":"shoes-4-wine","slot":"shoes","name":"Wine","style":"Work boots","values":{"shoes":4,"shoeColor":18}},{"id":"shoes-4-amber","slot":"shoes","name":"Amber","style":"Work boots","values":{"shoes":4,"shoeColor":9}},{"id":"shoes-4-ranger","slot":"shoes","name":"Ranger","style":"Work boots","values":{"shoes":4,"shoeColor":11}},{"id":"shoes-4-ocean","slot":"shoes","name":"Ocean","style":"Work boots","values":{"shoes":4,"shoeColor":13}},{"id":"shoes-4-cobalt","slot":"shoes","name":"Cobalt","style":"Work boots","values":{"shoes":4,"shoeColor":15}},{"id":"shoes-5-original","slot":"shoes","name":"Original","style":"Biker boots","values":{"shoes":5,"shoeColor":0}},{"id":"shoes-5-jet","slot":"shoes","name":"Jet","style":"Biker boots","values":{"shoes":5,"shoeColor":1}},{"id":"shoes-5-clay","slot":"shoes","name":"Clay","style":"Biker boots","values":{"shoes":5,"shoeColor":6}},{"id":"shoes-5-wine","slot":"shoes","name":"Wine","style":"Biker boots","values":{"shoes":5,"shoeColor":18}},{"id":"shoes-5-amber","slot":"shoes","name":"Amber","style":"Biker boots","values":{"shoes":5,"shoeColor":9}},{"id":"shoes-5-ranger","slot":"shoes","name":"Ranger","style":"Biker boots","values":{"shoes":5,"shoeColor":11}},{"id":"shoes-5-ocean","slot":"shoes","name":"Ocean","style":"Biker boots","values":{"shoes":5,"shoeColor":13}},{"id":"shoes-5-cobalt","slot":"shoes","name":"Cobalt","style":"Biker boots","values":{"shoes":5,"shoeColor":15}},{"id":"shoes-6-original","slot":"shoes","name":"Original","style":"Court shoes","values":{"shoes":6,"shoeColor":0}},{"id":"shoes-6-jet","slot":"shoes","name":"Jet","style":"Court shoes","values":{"shoes":6,"shoeColor":1}},{"id":"shoes-6-clay","slot":"shoes","name":"Clay","style":"Court shoes","values":{"shoes":6,"shoeColor":6}},{"id":"shoes-6-wine","slot":"shoes","name":"Wine","style":"Court shoes","values":{"shoes":6,"shoeColor":18}},{"id":"shoes-6-amber","slot":"shoes","name":"Amber","style":"Court shoes","values":{"shoes":6,"shoeColor":9}},{"id":"shoes-6-ranger","slot":"shoes","name":"Ranger","style":"Court shoes","values":{"shoes":6,"shoeColor":11}},{"id":"shoes-6-ocean","slot":"shoes","name":"Ocean","style":"Court shoes","values":{"shoes":6,"shoeColor":13}},{"id":"shoes-6-cobalt","slot":"shoes","name":"Cobalt","style":"Court shoes","values":{"shoes":6,"shoeColor":15}},{"id":"shoes-7-original","slot":"shoes","name":"Original","style":"Field boots","values":{"shoes":7,"shoeColor":0}},{"id":"shoes-7-jet","slot":"shoes","name":"Jet","style":"Field boots","values":{"shoes":7,"shoeColor":1}},{"id":"shoes-7-clay","slot":"shoes","name":"Clay","style":"Field boots","values":{"shoes":7,"shoeColor":6}},{"id":"shoes-7-wine","slot":"shoes","name":"Wine","style":"Field boots","values":{"shoes":7,"shoeColor":18}},{"id":"shoes-7-amber","slot":"shoes","name":"Amber","style":"Field boots","values":{"shoes":7,"shoeColor":9}},{"id":"shoes-7-ranger","slot":"shoes","name":"Ranger","style":"Field boots","values":{"shoes":7,"shoeColor":11}},{"id":"shoes-7-ocean","slot":"shoes","name":"Ocean","style":"Field boots","values":{"shoes":7,"shoeColor":13}},{"id":"shoes-7-cobalt","slot":"shoes","name":"Cobalt","style":"Field boots","values":{"shoes":7,"shoeColor":15}},{"id":"shoes-8-original","slot":"shoes","name":"Original","style":"Utility boots","values":{"shoes":8,"shoeColor":0}},{"id":"shoes-8-jet","slot":"shoes","name":"Jet","style":"Utility boots","values":{"shoes":8,"shoeColor":1}},{"id":"shoes-8-clay","slot":"shoes","name":"Clay","style":"Utility boots","values":{"shoes":8,"shoeColor":6}},{"id":"shoes-8-wine","slot":"shoes","name":"Wine","style":"Utility boots","values":{"shoes":8,"shoeColor":18}},{"id":"shoes-8-amber","slot":"shoes","name":"Amber","style":"Utility boots","values":{"shoes":8,"shoeColor":9}},{"id":"shoes-8-ranger","slot":"shoes","name":"Ranger","style":"Utility boots","values":{"shoes":8,"shoeColor":11}},{"id":"shoes-8-ocean","slot":"shoes","name":"Ocean","style":"Utility boots","values":{"shoes":8,"shoeColor":13}},{"id":"shoes-8-cobalt","slot":"shoes","name":"Cobalt","style":"Utility boots","values":{"shoes":8,"shoeColor":15}},{"id":"glasses-1-round","slot":"glasses","name":"Round","style":"Round","values":{"glasses":1}},{"id":"glasses-2-square","slot":"glasses","name":"Square","style":"Square","values":{"glasses":2}},{"id":"glasses-3-shades","slot":"glasses","name":"Shades","style":"Shades","values":{"glasses":3}},{"id":"glasses-4-aviator","slot":"glasses","name":"Aviator","style":"Aviator","values":{"glasses":4}}]
+// Equipment here is an appearance choice. The host inventory owns entitlement.
+const roles=['Police','Paramedic','Firefighter','Ring fighter']
+function uniform(body,index){
+ const i=typeof index==='string'?roles.indexOf(index):index
+ if(!Number.isInteger(i)||i<0||i>=4)throw RangeError('Unknown uniform')
+ return clean({...basics(body),head:[1,2,4,1][i],top:9+i,legs:9+i,hat:6+i,shoes:[5,7,8,6][i],
+    gloveColor:[1,13,2,7][i],gloves:[2,1,3,2][i],bag:i===1?6:0,shoeColor:[1,2,1,7][i],taser:i===0?1:0,cuffs:i===0?1:0,skin:0})
+}
+function drawKit(g,kind){
+ g.save();g.lineJoin='round';g.lineCap='round'
+ const rect=(x,y,w,h,r,c)=>{
+  g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()
+  g.fillStyle=c;g.fill()
+ }
+ if(kind==='taser'){
+  rect(-10,-14,20,29,4,'#121a25');rect(-8,-13,16,25,3,'#465365')
+  rect(-6.5,-15,13,25,3,'#f5b325');rect(-6,-14,12,2,1,'#ffe47d')
+  rect(-10,4,20,7,2,'#283242');rect(-9,5,18,1,1,'#65747f')
+  g.fillStyle='#2a2e38';g.beginPath();for(let [x,y] of [[0,-11],[-4,-4],[-1,-4],[-3,3],[4,-6],[1,-6],[4,-11]])g.lineTo(x,y);g.closePath();g.fill()
+ }else{
+  g.strokeStyle='#22303a';g.lineWidth=4;g.beginPath();g.moveTo(-4,-7);g.lineTo(4,6);g.stroke()
+  g.strokeStyle='#e8eef2';g.lineWidth=1.6;g.stroke()
+  for(const [x,y] of [[-5,-6],[5,5]]){
+    for(let [w,s] of [[5,'#182536'],[3.4,'#a6bdca'],[1.5,'#f2fcff']]){
+       g.strokeStyle=s;g.lineWidth=w;g.beginPath();g.ellipse(x,y,6,7,-.44,0,6.29);g.stroke()
+    }
+    rect(x-3,y+3,6,5,1,'#8199ae');rect(x-.7,y+4,1.5,2,.6,'#22303e')
+  }
+ }
+ g.restore()
+}
+function belt(g,o,j,tw){
+ if(!o.taser&&!o.cuffs)return
+ g.save();g.translate(168,283);g.scale(tw/88,1)
+ g.fillStyle='#172434';g.fillRect(-44,-4,88,11)
+ g.fillStyle='#364153';g.fillRect(-43,-2,86,2)
+ if(j<2){g.fillStyle='#a8afae';g.fillRect(j===0?-7:16,-2,14,7)}
+ for(const [slot,coord] of [['taser',[-26,-9,4,28,null]],['cuffs',[26,36,null,-32,-25]]]){
+   if(!o[slot]||coord[j]===null)continue
+   g.save();g.translate(coord[j],4);g.rotate(slot==='taser'?-.09:-.15)
+   g.scale(.88,.88);drawKit(g,slot);g.restore()
+ }
+ g.restore()
+}
+
+const catalog=[
+  {
+    "id": "top-0-original",
+    "slot": "top",
+    "name": "Original",
+    "style": "Varsity / Bomber",
+    "values": {
+      "top": 0,
+      "topColor": 0,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-0-night-shift",
+    "slot": "top",
+    "name": "Night shift",
+    "style": "Varsity / Bomber",
+    "values": {
+      "top": 0,
+      "topColor": 1,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-0-brush-camo",
+    "slot": "top",
+    "name": "Brush camo",
+    "style": "Varsity / Bomber",
+    "values": {
+      "top": 0,
+      "topColor": 10,
+      "fabric": 1
+    }
+  },
+  {
+    "id": "top-0-cherry-check",
+    "slot": "top",
+    "name": "Cherry check",
+    "style": "Varsity / Bomber",
+    "values": {
+      "top": 0,
+      "topColor": 7,
+      "fabric": 2
+    }
+  },
+  {
+    "id": "top-0-sea-spray",
+    "slot": "top",
+    "name": "Sea spray",
+    "style": "Varsity / Bomber",
+    "values": {
+      "top": 0,
+      "topColor": 13,
+      "fabric": 3
+    }
+  },
+  {
+    "id": "top-0-speedway",
+    "slot": "top",
+    "name": "Speedway",
+    "style": "Varsity / Bomber",
+    "values": {
+      "top": 0,
+      "topColor": 15,
+      "fabric": 4
+    }
+  },
+  {
+    "id": "top-0-ash-fleck",
+    "slot": "top",
+    "name": "Ash fleck",
+    "style": "Varsity / Bomber",
+    "values": {
+      "top": 0,
+      "topColor": 2,
+      "fabric": 5
+    }
+  },
+  {
+    "id": "top-0-wildflower",
+    "slot": "top",
+    "name": "Wildflower",
+    "style": "Varsity / Bomber",
+    "values": {
+      "top": 0,
+      "topColor": 17,
+      "fabric": 7
+    }
+  },
+  {
+    "id": "legs-0-original",
+    "slot": "legs",
+    "name": "Original",
+    "style": "Cargos / Cuffed jeans",
+    "values": {
+      "legs": 0,
+      "legColor": 0,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-0-midnight",
+    "slot": "legs",
+    "name": "Midnight",
+    "style": "Cargos / Cuffed jeans",
+    "values": {
+      "legs": 0,
+      "legColor": 1,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-0-woodland",
+    "slot": "legs",
+    "name": "Woodland",
+    "style": "Cargos / Cuffed jeans",
+    "values": {
+      "legs": 0,
+      "legColor": 11,
+      "legFabric": 1
+    }
+  },
+  {
+    "id": "legs-0-tattersall",
+    "slot": "legs",
+    "name": "Tattersall",
+    "style": "Cargos / Cuffed jeans",
+    "values": {
+      "legs": 0,
+      "legColor": 5,
+      "legFabric": 2
+    }
+  },
+  {
+    "id": "legs-0-indigo",
+    "slot": "legs",
+    "name": "Indigo",
+    "style": "Cargos / Cuffed jeans",
+    "values": {
+      "legs": 0,
+      "legColor": 16,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-0-granite",
+    "slot": "legs",
+    "name": "Granite",
+    "style": "Cargos / Cuffed jeans",
+    "values": {
+      "legs": 0,
+      "legColor": 2,
+      "legFabric": 5
+    }
+  },
+  {
+    "id": "legs-0-honeycomb",
+    "slot": "legs",
+    "name": "Honeycomb",
+    "style": "Cargos / Cuffed jeans",
+    "values": {
+      "legs": 0,
+      "legColor": 15,
+      "legFabric": 6
+    }
+  },
+  {
+    "id": "legs-0-summer",
+    "slot": "legs",
+    "name": "Summer",
+    "style": "Cargos / Cuffed jeans",
+    "values": {
+      "legs": 0,
+      "legColor": 13,
+      "legFabric": 7
+    }
+  },
+  {
+    "id": "bag-1-original",
+    "slot": "bag",
+    "name": "Original",
+    "style": "Daypack",
+    "values": {
+      "bag": 1,
+      "bagColor": 0
+    }
+  },
+  {
+    "id": "bag-1-jet",
+    "slot": "bag",
+    "name": "Jet",
+    "style": "Daypack",
+    "values": {
+      "bag": 1,
+      "bagColor": 1
+    }
+  },
+  {
+    "id": "bag-1-clay",
+    "slot": "bag",
+    "name": "Clay",
+    "style": "Daypack",
+    "values": {
+      "bag": 1,
+      "bagColor": 6
+    }
+  },
+  {
+    "id": "bag-1-wine",
+    "slot": "bag",
+    "name": "Wine",
+    "style": "Daypack",
+    "values": {
+      "bag": 1,
+      "bagColor": 18
+    }
+  },
+  {
+    "id": "bag-1-amber",
+    "slot": "bag",
+    "name": "Amber",
+    "style": "Daypack",
+    "values": {
+      "bag": 1,
+      "bagColor": 9
+    }
+  },
+  {
+    "id": "bag-1-ranger",
+    "slot": "bag",
+    "name": "Ranger",
+    "style": "Daypack",
+    "values": {
+      "bag": 1,
+      "bagColor": 11
+    }
+  },
+  {
+    "id": "bag-1-ocean",
+    "slot": "bag",
+    "name": "Ocean",
+    "style": "Daypack",
+    "values": {
+      "bag": 1,
+      "bagColor": 13
+    }
+  },
+  {
+    "id": "bag-1-cobalt",
+    "slot": "bag",
+    "name": "Cobalt",
+    "style": "Daypack",
+    "values": {
+      "bag": 1,
+      "bagColor": 15
+    }
+  },
+  {
+    "id": "head-1-original",
+    "slot": "head",
+    "name": "Original",
+    "style": "Quiff / Bun",
+    "values": {
+      "head": 1,
+      "hairColor": 0
+    }
+  },
+  {
+    "id": "head-1-raven",
+    "slot": "head",
+    "name": "Raven",
+    "style": "Quiff / Bun",
+    "values": {
+      "head": 1,
+      "hairColor": 1
+    }
+  },
+  {
+    "id": "head-1-espresso",
+    "slot": "head",
+    "name": "Espresso",
+    "style": "Quiff / Bun",
+    "values": {
+      "head": 1,
+      "hairColor": 2
+    }
+  },
+  {
+    "id": "head-1-copper",
+    "slot": "head",
+    "name": "Copper",
+    "style": "Quiff / Bun",
+    "values": {
+      "head": 1,
+      "hairColor": 4
+    }
+  },
+  {
+    "id": "head-1-golden",
+    "slot": "head",
+    "name": "Golden",
+    "style": "Quiff / Bun",
+    "values": {
+      "head": 1,
+      "hairColor": 7
+    }
+  },
+  {
+    "id": "head-1-silver",
+    "slot": "head",
+    "name": "Silver",
+    "style": "Quiff / Bun",
+    "values": {
+      "head": 1,
+      "hairColor": 9
+    }
+  },
+  {
+    "id": "head-1-orchid",
+    "slot": "head",
+    "name": "Orchid",
+    "style": "Quiff / Bun",
+    "values": {
+      "head": 1,
+      "hairColor": 11
+    }
+  },
+  {
+    "id": "head-1-lagoon",
+    "slot": "head",
+    "name": "Lagoon",
+    "style": "Quiff / Bun",
+    "values": {
+      "head": 1,
+      "hairColor": 12
+    }
+  },
+  {
+    "id": "top-1-original",
+    "slot": "top",
+    "name": "Original",
+    "style": "Stripe tee",
+    "values": {
+      "top": 1,
+      "topColor": 0,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-1-night-shift",
+    "slot": "top",
+    "name": "Night shift",
+    "style": "Stripe tee",
+    "values": {
+      "top": 1,
+      "topColor": 1,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-1-brush-camo",
+    "slot": "top",
+    "name": "Brush camo",
+    "style": "Stripe tee",
+    "values": {
+      "top": 1,
+      "topColor": 10,
+      "fabric": 1
+    }
+  },
+  {
+    "id": "top-1-cherry-check",
+    "slot": "top",
+    "name": "Cherry check",
+    "style": "Stripe tee",
+    "values": {
+      "top": 1,
+      "topColor": 7,
+      "fabric": 2
+    }
+  },
+  {
+    "id": "top-1-sea-spray",
+    "slot": "top",
+    "name": "Sea spray",
+    "style": "Stripe tee",
+    "values": {
+      "top": 1,
+      "topColor": 13,
+      "fabric": 3
+    }
+  },
+  {
+    "id": "top-1-speedway",
+    "slot": "top",
+    "name": "Speedway",
+    "style": "Stripe tee",
+    "values": {
+      "top": 1,
+      "topColor": 15,
+      "fabric": 4
+    }
+  },
+  {
+    "id": "top-1-ash-fleck",
+    "slot": "top",
+    "name": "Ash fleck",
+    "style": "Stripe tee",
+    "values": {
+      "top": 1,
+      "topColor": 2,
+      "fabric": 5
+    }
+  },
+  {
+    "id": "top-1-wildflower",
+    "slot": "top",
+    "name": "Wildflower",
+    "style": "Stripe tee",
+    "values": {
+      "top": 1,
+      "topColor": 17,
+      "fabric": 7
+    }
+  },
+  {
+    "id": "legs-1-original",
+    "slot": "legs",
+    "name": "Original",
+    "style": "Cargo shorts",
+    "values": {
+      "legs": 1,
+      "legColor": 0,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-1-midnight",
+    "slot": "legs",
+    "name": "Midnight",
+    "style": "Cargo shorts",
+    "values": {
+      "legs": 1,
+      "legColor": 1,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-1-woodland",
+    "slot": "legs",
+    "name": "Woodland",
+    "style": "Cargo shorts",
+    "values": {
+      "legs": 1,
+      "legColor": 11,
+      "legFabric": 1
+    }
+  },
+  {
+    "id": "legs-1-tattersall",
+    "slot": "legs",
+    "name": "Tattersall",
+    "style": "Cargo shorts",
+    "values": {
+      "legs": 1,
+      "legColor": 5,
+      "legFabric": 2
+    }
+  },
+  {
+    "id": "legs-1-indigo",
+    "slot": "legs",
+    "name": "Indigo",
+    "style": "Cargo shorts",
+    "values": {
+      "legs": 1,
+      "legColor": 16,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-1-granite",
+    "slot": "legs",
+    "name": "Granite",
+    "style": "Cargo shorts",
+    "values": {
+      "legs": 1,
+      "legColor": 2,
+      "legFabric": 5
+    }
+  },
+  {
+    "id": "legs-1-honeycomb",
+    "slot": "legs",
+    "name": "Honeycomb",
+    "style": "Cargo shorts",
+    "values": {
+      "legs": 1,
+      "legColor": 15,
+      "legFabric": 6
+    }
+  },
+  {
+    "id": "legs-1-summer",
+    "slot": "legs",
+    "name": "Summer",
+    "style": "Cargo shorts",
+    "values": {
+      "legs": 1,
+      "legColor": 13,
+      "legFabric": 7
+    }
+  },
+  {
+    "id": "bag-2-original",
+    "slot": "bag",
+    "name": "Original",
+    "style": "Expedition pack",
+    "values": {
+      "bag": 2,
+      "bagColor": 0
+    }
+  },
+  {
+    "id": "bag-2-jet",
+    "slot": "bag",
+    "name": "Jet",
+    "style": "Expedition pack",
+    "values": {
+      "bag": 2,
+      "bagColor": 1
+    }
+  },
+  {
+    "id": "bag-2-clay",
+    "slot": "bag",
+    "name": "Clay",
+    "style": "Expedition pack",
+    "values": {
+      "bag": 2,
+      "bagColor": 6
+    }
+  },
+  {
+    "id": "bag-2-wine",
+    "slot": "bag",
+    "name": "Wine",
+    "style": "Expedition pack",
+    "values": {
+      "bag": 2,
+      "bagColor": 18
+    }
+  },
+  {
+    "id": "bag-2-amber",
+    "slot": "bag",
+    "name": "Amber",
+    "style": "Expedition pack",
+    "values": {
+      "bag": 2,
+      "bagColor": 9
+    }
+  },
+  {
+    "id": "bag-2-ranger",
+    "slot": "bag",
+    "name": "Ranger",
+    "style": "Expedition pack",
+    "values": {
+      "bag": 2,
+      "bagColor": 11
+    }
+  },
+  {
+    "id": "bag-2-ocean",
+    "slot": "bag",
+    "name": "Ocean",
+    "style": "Expedition pack",
+    "values": {
+      "bag": 2,
+      "bagColor": 13
+    }
+  },
+  {
+    "id": "bag-2-cobalt",
+    "slot": "bag",
+    "name": "Cobalt",
+    "style": "Expedition pack",
+    "values": {
+      "bag": 2,
+      "bagColor": 15
+    }
+  },
+  {
+    "id": "head-2-original",
+    "slot": "head",
+    "name": "Original",
+    "style": "Curls / Ponytail",
+    "values": {
+      "head": 2,
+      "hairColor": 0
+    }
+  },
+  {
+    "id": "head-2-raven",
+    "slot": "head",
+    "name": "Raven",
+    "style": "Curls / Ponytail",
+    "values": {
+      "head": 2,
+      "hairColor": 1
+    }
+  },
+  {
+    "id": "head-2-espresso",
+    "slot": "head",
+    "name": "Espresso",
+    "style": "Curls / Ponytail",
+    "values": {
+      "head": 2,
+      "hairColor": 2
+    }
+  },
+  {
+    "id": "head-2-copper",
+    "slot": "head",
+    "name": "Copper",
+    "style": "Curls / Ponytail",
+    "values": {
+      "head": 2,
+      "hairColor": 4
+    }
+  },
+  {
+    "id": "head-2-golden",
+    "slot": "head",
+    "name": "Golden",
+    "style": "Curls / Ponytail",
+    "values": {
+      "head": 2,
+      "hairColor": 7
+    }
+  },
+  {
+    "id": "head-2-silver",
+    "slot": "head",
+    "name": "Silver",
+    "style": "Curls / Ponytail",
+    "values": {
+      "head": 2,
+      "hairColor": 9
+    }
+  },
+  {
+    "id": "head-2-orchid",
+    "slot": "head",
+    "name": "Orchid",
+    "style": "Curls / Ponytail",
+    "values": {
+      "head": 2,
+      "hairColor": 11
+    }
+  },
+  {
+    "id": "head-2-lagoon",
+    "slot": "head",
+    "name": "Lagoon",
+    "style": "Curls / Ponytail",
+    "values": {
+      "head": 2,
+      "hairColor": 12
+    }
+  },
+  {
+    "id": "top-2-original",
+    "slot": "top",
+    "name": "Original",
+    "style": "Hoodie",
+    "values": {
+      "top": 2,
+      "topColor": 0,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-2-night-shift",
+    "slot": "top",
+    "name": "Night shift",
+    "style": "Hoodie",
+    "values": {
+      "top": 2,
+      "topColor": 1,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-2-brush-camo",
+    "slot": "top",
+    "name": "Brush camo",
+    "style": "Hoodie",
+    "values": {
+      "top": 2,
+      "topColor": 10,
+      "fabric": 1
+    }
+  },
+  {
+    "id": "top-2-cherry-check",
+    "slot": "top",
+    "name": "Cherry check",
+    "style": "Hoodie",
+    "values": {
+      "top": 2,
+      "topColor": 7,
+      "fabric": 2
+    }
+  },
+  {
+    "id": "top-2-sea-spray",
+    "slot": "top",
+    "name": "Sea spray",
+    "style": "Hoodie",
+    "values": {
+      "top": 2,
+      "topColor": 13,
+      "fabric": 3
+    }
+  },
+  {
+    "id": "top-2-speedway",
+    "slot": "top",
+    "name": "Speedway",
+    "style": "Hoodie",
+    "values": {
+      "top": 2,
+      "topColor": 15,
+      "fabric": 4
+    }
+  },
+  {
+    "id": "top-2-ash-fleck",
+    "slot": "top",
+    "name": "Ash fleck",
+    "style": "Hoodie",
+    "values": {
+      "top": 2,
+      "topColor": 2,
+      "fabric": 5
+    }
+  },
+  {
+    "id": "top-2-wildflower",
+    "slot": "top",
+    "name": "Wildflower",
+    "style": "Hoodie",
+    "values": {
+      "top": 2,
+      "topColor": 17,
+      "fabric": 7
+    }
+  },
+  {
+    "id": "legs-2-original",
+    "slot": "legs",
+    "name": "Original",
+    "style": "Track pants",
+    "values": {
+      "legs": 2,
+      "legColor": 0,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-2-midnight",
+    "slot": "legs",
+    "name": "Midnight",
+    "style": "Track pants",
+    "values": {
+      "legs": 2,
+      "legColor": 1,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-2-woodland",
+    "slot": "legs",
+    "name": "Woodland",
+    "style": "Track pants",
+    "values": {
+      "legs": 2,
+      "legColor": 11,
+      "legFabric": 1
+    }
+  },
+  {
+    "id": "legs-2-tattersall",
+    "slot": "legs",
+    "name": "Tattersall",
+    "style": "Track pants",
+    "values": {
+      "legs": 2,
+      "legColor": 5,
+      "legFabric": 2
+    }
+  },
+  {
+    "id": "legs-2-indigo",
+    "slot": "legs",
+    "name": "Indigo",
+    "style": "Track pants",
+    "values": {
+      "legs": 2,
+      "legColor": 16,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-2-granite",
+    "slot": "legs",
+    "name": "Granite",
+    "style": "Track pants",
+    "values": {
+      "legs": 2,
+      "legColor": 2,
+      "legFabric": 5
+    }
+  },
+  {
+    "id": "legs-2-honeycomb",
+    "slot": "legs",
+    "name": "Honeycomb",
+    "style": "Track pants",
+    "values": {
+      "legs": 2,
+      "legColor": 15,
+      "legFabric": 6
+    }
+  },
+  {
+    "id": "legs-2-summer",
+    "slot": "legs",
+    "name": "Summer",
+    "style": "Track pants",
+    "values": {
+      "legs": 2,
+      "legColor": 13,
+      "legFabric": 7
+    }
+  },
+  {
+    "id": "bag-3-original",
+    "slot": "bag",
+    "name": "Original",
+    "style": "Crossbody",
+    "values": {
+      "bag": 3,
+      "bagColor": 0
+    }
+  },
+  {
+    "id": "bag-3-jet",
+    "slot": "bag",
+    "name": "Jet",
+    "style": "Crossbody",
+    "values": {
+      "bag": 3,
+      "bagColor": 1
+    }
+  },
+  {
+    "id": "bag-3-clay",
+    "slot": "bag",
+    "name": "Clay",
+    "style": "Crossbody",
+    "values": {
+      "bag": 3,
+      "bagColor": 6
+    }
+  },
+  {
+    "id": "bag-3-wine",
+    "slot": "bag",
+    "name": "Wine",
+    "style": "Crossbody",
+    "values": {
+      "bag": 3,
+      "bagColor": 18
+    }
+  },
+  {
+    "id": "bag-3-amber",
+    "slot": "bag",
+    "name": "Amber",
+    "style": "Crossbody",
+    "values": {
+      "bag": 3,
+      "bagColor": 9
+    }
+  },
+  {
+    "id": "bag-3-ranger",
+    "slot": "bag",
+    "name": "Ranger",
+    "style": "Crossbody",
+    "values": {
+      "bag": 3,
+      "bagColor": 11
+    }
+  },
+  {
+    "id": "bag-3-ocean",
+    "slot": "bag",
+    "name": "Ocean",
+    "style": "Crossbody",
+    "values": {
+      "bag": 3,
+      "bagColor": 13
+    }
+  },
+  {
+    "id": "bag-3-cobalt",
+    "slot": "bag",
+    "name": "Cobalt",
+    "style": "Crossbody",
+    "values": {
+      "bag": 3,
+      "bagColor": 15
+    }
+  },
+  {
+    "id": "top-3-original",
+    "slot": "top",
+    "name": "Original",
+    "style": "Flannel",
+    "values": {
+      "top": 3,
+      "topColor": 0,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-3-night-shift",
+    "slot": "top",
+    "name": "Night shift",
+    "style": "Flannel",
+    "values": {
+      "top": 3,
+      "topColor": 1,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-3-brush-camo",
+    "slot": "top",
+    "name": "Brush camo",
+    "style": "Flannel",
+    "values": {
+      "top": 3,
+      "topColor": 10,
+      "fabric": 1
+    }
+  },
+  {
+    "id": "top-3-cherry-check",
+    "slot": "top",
+    "name": "Cherry check",
+    "style": "Flannel",
+    "values": {
+      "top": 3,
+      "topColor": 7,
+      "fabric": 2
+    }
+  },
+  {
+    "id": "top-3-sea-spray",
+    "slot": "top",
+    "name": "Sea spray",
+    "style": "Flannel",
+    "values": {
+      "top": 3,
+      "topColor": 13,
+      "fabric": 3
+    }
+  },
+  {
+    "id": "top-3-speedway",
+    "slot": "top",
+    "name": "Speedway",
+    "style": "Flannel",
+    "values": {
+      "top": 3,
+      "topColor": 15,
+      "fabric": 4
+    }
+  },
+  {
+    "id": "top-3-ash-fleck",
+    "slot": "top",
+    "name": "Ash fleck",
+    "style": "Flannel",
+    "values": {
+      "top": 3,
+      "topColor": 2,
+      "fabric": 5
+    }
+  },
+  {
+    "id": "top-3-wildflower",
+    "slot": "top",
+    "name": "Wildflower",
+    "style": "Flannel",
+    "values": {
+      "top": 3,
+      "topColor": 17,
+      "fabric": 7
+    }
+  },
+  {
+    "id": "legs-3-original",
+    "slot": "legs",
+    "name": "Original",
+    "style": "Denim and boots",
+    "values": {
+      "legs": 3,
+      "legColor": 0,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-3-midnight",
+    "slot": "legs",
+    "name": "Midnight",
+    "style": "Denim and boots",
+    "values": {
+      "legs": 3,
+      "legColor": 1,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-3-woodland",
+    "slot": "legs",
+    "name": "Woodland",
+    "style": "Denim and boots",
+    "values": {
+      "legs": 3,
+      "legColor": 11,
+      "legFabric": 1
+    }
+  },
+  {
+    "id": "legs-3-tattersall",
+    "slot": "legs",
+    "name": "Tattersall",
+    "style": "Denim and boots",
+    "values": {
+      "legs": 3,
+      "legColor": 5,
+      "legFabric": 2
+    }
+  },
+  {
+    "id": "legs-3-indigo",
+    "slot": "legs",
+    "name": "Indigo",
+    "style": "Denim and boots",
+    "values": {
+      "legs": 3,
+      "legColor": 16,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-3-granite",
+    "slot": "legs",
+    "name": "Granite",
+    "style": "Denim and boots",
+    "values": {
+      "legs": 3,
+      "legColor": 2,
+      "legFabric": 5
+    }
+  },
+  {
+    "id": "legs-3-honeycomb",
+    "slot": "legs",
+    "name": "Honeycomb",
+    "style": "Denim and boots",
+    "values": {
+      "legs": 3,
+      "legColor": 15,
+      "legFabric": 6
+    }
+  },
+  {
+    "id": "legs-3-summer",
+    "slot": "legs",
+    "name": "Summer",
+    "style": "Denim and boots",
+    "values": {
+      "legs": 3,
+      "legColor": 13,
+      "legFabric": 7
+    }
+  },
+  {
+    "id": "bag-4-original",
+    "slot": "bag",
+    "name": "Original",
+    "style": "Sling",
+    "values": {
+      "bag": 4,
+      "bagColor": 0
+    }
+  },
+  {
+    "id": "bag-4-jet",
+    "slot": "bag",
+    "name": "Jet",
+    "style": "Sling",
+    "values": {
+      "bag": 4,
+      "bagColor": 1
+    }
+  },
+  {
+    "id": "bag-4-clay",
+    "slot": "bag",
+    "name": "Clay",
+    "style": "Sling",
+    "values": {
+      "bag": 4,
+      "bagColor": 6
+    }
+  },
+  {
+    "id": "bag-4-wine",
+    "slot": "bag",
+    "name": "Wine",
+    "style": "Sling",
+    "values": {
+      "bag": 4,
+      "bagColor": 18
+    }
+  },
+  {
+    "id": "bag-4-amber",
+    "slot": "bag",
+    "name": "Amber",
+    "style": "Sling",
+    "values": {
+      "bag": 4,
+      "bagColor": 9
+    }
+  },
+  {
+    "id": "bag-4-ranger",
+    "slot": "bag",
+    "name": "Ranger",
+    "style": "Sling",
+    "values": {
+      "bag": 4,
+      "bagColor": 11
+    }
+  },
+  {
+    "id": "bag-4-ocean",
+    "slot": "bag",
+    "name": "Ocean",
+    "style": "Sling",
+    "values": {
+      "bag": 4,
+      "bagColor": 13
+    }
+  },
+  {
+    "id": "bag-4-cobalt",
+    "slot": "bag",
+    "name": "Cobalt",
+    "style": "Sling",
+    "values": {
+      "bag": 4,
+      "bagColor": 15
+    }
+  },
+  {
+    "id": "head-4-original",
+    "slot": "head",
+    "name": "Original",
+    "style": "Undercut / Pixie",
+    "values": {
+      "head": 4,
+      "hairColor": 0
+    }
+  },
+  {
+    "id": "head-4-raven",
+    "slot": "head",
+    "name": "Raven",
+    "style": "Undercut / Pixie",
+    "values": {
+      "head": 4,
+      "hairColor": 1
+    }
+  },
+  {
+    "id": "head-4-espresso",
+    "slot": "head",
+    "name": "Espresso",
+    "style": "Undercut / Pixie",
+    "values": {
+      "head": 4,
+      "hairColor": 2
+    }
+  },
+  {
+    "id": "head-4-copper",
+    "slot": "head",
+    "name": "Copper",
+    "style": "Undercut / Pixie",
+    "values": {
+      "head": 4,
+      "hairColor": 4
+    }
+  },
+  {
+    "id": "head-4-golden",
+    "slot": "head",
+    "name": "Golden",
+    "style": "Undercut / Pixie",
+    "values": {
+      "head": 4,
+      "hairColor": 7
+    }
+  },
+  {
+    "id": "head-4-silver",
+    "slot": "head",
+    "name": "Silver",
+    "style": "Undercut / Pixie",
+    "values": {
+      "head": 4,
+      "hairColor": 9
+    }
+  },
+  {
+    "id": "head-4-orchid",
+    "slot": "head",
+    "name": "Orchid",
+    "style": "Undercut / Pixie",
+    "values": {
+      "head": 4,
+      "hairColor": 11
+    }
+  },
+  {
+    "id": "head-4-lagoon",
+    "slot": "head",
+    "name": "Lagoon",
+    "style": "Undercut / Pixie",
+    "values": {
+      "head": 4,
+      "hairColor": 12
+    }
+  },
+  {
+    "id": "top-4-original",
+    "slot": "top",
+    "name": "Original",
+    "style": "Biker jacket",
+    "values": {
+      "top": 4,
+      "topColor": 0,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-4-night-shift",
+    "slot": "top",
+    "name": "Night shift",
+    "style": "Biker jacket",
+    "values": {
+      "top": 4,
+      "topColor": 1,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-4-brush-camo",
+    "slot": "top",
+    "name": "Brush camo",
+    "style": "Biker jacket",
+    "values": {
+      "top": 4,
+      "topColor": 10,
+      "fabric": 1
+    }
+  },
+  {
+    "id": "top-4-cherry-check",
+    "slot": "top",
+    "name": "Cherry check",
+    "style": "Biker jacket",
+    "values": {
+      "top": 4,
+      "topColor": 7,
+      "fabric": 2
+    }
+  },
+  {
+    "id": "top-4-sea-spray",
+    "slot": "top",
+    "name": "Sea spray",
+    "style": "Biker jacket",
+    "values": {
+      "top": 4,
+      "topColor": 13,
+      "fabric": 3
+    }
+  },
+  {
+    "id": "top-4-speedway",
+    "slot": "top",
+    "name": "Speedway",
+    "style": "Biker jacket",
+    "values": {
+      "top": 4,
+      "topColor": 15,
+      "fabric": 4
+    }
+  },
+  {
+    "id": "top-4-ash-fleck",
+    "slot": "top",
+    "name": "Ash fleck",
+    "style": "Biker jacket",
+    "values": {
+      "top": 4,
+      "topColor": 2,
+      "fabric": 5
+    }
+  },
+  {
+    "id": "top-4-wildflower",
+    "slot": "top",
+    "name": "Wildflower",
+    "style": "Biker jacket",
+    "values": {
+      "top": 4,
+      "topColor": 17,
+      "fabric": 7
+    }
+  },
+  {
+    "id": "legs-4-original",
+    "slot": "legs",
+    "name": "Original",
+    "style": "Ripped jeans",
+    "values": {
+      "legs": 4,
+      "legColor": 0,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-4-midnight",
+    "slot": "legs",
+    "name": "Midnight",
+    "style": "Ripped jeans",
+    "values": {
+      "legs": 4,
+      "legColor": 1,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-4-woodland",
+    "slot": "legs",
+    "name": "Woodland",
+    "style": "Ripped jeans",
+    "values": {
+      "legs": 4,
+      "legColor": 11,
+      "legFabric": 1
+    }
+  },
+  {
+    "id": "legs-4-tattersall",
+    "slot": "legs",
+    "name": "Tattersall",
+    "style": "Ripped jeans",
+    "values": {
+      "legs": 4,
+      "legColor": 5,
+      "legFabric": 2
+    }
+  },
+  {
+    "id": "legs-4-indigo",
+    "slot": "legs",
+    "name": "Indigo",
+    "style": "Ripped jeans",
+    "values": {
+      "legs": 4,
+      "legColor": 16,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-4-granite",
+    "slot": "legs",
+    "name": "Granite",
+    "style": "Ripped jeans",
+    "values": {
+      "legs": 4,
+      "legColor": 2,
+      "legFabric": 5
+    }
+  },
+  {
+    "id": "legs-4-honeycomb",
+    "slot": "legs",
+    "name": "Honeycomb",
+    "style": "Ripped jeans",
+    "values": {
+      "legs": 4,
+      "legColor": 15,
+      "legFabric": 6
+    }
+  },
+  {
+    "id": "legs-4-summer",
+    "slot": "legs",
+    "name": "Summer",
+    "style": "Ripped jeans",
+    "values": {
+      "legs": 4,
+      "legColor": 13,
+      "legFabric": 7
+    }
+  },
+  {
+    "id": "bag-5-original",
+    "slot": "bag",
+    "name": "Original",
+    "style": "Tactical pack",
+    "values": {
+      "bag": 5,
+      "bagColor": 0
+    }
+  },
+  {
+    "id": "bag-5-jet",
+    "slot": "bag",
+    "name": "Jet",
+    "style": "Tactical pack",
+    "values": {
+      "bag": 5,
+      "bagColor": 1
+    }
+  },
+  {
+    "id": "bag-5-clay",
+    "slot": "bag",
+    "name": "Clay",
+    "style": "Tactical pack",
+    "values": {
+      "bag": 5,
+      "bagColor": 6
+    }
+  },
+  {
+    "id": "bag-5-wine",
+    "slot": "bag",
+    "name": "Wine",
+    "style": "Tactical pack",
+    "values": {
+      "bag": 5,
+      "bagColor": 18
+    }
+  },
+  {
+    "id": "bag-5-amber",
+    "slot": "bag",
+    "name": "Amber",
+    "style": "Tactical pack",
+    "values": {
+      "bag": 5,
+      "bagColor": 9
+    }
+  },
+  {
+    "id": "bag-5-ranger",
+    "slot": "bag",
+    "name": "Ranger",
+    "style": "Tactical pack",
+    "values": {
+      "bag": 5,
+      "bagColor": 11
+    }
+  },
+  {
+    "id": "bag-5-ocean",
+    "slot": "bag",
+    "name": "Ocean",
+    "style": "Tactical pack",
+    "values": {
+      "bag": 5,
+      "bagColor": 13
+    }
+  },
+  {
+    "id": "bag-5-cobalt",
+    "slot": "bag",
+    "name": "Cobalt",
+    "style": "Tactical pack",
+    "values": {
+      "bag": 5,
+      "bagColor": 15
+    }
+  },
+  {
+    "id": "head-5-original",
+    "slot": "head",
+    "name": "Original",
+    "style": "Spikes / Double buns",
+    "values": {
+      "head": 5,
+      "hairColor": 0
+    }
+  },
+  {
+    "id": "head-5-raven",
+    "slot": "head",
+    "name": "Raven",
+    "style": "Spikes / Double buns",
+    "values": {
+      "head": 5,
+      "hairColor": 1
+    }
+  },
+  {
+    "id": "head-5-espresso",
+    "slot": "head",
+    "name": "Espresso",
+    "style": "Spikes / Double buns",
+    "values": {
+      "head": 5,
+      "hairColor": 2
+    }
+  },
+  {
+    "id": "head-5-copper",
+    "slot": "head",
+    "name": "Copper",
+    "style": "Spikes / Double buns",
+    "values": {
+      "head": 5,
+      "hairColor": 4
+    }
+  },
+  {
+    "id": "head-5-golden",
+    "slot": "head",
+    "name": "Golden",
+    "style": "Spikes / Double buns",
+    "values": {
+      "head": 5,
+      "hairColor": 7
+    }
+  },
+  {
+    "id": "head-5-silver",
+    "slot": "head",
+    "name": "Silver",
+    "style": "Spikes / Double buns",
+    "values": {
+      "head": 5,
+      "hairColor": 9
+    }
+  },
+  {
+    "id": "head-5-orchid",
+    "slot": "head",
+    "name": "Orchid",
+    "style": "Spikes / Double buns",
+    "values": {
+      "head": 5,
+      "hairColor": 11
+    }
+  },
+  {
+    "id": "head-5-lagoon",
+    "slot": "head",
+    "name": "Lagoon",
+    "style": "Spikes / Double buns",
+    "values": {
+      "head": 5,
+      "hairColor": 12
+    }
+  },
+  {
+    "id": "top-5-original",
+    "slot": "top",
+    "name": "Original",
+    "style": "Basketball jersey",
+    "values": {
+      "top": 5,
+      "topColor": 0,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-5-night-shift",
+    "slot": "top",
+    "name": "Night shift",
+    "style": "Basketball jersey",
+    "values": {
+      "top": 5,
+      "topColor": 1,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-5-brush-camo",
+    "slot": "top",
+    "name": "Brush camo",
+    "style": "Basketball jersey",
+    "values": {
+      "top": 5,
+      "topColor": 10,
+      "fabric": 1
+    }
+  },
+  {
+    "id": "top-5-cherry-check",
+    "slot": "top",
+    "name": "Cherry check",
+    "style": "Basketball jersey",
+    "values": {
+      "top": 5,
+      "topColor": 7,
+      "fabric": 2
+    }
+  },
+  {
+    "id": "top-5-sea-spray",
+    "slot": "top",
+    "name": "Sea spray",
+    "style": "Basketball jersey",
+    "values": {
+      "top": 5,
+      "topColor": 13,
+      "fabric": 3
+    }
+  },
+  {
+    "id": "top-5-speedway",
+    "slot": "top",
+    "name": "Speedway",
+    "style": "Basketball jersey",
+    "values": {
+      "top": 5,
+      "topColor": 15,
+      "fabric": 4
+    }
+  },
+  {
+    "id": "top-5-ash-fleck",
+    "slot": "top",
+    "name": "Ash fleck",
+    "style": "Basketball jersey",
+    "values": {
+      "top": 5,
+      "topColor": 2,
+      "fabric": 5
+    }
+  },
+  {
+    "id": "top-5-wildflower",
+    "slot": "top",
+    "name": "Wildflower",
+    "style": "Basketball jersey",
+    "values": {
+      "top": 5,
+      "topColor": 17,
+      "fabric": 7
+    }
+  },
+  {
+    "id": "legs-5-original",
+    "slot": "legs",
+    "name": "Original",
+    "style": "Basketball shorts",
+    "values": {
+      "legs": 5,
+      "legColor": 0,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-5-midnight",
+    "slot": "legs",
+    "name": "Midnight",
+    "style": "Basketball shorts",
+    "values": {
+      "legs": 5,
+      "legColor": 1,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-5-woodland",
+    "slot": "legs",
+    "name": "Woodland",
+    "style": "Basketball shorts",
+    "values": {
+      "legs": 5,
+      "legColor": 11,
+      "legFabric": 1
+    }
+  },
+  {
+    "id": "legs-5-tattersall",
+    "slot": "legs",
+    "name": "Tattersall",
+    "style": "Basketball shorts",
+    "values": {
+      "legs": 5,
+      "legColor": 5,
+      "legFabric": 2
+    }
+  },
+  {
+    "id": "legs-5-indigo",
+    "slot": "legs",
+    "name": "Indigo",
+    "style": "Basketball shorts",
+    "values": {
+      "legs": 5,
+      "legColor": 16,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-5-granite",
+    "slot": "legs",
+    "name": "Granite",
+    "style": "Basketball shorts",
+    "values": {
+      "legs": 5,
+      "legColor": 2,
+      "legFabric": 5
+    }
+  },
+  {
+    "id": "legs-5-honeycomb",
+    "slot": "legs",
+    "name": "Honeycomb",
+    "style": "Basketball shorts",
+    "values": {
+      "legs": 5,
+      "legColor": 15,
+      "legFabric": 6
+    }
+  },
+  {
+    "id": "legs-5-summer",
+    "slot": "legs",
+    "name": "Summer",
+    "style": "Basketball shorts",
+    "values": {
+      "legs": 5,
+      "legColor": 13,
+      "legFabric": 7
+    }
+  },
+  {
+    "id": "bag-6-original",
+    "slot": "bag",
+    "name": "Original",
+    "style": "Medical pack",
+    "values": {
+      "bag": 6,
+      "bagColor": 0
+    }
+  },
+  {
+    "id": "bag-6-jet",
+    "slot": "bag",
+    "name": "Jet",
+    "style": "Medical pack",
+    "values": {
+      "bag": 6,
+      "bagColor": 1
+    }
+  },
+  {
+    "id": "bag-6-clay",
+    "slot": "bag",
+    "name": "Clay",
+    "style": "Medical pack",
+    "values": {
+      "bag": 6,
+      "bagColor": 6
+    }
+  },
+  {
+    "id": "bag-6-wine",
+    "slot": "bag",
+    "name": "Wine",
+    "style": "Medical pack",
+    "values": {
+      "bag": 6,
+      "bagColor": 18
+    }
+  },
+  {
+    "id": "bag-6-amber",
+    "slot": "bag",
+    "name": "Amber",
+    "style": "Medical pack",
+    "values": {
+      "bag": 6,
+      "bagColor": 9
+    }
+  },
+  {
+    "id": "bag-6-ranger",
+    "slot": "bag",
+    "name": "Ranger",
+    "style": "Medical pack",
+    "values": {
+      "bag": 6,
+      "bagColor": 11
+    }
+  },
+  {
+    "id": "bag-6-ocean",
+    "slot": "bag",
+    "name": "Ocean",
+    "style": "Medical pack",
+    "values": {
+      "bag": 6,
+      "bagColor": 13
+    }
+  },
+  {
+    "id": "bag-6-cobalt",
+    "slot": "bag",
+    "name": "Cobalt",
+    "style": "Medical pack",
+    "values": {
+      "bag": 6,
+      "bagColor": 15
+    }
+  },
+  {
+    "id": "top-6-original",
+    "slot": "top",
+    "name": "Original",
+    "style": "Tactical vest",
+    "values": {
+      "top": 6,
+      "topColor": 0,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-6-night-shift",
+    "slot": "top",
+    "name": "Night shift",
+    "style": "Tactical vest",
+    "values": {
+      "top": 6,
+      "topColor": 1,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-6-brush-camo",
+    "slot": "top",
+    "name": "Brush camo",
+    "style": "Tactical vest",
+    "values": {
+      "top": 6,
+      "topColor": 10,
+      "fabric": 1
+    }
+  },
+  {
+    "id": "top-6-cherry-check",
+    "slot": "top",
+    "name": "Cherry check",
+    "style": "Tactical vest",
+    "values": {
+      "top": 6,
+      "topColor": 7,
+      "fabric": 2
+    }
+  },
+  {
+    "id": "top-6-sea-spray",
+    "slot": "top",
+    "name": "Sea spray",
+    "style": "Tactical vest",
+    "values": {
+      "top": 6,
+      "topColor": 13,
+      "fabric": 3
+    }
+  },
+  {
+    "id": "top-6-speedway",
+    "slot": "top",
+    "name": "Speedway",
+    "style": "Tactical vest",
+    "values": {
+      "top": 6,
+      "topColor": 15,
+      "fabric": 4
+    }
+  },
+  {
+    "id": "top-6-ash-fleck",
+    "slot": "top",
+    "name": "Ash fleck",
+    "style": "Tactical vest",
+    "values": {
+      "top": 6,
+      "topColor": 2,
+      "fabric": 5
+    }
+  },
+  {
+    "id": "top-6-wildflower",
+    "slot": "top",
+    "name": "Wildflower",
+    "style": "Tactical vest",
+    "values": {
+      "top": 6,
+      "topColor": 17,
+      "fabric": 7
+    }
+  },
+  {
+    "id": "legs-6-original",
+    "slot": "legs",
+    "name": "Original",
+    "style": "Field trousers",
+    "values": {
+      "legs": 6,
+      "legColor": 0,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-6-midnight",
+    "slot": "legs",
+    "name": "Midnight",
+    "style": "Field trousers",
+    "values": {
+      "legs": 6,
+      "legColor": 1,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-6-woodland",
+    "slot": "legs",
+    "name": "Woodland",
+    "style": "Field trousers",
+    "values": {
+      "legs": 6,
+      "legColor": 11,
+      "legFabric": 1
+    }
+  },
+  {
+    "id": "legs-6-tattersall",
+    "slot": "legs",
+    "name": "Tattersall",
+    "style": "Field trousers",
+    "values": {
+      "legs": 6,
+      "legColor": 5,
+      "legFabric": 2
+    }
+  },
+  {
+    "id": "legs-6-indigo",
+    "slot": "legs",
+    "name": "Indigo",
+    "style": "Field trousers",
+    "values": {
+      "legs": 6,
+      "legColor": 16,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-6-granite",
+    "slot": "legs",
+    "name": "Granite",
+    "style": "Field trousers",
+    "values": {
+      "legs": 6,
+      "legColor": 2,
+      "legFabric": 5
+    }
+  },
+  {
+    "id": "legs-6-honeycomb",
+    "slot": "legs",
+    "name": "Honeycomb",
+    "style": "Field trousers",
+    "values": {
+      "legs": 6,
+      "legColor": 15,
+      "legFabric": 6
+    }
+  },
+  {
+    "id": "legs-6-summer",
+    "slot": "legs",
+    "name": "Summer",
+    "style": "Field trousers",
+    "values": {
+      "legs": 6,
+      "legColor": 13,
+      "legFabric": 7
+    }
+  },
+  {
+    "id": "bag-7-original",
+    "slot": "bag",
+    "name": "Original",
+    "style": "Gym duffel",
+    "values": {
+      "bag": 7,
+      "bagColor": 0
+    }
+  },
+  {
+    "id": "bag-7-jet",
+    "slot": "bag",
+    "name": "Jet",
+    "style": "Gym duffel",
+    "values": {
+      "bag": 7,
+      "bagColor": 1
+    }
+  },
+  {
+    "id": "bag-7-clay",
+    "slot": "bag",
+    "name": "Clay",
+    "style": "Gym duffel",
+    "values": {
+      "bag": 7,
+      "bagColor": 6
+    }
+  },
+  {
+    "id": "bag-7-wine",
+    "slot": "bag",
+    "name": "Wine",
+    "style": "Gym duffel",
+    "values": {
+      "bag": 7,
+      "bagColor": 18
+    }
+  },
+  {
+    "id": "bag-7-amber",
+    "slot": "bag",
+    "name": "Amber",
+    "style": "Gym duffel",
+    "values": {
+      "bag": 7,
+      "bagColor": 9
+    }
+  },
+  {
+    "id": "bag-7-ranger",
+    "slot": "bag",
+    "name": "Ranger",
+    "style": "Gym duffel",
+    "values": {
+      "bag": 7,
+      "bagColor": 11
+    }
+  },
+  {
+    "id": "bag-7-ocean",
+    "slot": "bag",
+    "name": "Ocean",
+    "style": "Gym duffel",
+    "values": {
+      "bag": 7,
+      "bagColor": 13
+    }
+  },
+  {
+    "id": "bag-7-cobalt",
+    "slot": "bag",
+    "name": "Cobalt",
+    "style": "Gym duffel",
+    "values": {
+      "bag": 7,
+      "bagColor": 15
+    }
+  },
+  {
+    "id": "top-7-original",
+    "slot": "top",
+    "name": "Original",
+    "style": "Work jacket",
+    "values": {
+      "top": 7,
+      "topColor": 0,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-7-night-shift",
+    "slot": "top",
+    "name": "Night shift",
+    "style": "Work jacket",
+    "values": {
+      "top": 7,
+      "topColor": 1,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-7-brush-camo",
+    "slot": "top",
+    "name": "Brush camo",
+    "style": "Work jacket",
+    "values": {
+      "top": 7,
+      "topColor": 10,
+      "fabric": 1
+    }
+  },
+  {
+    "id": "top-7-cherry-check",
+    "slot": "top",
+    "name": "Cherry check",
+    "style": "Work jacket",
+    "values": {
+      "top": 7,
+      "topColor": 7,
+      "fabric": 2
+    }
+  },
+  {
+    "id": "top-7-sea-spray",
+    "slot": "top",
+    "name": "Sea spray",
+    "style": "Work jacket",
+    "values": {
+      "top": 7,
+      "topColor": 13,
+      "fabric": 3
+    }
+  },
+  {
+    "id": "top-7-speedway",
+    "slot": "top",
+    "name": "Speedway",
+    "style": "Work jacket",
+    "values": {
+      "top": 7,
+      "topColor": 15,
+      "fabric": 4
+    }
+  },
+  {
+    "id": "top-7-ash-fleck",
+    "slot": "top",
+    "name": "Ash fleck",
+    "style": "Work jacket",
+    "values": {
+      "top": 7,
+      "topColor": 2,
+      "fabric": 5
+    }
+  },
+  {
+    "id": "top-7-wildflower",
+    "slot": "top",
+    "name": "Wildflower",
+    "style": "Work jacket",
+    "values": {
+      "top": 7,
+      "topColor": 17,
+      "fabric": 7
+    }
+  },
+  {
+    "id": "legs-7-original",
+    "slot": "legs",
+    "name": "Original",
+    "style": "Utility pants",
+    "values": {
+      "legs": 7,
+      "legColor": 0,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-7-midnight",
+    "slot": "legs",
+    "name": "Midnight",
+    "style": "Utility pants",
+    "values": {
+      "legs": 7,
+      "legColor": 1,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-7-woodland",
+    "slot": "legs",
+    "name": "Woodland",
+    "style": "Utility pants",
+    "values": {
+      "legs": 7,
+      "legColor": 11,
+      "legFabric": 1
+    }
+  },
+  {
+    "id": "legs-7-tattersall",
+    "slot": "legs",
+    "name": "Tattersall",
+    "style": "Utility pants",
+    "values": {
+      "legs": 7,
+      "legColor": 5,
+      "legFabric": 2
+    }
+  },
+  {
+    "id": "legs-7-indigo",
+    "slot": "legs",
+    "name": "Indigo",
+    "style": "Utility pants",
+    "values": {
+      "legs": 7,
+      "legColor": 16,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-7-granite",
+    "slot": "legs",
+    "name": "Granite",
+    "style": "Utility pants",
+    "values": {
+      "legs": 7,
+      "legColor": 2,
+      "legFabric": 5
+    }
+  },
+  {
+    "id": "legs-7-honeycomb",
+    "slot": "legs",
+    "name": "Honeycomb",
+    "style": "Utility pants",
+    "values": {
+      "legs": 7,
+      "legColor": 15,
+      "legFabric": 6
+    }
+  },
+  {
+    "id": "legs-7-summer",
+    "slot": "legs",
+    "name": "Summer",
+    "style": "Utility pants",
+    "values": {
+      "legs": 7,
+      "legColor": 13,
+      "legFabric": 7
+    }
+  },
+  {
+    "id": "bag-8-original",
+    "slot": "bag",
+    "name": "Original",
+    "style": "Hydration pack",
+    "values": {
+      "bag": 8,
+      "bagColor": 0
+    }
+  },
+  {
+    "id": "bag-8-jet",
+    "slot": "bag",
+    "name": "Jet",
+    "style": "Hydration pack",
+    "values": {
+      "bag": 8,
+      "bagColor": 1
+    }
+  },
+  {
+    "id": "bag-8-clay",
+    "slot": "bag",
+    "name": "Clay",
+    "style": "Hydration pack",
+    "values": {
+      "bag": 8,
+      "bagColor": 6
+    }
+  },
+  {
+    "id": "bag-8-wine",
+    "slot": "bag",
+    "name": "Wine",
+    "style": "Hydration pack",
+    "values": {
+      "bag": 8,
+      "bagColor": 18
+    }
+  },
+  {
+    "id": "bag-8-amber",
+    "slot": "bag",
+    "name": "Amber",
+    "style": "Hydration pack",
+    "values": {
+      "bag": 8,
+      "bagColor": 9
+    }
+  },
+  {
+    "id": "bag-8-ranger",
+    "slot": "bag",
+    "name": "Ranger",
+    "style": "Hydration pack",
+    "values": {
+      "bag": 8,
+      "bagColor": 11
+    }
+  },
+  {
+    "id": "bag-8-ocean",
+    "slot": "bag",
+    "name": "Ocean",
+    "style": "Hydration pack",
+    "values": {
+      "bag": 8,
+      "bagColor": 13
+    }
+  },
+  {
+    "id": "bag-8-cobalt",
+    "slot": "bag",
+    "name": "Cobalt",
+    "style": "Hydration pack",
+    "values": {
+      "bag": 8,
+      "bagColor": 15
+    }
+  },
+  {
+    "id": "hat-1-original",
+    "slot": "hat",
+    "name": "Original",
+    "style": "Cap",
+    "values": {
+      "hat": 1,
+      "hatColor": 0
+    }
+  },
+  {
+    "id": "hat-1-jet",
+    "slot": "hat",
+    "name": "Jet",
+    "style": "Cap",
+    "values": {
+      "hat": 1,
+      "hatColor": 1
+    }
+  },
+  {
+    "id": "hat-1-clay",
+    "slot": "hat",
+    "name": "Clay",
+    "style": "Cap",
+    "values": {
+      "hat": 1,
+      "hatColor": 6
+    }
+  },
+  {
+    "id": "hat-1-wine",
+    "slot": "hat",
+    "name": "Wine",
+    "style": "Cap",
+    "values": {
+      "hat": 1,
+      "hatColor": 18
+    }
+  },
+  {
+    "id": "hat-1-amber",
+    "slot": "hat",
+    "name": "Amber",
+    "style": "Cap",
+    "values": {
+      "hat": 1,
+      "hatColor": 9
+    }
+  },
+  {
+    "id": "hat-1-ranger",
+    "slot": "hat",
+    "name": "Ranger",
+    "style": "Cap",
+    "values": {
+      "hat": 1,
+      "hatColor": 11
+    }
+  },
+  {
+    "id": "hat-1-ocean",
+    "slot": "hat",
+    "name": "Ocean",
+    "style": "Cap",
+    "values": {
+      "hat": 1,
+      "hatColor": 13
+    }
+  },
+  {
+    "id": "hat-1-cobalt",
+    "slot": "hat",
+    "name": "Cobalt",
+    "style": "Cap",
+    "values": {
+      "hat": 1,
+      "hatColor": 15
+    }
+  },
+  {
+    "id": "hat-2-original",
+    "slot": "hat",
+    "name": "Original",
+    "style": "Beanie",
+    "values": {
+      "hat": 2,
+      "hatColor": 0
+    }
+  },
+  {
+    "id": "hat-2-jet",
+    "slot": "hat",
+    "name": "Jet",
+    "style": "Beanie",
+    "values": {
+      "hat": 2,
+      "hatColor": 1
+    }
+  },
+  {
+    "id": "hat-2-clay",
+    "slot": "hat",
+    "name": "Clay",
+    "style": "Beanie",
+    "values": {
+      "hat": 2,
+      "hatColor": 6
+    }
+  },
+  {
+    "id": "hat-2-wine",
+    "slot": "hat",
+    "name": "Wine",
+    "style": "Beanie",
+    "values": {
+      "hat": 2,
+      "hatColor": 18
+    }
+  },
+  {
+    "id": "hat-2-amber",
+    "slot": "hat",
+    "name": "Amber",
+    "style": "Beanie",
+    "values": {
+      "hat": 2,
+      "hatColor": 9
+    }
+  },
+  {
+    "id": "hat-2-ranger",
+    "slot": "hat",
+    "name": "Ranger",
+    "style": "Beanie",
+    "values": {
+      "hat": 2,
+      "hatColor": 11
+    }
+  },
+  {
+    "id": "hat-2-ocean",
+    "slot": "hat",
+    "name": "Ocean",
+    "style": "Beanie",
+    "values": {
+      "hat": 2,
+      "hatColor": 13
+    }
+  },
+  {
+    "id": "hat-2-cobalt",
+    "slot": "hat",
+    "name": "Cobalt",
+    "style": "Beanie",
+    "values": {
+      "hat": 2,
+      "hatColor": 15
+    }
+  },
+  {
+    "id": "hat-3-original",
+    "slot": "hat",
+    "name": "Original",
+    "style": "Bucket",
+    "values": {
+      "hat": 3,
+      "hatColor": 0
+    }
+  },
+  {
+    "id": "hat-3-jet",
+    "slot": "hat",
+    "name": "Jet",
+    "style": "Bucket",
+    "values": {
+      "hat": 3,
+      "hatColor": 1
+    }
+  },
+  {
+    "id": "hat-3-clay",
+    "slot": "hat",
+    "name": "Clay",
+    "style": "Bucket",
+    "values": {
+      "hat": 3,
+      "hatColor": 6
+    }
+  },
+  {
+    "id": "hat-3-wine",
+    "slot": "hat",
+    "name": "Wine",
+    "style": "Bucket",
+    "values": {
+      "hat": 3,
+      "hatColor": 18
+    }
+  },
+  {
+    "id": "hat-3-amber",
+    "slot": "hat",
+    "name": "Amber",
+    "style": "Bucket",
+    "values": {
+      "hat": 3,
+      "hatColor": 9
+    }
+  },
+  {
+    "id": "hat-3-ranger",
+    "slot": "hat",
+    "name": "Ranger",
+    "style": "Bucket",
+    "values": {
+      "hat": 3,
+      "hatColor": 11
+    }
+  },
+  {
+    "id": "hat-3-ocean",
+    "slot": "hat",
+    "name": "Ocean",
+    "style": "Bucket",
+    "values": {
+      "hat": 3,
+      "hatColor": 13
+    }
+  },
+  {
+    "id": "hat-3-cobalt",
+    "slot": "hat",
+    "name": "Cobalt",
+    "style": "Bucket",
+    "values": {
+      "hat": 3,
+      "hatColor": 15
+    }
+  },
+  {
+    "id": "hat-4-original",
+    "slot": "hat",
+    "name": "Original",
+    "style": "Field helmet",
+    "values": {
+      "hat": 4,
+      "hatColor": 0
+    }
+  },
+  {
+    "id": "hat-4-jet",
+    "slot": "hat",
+    "name": "Jet",
+    "style": "Field helmet",
+    "values": {
+      "hat": 4,
+      "hatColor": 1
+    }
+  },
+  {
+    "id": "hat-4-clay",
+    "slot": "hat",
+    "name": "Clay",
+    "style": "Field helmet",
+    "values": {
+      "hat": 4,
+      "hatColor": 6
+    }
+  },
+  {
+    "id": "hat-4-wine",
+    "slot": "hat",
+    "name": "Wine",
+    "style": "Field helmet",
+    "values": {
+      "hat": 4,
+      "hatColor": 18
+    }
+  },
+  {
+    "id": "hat-4-amber",
+    "slot": "hat",
+    "name": "Amber",
+    "style": "Field helmet",
+    "values": {
+      "hat": 4,
+      "hatColor": 9
+    }
+  },
+  {
+    "id": "hat-4-ranger",
+    "slot": "hat",
+    "name": "Ranger",
+    "style": "Field helmet",
+    "values": {
+      "hat": 4,
+      "hatColor": 11
+    }
+  },
+  {
+    "id": "hat-4-ocean",
+    "slot": "hat",
+    "name": "Ocean",
+    "style": "Field helmet",
+    "values": {
+      "hat": 4,
+      "hatColor": 13
+    }
+  },
+  {
+    "id": "hat-4-cobalt",
+    "slot": "hat",
+    "name": "Cobalt",
+    "style": "Field helmet",
+    "values": {
+      "hat": 4,
+      "hatColor": 15
+    }
+  },
+  {
+    "id": "hat-5-original",
+    "slot": "hat",
+    "name": "Original",
+    "style": "Snapback",
+    "values": {
+      "hat": 5,
+      "hatColor": 0
+    }
+  },
+  {
+    "id": "hat-5-jet",
+    "slot": "hat",
+    "name": "Jet",
+    "style": "Snapback",
+    "values": {
+      "hat": 5,
+      "hatColor": 1
+    }
+  },
+  {
+    "id": "hat-5-clay",
+    "slot": "hat",
+    "name": "Clay",
+    "style": "Snapback",
+    "values": {
+      "hat": 5,
+      "hatColor": 6
+    }
+  },
+  {
+    "id": "hat-5-wine",
+    "slot": "hat",
+    "name": "Wine",
+    "style": "Snapback",
+    "values": {
+      "hat": 5,
+      "hatColor": 18
+    }
+  },
+  {
+    "id": "hat-5-amber",
+    "slot": "hat",
+    "name": "Amber",
+    "style": "Snapback",
+    "values": {
+      "hat": 5,
+      "hatColor": 9
+    }
+  },
+  {
+    "id": "hat-5-ranger",
+    "slot": "hat",
+    "name": "Ranger",
+    "style": "Snapback",
+    "values": {
+      "hat": 5,
+      "hatColor": 11
+    }
+  },
+  {
+    "id": "hat-5-ocean",
+    "slot": "hat",
+    "name": "Ocean",
+    "style": "Snapback",
+    "values": {
+      "hat": 5,
+      "hatColor": 13
+    }
+  },
+  {
+    "id": "hat-5-cobalt",
+    "slot": "hat",
+    "name": "Cobalt",
+    "style": "Snapback",
+    "values": {
+      "hat": 5,
+      "hatColor": 15
+    }
+  },
+  {
+    "id": "gloves-1-original",
+    "slot": "gloves",
+    "name": "Original",
+    "style": "Fingerless",
+    "values": {
+      "gloves": 1,
+      "gloveColor": 0
+    }
+  },
+  {
+    "id": "gloves-1-jet",
+    "slot": "gloves",
+    "name": "Jet",
+    "style": "Fingerless",
+    "values": {
+      "gloves": 1,
+      "gloveColor": 1
+    }
+  },
+  {
+    "id": "gloves-1-clay",
+    "slot": "gloves",
+    "name": "Clay",
+    "style": "Fingerless",
+    "values": {
+      "gloves": 1,
+      "gloveColor": 6
+    }
+  },
+  {
+    "id": "gloves-1-wine",
+    "slot": "gloves",
+    "name": "Wine",
+    "style": "Fingerless",
+    "values": {
+      "gloves": 1,
+      "gloveColor": 18
+    }
+  },
+  {
+    "id": "gloves-1-amber",
+    "slot": "gloves",
+    "name": "Amber",
+    "style": "Fingerless",
+    "values": {
+      "gloves": 1,
+      "gloveColor": 9
+    }
+  },
+  {
+    "id": "gloves-1-ranger",
+    "slot": "gloves",
+    "name": "Ranger",
+    "style": "Fingerless",
+    "values": {
+      "gloves": 1,
+      "gloveColor": 11
+    }
+  },
+  {
+    "id": "gloves-1-ocean",
+    "slot": "gloves",
+    "name": "Ocean",
+    "style": "Fingerless",
+    "values": {
+      "gloves": 1,
+      "gloveColor": 13
+    }
+  },
+  {
+    "id": "gloves-1-cobalt",
+    "slot": "gloves",
+    "name": "Cobalt",
+    "style": "Fingerless",
+    "values": {
+      "gloves": 1,
+      "gloveColor": 15
+    }
+  },
+  {
+    "id": "gloves-2-original",
+    "slot": "gloves",
+    "name": "Original",
+    "style": "Leather",
+    "values": {
+      "gloves": 2,
+      "gloveColor": 0
+    }
+  },
+  {
+    "id": "gloves-2-jet",
+    "slot": "gloves",
+    "name": "Jet",
+    "style": "Leather",
+    "values": {
+      "gloves": 2,
+      "gloveColor": 1
+    }
+  },
+  {
+    "id": "gloves-2-clay",
+    "slot": "gloves",
+    "name": "Clay",
+    "style": "Leather",
+    "values": {
+      "gloves": 2,
+      "gloveColor": 6
+    }
+  },
+  {
+    "id": "gloves-2-wine",
+    "slot": "gloves",
+    "name": "Wine",
+    "style": "Leather",
+    "values": {
+      "gloves": 2,
+      "gloveColor": 18
+    }
+  },
+  {
+    "id": "gloves-2-amber",
+    "slot": "gloves",
+    "name": "Amber",
+    "style": "Leather",
+    "values": {
+      "gloves": 2,
+      "gloveColor": 9
+    }
+  },
+  {
+    "id": "gloves-2-ranger",
+    "slot": "gloves",
+    "name": "Ranger",
+    "style": "Leather",
+    "values": {
+      "gloves": 2,
+      "gloveColor": 11
+    }
+  },
+  {
+    "id": "gloves-2-ocean",
+    "slot": "gloves",
+    "name": "Ocean",
+    "style": "Leather",
+    "values": {
+      "gloves": 2,
+      "gloveColor": 13
+    }
+  },
+  {
+    "id": "gloves-2-cobalt",
+    "slot": "gloves",
+    "name": "Cobalt",
+    "style": "Leather",
+    "values": {
+      "gloves": 2,
+      "gloveColor": 15
+    }
+  },
+  {
+    "id": "gloves-3-original",
+    "slot": "gloves",
+    "name": "Original",
+    "style": "Work gloves",
+    "values": {
+      "gloves": 3,
+      "gloveColor": 0
+    }
+  },
+  {
+    "id": "gloves-3-jet",
+    "slot": "gloves",
+    "name": "Jet",
+    "style": "Work gloves",
+    "values": {
+      "gloves": 3,
+      "gloveColor": 1
+    }
+  },
+  {
+    "id": "gloves-3-clay",
+    "slot": "gloves",
+    "name": "Clay",
+    "style": "Work gloves",
+    "values": {
+      "gloves": 3,
+      "gloveColor": 6
+    }
+  },
+  {
+    "id": "gloves-3-wine",
+    "slot": "gloves",
+    "name": "Wine",
+    "style": "Work gloves",
+    "values": {
+      "gloves": 3,
+      "gloveColor": 18
+    }
+  },
+  {
+    "id": "gloves-3-amber",
+    "slot": "gloves",
+    "name": "Amber",
+    "style": "Work gloves",
+    "values": {
+      "gloves": 3,
+      "gloveColor": 9
+    }
+  },
+  {
+    "id": "gloves-3-ranger",
+    "slot": "gloves",
+    "name": "Ranger",
+    "style": "Work gloves",
+    "values": {
+      "gloves": 3,
+      "gloveColor": 11
+    }
+  },
+  {
+    "id": "gloves-3-ocean",
+    "slot": "gloves",
+    "name": "Ocean",
+    "style": "Work gloves",
+    "values": {
+      "gloves": 3,
+      "gloveColor": 13
+    }
+  },
+  {
+    "id": "gloves-3-cobalt",
+    "slot": "gloves",
+    "name": "Cobalt",
+    "style": "Work gloves",
+    "values": {
+      "gloves": 3,
+      "gloveColor": 15
+    }
+  },
+  {
+    "id": "shoes-1-original",
+    "slot": "shoes",
+    "name": "Original",
+    "style": "Retro",
+    "values": {
+      "shoes": 1,
+      "shoeColor": 0
+    }
+  },
+  {
+    "id": "shoes-1-jet",
+    "slot": "shoes",
+    "name": "Jet",
+    "style": "Retro",
+    "values": {
+      "shoes": 1,
+      "shoeColor": 1
+    }
+  },
+  {
+    "id": "shoes-1-clay",
+    "slot": "shoes",
+    "name": "Clay",
+    "style": "Retro",
+    "values": {
+      "shoes": 1,
+      "shoeColor": 6
+    }
+  },
+  {
+    "id": "shoes-1-wine",
+    "slot": "shoes",
+    "name": "Wine",
+    "style": "Retro",
+    "values": {
+      "shoes": 1,
+      "shoeColor": 18
+    }
+  },
+  {
+    "id": "shoes-1-amber",
+    "slot": "shoes",
+    "name": "Amber",
+    "style": "Retro",
+    "values": {
+      "shoes": 1,
+      "shoeColor": 9
+    }
+  },
+  {
+    "id": "shoes-1-ranger",
+    "slot": "shoes",
+    "name": "Ranger",
+    "style": "Retro",
+    "values": {
+      "shoes": 1,
+      "shoeColor": 11
+    }
+  },
+  {
+    "id": "shoes-1-ocean",
+    "slot": "shoes",
+    "name": "Ocean",
+    "style": "Retro",
+    "values": {
+      "shoes": 1,
+      "shoeColor": 13
+    }
+  },
+  {
+    "id": "shoes-1-cobalt",
+    "slot": "shoes",
+    "name": "Cobalt",
+    "style": "Retro",
+    "values": {
+      "shoes": 1,
+      "shoeColor": 15
+    }
+  },
+  {
+    "id": "shoes-2-original",
+    "slot": "shoes",
+    "name": "Original",
+    "style": "Runners",
+    "values": {
+      "shoes": 2,
+      "shoeColor": 0
+    }
+  },
+  {
+    "id": "shoes-2-jet",
+    "slot": "shoes",
+    "name": "Jet",
+    "style": "Runners",
+    "values": {
+      "shoes": 2,
+      "shoeColor": 1
+    }
+  },
+  {
+    "id": "shoes-2-clay",
+    "slot": "shoes",
+    "name": "Clay",
+    "style": "Runners",
+    "values": {
+      "shoes": 2,
+      "shoeColor": 6
+    }
+  },
+  {
+    "id": "shoes-2-wine",
+    "slot": "shoes",
+    "name": "Wine",
+    "style": "Runners",
+    "values": {
+      "shoes": 2,
+      "shoeColor": 18
+    }
+  },
+  {
+    "id": "shoes-2-amber",
+    "slot": "shoes",
+    "name": "Amber",
+    "style": "Runners",
+    "values": {
+      "shoes": 2,
+      "shoeColor": 9
+    }
+  },
+  {
+    "id": "shoes-2-ranger",
+    "slot": "shoes",
+    "name": "Ranger",
+    "style": "Runners",
+    "values": {
+      "shoes": 2,
+      "shoeColor": 11
+    }
+  },
+  {
+    "id": "shoes-2-ocean",
+    "slot": "shoes",
+    "name": "Ocean",
+    "style": "Runners",
+    "values": {
+      "shoes": 2,
+      "shoeColor": 13
+    }
+  },
+  {
+    "id": "shoes-2-cobalt",
+    "slot": "shoes",
+    "name": "Cobalt",
+    "style": "Runners",
+    "values": {
+      "shoes": 2,
+      "shoeColor": 15
+    }
+  },
+  {
+    "id": "shoes-3-original",
+    "slot": "shoes",
+    "name": "Original",
+    "style": "High tops",
+    "values": {
+      "shoes": 3,
+      "shoeColor": 0
+    }
+  },
+  {
+    "id": "shoes-3-jet",
+    "slot": "shoes",
+    "name": "Jet",
+    "style": "High tops",
+    "values": {
+      "shoes": 3,
+      "shoeColor": 1
+    }
+  },
+  {
+    "id": "shoes-3-clay",
+    "slot": "shoes",
+    "name": "Clay",
+    "style": "High tops",
+    "values": {
+      "shoes": 3,
+      "shoeColor": 6
+    }
+  },
+  {
+    "id": "shoes-3-wine",
+    "slot": "shoes",
+    "name": "Wine",
+    "style": "High tops",
+    "values": {
+      "shoes": 3,
+      "shoeColor": 18
+    }
+  },
+  {
+    "id": "shoes-3-amber",
+    "slot": "shoes",
+    "name": "Amber",
+    "style": "High tops",
+    "values": {
+      "shoes": 3,
+      "shoeColor": 9
+    }
+  },
+  {
+    "id": "shoes-3-ranger",
+    "slot": "shoes",
+    "name": "Ranger",
+    "style": "High tops",
+    "values": {
+      "shoes": 3,
+      "shoeColor": 11
+    }
+  },
+  {
+    "id": "shoes-3-ocean",
+    "slot": "shoes",
+    "name": "Ocean",
+    "style": "High tops",
+    "values": {
+      "shoes": 3,
+      "shoeColor": 13
+    }
+  },
+  {
+    "id": "shoes-3-cobalt",
+    "slot": "shoes",
+    "name": "Cobalt",
+    "style": "High tops",
+    "values": {
+      "shoes": 3,
+      "shoeColor": 15
+    }
+  },
+  {
+    "id": "shoes-4-original",
+    "slot": "shoes",
+    "name": "Original",
+    "style": "Work boots",
+    "values": {
+      "shoes": 4,
+      "shoeColor": 0
+    }
+  },
+  {
+    "id": "shoes-4-jet",
+    "slot": "shoes",
+    "name": "Jet",
+    "style": "Work boots",
+    "values": {
+      "shoes": 4,
+      "shoeColor": 1
+    }
+  },
+  {
+    "id": "shoes-4-clay",
+    "slot": "shoes",
+    "name": "Clay",
+    "style": "Work boots",
+    "values": {
+      "shoes": 4,
+      "shoeColor": 6
+    }
+  },
+  {
+    "id": "shoes-4-wine",
+    "slot": "shoes",
+    "name": "Wine",
+    "style": "Work boots",
+    "values": {
+      "shoes": 4,
+      "shoeColor": 18
+    }
+  },
+  {
+    "id": "shoes-4-amber",
+    "slot": "shoes",
+    "name": "Amber",
+    "style": "Work boots",
+    "values": {
+      "shoes": 4,
+      "shoeColor": 9
+    }
+  },
+  {
+    "id": "shoes-4-ranger",
+    "slot": "shoes",
+    "name": "Ranger",
+    "style": "Work boots",
+    "values": {
+      "shoes": 4,
+      "shoeColor": 11
+    }
+  },
+  {
+    "id": "shoes-4-ocean",
+    "slot": "shoes",
+    "name": "Ocean",
+    "style": "Work boots",
+    "values": {
+      "shoes": 4,
+      "shoeColor": 13
+    }
+  },
+  {
+    "id": "shoes-4-cobalt",
+    "slot": "shoes",
+    "name": "Cobalt",
+    "style": "Work boots",
+    "values": {
+      "shoes": 4,
+      "shoeColor": 15
+    }
+  },
+  {
+    "id": "shoes-5-original",
+    "slot": "shoes",
+    "name": "Original",
+    "style": "Biker boots",
+    "values": {
+      "shoes": 5,
+      "shoeColor": 0
+    }
+  },
+  {
+    "id": "shoes-5-jet",
+    "slot": "shoes",
+    "name": "Jet",
+    "style": "Biker boots",
+    "values": {
+      "shoes": 5,
+      "shoeColor": 1
+    }
+  },
+  {
+    "id": "shoes-5-clay",
+    "slot": "shoes",
+    "name": "Clay",
+    "style": "Biker boots",
+    "values": {
+      "shoes": 5,
+      "shoeColor": 6
+    }
+  },
+  {
+    "id": "shoes-5-wine",
+    "slot": "shoes",
+    "name": "Wine",
+    "style": "Biker boots",
+    "values": {
+      "shoes": 5,
+      "shoeColor": 18
+    }
+  },
+  {
+    "id": "shoes-5-amber",
+    "slot": "shoes",
+    "name": "Amber",
+    "style": "Biker boots",
+    "values": {
+      "shoes": 5,
+      "shoeColor": 9
+    }
+  },
+  {
+    "id": "shoes-5-ranger",
+    "slot": "shoes",
+    "name": "Ranger",
+    "style": "Biker boots",
+    "values": {
+      "shoes": 5,
+      "shoeColor": 11
+    }
+  },
+  {
+    "id": "shoes-5-ocean",
+    "slot": "shoes",
+    "name": "Ocean",
+    "style": "Biker boots",
+    "values": {
+      "shoes": 5,
+      "shoeColor": 13
+    }
+  },
+  {
+    "id": "shoes-5-cobalt",
+    "slot": "shoes",
+    "name": "Cobalt",
+    "style": "Biker boots",
+    "values": {
+      "shoes": 5,
+      "shoeColor": 15
+    }
+  },
+  {
+    "id": "shoes-6-original",
+    "slot": "shoes",
+    "name": "Original",
+    "style": "Court shoes",
+    "values": {
+      "shoes": 6,
+      "shoeColor": 0
+    }
+  },
+  {
+    "id": "shoes-6-jet",
+    "slot": "shoes",
+    "name": "Jet",
+    "style": "Court shoes",
+    "values": {
+      "shoes": 6,
+      "shoeColor": 1
+    }
+  },
+  {
+    "id": "shoes-6-clay",
+    "slot": "shoes",
+    "name": "Clay",
+    "style": "Court shoes",
+    "values": {
+      "shoes": 6,
+      "shoeColor": 6
+    }
+  },
+  {
+    "id": "shoes-6-wine",
+    "slot": "shoes",
+    "name": "Wine",
+    "style": "Court shoes",
+    "values": {
+      "shoes": 6,
+      "shoeColor": 18
+    }
+  },
+  {
+    "id": "shoes-6-amber",
+    "slot": "shoes",
+    "name": "Amber",
+    "style": "Court shoes",
+    "values": {
+      "shoes": 6,
+      "shoeColor": 9
+    }
+  },
+  {
+    "id": "shoes-6-ranger",
+    "slot": "shoes",
+    "name": "Ranger",
+    "style": "Court shoes",
+    "values": {
+      "shoes": 6,
+      "shoeColor": 11
+    }
+  },
+  {
+    "id": "shoes-6-ocean",
+    "slot": "shoes",
+    "name": "Ocean",
+    "style": "Court shoes",
+    "values": {
+      "shoes": 6,
+      "shoeColor": 13
+    }
+  },
+  {
+    "id": "shoes-6-cobalt",
+    "slot": "shoes",
+    "name": "Cobalt",
+    "style": "Court shoes",
+    "values": {
+      "shoes": 6,
+      "shoeColor": 15
+    }
+  },
+  {
+    "id": "shoes-7-original",
+    "slot": "shoes",
+    "name": "Original",
+    "style": "Field boots",
+    "values": {
+      "shoes": 7,
+      "shoeColor": 0
+    }
+  },
+  {
+    "id": "shoes-7-jet",
+    "slot": "shoes",
+    "name": "Jet",
+    "style": "Field boots",
+    "values": {
+      "shoes": 7,
+      "shoeColor": 1
+    }
+  },
+  {
+    "id": "shoes-7-clay",
+    "slot": "shoes",
+    "name": "Clay",
+    "style": "Field boots",
+    "values": {
+      "shoes": 7,
+      "shoeColor": 6
+    }
+  },
+  {
+    "id": "shoes-7-wine",
+    "slot": "shoes",
+    "name": "Wine",
+    "style": "Field boots",
+    "values": {
+      "shoes": 7,
+      "shoeColor": 18
+    }
+  },
+  {
+    "id": "shoes-7-amber",
+    "slot": "shoes",
+    "name": "Amber",
+    "style": "Field boots",
+    "values": {
+      "shoes": 7,
+      "shoeColor": 9
+    }
+  },
+  {
+    "id": "shoes-7-ranger",
+    "slot": "shoes",
+    "name": "Ranger",
+    "style": "Field boots",
+    "values": {
+      "shoes": 7,
+      "shoeColor": 11
+    }
+  },
+  {
+    "id": "shoes-7-ocean",
+    "slot": "shoes",
+    "name": "Ocean",
+    "style": "Field boots",
+    "values": {
+      "shoes": 7,
+      "shoeColor": 13
+    }
+  },
+  {
+    "id": "shoes-7-cobalt",
+    "slot": "shoes",
+    "name": "Cobalt",
+    "style": "Field boots",
+    "values": {
+      "shoes": 7,
+      "shoeColor": 15
+    }
+  },
+  {
+    "id": "shoes-8-original",
+    "slot": "shoes",
+    "name": "Original",
+    "style": "Utility boots",
+    "values": {
+      "shoes": 8,
+      "shoeColor": 0
+    }
+  },
+  {
+    "id": "shoes-8-jet",
+    "slot": "shoes",
+    "name": "Jet",
+    "style": "Utility boots",
+    "values": {
+      "shoes": 8,
+      "shoeColor": 1
+    }
+  },
+  {
+    "id": "shoes-8-clay",
+    "slot": "shoes",
+    "name": "Clay",
+    "style": "Utility boots",
+    "values": {
+      "shoes": 8,
+      "shoeColor": 6
+    }
+  },
+  {
+    "id": "shoes-8-wine",
+    "slot": "shoes",
+    "name": "Wine",
+    "style": "Utility boots",
+    "values": {
+      "shoes": 8,
+      "shoeColor": 18
+    }
+  },
+  {
+    "id": "shoes-8-amber",
+    "slot": "shoes",
+    "name": "Amber",
+    "style": "Utility boots",
+    "values": {
+      "shoes": 8,
+      "shoeColor": 9
+    }
+  },
+  {
+    "id": "shoes-8-ranger",
+    "slot": "shoes",
+    "name": "Ranger",
+    "style": "Utility boots",
+    "values": {
+      "shoes": 8,
+      "shoeColor": 11
+    }
+  },
+  {
+    "id": "shoes-8-ocean",
+    "slot": "shoes",
+    "name": "Ocean",
+    "style": "Utility boots",
+    "values": {
+      "shoes": 8,
+      "shoeColor": 13
+    }
+  },
+  {
+    "id": "shoes-8-cobalt",
+    "slot": "shoes",
+    "name": "Cobalt",
+    "style": "Utility boots",
+    "values": {
+      "shoes": 8,
+      "shoeColor": 15
+    }
+  },
+  {
+    "id": "glasses-1-round",
+    "slot": "glasses",
+    "name": "Round",
+    "style": "Round",
+    "values": {
+      "glasses": 1
+    }
+  },
+  {
+    "id": "glasses-2-square",
+    "slot": "glasses",
+    "name": "Square",
+    "style": "Square",
+    "values": {
+      "glasses": 2
+    }
+  },
+  {
+    "id": "glasses-3-shades",
+    "slot": "glasses",
+    "name": "Shades",
+    "style": "Shades",
+    "values": {
+      "glasses": 3
+    }
+  },
+  {
+    "id": "glasses-4-aviator",
+    "slot": "glasses",
+    "name": "Aviator",
+    "style": "Aviator",
+    "values": {
+      "glasses": 4
+    }
+  },
+  {
+    "slot": "top",
+    "id": "top-9-original",
+    "style": "Police top",
+    "name": "Original",
+    "values": {
+      "top": 9,
+      "topColor": 0,
+      "fabric": 0
+    }
+  },
+  {
+    "slot": "legs",
+    "id": "legs-9-original",
+    "style": "Police bottoms",
+    "name": "Original",
+    "values": {
+      "legs": 9,
+      "legColor": 0,
+      "legFabric": 0
+    }
+  },
+  {
+    "slot": "hat",
+    "id": "hat-6-original",
+    "style": "Police headgear",
+    "name": "Original",
+    "values": {
+      "hat": 6,
+      "hatColor": 0
+    }
+  },
+  {
+    "slot": "top",
+    "id": "top-10-original",
+    "style": "Paramedic top",
+    "name": "Original",
+    "values": {
+      "top": 10,
+      "topColor": 0,
+      "fabric": 0
+    }
+  },
+  {
+    "slot": "legs",
+    "id": "legs-10-original",
+    "style": "Paramedic bottoms",
+    "name": "Original",
+    "values": {
+      "legs": 10,
+      "legColor": 0,
+      "legFabric": 0
+    }
+  },
+  {
+    "slot": "hat",
+    "id": "hat-7-original",
+    "style": "Paramedic headgear",
+    "name": "Original",
+    "values": {
+      "hat": 7,
+      "hatColor": 0
+    }
+  },
+  {
+    "slot": "top",
+    "id": "top-11-original",
+    "style": "Firefighter top",
+    "name": "Original",
+    "values": {
+      "top": 11,
+      "topColor": 0,
+      "fabric": 0
+    }
+  },
+  {
+    "slot": "legs",
+    "id": "legs-11-original",
+    "style": "Firefighter bottoms",
+    "name": "Original",
+    "values": {
+      "legs": 11,
+      "legColor": 0,
+      "legFabric": 0
+    }
+  },
+  {
+    "slot": "hat",
+    "id": "hat-8-original",
+    "style": "Firefighter headgear",
+    "name": "Original",
+    "values": {
+      "hat": 8,
+      "hatColor": 0
+    }
+  },
+  {
+    "slot": "top",
+    "id": "top-12-original",
+    "style": "Ring fighter top",
+    "name": "Original",
+    "values": {
+      "top": 12,
+      "topColor": 0,
+      "fabric": 0
+    }
+  },
+  {
+    "slot": "legs",
+    "id": "legs-12-original",
+    "style": "Ring fighter bottoms",
+    "name": "Original",
+    "values": {
+      "legs": 12,
+      "legColor": 0,
+      "legFabric": 0
+    }
+  },
+  {
+    "slot": "hat",
+    "id": "hat-9-original",
+    "style": "Ring fighter headgear",
+    "name": "Original",
+    "values": {
+      "hat": 9,
+      "hatColor": 0
+    }
+  },
+  {
+    "id": "police-taser",
+    "name": "Taser",
+    "style": "Taser",
+    "slot": "taser",
+    "values": {
+      "taser": 1
+    }
+  },
+  {
+    "id": "police-cuffs",
+    "name": "Handcuffs",
+    "style": "Handcuffs",
+    "slot": "cuffs",
+    "values": {
+      "cuffs": 1
+    }
+  }
+]
 const index=new Map(catalog.map(it=>[it.id,it]))
-const empty={head:{head:1,hairColor:0},top:{top:8,fabric:0,topColor:0},legs:{legs:8,legColor:0,legFabric:0},hat:{hat:0,hatColor:0},bag:{bag:0,bagColor:0},shoes:{shoes:0,shoeColor:0},gloves:{gloves:0,gloveColor:0},glasses:{glasses:0}}
+const empty={taser:{taser:0},cuffs:{cuffs:0},head:{head:1,hairColor:0},top:{top:8,fabric:0,topColor:0},legs:{legs:8,legColor:0,legFabric:0},hat:{hat:0,hatColor:0},bag:{bag:0,bagColor:0},shoes:{shoes:0,shoeColor:0},gloves:{gloves:0,gloveColor:0},glasses:{glasses:0}}
 function equip(input,id){
  const item=index.get(id)
  if(!item)throw new RangeError('Unknown wardrobe ID '+id)
@@ -1277,11 +6725,11 @@ function restore(input,slot,previous){
  return next
 }
 
-function sheet(o){
+function sheet(o,exp="auto"){
  const out=create(168,2016),g=out.getContext('2d'),temp=create(336,504)
  g.imageSmoothingQuality='high'
- for(let i=0;i<8;i++)g.drawImage(draw(temp,o,i),0,i*252,168,252)
+ for(let i=0;i<8;i++)g.drawImage(draw(temp,o,i,exp),0,i*252,168,252)
  return out
 }
-return {skeleton,bone,ready,draw,animate,motions,motionSheet,canRun:true,colors,clean,sheet,order,limits,catalog,equip,remove,restore,basics}
+return {skeleton,bone,roles,uniform,drawKit,ready,draw,animate,expressions,pantry,portrait,motions,motionSheet,canRun:true,colors,clean,sheet,order,limits,catalog,equip,remove,restore,basics}
 })()

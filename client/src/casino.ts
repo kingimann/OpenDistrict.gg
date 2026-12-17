@@ -77,7 +77,9 @@ const SHOE: [number, number] = [0.79, 0.25];   // the card shoe in the table art
 function styles(): void {
   const el = document.createElement("style");
   el.textContent = `
-#casino { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr auto; background: radial-gradient(130% 100% at 50% 0%, #14231b, #07090c 70%); overflow: hidden; }
+#casino { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr auto; background:
+  radial-gradient(62% 76% at 28% 20%, #f7b15e16, transparent 74%),
+  radial-gradient(75% 95% at 52% 45%, #184139, #090e17 79%, #06080c); overflow: hidden; }
 .cs-top { display: flex; align-items: center; gap: 14px; padding: 14px 18px; position: relative; z-index: 3; }
 .cs-top h1 { margin: 0; font: 700 22px Georgia, serif; letter-spacing: .16em; color: #d4a843; }
 .cs-top h1 small { display: block; font: 600 11px Inter, system-ui, sans-serif; letter-spacing: .24em; color: #9fb0c2; }
@@ -88,7 +90,10 @@ function styles(): void {
 .cs-leave { margin-left: auto; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); color: #eef3f8; font: 700 13px system-ui; cursor: pointer; }
 .cs-leave + .cs-cash { margin-left: 0; }
 .cs-table { position: relative; align-self: start; justify-self: center; width: min(92vw, 960px, calc((100vh - 370px) * 1.3233)); aspect-ratio: 1400 / 1058;
-  margin-top: clamp(40px, 9vh, 100px); background: url("${art("table.webp")}") center / contain no-repeat; --cw: clamp(44px, 6.6vw, 74px); }
+  margin-top: clamp(40px, 9vh, 100px); --cw: clamp(44px, 6.6vw, 74px); }
+.cs-table::before { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: url("${art("table.webp")}") center / contain no-repeat;
+  filter: drop-shadow(2px 6px 0 #0b121b) drop-shadow(11px 20px 16px #02040acd); }
 .cs-table.shared { --cw: clamp(34px, 4.6vw, 54px); }
 .cs-table > *:not(canvas) { position: absolute; z-index: 1; }
 .cs-dealer { left: 50%; top: 27%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; }
@@ -106,7 +111,7 @@ function styles(): void {
 .cs-card:first-child { margin-left: 0; }
 .cs-card .in { position: relative; width: 100%; height: 100%; }
 .cs-card.deal .in { animation: cs-deal ${DEAL_MS}ms cubic-bezier(.2,.9,.3,1) both; }
-.cs-card img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 6px; box-shadow: 0 5px 12px rgba(0,0,0,.45); }
+.cs-card img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 6px; box-shadow: 0 1.5px 0 #b2aa94, 2px 4px 4px #02060a66, 5px 10px 14px #02111757; }
 @keyframes cs-deal { from { transform: translate(var(--fx, 40vw), var(--fy, -30vh)) rotate(-30deg) scale(.8); } }
 .cs-card.flip .in { animation: cs-flip .22s ease-in-out both; }
 @keyframes cs-flip { 0% { transform: scaleX(1); } 50% { transform: scaleX(0); } 100% { transform: scaleX(1); } }

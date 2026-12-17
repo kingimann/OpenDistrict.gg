@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.58",
+    "date": "2026-12-17",
+    "title": "New lit, deeper art across the game",
+    "notes": [
+      "Every scene has new art with light, shading and depth: the street walk, the warehouse and yard in extraction and zombie mode, the back-alley fight, home interiors, the casino floor, blackjack and roulette.",
+      "Characters are drawn from new 3D models in all eight directions, including crouch, prone, kicks, sprint reload and item use. Your outfit still shows on your character.",
+      "Zombies have a new jointed, shaded body, and hits still land where they should.",
+      "Props, vehicles and buildings cast soft shadows, and lamps light the ground around them at night.",
+      "48 inventory icons have been redrawn. No items, prices or rules have changed."
+    ]
+  },
+  {
     "version": "0.57",
     "date": "2026-12-17",
     "title": "A new inventory layout and a Ground panel",

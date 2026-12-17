@@ -238,6 +238,7 @@ function wornSheet(im: HTMLImageElement, mask: HTMLImageElement, w: Wear): HTMLC
 // Puts wear on a character's clothes (null: as new). Loads the masks it needs (once); the walk and stand are cut
 // again from worn sheets; the clips are worn as they are drawn.
 export async function setWear(s: Sprites, w: Wear | null): Promise<void> {
+  if (s.body === "zombie" || s.body === "goblin") return;  // Creature clothing is baked into the model.
   if (!worn(w)) { if (s.wear && s.src8) slice8(s, s.src8.walk0, s.src8.stand0); s.wear = null; s.wearK = undefined; return; }
   const k = wearKey(w!);
   if (k === s.wearK) return;

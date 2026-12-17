@@ -1,85 +1,105 @@
-import { drawClip, type Sprites } from "../kian.js"
-import { drawLayers, selectLayers, type Motion } from "./layers.js"
-import { lowRoot, lowJoints, paintBentLeg, type LegArt } from "./crouch.js"
-import { drawStockDive } from "./stockDive.js"
+import { drawClip, type Sprites } from "../kian.js";
+import { drawLayers, selectLayers, wrap, type Motion } from "./layers.js";
+import { hasSheet, needSheet, rootOffset } from "./poseSheets.js";
 
-const artHeight=626*215.2/586
-type LowMotion=Motion & {poseCycle?:number}
-type LegSet={legs:HTMLCanvasElement;parts:[LegArt,LegArt]}
-const cache=new WeakMap<Sprites,{tag:string; source:unknown; views:Map<number,LegSet>}>()
-function sheet(){
-  return Object.assign(document.createElement('canvas'),{width:336,height:504})
+type LowMotion = Motion & { poseCycle?: number };
+const clamp = (v: number) => Math.min(1, Math.max(0, v));
+const landing = .615; // same contact time as game.ts, including hold-on-landing
+
+// Whole-body sheets handle contact with the ground. Split sheets are needed
+// for an aimed weapon or strike while the crouched legs follow another row.
+function paint(
+  ctx: CanvasRenderingContext2D, s: Sprites, key: string, row: number,
+  phase: number, x: number, top: number, h: number, loop = false
+): boolean {
+  if (!needSheet(s, key)) return false;
+  const n = Math.max(1, Math.round(s.clips![key]!.naturalWidth / 294));
+  const frame = loop ? Math.floor((phase - Math.floor(phase))*n) : Math.round(clamp(phase)*(n-1));
+  return drawClip(ctx, s, key, row, frame, x, top, h);
 }
-function trousers(s:Sprites,row:number){
-  const tag=JSON.stringify(s.wear||null)
-  let item=cache.get(s)
-  if(!item||item.tag!==tag||item.source!==s.clips?.layerfeet){
-    item={tag,source:s.clips?.layerfeet,views:new Map()}
-    cache.set(s,item)
+
+// Hip Y/Z of the six transition cells. The seated pelvis shifts rearwards.
+const drop = [[0,177],[4.1584,171.7164],[13.6669,156.6862],[24.3481,135.4251],[34.234,111.3799],[36,104]] as const;
+
+export function crouchRoot(m: LowMotion, depth: number,
+  cycle = m.poseCycle ?? (m.gait.advanced ? m.gait.phase/8 : m.now*1.6)) {
+  const stepping = depth >= .99 && m.moving;
+  const row = stepping ? m.gait.row : selectLayers(m).face;
+  const leg = stepping ? Math.floor(wrap(8*cycle)) : depth < .99 ? Math.round(depth*5) : 0;
+  const a = leg * Math.PI / 4;
+  const [back,z] = drop[depth < .99 ? leg : 5]!;
+  const offset = stepping ? rootOffset(row,-5*Math.sin(a),36,106-3*Math.cos(2*a))
+    : rootOffset(row,0,back,z);
+  return { row, leg, offset };
+}
+
+function splitCrouch(
+  g: CanvasRenderingContext2D, s: Sprites, m: LowMotion,
+  x: number, top: number, h: number, depth: number, cycle: number
+): boolean {
+  const p = selectLayers(m);
+  const stepping = depth >= .99 && m.moving;
+  const key = depth < .99 ? "layertocrouch" : stepping ? "layerduck" : "layercrouch";
+  if (depth < .99) needSheet(s, key);
+  const end = m.moving ? "layerduck" : "layercrouch";
+  if (key !== end) needSheet(s, end);
+  const upper = m.armed || p.upper === "layerjab" ? p.upper : "layerrest";
+  if (!needSheet(s, key) || !hasSheet(s, upper)) return false;
+  const { row, leg, offset } = crouchRoot(m, depth, cycle);
+  drawClip(g, s, key, row, leg, x, top, h);
+  return drawClip(g, s, upper, p.face, p.arm, x+h*offset.x, top+h*offset.y, h);
+}
+
+export function drawLowPose(
+  g: CanvasRenderingContext2D, s: Sprites, m: LowMotion, x: number,
+  top: number, h: number, crouch: number, dive: number
+): boolean {
+  if (dive >= 0 && dive <= 1 && !(dive === 0 && crouch > 0)) {
+    // The dive sheet finishes prone. The controller can hold that exact
+    // frame or recover through the reversed, planted knee-drop sheet.
+    const flight = dive <= landing;
+    const drawn = flight
+      ? paint(g,s,"dive",m.facing,dive/landing,x,top,h)
+      : paint(g,s,"toprone",m.facing,(1-dive)/(1-landing),x,top,h);
+    if (flight) needSheet(s, "toprone");
+    if (drawn) return true;
+    if (!flight && paint(g,s,"dive",m.facing,1,x,top,h)) return true;
+    return drawLayers(g,s,m,x,top,h);
   }
-  const hit=item.views.get(row)
-  if(hit)return hit
-  const base=sheet(),g=base.getContext('2d')!
-  drawClip(g,s,'layerfeet',row,0,168,474-604*2*artHeight/626,artHeight*2)
-  const profile=row===2,diag=row===1||row===3
-  function leg(side:number):LegArt{
-    const layer=sheet(),q=layer.getContext('2d')!
-    if(!profile){
-      const edge=side<0?0:336
-      q.beginPath();q.moveTo(edge,272);q.lineTo(168,272);q.lineTo(168,311)
-      q.lineTo(diag?170:168,367);q.lineTo(diag?170:168,424)
-      q.lineTo(diag?173:168,442);q.lineTo(diag?178:168,477);q.lineTo(edge,488)
-      q.closePath();q.clip()
+  if (crouch <= 0) return drawLayers(g,s,m,x,top,h);
+  const d = clamp(crouch);
+  // Network peers report the travel row but may not publish a stride clock.
+  const cycle = m.poseCycle ?? (m.gait.advanced ? m.gait.phase/8 : m.now*1.6);
+  const split = m.armed || (m.jab >= 0 && m.jab < .5) || (m.moving && m.gait.row !== m.facing);
+  if (split && splitCrouch(g,s,m,x,top,h,d,cycle)) return true;
+  if (d < .99) {
+    const drawn = paint(g,s,"tocrouch",m.facing,d,x,top,h);
+    needSheet(s, m.moving ? "duck" : "crouch");
+    if (drawn) return true;
+  }
+  const key = m.moving ? "duck" : "crouch";
+  if (paint(g,s,key,m.facing,m.moving ? cycle : m.now*.5,x,top,h,true)) return true;
+  if (hasSheet(s,"tocrouch")) return paint(g,s,"tocrouch",m.facing,d,x,top,h);
+  return drawLayers(g,s,m,x,top,h);
+}
+
+export function drawProne(
+  g: CanvasRenderingContext2D, s: Sprites, m: LowMotion, x: number, top: number,
+  h: number, mode: string, phase: number, entryCrouch = 0
+): boolean {
+  if (mode === "prone" || mode === "crawl") {
+    if (paint(g,s,mode,m.facing,phase,x,top,h,true)) return true;
+    if (mode === "crawl" && paint(g,s,"prone",m.facing,0,x,top,h,true)) return true;
+    for (const name of ["toprone","crouchtoprone","dive"]) {
+      if (hasSheet(s,name)) return paint(g,s,name,m.facing,1,x,top,h);
     }
-    q.drawImage(base,0,0)
-    return {layer,ax:profile?168:168+side*(diag?19:23),
-      knee:profile?172:diag?170+side*22:168+side*27,footX:profile?169:diag?170+side*22:168+side*31}
+  } else {
+    const k = mode === "getup" ? 1 - clamp(phase) : clamp(phase);
+    const key = entryCrouch >= .5 ? "crouchtoprone" : "toprone";
+    const drawn = paint(g,s,key,m.facing,k,x,top,h);
+    needSheet(s,"prone");
+    if (drawn) return true;
+    if (mode === "getup" && paint(g,s,"prone",m.facing,0,x,top,h)) return true;
   }
-  const result:LegSet={legs:base,parts:[leg(-1),leg(1)]}
-  item.views.set(row,result)
-  return result
-}
-
-export function drawLowPose(g:CanvasRenderingContext2D,s:Sprites,m:LowMotion,x:number,top:number,h:number,crouch:number,dive:number):boolean {
-  if(dive>=0&&dive<=1&&!(dive===0&&crouch>0))return drawStockDive(g,s,m,x,top,h,crouch,dive)
-  if(crouch<=0)return drawLayers(g,s,m,x,top,h)
-  const d=Math.min(1,crouch),p=selectLayers(m),face=p.face
-  const row=face>4?8-face:face,flip=face>4?-1:1
-  const travel=flip<0?(8-m.gait.travel)%8:m.gait.travel
-  const gait=m.moving?(m.poseCycle??m.gait.cycles):(m.now*.5)%1
-  const guarding=!m.armed&&(p.upper==='layerrest'||p.upper==='layerstride'||p.upper==='layerdash')
-  const upper=guarding?'layerjab':p.upper
-  if(!['layerfeet',upper].every(k=>s.clips?.[k]?.naturalWidth&&(!s.wear||s.masks?.[k]?.naturalWidth)))return false
-  const R=trousers(s,row),b=lowRoot(row,gait,m.moving,d)
-  const unit=h/(2*artHeight)
-  g.save();g.translate(x,top+604*h/626);g.scale(flip*unit,unit);g.translate(-168,-474)
-  g.save();g.translate(b.x,b.y);g.beginPath();g.ellipse(168,304,row===2?33:48,25,0,0,Math.PI*2);g.clip()
-  g.drawImage(R.legs,0,0);g.restore()
-  function leg(sign:number){
-    const q=R.parts[sign<0?0:1],joint=lowJoints(q,sign,row,travel,gait,m.moving,d,b.x,b.y)
-    const roll=joint.lift*.007*Math.sin(travel*Math.PI/4)
-    paintBentLeg(g,q,joint.hip,joint.knee,joint.ankle,roll,row===2,row>=3,sign!==(row===3?1:-1),d)
-  }
-  const near=row>=3?1:-1
-  leg(-near);leg(near)
-  // Join the hip seams under the hem. The upper art keeps its own aim row.
-  g.save();g.translate(b.x,b.y);g.beginPath();g.ellipse(168,300,row===2?31:44,17,0,0,Math.PI*2);g.clip()
-  g.drawImage(R.legs,0,0);g.restore()
-  const fwd=Math.sin(row*Math.PI/4)*d
-  g.translate(168+b.x+7*fwd,294+b.y);g.rotate((m.armed?.18:.25)*fwd);g.translate(-168,-294)
-  drawClip(g,s,upper,row,guarding?Math.round(d*2):p.arm,168,474-604*2*artHeight/626,artHeight*2)
-  g.restore()
-  return true
-}
-
-// Enter prone through a controlled knee drop. The reverse movement pushes up
-// to the same low stance or to standing, without translating the actor.
-export function drawProne(g:CanvasRenderingContext2D,s:Sprites,m:LowMotion,x:number,top:number,h:number,mode:string,phase:number,entryCrouch=0):boolean {
-  const p=Math.max(0,Math.min(1,phase)),low=Math.max(0,Math.min(1,entryCrouch))
-  if(mode==='crawl'||mode==='prone')return drawStockDive(g,s,m,x,top,h,0,.615,mode==='crawl'?p:null,mode==='crawl'?0:Math.sin(p*Math.PI*2))
-  const k=mode==='getup'?1-p:p
-  if(k<=.00001)return drawLowPose(g,s,{...m,moving:false},x,top,h,low,-1)
-  const start=1-.12*low
-  const eased=k*k*(3-2*k)
-  return drawStockDive(g,s,{...m,moving:false},x,top,h,0,start+(.615-start)*eased)
+  return drawLayers(g,s,m,x,top,h);
 }
