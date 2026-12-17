@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.53",
+    "date": "2026-12-17",
+    "title": "Health and hunger at the bottom left",
+    "notes": [
+      "Health, food, water and energy now sit in the bottom-left corner of the screen."
+    ]
+  },
+  {
     "version": "0.52",
     "date": "2026-12-17",
     "title": "A bigger, smoother inventory",
