@@ -110,7 +110,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   } catch (err) {
     return;
   }
-  if (!w.trip) return;
+  if (!w.trip || document.getElementById("visit")) return;   // (not over a place the player is inside)
   injectStyles();
   // the asset library's pictures (objects.ts): drawn where loaded; the drawn stand-ins until then
   await loadObjects().catch(() => undefined);

@@ -4,6 +4,7 @@
 import { openScene, bankRoom, type Scene, type Thing, type Who, type Room } from "./interior.js";
 import { placeRoom, hasRoom, forecourtRoom, ROOM_LINES } from "./rooms.js";
 import { ICON } from "./inventory.js";
+import { closeWalk } from "./walkgame.js";
 import { loadCars, pickCar } from "./carsprites.js";
 import { play as playSound } from "./sound.js";
 import type { KianLook } from "./kian.js";
@@ -41,6 +42,7 @@ export function leave(): void {
 }
 
 export function enterPlace(p: VisitPlace, h: VisitHooks): void {
+  closeWalk();   // (inside a place, the walk is over: its full-screen scene would cover the room)
   leave();
   injectStyles();
   const box = document.createElement("div");
