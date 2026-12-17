@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.47",
+    "date": "2026-12-17",
+    "title": "The prize wheel moves to the casino",
+    "notes": [
+      "The daily prize wheel is now in the casino, with roulette and blackjack. Your free spin each day, bonus spins and bought spins all work the same.",
+      "The Daily rewards screen still has your streak and daily claim, plus a button straight to the wheel."
+    ]
+  },
+  {
     "version": "0.46",
     "date": "2026-12-17",
     "title": "Roulette",
