@@ -21,7 +21,7 @@ import { wearFromCondition, type Wear } from "../wear.js";
 import { loadCars, pickCar, drawCar } from "../carsprites.js";
 import { loadObjects, drawObject } from "../objects.js";
 import { loadWardrobe, npcLook, drawPerson, wardrobe, outfitOf, hasMotion, type NpcRole } from "../npclooks.js";
-import { play } from "../sound.js";
+import { play, soundState } from "../sound.js";
 import type { Room as LiveRoom } from "../room.js";
 
 const N = 44;                 // the yard: N x N tiles
@@ -863,6 +863,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     <div class="xr-help${hooks.server || hooks.mode === "waves" ? " top" : ""}" id="xr-help">${HELP}</div>
     <div class="xr-loot" id="xr-loot" hidden></div>
     <div class="xr-stick" id="xr-stick"><i></i></div><button type="button" class="xr-use" id="xr-use">E</button><button type="button" class="xr-fist" id="xr-fist" aria-label="Punch">👊</button><button type="button" class="xr-kick" id="xr-kick" aria-label="Kick">🦶</button><button type="button" class="xr-swap" id="xr-swap" aria-label="Swap weapon" hidden>⇄</button>
+    <div class="xr-zoom"><button type="button" id="xr-zin" aria-label="Zoom in">+</button><button type="button" id="xr-zout" aria-label="Zoom out">−</button></div>
     <div class="xr-hp" id="xr-hp"><span>Health</span><div><i></i></div><b></b></div><canvas class="xr-mini" id="xr-mini" width="150" height="150"></canvas>
     <div class="xr-over" id="xr-over" hidden></div>`;
   host.appendChild(root);
@@ -1030,6 +1031,36 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     else if (down && !e.repeat && k === " " ) { e.preventDefault(); punch(); }
     else if (down && !e.repeat && k === "q") punch(undefined, undefined, "kick");
   };
+  // ---- zoom (owner: "allow user to zoom in and out too", "while playing zombie mode and the other modes"): the wheel,
+  // + and - (or = and _), a pinch, or the buttons; ZOOM.min to ZOOM.max, kept for next time
+  const ZOOM = { min: 0.55, max: 1.8, key: "ow.xr.zoom" };
+  let zoomK = (() => { try { const v = Number(localStorage.getItem(ZOOM.key)); return v >= ZOOM.min && v <= ZOOM.max ? v : 1; } catch { return 1; } })();
+  function setZoom(k: number): void {
+    zoomK = Math.max(ZOOM.min, Math.min(ZOOM.max, k));
+    try { localStorage.setItem(ZOOM.key, zoomK.toFixed(3)); } catch { /* private mode */ }
+  }
+  cv.addEventListener("wheel", (e) => { e.preventDefault(); setZoom(zoomK * Math.exp(-e.deltaY * 0.0012)); }, { passive: false });
+  const pinch = new Map<number, [number, number]>();
+  let pinchD = 0;
+  cv.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") pinch.set(e.pointerId, [e.clientX, e.clientY]); });
+  cv.addEventListener("pointermove", (e) => {
+    if (!pinch.has(e.pointerId)) return;
+    pinch.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pinch.size !== 2) return;
+    const [a, b] = [...pinch.values()], d = Math.hypot(a![0] - b![0], a![1] - b![1]);
+    if (pinchD > 0) setZoom(zoomK * d / pinchD);
+    pinchD = d;
+  });
+  const unpinch = (e: PointerEvent): void => { pinch.delete(e.pointerId); pinchD = 0; };
+  cv.addEventListener("pointerup", unpinch); cv.addEventListener("pointercancel", unpinch);
+  $("xr-zin").addEventListener("click", () => setZoom(zoomK * 1.2));
+  $("xr-zout").addEventListener("click", () => setZoom(zoomK / 1.2));
+  const zoomKeys = (e: KeyboardEvent): void => {
+    if ((e.target as HTMLElement)?.closest?.("input, textarea")) return;
+    if (e.key === "+" || e.key === "=") setZoom(zoomK * 1.15);
+    else if (e.key === "-" || e.key === "_") setZoom(zoomK / 1.15);
+  };
+  window.addEventListener("keydown", zoomKeys);
   const kd = (e: KeyboardEvent): void => onKey(e, true), ku = (e: KeyboardEvent): void => onKey(e, false);
   window.addEventListener("keydown", kd); window.addEventListener("keyup", ku);
   const blur = (): void => keys.clear();
@@ -1600,8 +1631,41 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (best) {
       const hit=best===picked?part:0;
       hitZed(best,hit===16?best.hp:hit?10:GUN.damage,0.5,0.3,"#ff9f43",0.2,[me.x,me.y],myId,hit);
+      if (hit === 16) headshot(best);
     }
     if (mag <= 0 && ammo > 0) setTimeout(reload, 250);
+  }
+  // A headshot (owner: "when player gets headshot can you show it, and have a voice say it"): HEADSHOT across the
+  // screen and over the one you hit, and an announcer's voice (the browser's own speech; quiet when sound is off).
+  // Another within HS_CHAIN_S makes it a double, then a triple.
+  const HS_CHAIN_S = 3;
+  let hsAt = -99, hsChain = 0;
+  function headshot(z: Zed): void {
+    const t = performance.now() / 1000;
+    hsChain = t - hsAt < HS_CHAIN_S ? Math.min(3, hsChain + 1) : 1; hsAt = t;
+    const word = hsChain === 3 ? "Triple headshot!" : hsChain === 2 ? "Double headshot!" : "Headshot!";
+    floats.push({ x: z.x, y: z.y - 0.6, text: "HEADSHOT", col: "#ff4d4d", t });
+    let el = root.querySelector<HTMLElement>(".xr-hs");
+    if (!el) { el = document.createElement("div"); el.className = "xr-hs"; el.setAttribute("aria-live", "polite"); root.append(el); }
+    el.textContent = word.replace("!", "").toUpperCase();
+    el.classList.remove("on"); void el.offsetWidth; el.classList.add("on");
+    say(word);
+  }
+  let voice: SpeechSynthesisVoice | null | undefined;
+  function say(text: string): void {
+    if (!soundState().sfx || typeof speechSynthesis === "undefined") return;
+    try {
+      if (voice === undefined) {
+        const vs = speechSynthesis.getVoices().filter((v) => v.lang.startsWith("en"));
+        voice = vs.find((v) => /male|daniel|alex|fred|david|google uk english male/i.test(v.name) && !/female/i.test(v.name)) ?? vs[0] ?? null;
+        if (!vs.length) voice = undefined;   // (the list comes in late in some browsers: look again next time)
+      }
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      if (voice) u.voice = voice;
+      u.rate = 0.92; u.pitch = 0.45; u.volume = 1;
+      speechSynthesis.speak(u);
+    } catch { /* no voice here */ }
   }
   const owned = new Set<string>(["fists"]);
   const kit: Record<string, number> = { bandage: 0, medkit: 0, drink: 0 };
@@ -2308,13 +2372,13 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     dpr = Math.min(2, window.devicePixelRatio || 1);
     W = r.width; H = r.height;
     if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
-    TW = Math.max(54, Math.min(96, Math.min(W, H * 1.6) / 11));
+    TW = Math.max(54, Math.min(96, Math.min(W, H * 1.6) / 11)) * zoomK;
     setView(TW, TW / 2, TW * 0.56, W / 2 - (me.x - me.y) * TW / 2, H * 0.56 - (me.x + me.y) * TW / 4);
   }
   const near = (x: number, y: number, pad = 3): boolean => {
     const rm = roomAt(me.x, me.y);
     if (rm) return x >= rm.x - 1 && x <= rm.x + rm.w + 1 && y >= rm.y - 1 && y <= rm.y + rm.d + 1;
-    return x < N + 4 && Math.abs(x - me.x) + Math.abs(y - me.y) < 17 + pad;
+    return x < N + 4 && Math.abs(x - me.x) + Math.abs(y - me.y) < 17 / Math.min(1, zoomK) + pad;   // (zoomed out: more of the yard)
   };
 
   // back to front: a is behind b when its footprint ends before b's starts along x or along y (ties by the middle)
@@ -3325,6 +3389,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   raf = requestAnimationFrame(frame);
 (root as HTMLElement & { state?: () => unknown }).state = () => ({ x: me.x, y: me.y, row: me.row, moveRow: gaitState.travel, legs: selectLayers(motion(performance.now() / 1000)).row, upper: selectLayers(motion(performance.now() / 1000)).upper, phase: gaitState.phase, aim: aimVec(), clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, raid: raidId, hp, zombies: zs.map((z) => ({ x: +z.x.toFixed(2), y: +z.y.toFixed(2), hp: z.hp, state: z.state })), searching: !!searching, invOpen: !!srv?.isOpen(), speed: srv?.speed() ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0, act: meAct?.clip ?? null, kickT, shots: tracers.map((t) => +Math.hypot(t.x1 - t.x0, t.y1 - t.y0).toFixed(2)), peers: [...peers.values()].map((p) => ({ name: p.name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, dead: p.dead })), host: !guest(), wave, kills, cash, waveLeft, downed: downedUntil > 0, knockouts, downs, roomName: room?.name ?? null });
   (root as HTMLElement & { hurt?: (n: number) => void }).hurt = (n) => { hurtMe(0, 0, n); };   // (tests)
+  (root as HTMLElement & { headshot?: () => void }).headshot = () => { const z = zs.find((q) => q.state !== "dead"); if (z) headshot(z); };   // (tests)
   (root as HTMLElement & { teleport?: (x: number, y: number) => void }).teleport = (x, y) => { [me.x, me.y] = resolve(x, y); };   // (tests)
   (root as HTMLElement & { setClock?: (t: number) => void }).setClock = (t) => { clock = t; };   // (tests)
   (root as HTMLElement & { give?: (n: number) => void }).give = (n) => { cash += n; };   // (tests)
@@ -3355,7 +3420,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   function close(): void {
     room?.close();
     alive = false; cancelAnimationFrame(raf); srv?.close();
-    window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); window.removeEventListener("blur", blur);
+    window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); window.removeEventListener("keydown", zoomKeys); window.removeEventListener("blur", blur);
     root.remove();
   }
   return { close, ready };
@@ -3562,6 +3627,17 @@ function injectStyles(): void {
 .xr-talkbox .xr-btns { justify-content: flex-start; margin-top: 8px; }
 .xr-xp { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 10px; margin: 10px auto 4px; max-width: 360px; padding: 10px 14px; border-radius: 16px; background: rgba(79,209,197,.12); border: 1px solid rgba(79,209,197,.4); text-align: left; }
 .xr-xp b { font-size: 18px; color: #7fe3da; } .xr-xp em { font-style: normal; justify-self: end; font-weight: 800; color: #052a26; background: #f3c969; padding: 2px 10px; border-radius: 999px; font-size: 12px; animation: xr-pop .6s ease-out; }
+.xr-zoom { position: absolute; right: 14px; bottom: 120px; z-index: 12; display: flex; flex-direction: column; border-radius: 12px; overflow: hidden;
+  background: rgba(20,26,36,.72); border: 1px solid rgba(255,255,255,.12); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.xr-zoom button { width: 40px; height: 40px; border: 0; background: none; color: #e8f3f2; font: 700 22px/1 system-ui, sans-serif; cursor: pointer; }
+.xr-zoom button + button { border-top: 1px solid rgba(255,255,255,.1); }
+.xr-zoom button:hover { background: rgba(255,255,255,.08); }
+.xr-hs { position: absolute; left: 50%; top: 26%; transform: translate(-50%, -50%) scale(.6); pointer-events: none; opacity: 0; z-index: 30;
+  font: 900 clamp(30px, 6vw, 64px)/1 Inter, 'Segoe UI', system-ui, sans-serif; letter-spacing: .08em; color: #fff; white-space: nowrap;
+  -webkit-text-stroke: 2px #b3001b; text-shadow: 0 0 18px rgba(255,40,60,.85), 0 4px 0 #6b0010; }
+.xr-hs.on { animation: xr-hs 1.25s cubic-bezier(.2,1.4,.4,1) forwards; }
+@keyframes xr-hs { 0% { opacity: 0; transform: translate(-50%, -50%) scale(1.8) rotate(-6deg); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(-3deg); }
+  75% { opacity: 1; transform: translate(-50%, -50%) scale(1.04) rotate(-3deg); } 100% { opacity: 0; transform: translate(-50%, -62%) scale(.96) rotate(-3deg); } }
 .xr-unl { max-width: 360px; margin: 6px auto; display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; align-items: center; font-size: 12px; font-weight: 800; color: #f3c969; } .xr-unl span { font-weight: 600; color: #eef3f8; background: rgba(255,255,255,.08); padding: 3px 8px; border-radius: 999px; }
 .xr-xp span { grid-column: 1 / -1; font-size: 12px; color: #cfe9e6; } .xr-xp i { grid-column: 1 / -1; height: 6px; border-radius: 999px; background: rgba(255,255,255,.12); overflow: hidden; }
 .xr-xp i u { display: block; height: 100%; background: linear-gradient(90deg, #4fd1c5, #9fe7e0); border-radius: 999px; transition: width .8s ease-out; }
