@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.46",
+    "date": "2026-12-17",
+    "title": "Roulette",
+    "notes": [
+      "New in the casino: roulette, a European wheel with a single zero. Pick a chip and tap the table: there is a place for every number, split, street, corner, line, dozen, column, red/black, odd/even and 1–18/19–36.",
+      "Straight up pays 35 to 1, a split 17 to 1, a street 11 to 1, a corner 8 to 1, a line 5 to 1, dozens and columns 2 to 1, and the even-money bets 1 to 1. Up to $10,000 a spin.",
+      "The dealer launches the ball, the camera follows it into the wheel, and the winning number is marked. Losing chips are swept to the dealer and winnings are pushed back to you.",
+      "All the casino games are now together in the casino lobby: roulette and blackjack (alone or at a shared table)."
+    ]
+  },
+  {
     "version": "0.45",
     "date": "2026-12-17",
     "title": "Shared blackjack tables and a living casino",
