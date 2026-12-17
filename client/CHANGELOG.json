@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.37",
+    "date": "2026-12-17",
+    "title": "Every building to loot, and a clearer view",
+    "notes": [
+      "Every building in a raided neighbourhood can be walked into and searched: the diner, bank, pawn shop, clinic, house, supermarket, laundromat and brick flats.",
+      "The buildings on the near side of the street are sharp now.",
+      "Buildings, trees and anything tall in front of you fade out so you can always see yourself and where you're going."
+    ]
+  },
+  {
     "version": "0.36",
     "date": "2026-12-17",
     "title": "The police come for you",

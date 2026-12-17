@@ -39,7 +39,7 @@ mine() { PSQL "SELECT count(*) FROM inv_items i JOIN inventories v ON v.id = i.i
 
 R=$(raid '{"action":"start"}')
 RID=$(echo "$R" | jq .raid)
-ok "$(echo "$R" | jq -c '[.state, (.stashes | length), .seconds, ([.stashes[].count] | min >= 2), ([.stashes[].count] | max <= 4)]')" '["on",44,360,true,true]' "a raid: 44 stashes (yard, cars, rooms; 087), 2 to 4 things each"
+ok "$(echo "$R" | jq -c '[.state, (.stashes | length), .seconds, ([.stashes[].count] | min >= 2), ([.stashes[].count] | max <= 4)]')" '["on",84,360,true,true]' "a raid: 84 stashes (yard, cars, rooms; 087; 093), 2 to 4 things each"
 ok "$(raid '{"action":"start"}' | jq .raid)" "$RID" "starting again answers the same raid"
 STASH=$(echo "$R" | jq '.stashes[3].inv')   # the first safe
 O=$(inv open "{\"inv\":$STASH}")
@@ -55,7 +55,7 @@ ok "$OTHER" "that is not there any more" "nobody else can open your stashes"
 
 ok "$(echo "$R" | jq -c '[.stashes[18].kind, .stashes[24].kind, .stashes[32].kind]')" '["car","shelf","desk"]' "cars, shelves and desks to search (087)"
 B1=$(raid "{\"action\":\"body\",\"raid\":$RID,\"zombie\":7}")
-ok "$(echo "$B1" | jq '.count >= 1 and .count <= 3')|$(raid "{\"action\":\"body\",\"raid\":$RID,\"zombie\":7}" | jq .inv)" "true|$(echo "$B1" | jq .inv)" "a zombie's body: 1 to 3 things, the same stash when asked again"
+ok "$(echo "$B1" | jq '.count >= 1 and .count <= 4')|$(raid "{\"action\":\"body\",\"raid\":$RID,\"zombie\":7}" | jq .inv)" "true|$(echo "$B1" | jq .inv)" "a zombie's body: 1 to 3 things (and maybe a piece of clothing, 091), the same stash when asked again"
 ok "$(inv open "{\"inv\":$(echo "$B1" | jq .inv)}" | jq -r '.other.label')" "Body" "a body opens with the ordinary inventory"
 PSQL "UPDATE settings SET value = '2' WHERE key = 'raid.bodies_max'" >/dev/null
 raid "{\"action\":\"body\",\"raid\":$RID,\"zombie\":8}" >/dev/null
