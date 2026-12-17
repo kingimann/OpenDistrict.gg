@@ -228,21 +228,26 @@ button.icon { padding: 8px; width: 40px; height: 40px; display: inline-flex; ali
 #hotbar .thing svg { width: 60%; height: 60%; fill: none; stroke: var(--text); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 #hotbar .thing b { position: absolute; right: 4px; bottom: 2px; font-size: 11px; color: var(--gold-hi); }
 #hotbar .thing.lifted { opacity: 0.3; }
-#hotbar .hb-vitals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0 2px 6px; }
-#hotbar .hb-vital { display: flex; align-items: center; gap: 5px; min-width: 0; }
-#hotbar .hb-vital svg { flex: none; width: 14px; height: 14px; fill: currentColor; stroke: none; }
-#hotbar .hb-vital.hunger svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-#hotbar .hb-vital .bar { flex: 1; height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
-#hotbar .hb-vital .bar i { display: block; height: 100%; background: currentColor; transition: width 0.4s; }
-#hotbar .hb-vital b { flex: none; min-width: 20px; font: 600 11px var(--mono, monospace); color: var(--muted); text-align: right; }
-#hotbar .hb-vital.health { color: #e0525a; }
-#hotbar .hb-vital.hunger { color: #e59a45; }
-#hotbar .hb-vital.thirst { color: #4ea3e0; }
-#hotbar .hb-vital.energy { color: #6fbf73; }
-#hotbar .hb-vital.low b { color: currentColor; }
-#hotbar .hb-vital.low .bar i { animation: hb-low 1.2s ease-in-out infinite; }
+/* health, food, water and energy: a panel of their own on the left, apart from the hotbar */
+#vitals { position: fixed; left: 14px; top: 50%; transform: translateY(-50%); z-index: 6; display: flex; flex-direction: column; gap: 8px; width: 168px;
+  padding: 10px 12px; border-radius: var(--r2); background: rgba(13, 15, 18, 0.78); border: 1px solid var(--line); box-shadow: var(--shadow); pointer-events: auto; }
+#vitals[hidden] { display: none; }
+#vitals .hb-vital { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 12px; }
+#vitals .hb-vital svg { flex: none; width: 15px; height: 15px; fill: currentColor; stroke: none; }
+#vitals .hb-vital.hunger svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#vitals .hb-vital .bar { flex: 1; height: 7px; border-radius: 4px; background: var(--surface-3); overflow: hidden; }
+#vitals .hb-vital .bar i { display: block; height: 100%; background: currentColor; transition: width 0.4s; }
+#vitals .hb-vital b { min-width: 24px; text-align: right; font-variant-numeric: tabular-nums; }
+body:has(#panel:not([hidden])) #vitals, body:has(#inv:not([hidden])) #vitals { display: none; }
+#vitals .hb-vital b { flex: none; min-width: 22px; font: 600 11px var(--mono, monospace); color: var(--muted); text-align: right; }
+#vitals .hb-vital.health { color: #e0525a; }
+#vitals .hb-vital.hunger { color: #e59a45; }
+#vitals .hb-vital.thirst { color: #4ea3e0; }
+#vitals .hb-vital.energy { color: #6fbf73; }
+#vitals .hb-vital.low b { color: currentColor; }
+#vitals .hb-vital.low .bar i { animation: hb-low 1.2s ease-in-out infinite; }
 @keyframes hb-low { 50% { opacity: 0.45; } }
-@media (prefers-reduced-motion: reduce) { #hotbar .hb-vital.low .bar i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #vitals .hb-vital.low .bar i { animation: none; } }
 #hotbar .hb-name { position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); white-space: nowrap; padding: 3px 9px;
   border-radius: 99px; background: rgba(13, 15, 18, 0.9); font-size: 13px; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
 #hotbar .hb-name.on { opacity: 1; }
@@ -342,7 +347,7 @@ dialog.start input { display: block; width: 100%; margin: var(--s3) 0 var(--s2);
 #btn-inv { position: fixed; right: var(--s4); bottom: 318px; z-index: 4; background: var(--surface); width: 44px; height: 44px; }
 #btn-inv svg.i { color: var(--gold); }
 @media (max-width: 640px), (pointer: coarse) { #btn-inv { bottom: 226px; } }
-#inv { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 30; width: min(1080px, calc(100vw - 24px));
+#inv { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 30; width: min(1320px, calc(100vw - 32px));   /* (owner: "i want inventory window to be bigger too") */
   max-height: calc(100vh - 24px); overflow: auto; padding: var(--s4); border-radius: var(--r3); background: var(--surface);
   border: 1px solid var(--line); box-shadow: var(--shadow); touch-action: none; user-select: none; -webkit-user-select: none; }
 #inv .inv-head { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
@@ -377,8 +382,8 @@ dialog.start input { display: block; width: 100%; margin: var(--s3) 0 var(--s2);
 #inv #inv-doll.kian { position: relative; display: flex; justify-content: center; width: 100%; }
 #inv #inv-doll.kian::after { content: ""; position: absolute; bottom: 2%; left: 50%; width: 90px; height: 16px; transform: translateX(-50%);
   border-radius: 50%; background: rgba(0, 0, 0, 0.45); filter: blur(8px); z-index: 0; }
-#inv .kian-canvas { position: relative; z-index: 1; display: block; height: min(250px, 30vh); width: auto; aspect-ratio: 1 / 2; }   /* (owner: "make the character preview smaller") */
-#inv .doll { min-height: min(300px, 36vh); }
+#inv .kian-canvas { position: relative; z-index: 1; display: block; height: min(190px, 24vh); width: auto; aspect-ratio: 1 / 2; }   /* (owner: "make the character preview smaller", "a bit smaller") */
+#inv .doll { min-height: min(240px, 30vh); }
 #inv .doll figcaption b { font-size: 15px; }
 #inv .doll figcaption small { font-size: 12px; }
 #inv .doll-style-btn { position: absolute; top: 10px; right: 10px; z-index: 2; }
@@ -395,19 +400,20 @@ dialog.start input { display: block; width: 100%; margin: var(--s3) 0 var(--s2);
 /* in every mode (the map's window, raids, zombie runs, fights) the character and the bag sit side by side on a wide
    screen, so the preview stays a small box beside the pockets (owner: "make the character preview in inventory smaller") */
 @media (min-width: 1000px) {
-  #inv .inv-body:not(.two) .inv-me { display: grid; grid-template-columns: minmax(340px, 1fr) minmax(260px, 1fr); gap: 22px; align-items: start; }
+  #inv .inv-body:not(.two) .inv-me { display: grid; grid-template-columns: auto minmax(260px, 1fr); gap: 22px; align-items: start; }
+  #inv .inv-body:not(.two) .doll-wrap { grid-template-columns: 76px 190px 76px; }   /* (owner: "width wise i want the character preview to be smaller") */
   #inv .inv-body:not(.two) .inv-me .doll-wrap { margin-bottom: 0; }
   #inv .inv-body:not(.two) .inv-me .grid { align-content: start; }
 }
 /* with a shop or container open, the figure shrinks so your own grid stays in view beside the shelves */
-#inv .inv-body.two .kian-canvas { height: min(230px, 28vh); }
+#inv .inv-body.two .kian-canvas { height: min(170px, 22vh); }
 #inv .inv-body.two .doll { min-height: 0; padding-top: 4px; }
 #inv .inv-body.two .doll-wrap { grid-template-columns: 60px 1fr 60px; gap: 8px; }
 #inv .inv-body.two .doll-wrap .slot { min-width: 0; }
 #inv .inv-body.two .grid.g { --cell: 50px; }
 @media (max-width: 640px) {
   #inv .doll-wrap { grid-template-columns: 56px 1fr 56px; gap: 8px; }
-  #inv .kian-canvas { height: min(200px, 26vh); }
+  #inv .kian-canvas { height: min(160px, 22vh); }
   #inv .doll { min-height: 0; }
   #inv .doll.styling { display: flex; }
   #inv .inv-style { padding: 8px 4px 4px; width: 100%; max-height: none; }
@@ -425,8 +431,10 @@ dialog.start input { display: block; width: 100%; margin: var(--s3) 0 var(--s2);
 #inv .thing b, .ghost-thing b { position: absolute; right: 4px; bottom: 2px; font-size: 11px; color: var(--gold-hi); }
 #inv .thing i, .ghost-thing i { position: absolute; left: 3px; top: 2px; font-size: 10px; font-style: normal; color: var(--green-text); }
 #inv .thing.lifted { opacity: 0.3; }
-.ghost-thing { position: fixed; z-index: 40; width: 52px; height: 52px; border-radius: var(--r1); background: var(--surface-3);
-  border: 1px solid var(--gold); pointer-events: none; box-shadow: var(--shadow); }
+.ghost-thing { position: fixed; left: 0; top: 0; z-index: 40; width: 52px; height: 52px; border-radius: var(--r1); background: var(--surface-3);
+  border: 1px solid var(--gold); pointer-events: none; box-shadow: 0 14px 30px rgba(0,0,0,.55), 0 0 0 1px rgba(255,214,120,.25); will-change: transform; }
+#inv .thing:hover:not(.lifted) { filter: brightness(1.18); }
+#inv .foot { transition: background-color .08s; }
 #inv .inv-drop { margin-top: 10px; padding: 10px; border: 1px dashed var(--line); border-radius: var(--r1); text-align: center;
   font-size: 12px; color: var(--muted); }
 #inv .inv-drop.over { border-color: var(--blood-hi); color: var(--red-text); }
@@ -453,6 +461,8 @@ dialog.start input { display: block; width: 100%; margin: var(--s3) 0 var(--s2);
 #inv .thing.over, #hotbar .thing.over { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold-soft, rgba(212,168,67,.3)) inset; }
 .ghost-thing svg { width: 32px !important; height: 32px !important; }
 @media (max-width: 640px) { #inv .grid.g { --cell: 44px; } }
+/* a big screen: bigger cells, so the bigger window is filled with your things, not empty space */
+@media (min-width: 1200px) and (min-height: 760px) { #inv .grid.g { --cell: 64px; } #inv .inv-body.two .grid.g { --cell: 56px; } }
 #hotbar .hb-slots { display: block; }
 #hotbar .grid.g { display: grid; grid-template-columns: repeat(var(--cols), 48px); grid-auto-rows: 48px; gap: 4px; }
 #hotbar .grid.g .thing.picked { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold) inset; }
@@ -654,8 +664,8 @@ body:has(#travelbar:not([hidden])) #toasts { bottom: 116px; }
     bottom: calc(44px + env(safe-area-inset-bottom, 0px)); background: none; border: 0; box-shadow: none; }
   #hotbar[hidden] { display: none; }
   #hotbar .hb-slots { padding: 4px; border-radius: var(--r2); background: rgba(13, 15, 18, 0.88); border: 1px solid var(--line); }
-  #hotbar .hb-vitals { width: 100%; max-width: 300px; gap: 6px; padding: 4px 6px; border-radius: var(--r1); background: rgba(13, 15, 18, 0.78); }
-  #hotbar .hb-vital b { display: none; }
+  #vitals { top: auto; transform: none; left: 10px; bottom: calc(150px + env(safe-area-inset-bottom, 0px)); width: 128px; padding: 7px 9px; gap: 5px; }
+  #vitals .hb-vital { font-size: 11px; } #vitals .hb-vital b { display: none; }
   #hotbar .slot { width: 42px; height: 42px; }
   #hotbar .grid.g { grid-template-columns: repeat(var(--cols), 42px); grid-auto-rows: 42px; }
   body:has(#hotbar:not([hidden])) #toasts { bottom: calc(140px + env(safe-area-inset-bottom, 0px)); right: 62px; }   /* clear of the buttons */
@@ -765,8 +775,8 @@ body:has(#travelbar:not([hidden])) #toasts { bottom: 116px; }
   #inv .slot > span { font-size: 8px; }
   #inv .doll-wrap { grid-template-columns: 44px 1fr 44px; gap: 6px; margin-bottom: 8px; }
   #inv .doll-wrap .eqs { grid-template-columns: 44px; }
-  #inv .kian-canvas { height: min(200px, 26vh); }
-  #inv .inv-body.two .kian-canvas { height: min(150px, 20vh); }
+  #inv .kian-canvas { height: min(160px, 22vh); }
+  #inv .inv-body.two .kian-canvas { height: min(120px, 18vh); }
   #inv .inv-tip { display: none; }
   #inv .inv-drop { margin-top: 6px; padding: 6px; font-size: 12px; }
   #inv #inv-takeall { margin-top: 6px; padding: 6px 10px; }
@@ -790,7 +800,7 @@ body:has(#travelbar:not([hidden])) #toasts { bottom: 116px; }
   font-family: var(--sans);
 }
 #panel, #menu, #inv, .inv-menu, .toast, #placecard, #talk, #search input, #search-results, #stats, #legend, #placelegend, #update, #report,
-#notoriety, #errand, #travelbar, #citycard, .online-pill, #hotbar .hb-slots, #hotbar .hb-vitals, #btn-inv, #btn-home, #btn-findme, #btn-legend,
+#notoriety, #errand, #travelbar, #citycard, .online-pill, #hotbar .hb-slots, #vitals, #btn-inv, #btn-home, #btn-findme, #btn-legend,
 #btn-phone, #btn-train, #zoombtns, #soundbtns button, #zoom-hint, .ph-empty {
   -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); }
 #panel, #menu, #inv, .inv-menu, #placecard, #talk { box-shadow: var(--shadow); }
@@ -824,7 +834,7 @@ button.danger { background: linear-gradient(90deg, #ff5d73, #ff8a6a); }
 #inv .slot.over, #inv .thing.over, #hotbar .thing.over { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold-soft) inset; }
 #hotbar .slot.picked, #hotbar .grid.g .thing.picked { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold) inset, 0 0 14px rgba(79, 209, 197, 0.45); }
 #hotbar .hb-slots { border-radius: var(--r2); }
-#hotbar .hb-vital .bar, #inv .inv-weight .bar { border-radius: 999px; }
+#vitals .hb-vital .bar, #inv .inv-weight .bar { border-radius: 999px; }
 #inv .inv-weight .bar i { background: var(--gold); } #inv .inv-weight .bar i.slow { background: #f3c969; }
 #inv .inv-sec h5, #inv .inv-sec.pockets h5 { color: #9fe7e0; letter-spacing: 0.12em; }
 .inv-menu { border-radius: var(--r2); }

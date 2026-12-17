@@ -17,6 +17,7 @@ import { Stage, chipsOf, BET, type Pos } from "./casinoStage.js";
 import { mountRoulette } from "./roulette.js";
 import { mountPrizeWheel } from "./prizewheel.js";
 import { mountFloor, type Floor } from "./casinoFloor.js";
+import { setupInventory } from "./inventory.js";
 import { Room, loadRoomConfig, roomsAvailable, guestId } from "./room.js";
 
 type Result = "blackjack" | "win" | "push" | "lose" | "bust" | "surrender" | null;
@@ -208,8 +209,20 @@ async function main(): Promise<void> {
   await loadRoomConfig();
   const floorRoom = roomsAvailable() ? new Room("casino-floor", { id: meP ? `p${meP.id}` : guestId(), name: meP?.username ?? "Player" }) : null;
   const refreshCash = (): void => { void Api.get<{ cash: number }>("/api/empire/overview").then((o) => floor.setCash(o.cash)).catch(() => {}); };
+  // your inventory, the same as everywhere (owner: "allow user to access inventory in casino")
+  const say = (text: string, tone?: boolean | "good" | "bad"): void => {
+    let box = document.getElementById("cs-toasts");
+    if (!box) { box = document.createElement("div"); box.id = "cs-toasts"; box.style.cssText = "position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:60;display:grid;gap:6px;pointer-events:none"; document.body.append(box); }
+    const t = document.createElement("div"); t.textContent = text;
+    t.style.cssText = `padding:8px 14px;border-radius:12px;background:rgba(10,14,16,.92);border:1px solid ${tone === "bad" || tone === true ? "#e0584c" : "#4fd1c5"};color:#eef3f8;font:600 13px system-ui`;
+    box.append(t); window.setTimeout(() => t.remove(), 2600);
+  };
+  const inv = setupInventory({ post: Api.post, get: Api.get, toast: say, message: (e) => (e instanceof Error ? e.message : String(e)),
+    onCash: (c) => floor.setCash(c), who: () => ({ name: meP?.username ?? "Player", level: 1 }) });
   const floor: Floor = mountFloor({
     name: meP?.username ?? "Player", room: floorRoom,
+    inventory: () => { if (inv.shown()) inv.close(); else void inv.open(); },
+    busy: () => inv.shown(),
     table: (id) => { if (id === "roulette") void roulette(); else void lobby("blackjack"); },
     wheel: () => void prizeWheel(), map: toMap,
   });

@@ -21,6 +21,8 @@ export interface FloorHooks {
   table(id: "blackjack" | "roulette"): void;   // open a table's game (the floor hides itself first)
   wheel(): void;                              // the prize wheel
   map(): void;                                // leave the casino
+  inventory(): void;                          // open your inventory (I, or the bag button)
+  busy(): boolean;                            // something is open over the floor (the inventory): no walking
   name: string;
   room: Room | null;
 }
@@ -169,6 +171,8 @@ const CSS = `
 .cf-opts button span { color: #e6c990; font-size: 12px; text-align: right; } .cf-opts button:disabled { opacity: .45; cursor: default; }
 .cf-tip { display: none; position: absolute; pointer-events: none; font-size: 13px; white-space: nowrap; background: #101619ed; border: 1px solid #c89a5699; color: #f7d895; padding: 6px 12px; border-radius: 8px; }
 .cf-boot[hidden] { display: none; }
+#hotbar, #vitals { display: none !important; }   /* (the casino: the inventory opens from the bag button; no hotbar over the floor) */
+#inv { z-index: 30; }
 .cf-boot { position: absolute; inset: 0; display: grid; place-content: center; background: radial-gradient(#143036, #08090c); font: 600 19px Georgia, serif; color: #f7d895; letter-spacing: .1em; z-index: 10; }
 .cf-mobile { display: none; }
 @media (pointer: coarse), (max-width: 690px) { .cf-mobile { display: inline; } .cf-desk, #cf .cf-prompt kbd { display: none; } .cf-top button { font-size: 12px; } .cf-cash b { font-size: 14px; } }`;
@@ -183,6 +187,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
     <div class="cf-top"><div><button data-cf="map" aria-label="Back to the map"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>Map</button>
       <button data-cf="guide"><svg viewBox="0 0 24 24"><path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/></svg>Directory</button></div>
       <div><div class="cf-cash"><small>Cash on you</small><b data-cf-cash>…</b></div>
+      <button class="round" data-cf="bag" aria-label="Inventory (I)"><svg viewBox="0 0 24 24"><path d="M6 8h12l-1 13H7zM9 8V6a3 3 0 0 1 6 0v2"/></svg></button>
       <button class="round" data-cf="sound" aria-label="Music and sounds" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path data-cf-waves d="m17 10 5 5m0-5-5 5"/></svg></button>
       <button class="round" data-cf="zoom" aria-label="Change the view (Z)"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></svg></button>
       <button class="round" data-cf="look" aria-label="Choose your look"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4.3"/><path d="M3 21a9 8 0 0 1 18 0Z"/></svg></button></div></div>
@@ -383,7 +388,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
   host.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-cf]"); if (!b) return;
     const a = b.dataset.cf;
-    if (a === "map") hooks.map(); else if (a === "guide") directory(); else if (a === "sound") setSound(!soundOn); else if (a === "zoom") zoom(); else if (a === "look") look();
+    if (a === "map") hooks.map(); else if (a === "bag") { keysOff(); hooks.inventory(); } else if (a === "guide") directory(); else if (a === "sound") setSound(!soundOn); else if (a === "zoom") zoom(); else if (a === "look") look();
   });
   prompt.onclick = () => interact(near);
   veil.addEventListener("click", (e) => { if (e.target === veil) closePanel(); });
@@ -391,6 +396,8 @@ export function mountFloor(hooks: FloorHooks): Floor {
   const commands = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight"];
   addEventListener("keydown", (e) => {
     if (!ready || !shown || e.altKey || e.metaKey || e.ctrlKey) return;
+    if (hooks.busy()) { keysOff(); return; }
+    if (e.code === "KeyI" && !panelOpen && !e.repeat) { keysOff(); hooks.inventory(); return; }
     if (e.code === "Escape") { if (panelOpen) closePanel(); else { cancel(); stand(); } return; }
     if (panelOpen) return;
     if (commands.includes(e.code)) { e.preventDefault(); pressed.add(e.code); return; }

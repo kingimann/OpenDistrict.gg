@@ -62,7 +62,7 @@ jobs:
           sed -e "s#src=\"dist/extract/zombiesdemo.js\"#src=\"v/$SHA/dist/extract/zombiesdemo.js\"#" client/zombies.html > _site/zombies.html
           grep -q "v/$SHA/dist/extract/zombiesdemo.js" _site/zombies.html
           # the casino (blackjack, migration 097)
-          sed -e "s#src=\"dist/casino.js\"#src=\"v/$SHA/dist/casino.js\"#" client/casino.html > _site/casino.html
+          sed -e "s#src=\"dist/casino.js\"#src=\"v/$SHA/dist/casino.js\"#" -e "s#href=\"style.css\"#href=\"style.css?v=$SHA\"#" client/casino.html > _site/casino.html
           grep -q "v/$SHA/dist/casino.js" _site/casino.html
           printf '{"version": "%s", "sha": "%s", "built": "%s", "title": %s}\n' "$VERSION" "$SHA" "$(date -u +%FT%TZ)" "$TITLE" > _site/version.json
           cp deploy/pages-config.json _site/config.json
