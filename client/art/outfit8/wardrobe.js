@@ -484,22 +484,21 @@ globalThis.drawToy = function drawToy(g, type, angle, phase) {
       break;
     }
     case 'pistol': {
-      // A chunky, brightly colored plastic space toy.
-      const facing=Math.max(0,Math.min(4,angle|0)),side=[0,.71,1,.71,0][facing];
-      const offset=side*9,w=18+24*side;
-      const cyan=grad(0,-31,0,-11,'#7cfff2','#31b2c4','#28708d');
-      box(-6,-17,13,24,4,cyan,ink);
-      box(offset-w/2,-31,w,20,7,cyan,ink);
-      box(offset-w/2+5,-27,w-10,6,3,cream);
-      const edge=facing<2?1:-1;
-      if(side>.1)box(offset+w/2-7,-29,9,16,3,orange,ink);
-      if(side<1) {
-        const cap=offset+edge*(w/2-8);
-        oval(cap,-21,8-3*side,9.6,facing<2?orange:'#2a8898',ink);
-        oval(cap,-22,5-2*side,6,facing<2?'#ffdf77':'#64dfdc');
-        oval(cap-1,-25,2,1.5,gloss);
+      const j=angle|0,s=[0,.71,1,.71,0][j],x=9*s,w=18+24*s;
+      const slide=grad(0,-30,0,-14,'#90a4b1','#49627a','#273648','#162738');
+      box(-6,-17,13,24,3,'#283645',ink);
+      box(x-w/2,-29,w,17,3,slide,'#132131');
+      line(x-w/2+3,-26,x+w/2-3,-26,1.8,'#9aafbf');
+      if (s>.1) {
+       box(x+w/2-5,-27,7,12,2,'#eb9e3f','#633e24');
+       box(x+w/2,-25,2,8,1,'#ffd19a');
+       for(let i=0;i<3;i++)line(x-w/2+4+3*i,-22,x-w/2+4+3*i,-17,1,'#8da2b4')
       }
-      if(side>.1)oval(offset-5,-18,3,3,orange,ink);
+      if (j===0||j===4){
+       const d=j===0?1:-1;
+       oval(d,-21,7,8,j===0?'#eb9e3f':'#455a72',ink);
+       oval(d,-21,4,5,j===0?'#372f2a':'#202d3a');
+      }
       break;
     }
   }
@@ -2391,7 +2390,39 @@ const diveKeys8=[
  [.950, 168,.14,  -8, 23, 94,   0, 35,  9,127,15,89],
  [1,    182,0,     0,  0,102,   0, 35,  0,122, 0,84]
 ]
-function divePose(g,R,j,p,expr,armed,breath,crawl=null){
+function recordGripMuzzle(g,j){
+ // Local barrel center on the muzzle face. Read the final camera and hand transform.
+ const m=g.getTransform(), x=[1,25.91,32,25.91,-1][j], y=-21
+ g.canvas.wardrobeMuzzle=[m.a*x+m.c*y+m.e,m.b*x+m.d*y+m.f]
+}
+function lowWeapon(g,weapon,j,p,turn){
+ const u=Math.sin(j*Math.PI/4),v=Math.cos(j*Math.PI/4)
+ g.save()
+ if(weapon==='pistol'){
+   g.rotate(turn);recordGripMuzzle(g,j)
+   drawToy(g,'pistol',j,p)
+ }else if(weapon==='knuckles'){
+   g.strokeStyle='#bd8137';g.lineWidth=4
+   g.beginPath();g.moveTo(-13,-11);g.lineTo(13,-11);g.stroke()
+   for(let x=-12;x<=12;x+=8){
+    g.beginPath();g.arc(x,-15,4.3,0,6.2832);g.stroke()
+   }
+ }else{
+   g.rotate([-1.12,1.84,1.47,1.03,1.16][j])
+   g.scale(.91, .54+.35*u)
+   if(weapon==='axe'){
+     g.lineCap='round'
+     g.beginPath();g.moveTo(0,13);g.lineTo(0,-67)
+     g.strokeStyle='#593821';g.lineWidth=10;g.stroke();g.strokeStyle='#ce8d54';g.lineWidth=7;g.stroke()
+     g.beginPath();g.moveTo(-9,-67);g.lineTo(11,-67);g.lineTo(22,-74)
+     g.quadraticCurveTo(28,-58,21,-48);g.lineTo(8,-54);g.lineTo(-9,-54)
+     g.closePath();g.fillStyle='#697c92';g.strokeStyle='#182c43';g.lineWidth=2;g.fill();g.stroke()
+     g.beginPath();g.moveTo(21,-71);g.quadraticCurveTo(25,-58,21,-51);g.strokeStyle='#d7e6e7';g.lineWidth=4;g.stroke()
+   }else drawToy(g,weapon,j,p)
+ }
+ g.restore()
+}
+function divePose(g,R,j,p,expr,armed,breath,crawl=null,movement=null){
  const a=j*Math.PI/4,u=Math.sin(a),v=Math.cos(a),side=Math.abs(v),near=j===3?1:-1
  const keys=diveKeys8
  let i=1;while(i<keys.length-1&&p>keys[i][0])i++
@@ -2408,9 +2439,19 @@ function divePose(g,R,j,p,expr,armed,breath,crawl=null){
  const band=(a,b,c,d)=>rangeEase(p,a,b)-rangeEase(p,c,d)
  const fold=band(.09,.36,.698,.946),speed=band(.15,.304,.44,.565),reach=band(.11,.32,.73,.953)
  const set=band(.016,.107,.881,.995),recover=band(.67,.795,.814,.899),plant=band(.46,.527,.725,.854)
+ const prop=armed?'pistol':(['axe','knuckles','pipe','bat'].includes(movement?.weapon)?movement.weapon:null)
+ const down=band(.484,.587,.669,.799)
+ const reload=armed&&Number.isFinite(movement?.reload)?clamp(movement.reload,0,1):0
+ const fire=armed&&!reload&&Number.isFinite(movement?.fire)?clamp(movement.fire,0,1):0
+ const kick=(rangeEase(fire,0,.17)-rangeEase(fire,.17,.71))*down
+ const settle=pulse(fire,.82,.18)*down
+ const draw=(rangeEase(reload,.015,.28)-rangeEase(reload,.69,.975))*down
+ const reachMag=(rangeEase(reload,.05,.25)-rangeEase(reload,.7,.99))*down
+ const dropMag=(rangeEase(reload,.23,.44)-rangeEase(reload,.46,.67))*down
+ const insert=pulse(reload,.69,.067)*down
  const wave=crawl==null?0:Math.sin(crawl*Math.PI*2)
  const pull=crawl==null?0:Math.cos(crawl*Math.PI*2)
- const h=at(1)+breath*1.6+pull*pull*4,angle=at(2)-breath*.022-.028*wave*wave,center=at(3)+3*wave
+ const h=at(1)+breath*1.6+pull*pull*4,angle=at(2)-breath*.022-.028*wave*wave,center=at(3)+3*wave-3*kick
  function drawStroke(point,advance,raise=0){
   const d=project(advance,raise),z=project(0,0)
   point[0]+=d[0]-z[0];point[1]+=d[1]-z[1]
@@ -2466,6 +2507,10 @@ function divePose(g,R,j,p,expr,armed,breath,crawl=null){
    g.translate(...ankle);g.rotate(pitch);g.scale(1,1-.25*fold*side);g.drawImage(q.layer,q.footX-71,431,142,51,-71,-8,142,51)
    g.restore()
  }
+ // One solved pivot for the firing hand and magazine well, also while crawling.
+ const aimTurn=u*(.13*speed+.34*v*down-.34*kick+.05*settle-.49*draw-.05*insert)
+ const gunX=168+u*(202+5*wave-12*kick-20*draw)+[-45,8,0,45,82][j]
+ const gunY=474+v*77-30+2*wave-6*kick+1.2*settle-12*draw-3*insert-12*Math.max(0,-v)
  function arm(which){
    const other=which!==near,sign=which*v>0
    const lateral=which*(j===3?mix(v,-v,reach):v)
@@ -2498,6 +2543,26 @@ function divePose(g,R,j,p,expr,armed,breath,crawl=null){
     const e0=spine(which*42*v+u*(other?18:28),-46)
     for(let n=0;n<2;n++){w[n]=mix(w[n],w0[n],ready);e[n]=mix(e[n],e0[n],ready)}
    }
+   if(armed){
+     if(!other){
+       w[0]=mix(w[0],gunX,down);w[1]=mix(w[1],gunY,down)
+       e[0]+=down*(u*(11-10*kick-15*draw)+[4,38,0,8,8][j])
+       e[1]-=down*(2*kick+3*draw)
+     }else{
+       // Brace between steps. During a reload the free hand pulls the
+       // magazine down and in, then reseats it at the moving grip.
+       const brace=(crawl==null?(j===0||j===4?.29:.56):.16)*down
+       w[0]=mix(w[0],gunX-10*u+near*v*5,brace)
+       w[1]=mix(w[1],gunY+8,brace)
+       const mx=gunX-24*Math.sin(aimTurn)-45*u*dropMag+58*v*dropMag
+       const my=gunY+23*Math.cos(aimTurn)+13*dropMag-6*insert
+       w[0]=mix(w[0],mx,reachMag);w[1]=mix(w[1],my,reachMag)
+       e[0]+=reachMag*(15*u+15*v+[-42,0,0,0,67][j]);e[1]+=reachMag*4
+     }
+   }else if(prop&&!other){
+     w[0]=mix(w[0],168+u*(164+7*wave)+[-83,0,0,46,80][j],down*.8)
+     w[1]=mix(w[1],474+v*66-24,down*.8)
+   }
    g.save();g.lineCap='round'
    for(const [x,y,c,d] of [[shoulder,e,R.upperShade,21],[e,w,R.fore,18]]){
      g.strokeStyle=c;g.lineWidth=d;g.beginPath();g.moveTo(...x);g.lineTo(...y);g.stroke()
@@ -2505,7 +2570,14 @@ function divePose(g,R,j,p,expr,armed,breath,crawl=null){
    bone(g,R.arm,[R.sx,211],[R.ex,257],shoulder,e,19,9,23,sign)
    bone(g,R.arm,[R.ex,257],[R.wx,293],e,w,10,-2,23,sign)
    g.translate(...w)
-   if(armed&&!other){g.save();g.rotate(.13*u*speed);drawToy(g,'pistol',j,p);g.restore()}
+   if(armed&&other&&reload>.18&&reload<.74){
+     g.save();g.rotate(aimTurn-.26*u*dropMag)
+     g.globalAlpha*=rangeEase(reload,.18,.25)-rangeEase(reload,.66,.74)
+     g.fillStyle='#293848';g.fillRect(-7,-33,14,38)
+     g.fillStyle='#8194a6';g.fillRect(-4,-32,7,32)
+     g.fillStyle='#efa64a';g.fillRect(-6,-34,12,5);g.restore()
+   }
+   if(prop&&!other)lowWeapon(g,prop,j,p,aimTurn)
    const hand=clamp(Math.atan2(e[0]-w[0],Math.max(7,w[1]-e[1])),-1.5,1.5)
    g.rotate(hand);g.scale(sign?-1:1,1);g.drawImage(R.palm,-21,-20);g.restore()
  }
@@ -2528,12 +2600,12 @@ function pose(g,o,j,mode,p,expression,movement=null){
  const ready=mode.startsWith('pistol'),fist=mode.endsWith('punch'),kick=mode.endsWith('kick')
  const swing=mode==='batswing'||mode==='pipeswing',sling=mode==='slingshot'
  const fall=mode==='death',idle=mode==='idle'&&!depth,stand=mode==='stand'&&!depth
- if(mode.endsWith('crawl'))return divePose(g,R,j,.615,expr,ready,0,p)
+ if(mode.endsWith('crawl'))return divePose(g,R,j,.615,expr,ready,0,p,movement)
  if(mode.endsWith('lowdown')||mode.endsWith('getup')){
    const k=mode.endsWith('getup')?1-p:p
    if(k<=.00001)return pose(g,o,j,depth?(ready?'pistolcrouchidle':'crouchidle'):(ready?'pistolhold':'stand'),0,expression,{low:depth,gait:0,moving:false})
    const start=1-.12*depth
-   return divePose(g,R,j,start+(.615-start)*ease(k),expr,ready,0)
+   return divePose(g,R,j,start+(.615-start)*ease(k),expr,ready,0,null,movement)
  }
  if(mode.endsWith('dive')||mode.endsWith('prone')){
   const prone=mode.endsWith('prone')
@@ -2543,7 +2615,7 @@ function pose(g,o,j,mode,p,expression,movement=null){
    return pose(g,o,j,ready?'pistolcrouchidle':'crouchidle',0,expression,{low:down+(1-down)*ease(enter),gait:0,moving:false})
   }
   if(!prone&&(p===0||p===1))return pose(g,o,j,ready?'pistolhold':'stand',0,expression)
-  return divePose(g,R,j,prone?.615:p,expr,ready,prone?Math.sin(p*tau):0)
+  return divePose(g,R,j,prone?.615:p,expr,ready,prone?Math.sin(p*tau):0,null,movement)
  }
  const lead=movement?.lead===5?1:-1
  const speed=clamp(movement?.run??(run?1:0),0,1)
@@ -2770,11 +2842,7 @@ function pose(g,o,j,mode,p,expression,movement=null){
    bone(g,R.arm,[R.sx,211],[R.ex,257],shoulder,elbow,19,9,23,sign)
    bone(g,R.arm,[R.ex,257],[R.wx,293],elbow,wrist,10,-4,23,sign)
    g.save();g.translate(wx,wy);g.rotate(propAngle)
-   if(item==='pistol'&&mode==='pistolfire'&&g.getTransform){
-     // Record the barrel in output pixels, after mirroring, bob, crouch, and recoil.
-     const m=g.getTransform(), mx=j===0?1:j===4?-1:11+21*u, my=-21
-     g.canvas.wardrobeMuzzle=[m.a*mx+m.c*my+m.e,m.b*mx+m.d*my+m.f]
-   }
+   if(item==='pistol')recordGripMuzzle(g,j)
    if(item)drawToy(g,item,j,p)
    g.restore()
    if(mealProp){
@@ -2799,7 +2867,9 @@ function animate(c,input,dir,mode,phase,raw=false,expression="auto",movement=nul
  c.wardrobeMuzzle=null
  const g=c.getContext('2d')
  const zoom=raw?1:(/(dive|prone|crawl|lowdown|getup)$/.test(mode))?.62:mode==='death'?.73:mode.endsWith('kick')?.86:mode==='batswing'||mode==='pipeswing'?.83:1
- g.translate(c.width/2,474);g.scale((d>4?-1:1)*zoom,zoom);g.translate(-168,-474)
+ const shift=raw?0:mode.endsWith('lowdown')?ease(phase):mode.endsWith('getup')?1-ease(phase):
+  mode.endsWith('dive')?rangeEase(phase,.18,.49)-rangeEase(phase,.75,.95):mode.endsWith('prone')||mode.endsWith('crawl')?1:0
+ g.translate(c.width/2,474-57*shift);g.scale((d>4?-1:1)*zoom,zoom);g.translate(-168,-474)
  // Mirror BOTH the travel row and the lateral command on west-facing sprites.
  const relative=mode.endsWith('right')?-2:mode.endsWith('left')?2:mode.endsWith('back')?4:0
  let mv=movement

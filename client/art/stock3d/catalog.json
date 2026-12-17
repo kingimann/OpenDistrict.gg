@@ -1,0 +1,2916 @@
+{
+  "grid": {
+    "frame": [
+      160,
+      192
+    ],
+    "columns": 8,
+    "rows": 1,
+    "directions": [
+      "S",
+      "SE",
+      "E",
+      "NE",
+      "N",
+      "NW",
+      "W",
+      "SW"
+    ],
+    "degreesAboveHorizon": 23
+  },
+  "icons": [
+    512,
+    512
+  ],
+  "inventory": {
+    "cash": "cash",
+    "dirty_cash": "dirty_cash",
+    "debit_card": "debit_card",
+    "credit_card": "credit_card",
+    "cap": "cap",
+    "hoodie": "hoodie",
+    "jacket": "jacket",
+    "jeans": "jeans",
+    "cargo_pants": "cargo_pants",
+    "sneakers": "sneakers",
+    "running_shoes": "running_shoes",
+    "small_backpack": "small_backpack",
+    "large_backpack": "large_backpack",
+    "duffel": "duffel",
+    "riot_vest": "riot_vest",
+    "water": "water",
+    "soda": "soda",
+    "sandwich": "sandwich",
+    "chips": "chips",
+    "energy_bar": "energy_bar",
+    "bandage": "bandage",
+    "first_aid": "first_aid",
+    "coffee": "coffee",
+    "slushie": "slushie",
+    "hot_dog": "hot_dog",
+    "candy_bar": "candy_bar",
+    "donut": "donut",
+    "jerky": "jerky",
+    "scratch_card": "scratch_card",
+    "wallet": "wallet",
+    "watch": "watch",
+    "necklace": "necklace",
+    "headphones": "headphones",
+    "laptop": "laptop",
+    "brass_knuckles": "brass_knuckles",
+    "baseball_bat": "baseball_bat",
+    "phone_1": "phone_1",
+    "phone_2": "phone_2",
+    "pipe": "pipe",
+    "phone_3": "phone_3",
+    "pistol": "pistol",
+    "slingshot": "slingshot",
+    "ammo_9mm": "ammo_9mm",
+    "phone_4": "phone_4",
+    "screwdriver": "screwdriver",
+    "lockpick": "lockpick",
+    "flashlight": "flashlight",
+    "lighter": "lighter",
+    "sunglasses": "sunglasses",
+    "air_freshener": "air_freshener",
+    "copper_wire": "copper_wire",
+    "dumbbells": "dumbbells",
+    "spark_plugs": "spark_plugs",
+    "study_books": "study_books",
+    "power_drill": "power_drill",
+    "car_battery": "car_battery",
+    "duct_tape": "duct_tape",
+    "wrench_set": "wrench_set",
+    "angle_grinder": "angle_grinder",
+    "work_gloves": "work_gloves",
+    "keycard": "keycard",
+    "cash_envelope": "cash_envelope",
+    "cash_bundle": "cash_bundle",
+    "gold_bar": "gold_bar",
+    "diamond_ring": "diamond_ring",
+    "wd_hat": "wd_hat",
+    "wd_top": "wd_top",
+    "wd_legs": "wd_legs",
+    "wd_shoes": "wd_shoes",
+    "computer_cpu": "computer_cpu",
+    "computer_graphics_card": "computer_graphics_card",
+    "computer_motherboard": "computer_motherboard",
+    "computer_ram": "computer_ram",
+    "computer_ssd": "computer_ssd",
+    "computer_hard_drive": "computer_hard_drive",
+    "computer_m2_ssd": "computer_m2_ssd",
+    "computer_power_supply": "computer_power_supply",
+    "computer_heatsink": "computer_heatsink",
+    "computer_cooling_fan": "computer_cooling_fan",
+    "computer_ethernet_cable": "computer_ethernet_cable",
+    "computer_usb_drive": "computer_usb_drive",
+    "computer_computer_case": "computer_computer_case",
+    "computer_keyboard": "computer_keyboard",
+    "computer_mouse": "computer_mouse",
+    "computer_monitor": "computer_monitor",
+    "car_tire": "car_tire",
+    "car_radiator": "car_radiator",
+    "car_engine": "car_engine",
+    "car_alternator": "car_alternator",
+    "car_starter_motor": "car_starter_motor",
+    "car_turbocharger": "car_turbocharger",
+    "car_disc_brake": "car_disc_brake",
+    "car_coilover": "car_coilover",
+    "car_steering_wheel": "car_steering_wheel",
+    "car_headlamp": "car_headlamp",
+    "car_oil_filter": "car_oil_filter",
+    "car_muffler": "car_muffler",
+    "car_transmission": "car_transmission",
+    "car_fuel_can": "car_fuel_can",
+    "drugs_painkillers": "drugs_painkillers",
+    "drugs_antibiotics": "drugs_antibiotics",
+    "drugs_ointment": "drugs_ointment",
+    "drugs_medicine_jar": "drugs_medicine_jar",
+    "drugs_sleeping_tablets": "drugs_sleeping_tablets",
+    "drugs_cough_syrup": "drugs_cough_syrup",
+    "drugs_medicine_vial": "drugs_medicine_vial",
+    "drugs_inhaler": "drugs_inhaler",
+    "drugs_cannabis_leaf": "drugs_cannabis_leaf",
+    "drugs_cannabis_flower": "drugs_cannabis_flower",
+    "drugs_hashish": "drugs_hashish",
+    "drugs_mushrooms": "drugs_mushrooms",
+    "drugs_pressed_tablet": "drugs_pressed_tablet",
+    "drugs_foil_packet": "drugs_foil_packet",
+    "drugs_white_powder": "drugs_white_powder",
+    "drugs_blue_crystals": "drugs_blue_crystals"
+  },
+  "combat": {
+    "cap": "cap",
+    "sunglasses": "sunglasses",
+    "hoodie": "hoodie",
+    "jacket": "jacket",
+    "jeans": "jeans",
+    "cargo_pants": "cargo_pants",
+    "sneakers": "sneakers",
+    "small_backpack": "small_backpack",
+    "large_backpack": "large_backpack",
+    "duffel": "duffel",
+    "brass_knuckles": "brass_knuckles",
+    "baseball_bat": "baseball_bat",
+    "pipe": "pipe",
+    "slingshot": "slingshot",
+    "riot_vest": "riot_vest",
+    "running_shoes": "running_shoes",
+    "bandage": "bandage",
+    "first_aid": "first_aid",
+    "water": "water",
+    "soda": "soda",
+    "coffee": "coffee",
+    "energy_bar": "energy_bar",
+    "sandwich": "sandwich",
+    "candy_bar": "candy_bar",
+    "chips": "chips",
+    "donut": "donut",
+    "hot_dog": "hot_dog",
+    "jerky": "jerky",
+    "slushie": "slushie"
+  },
+  "trade": {
+    "produce": "produce",
+    "flour": "flour",
+    "coffee_beans": "coffee_beans",
+    "grain": "grain",
+    "fabric": "fabric",
+    "scrap_metal": "scrap_metal",
+    "chemicals": "chemicals",
+    "auto_parts": "auto_parts",
+    "circuit_boards": "circuit_boards",
+    "coffee": "coffee",
+    "baked_goods": "baked_goods",
+    "meals": "meals",
+    "beer": "beer",
+    "liquor": "liquor",
+    "clothing": "clothing",
+    "gadgets": "gadgets",
+    "stolen_goods": "stolen_goods",
+    "counterfeits": "counterfeits",
+    "untaxed_cigarettes": "untaxed_cigarettes",
+    "bootleg_liquor": "bootleg_liquor"
+  },
+  "shop": {
+    "knuckles": "brass_knuckles",
+    "bat": "baseball_bat",
+    "pipe": "pipe",
+    "axe": "axe",
+    "bandage": "bandage",
+    "medkit": "first_aid",
+    "drink": "energy_drink",
+    "wood": "wood",
+    "metal": "metal",
+    "spikes": "spikes",
+    "pistol": "pistol",
+    "ammo": "ammo_9mm"
+  },
+  "service": {
+    "police-taser": "taser",
+    "police-cuffs": "cuffs",
+    "baton": "baton",
+    "radio": "radio"
+  },
+  "models": {
+    "air_freshener": {
+      "label": "Air freshener",
+      "category": "loot",
+      "icon": "icons/air_freshener.webp",
+      "strip": "strips/air_freshener.webp",
+      "pivot": [
+        80,
+        135.413
+      ],
+      "pixelsPerModelUnit": 1.94261,
+      "iconCamera": [
+        -25,
+        27,
+        0
+      ],
+      "originalIcon": "freshener"
+    },
+    "ammo_9mm": {
+      "label": "9mm ammo",
+      "category": "weapon",
+      "icon": "icons/ammo_9mm.webp",
+      "strip": "strips/ammo_9mm.webp",
+      "pivot": [
+        80,
+        99.023
+      ],
+      "pixelsPerModelUnit": 1.82778,
+      "iconCamera": [
+        -25,
+        27,
+        0
+      ],
+      "originalIcon": "ammo"
+    },
+    "angle_grinder": {
+      "label": "Angle grinder",
+      "category": "tools",
+      "icon": "icons/angle_grinder.webp",
+      "strip": "strips/angle_grinder.webp",
+      "pivot": [
+        80,
+        92.408
+      ],
+      "pixelsPerModelUnit": 1.34523,
+      "iconCamera": [
+        -53,
+        27,
+        0
+      ],
+      "originalIcon": "grinder"
+    },
+    "auto_parts": {
+      "label": "Auto parts",
+      "category": "trade",
+      "icon": "icons/auto_parts.webp",
+      "strip": "strips/auto_parts.webp",
+      "pivot": [
+        80,
+        93.598
+      ],
+      "pixelsPerModelUnit": 1.54336,
+      "iconCamera": [
+        -30,
+        34,
+        0
+      ]
+    },
+    "axe": {
+      "label": "Fire axe",
+      "category": "weapon",
+      "icon": "icons/axe.webp",
+      "strip": "strips/axe.webp",
+      "pivot": [
+        80,
+        135.739
+      ],
+      "pixelsPerModelUnit": 1.05518,
+      "iconCamera": [
+        -59,
+        22,
+        -23
+      ]
+    },
+    "baked_goods": {
+      "label": "Baked goods",
+      "category": "trade",
+      "icon": "icons/baked_goods.webp",
+      "strip": "strips/baked_goods.webp",
+      "pivot": [
+        80,
+        93.598
+      ],
+      "pixelsPerModelUnit": 1.54336,
+      "iconCamera": [
+        -30,
+        34,
+        0
+      ]
+    },
+    "bandage": {
+      "label": "Bandage",
+      "category": "medical",
+      "icon": "icons/bandage.webp",
+      "strip": "strips/bandage.webp",
+      "pivot": [
+        80,
+        95.2
+      ],
+      "pixelsPerModelUnit": 2.89789,
+      "iconCamera": [
+        19,
+        35,
+        12
+      ],
+      "handProp": "bandage",
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "originalIcon": "bandage"
+    },
+    "baseball_bat": {
+      "label": "Baseball bat",
+      "category": "weapon",
+      "icon": "icons/baseball_bat.webp",
+      "strip": "strips/baseball_bat.webp",
+      "pivot": [
+        80,
+        146.38
+      ],
+      "pixelsPerModelUnit": 0.80817,
+      "iconCamera": [
+        42,
+        14,
+        44
+      ],
+      "handProp": "bat",
+      "tip": [
+        0,
+        0,
+        182
+      ],
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "secondaryGrip": [
+        0,
+        0,
+        -27
+      ],
+      "originalIcon": "bat"
+    },
+    "baton": {
+      "label": "Police baton",
+      "category": "service",
+      "icon": "icons/baton.webp",
+      "strip": "strips/baton.webp",
+      "pivot": [
+        80,
+        149.921
+      ],
+      "pixelsPerModelUnit": 1.22599,
+      "iconCamera": [
+        30,
+        22,
+        42
+      ],
+      "handProp": "baton",
+      "tip": [
+        0,
+        0,
+        124
+      ],
+      "grip": [
+        0,
+        0,
+        0
+      ]
+    },
+    "beer": {
+      "label": "Beer",
+      "category": "trade",
+      "icon": "icons/beer.webp",
+      "strip": "strips/beer.webp",
+      "pivot": [
+        80,
+        119.1
+      ],
+      "pixelsPerModelUnit": 2.08876,
+      "iconCamera": [
+        -30,
+        34,
+        0
+      ]
+    },
+    "bootleg_liquor": {
+      "label": "Bootleg liquor",
+      "category": "trade",
+      "icon": "icons/bootleg_liquor.webp",
+      "strip": "strips/bootleg_liquor.webp",
+      "pivot": [
+        80,
+        119.1
+      ],
+      "pixelsPerModelUnit": 2.08876,
+      "iconCamera": [
+        -30,
+        34,
+        0
+      ]
+    },
+    "brass_knuckles": {
+      "label": "Brass knuckles",
+      "category": "weapon",
+      "icon": "icons/brass_knuckles.webp",
+      "strip": "strips/brass_knuckles.webp",
+      "pivot": [
+        80,
+        96
+      ],
+      "pixelsPerModelUnit": 3.33273,
+      "iconCamera": [
+        65,
+        21,
+        22
+      ],
+      "handProp": "knuckles",
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "originalIcon": "knuckles"
+    },
+    "candy_bar": {
+      "label": "Candy bar",
+      "category": "food",
+      "icon": "icons/candy_bar.webp",
+      "strip": "strips/candy_bar.webp",
+      "pivot": [
+        80,
+        106.104
+      ],
+      "pixelsPerModelUnit": 3.46367,
+      "iconCamera": [
+        29,
+        22,
+        19
+      ],
+      "handProp": "candy_bar",
+      "lip": [
+        0,
+        0,
+        27
+      ],
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "originalIcon": "candy"
+    },
+    "cap": {
+      "label": "Cap",
+      "category": "apparel",
+      "icon": "icons/cap.webp",
+      "strip": "strips/cap.webp",
+      "pivot": [
+        80,
+        103.487
+      ],
+      "pixelsPerModelUnit": 1.48958,
+      "iconCamera": [
+        -25,
+        27,
+        0
+      ],
+      "originalIcon": "cap"
+    },
+    "car_alternator": {
+      "label": "Alternator",
+      "category": "car",
+      "icon": "icons/car_alternator.webp",
+      "strip": "strips/car_alternator.webp",
+      "pivot": [
+        80,
+        92.008
+      ],
+      "pixelsPerModelUnit": 1.69162,
+      "iconCamera": [
+        -46,
+        25,
+        0
+      ],
+      "originalIcon": "img:car/alternator"
+    },
+    "car_battery": {
+      "label": "Car battery",
+      "category": "car",
+      "icon": "icons/car_battery.webp",
+      "strip": "strips/car_battery.webp",
+      "pivot": [
+        80,
+        101.873
+      ],
+      "pixelsPerModelUnit": 1.3392,
+      "iconCamera": [
+        -31,
+        27,
+        0
+      ],
+      "originalIcon": "img:car/battery"
+    },
+    "car_coilover": {
+      "label": "Coilover",
+      "category": "car",
+      "icon": "icons/car_coilover.webp",
+      "strip": "strips/car_coilover.webp",
+      "pivot": [
+        80,
+        96
+      ],
+      "pixelsPerModelUnit": 1.35938,
+      "iconCamera": [
+        -23,
+        20,
+        0
+      ],
+      "originalIcon": "img:car/coilover"
+    },
+    "car_disc_brake": {
+      "label": "Disc brake",
+      "category": "car",
+      "icon": "icons/car_disc_brake.webp",
+      "strip": "strips/car_disc_brake.webp",
+      "pivot": [
+        80,
+        97.413
+      ],
+      "pixelsPerModelUnit": 1.65493,
+      "iconCamera": [
+        -29,
+        22,
+        0
+      ],
+      "originalIcon": "img:car/disc_brake"
+    },
+    "car_engine": {
+      "label": "Engine",
+      "category": "car",
+      "icon": "icons/car_engine.webp",
+      "strip": "strips/car_engine.webp",
+      "pivot": [
+        80,
+        110.011
+      ],
+      "pixelsPerModelUnit": 1.17829,
+      "iconCamera": [
+        -30,
+        28,
+        0
+      ],
+      "originalIcon": "img:car/engine"
+    },
+    "car_fuel_can": {
+      "label": "Fuel can",
+      "category": "car",
+      "icon": "icons/car_fuel_can.webp",
+      "strip": "strips/car_fuel_can.webp",
+      "pivot": [
+        80,
+        107.056
+      ],
+      "pixelsPerModelUnit": 1.66023,
+      "iconCamera": [
+        -33,
+        29,
+        0
+      ],
+      "originalIcon": "img:car/fuel_can"
+    },
+    "car_headlamp": {
+      "label": "Headlamp",
+      "category": "car",
+      "icon": "icons/car_headlamp.webp",
+      "strip": "strips/car_headlamp.webp",
+      "pivot": [
+        80,
+        96
+      ],
+      "pixelsPerModelUnit": 1.5844,
+      "iconCamera": [
+        -28,
+        20,
+        0
+      ],
+      "originalIcon": "img:car/headlamp"
+    },
+    "car_muffler": {
+      "label": "Muffler",
+      "category": "car",
+      "icon": "icons/car_muffler.webp",
+      "strip": "strips/car_muffler.webp",
+      "pivot": [
+        80,
+        96
+      ],
+      "pixelsPerModelUnit": 0.92597,
+      "iconCamera": [
+        -42,
+        31,
+        0
+      ],
+      "originalIcon": "img:car/muffler"
+    },
+    "car_oil_filter": {
+      "label": "Oil filter",
+      "category": "car",
+      "icon": "icons/car_oil_filter.webp",
+      "strip": "strips/car_oil_filter.webp",
+      "pivot": [
+        80,
+        94.508
+      ],
+      "pixelsPerModelUnit": 1.66731,
+      "iconCamera": [
+        -32,
+        12,
+        0
+      ],
+      "originalIcon": "img:car/oil_filter"
+    },
+    "car_radiator": {
+      "label": "Radiator",
+      "category": "car",
+      "icon": "icons/car_radiator.webp",
+      "strip": "strips/car_radiator.webp",
+      "pivot": [
+        80,
+        101.374
+      ],
+      "pixelsPerModelUnit": 1.25419,
+      "iconCamera": [
+        -32,
+        25,
+        0
+      ],
+      "originalIcon": "img:car/radiator"
+    },
+    "car_starter_motor": {
+      "label": "Starter motor",
+      "category": "car",
+      "icon": "icons/car_starter_motor.webp",
+      "strip": "strips/car_starter_motor.webp",
+      "pivot": [
+        80,
+        102.18
+      ],
+      "pixelsPerModelUnit": 1.29233,
+      "iconCamera": [
+        -51,
+        26,
+        0
+      ],
+      "originalIcon": "img:car/starter_motor"
+    },
+    "car_steering_wheel": {
+      "label": "Steering wheel",
+      "category": "car",
+      "icon": "icons/car_steering_wheel.webp",
+      "strip": "strips/car_steering_wheel.webp",
+      "pivot": [
+        80,
+        96
+      ],
+      "pixelsPerModelUnit": 1.64368,
+      "iconCamera": [
+        -19,
+        19,
+        0
+      ],
+      "originalIcon": "img:car/steering_wheel"
+    },
+    "car_tire": {
+      "label": "Tyre",
+      "category": "car",
+      "icon": "icons/car_tire.webp",
+      "strip": "strips/car_tire.webp",
+      "pivot": [
+        80,
+        96
+      ],
+      "pixelsPerModelUnit": 1.51785,
+      "iconCamera": [
+        -41,
+        18,
+        0
+      ],
+      "originalIcon": "img:car/tire"
+    },
+    "car_transmission": {
+      "label": "Gearbox",
+      "category": "car",
+      "icon": "icons/car_transmission.webp",
+      "strip": "strips/car_transmission.webp",
+      "pivot": [
+        80,
+        96
+      ],
+      "pixelsPerModelUnit": 1.16821,
+      "iconCamera": [
+        -53,
+        21,
+        0
+      ],
+      "originalIcon": "img:car/transmission"
+    },
+    "car_turbocharger": {
+      "label": "Turbocharger",
+      "category": "car",
+      "icon": "icons/car_turbocharger.webp",
+      "strip": "strips/car_turbocharger.webp",
+      "pivot": [
+        80,
+        107.6
+      ],
+      "pixelsPerModelUnit": 1.48125,
+      "iconCamera": [
+        -32,
+        23,
+        0
+      ],
+      "originalIcon": "img:car/turbocharger"
+    },
+    "cargo_pants": {
+      "label": "Cargo trousers",
+      "category": "apparel",
+      "icon": "icons/cargo_pants.webp",
+      "strip": "strips/cargo_pants.webp",
+      "pivot": [
+        80,
+        91.611
+      ],
+      "pixelsPerModelUnit": 1.98296,
+      "iconCamera": [
+        -25,
+        27,
+        0
+      ],
+      "originalIcon": "cargo"
+    },
+    "cash": {
+      "label": "Cash",
+      "category": "currency",
+      "icon": "icons/cash.webp",
+      "strip": "strips/cash.webp",
+      "pivot": [
+        80,
+        99.106
+      ],
+      "pixelsPerModelUnit": 1.68736,
+      "iconCamera": [
+        -16,
+        51,
+        -5
+      ],
+      "originalIcon": "cash"
+    },
+    "cash_bundle": {
+      "label": "Bundle of cash",
+      "category": "currency",
+      "icon": "icons/cash_bundle.webp",
+      "strip": "strips/cash_bundle.webp",
+      "pivot": [
+        80,
+        108.426
+      ],
+      "pixelsPerModelUnit": 1.68736,
+      "iconCamera": [
+        -16,
+        51,
+        -5
+      ],
+      "originalIcon": "bundle"
+    },
+    "cash_envelope": {
+      "label": "Envelope of cash",
+      "category": "currency",
+      "icon": "icons/cash_envelope.webp",
+      "strip": "strips/cash_envelope.webp",
+      "pivot": [
+        80,
+        96.773
+      ],
+      "pixelsPerModelUnit": 1.20927,
+      "iconCamera": [
+        -16,
+        51,
+        -5
+      ],
+      "originalIcon": "envelope"
+    },
+    "chemicals": {
+      "label": "Industrial chemicals",
+      "category": "trade",
+      "icon": "icons/chemicals.webp",
+      "strip": "strips/chemicals.webp",
+      "pivot": [
+        80,
+        119.1
+      ],
+      "pixelsPerModelUnit": 2.08876,
+      "iconCamera": [
+        -30,
+        34,
+        0
+      ]
+    },
+    "chips": {
+      "label": "Bag of chips",
+      "category": "food",
+      "icon": "icons/chips.webp",
+      "strip": "strips/chips.webp",
+      "pivot": [
+        80,
+        123.627
+      ],
+      "pixelsPerModelUnit": 3.85,
+      "iconCamera": [
+        28,
+        30,
+        17
+      ],
+      "handProp": "chips",
+      "lip": [
+        -4,
+        0,
+        24
+      ],
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "originalIcon": "chips"
+    },
+    "chips_bag": {
+      "label": "Bag of chips",
+      "category": "food",
+      "icon": "icons/chips_bag.webp",
+      "strip": "strips/chips_bag.webp",
+      "pivot": [
+        80,
+        96
+      ],
+      "pixelsPerModelUnit": 3.10299,
+      "iconCamera": [
+        28,
+        19,
+        9
+      ],
+      "handProp": "chips_bag",
+      "lip": [
+        0,
+        0,
+        23
+      ],
+      "grip": [
+        0,
+        0,
+        0
+      ]
+    },
+    "circuit_boards": {
+      "label": "Circuit boards",
+      "category": "trade",
+      "icon": "icons/circuit_boards.webp",
+      "strip": "strips/circuit_boards.webp",
+      "pivot": [
+        80,
+        93.598
+      ],
+      "pixelsPerModelUnit": 1.54336,
+      "iconCamera": [
+        -30,
+        34,
+        0
+      ]
+    },
+    "clothing": {
+      "label": "Clothing",
+      "category": "trade",
+      "icon": "icons/clothing.webp",
+      "strip": "strips/clothing.webp",
+      "pivot": [
+        80,
+        121.322
+      ],
+      "pixelsPerModelUnit": 2.03767,
+      "iconCamera": [
+        -30,
+        34,
+        0
+      ]
+    },
+    "coffee": {
+      "label": "Coffee",
+      "category": "drink",
+      "icon": "icons/coffee.webp",
+      "strip": "strips/coffee.webp",
+      "pivot": [
+        80,
+        107.896
+      ],
+      "pixelsPerModelUnit": 3.69607,
+      "iconCamera": [
+        21,
+        29,
+        -9
+      ],
+      "handProp": "coffee",
+      "lip": [
+        0,
+        -10,
+        24
+      ],
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "originalIcon": "coffee"
+    },
+    "coffee_beans": {
+      "label": "Coffee beans",
+      "category": "trade",
+      "icon": "icons/coffee_beans.webp",
+      "strip": "strips/coffee_beans.webp",
+      "pivot": [
+        80,
+        117.62
+      ],
+      "pixelsPerModelUnit": 2.44495,
+      "iconCamera": [
+        -30,
+        34,
+        0
+      ]
+    },
+    "computer_computer_case": {
+      "label": "Computer case",
+      "category": "computer",
+      "icon": "icons/computer_computer_case.webp",
+      "strip": "strips/computer_computer_case.webp",
+      "pivot": [
+        80,
+        96
+      ],
+      "pixelsPerModelUnit": 1.33455,
+      "iconCamera": [
+        -33,
+        28,
+        0
+      ],
+      "originalIcon": "img:computer/computer_case"
+    },
+    "computer_cooling_fan": {
+      "label": "Cooling fan",
+      "category": "computer",
+      "icon": "icons/computer_cooling_fan.webp",
+      "strip": "strips/computer_cooling_fan.webp",
+      "pivot": [
+        80,
+        97.278
+      ],
+      "pixelsPerModelUnit": 1.2774,
+      "iconCamera": [
+        -25,
+        49,
+        0
+      ],
+      "originalIcon": "img:computer/cooling_fan"
+    },
+    "computer_cpu": {
+      "label": "CPU",
+      "category": "computer",
+      "icon": "icons/computer_cpu.webp",
+      "strip": "strips/computer_cpu.webp",
+      "pivot": [
+        80,
+        93.484
+      ],
+      "pixelsPerModelUnit": 1.26238,
+      "iconCamera": [
+        -34,
+        45,
+        0
+      ],
+      "originalIcon": "img:computer/cpu"
+    },
+    "computer_ethernet_cable": {
+      "label": "Ethernet cable",
+      "category": "computer",
+      "icon": "icons/computer_ethernet_cable.webp",
+      "strip": "strips/computer_ethernet_cable.webp",
+      "pivot": [
+        80,
+        105.937
+      ],
+      "pixelsPerModelUnit": 1.18859,
+      "iconCamera": [
+        -29,
+        42,
+        0
+      ],
+      "originalIcon": "img:computer/ethernet_cable"
+    },
+    "computer_graphics_card": {
+      "label": "Graphics card",
+      "category": "computer",
+      "icon": "icons/computer_graphics_card.webp",
+      "strip": "strips/computer_graphics_card.webp",
+      "pivot": [
+        80,
+        100.599
+      ],
+      "pixelsPerModelUnit": 0.83269,
+      "iconCamera": [
+        -25,
+        46,
+        0
+      ],
+      "originalIcon": "img:computer/graphics_card"
+    },
+    "computer_hard_drive": {
+      "label": "Hard drive",
+      "category": "computer",
+      "icon": "icons/computer_hard_drive.webp",
+      "strip": "strips/computer_hard_drive.webp",
+      "pivot": [
+        80,
+        100.267
+      ],
+      "pixelsPerModelUnit": 1.20991,
+      "iconCamera": [
+        -35,
+        51,
+        0
+      ],
+      "originalIcon": "img:computer/hard_drive"
+    },
+    "computer_heatsink": {
+      "label": "Heatsink",
+      "category": "computer",
+      "icon": "icons/computer_heatsink.webp",
+      "strip": "strips/computer_heatsink.webp",
+      "pivot": [
+        80,
+        142.265
+      ],
+      "pixelsPerModelUnit": 1.53431,
+      "iconCamera": [
+        -39,
+        30,
+        0
+      ],
+      "originalIcon": "img:computer/heatsink"
+    },
+    "computer_keyboard": {
+      "label": "Keyboard",
+      "category": "computer",
+      "icon": "icons/computer_keyboard.webp",
+      "strip": "strips/computer_keyboard.webp",
+      "pivot": [
+        80,
+        97.639
+      ],
+      "pixelsPerModelUnit": 1.20206,
+      "iconCamera": [
+        -27,
+        49,
+        0
+      ],
+      "originalIcon": "img:computer/keyboard"
+    },
+    "computer_m2_ssd": {
+      "label": "M.2 SSD",
+      "category": "computer",
+      "icon": "icons/computer_m2_ssd.webp",
+      "strip": "strips/computer_m2_ssd.webp",
+      "pivot": [
+        80,
+        96.321
+      ],
+      "pixelsPerModelUnit": 1.13378,
+      "iconCamera": [
+        -42,
+        46,
+        0
+      ],
+      "originalIcon": "img:computer/m2_ssd"
+    },
+    "computer_monitor": {
+      "label": "Monitor",
+      "category": "computer",
+      "icon": "icons/computer_monitor.webp",
+      "strip": "strips/computer_monitor.webp",
+      "pivot": [
+        80,
+        90.612
+      ],
+      "pixelsPerModelUnit": 1.24306,
+      "iconCamera": [
+        -27,
+        24,
+        0
+      ],
+      "originalIcon": "img:computer/monitor"
+    },
+    "computer_motherboard": {
+      "label": "Motherboard",
+      "category": "computer",
+      "icon": "icons/computer_motherboard.webp",
+      "strip": "strips/computer_motherboard.webp",
+      "pivot": [
+        80,
+        101.034
+      ],
+      "pixelsPerModelUnit": 0.9221,
+      "iconCamera": [
+        -32,
+        51,
+        0
+      ],
+      "originalIcon": "img:computer/motherboard"
+    },
+    "computer_mouse": {
+      "label": "Mouse",
+      "category": "computer",
+      "icon": "icons/computer_mouse.webp",
+      "strip": "strips/computer_mouse.webp",
+      "pivot": [
+        80,
+        104.415
+      ],
+      "pixelsPerModelUnit": 1.58889,
+      "iconCamera": [
+        -43,
+        43,
+        0
+      ],
+      "originalIcon": "img:computer/mouse"
+    },
+    "computer_power_supply": {
+      "label": "Power supply",
+      "category": "computer",
+      "icon": "icons/computer_power_supply.webp",
+      "strip": "strips/computer_power_supply.webp",
+      "pivot": [
+        80,
+        98.308
+      ],
+      "pixelsPerModelUnit": 1.29117,
+      "iconCamera": [
+        -35,
+        34,
+        0
+      ],
+      "originalIcon": "img:computer/power_supply"
+    },
+    "computer_ram": {
+      "label": "RAM",
+      "category": "computer",
+      "icon": "icons/computer_ram.webp",
+      "strip": "strips/computer_ram.webp",
+      "pivot": [
+        80,
+        96.691
+      ],
+      "pixelsPerModelUnit": 0.9773,
+      "iconCamera": [
+        -31,
+        44,
+        0
+      ],
+      "originalIcon": "img:computer/ram"
+    },
+    "computer_ssd": {
+      "label": "SSD",
+      "category": "computer",
+      "icon": "icons/computer_ssd.webp",
+      "strip": "strips/computer_ssd.webp",
+      "pivot": [
+        80,
+        97.035
+      ],
+      "pixelsPerModelUnit": 1.42002,
+      "iconCamera": [
+        -38,
+        40,
+        0
+      ],
+      "originalIcon": "img:computer/ssd"
+    },
+    "computer_usb_drive": {
+      "label": "USB drive",
+      "category": "computer",
+      "icon": "icons/computer_usb_drive.webp",
+      "strip": "strips/computer_usb_drive.webp",
+      "pivot": [
+        80,
+        96
+      ],
+      "pixelsPerModelUnit": 1.3378,
+      "iconCamera": [
+        32,
+        36,
+        0
+      ],
+      "originalIcon": "img:computer/usb_drive"
+    },
+    "copper_wire": {
+      "label": "Copper wire",
+      "category": "tools",
+      "icon": "icons/copper_wire.webp",
+      "strip": "strips/copper_wire.webp",
+      "pivot": [
+        80,
+        109.238
+      ],
+      "pixelsPerModelUnit": 1.20538,
+      "iconCamera": [
+        -25,
+        39,
+        0
+      ],
+      "originalIcon": "wire"
+    },
+    "counterfeits": {
+      "label": "Counterfeit designer goods",
+      "category": "trade",
+      "icon": "icons/counterfeits.webp",
+      "strip": "strips/counterfeits.webp",
+      "pivot": [
+        80,
+        93.598
+      ],
+      "pixelsPerModelUnit": 1.54336,
+      "iconCamera": [
+        -30,
+        34,
+        0
+      ]
+    },
+    "credit_card": {
+      "label": "Credit card",
+      "category": "currency",
+      "icon": "icons/credit_card.webp",
+      "strip": "strips/credit_card.webp",
+      "pivot": [
+        80,
+        96
+      ],
+      "pixelsPerModelUnit": 1.55711,
+      "iconCamera": [
+        -22,
+        53,
+        -4
+      ],
+      "originalIcon": "ccard"
+    },
+    "cuffs": {
+      "label": "Handcuffs",
+      "category": "service",
+      "icon": "icons/cuffs.webp",
+      "strip": "strips/cuffs.webp",
+      "pivot": [
+        80,
+        96
+      ],
+      "pixelsPerModelUnit": 1.9347,
+      "iconCamera": [
+        25,
+        18,
+        -30
+      ],
+      "handProp": "cuffs",
+      "grip": [
+        0,
+        0,
+        0
+      ]
+    },
+    "debit_card": {
+      "label": "Debit card",
+      "category": "currency",
+      "icon": "icons/debit_card.webp",
+      "strip": "strips/debit_card.webp",
+      "pivot": [
+        80,
+        96
+      ],
+      "pixelsPerModelUnit": 1.55711,
+      "iconCamera": [
+        -22,
+        53,
+        -4
+      ],
+      "originalIcon": "card"
+    },
+    "diamond_ring": {
+      "label": "Diamond ring",
+      "category": "valuables",
+      "icon": "icons/diamond_ring.webp",
+      "strip": "strips/diamond_ring.webp",
+      "pivot": [
+        80,
+        112.201
+      ],
+      "pixelsPerModelUnit": 3.16069,
+      "iconCamera": [
+        -27,
+        25,
+        0
+      ],
+      "originalIcon": "ring"
+    },
+    "dirty_cash": {
+      "label": "Dirty cash",
+      "category": "currency",
+      "icon": "icons/dirty_cash.webp",
+      "strip": "strips/dirty_cash.webp",
+      "pivot": [
+        80,
+        102.213
+      ],
+      "pixelsPerModelUnit": 1.68736,
+      "iconCamera": [
+        -16,
+        51,
+        -5
+      ],
+      "originalIcon": "dirty"
+    },
+    "donut": {
+      "label": "Donut",
+      "category": "food",
+      "icon": "icons/donut.webp",
+      "strip": "strips/donut.webp",
+      "pivot": [
+        80,
+        122.525
+      ],
+      "pixelsPerModelUnit": 3.60202,
+      "iconCamera": [
+        24,
+        20,
+        -9
+      ],
+      "handProp": "donut",
+      "lip": [
+        0,
+        0,
+        28
+      ],
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "originalIcon": "donut"
+    },
+    "drugs_antibiotics": {
+      "label": "Antibiotics",
+      "category": "drugs",
+      "icon": "icons/drugs_antibiotics.webp",
+      "strip": "strips/drugs_antibiotics.webp",
+      "pivot": [
+        80,
+        96
+      ],
+      "pixelsPerModelUnit": 1.38573,
+      "iconCamera": [
+        35,
+        41,
+        0
+      ],
+      "originalIcon": "img:drugs/antibiotics"
+    },
+    "drugs_blue_crystals": {
+      "label": "Blue crystals",
+      "category": "drugs",
+      "icon": "icons/drugs_blue_crystals.webp",
+      "strip": "strips/drugs_blue_crystals.webp",
+      "pivot": [
+        80,
+        100.13
+      ],
+      "pixelsPerModelUnit": 1.29866,
+      "iconCamera": [
+        -21,
+        53,
+        0
+      ],
+      "originalIcon": "img:drugs/blue_crystals"
+    },
+    "drugs_cannabis_flower": {
+      "label": "Cannabis",
+      "category": "drugs",
+      "icon": "icons/drugs_cannabis_flower.webp",
+      "strip": "strips/drugs_cannabis_flower.webp",
+      "pivot": [
+        80,
+        139.275
+      ],
+      "pixelsPerModelUnit": 1.63664,
+      "iconCamera": [
+        -35,
+        30,
+        0
+      ],
+      "originalIcon": "img:drugs/cannabis_flower"
+    },
+    "drugs_cannabis_leaf": {
+      "label": "Cannabis leaf",
+      "category": "drugs",
+      "icon": "icons/drugs_cannabis_leaf.webp",
+      "strip": "strips/drugs_cannabis_leaf.webp",
+      "pivot": [
+        80,
+        96.968
+      ],
+      "pixelsPerModelUnit": 1.0357,
+      "iconCamera": [
+        -12,
+        57,
+        0
+      ],
+      "originalIcon": "img:drugs/cannabis_leaf"
+    },
+    "drugs_cough_syrup": {
+      "label": "Cough syrup",
+      "category": "drugs",
+      "icon": "icons/drugs_cough_syrup.webp",
+      "strip": "strips/drugs_cough_syrup.webp",
+      "pivot": [
+        80,
+        116.046
+      ],
+      "pixelsPerModelUnit": 2.18113,
+      "iconCamera": [
+        -22,
+        28,
+        0
+      ],
+      "originalIcon": "img:drugs/cough_syrup"
+    },
+    "drugs_foil_packet": {
+      "label": "Foil packet",
+      "category": "drugs",
+      "icon": "icons/drugs_foil_packet.webp",
+      "strip": "strips/drugs_foil_packet.webp",
+      "pivot": [
+        80,
+        99.493
+      ],
+      "pixelsPerModelUnit": 1.29866,
+      "iconCamera": [
+        -21,
+        53,
+        0
+      ],
+      "originalIcon": "img:drugs/foil_packet"
+    },
+    "drugs_hashish": {
+      "label": "Hashish",
+      "category": "drugs",
+      "icon": "icons/drugs_hashish.webp",
+      "strip": "strips/drugs_hashish.webp",
+      "pivot": [
+        80,
+        97.465
+      ],
+      "pixelsPerModelUnit": 1.80421,
+      "iconCamera": [
+        -31,
+        34,
+        0
+      ],
+      "originalIcon": "img:drugs/hashish"
+    },
+    "drugs_inhaler": {
+      "label": "Inhaler",
+      "category": "drugs",
+      "icon": "icons/drugs_inhaler.webp",
+      "strip": "strips/drugs_inhaler.webp",
+      "pivot": [
+        80,
+        98.626
+      ],
+      "pixelsPerModelUnit": 1.4265,
+      "iconCamera": [
+        -33,
+        23,
+        0
+      ],
+      "originalIcon": "img:drugs/inhaler"
+    },
+    "drugs_medicine_jar": {
+      "label": "Medicine jar",
+      "category": "drugs",
+      "icon": "icons/drugs_medicine_jar.webp",
+      "strip": "strips/drugs_medicine_jar.webp",
+      "pivot": [
+        80,
+        119.684
+      ],
+      "pixelsPerModelUnit": 2.20482,
+      "iconCamera": [
+        -24,
+        26,
+        0
+      ],
+      "originalIcon": "img:drugs/medicine_jar"
+    },
+    "drugs_medicine_vial": {
+      "label": "Medicine vial",
+      "category": "drugs",
+      "icon": "icons/drugs_medicine_vial.webp",
+      "strip": "strips/drugs_medicine_vial.webp",
+      "pivot": [
+        80,
+        117.354
+      ],
+      "pixelsPerModelUnit": 2.22868,
+      "iconCamera": [
+        -21,
+        27,
+        0
+      ],
+      "originalIcon": "img:drugs/medicine_vial"
+    },
+    "drugs_mushrooms": {
+      "label": "Mushrooms",
+      "category": "drugs",
+      "icon": "icons/drugs_mushrooms.webp",
+      "strip": "strips/drugs_mushrooms.webp",
+      "pivot": [
+        80,
+        148.318
+      ],
+      "pixelsPerModelUnit": 1.61685,
+      "iconCamera": [
+        -32,
+        26,
+        0
+      ],
+      "originalIcon": "img:drugs/mushrooms"
+    },
+    "drugs_ointment": {
+      "label": "Ointment",
+      "category": "drugs",
+      "icon": "icons/drugs_ointment.webp",
+      "strip": "strips/drugs_ointment.webp",
+      "pivot": [
+        80,
+        98.562
+      ],
+      "pixelsPerModelUnit": 2.10294,
+      "iconCamera": [
+        -34,
+        33,
+        0
+      ],
+      "originalIcon": "img:drugs/ointment"
+    },
+    "drugs_painkillers": {
+      "label": "Painkillers",
+      "category": "drugs",
+      "icon": "icons/drugs_painkillers.webp",
+      "strip": "strips/drugs_painkillers.webp",
+      "pivot": [
+        80,
+        118.772
+      ],
+      "pixelsPerModelUnit": 1.99794,
+      "iconCamera": [
+        -21,
+        25,
+        0
+      ],
+      "originalIcon": "img:drugs/painkillers"
+    },
+    "drugs_pressed_tablet": {
+      "label": "Pressed pills",
+      "category": "drugs",
+      "icon": "icons/drugs_pressed_tablet.webp",
+      "strip": "strips/drugs_pressed_tablet.webp",
+      "pivot": [
+        80,
+        97.527
+      ],
+      "pixelsPerModelUnit": 2.10294,
+      "iconCamera": [
+        -19,
+        42,
+        0
+      ],
+      "originalIcon": "img:drugs/pressed_tablet"
+    },
+    "drugs_sleeping_tablets": {
+      "label": "Sleeping tablets",
+      "category": "drugs",
+      "icon": "icons/drugs_sleeping_tablets.webp",
+      "strip": "strips/drugs_sleeping_tablets.webp",
+      "pivot": [
+        80,
+        97.205
+      ],
+      "pixelsPerModelUnit": 1.39654,
+      "iconCamera": [
+        -28,
+        49,
+        0
+      ],
+      "originalIcon": "img:drugs/sleeping_tablets"
+    },
+    "drugs_white_powder": {
+      "label": "White powder",
+      "category": "drugs",
+      "icon": "icons/drugs_white_powder.webp",
+      "strip": "strips/drugs_white_powder.webp",
+      "pivot": [
+        80,
+        98.093
+      ],
+      "pixelsPerModelUnit": 1.29866,
+      "iconCamera": [
+        -21,
+        53,
+        0
+      ],
+      "originalIcon": "img:drugs/white_powder"
+    },
+    "duct_tape": {
+      "label": "Duct tape",
+      "category": "tools",
+      "icon": "icons/duct_tape.webp",
+      "strip": "strips/duct_tape.webp",
+      "pivot": [
+        80,
+        123.2
+      ],
+      "pixelsPerModelUnit": 2.30645,
+      "iconCamera": [
+        -25,
+        39,
+        0
+      ],
+      "originalIcon": "tape"
+    },
+    "duffel": {
+      "label": "Duffel bag",
+      "category": "equipment",
+      "icon": "icons/duffel.webp",
+      "strip": "strips/duffel.webp",
+      "pivot": [
+        80,
+        93.864
+      ],
+      "pixelsPerModelUnit": 1.63123,
+      "iconCamera": [
+        -25,
+        27,
+        0
+      ],
+      "originalIcon": "duffel"
+    },
+    "dumbbells": {
+      "label": "Dumbbells",
+      "category": "tools",
+      "icon": "icons/dumbbells.webp",
+      "strip": "strips/dumbbells.webp",
+      "pivot": [
+        80,
+        99.765
+      ],
+      "pixelsPerModelUnit": 1.36336,
+      "iconCamera": [
+        -25,
+        27,
+        0
+      ],
+      "originalIcon": "dumbbells"
+    },
+    "energy_bar": {
+      "label": "Energy bar",
+      "category": "food",
+      "icon": "icons/energy_bar.webp",
+      "strip": "strips/energy_bar.webp",
+      "pivot": [
+        80,
+        106.104
+      ],
+      "pixelsPerModelUnit": 3.46367,
+      "iconCamera": [
+        29,
+        22,
+        19
+      ],
+      "handProp": "energy_bar",
+      "lip": [
+        0,
+        0,
+        27
+      ],
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "originalIcon": "bar"
+    },
+    "energy_drink": {
+      "label": "Energy drink",
+      "category": "drink",
+      "icon": "icons/energy_drink.webp",
+      "strip": "strips/energy_drink.webp",
+      "pivot": [
+        80,
+        96
+      ],
+      "pixelsPerModelUnit": 3.12495,
+      "iconCamera": [
+        23,
+        28,
+        -12
+      ],
+      "handProp": "energy_drink",
+      "lip": [
+        0,
+        -5,
+        26
+      ],
+      "grip": [
+        0,
+        0,
+        0
+      ]
+    },
+    "fabric": {
+      "label": "Fabric",
+      "category": "trade",
+      "icon": "icons/fabric.webp",
+      "strip": "strips/fabric.webp",
+      "pivot": [
+        80,
+        96
+      ],
+      "pixelsPerModelUnit": 2.04662,
+      "iconCamera": [
+        -30,
+        34,
+        0
+      ]
+    },
+    "first_aid": {
+      "label": "First aid kit",
+      "category": "health",
+      "icon": "icons/first_aid.webp",
+      "strip": "strips/first_aid.webp",
+      "pivot": [
+        80,
+        96.968
+      ],
+      "pixelsPerModelUnit": 1.98573,
+      "iconCamera": [
+        -25,
+        27,
+        0
+      ],
+      "originalIcon": "firstaid"
+    },
+    "flashlight": {
+      "label": "Torch",
+      "category": "tools",
+      "icon": "icons/flashlight.webp",
+      "strip": "strips/flashlight.webp",
+      "pivot": [
+        80,
+        96.865
+      ],
+      "pixelsPerModelUnit": 2.09836,
+      "iconCamera": [
+        -27,
+        29,
+        -28
+      ],
+      "originalIcon": "torch"
+    },
+    "flour": {
+      "label": "Flour",
+      "category": "trade",
+      "icon": "icons/flour.webp",
+      "strip": "strips/flour.webp",
+      "pivot": [
+        80,
+        117.62
+      ],
+      "pixelsPerModelUnit": 2.44495,
+      "iconCamera": [
+        -30,
+        34,
+        0
+      ]
+    },
+    "gadgets": {
+      "label": "Gadgets",
+      "category": "trade",
+      "icon": "icons/gadgets.webp",
+      "strip": "strips/gadgets.webp",
+      "pivot": [
+        80,
+        93.598
+      ],
+      "pixelsPerModelUnit": 1.54336,
+      "iconCamera": [
+        -30,
+        34,
+        0
+      ]
+    },
+    "gold_bar": {
+      "label": "Gold bar",
+      "category": "valuables",
+      "icon": "icons/gold_bar.webp",
+      "strip": "strips/gold_bar.webp",
+      "pivot": [
+        80,
+        114.809
+      ],
+      "pixelsPerModelUnit": 1.94365,
+      "iconCamera": [
+        -35,
+        32,
+        0
+      ],
+      "originalIcon": "goldbar"
+    },
+    "grain": {
+      "label": "Grain",
+      "category": "trade",
+      "icon": "icons/grain.webp",
+      "strip": "strips/grain.webp",
+      "pivot": [
+        80,
+        117.62
+      ],
+      "pixelsPerModelUnit": 2.44495,
+      "iconCamera": [
+        -30,
+        34,
+        0
+      ]
+    },
+    "headphones": {
+      "label": "Headphones",
+      "category": "electronics",
+      "icon": "icons/headphones.webp",
+      "strip": "strips/headphones.webp",
+      "pivot": [
+        80,
+        98.106
+      ],
+      "pixelsPerModelUnit": 1.4173,
+      "iconCamera": [
+        -38,
+        23,
+        0
+      ],
+      "originalIcon": "headphones"
+    },
+    "hoodie": {
+      "label": "Hoodie",
+      "category": "apparel",
+      "icon": "icons/hoodie.webp",
+      "strip": "strips/hoodie.webp",
+      "pivot": [
+        80,
+        99.083
+      ],
+      "pixelsPerModelUnit": 1.51425,
+      "iconCamera": [
+        -19,
+        18,
+        0
+      ],
+      "originalIcon": "hoodie"
+    },
+    "hot_dog": {
+      "label": "Hot dog",
+      "category": "food",
+      "icon": "icons/hot_dog.webp",
+      "strip": "strips/hot_dog.webp",
+      "pivot": [
+        80,
+        110.395
+      ],
+      "pixelsPerModelUnit": 3.42913,
+      "iconCamera": [
+        18,
+        19,
+        36
+      ],
+      "handProp": "hot_dog",
+      "lip": [
+        0,
+        -5,
+        30
+      ],
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "originalIcon": "hotdog"
+    },
+    "jacket": {
+      "label": "Work jacket",
+      "category": "apparel",
+      "icon": "icons/jacket.webp",
+      "strip": "strips/jacket.webp",
+      "pivot": [
+        80,
+        95.455
+      ],
+      "pixelsPerModelUnit": 1.51425,
+      "iconCamera": [
+        -19,
+        18,
+        0
+      ],
+      "originalIcon": "jacket"
+    },
+    "jeans": {
+      "label": "Jeans",
+      "category": "apparel",
+      "icon": "icons/jeans.webp",
+      "strip": "strips/jeans.webp",
+      "pivot": [
+        80,
+        91.611
+      ],
+      "pixelsPerModelUnit": 1.98296,
+      "iconCamera": [
+        -25,
+        27,
+        0
+      ],
+      "originalIcon": "jeans"
+    },
+    "jerky": {
+      "label": "Beef jerky",
+      "category": "food",
+      "icon": "icons/jerky.webp",
+      "strip": "strips/jerky.webp",
+      "pivot": [
+        80,
+        127.761
+      ],
+      "pixelsPerModelUnit": 3.85,
+      "iconCamera": [
+        32,
+        20,
+        25
+      ],
+      "handProp": "jerky",
+      "lip": [
+        0,
+        0,
+        26
+      ],
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "originalIcon": "jerky"
+    },
+    "keycard": {
+      "label": "Keycard",
+      "category": "currency",
+      "icon": "icons/keycard.webp",
+      "strip": "strips/keycard.webp",
+      "pivot": [
+        80,
+        96
+      ],
+      "pixelsPerModelUnit": 1.55711,
+      "iconCamera": [
+        -22,
+        53,
+        -4
+      ],
+      "originalIcon": "keycard"
+    },
+    "laptop": {
+      "label": "Laptop",
+      "category": "electronics",
+      "icon": "icons/laptop.webp",
+      "strip": "strips/laptop.webp",
+      "pivot": [
+        80,
+        124.279
+      ],
+      "pixelsPerModelUnit": 1.03376,
+      "iconCamera": [
+        -25,
+        27,
+        0
+      ],
+      "originalIcon": "laptop"
+    },
+    "large_backpack": {
+      "label": "Large backpack",
+      "category": "equipment",
+      "icon": "icons/large_backpack.webp",
+      "strip": "strips/large_backpack.webp",
+      "pivot": [
+        80,
+        100.167
+      ],
+      "pixelsPerModelUnit": 1.82243,
+      "iconCamera": [
+        -25,
+        27,
+        0
+      ],
+      "originalIcon": "backpack2"
+    },
+    "lighter": {
+      "label": "Lighter",
+      "category": "tools",
+      "icon": "icons/lighter.webp",
+      "strip": "strips/lighter.webp",
+      "pivot": [
+        80,
+        111.575
+      ],
+      "pixelsPerModelUnit": 2.47675,
+      "iconCamera": [
+        -27,
+        29,
+        -28
+      ],
+      "originalIcon": "lighter"
+    },
+    "liquor": {
+      "label": "Liquor",
+      "category": "trade",
+      "icon": "icons/liquor.webp",
+      "strip": "strips/liquor.webp",
+      "pivot": [
+        80,
+        119.1
+      ],
+      "pixelsPerModelUnit": 2.08876,
+      "iconCamera": [
+        -30,
+        34,
+        0
+      ]
+    },
+    "lockpick": {
+      "label": "Lock picks",
+      "category": "tools",
+      "icon": "icons/lockpick.webp",
+      "strip": "strips/lockpick.webp",
+      "pivot": [
+        80,
+        96
+      ],
+      "pixelsPerModelUnit": 1.72271,
+      "iconCamera": [
+        -26,
+        54,
+        0
+      ],
+      "originalIcon": "lockpick"
+    },
+    "meals": {
+      "label": "Meals",
+      "category": "trade",
+      "icon": "icons/meals.webp",
+      "strip": "strips/meals.webp",
+      "pivot": [
+        80,
+        103.587
+      ],
+      "pixelsPerModelUnit": 1.73349,
+      "iconCamera": [
+        -30,
+        34,
+        0
+      ]
+    },
+    "metal": {
+      "label": "Metal barricade",
+      "category": "defense",
+      "icon": "icons/metal.webp",
+      "strip": "strips/metal.webp",
+      "pivot": [
+        80,
+        94.071
+      ],
+      "pixelsPerModelUnit": 1.83123,
+      "iconCamera": [
+        -25,
+        27,
+        0
+      ]
+    },
+    "necklace": {
+      "label": "Gold necklace",
+      "category": "valuables",
+      "icon": "icons/necklace.webp",
+      "strip": "strips/necklace.webp",
+      "pivot": [
+        80,
+        98.568
+      ],
+      "pixelsPerModelUnit": 1.25439,
+      "iconCamera": [
+        -10,
+        63,
+        0
+      ],
+      "originalIcon": "necklace"
+    },
+    "phone_1": {
+      "label": "Clamby Flip",
+      "category": "electronics",
+      "icon": "icons/phone_1.webp",
+      "strip": "strips/phone_1.webp",
+      "pivot": [
+        80,
+        119.938
+      ],
+      "pixelsPerModelUnit": 1.57143,
+      "iconCamera": [
+        -23,
+        44,
+        -10
+      ],
+      "originalIcon": "phone1"
+    },
+    "phone_2": {
+      "label": "Brickle K3",
+      "category": "electronics",
+      "icon": "icons/phone_2.webp",
+      "strip": "strips/phone_2.webp",
+      "pivot": [
+        80,
+        98.379
+      ],
+      "pixelsPerModelUnit": 1.29202,
+      "iconCamera": [
+        -23,
+        44,
+        -10
+      ],
+      "originalIcon": "phone2"
+    },
+    "phone_3": {
+      "label": "Slabbit S",
+      "category": "electronics",
+      "icon": "icons/phone_3.webp",
+      "strip": "strips/phone_3.webp",
+      "pivot": [
+        80,
+        97.003
+      ],
+      "pixelsPerModelUnit": 1.46373,
+      "iconCamera": [
+        -23,
+        44,
+        -10
+      ],
+      "originalIcon": "phone3"
+    },
+    "phone_4": {
+      "label": "Glimmer Pro",
+      "category": "electronics",
+      "icon": "icons/phone_4.webp",
+      "strip": "strips/phone_4.webp",
+      "pivot": [
+        80,
+        97.003
+      ],
+      "pixelsPerModelUnit": 1.46373,
+      "iconCamera": [
+        -23,
+        44,
+        -10
+      ],
+      "originalIcon": "phone4"
+    },
+    "pipe": {
+      "label": "Lead pipe",
+      "category": "weapon",
+      "icon": "icons/pipe.webp",
+      "strip": "strips/pipe.webp",
+      "pivot": [
+        80,
+        134.661
+      ],
+      "pixelsPerModelUnit": 1.08223,
+      "iconCamera": [
+        41,
+        27,
+        44
+      ],
+      "handProp": "pipe",
+      "tip": [
+        0,
+        0,
+        123
+      ],
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "secondaryGrip": [
+        0,
+        0,
+        -27
+      ],
+      "originalIcon": "pipe"
+    },
+    "pistol": {
+      "label": "Pistol",
+      "category": "weapon",
+      "icon": "icons/pistol.webp",
+      "strip": "strips/pistol.webp",
+      "pivot": [
+        80,
+        107.26
+      ],
+      "pixelsPerModelUnit": 1.39053,
+      "iconCamera": [
+        64,
+        22,
+        3
+      ],
+      "handProp": "pistol",
+      "muzzle": [
+        0,
+        -51,
+        17
+      ],
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "originalIcon": "pistol"
+    },
+    "power_drill": {
+      "label": "Power drill",
+      "category": "tools",
+      "icon": "icons/power_drill.webp",
+      "strip": "strips/power_drill.webp",
+      "pivot": [
+        80,
+        96.415
+      ],
+      "pixelsPerModelUnit": 0.92796,
+      "iconCamera": [
+        -53,
+        27,
+        0
+      ],
+      "originalIcon": "drill"
+    },
+    "produce": {
+      "label": "Fresh produce",
+      "category": "trade",
+      "icon": "icons/produce.webp",
+      "strip": "strips/produce.webp",
+      "pivot": [
+        80,
+        93.598
+      ],
+      "pixelsPerModelUnit": 1.54336,
+      "iconCamera": [
+        -30,
+        34,
+        0
+      ]
+    },
+    "radio": {
+      "label": "Police radio",
+      "category": "service",
+      "icon": "icons/radio.webp",
+      "strip": "strips/radio.webp",
+      "pivot": [
+        80,
+        135.658
+      ],
+      "pixelsPerModelUnit": 2.2288,
+      "iconCamera": [
+        34,
+        21,
+        15
+      ],
+      "handProp": "radio",
+      "grip": [
+        0,
+        0,
+        0
+      ]
+    },
+    "riot_vest": {
+      "label": "Padded vest",
+      "category": "apparel",
+      "icon": "icons/riot_vest.webp",
+      "strip": "strips/riot_vest.webp",
+      "pivot": [
+        80,
+        98.059
+      ],
+      "pixelsPerModelUnit": 2.07876,
+      "iconCamera": [
+        -19,
+        18,
+        0
+      ],
+      "originalIcon": "vest"
+    },
+    "running_shoes": {
+      "label": "Running shoes",
+      "category": "apparel",
+      "icon": "icons/running_shoes.webp",
+      "strip": "strips/running_shoes.webp",
+      "pivot": [
+        80,
+        109.341
+      ],
+      "pixelsPerModelUnit": 1.39541,
+      "iconCamera": [
+        -22,
+        39,
+        0
+      ],
+      "originalIcon": "shoes"
+    },
+    "sandwich": {
+      "label": "Sandwich",
+      "category": "food",
+      "icon": "icons/sandwich.webp",
+      "strip": "strips/sandwich.webp",
+      "pivot": [
+        80,
+        115.349
+      ],
+      "pixelsPerModelUnit": 3.48818,
+      "iconCamera": [
+        42,
+        25,
+        18
+      ],
+      "handProp": "sandwich",
+      "lip": [
+        0,
+        0,
+        28
+      ],
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "originalIcon": "sandwich"
+    },
+    "scrap_metal": {
+      "label": "Scrap metal",
+      "category": "trade",
+      "icon": "icons/scrap_metal.webp",
+      "strip": "strips/scrap_metal.webp",
+      "pivot": [
+        80,
+        96.818
+      ],
+      "pixelsPerModelUnit": 1.54336,
+      "iconCamera": [
+        -30,
+        34,
+        0
+      ]
+    },
+    "scratch_card": {
+      "label": "Scratch card",
+      "category": "currency",
+      "icon": "icons/scratch_card.webp",
+      "strip": "strips/scratch_card.webp",
+      "pivot": [
+        80,
+        96
+      ],
+      "pixelsPerModelUnit": 1.55711,
+      "iconCamera": [
+        -22,
+        53,
+        -4
+      ],
+      "originalIcon": "scratch"
+    },
+    "screwdriver": {
+      "label": "Screwdriver",
+      "category": "tools",
+      "icon": "icons/screwdriver.webp",
+      "strip": "strips/screwdriver.webp",
+      "pivot": [
+        80,
+        101.324
+      ],
+      "pixelsPerModelUnit": 1.87508,
+      "iconCamera": [
+        -27,
+        29,
+        -28
+      ],
+      "originalIcon": "screwdriver"
+    },
+    "slingshot": {
+      "label": "Slingshot",
+      "category": "weapon",
+      "icon": "icons/slingshot.webp",
+      "strip": "strips/slingshot.webp",
+      "pivot": [
+        80,
+        137.873
+      ],
+      "pixelsPerModelUnit": 1.84245,
+      "iconCamera": [
+        32,
+        27,
+        16
+      ],
+      "handProp": "slingshot",
+      "muzzle": [
+        0,
+        0,
+        63
+      ],
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "secondaryGrip": [
+        0,
+        8,
+        63
+      ],
+      "originalIcon": "slingshot"
+    },
+    "slingshot_drawn": {
+      "label": "Slingshot · drawn",
+      "category": "weapon",
+      "icon": "icons/slingshot_drawn.webp",
+      "strip": "strips/slingshot_drawn.webp",
+      "pivot": [
+        80,
+        128.573
+      ],
+      "pixelsPerModelUnit": 0.98866,
+      "iconCamera": [
+        32,
+        27,
+        16
+      ],
+      "handProp": "slingshot_drawn",
+      "muzzle": [
+        0,
+        0,
+        63
+      ],
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "secondaryGrip": [
+        0,
+        70,
+        63
+      ]
+    },
+    "slushie": {
+      "label": "Slushie",
+      "category": "drink",
+      "icon": "icons/slushie.webp",
+      "strip": "strips/slushie.webp",
+      "pivot": [
+        80,
+        107.47
+      ],
+      "pixelsPerModelUnit": 3.01169,
+      "iconCamera": [
+        25,
+        21,
+        10
+      ],
+      "handProp": "slushie",
+      "lip": [
+        5,
+        0,
+        33
+      ],
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "originalIcon": "slushie"
+    },
+    "small_backpack": {
+      "label": "Small backpack",
+      "category": "equipment",
+      "icon": "icons/small_backpack.webp",
+      "strip": "strips/small_backpack.webp",
+      "pivot": [
+        80,
+        100.558
+      ],
+      "pixelsPerModelUnit": 2.0358,
+      "iconCamera": [
+        -25,
+        27,
+        0
+      ],
+      "originalIcon": "backpack"
+    },
+    "sneakers": {
+      "label": "Sneakers",
+      "category": "apparel",
+      "icon": "icons/sneakers.webp",
+      "strip": "strips/sneakers.webp",
+      "pivot": [
+        80,
+        109.341
+      ],
+      "pixelsPerModelUnit": 1.39541,
+      "iconCamera": [
+        -22,
+        39,
+        0
+      ],
+      "originalIcon": "shoes"
+    },
+    "soda": {
+      "label": "Can of soda",
+      "category": "drink",
+      "icon": "icons/soda.webp",
+      "strip": "strips/soda.webp",
+      "pivot": [
+        80,
+        96
+      ],
+      "pixelsPerModelUnit": 3.46905,
+      "iconCamera": [
+        23,
+        28,
+        -12
+      ],
+      "handProp": "soda",
+      "lip": [
+        0,
+        -5,
+        23
+      ],
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "originalIcon": "can"
+    },
+    "spark_plugs": {
+      "label": "Spark plugs",
+      "category": "car",
+      "icon": "icons/spark_plugs.webp",
+      "strip": "strips/spark_plugs.webp",
+      "pivot": [
+        80,
+        85.382
+      ],
+      "pixelsPerModelUnit": 1.75927,
+      "iconCamera": [
+        -28,
+        20,
+        0
+      ],
+      "originalIcon": "img:car/spark_plug"
+    },
+    "spikes": {
+      "label": "Spike strip",
+      "category": "defense",
+      "icon": "icons/spikes.webp",
+      "strip": "strips/spikes.webp",
+      "pivot": [
+        80,
+        107.1
+      ],
+      "pixelsPerModelUnit": 1.48797,
+      "iconCamera": [
+        -25,
+        27,
+        0
+      ]
+    },
+    "stolen_goods": {
+      "label": "Stolen goods",
+      "category": "trade",
+      "icon": "icons/stolen_goods.webp",
+      "strip": "strips/stolen_goods.webp",
+      "pivot": [
+        80,
+        93.598
+      ],
+      "pixelsPerModelUnit": 1.54336,
+      "iconCamera": [
+        -30,
+        34,
+        0
+      ]
+    },
+    "study_books": {
+      "label": "Study books",
+      "category": "loot",
+      "icon": "icons/study_books.webp",
+      "strip": "strips/study_books.webp",
+      "pivot": [
+        80,
+        117.612
+      ],
+      "pixelsPerModelUnit": 1.46738,
+      "iconCamera": [
+        -32,
+        36,
+        0
+      ],
+      "originalIcon": "books"
+    },
+    "sunglasses": {
+      "label": "Sunglasses",
+      "category": "gear",
+      "icon": "icons/sunglasses.webp",
+      "strip": "strips/sunglasses.webp",
+      "pivot": [
+        80,
+        98.06
+      ],
+      "pixelsPerModelUnit": 1.33713,
+      "iconCamera": [
+        -20,
+        22,
+        0
+      ],
+      "originalIcon": "shades"
+    },
+    "taser": {
+      "label": "Taser",
+      "category": "service",
+      "icon": "icons/taser.webp",
+      "strip": "strips/taser.webp",
+      "pivot": [
+        80,
+        105.359
+      ],
+      "pixelsPerModelUnit": 1.53943,
+      "iconCamera": [
+        67,
+        19,
+        2
+      ],
+      "handProp": "taser",
+      "muzzle": [
+        0,
+        -46,
+        13.5
+      ],
+      "grip": [
+        0,
+        0,
+        0
+      ]
+    },
+    "untaxed_cigarettes": {
+      "label": "Untaxed cigarettes",
+      "category": "trade",
+      "icon": "icons/untaxed_cigarettes.webp",
+      "strip": "strips/untaxed_cigarettes.webp",
+      "pivot": [
+        80,
+        121.322
+      ],
+      "pixelsPerModelUnit": 2.03767,
+      "iconCamera": [
+        -30,
+        34,
+        0
+      ]
+    },
+    "wallet": {
+      "label": "Wallet",
+      "category": "valuables",
+      "icon": "icons/wallet.webp",
+      "strip": "strips/wallet.webp",
+      "pivot": [
+        80,
+        101.472
+      ],
+      "pixelsPerModelUnit": 1.80388,
+      "iconCamera": [
+        -24,
+        41,
+        0
+      ],
+      "originalIcon": "wallet"
+    },
+    "watch": {
+      "label": "Wristwatch",
+      "category": "valuables",
+      "icon": "icons/watch.webp",
+      "strip": "strips/watch.webp",
+      "pivot": [
+        80,
+        96.873
+      ],
+      "pixelsPerModelUnit": 1.19681,
+      "iconCamera": [
+        -19,
+        53,
+        -15
+      ],
+      "originalIcon": "watch"
+    },
+    "water": {
+      "label": "Bottle of water",
+      "category": "drink",
+      "icon": "icons/water.webp",
+      "strip": "strips/water.webp",
+      "pivot": [
+        80,
+        107.522
+      ],
+      "pixelsPerModelUnit": 3.72161,
+      "iconCamera": [
+        22,
+        21,
+        -11
+      ],
+      "handProp": "water",
+      "lip": [
+        0,
+        0,
+        26
+      ],
+      "grip": [
+        0,
+        0,
+        0
+      ],
+      "originalIcon": "bottle"
+    },
+    "wd_hat": {
+      "label": "Hat",
+      "category": "apparel",
+      "icon": "icons/wd_hat.webp",
+      "strip": "strips/wd_hat.webp",
+      "pivot": [
+        80,
+        102.97
+      ],
+      "pixelsPerModelUnit": 1.45017,
+      "iconCamera": [
+        -25,
+        27,
+        0
+      ],
+      "originalIcon": "cap"
+    },
+    "wd_legs": {
+      "label": "Trousers",
+      "category": "apparel",
+      "icon": "icons/wd_legs.webp",
+      "strip": "strips/wd_legs.webp",
+      "pivot": [
+        80,
+        91.611
+      ],
+      "pixelsPerModelUnit": 1.98296,
+      "iconCamera": [
+        -25,
+        27,
+        0
+      ],
+      "originalIcon": "jeans"
+    },
+    "wd_shoes": {
+      "label": "Shoes",
+      "category": "apparel",
+      "icon": "icons/wd_shoes.webp",
+      "strip": "strips/wd_shoes.webp",
+      "pivot": [
+        80,
+        109.341
+      ],
+      "pixelsPerModelUnit": 1.39541,
+      "iconCamera": [
+        -22,
+        39,
+        0
+      ],
+      "originalIcon": "shoes"
+    },
+    "wd_top": {
+      "label": "Top",
+      "category": "apparel",
+      "icon": "icons/wd_top.webp",
+      "strip": "strips/wd_top.webp",
+      "pivot": [
+        80,
+        95.455
+      ],
+      "pixelsPerModelUnit": 1.51425,
+      "iconCamera": [
+        -19,
+        18,
+        0
+      ],
+      "originalIcon": "hoodie"
+    },
+    "wood": {
+      "label": "Wooden barricade",
+      "category": "defense",
+      "icon": "icons/wood.webp",
+      "strip": "strips/wood.webp",
+      "pivot": [
+        80,
+        94.071
+      ],
+      "pixelsPerModelUnit": 1.83123,
+      "iconCamera": [
+        -25,
+        27,
+        0
+      ]
+    },
+    "work_gloves": {
+      "label": "Work gloves",
+      "category": "apparel",
+      "icon": "icons/work_gloves.webp",
+      "strip": "strips/work_gloves.webp",
+      "pivot": [
+        80,
+        96
+      ],
+      "pixelsPerModelUnit": 1.55549,
+      "iconCamera": [
+        -22,
+        39,
+        0
+      ],
+      "originalIcon": "gloves"
+    },
+    "wrench_set": {
+      "label": "Wrench set",
+      "category": "tools",
+      "icon": "icons/wrench_set.webp",
+      "strip": "strips/wrench_set.webp",
+      "pivot": [
+        80,
+        97.914
+      ],
+      "pixelsPerModelUnit": 1.53092,
+      "iconCamera": [
+        -28,
+        49,
+        0
+      ],
+      "originalIcon": "wrench"
+    }
+  }
+}

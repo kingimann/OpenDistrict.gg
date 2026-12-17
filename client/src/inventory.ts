@@ -137,10 +137,129 @@ export const ICON: Record<string, string> = {
   pistol: "M3 8h15l1 3h-6l-1 2h-2l-1 4H5l1-6H3zM13 11v2",
   ammo: "M7 20V9l1.5-4L10 9v11zM11 20V9l1.5-4L14 9v11zM15 20V9l1.5-4L18 9v11zM6 20h13",
 };
-const icon = (code: string): string =>
-  code.startsWith("wd:") ? pieceArt(code.slice(3)) || icon("hoodie")   // (a found piece of clothing: its own picture, 091)
+// Use the item ID where available. Several pieces share a legacy icon name.
+const ITEM_ART: Readonly<Record<string,string>> = {
+  "cash": "cash",
+  "dirty": "dirty_cash",
+  "card": "debit_card",
+  "ccard": "credit_card",
+  "cap": "cap",
+  "hoodie": "hoodie",
+  "jacket": "jacket",
+  "jeans": "jeans",
+  "cargo": "cargo_pants",
+  "shoes": "sneakers",
+  "backpack": "small_backpack",
+  "backpack2": "large_backpack",
+  "duffel": "duffel",
+  "vest": "riot_vest",
+  "bottle": "water",
+  "can": "soda",
+  "sandwich": "sandwich",
+  "chips": "chips",
+  "bar": "energy_bar",
+  "bandage": "bandage",
+  "firstaid": "first_aid",
+  "coffee": "coffee",
+  "slushie": "slushie",
+  "hotdog": "hot_dog",
+  "candy": "candy_bar",
+  "donut": "donut",
+  "jerky": "jerky",
+  "scratch": "scratch_card",
+  "wallet": "wallet",
+  "watch": "watch",
+  "necklace": "necklace",
+  "headphones": "headphones",
+  "laptop": "laptop",
+  "knuckles": "brass_knuckles",
+  "bat": "baseball_bat",
+  "phone1": "phone_1",
+  "phone2": "phone_2",
+  "pipe": "pipe",
+  "phone3": "phone_3",
+  "pistol": "pistol",
+  "slingshot": "slingshot",
+  "ammo": "ammo_9mm",
+  "phone4": "phone_4",
+  "screwdriver": "screwdriver",
+  "lockpick": "lockpick",
+  "torch": "flashlight",
+  "lighter": "lighter",
+  "shades": "sunglasses",
+  "freshener": "air_freshener",
+  "wire": "copper_wire",
+  "dumbbells": "dumbbells",
+  "img:car/spark_plug": "spark_plugs",
+  "books": "study_books",
+  "drill": "power_drill",
+  "img:car/battery": "car_battery",
+  "tape": "duct_tape",
+  "wrench": "wrench_set",
+  "grinder": "angle_grinder",
+  "gloves": "work_gloves",
+  "keycard": "keycard",
+  "envelope": "cash_envelope",
+  "bundle": "cash_bundle",
+  "goldbar": "gold_bar",
+  "ring": "diamond_ring",
+  "img:computer/cpu": "computer_cpu",
+  "img:computer/graphics_card": "computer_graphics_card",
+  "img:computer/motherboard": "computer_motherboard",
+  "img:computer/ram": "computer_ram",
+  "img:computer/ssd": "computer_ssd",
+  "img:computer/hard_drive": "computer_hard_drive",
+  "img:computer/m2_ssd": "computer_m2_ssd",
+  "img:computer/power_supply": "computer_power_supply",
+  "img:computer/heatsink": "computer_heatsink",
+  "img:computer/cooling_fan": "computer_cooling_fan",
+  "img:computer/ethernet_cable": "computer_ethernet_cable",
+  "img:computer/usb_drive": "computer_usb_drive",
+  "img:computer/computer_case": "computer_computer_case",
+  "img:computer/keyboard": "computer_keyboard",
+  "img:computer/mouse": "computer_mouse",
+  "img:computer/monitor": "computer_monitor",
+  "img:car/tire": "car_tire",
+  "img:car/radiator": "car_radiator",
+  "img:car/engine": "car_engine",
+  "img:car/alternator": "car_alternator",
+  "img:car/starter_motor": "car_starter_motor",
+  "img:car/turbocharger": "car_turbocharger",
+  "img:car/disc_brake": "car_disc_brake",
+  "img:car/coilover": "car_coilover",
+  "img:car/steering_wheel": "car_steering_wheel",
+  "img:car/headlamp": "car_headlamp",
+  "img:car/oil_filter": "car_oil_filter",
+  "img:car/muffler": "car_muffler",
+  "img:car/transmission": "car_transmission",
+  "img:car/fuel_can": "car_fuel_can",
+  "img:drugs/painkillers": "drugs_painkillers",
+  "img:drugs/antibiotics": "drugs_antibiotics",
+  "img:drugs/ointment": "drugs_ointment",
+  "img:drugs/medicine_jar": "drugs_medicine_jar",
+  "img:drugs/sleeping_tablets": "drugs_sleeping_tablets",
+  "img:drugs/cough_syrup": "drugs_cough_syrup",
+  "img:drugs/medicine_vial": "drugs_medicine_vial",
+  "img:drugs/inhaler": "drugs_inhaler",
+  "img:drugs/cannabis_leaf": "drugs_cannabis_leaf",
+  "img:drugs/cannabis_flower": "drugs_cannabis_flower",
+  "img:drugs/hashish": "drugs_hashish",
+  "img:drugs/mushrooms": "drugs_mushrooms",
+  "img:drugs/pressed_tablet": "drugs_pressed_tablet",
+  "img:drugs/foil_packet": "drugs_foil_packet",
+  "img:drugs/white_powder": "drugs_white_powder",
+  "img:drugs/blue_crystals": "drugs_blue_crystals"
+};
+const ITEM_IDS = new Set(["cash", "dirty_cash", "debit_card", "credit_card", "cap", "hoodie", "jacket", "jeans", "cargo_pants", "sneakers", "running_shoes", "small_backpack", "large_backpack", "duffel", "riot_vest", "water", "soda", "sandwich", "chips", "energy_bar", "bandage", "first_aid", "coffee", "slushie", "hot_dog", "candy_bar", "donut", "jerky", "scratch_card", "wallet", "watch", "necklace", "headphones", "laptop", "brass_knuckles", "baseball_bat", "phone_1", "phone_2", "pipe", "phone_3", "pistol", "slingshot", "ammo_9mm", "phone_4", "screwdriver", "lockpick", "flashlight", "lighter", "sunglasses", "air_freshener", "copper_wire", "dumbbells", "spark_plugs", "study_books", "power_drill", "car_battery", "duct_tape", "wrench_set", "angle_grinder", "work_gloves", "keycard", "cash_envelope", "cash_bundle", "gold_bar", "diamond_ring", "wd_hat", "wd_top", "wd_legs", "wd_shoes", "computer_cpu", "computer_graphics_card", "computer_motherboard", "computer_ram", "computer_ssd", "computer_hard_drive", "computer_m2_ssd", "computer_power_supply", "computer_heatsink", "computer_cooling_fan", "computer_ethernet_cable", "computer_usb_drive", "computer_computer_case", "computer_keyboard", "computer_mouse", "computer_monitor", "car_tire", "car_radiator", "car_engine", "car_alternator", "car_starter_motor", "car_turbocharger", "car_disc_brake", "car_coilover", "car_steering_wheel", "car_headlamp", "car_oil_filter", "car_muffler", "car_transmission", "car_fuel_can", "drugs_painkillers", "drugs_antibiotics", "drugs_ointment", "drugs_medicine_jar", "drugs_sleeping_tablets", "drugs_cough_syrup", "drugs_medicine_vial", "drugs_inhaler", "drugs_cannabis_leaf", "drugs_cannabis_flower", "drugs_hashish", "drugs_mushrooms", "drugs_pressed_tablet", "drugs_foil_packet", "drugs_white_powder", "drugs_blue_crystals"]);
+const icon = (code: string, id?: string): string => {
+  const key = id && ITEM_IDS.has(id) ? id : Object.hasOwn(ITEM_ART, code) ? ITEM_ART[code] : undefined;
+  if (key && !code.startsWith("wd:")) {
+    return `<img class="it-img" src="art/stock3d/icons/${key}.webp" alt="" draggable="false" loading="lazy">`;
+  }
+  return code.startsWith("wd:") ? pieceArt(code.slice(3)) || icon("hoodie")   // (a found piece of clothing: its own picture, 091)
     : code.startsWith("img:") ? `<img class="it-img" src="art/items/pack/${code.slice(4).replace(/[^a-z0-9_/]/g, "")}.webp" alt="" draggable="false" loading="lazy">`   // (094: a picture from the owner's item pack)
     : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[code] ?? "M5 5h14v14H5z"}"/></svg>`;
+};
 // A found piece of clothing (091) shows as itself: its name, its picture from the wardrobe, its rarity's colour.
 const RARITY_TIER = ["common", "uncommon", "rare", "epic"];
 type Shown = ItemKind & { tier?: string };
@@ -252,7 +371,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     const money = !!it && isMoney(it.kind);
     const tip = k ? (money ? `${k.label}: $${it!.qty.toLocaleString("en-US")}` : `${k.label}${it!.qty > 1 ? ` × ${it!.qty}` : ""} · ${kg(k.weightG * it!.qty)}${it!.price != null ? ` · $${it!.price}` : ""}`) : label;
     return `<div class="slot${slot < 0 ? " eq" : ""}${it ? " full" : ""}" data-inv="${inv.kind === "player" ? "me" : inv.id}" data-slot="${slot}" data-label="${esc(label)}" title="${esc(tip)}">
-      ${it && k ? `<div class="thing${money ? " money" : ""}" data-tier="${tierOf(k)}" data-kind="${it.kind}" data-inv="${inv.kind === "player" ? "me" : inv.id}" data-slot="${slot}" data-w="${it.w}" data-h="${it.h}" data-rot="${it.rot ? 1 : 0}" title="${esc(k.label + condText(k, it))}">${icon(k.icon)}${money ? `<b>${amount(it.qty)}</b>` : it.qty > 1 ? `<b>${it.qty}</b>` : ""}${it.price != null ? `<i>$${it.price}</i>` : ""}${condBar(k, it)}</div>`
+      ${it && k ? `<div class="thing${money ? " money" : ""}" data-tier="${tierOf(k)}" data-kind="${it.kind}" data-inv="${inv.kind === "player" ? "me" : inv.id}" data-slot="${slot}" data-w="${it.w}" data-h="${it.h}" data-rot="${it.rot ? 1 : 0}" title="${esc(k.label + condText(k, it))}">${icon(k.icon, k.code)}${money ? `<b>${amount(it.qty)}</b>` : it.qty > 1 ? `<b>${it.qty}</b>` : ""}${it.price != null ? `<i>$${it.price}</i>` : ""}${condBar(k, it)}</div>`
         : `<span>${esc(label)}</span>`}</div>`;
   }
 
@@ -275,7 +394,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
       const tip = money ? `${k.label}: $${it.qty.toLocaleString("en-US")}` : `${k.label}${it.qty > 1 ? ` × ${it.qty}` : ""} · ${kg(k.weightG * it.qty)} · ${it.w}×${it.h}${it.price != null ? ` · $${it.price}` : ""}${condText(k, it)}`;
       const pick = hotbar && picked >= i && picked < i + w ? " picked" : "";
       html += `<div class="thing${money ? " money" : ""}${w > 1 || h > 1 ? " big" : ""}${it.rot && w !== h ? " rot" : ""}${pick}" data-kind="${it.kind}" data-inv="${key}" data-slot="${it.slot}" data-tier="${tierOf(k)}"
-        data-w="${it.w}" data-h="${it.h}" data-rot="${it.rot ? 1 : 0}" title="${esc(tip)}" style="grid-column:${c + 1} / span ${w};grid-row:${r + 1} / span ${h}">${hotbar || (w * h === 1 && k.label.length > 12) ? "" : `<em class="nm">${esc(k.label)}</em>`}${icon(k.icon)}${money ? `<b>${amount(it.qty)}</b>` : it.qty > 1 ? `<b>${it.qty}</b>` : ""}${it.price != null ? `<i>$${it.price}</i>` : ""}${condBar(k, it)}</div>`;
+        data-w="${it.w}" data-h="${it.h}" data-rot="${it.rot ? 1 : 0}" title="${esc(tip)}" style="grid-column:${c + 1} / span ${w};grid-row:${r + 1} / span ${h}">${hotbar || (w * h === 1 && k.label.length > 12) ? "" : `<em class="nm">${esc(k.label)}</em>`}${icon(k.icon, k.code)}${money ? `<b>${amount(it.qty)}</b>` : it.qty > 1 ? `<b>${it.qty}</b>` : ""}${it.price != null ? `<i>$${it.price}</i>` : ""}${condBar(k, it)}</div>`;
     }
     return `<div class="grid g" data-inv="${key}" data-off="${sec.offset}" data-cols="${sec.cols}" data-rows="${sec.rows}" style="--cols:${sec.cols}">${html}</div>`;
   }

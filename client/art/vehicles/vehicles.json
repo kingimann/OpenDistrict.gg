@@ -1,5 +1,5 @@
 {
- "note": "From the owner's Starter Batch (tools/assets/starter_vehicles.py). face: where the nose points on the screen.",
+ "note": "Eight-way vehicle models, cropped to the seven original client slots.",
  "vehicles": [
   {
    "id": "sedan_white_lr",
@@ -7,8 +7,8 @@
    "model": "sedan",
    "face": "lr",
    "colour": "white",
-   "w": 445,
-   "h": 305
+   "w": 454,
+   "h": 289
   },
   {
    "id": "sedan_blue_ul",
@@ -16,8 +16,8 @@
    "model": "sedan",
    "face": "ul",
    "colour": "blue",
-   "w": 445,
-   "h": 303
+   "w": 454,
+   "h": 283
   },
   {
    "id": "sedan_blue_ur",
@@ -25,8 +25,8 @@
    "model": "sedan",
    "face": "ur",
    "colour": "blue",
-   "w": 445,
-   "h": 315
+   "w": 454,
+   "h": 283
   },
   {
    "id": "sedan_white_ll",
@@ -34,8 +34,8 @@
    "model": "sedan",
    "face": "ll",
    "colour": "white",
-   "w": 445,
-   "h": 306
+   "w": 454,
+   "h": 289
   },
   {
    "id": "pickup_ll",
@@ -43,8 +43,8 @@
    "model": "pickup",
    "face": "ll",
    "colour": "pickup",
-   "w": 530,
-   "h": 373
+   "w": 450,
+   "h": 308
   },
   {
    "id": "suv_ul",
@@ -52,8 +52,8 @@
    "model": "suv",
    "face": "ul",
    "colour": "suv",
-   "w": 474,
-   "h": 358
+   "w": 460,
+   "h": 296
   },
   {
    "id": "taxi_ur",
@@ -61,8 +61,8 @@
    "model": "taxi",
    "face": "ur",
    "colour": "taxi",
-   "w": 445,
-   "h": 327
+   "w": 456,
+   "h": 285
   }
  ]
 }

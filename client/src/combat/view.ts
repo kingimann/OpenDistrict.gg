@@ -62,6 +62,7 @@ const COMBAT_ICON: Record<string, string> = {
   vest: "M8 3l4 2 4-2 3 3v15H5V6zM5 11h14M12 5v16",
 };
 // the action buttons' pictures (24 x 24, stroked)
+const itemImages = new Set(["cap", "sunglasses", "hoodie", "jacket", "jeans", "cargo_pants", "sneakers", "small_backpack", "large_backpack", "duffel", "brass_knuckles", "baseball_bat", "pipe", "slingshot", "riot_vest", "running_shoes", "bandage", "first_aid", "water", "soda", "coffee", "energy_bar", "sandwich", "candy_bar", "chips", "donut", "hot_dog", "jerky", "slushie"]);
 const svg = (d: string): string => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const SVG = {
   move: svg("M4 18c3-1 4-4 6-7s4-5 8-6M14 4h5v5M5 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"),
@@ -429,12 +430,13 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
       <h5>Weapon: ${esc(u.d.weaponLabel)}</h5>
       <ul class="bt-eq">${eq.length ? u.spec.equipped.filter((c) => data.items[c]?.slot).map((c) => {
         const i = data.items[c]!, cond = u.spec.condition?.[c] ?? 100;
-        return `<li class="${cond <= 0 ? "broken" : ""}">${icon(i.icon)}<span>${esc(i.label)}</span>${cond < 100 ? `<em class="bt-cond" style="--c:${cond}">${cond <= 0 ? "broken" : `${cond}%`}</em>` : ""}</li>`;
+        return `<li class="${cond <= 0 ? "broken" : ""}">${icon(i.icon, c)}<span>${esc(i.label)}</span>${cond < 100 ? `<em class="bt-cond" style="--c:${cond}">${cond <= 0 ? "broken" : `${cond}%`}</em>` : ""}</li>`;
       }).join("") : '<li class="muted">Nothing worn that helps</li>'}</ul>
       ${u.d.bonuses.length ? `<ul class="bt-bon">${u.d.bonuses.map((x) => `<li><b>${esc(x.from)}</b> ${esc(x.text)}</li>`).join("")}</ul>` : ""}
-      ${u.carried.length ? `<h5>Items</h5><ul class="bt-eq">${u.carried.map((c) => `<li>${icon(data.items[c.code]?.icon)}<span>${esc(data.items[c.code]?.label ?? c.code)} ×${c.qty}</span></li>`).join("")}</ul>` : ""}`;
+      ${u.carried.length ? `<h5>Items</h5><ul class="bt-eq">${u.carried.map((c) => `<li>${icon(data.items[c.code]?.icon, c.code)}<span>${esc(data.items[c.code]?.label ?? c.code)} ×${c.qty}</span></li>`).join("")}</ul>` : ""}`;
   }
-  function icon(name: string | undefined): string {
+  function icon(name: string | undefined, id?: string): string {
+    if (id && itemImages.has(id)) return `<img class="bt-ico" src="art/stock3d/icons/${id}.webp" draggable="false" alt="">`;
     const d = name ? ICON[name] ?? COMBAT_ICON[name] : undefined;
     return d ? `<svg viewBox="0 0 24 24" class="bt-ico"><path d="${d}"/></svg>` : '<svg viewBox="0 0 24 24" class="bt-ico"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>';
   }
@@ -502,7 +504,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
       const d = data.items[c.code]!;
       const fxs = [d.use?.heal ? `+${d.use.heal} HP` : "", d.use?.stamina ? `+${d.use.stamina}⚡` : ""].filter(Boolean).join(" ");
       const useless = !!check(b, data, { type: "item", unit: cu.id, code: c.code });
-      return `<button type="button" class="bt-pocket" data-item="${esc(c.code)}"${useless ? " disabled" : ""} title="${esc(d.label)}">${icon(d.icon)}<b class="bt-qty">${c.qty}</b><span>${esc(d.label)}</span><small>${fxs}</small></button>`;
+      return `<button type="button" class="bt-pocket" data-item="${esc(c.code)}"${useless ? " disabled" : ""} title="${esc(d.label)}">${icon(d.icon, c.code)}<b class="bt-qty">${c.qty}</b><span>${esc(d.label)}</span><small>${fxs}</small></button>`;
     }).join("") || '<p class="muted">Nothing in your pockets you can use.</p>'}</div>`;
     itemsEl.hidden = false;
   }
