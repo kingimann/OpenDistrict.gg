@@ -13,6 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="loading.css">
 <link rel="stylesheet" href="style.css">
 <style>
 /* the first-load screen: inline so it paints before the stylesheet and the app arrive (it never delays the game).
@@ -43,12 +44,12 @@
 #splash .car { animation: drive var(--t, 8s) linear infinite; animation-delay: var(--d, 0s); } #splash .car.back { animation-name: driveBack; }
 @keyframes drive { from { transform: translateX(-400px); } to { transform: translateX(1150px); } }
 @keyframes driveBack { from { transform: translateX(1150px); } to { transform: translateX(-400px); } }
-#splash .front { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 14px;
+#splash .front { position: absolute; left: 50%; top: 7%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 14px;
   width: min(520px, 90vw); text-align: center; }
 #splash .logo { font: 700 clamp(30px, 6vw, 46px) "Iowan Old Style", Palatino, Georgia, serif; letter-spacing: .2em; text-shadow: 0 4px 30px rgba(0,0,0,.6); }
 #splash .logo span { color: #e2b54f; } #splash .logo small { font-size: .45em; letter-spacing: .08em; color: #9a968d; }
 #splash .tag { font-size: 15px; color: #c9c2b2; letter-spacing: .04em; margin-top: -6px; }
-#splash .load { width: min(340px, 78vw); margin-top: 18px; padding: 14px 16px; border-radius: 14px; background: rgba(13, 15, 20, .72);
+#splash .load { width: min(360px, 86vw); margin-top: -6px; padding: 14px 16px; border-radius: 14px; background: rgba(13, 15, 20, .72);
   border: 1px solid rgba(226, 181, 79, .25); backdrop-filter: blur(4px); }
 #splash .row { display: flex; justify-content: space-between; font-size: 13px; color: #b9b2a6; margin-bottom: 8px; }
 #splash .row b { color: #e2b54f; font-variant-numeric: tabular-nums; }
@@ -60,7 +61,9 @@
 @keyframes shine { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 #splash .tip { font-size: 13px; color: #ece7dc; min-height: 36px; margin-top: 12px; text-align: left; line-height: 1.4; transition: opacity .4s ease; }
 #splash .tip::before { content: "TIP  "; color: #e2b54f; font-size: 11px; letter-spacing: .12em; font-weight: 700; }
-@media (max-width: 640px) { #splash .moon { top: 3%; right: 6%; width: 40px; height: 40px; } #splash .front { top: 12%; } }
+@media (max-width: 640px) { #splash .moon { top: 1.2%; right: 5%; width: 28px; height: 28px; } #splash .front { top: 5%; } }
+#splash .ls-stage { margin: -4px auto -2px; }
+@media (max-height: 700px) { #splash .front { top: 3%; gap: 10px; } }
 @media (prefers-reduced-motion: reduce) { #splash *, #splash *::after { animation: none !important; } #splash .win { opacity: .7; } }
 </style>
 </head>
@@ -108,11 +111,13 @@
   <div class="front">
     <div class="logo">OPEN<span>DISTRICT</span><small>.gg</small></div>
     <div class="tag">Build your empire, block by block.</div>
+    <div class="ls-stage" data-theme="city" data-cast="stroll" aria-hidden="true"><div class="ls-glow"></div><div class="ls-beam"></div><div class="ls-floor"></div></div>
     <div class="load"><div class="row"><span class="step" id="splash-step">Loading the game…</span><b id="splash-pct">6%</b></div>
       <div class="bar"><i id="splash-bar"></i></div>
       <div class="tip" id="splash-tip">Every building on the map is real. Every business in it is ours.</div></div>
   </div>
 </div>
+<script type="module" async src="dist/loadscreen.js"></script>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
   <symbol id="i-building" viewBox="0 0 24 24"><path d="M4 21V5l8-3v19M12 9l8 3v9M2 21h20M7 8h2M7 12h2M7 16h2M15 14h2M15 18h2"/></symbol>

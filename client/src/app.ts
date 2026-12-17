@@ -1,6 +1,7 @@
 // OpenWar's browser client: sign-in, the HUD, the property panel and its actions, search, menu views, and live
 // updates from the event stream. All game rules run on the server; this file only shows its answers, typed with the
 // messages generated from the OkayScript server.
+import { stageHTML, startStage } from "./loadstage.js";
 import { Room, roomsAvailable, guestId } from "./room.js";
 import { zonesNear, metresTo, RARITY, type RaidZone } from "./raidzones.js";
 import * as Api from "./api.js";
@@ -2364,7 +2365,8 @@ function coverEl(): HTMLElement {
   if (!el) {
     el = document.createElement("div");
     el.id = "mapcover"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite");
-    el.innerHTML = `<div class="mc-box"><div class="mc-spin" aria-hidden="true"></div><b class="mc-text">Loading the streets…</b><small class="mc-tip"></small></div>`;
+    // your own character strolling a lit plinth (loadstage.ts: its sheet is already loaded for the map), and a sweep
+    el.innerHTML = `<div class="mc-box">${stageHTML("city", "solo", true)}<b class="mc-text">Loading the streets…</b><div class="mc-line" aria-hidden="true"><i></i></div><small class="mc-tip"></small></div>`;
     document.body.append(el);
   }
   return el;
@@ -2375,6 +2377,8 @@ function coverMap(text = "Loading the streets…"): void {
   el.querySelector(".mc-text")!.textContent = text;
   el.querySelector(".mc-tip")!.textContent = TIPS[Math.floor(Math.random() * TIPS.length)]!;
   el.classList.remove("gone"); el.hidden = false;
+  const stage = el.querySelector<HTMLElement>(".ls-stage");
+  if (stage) startStage(stage);
   coverShown = true; coverSince = performance.now();
   window.clearTimeout(coverTimer); coverTimer = window.setTimeout(() => uncover(true), COVER.maxMs);
 }
