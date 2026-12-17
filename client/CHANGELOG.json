@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.63",
+    "date": "2026-12-17",
+    "title": "New 3D renders for every object, item icons and prone shooting",
+    "notes": [
+      "Every object in the game has a new render with its own soft shadow: cars, vans, trees, lamps, crates, bins, forklifts, fences and the rest of the street and yard.",
+      "Items have new 3D pictures in the inventory, the hotbar, fights and extraction.",
+      "You can now shoot lying down: press X to go prone, aim with the mouse and shoot the pistol with a click or Space, crawl with WASD and reload with R. You can also carry a bat, pipe, fire axe or brass knuckles while prone. X stands you up, and Z gets you up to a crouch.",
+      "Nothing about items, prices or loot has changed."
+    ]
+  },
+  {
     "version": "0.62",
     "date": "2026-12-17",
     "title": "WASD on the walk and inside places",

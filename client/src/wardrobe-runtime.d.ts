@@ -19,6 +19,9 @@ interface WardrobeClip {
   height: number
 }
 interface WardrobeMovement {
+  fire?: number
+  reload?: number
+  weapon?: string
   moving: boolean
   travel: number
   run: number

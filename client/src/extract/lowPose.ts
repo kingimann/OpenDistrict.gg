@@ -2,7 +2,7 @@ import { drawClip, type Sprites } from "../kian.js";
 import { drawLayers, selectLayers, wrap, type Motion } from "./layers.js";
 import { hasSheet, needSheet, rootOffset } from "./poseSheets.js";
 
-type LowMotion = Motion & { poseCycle?: number };
+type LowMotion = Motion & { poseCycle?: number; held?: string };
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 const landing = .615; // same contact time as game.ts, including hold-on-landing
 
@@ -87,6 +87,46 @@ export function drawProne(
   g: CanvasRenderingContext2D, s: Sprites, m: LowMotion, x: number, top: number,
   h: number, mode: string, phase: number, entryCrouch = 0
 ): boolean {
+  const moving = mode === "crawl";
+  const carry = m.held && ["axe","bat","pipe","knuckles"].includes(m.held) ? m.held : "";
+  if (m.armed) {
+    const ready = "pistolprone";
+    const reached = moving || mode === "prone";
+    const action = m.action === "pistolfire" ? "pronefire" : m.action === "pistolreload" ? "pronereload" : "";
+    // Start loading on the way down. Each full action can also play alone
+    // while a moving character's lower-body layer is still decoding.
+    if (!reached) {
+      const k = mode === "getup" ? 1 - clamp(phase) : clamp(phase);
+      const available = paint(g,s,entryCrouch >= .5 ? "pistolcrouchdown" : "pistollowdown",m.facing,k,x,top,h);
+      for (const n of [ready,"pronefire","pistolcrawl","pronereload"]) needSheet(s,n);
+      if (available) return true;
+    } else {
+      if (action) {
+        const at = clamp(m.frame / 8);
+        if (moving) {
+          const upper = action + "top";
+          const cap = needSheet(s,upper), legs = needSheet(s,"pronelegs");
+          if (cap && legs) {
+            const back = m.facing >= 3 && m.facing <= 5;
+            if (back) paint(g,s,upper,m.facing,at,x,top,h);
+            paint(g,s,"pronelegs",m.facing,phase,x,top,h,true);
+            if (!back) paint(g,s,upper,m.facing,at,x,top,h);
+            return true;
+          }
+        }
+        if (paint(g,s,action,m.facing,at,x,top,h)) return true;
+      }
+      if (moving && paint(g,s,"pistolcrawl",m.facing,phase,x,top,h,true)) {
+        for (const n of ["pronelegs","pronefiretop","pronereloadtop"]) needSheet(s,n);
+        return true;
+      }
+      if (paint(g,s,ready,m.facing,phase,x,top,h,true)) return true;
+    }
+  } else if (carry) {
+    if (moving && paint(g,s,carry+"crawl",m.facing,phase,x,top,h,true)) return true;
+    const ready = needSheet(s,carry+"prone");
+    if (ready && (mode === "prone" || moving)) return paint(g,s,carry+"prone",m.facing,phase,x,top,h,true);
+  }
   if (mode === "prone" || mode === "crawl") {
     if (paint(g,s,mode,m.facing,phase,x,top,h,true)) return true;
     if (mode === "crawl" && paint(g,s,"prone",m.facing,0,x,top,h,true)) return true;

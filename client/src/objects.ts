@@ -12,6 +12,7 @@ import { P } from "./interior.js";
 // World units are metres (the player is 1.75 m tall): a scene's view says how many screen pixels a metre is (TW/2
 // across along the floor's x, TH/2 down; ZH up).
 export interface ObjectDef {
+  cast?: { file:string; w:number; h:number };
   file: string; w: number; h: number;
   anchor: [number, number];               // the foot point in the picture: the front corner of its ground diamond
   fit: "ground" | "height"; height: number | null;   // scaled so its ground diamond is `ground`, or to `height` metres
@@ -43,7 +44,7 @@ export function loadObjects(from = "art/objects/"): Promise<void> {
 export const objectDef = (id: string): ObjectDef | null => defs?.[id] ?? null;
 export const objectIds = (place?: string): string[] => Object.keys(defs ?? {}).filter((k) => !place || defs![k]!.places.includes(place));
 
-function picture(d: ObjectDef): HTMLImageElement | null {
+function picture(d: {file:string}): HTMLImageElement | null {
   let im = pictures.get(d.file);
   if (!im) {
     im = new Image();
@@ -88,16 +89,28 @@ export function drawObject(ctx: CanvasRenderingContext2D, id: string, x: number,
   const [fw, fd] = d.ground;
   const s = scaleOf(d, v);
   if (opt.shadow !== false) {
-    // Match the footprint, including a long rack or car, without depending on transparent image padding.
-    const [sw, sd] = d.footprint;
-    const [cx, cy] = P(x, y);
-    const radius = Math.max(0.16, sw, sd);
-    const reach = Math.min(radius, s * d.h / v.ZH * 0.48);
-    ctx.save(); ctx.globalAlpha *= opt.alpha ?? 1;
-    ctx.transform(v.TW / 2, v.TH / 2, -v.TW / 2, v.TH / 2, cx, cy);
-    pool(ctx, reach * 0.43, -reach * 0.06, sw * 0.72 + reach * 0.52, sd * 0.73 + 0.07, "12,25,48", 0.30);
-    pool(ctx, 0, 0, sw * 0.77 + 0.075, sd * 0.77 + 0.075, "5,12,24", 0.53);
-    ctx.restore();
+    const cast = d.cast && picture(d.cast);
+    if (cast && d.cast) {
+      const [cx, cy] = P(x, y);
+      const w = d.cast.w * s, h = d.cast.h * s;
+      ctx.save();
+      ctx.globalAlpha *= opt.alpha ?? 1;
+      ctx.translate(cx,cy);
+      if (opt.flip) ctx.scale(-1,1);
+      ctx.drawImage(cast, -w/2, -h/2, w, h);
+      ctx.restore();
+    } else {
+      // Match the footprint, including a long rack or car, without depending on transparent image padding.
+      const [sw, sd] = d.footprint;
+      const [cx, cy] = P(x, y);
+      const radius = Math.max(0.16, sw, sd);
+      const reach = Math.min(radius, s * d.h / v.ZH * 0.48);
+      ctx.save(); ctx.globalAlpha *= opt.alpha ?? 1;
+      ctx.transform(v.TW / 2, v.TH / 2, -v.TW / 2, v.TH / 2, cx, cy);
+      pool(ctx, reach * 0.43, -reach * 0.06, sw * 0.72 + reach * 0.52, sd * 0.73 + 0.07, "12,25,48", 0.30);
+      pool(ctx, 0, 0, sw * 0.77 + 0.075, sd * 0.77 + 0.075, "5,12,24", 0.53);
+      ctx.restore();
+    }
   }
   const [fx, fy] = P(x + fw / 2, y + fd / 2);   // the ground diamond's front corner: where the picture's foot point goes
   const w = d.w * s, h = d.h * s;
