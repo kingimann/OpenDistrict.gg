@@ -1,3 +1,4 @@
+import { chipDepth } from "./sceneDepth.js";
 // The casino's living layer (owner's blackjack animation pack, 2026-12-17, client/art/casino/anim): the dealer and the
 // player at the table, the guests in the other seats, and the chips: tossed onto the bet circle, cleared back, swept
 // to the dealer's tray on a loss, paid out next to the bet on a win, split in two on a surrender. A canvas laid over the
@@ -185,6 +186,7 @@ export class Stage {
   private chip(v: number, frame: number, x: number, y: number, w: number, a: number): void {
     const s = this.sheets.get(v), size = w * this.w, c = this.ctx;
     c.globalAlpha = a;
+    chipDepth(c, x * this.w, y * this.h, size);
     if (s && s.complete && s.naturalWidth) c.drawImage(s, (frame % COLS) * TILE, Math.floor(frame / COLS) * TILE, TILE, TILE, x * this.w - size / 2, y * this.h - size / 2, size, size);
     else { const f = this.flat.get(v); if (f?.complete) c.drawImage(f, x * this.w - size * 0.45, y * this.h - size * 0.45, size * 0.9, size * 0.9); }
     c.globalAlpha = 1;

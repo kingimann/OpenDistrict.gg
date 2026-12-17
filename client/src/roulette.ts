@@ -1,3 +1,4 @@
+import { chipDepth, pool } from "./sceneDepth.js";
 // Roulette in the casino (owner, 2026-12-17: "do roulette now, make sure everything casino related is in casino"), with
 // the owner's roulette pack (art/casino/roulette): the table, the wheel in layers (rouletteWheel.ts turns it), the
 // dealer who launches the ball, the chips and their toss, the winning marker, the history board and the sounds.
@@ -99,6 +100,7 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
   function stack(amount: number, x: number, y: number, alpha = 1, d = 66, owner = 0): void {
     if (amount <= 0) return;
     g.save(); g.globalAlpha = alpha;
+    chipDepth(g, x, y, d * 1.15);
     const col = owner ? colorIm.get(COLORS[(owner - 1) % COLORS.length]!) : undefined;
     chipsOf(amount).forEach((v, k) => { circle(x + 2, y + 4 - k * 5, d * 0.47, "rgba(21,16,21,.55)"); g.drawImage(col ?? chipIm.get(v)!, x - d / 2, y - d / 2 - k * 5, d, d); });
     g.restore();
@@ -123,6 +125,7 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
     const zoom = spin ? smooth(LEAD + 0.54, LEAD + 2.14, t) * (1 - smooth(LEAD + 6.92, LEAD + 8.1, t)) : 0;
     const S = mix(1, 1.94, zoom);
     g.save(); g.translate(W / 2, H / 2); g.scale(S, S); g.translate(-mix(W / 2, X + 555, zoom), -mix(H / 2, Y + 560, zoom)); g.translate(X, Y);
+    pool(g, 1265, 784, 1350, 609, "3,6,12", 0.79);
     g.drawImage(base!, 0, 0, 2400, 1120);
     // the wheel: spinning to the server's number, or at rest where it stopped
     if (spin) drawWheel(g, wheel, spin.number, el, 555, 560, 880.64, spin.from);
@@ -166,7 +169,7 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
       const m = clamp(s / 0.58), prog = 1 - (1 - m) ** 1.58, lift = 145 * 4 * m * (1 - m);
       const below = chipsOf(Math.max(5, (bets.get(f.spot) ?? 0) - inAir(f.spot))).length;
       const x = mix(HAND[0], z.x, prog), y = mix(HAND[1], z.y - below * 5, prog), d = mix(92, 66, prog) + lift * 0.11;
-      circle(x + 2, y + 4, d * 0.45, "rgba(19,6,21,.5)");
+      pool(g, x + 3 + lift * 0.26, y + 4 + lift * 0.17, d * 0.55 + lift * 0.11, d * 0.52 + lift * 0.08, "3,7,19", 0.81 - lift * 0.003);
       const fr = Math.min(23, Math.floor(s * 32));
       g.drawImage(tossIm.get(f.value)!, (fr % 12) * 80, Math.floor(fr / 12) * 80, 80, 80, x - d / 2, y - d / 2 - lift, d, d);   // (the toss sheets: 12 x 2 frames of 80 px)
     }

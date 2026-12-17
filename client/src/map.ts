@@ -1170,9 +1170,23 @@ export class GameMap {
         const mine = owner !== null && owner === this.me && this.me !== 0;
         ctx.beginPath();
         this.ringPath(b.rings, ctx, s, ox, oy);
+        // Keep the playable footprint and roof exactly registered. A short southeast extrusion
+        // goes underneath the roof and stays inside the raster cache's 24px drawing margin.
+        const rise = rz < 16 ? 0 : Math.min(4.5, (rz - 15) * 0.88, (b.maxX - b.minX) * s * 0.12, (b.maxY - b.minY) * s * 0.12);
+        if (rise > 0.5) {
+          ctx.beginPath(); this.ringPath(b.rings, ctx, s, ox + rise * 1.32, oy + rise * 1.57);
+          ctx.fillStyle = "#050b168c"; ctx.fill("evenodd");
+          ctx.beginPath(); this.ringPath(b.rings, ctx, s, ox + rise * 0.45, oy + rise);
+          ctx.fillStyle = mine ? "#76592a" : owner !== null ? "#541d20" : "#17222e"; ctx.fill("evenodd");
+          ctx.beginPath(); this.ringPath(b.rings, ctx, s, ox, oy);
+        }
         const buyable = owner === null && this.me !== 0 && b.v <= this.cash && b.l <= this.level;
         ctx.fillStyle = mine ? "#d4a843" : owner !== null ? "#8f2a24" : buyable ? "#2c5a44" : "#2a2e36";
         ctx.fill("evenodd");
+        if (rise > 1.6) {
+          const roof = ctx.createLinearGradient(b.minX * s + ox, b.minY * s + oy, b.maxX * s + ox, b.maxY * s + oy);
+          roof.addColorStop(0, "#fff2cc17"); roof.addColorStop(1, "#09193326"); ctx.fillStyle = roof; ctx.fill("evenodd");
+        }
         // run down (condition below 35): grimier; cut off or under a lien: a mark at its centre
         if (b.k < 35) {
           ctx.fillStyle = "rgba(20, 16, 10, 0.45)";

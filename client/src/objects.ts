@@ -1,3 +1,4 @@
+import { pool } from "./sceneDepth.js";
 // The game's object art (client/art/objects, from the OpenDistrict asset library; docs/ASSETS.md): a registry of
 // sprites with their foot anchor, scale, footprint (floor tiles: what they cover, for collision and depth order), what
 // can be done with them and where they belong; and one way to place them in any 2.5D scene (the street, the walk, a
@@ -87,15 +88,16 @@ export function drawObject(ctx: CanvasRenderingContext2D, id: string, x: number,
   const [fw, fd] = d.ground;
   const s = scaleOf(d, v);
   if (opt.shadow !== false) {
-    // a soft shadow the size of what touches the ground (a pole's base, not its lamp's reach)
+    // Match the footprint, including a long rack or car, without depending on transparent image padding.
     const [sw, sd] = d.footprint;
     const [cx, cy] = P(x, y);
-    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(sw, sd) * v.TW * 0.45 + 4);
-    g.addColorStop(0, "rgba(0,0,0,.28)"); g.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, (sw + sd) * v.TW * 0.3 + 3, (sw + sd) * v.TH * 0.3 + 1.5, 0, 0, Math.PI * 2);
-    ctx.fill();
+    const radius = Math.max(0.16, sw, sd);
+    const reach = Math.min(radius, s * d.h / v.ZH * 0.48);
+    ctx.save(); ctx.globalAlpha *= opt.alpha ?? 1;
+    ctx.transform(v.TW / 2, v.TH / 2, -v.TW / 2, v.TH / 2, cx, cy);
+    pool(ctx, reach * 0.43, -reach * 0.06, sw * 0.72 + reach * 0.52, sd * 0.73 + 0.07, "12,25,48", 0.30);
+    pool(ctx, 0, 0, sw * 0.77 + 0.075, sd * 0.77 + 0.075, "5,12,24", 0.53);
+    ctx.restore();
   }
   const [fx, fy] = P(x + fw / 2, y + fd / 2);   // the ground diamond's front corner: where the picture's foot point goes
   const w = d.w * s, h = d.h * s;

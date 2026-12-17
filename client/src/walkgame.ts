@@ -1,3 +1,4 @@
+import { cast, footLight, pool } from "./sceneDepth.js";
 // The walk as a mini-game (server: migration 075): while the player walks somewhere, a pop-up shows the walk in 2.5D,
 // a street drawn from shapes (no pictures of real places) that is different every trip: the neighbourhood's look, the
 // weather, day or night (the player's own clock), the shops and what happens on the way all come from the trip. The
@@ -5,7 +6,7 @@
 // taps the pavement (or presses ← →) to step between the wall side and the kerb, and taps what comes up: coins,
 // dropped cash, a lost wallet to hand in, a tourist who needs directions, a dog to pet (the server checks each and
 // pays it: POST /api/travel/claim), and dodges puddles and road works. (Bikes and umbrellas wait for their own art.)
-import { P, setView, box, poly, shade, disc, cyl, leaves, line, ft, fy, spritesFor, pathOn, type Thing } from "./interior.js";
+import { P, setView, box, poly, shade, disc, cyl, leaves, line, ft, fy, fx, spritesFor, pathOn, type Thing } from "./interior.js";
 import { dir8, sideOfRow, pose, type KianLook, type Sprites } from "./kian.js";
 import * as Art from "./streetart.js";
 import { loadObjects, drawObject, objectDef, preloadObjects, pixelsPerMetre, PLAYER_HEIGHT } from "./objects.js";
@@ -420,15 +421,30 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     }
     // the road: asphalt, a parking lane's line, the dashed lane line, the kerbs
     ft(ctx, x0 - 20, Y_ROAD0, x1 + 20, Y_ROAD1, 0, night ? "#24262b" : "#3d4046");
+    // Tyre runs, darker at the curbs. Stay in road space while the camera scrolls.
+    ctx.save(); ctx.transform(TW / 2, TH / 2, -TW / 2, TH / 2, OX, OY);
+    const asphalt = ctx.createLinearGradient(0, Y_ROAD0, 0, Y_ROAD1);
+    for (const [t, c] of [[0, "#101929c9"], [0.06, "#0d162d24"], [0.31, "#58708914"], [0.48, "#a4b6ca30"], [0.86, "#68809921"], [1, "#101d32a0"]] as const) asphalt.addColorStop(t, c);
+    ctx.fillStyle = asphalt; ctx.fillRect(x0 - 20, Y_ROAD0, x1 - x0 + 40, Y_ROAD1 - Y_ROAD0);
+    for (const lane of [Y_LANE1, Y_LANE2]) for (const dy of [-0.76, 0.76]) {
+      const off = lane + dy;
+      const wear = ctx.createLinearGradient(0, off - 0.36, 0, off + 0.36);
+      wear.addColorStop(0, "#0f142800"); wear.addColorStop(0.5, "#07122542"); wear.addColorStop(1, "#0f142800");
+      ctx.fillStyle = wear; ctx.fillRect(x0 - 20, off - 0.36, x1 - x0 + 40, 0.72);
+    }
+    ctx.restore();
     ft(ctx, x0 - 20, Y_ROAD0 + 2.38, x1 + 20, Y_ROAD0 + 2.48, 0.002, "#d8d4c4");
     for (let x = Math.floor(x0 / 6) * 6 - 18; x < x1 + 20; x += 6) ft(ctx, x, Y_ROAD0 + 5.65, x + 3, Y_ROAD0 + 5.8, 0.002, "#e8e2c8");
     for (let x = Math.floor(x0 / 6) * 6 - 18; x < x1 + 20; x += 6) ft(ctx, x - 0.05, Y_ROAD0 + 0.2, x + 0.05, Y_ROAD0 + 2.38, 0.002, "rgba(216,212,196,.7)");   // the bays
     fy(ctx, Y_ROAD0, x0 - 20, x1 + 20, -0.15, 0, "#6d6d68");
     ft(ctx, x0 - 20, Y_KERB, x1 + 20, Y_ROAD0, 0, "#cfcac0");
+    ft(ctx, x0 - 20, Y_WALL, x1 + 20, Y_KERB, 0, night ? "#354458" : "#647283");
+    ft(ctx, x0 - 20, Y_ROAD1 + 0.15, x1 + 20, Y_FAR, 0, night ? "#354458" : "#647283");
     // the near pavement in 1 m slabs, the far pavement, then a park (leafy streets) or a square
     for (let x = Math.floor(x0) - 20; x < x1 + 20; x++) for (let j = 0; j < 3; j++) {
       const y0 = Y_WALL + j * (Y_KERB - Y_WALL) / 3;
       ft(ctx, x + 0.02, y0 + 0.02, x + 0.98, y0 + (Y_KERB - Y_WALL) / 3 - 0.02, 0, style.pave[(x + j) & 1]!);
+      if (TW > 26) line(ctx, [sx(x + 0.04, y0 + 1.08), sx(x + 0.04, y0 + 0.04), sx(x + 0.98, y0 + 0.04)], "#fff3db32", 0.85);
     }
     ft(ctx, x0 - 20, Y_ROAD1, x1 + 20, Y_ROAD1 + 0.15, 0, "#cfcac0");
     for (let x = Math.floor(x0) - 20; x < x1 + 20; x++) for (let j = 0; j < 3; j++) {
@@ -436,13 +452,55 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     }
     const verge = style.trees >= 0.3 ? (night ? "#1f3324" : "#5f8f4e") : (night ? "#2a2a2e" : shade(style.pave[1]!, -0.12));
     ft(ctx, x0 - 20, Y_FAR, x1 + 30, Y_FAR + 40, 0, verge);
-    if (style.trees >= 0.3) for (let x = Math.floor(x0) - 20; x < x1 + 20; x += 4) ft(ctx, x, Y_FAR + 0.3, x + 3.4, Y_FAR + 0.8, 0.01, night ? "#16261a" : "#4a7a3c");   // a hedge
-    for (let x = Math.floor(x0) - 20; x < x1 + 20; x += 2) line(ctx, [sx(x, Y_FAR + 0.1, 0), sx(x, Y_FAR + 0.1, 0.9)], "#3a3d42", 1.5);   // a railing
+    // Continue the paving past the rail, so the foreground reads as an adjoining yard.
+    if (style.trees < 0.3) {
+      for (let x = Math.floor(x0 / 3) * 3 - 18; x < x1 + 30; x += 3) {
+        line(ctx, [sx(x, Y_FAR), sx(x, Y_FAR + 40)], "#1425333d", 1.05);
+        line(ctx, [sx(x + 0.045, Y_FAR), sx(x + 0.045, Y_FAR + 40)], "#fff0d130", 0.8);
+      }
+      for (let y = Y_FAR; y < Y_FAR + 40; y += 3) line(ctx, [sx(x0 - 20, y), sx(x1 + 30, y)], "#1425333b", 1.1);
+      ft(ctx, x0 - 20, Y_FAR + 0.14, x1 + 30, Y_FAR + 0.27, 0.005, "#c3984e");
+    }
+    if (style.trees >= 0.3) for (let x = Math.floor(x0 / 4) * 4 - 20; x < x1 + 20; x += 4) ft(ctx, x, Y_FAR + 0.3, x + 3.4, Y_FAR + 0.8, 0.01, night ? "#16261a" : "#4a7a3c");   // a hedge
+    for (let x = Math.floor(x0 / 2) * 2 - 20; x < x1 + 20; x += 2) {
+      line(ctx, [sx(x, Y_FAR + 0.1, 0), sx(x, Y_FAR + 0.1, 0.9)], "#222f3a", 2.1);
+      line(ctx, [sx(x, Y_FAR + 0.1, 0.69), sx(x, Y_FAR + 0.1, 0.83)], "#f3c365", 2.2);
+    }   // a railing
     line(ctx, [sx(x0 - 20, Y_FAR + 0.1, 0.9), sx(x1 + 20, Y_FAR + 0.1, 0.9)], "#3a3d42", 1.5);
     for (const c of crossings) if (c > x0 - 25 && c < x1 + 25) {   // a zebra crossing, 4 m wide
       for (let y = Y_ROAD0 + 0.3; y < Y_ROAD1 - 0.3; y += 1) ft(ctx, c - 2, y, c + 2, y + 0.5, 0.005, night ? "#9a9a92" : "#ecebe4");
     }
-    for (const [mx, my] of manholes) if (mx > x0 - 20 && mx < x1 + 20) disc(ctx, mx, my, 0.004, 0.35, night ? "#1a1b1f" : "#2c2e33");
+    for (const [mx, my] of manholes) if (mx > x0 - 20 && mx < x1 + 20) {
+      disc(ctx, mx, my, 0.004, 0.39, "#181f2b");
+      disc(ctx, mx, my, 0.005, 0.35, "#697581");
+      disc(ctx, mx, my, 0.006, 0.29, "#303a48");
+      for (const dx of [-0.14, 0, 0.14]) line(ctx, [sx(mx + dx, my - 0.17), sx(mx + dx, my + 0.17)], "#697581", 1);
+    }
+    // Directional shade from the facade, skylight in the alleys and golden pools by open businesses.
+    ctx.save(); ctx.transform(TW / 2, TH / 2, -TW / 2, TH / 2, OX, OY);
+    const edge = ctx.createLinearGradient(0, Y_WALL, 0, Y_WALL + 2.8);
+    edge.addColorStop(0, "#0b192c99"); edge.addColorStop(0.35, "#12223b45"); edge.addColorStop(1, "#182f5100");
+    for (const b of blds) if (b.x < x1 + 10 && b.x + b.w > x0 - 10) {
+      ctx.fillStyle = edge; ctx.fillRect(b.x, Y_WALL, b.w, 2.8);
+      if (night || dusk) pool(ctx, b.x + b.w / 2, Y_WALL + 0.35, b.shop ? b.w * 0.68 : 2.6, 2.7, "255,193,99", b.shop ? 0.6 : 0.41);
+      if (!night && b.shop) {
+        ctx.fillStyle = "#19274339"; ctx.fillRect(b.x + 1.1, Y_WALL, b.w - 0.35, 1.18);
+      }
+    }
+    ctx.restore();
+    const sun = night ? 0.41 : w.weather === "clear" ? 1 : 0.61;
+    for (const pp of props) if (pp.x > x0 - 8 && pp.x < x1 + 12) {
+      const pole = pp.kind === "lamp" || pp.kind === "tree" || pp.kind === "signpost" || pp.kind === "tlight" || pp.kind === "stopsign";
+      const width = pole ? 0.15 : pp.kind === "bench" ? 1.24 : pp.kind === "stop" ? 3.28 : 0.48;
+      const depth = pole ? 0.15 : 0.46;
+      cast(ctx, P, pp.x - width / 2, pp.y - depth / 2, width, depth, pole ? 3.4 : 1.05, sun);
+      if (pp.kind === "tree") pool(ctx, ...sx(pp.x + 2.2, pp.y - 0.31), TW * 1.45, TH * 1.2, "10,25,39", 0.51 * sun);
+    }
+    for (const c of parked) if (c.x > x0 - 7 && c.x < x1 + 6) cast(ctx, P, c.x - 1.94, Y_PARK - 0.81, 3.88, 1.62, 1.38, sun);
+    for (const c of cars) if (c.x > x0 - 10 && c.x < x1 + 10) {
+      const len = carLen(c.kind, c.spr, c.col);
+      cast(ctx, P, c.x - len * 0.46, (c.spr % 2 ? Y_LANE2 : Y_LANE1) - 0.85, len * 0.92, 1.7, 1.48, sun);
+    }
     if (night || dusk) for (const pp of props) if (pp.kind === "lamp" && pp.x > x0 - 20 && pp.x < x1 + 20) scaled(FK, () => Art.lampPool(A(performance.now()), pp.x / FK, pp.y / FK, pp.seed ? -0.55 : 0.55));
     // the moving cars' headlight beams on the road ahead of them
     if (night || dusk) for (const c of cars) if (c.x > x0 - 10 && c.x < x1 + 10) {
@@ -461,17 +519,42 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     // drawn: a model at 1:BK (a storey of 0.85 is 2.55 m), on the same metres
     scaled(BK, () => {
       const b = { ...B, x: B.x / BK, w: B.w / BK, d: B.d / BK, h: B.h / BK }, YW = Y_WALL / BK;
-      const top = b.col;
+      const depot = style.name === "Old warehouses";
+      const top = depot ? (b.col.charCodeAt(2) % 2 === 0 ? "#995949" : "#748594") : b.col;
       box(ctx, { x: b.x, y: YW - b.d, w: b.w, d: b.d - 0.02, h: b.h, top: shade(top, -0.25), side: top, front: shade(top, -0.2) } as Thing);
+      // The parapet stands proud of a recessed roof. Bolted corner uprights wrap the two visible walls.
+      const right = b.x + b.w, steel = depot ? "#314051" : shade(top, -0.38);
+      ft(ctx, b.x + 0.075, YW - b.d + 0.07, right - 0.075, YW - 0.1, b.h, depot ? "#47586b" : shade(top, -0.4));
+      for (let x = b.x + 0.28; x < right - 0.08; x += 0.3) line(ctx, [sx(x, YW - b.d + 0.07, b.h), sx(x, YW - 0.1, b.h)], "#0c162d3b", 1);
+      fy(ctx, YW, b.x, right, 0, 0.13, steel); fx(ctx, right, YW - b.d, YW, 0, 0.13, steel);
+      for (const x of [b.x + 0.02, right - 0.08]) fy(ctx, YW, x, x + 0.06, 0, b.h, steel);
+      for (let y = YW - 0.045; y >= YW - b.d; y -= depot ? 0.34 : 1.2) {
+        fx(ctx, right, y - 0.02, y, 0, b.h, "#101e334d");
+        fx(ctx, right, y, y + 0.014, 0, b.h, "#ffe7c22e");
+      }
+      for (let j = 1.16; j < b.h; j += 0.85) {
+        fy(ctx, YW, b.x, right, j - 0.036, j, "#101d3038");
+        fx(ctx, right, YW - b.d, YW, j - 0.036, j, "#101d3038");
+      }
+      for (const pipeY of [YW - b.d * 0.8, YW - b.d * 0.25]) {
+        cyl(ctx, right + 0.028, pipeY, 0.041, 0, b.h - 0.08, "#8190a0");
+        for (let z = 0.27; z < b.h; z += 0.84) cyl(ctx, right + 0.028, pipeY, 0.051, z, z + 0.036, "#34404d");
+      }
       // a cornice, windows on the upper floors, the ground floor: a shop front with an awning, or a door
       fy(ctx, YW - 0.02, b.x, b.x + b.w, b.h - 0.16, b.h, style.trim);
       const floors = Math.max(1, Math.floor((b.h - 1.2) / 0.85));
       let k = 0;
       for (let f = 0; f < floors; f++) for (let c = 0; c < Math.max(1, Math.round(b.w / 0.9)); c++) {
         const wx = b.x + 0.25 + c * (b.w - 0.3) / Math.max(1, Math.round(b.w / 0.9));
-        const z = 1.35 + f * 0.85;
+        const z = 1.31 + f * 0.85;
+        if (z + 0.58 > b.h - 0.16) continue;
         const lit = night || dusk ? b.lit[k++ % 60] : false;
-        fy(ctx, YW - 0.01, wx, wx + 0.42, z, z + 0.55, lit ? "#f4d68a" : night ? "#1c2333" : "#9cc0d8");
+        fy(ctx, YW, wx - 0.035, wx + 0.455, z - 0.04, z + 0.58, "#253349");
+        fy(ctx, YW, wx, wx + 0.42, z, z + 0.55, lit ? "#f5bd6f" : night ? "#1c2333" : "#7598ae");
+        fy(ctx, YW, wx, wx + 0.42, z + 0.24, z + 0.49, lit ? "#ffe9a1" : night ? "#293752" : "#aac9dc");
+        fy(ctx, YW, wx + 0.196, wx + 0.221, z, z + 0.55, "#354355");
+        fy(ctx, YW, wx, wx + 0.42, z + 0.23, z + 0.258, "#354355");
+        if (lit) pool(ctx, ...sx(wx + 0.21, YW, z + 0.28), TW * 0.33, ZH * 0.57, "255,190,95", 0.31);
         fy(ctx, YW - 0.01, wx - 0.03, wx + 0.45, z - 0.05, z, style.trim);
       }
       const front = B.front;
@@ -483,7 +566,13 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       }
       if (front === "escape") for (let f = 1; f < floors + 1; f++) {
         const z = 1.1 + f * 0.85, ex0 = b.x + b.w * 0.55;
+        if (z + 0.3 >= b.h) continue;
         ft(ctx, ex0, YW, ex0 + 0.9, YW + 0.3, z, "#2a2a2c");
+        line(ctx, [sx(ex0, YW, z + 0.28), sx(ex0, YW + 0.3, z + 0.28), sx(ex0 + 0.9, YW + 0.3, z + 0.28), sx(ex0 + 0.9, YW, z + 0.28)], "#1f2c3b", 1.55);
+        for (let i = 0; i <= 6; i++) {
+          const x = ex0 + i * 0.15;
+          line(ctx, [sx(x, YW + 0.3, z), sx(x, YW + 0.3, z + 0.28)], "#213142", 1.1);
+        }
         line(ctx, [sx(ex0 + (f % 2 ? 0.1 : 0.8), YW + 0.15, z), sx(ex0 + (f % 2 ? 0.8 : 0.1), YW + 0.15, z - 0.85)], "#2a2a2c", 1.5);
       }
       for (const it of B.roof) {
@@ -508,8 +597,24 @@ export async function openWalk(h: WalkHooks): Promise<void> {
         if (night || dusk) { ctx.restore(); Art.neon(A(performance.now()), b.x + b.w / 2, YW - 0.01, b.shop, b.awning); }
         else { ctx.fillStyle = "#2a2420"; ctx.fillText(b.shop, 0, 0); ctx.restore(); }
       } else {
-        fy(ctx, YW - 0.01, b.x + b.w / 2 - 0.22, b.x + b.w / 2 + 0.22, 0, 0.9, shade(b.col, -0.5));
-        fy(ctx, YW - 0.01, b.x + b.w / 2 - 0.3, b.x + b.w / 2 + 0.3, 0.9, 0.98, style.trim);
+        const mid = b.x + b.w / 2, half = depot ? 0.71 : 0.24;
+        fy(ctx, YW, mid - half - 0.06, mid + half + 0.06, 0, 1.03, "#233143");
+        fy(ctx, YW, mid - half, mid + half, 0, 0.92, depot ? "#667887" : shade(b.col, -0.46));
+        if (depot) {
+          for (let z = 0.05; z < 0.92; z += 0.085) {
+            fy(ctx, YW, mid - half, mid + half, z, z + 0.019, "#34445b");
+            fy(ctx, YW, mid - half, mid + half, z + 0.019, z + 0.03, "#cbd3d8");
+          }
+          for (const x of [mid - half - 0.16, mid + half + 0.09]) {
+            fy(ctx, YW, x, x + 0.07, 0, 0.55, "#f9b435");
+            for (const z of [0.14, 0.36]) fy(ctx, YW, x, x + 0.07, z, z + 0.08, "#233143");
+          }
+        } else {
+          fy(ctx, YW, mid - 0.18, mid + 0.18, 0.41, 0.84, night ? "#ffd883" : "#7091a8");
+          fy(ctx, YW, mid + 0.16, mid + 0.19, 0.28, 0.39, "#d2be8d");
+        }
+        fy(ctx, YW, mid - 0.19, mid + 0.19, 0.96, 1, "#ffdf92");
+        pool(ctx, ...sx(mid, YW, 0.96), TW * 0.45, ZH * 0.72, "255,197,107", night || dusk ? 0.62 : 0.24);
       }
     });
   }
@@ -587,7 +692,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   }
   function person(x: number, y: number, s: Sprites | null, walking: boolean, side: number, walked: number, now: number, scale = 1, row = side ? 6 : 2): void {
     const [px, py] = sx(x, y);
-    ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.22, TH * 0.22, 0, 0, Math.PI * 2); ctx.fill();
+    if (s) footLight(ctx, px, py, TW * 0.28 * scale, night ? 0.6 : 1);
     if (!s) return;
     const hh = ZH * PLAYER_HEIGHT * scale;   // the player's 1.75 m, as the library's scale
     const { img, w: ww } = pose(s, walking, row, side, walked / 0.16, now / 1000, hh);
@@ -720,7 +825,11 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       g.addColorStop(0, "rgba(220,224,230,.65)"); g.addColorStop(0.5, "rgba(220,224,230,.25)"); g.addColorStop(1, "rgba(220,224,230,.45)");
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     }
-    if (night) { ctx.fillStyle = "rgba(10,14,35,.28)"; ctx.fillRect(0, 0, W, H); }
+    const atmospheric = ctx.createLinearGradient(0, 0, W * 0.42, H);
+    atmospheric.addColorStop(0, night ? "#12244d6e" : dusk ? "#e9956152" : "#fbe6bf33");
+    atmospheric.addColorStop(0.57, night ? "#0e1d4057" : dusk ? "#5428401d" : "#d8deee03");
+    atmospheric.addColorStop(1, night ? "#050e26a3" : dusk ? "#1320404d" : "#12233a26");
+    ctx.fillStyle = atmospheric; ctx.fillRect(0, 0, W, H);
   }
 
   // ---- walking: where one can stand, what is in the way

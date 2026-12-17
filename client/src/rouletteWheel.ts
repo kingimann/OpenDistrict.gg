@@ -1,3 +1,4 @@
+import { pool } from "./sceneDepth.js";
 // The roulette wheel's motion, from the owner's roulette pack (art/casino/roulette; the pack's wheel/motion.mjs, typed).
 // Presentation only: the server picks the number and this turns the rotor and runs the ball to that pocket. Units are
 // the wheel's own 1024 px square, seconds since the ball is released, and clockwise radians from 12 o'clock.
@@ -34,12 +35,18 @@ export function drawWheel(g: CanvasRenderingContext2D, im: WheelImages, number: 
   const p = sample(number, elapsed, previousAngle);
   g.save(); g.translate(x, y); g.scale(size / 1024, size / 1024);
   const draw = (i: HTMLImageElement, a = 0): void => { g.save(); g.rotate(a); g.drawImage(i, -512, -512, 1024, 1024); g.restore(); };
-  draw(im.bowl); draw(im.rotor, p.rotation); draw(im.spindle, p.rotation); draw(im.light);
+  pool(g, 24, 35, 558, 556, "6,5,12", 0.87);
+  draw(im.bowl); draw(im.rotor, p.rotation);
+  // The spindle and metal glints are lit from a fixed direction as the rotor turns.
+  pool(g, 9, 11, 117, 105, "10,8,19", 0.53, 0.42);
+  draw(im.spindle, p.rotation); draw(im.light);
+  pool(g, -24, -27, 45, 15, "255,243,188", 0.18, -0.57);
   if (p.highlight && elapsed >= 0) { g.save(); g.globalAlpha *= p.highlight; draw(im.glow, p.pocketAngle); g.restore(); }
   if (elapsed >= 0 && ball) {
     const prev = sample(number, elapsed - 0.009, previousAngle);
     const bx = p.ballX - 512, by = p.ballY - 512;
-    g.save(); g.fillStyle = "rgba(12,6,10,.56)";
+    pool(g, bx + 4 + p.bounce * 0.39, by + 7 + p.bounce * 0.56, 24 + p.bounce * 0.51, 24 + p.bounce * 0.41, "8,5,17", 0.83);
+    g.save(); g.fillStyle = "rgba(12,6,10,.37)";
     g.beginPath(); g.arc(bx + 2 + p.bounce * 0.33, by + 4 + p.bounce * 0.48, 15, 0, TURN); g.fill();
     if (elapsed < 4.6) { g.save(); g.globalAlpha *= 0.15; g.drawImage(im.ball, prev.ballX - 533, prev.ballY - 533, 42, 42); g.restore(); }
     const d = 42 + p.bounce * 0.23;

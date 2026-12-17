@@ -1,3 +1,5 @@
+import { flashOffset } from "./muzzle.js";
+import { cast, pool, actorShadow, hazard, panes, packingCrate } from "./sceneDepth.js";
 import { rig, detach, type Injury } from "./zedRig.js";
 import { showLevelUp, type Unlock } from "../levelup.js";
 import { Gait, drawLayers, layers, pointer, selectLayers } from "./layers.js";
@@ -780,8 +782,8 @@ const SPAWN = { group: [2, 4] as [number, number], inGroupS: 0.9, pauseS: [5, 8]
 // where a shot leaves the gun, measured on the pistol art (tools: the cyan light on the gun in pistolhold, walk, run and
 // fire, all alike): for each facing row, sheet pixels right of and above the feet (the figure stands about 221 px tall),
 // pushed a little further along the barrel. Facing the camera or away, the gun is in front of or behind the body.
-const GUN_AT: Array<[number, number]> = [[-6, 114], [31, 118], [76, 126], [76, 138], [6, 141], [-77, 138], [-77, 126], [-32, 118]];
-const FIG_PX = 221, BARREL_PX = 14;
+const GUN_AT: Array<[number, number]> = [[-5.47,112.74],[55.49,120.84],[83.95,143.41],[63.22,167.23],[5.47,178.34],[-55.49,170.25],[-83.95,147.68],[-63.22,123.86]];
+const FIG_PX = 229.89;
 const GUN = { price: 500, mag: 12, damage: 45, range: 9, help: 0.42, cooldown: 0.28, reloadS: 1.0, ammoPrice: 40, ammoBox: 24, bash: 30, bashReach: 1.05 };
 const KILL_CASH = (wave: number): number => 10 + wave * 3;
 // what stashes, cars, rooms and bodies hold in zombie mode (owner: "i cant loot in zombie mode, search buildings or see
@@ -1777,14 +1779,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   let wave = 0, waveLeft = 0, breakT = FIRST_BREAK_S, cash = 0, kills = 0, boostUntil = 0, buildId = 0;
   let weapon: Weapon = WEAPONS[0]!;
   let hasGun = false, gunOut = false, mag = 0, ammo = 0, reloadUntil = 0, lastShot = -9;
-  // (owner: "it doesn't show the character has a gun") the art hides the pistol behind the body when facing straight
-  // toward or away from the camera: with it out, the body turns to the nearest diagonal on the side you aim (the shot
-  // still goes exactly where you aim)
-  function gunRow(row: number): number {
-    if (!gunOut || (row !== 0 && row !== 4)) return row;
-    const v = aimVec(), side = v ? v[0] - v[1] : 1;
-    return row === 0 ? (side >= 0 ? 1 : 7) : (side >= 0 ? 3 : 5);
-  }
+  // All eight view rows carry a weapon. Quantizing the visual row does not change the shot vector.
+  function gunRow(row: number): number { return row; }
   const tracers: Array<{ x0: number; y0: number; row: number; x1: number; y1: number; t: number; pid?: string; zid?: number }> = [];
   // the way you face, on the ground
   const facingVec = (): [number, number] => { const a = me.row * Math.PI / 4, sx = Math.sin(a), sy = Math.cos(a); const gx = sx / 2 + sy, gy = -sx / 2 + sy, m = Math.hypot(gx, gy); return [gx / m, gy / m]; };
@@ -2693,6 +2689,76 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     return out;
   }
 
+  // Intensity for a fixture and its reflection on the ground must agree.
+  const lampPower = (seed: number, now: number): number =>
+    (0.95 + 0.05 * Math.sin(now / 145 + seed)) * (seed % 5 === 0 ? 1 - 0.32 * Math.pow(Math.max(0, Math.sin(now / 60 + seed)), 8) : 1);
+
+  function sceneLights(now: number): void {
+    const inside = roomAt(me.x, me.y);
+    for (const o of objs) {
+      if (!near(o.x + o.w / 2, o.y + o.d / 2, Math.max(o.w,o.d) + 4)) continue;
+      const u = o.x + o.w / 2, v = o.y + o.d / 2, edge = o.y + o.d;
+      if (o.kind === "iwall" && !o.low && o.d > 3 && o.d > o.w) {
+        for (let i=0; i+2.38<o.d; i+=2.45) panes(ctx, o.x+o.w+0.85, o.y+i+0.5, 1.87, 3.15, 0.43);
+      } else if (o.kind === "warehouse") {
+        hazard(ctx, o.x+0.3*o.w,edge,0.4*o.w,0.17);
+        const [px,py] = P(u,edge+0.9);
+        pool(ctx,px,py,TW*2.2,TW*1.1,"255,222,151",0.2);
+      } else if (o.kind === "lamp") {
+        const [px,py] = P(u+0.45,v+0.43);
+        const intensity = lampPower(o.seed, now);
+        pool(ctx,px,py,TW*2.65,TW*1.325,"255,207,142",0.22*intensity);
+        pool(ctx,px,py,TW*1.2,TW*0.6,"255,235,183",0.09*intensity);
+      } else if (o.kind === "kiosk") {
+        const [px,py] = P(o.x+0.9,edge+0.65);
+        pool(ctx,px,py,TW*1.4,TW*0.7,"255,202,115",0.25);
+      } else if (o.prop === "city.campfire") {
+        const [px,py] = P(u,v);
+        pool(ctx,px,py,TW*1.65,TW*0.825,"255,116,51",0.3 + 0.05*Math.sin(now/105));
+      }
+    }
+    if (inside) {
+      for (const [ox,oy] of inside.lights) {
+        const [px,py]=P(inside.x+ox,inside.y+oy);
+        pool(ctx,px,py,TW*2.55,TW*1.275,"192,226,255",0.22 + Math.sin(now/380+ox)*0.009);
+      }
+      if (inside.name === "warehouse") {
+        const {x,y,w,d} = inside;
+        ft(ctx,x+0.27,y+0.2,x+0.32,y+d-0.2,0,"#edb642");
+        ft(ctx,x+w-0.32,y+0.2,x+w-0.27,y+d-0.2,0,"#edb642");
+        for (let i=0;i<d-0.9;i++) ft(ctx,x+w*0.5,y+i+0.18,x+w*0.5+0.06,y+i+0.8,0,"#d6d4b9");
+        hazard(ctx,x+0.23,y+d-0.23,w-0.46,0.18);
+      }
+    }
+  }
+
+  function sceneShadows(): void {
+    for (const o of objs) {
+      if (o.flat || (o.kind === "prop" && !o.prop) || !near(o.x+o.w/2, o.y+o.d/2, Math.max(o.w,o.d)+3)) continue;
+      const height = o.low ? 0.3 : o.ph ?? (o.prop ? RS[o.prop]?.[2] : HEIGHT[o.kind]) ?? 1;
+      if (/^city\.(oak|maple|fir|cherry)$/.test(o.prop ?? "")) {
+        // The collision footprint is only the trunk. Give the canopy a broader,
+        // feathered projection, shifted away from the trunk by the light angle.
+        const [x,y] = P(o.x+o.w/2+1.53,o.y+o.d/2-0.29);
+        pool(ctx,x,y,TW*1.28,TW*0.64,"12,25,33",0.38);
+        cast(ctx,TW,o,2.7,true);
+        continue;
+      }
+      const round = o.round || o.kind === "lamp" || o.kind === "bollard" || o.kind === "plant" ||
+        o.kind === "car" || o.kind === "forklift" || /tree|bush|rock|stump|shrub|grass|barrel|plant/.test(o.prop ?? "");
+      cast(ctx,TW,o,height*(o.tall ? 2 : 1),round);
+    }
+    for (const s of stashes) if (s.kind !== "car" && (!s.secret || s.found) && near(s.x,s.y)) {
+      const art = stashArt(s.kind,s.id);
+      cast(ctx,TW,stashBox(s),art ? artSize(art)[2] : 0.6,s.kind === "bag");
+    }
+    for (const b of builds) if (near(b.x,b.y)) cast(ctx,TW,b,b.solid ? 1.1 : 0.12);
+    actorShadow(ctx,TW,me.x,me.y,ground || dive || hp<=0 ? 0.22 : 1-crouch*0.38);
+    for (const z of zs) if (near(z.x,z.y) && z.state !== "dead") actorShadow(ctx,TW,z.x,z.y);
+    for (const p of peers.values()) if (near(p.x,p.y)) actorShadow(ctx,TW,p.x,p.y,p.dead || p.down || p.prone ? 0.22 : 1 - (p.crouch ?? 0)*0.38);
+    if (npc && npc.state>=0) actorShadow(ctx,TW,npc.x,npc.y);
+  }
+
   function frame(now: number): void {
     if (!alive) return;
     raf = requestAnimationFrame(frame);
@@ -2727,7 +2793,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
           else { ctx.fillStyle = "#1f4f66"; ft(ctx, i * 2, j * 2, i * 2 + 2, j * 2 + 2, 0, "#1f4f66"); }
         }
       }
-      ctx.fillStyle = MAP === "farm" ? "rgba(10,12,24,.42)" : "rgba(6,9,14,.52)"; ctx.fillRect(0, 0, W, H);
+      // Cool indirect light on asphalt and stone, brighter reflected light indoors.
+      const inRoom = roomAt(me.x,me.y) || MAP === "place";
+      ctx.fillStyle = inRoom ? "rgba(18,35,53,.19)" : MAP === "farm" ? "rgba(14,23,39,.25)" : "rgba(12,28,47,.33)";
+      ctx.fillRect(0, 0, W, H);
     }
     // a City Kit decal flat on the ground, centred on (x, y), `size` metres, turned in quarter turns
     const decal = (id: string, x: number, y: number, size: number, turn: number, alpha = 1): boolean => {
@@ -2766,7 +2835,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     for (let x = 22.6; x < N; x += 0.5) if (near(x, RAIL_Y)) ft(ctx, x, RAIL_Y - 0.5, x + 0.18, RAIL_Y + 0.5, 0.001, "#3b2f26");
     for (const y of [RAIL_Y - 0.35, RAIL_Y + 0.35]) seg(22.5, y, N, y, "#9aa0a6", 2);
     // hazard stripes along the dock's edge, a STOP line at the gate
-    for (let k = 0; k < 12; k++) ft(ctx, 33 + k * 0.75, 30.35, 33.35 + k * 0.75, 30.6, 0.002, k % 2 ? "rgba(20,20,20,.7)" : "rgba(232,178,58,.75)");
+    hazard(ctx,33,30.35,9,0.25);
     ft(ctx, 20, 2.4, 23, 2.6, 0.002, "rgba(240,240,230,.4)");
     }
     for (const d of decor) {
@@ -2798,35 +2867,27 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       else if (d.kind === "crack") line(ctx, [P(d.x, d.y), P(d.x + 0.3 * d.s, d.y + 0.1), P(d.x + 0.45 * d.s, d.y + 0.35 * d.s), P(d.x + 0.7 * d.s, d.y + 0.4 * d.s)], "rgba(15,15,18,.55)", 1.2);
       else { ctx.strokeStyle = "#3f6b3a"; ctx.lineWidth = 1.5; for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + k * 2.5, py - 6 + Math.abs(k) * 1.5); ctx.stroke(); } }
     }
-    // soft shadows: everything standing darkens the ground at its foot and casts a little toward the lower left
-    for (const o of objs) {
-      if (o.kind === "lamp" || !near(o.x + o.w / 2, o.y + o.d / 2, Math.max(o.w, o.d) + 2)) continue;
-      const hh = Math.min(1.4, (HEIGHT[o.kind] ?? 1) * (o.tall ? 2 : 1) * 0.4);
-      if (o.round) { const [sx, sy] = P(o.x + o.w / 2 + 0.12, o.y + o.d / 2 + hh * 0.35); ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.beginPath(); ctx.ellipse(sx, sy, TW * (o.w / 2 + 0.15) * 0.75, TW * (o.w / 2 + 0.15) * 0.38, 0, 0, Math.PI * 2); ctx.fill(); continue; }
-      ft(ctx, o.x - 0.08, o.y - 0.08, o.x + o.w + 0.12, o.y + o.d + 0.12 + hh, 0.0005, "rgba(0,0,0,.22)");
-      ft(ctx, o.x - 0.03, o.y - 0.03, o.x + o.w + 0.05, o.y + o.d + 0.05 + hh * 0.5, 0.0006, "rgba(0,0,0,.18)");
+    if (MAP === "arena") {
+      // Surface paint only. Leave the full square open for movement and building.
+      for (const a of [ARENA.x0+0.45,ARENA.x1-0.52]) {
+        ft(ctx,a,ARENA.y0+0.46,a+0.07,ARENA.y1-0.46,0,"#ecb343");
+        ft(ctx,ARENA.x0+0.46,a,ARENA.x1-0.46,a+0.07,0,"#ecb343");
+      }
+      for (const a of [19.25,24.68]) for (const b of [19.97,23.97]) {
+        const x = a<22 ? a : a-0.84, y = b<22 ? b : b-0.84;
+        ft(ctx,x,b,x+0.91,b+0.07,0,"rgba(242,236,206,.72)");
+        ft(ctx,a,y,a+0.07,y+0.91,0,"rgba(242,236,206,.72)");
+      }
+      for(let k=0; k<26; k++) if(k<10 || k>=16) {
+        ft(ctx,21.96,9+k,22.04,9.55+k,0,"rgba(255,207,110,.72)");
+        ft(ctx,9+k,21.96,9.55+k,22.04,0,"rgba(255,207,110,.72)");
+      }
+      hazard(ctx,20.7,21.09,2.6,0.2);
     }
-    // pools of light under the lamps and in front of the warehouses
-    ctx.save(); ctx.globalCompositeOperation = "lighter";
-    for (const o of objs) {
-      let lx = 0, ly = 0, rad = 0;
-      if (o.kind === "lamp") { lx = o.x + o.w / 2 + 0.4; ly = o.y + o.d / 2 + 0.4; rad = 3.4; }
-      else if (o.kind === "warehouse") { lx = o.x + o.w * 0.5; ly = o.y + o.d + 1.2; rad = 3; }
-      else continue;
-      if (!near(lx, ly, 4)) continue;
-      const [px, py] = P(lx, ly), g = ctx.createRadialGradient(px, py, 0, px, py, TW * rad * 0.7);
-      g.addColorStop(0, "rgba(255,210,140,.16)"); g.addColorStop(1, "rgba(255,210,140,0)");
-      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(px, py, TW * rad * 0.7, TW * rad * 0.35, 0, 0, Math.PI * 2); ctx.fill();
-    }
-    // strip lights inside the rooms (cold white)
-    for (const rm of roomsNow()) for (const [ox, oy] of rm.lights) {
-      if (!near(rm.x + ox, rm.y + oy)) continue;
-      const [px, py] = P(rm.x + ox, rm.y + oy), g = ctx.createRadialGradient(px, py, 0, px, py, TW * 2.2);
-      const fl = (Math.floor(now / 90) * 7 + ox) % 41 === 0 ? 0.4 : 1;
-      g.addColorStop(0, `rgba(200,225,255,${0.2 * fl})`); g.addColorStop(1, "rgba(200,225,255,0)");
-      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(px, py, TW * 2.2, TW * 1.1, 0, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.restore();
+    // Walkable bridge / pier art receives shadows too. Keep water-only colliders invisible.
+    for (const o of objs) if (o.flat && near(o.x+o.w/2,o.y+o.d/2,Math.max(o.w,o.d))) drawObj(o,now);
+    sceneLights(now);
+    sceneShadows();
     for (const z of zones) {
       const zd = Math.hypot(z.x - me.x, z.y - me.y);
       if (zd < FIND_R && !roomAt(me.x, me.y)) found = true;
@@ -2842,10 +2903,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       g.addColorStop(0, `rgba(90,255,150,${0.3 + 0.2 * pulse})`); g.addColorStop(1, "rgba(90,255,150,0)");
       ctx.fillStyle = g; ctx.fillRect(fxp - TW * 1.6, fyp - TW * 1.6, TW * 3.2, TW * 3.2);
     }
-    const items: Drawn[] = [], flats: Obj[] = [];
+    const items: Drawn[] = [];
     for (const o of objs) if (o.w > 0.01 && o.d > 0.01 && near(o.x + o.w / 2, o.y + o.d / 2, Math.max(o.w, o.d))) {
       if (o.col === "water") continue;
-      if (o.flat) { flats.push(o); continue; }   // (walked on: under the sorted things)
+      if (o.flat) continue;   // (walked on: under the sorted things)
     const h = o.prop ? o.ph ?? RS[o.prop]![2] : (HEIGHT[o.kind] ?? 1) * (o.tall ? 2 : 1);
       items.push({ x0: o.x, y0: o.y, x1: o.x + o.w, y1: o.y + o.d, draw: () => drawObj(o, now), tall: h >= 1.25 && o.kind !== "lamp" && !(o.fade && (o.ph ?? 0) <= 3), h, key: o });
     }
@@ -2856,7 +2917,6 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     for (const z of zs) if (near(z.x, z.y)) items.push({ x0: z.x - 0.2, y0: z.y - 0.2, x1: z.x + 0.2, y1: z.y + 0.2, draw: () => drawZed(z, now) });
     for (const pr of peers.values()) if (near(pr.x, pr.y)) items.push({ x0: pr.x - 0.2, y0: pr.y - 0.2, x1: pr.x + 0.2, y1: pr.y + 0.2, draw: () => drawPeer(pr, now) });
     if (npc && npc.state >= 0) items.push({ x0: npc.x - 0.2, y0: npc.y - 0.2, x1: npc.x + 0.2, y1: npc.y + 0.2, draw: () => drawNpc(now) });
-    for (const o of flats) drawObj(o, now);
     const sorted = order(items);
     // what stands in front of you fades (owner: "improve the layering and what the character can see, hide building and
     // stuff so player can navigate map better"): anything tall drawn after you whose picture covers the space around
@@ -2918,9 +2978,12 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const tr = tracers[i]!, age = now / 1000 - tr.t;
       if (age > 0.12) { tracers.splice(i, 1); continue; }
       const hh = TW * 0.56 * 1.95, k = hh / FIG_PX, [g0x, g0y] = GUN_AT[tr.row]!, who = tr.pid ? peers.get(tr.pid) ?? { x: tr.x0, y: tr.y0 } : tr.zid ? zs.find((q) => q.id === tr.zid) ?? { x: tr.x0, y: tr.y0 } : me, [fx0, fy0] = P(who.x, who.y);   // (on the gun as they move)
-      const ra = tr.row * Math.PI / 4, ux = Math.sin(ra), uy = Math.cos(ra) * 0.5;   // (along the barrel, on the screen)
-      const offset = tr.pid || tr.zid ? { x: 0, y: 0 } : selectLayers(motion(now / 1000));   // (my own shots: where my upper body is drawn)
-      const ax = fx0 + (g0x + ux * BARREL_PX) * k + hh*offset.x, ay = fy0 - g0y * k + uy * BARREL_PX * k + hh*offset.y;
+      // The local rig exposes the projected barrel, including movement and recoil.
+      const offset = tr.pid || tr.zid ? { x: g0x / FIG_PX, y: -g0y / FIG_PX }
+        : fitFlash ? { x: fitFlash[0], y: fitFlash[1] }
+        : flashOffset(motion(now / 1000), crouch);
+      const ax = fx0 + hh * offset.x, ay = fy0 + hh * offset.y;
+      const ra = tr.row * Math.PI / 4, ux = Math.sin(ra), uy = Math.cos(ra) * .5;
       // the streak: thin, from the barrel to where the shot ended, at the gun's height
       const [ex0, ey0] = P(tr.x1, tr.y1), ex = ex0, ey = ey0 - g0y * k, L = Math.hypot(ex - ax, ey - ay);
       if (L > 4) {
@@ -2941,7 +3004,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }
     for (const z of zones) if (Math.hypot(z.x - me.x, z.y - me.y) < FIND_R + 2) { const [lx, ly] = P(z.x, z.y, 1.9); label(lx, ly, inZone?.z === z ? `Extracting… ${Math.ceil(EXTRACT_S - inZone.t)}` : `EXTRACT · ${z.name}`, "#5dff9a"); }
     const [mx, my] = P(me.x, me.y, 0.8), dark = ctx.createRadialGradient(mx, my, TW * 2.4, mx, my, TW * 8);
-    dark.addColorStop(0, "rgba(5,7,12,0)"); dark.addColorStop(1, "rgba(5,7,12,.8)");
+    dark.addColorStop(0, "rgba(5,7,12,0)"); dark.addColorStop(1, "rgba(4,12,26,.61)");
     ctx.fillStyle = dark; ctx.fillRect(0, 0, W, H);
     // hurt: the screen's edge flashes red; low on health it stays a little red
     const ht = tn - hurtT, low = hp > 0 && hp < 35 ? 0.18 + 0.08 * Math.sin(tn * 4) : 0;
@@ -3042,6 +3105,17 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         const sw = Math.min(o.w * 0.5, 3.4), s0 = o.x + (o.w - sw) / 2;
         fy(ctx, y1 + 0.004, s0, s0 + sw, 2.35, 2.85, "#1d2330");
         faceText("y", s0 + 0.12, y1 + 0.005, 2.78, NAMES[o.seed % NAMES.length]!, 0.3, "#e8dcc0");
+        // Weather stripping, light catching the top lip of each slat, small panes.
+        for (let k=1;k<10;k++) fy(ctx,y1,d0,d1,k*0.2+0.026,k*0.2+0.043,"#8797a3");
+        for (let i=0;i<3;i++) {
+          const lo=d0+(d1-d0)*(0.065+i*0.305), hi=lo+(d1-d0)*0.256;
+          fy(ctx,y1,lo,hi,1.46,1.7,"#172334"); fy(ctx,y1,lo+0.035,hi-0.035,1.5,1.66,"#adcdda");
+          fy(ctx,y1,lo+0.035,hi-0.035,1.605,1.66,"#dbedf4");
+        }
+        const [dx,dy]=P((d0+d1)/2,y1,2.18);
+        fy(ctx,y1,d0+0.15,d1-0.15,2.1,2.24,"#132232");
+        fy(ctx,y1,d0+0.22,d1-0.22,2.13,2.19,"#fff5d0");
+        pool(ctx,dx,dy,TW*1.03,TW*0.7,"255,233,170",0.18);
         // windows high on the right face, a downpipe at the corner
         for (let k = 0; k < Math.floor(o.d / 1.6); k++) fx(ctx, x1 + 0.003, o.y + 0.5 + k * 1.6, o.y + 1.4 + k * 1.6, 2.2, 2.7, (o.seed + k) % 3 ? "#1d2330" : "#ffd98a");
         fx(ctx, x1 + 0.004, y1 - 0.18, y1 - 0.1, 0, 3.2, "#2c2f34");
@@ -3057,6 +3131,19 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         for (let lv = 0; lv < levels; lv++) {
           const z = lv * 1.3, c = lv ? shadeCol(col) : col;
           B(o.x, o.y, o.w, o.d, 1.3, z, c);
+          // Closely spaced pressed ribs catch the same light on roof and wall.
+          for (let k=1;k<16;k++) {
+            const a=o.x+k*o.w/16, b=o.y+k*o.d/16;
+            if (along) {
+              ft(ctx,a,o.y+0.08,a+0.042,y1-0.08,z+1.301,"rgba(6,14,30,.22)");
+              ft(ctx,a+0.042,o.y+0.08,a+0.07,y1-0.08,z+1.301,"rgba(255,240,209,.23)");
+              fy(ctx,y1,a+0.04,a+0.068,z+0.08,z+1.2,"rgba(255,236,214,.18)");
+            } else {
+              ft(ctx,o.x+0.08,b,x1-0.08,b+0.042,z+1.301,"rgba(6,14,30,.22)");
+              ft(ctx,o.x+0.08,b+0.042,x1-0.08,b+0.07,z+1.301,"rgba(255,240,209,.23)");
+              fx(ctx,x1,b+0.04,b+0.068,z+0.08,z+1.2,"rgba(255,236,214,.18)");
+            }
+          }
           // corrugation, a rail along the top, the doors at the end with their lock bars, its number
           for (let k = 1; k < 16; k++) {
             if (along) fy(ctx, y1 + 0.001, o.x + k * o.w / 16, o.x + k * o.w / 16 + 0.04, z + 0.08, z + 1.22, "rgba(0,0,0,.16)");
@@ -3073,7 +3160,15 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
             for (const f of [0.3, 0.45, 0.6, 0.75]) fy(ctx, y1 + 0.003, o.x + o.w * f, o.x + o.w * f + 0.03, z + 0.1, z + 1.2, "#2a2a2a");
             faceText("x", x1 + 0.004, y1 - 0.3, z + 1.1, `OWCU ${1000 + (o.seed * 37) % 9000}`, 0.2, "rgba(255,255,255,.55)", 700);
           }
-          if ((o.seed + lv) % 3 === 0) ft(ctx, o.x + o.w * 0.2, o.y + o.d * 0.2, o.x + o.w * 0.45, o.y + o.d * 0.6, z + 1.301, "rgba(120,60,30,.35)");   // rust
+          for (const u of [o.x,x1-0.12]) for(const v of [o.y,y1-0.12]) {
+            ft(ctx,u,v,u+0.12,v+0.12,z+1.302,"#84837d");
+            disc(ctx,u+0.06,v+0.06,z+1.303,0.042,"#232c38");
+          }
+          for (const f of [0.3,0.45,0.6,0.75]) {
+            const a=o.x+o.w*f, b=o.y+o.d*f;
+            if (along) fx(ctx,x1,b+0.013,b+0.04,z+0.11,z+1.19,"#b9b5a7");
+            else fy(ctx,y1,a+0.013,a+0.04,z+0.11,z+1.19,"#b9b5a7");
+          }
         }
         // one you can walk into: its doors stand open, a dim light inside
         if (o.enter) {
@@ -3125,14 +3220,35 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         return;
       }
       case "forklift": {
-        box(ctx, { x: o.x, y: o.y + 0.5, w: o.w, d: o.d - 0.5, h: 0.8, top: "#e8b23a", side: "#d09a22", front: "#b8861c" } as Thing);
-        box(ctx, { x: o.x + 0.15, y: o.y + 1.5, w: o.w - 0.3, d: 0.6, h: 0.35, z: 0.8, top: "#2a2a2a" } as Thing);   // the seat and counterweight
-        box(ctx, { x: o.x + 0.1, y: o.y + 1.2, w: o.w - 0.2, d: 0.9, h: 0.1, z: 1.6, top: "#2a2a2a" } as Thing);
-        for (const [a, b] of [[0.15, 1.25], [o.w - 0.15, 1.25], [0.15, 2.05], [o.w - 0.15, 2.05]]) line(ctx, [P(o.x + a!, o.y + b!, 0.8), P(o.x + a!, o.y + b!, 1.6)], "#2a2a2a", 2);
-        for (const mx of [o.x + 0.12, x1 - 0.22]) box(ctx, { x: mx, y: o.y + 0.42, w: 0.1, d: 0.1, h: 2.0, top: "#3a3d42" } as Thing);   // the mast
-        box(ctx, { x: o.x + 0.12, y: o.y + 0.42, w: o.w - 0.24, d: 0.1, h: 0.1, z: 1.95, top: "#3a3d42" } as Thing);
-        box(ctx, { x: o.x + 0.2, y: o.y, w: 0.15, d: 0.5, h: 0.06, z: 0.15, top: "#6d7378" } as Thing); box(ctx, { x: o.x + o.w - 0.35, y: o.y, w: 0.15, d: 0.5, h: 0.06, z: 0.15, top: "#6d7378" } as Thing);
-        for (const b of [0.7, 1.8]) { disc(ctx, o.x - 0.01, o.y + b, 0.18, 0.18, "#1a1a1a"); }
+        const x=o.x, y=o.y;
+        // Low carriage, visible tyres and a cutaway cab behind the lift rails.
+        for (const u of [x+0.14,x1-0.26]) {
+          B(u,y-0.02,0.12,0.74,0.046,0.09,"#87959d");
+          B(u,y+0.43,0.1,0.14,1.92,0.08,"#38434e");
+          fx(ctx,u+0.1,y+0.47,y+0.51,0.19,1.96,"#97a3a7");
+        }
+        for (const h of [0.2,0.42,1.89]) B(x+0.21,y+0.45,o.w-0.42,0.11,0.085,h,"#505965");
+        B(x,y+0.55,o.w,o.d-0.55,0.56,0.2,"#e9ab24","#d48716","#c48412");
+        B(x+0.02,y1-0.38,o.w-0.04,0.39,0.24,0.76,"#f0b228");
+        B(x+0.09,y+0.76,o.w-0.18,1.12,0.09,0.74,"#202e3b");
+        B(x+0.32,y+1.21,o.w-0.64,0.48,0.12,0.84,"#354554");
+        B(x+0.32,y+1.62,o.w-0.64,0.1,0.36,0.94,"#23303d");
+        cyl(ctx,x+0.59,y+0.92,0.035,0.83,1.1,"#293342");
+        disc(ctx,x+0.59,y+0.92,1.11,0.19,"#192633");
+        for (const u of [x+0.08,x1-0.14]) for (const v of [y+0.93,y1-0.3])
+          B(u,v,0.068,0.068,0.93,0.76,"#394958");
+        B(x+0.03,y+0.83,o.w-0.06,1.2,0.085,1.64,"#364452");
+        for (let i=0;i<5;i++) ft(ctx,x+0.13,y+0.97+i*0.18,x1-0.1,y+1.06+i*0.18,1.73,"#20303d");
+        for (const v of [y+0.86,y+1.85]) {
+          onFace("x",x1+0.012,v,0.25,c=>{
+            for (const [r,col] of [[26,"#111820"],[19,"#2d3744"],[13,"#849097"],[8,"#d59721"],[4,"#24303c"]] as const) {
+              c.beginPath(); c.arc(0,0,r,0,Math.PI*2); c.fillStyle=col; c.fill();
+            }
+          });
+        }
+        fy(ctx,y1,x+0.12,x1-0.12,0.25,0.42,"#273644");
+        for(let i=0;i<5;i++) fy(ctx,y1,x+0.24,x1-0.24,0.45+i*0.055,0.48+i*0.055,"#283338");
+        for (const u of [x+0.1,x1-0.27]) fy(ctx,y1+0.012,u,u+0.17,0.81,0.91,"#a52d21");
         const [bx, by] = P(o.x + o.w / 2, o.y + 1.65, 1.72), fl = (Math.sin(now / 160) + 1) / 2;
         ctx.fillStyle = `rgba(255,150,40,${0.5 + fl * 0.5})`; ctx.beginPath(); ctx.arc(bx, by, 3, 0, Math.PI * 2); ctx.fill();
         return;
@@ -3215,18 +3331,53 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       }
       case "bollard": cyl(ctx, o.x + o.w / 2, o.y + o.d / 2, 0.11, 0, 0.8, "#d9a62c"); cyl(ctx, o.x + o.w / 2, o.y + o.d / 2, 0.115, 0.55, 0.65, "#1d1f22"); disc(ctx, o.x + o.w / 2, o.y + o.d / 2, 0.8, 0.11, "#e8b23a"); return;
       case "kiosk": {
-        // the supply truck: a van with its side hatch up, a lit counter and a sign
-        B(o.x, o.y, o.w, o.d, 0.25, 0.25, "#1d1f22");
-        for (const wx of [o.x + 0.45, x1 - 0.45]) disc(ctx, wx, y1 - 0.02, 0.22, 0.2, "#1a1a1a");
-        B(o.x, o.y, o.w, o.d, 1.35, 0.4, "#d6d1c4", "#c9c2b0", "#b8b1a0");
-        B(x1 - 0.7, o.y + 0.05, 0.7, o.d - 0.1, 0.9, 0.4, "#2f6b8f");
-        fx(ctx, x1 + 0.002, o.y + 0.2, y1 - 0.2, 0.85, 1.25, "#7fb8d8");
-        fy(ctx, y1 + 0.002, o.x + 0.2, o.x + 1.6, 0.75, 1.5, "#1d2330"); fy(ctx, y1 + 0.003, o.x + 0.25, o.x + 1.55, 0.8, 1.45, "#ffd98a");
-        B(o.x + 0.15, y1, 1.5, 0.35, 0.06, 0.75, "#8a6234");
-        B(o.x + 0.15, y1, 1.5, 0.55, 0.05, 1.6, "#c0392b");
-        faceText("y", o.x + 0.2, y1 + 0.56, 1.58, "SUPPLIES", 0.2, "#fff");
-        const [lx, ly] = P(o.x + 0.9, y1 + 0.6, 1.1), g = ctx.createRadialGradient(lx, ly, 0, lx, ly, TW * 1.2);
-        g.addColorStop(0, "rgba(255,220,150,.35)"); g.addColorStop(1, "rgba(255,220,150,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(lx, ly, TW * 1.2, 0, Math.PI * 2); ctx.fill();
+        // Shop van. The cab has its own roofline and the counter recess has a
+        // shaded interior so the lit hatch reads clearly against concrete.
+        const x=o.x, y=o.y, cab=x1-0.76;
+        B(x+0.05,y+0.035,o.w-0.1,o.d-0.07,0.22,0.22,"#1b2935");
+        B(x,y,cab-x,o.d,1.38,0.36,"#dbe1df","#e0d9c6","#839198");
+        B(cab,y+0.05,0.76,o.d-0.1,1.02,0.36,"#477698","#356583","#294c6b");
+        B(cab-0.025,y+0.025,0.805,o.d-0.05,0.06,1.38,"#527b9b");
+        fx(ctx,x1,y+0.135,y1-0.135,0.825,1.31,"#14283b");
+        fx(ctx,x1,y+0.18,y1-0.18,0.885,1.265,"#6289a1");
+        fx(ctx,x1,y+0.18,y1-0.18,1.17,1.265,"#95bed1");
+        fy(ctx,y1-0.05,cab+0.085,x1-0.085,0.82,1.31,"#15293b");
+        fy(ctx,y1-0.05,cab+0.125,x1-0.125,0.875,1.265,"#6a9bb4");
+        fy(ctx,y1-0.05,cab+0.125,x1-0.125,1.16,1.265,"#9dc1d1");
+        fy(ctx,y1-0.05,cab+0.11,cab+0.26,0.72,0.765,"#14283b");
+        for(let i=0; i<3; i++) fx(ctx,x1,y+0.44,y1-0.44,0.46+i*0.085,0.516+i*0.085,"#132333");
+        for(const u of [y+0.15,y1-0.35]) {
+          fx(ctx,x1,u,u+0.2,0.55,0.71,"#fbdfa0"); fx(ctx,x1,u,u+0.2,0.49,0.54,"#ee952e");
+        }
+        B(x1-0.02,y,0.1,o.d,0.13,0.26,"#485a6b");
+        fy(ctx,y1,x,cab,0.44,0.57,"#bc4b38");
+        for (const wx of [x+0.4,x1-0.38]) {
+          onFace("y",wx,y1+0.02,0.23,c=>{
+            for(const [r,col] of [[24,"#151d26"],[17,"#303e4c"],[12,"#92a0a6"],[6,"#3e505f"]] as const) {
+              c.beginPath(); c.arc(0,0,r,0,Math.PI*2); c.fillStyle=col; c.fill();
+            }
+          });
+        }
+        B(x+0.35,y+0.35,0.59,0.61,0.07,1.74,"#8798a0");
+        for (let i=0;i<5;i++) ft(ctx,x+0.41+i*0.1,y+0.43,x+0.465+i*0.1,y+0.88,1.815,"#344658");
+        fy(ctx,y1,x+0.2,x+1.6,0.75,1.53,"#152230");
+        fy(ctx,y1,x+0.25,x+1.55,0.8,1.46,"#63432f");
+        for (let j=0;j<2;j++) {
+          const shelf=0.81+j*0.29;
+          fy(ctx,y1,x+0.26,x+1.54,shelf,shelf+0.036,"#ce9f66");
+          for(let i=0;i<6;i++) {
+            const u=x+0.31+i*0.206, h=0.155+0.06*((i+j)%2);
+            fy(ctx,y1,u,u+0.135,shelf+0.036,shelf+h,["#a66437","#819e82","#bc5039","#8499b1"][(i+j)%4]!);
+            fy(ctx,y1,u+0.02,u+0.115,shelf+0.09,shelf+0.123,"#efd5a6");
+          }
+        }
+        fy(ctx,y1,x+0.28,x+1.52,1.38,1.43,"#fff5c4");
+        B(x+0.15,y1,1.5,0.35,0.065,0.75,"#b99262");
+        B(x+0.15,y1,1.5,0.47,0.06,1.6,"#b83b32");
+        fy(ctx,y1+0.47,x+0.15,x+1.65,1.39,1.61,"#8f2924");
+        faceText("y",x+0.34,y1+0.472,1.595,"SUPPLIES",0.2,"#fff5e7");
+        const [lx,ly]=P(x+0.94,y1+0.22,1.13);
+        pool(ctx,lx,ly,TW*0.74,TW*0.53,"255,199,115",0.34);
         return;
       }
       case "iwall": {
@@ -3236,6 +3387,28 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         if (!o.low) {
           if (o.w > o.d) { for (let u = o.x + 0.25; u < x1; u += 0.25) fy(ctx, y1 + 0.001, u, u + 0.03, 0.2, 2.5, "rgba(0,0,0,.08)"); fy(ctx, y1 + 0.002, o.x, x1, 0, 0.18, "rgba(0,0,0,.25)"); }
           else { for (let u = o.y + 0.25; u < y1; u += 0.25) fx(ctx, x1 + 0.001, u, u + 0.03, 0.2, 2.5, "rgba(0,0,0,.08)"); fx(ctx, x1 + 0.002, o.y, y1, 0, 0.18, "rgba(0,0,0,.25)"); }
+        }
+        if (!o.low) {
+          const along = o.w > o.d, L=along ? o.w : o.d;
+          const face = (u:number,v:number,a:number,b:number,color:string): void => {
+            if (along) fy(ctx,y1,o.x+u,o.x+v,a,b,color);
+            else fx(ctx,x1,o.y+u,o.y+v,a,b,color);
+          };
+          face(0,L,2.42,2.6,"#203045"); face(0,L,2.53,2.57,"#647a89");
+          face(0,L,0.15,0.22,"#617684");
+          for (let i=0;i+2.38<L;i+=2.45) {
+            face(i+0.08,i+0.22,0,2.53,"#17293a"); face(i+0.1,i+0.17,0.02,2.53,"#526779");
+            if (!along) {
+              face(i+0.3,i+2.37,1.56,2.4,"#172432");
+              for(let j=0;j<4;j++) for(let k=0;k<3;k++) {
+                const u=i+0.37+j*0.5, z=1.61+k*0.25;
+                face(u,u+0.438,z,z+0.211,["#97b5c9","#bddceb","#edf9ff"][k]!);
+              }
+            } else {
+              face(i+0.4,i+2.25,2.24,2.41,"#152435");
+              face(i+0.47,i+2.18,2.28,2.34,"#f1faff");
+            }
+          }
         }
         return;
       }
@@ -3250,6 +3423,12 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
             const c = ["#b98a52", "#c79a60", "#8a6234", "#d6d1c4"][(o.seed + k * 4 + z * 10) % 4 | 0]!;
             if (((o.seed * 3 + k * 7 + z * 5) | 0) % 5 === 0) continue;
             if (along) B(o.x + k + 0.08, o.y + 0.1, 0.55, o.d - 0.2, 0.45, z + 0.06, c); else B(o.x + 0.1, o.y + k + 0.08, o.w - 0.2, 0.55, 0.45, z + 0.06, c);
+            const a=along ? o.x+k+0.08 : o.x+0.1, b=along ? o.y+0.1 : o.y+k+0.08;
+            const u=along ? a+0.55 : x1-0.1, v=along ? y1-0.1 : b+0.55;
+            ft(ctx,a+0.21,b,a+0.29,v,z+0.512,"rgba(255,218,155,.69)");
+            fy(ctx,v,a+0.21,a+0.29,z+0.39,z+0.51,"#dfb679");
+            fy(ctx,v,a+0.08,a+0.25,z+0.18,z+0.29,"#f4ebce");
+            fx(ctx,u,b+0.11,b+0.28,z+0.18,z+0.29,"#cfc6b2");
           }
         }
         return;
@@ -3292,12 +3471,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         cyl(ctx, cx, cy, 0.055, 0.25, 3.4, "#3a3e44");
         line(ctx, [P(cx, cy, 3.3), P(cx + 0.45, cy + 0.45, 3.45)], "#3a3e44", 3);
         box(ctx, { x: cx + 0.3, y: cy + 0.32, w: 0.32, d: 0.22, h: 0.08, z: 3.42, top: "#2a2d31" } as Thing);
-        // one in a few flickers
-        const flick = o.seed % 5 === 0 ? (Math.sin(now / 37 + o.seed) > 0.85 ? 0.25 : 1) : 1;
-        const [lx, ly] = P(cx + 0.45, cy + 0.43, 3.4), fl = (0.85 + 0.15 * Math.sin(now / 90 + o.seed)) * flick;
-        const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, TW * 0.55);
-        g.addColorStop(0, `rgba(255,225,160,${0.95 * fl})`); g.addColorStop(1, "rgba(255,225,160,0)");
-        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(lx, ly, TW * 0.55, 0, Math.PI * 2); ctx.fill();
+        const [lx,ly]=P(cx+0.45,cy+0.43,3.4), fl=lampPower(o.seed,now);
+        pool(ctx,lx,ly,TW*0.62,TW*0.58,"255,218,143",0.39*fl);
+        pool(ctx,lx,ly,TW*0.22,TW*0.19,"255,236,174",0.73*fl);
+        fy(ctx,cy+0.541,cx+0.32,cx+0.6,3.421,3.475,"#fff4cf");
+        fx(ctx,cx+0.621,cy+0.33,cy+0.53,3.421,3.475,"#ffe6aa");
         // a moth or two
         for (let k = 0; k < 2; k++) { const t2 = now / 300 + k * 2 + o.seed; ctx.fillStyle = "rgba(255,240,200,.8)"; ctx.fillRect(lx + Math.cos(t2) * 10, ly + 6 + Math.sin(t2 * 1.7) * 6, 1.5, 1.5); }
         return;
@@ -3310,10 +3488,26 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       : s.kind === "shelf" ? "#3a6aa0" : s.kind === "desk" ? "#5a3e24" : s.kind === "cabinet" ? "#8a9096" : "#8a6234";
     const h = stashArt(s.kind, s.id) ? artSize(stashArt(s.kind, s.id)!)[2] : s.kind === "locker" ? 1.5 : s.kind === "safe" ? 0.8 : s.kind === "bag" ? 0.35 : s.kind === "toolbox" ? 0.4 : s.kind === "shelf" ? 0.35 : s.kind === "desk" ? 0.7 : s.kind === "cabinet" ? 1.2 : 0.6;
     const empty = emptyStash(s), art = stashArt(s.kind, s.id);
-    // its picture (dimmed once it is empty), or a plain box until that loads
+    // The set uses the same timber and straps as the combat set while art loads.
     const opened = empty || (srv ? searched.has(s) : s.revealed > 0);   // (searched: a box, bag or safe stands open)
-    if (!art || !drawObject(ctx, artId(art, opened), s.x, s.y, { TW, TH: TW / 2, ZH: TW * 0.56 }, empty ? { alpha: 0.55 } : {}))
-      box(ctx, { x: b.x, y: b.y, w: b.w, d: b.d, h, top: empty ? "#3a3a3a" : col } as Thing);
+    if (!art || !drawObject(ctx, artId(art, opened), s.x, s.y, { TW, TH: TW / 2, ZH: TW * 0.56 }, empty ? { alpha: 0.55 } : {})) {
+      if (s.kind === "desk") {
+        // Small cash desk on the original stash footprint. The upper drawer
+        // stays ajar after searching, including after the last item is taken.
+        const {x,y,w,d}=b, front=y+d, wood=empty ? "#5a5047" : "#95683c";
+        box(ctx,{x,y,w,d,h:h-0.065,top:wood} as Thing);
+        for (let k=0;k<3;k++) {
+          const z=0.068+0.182*k, offset=k===2 && opened ? 0.13 : 0;
+          box(ctx,{x:x+0.026,y:front-0.01,w:w-0.052,d:0.024+offset,h:0.158,z,top:wood} as Thing);
+          fy(ctx,front+offset+0.014,x+0.2,x+w-0.2,z+0.08,z+0.113,"#cabd9f");
+          if(offset) ft(ctx,x+0.055,front,x+w-0.055,front+offset-0.02,z+0.16,"#211917");
+        }
+        box(ctx,{x:x-0.018,y:y-0.018,w:w+0.036,d:d+0.036,h:0.065,z:h-0.065,top:empty?"#756453":"#c69459"} as Thing);
+        ft(ctx,x+0.07,y+0.1,x+0.26,y+0.35,h+0.01,"#e3dbc7");
+        for (let i=0;i<3;i++) ft(ctx,x+0.1,y+0.16+i*0.052,x+0.225,y+0.175+i*0.052,h+0.012,"#7e8487");
+      } else if (!empty && s.kind === "crate" && Math.abs(b.w-b.d) < 0.02) packingCrate(ctx,b.x,b.y,b.w,h,0);
+      else box(ctx, { x: b.x, y: b.y, w: b.w, d: b.d, h, top: empty ? "#3a3a3a" : col } as Thing);
+    }
     if ((srv || waves) && searching?.st === s) {
       const [gx, gy] = P(s.x, s.y, h + 0.55), f = Math.min(1, searching.t / SEARCH_S);
       ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.5)"; ctx.beginPath(); ctx.arc(gx, gy, 11, 0, Math.PI * 2); ctx.stroke();
@@ -3336,25 +3530,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (meAct && tn2 - meAct.t0 >= meAct.frames / meAct.fps) meAct = null;
     const fit = myOutfit();
     const prone = groundPose();
-    if (fit && hp > 0 && prone) {
-      // in found clothes, lying down: the figure is laid flat along the way it faces (squashed flat when it faces the
-      // camera or away), with a small bob while it crawls
-      const e = (x: number): number => x * x * (3 - 2 * x);
-      const k = prone.mode === "lowdown" ? e(prone.phase) : prone.mode === "getup" ? 1 - e(prone.phase) : 1;
-      const hx = Math.sin(me.row * Math.PI / 4), bob = prone.mode === "crawl" ? Math.sin(prone.phase * Math.PI * 4) * h * 0.02 : 0;
-      ctx.save(); ctx.translate(px, py - k * h * 0.1 + bob);
-      if (Math.abs(hx) > 0.3) ctx.rotate(Math.sign(hx) * k * Math.PI * 0.47); else ctx.scale(1, 1 - 0.62 * k);
-      ctx.translate(-px, -(py - (Math.abs(hx) > 0.3 ? k * h * 0.5 : 0)));
-      drawOutfit(fit, tn2, px, py, h); ctx.restore();
-    }
-    else if (fit && hp > 0 && (crouch > 0 || dive)) {
-      // in found clothes (they have no low sheets): the figure squats for a crouch and is thrown flat for a dive
-      const k = dive ? Math.sin(Math.min(1, dive.t) * Math.PI) : 0, side = (dive?.dx ?? 0) >= 0 ? 1 : -1;
-      ctx.save(); ctx.translate(px, py - k * h * 0.12);
-      ctx.rotate(side * k * 1.25); ctx.scale(1, 1 - 0.3 * crouch * (1 - k)); ctx.translate(-px, -py);
-      drawOutfit(fit, tn2, px, py, h); ctx.restore();
-    }
-    else if (fit && drawOutfit(fit, tn2, px, py, h)) { /* drawn in the clothes they found (091) */ }
+    fitFlash = null;
+    if (fit && drawOutfit(fit, tn2, px, py, h)) { /* the wardrobe owns this pose */ }
     else if (hp > 0 && spr) {
       const drawTop = py - h + TW * .03;
       if (prone && drawProne(ctx, spr, { ...motion(tn2), facing: me.row }, px, drawTop, h, prone.mode, prone.phase, prone.entry)) return;
@@ -3383,24 +3560,50 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const lk = hooks.look as { body?: number; skin?: number };
     return outfitOf(fitIds, lk.body ?? 0, lk.skin ?? 0);
   }
+  // One canvas per local player. Use the actual garment rig at the live gait
+  // phase, independently of the shooting, kick, reload or crouch clock.
+  const fitFrame = document.createElement("canvas") as HTMLCanvasElement & { wardrobeMuzzle?: [number,number] | null };
+  let fitFlash: [number,number] | null = null;
   function drawOutfit(look: WardrobeLook, t: number, px: number, py: number, h: number): boolean {
+    const renderer = wardrobe();
+    if (!renderer) return false;
+    const prone = groundPose(), moving = hp > 0 && me.walking, gait = gaitState.cycles;
     let key = "idle", ph = (t / 2.6) % 1, row = me.row;
-    const sk = strike ? `${strike.gait}kick` : "";
-    if (hp <= 0) { key = "death"; ph = Math.min(1, (t - deadT) / 1.1); }
-    else if (meAct && (meAct.clip === "pistolreload" || meAct.clip === "pistolfire") && me.walking) {   // (on the move: the legs keep going)
-      key = me.sprinting ? "pistolrun" : "pistolwalk"; ph = (me.walked / (me.sprinting ? 0.42 : 0.16) / 8) % 1; row = gunRow(me.row);
+    if (hp <= 0) { key = "death"; ph = (t - deadT) / 1.1; }
+    else if (prone) { key = (gunOut ? "pistol" : "") + prone.mode; ph = prone.mode === "prone" ? (t / 2.2) % 1 : prone.phase; }
+    else if (dive) { key = gunOut ? "pistoldive" : "dive"; row = dive.row; ph = dive.t; }
+    else if (meAct && hasMotion(meAct.clip)) {
+      const firing = meAct.clip === "pistolfire" || meAct.clip === "pistolreload";
+      key = moving && meAct.clip === "pistolreload" ? (me.sprinting ? "pistolrunreload" : "pistolwalkreload") : meAct.clip;
+      ph = (t - meAct.t0) * meAct.fps / Math.max(1, meAct.frames - 1);
+      row = firing ? gunRow(me.row) : meAct.row;
+    } else if (strike && striking(t)) {
+      key = strike.gait + "kick"; row = strike.row;
+      ph = (t - strike.t0) * STRIKE_RATE[strike.gait] / 16;
+    } else if (t - kickT < .75 && !wasMovingKick) { key = "kick"; ph = (t - kickT) / .75; row = kickRow; }
+    else if (t - punchT < .5) { key = moving ? (me.sprinting ? "runpunch" : "walkpunch") : "punch"; ph = (t - punchT) / .5; row = face; }
+    else if (t - hurtT < .5) { key = "hurt"; ph = (t - hurtT) / .5; }
+    else if (crouch > 0) { key = (gunOut ? "pistol" : "") + (moving ? "crouchwalk" : "crouchidle"); ph = moving ? gait : ph; }
+    else if (moving) { key = (gunOut ? "pistol" : "") + (me.sprinting ? "run" : "walk"); ph = gait; }
+    else if (gunOut) key = "pistolhold";
+    if (!renderer.motions[key]) return false;
+    const wear = spr?.wear;
+    const level = (part: "shirt" | "pants" | "shoes"): number => {
+      const d = wear?.[part];
+      return Math.round(Math.max(d?.damage ?? wear?.damage ?? 0, .72 * (d?.dirt ?? wear?.dirt ?? 0)) * .03);
+    };
+    const outfit = wear ? { ...look, shirtWear: level("shirt"), pantsWear: level("pants"), shoeWear: level("shoes") } : look;
+    renderer.animate(fitFrame, outfit, (row & 7) as WardrobeDirection, key, Math.max(0, Math.min(ph, 1)), true, "auto", {
+      travel: gaitState.travel, moving, gait, run: me.sprinting ? 1 : 0,
+      lead: strike?.lead ?? 1, low: prone?.entry ?? crouch, distanceDriven: true
+    });
+    const scale = h / 428;
+    ctx.drawImage(fitFrame, px - 294 * scale, py - 474 * scale, 588 * scale, 588 * scale);
+    if (fitFrame.wardrobeMuzzle) {
+      const [mx,my] = fitFrame.wardrobeMuzzle;
+      fitFlash = [(mx - 294) / 428, (my - 474) / 428];
     }
-    else if (meAct && hasMotion(meAct.clip)) { key = meAct.clip; ph = (t - meAct.t0) * meAct.fps / Math.max(1, meAct.frames); row = meAct.row; }
-    else if (strike && striking(t) && hasMotion(sk)) { key = sk; ph = Math.min(1, Math.max(0, (t - strike.t0) * STRIKE_RATE[strike.gait] / 16)); row = strike.row; }
-    else if (t - kickT < 0.75) { key = "kick"; ph = (t - kickT) / 0.75; row = kickRow; }
-    else if (t - punchT < 0.5) { key = "punch"; ph = (t - punchT) / 0.5; row = face; }
-    else if (t - hurtT < 0.5) { key = "hurt"; ph = (t - hurtT) / 0.5; }
-    else if (me.walking) {
-      key = gunOut ? (me.sprinting ? "pistolrun" : "pistolwalk") : me.sprinting ? "run" : "walk";
-      ph = (me.walked / (me.sprinting ? 0.42 : 0.16) / 8) % 1;
-      if (gunOut) row = gunRow(me.row);
-    } else if (gunOut) { key = "pistolhold"; row = gunRow(me.row); }
-    return drawPerson(ctx, look, key, row, ph, px, py, h);
+    return true;
   }
   // a figure: the punch (its clip, or a lunge), the fall, a red flash when hurt; zombies tinted green and slumped
   const scratch = document.createElement("canvas"), sctx = scratch.getContext("2d")!;

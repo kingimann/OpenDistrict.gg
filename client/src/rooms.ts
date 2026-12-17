@@ -1,3 +1,4 @@
+import { pool } from "./sceneDepth.js";
 // The rooms inside every kind of place but the bank (interior.ts: bankRoom): a kit of furniture drawn in the same
 // 2.5D style, and one room per kind of place, each with its own staff and customers. What a counter does is the
 // caller's (visit.ts): each thing's `use` code names a service the server already offers for that kind of place
@@ -348,9 +349,8 @@ function pools(ctx: CanvasRenderingContext2D, at: Array<[number, number]>, col =
   const { TW, TH } = view();
   for (const [x, y] of at) {
     const [sx, sy] = P(x, y);
-    const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, TW * 1.1);
-    g.addColorStop(0, `rgba(${col},.22)`); g.addColorStop(1, `rgba(${col},0)`);
-    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(sx, sy, TW * 1.1, TH * 1.1, 0, 0, Math.PI * 2); ctx.fill();
+    pool(ctx, sx, sy, TW * 1.37, TH * 1.37, col, 0.25);
+    pool(ctx, sx, sy, TW * 0.52, TH * 0.52, col, 0.13);
   }
 }
 // Hanging lamps: none (owner, 2026-12-15, "remove roof decoration, it doesnt make sense": the rooms have no ceiling for
@@ -709,6 +709,8 @@ function pumpThing(x: number, y: number, n: number, stand: [number, number]): Th
 // on a board. `mine`: the player's own vehicle, parked at pump 1 (null: they came on foot). `price`: today's, a litre.
 export function forecourtRoom(name: string, mine: { kind: Art.VehicleKind; col: string; pic?: string | null } | null, price: number | null): Room {
   const r = rng("forecourt:" + name);
+  const oil = rng("oil:" + name);
+  const stains = Array.from({ length: 8 }, () => ({ x: 4.5 + oil() * 4, y: 2 + oil() * 8, size: 0.18 + oil() * 0.52 }));
   const things: Thing[] = [
     // the islands: kerbed concrete with two pumps each, and a bin
     { x: 4.2, y: 3.9, w: 4.6, d: 0.9, h: 0.15, top: "#cfcac0", side: "#e8b23a", front: "#d4a030" },
@@ -746,7 +748,15 @@ export function forecourtRoom(name: string, mine: { kind: Art.VehicleKind; col: 
     floorArt: (ctx) => {
       // bays painted on the tarmac, oil stains, the road beyond
       for (const y of [1.2, 5.2, 7.2, 9.2]) ft(ctx, 3.6, y, 9.4, y + 0.08, 0.002, "rgba(240,240,230,.5)");
-      for (let k = 0; k < 5; k++) ft(ctx, 4.5 + r() * 4, 2 + r() * 8, 4.9 + r() * 4, 2.3 + r() * 8, 0.002, "rgba(20,20,24,.25)");
+      for (const { x, y, size } of stains) {
+        pool(ctx, ...P(x, y), view().TW * size, view().TH * size * 0.7, "9,13,25", 0.48, 0.27);
+        disc(ctx, x, y, 0.004, size * 0.35, "rgba(5,16,21,.19)");
+        disc(ctx, x + size * 0.5, y, 0.004, size * 0.105, "rgba(8,16,22,.33)");
+      }
+      for (const y of [3.9, 8]) for (let x = 4.16; x < 8.72; x += 0.39) {
+        line(ctx, [P(x, y - 0.05), P(x + 0.11, y - 0.23)], "#efb64b", 2.45);
+        line(ctx, [P(x, y + 1.12), P(x + 0.11, y + 0.94)], "#efb64b", 2.45);
+      }
       ft(ctx, 0, 10.6, 14, 11.5, 0.001, "#cfcac0");
       pools(ctx, [[5, 3], [8, 3], [5, 7], [8, 7]], "255,250,235");
     },
