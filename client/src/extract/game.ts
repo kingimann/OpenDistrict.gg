@@ -1,5 +1,6 @@
 import { flashOffset } from "./muzzle.js";
 import { cast, pool, actorShadow, hazard, panes, packingCrate } from "./sceneDepth.js";
+import { PLATE, PLATE_W, PLATE_D, PLATE_SPOTS, plateColliders, plateProject, preloadPlate, plateReady, drawPlate, occluded, type PlateView } from "./warehousePlate.js";
 import { rig, detach, type Injury } from "./zedRig.js";
 import { showLevelUp, type Unlock } from "../levelup.js";
 import { Gait, drawLayers, layers, pointer, selectLayers } from "./layers.js";
@@ -52,7 +53,7 @@ const KICK = { cooldown: 0.7, reach: 1.45, arc: 1.0, damage: 34, shove: 2.3, imp
 
 type Kind = "wall" | "fence" | "warehouse" | "container" | "car" | "crates" | "barrel" | "pallet" | "skip" | "lamp" | "tyres" | "forklift" | "drums"
   | "office" | "tank" | "boxcar" | "dock" | "generator" | "shed" | "bollard" | "iwall" | "rack" | "bench" | "desk" | "cabinet" | "plant" | "kiosk" | "prop";
-interface Obj { flat?: boolean; x: number; y: number; w: number; d: number; kind: Kind; col?: string; seed: number; car?: string | null; round?: boolean; solid: boolean; tall?: boolean; low?: boolean; enter?: boolean; prop?: string; fade?: boolean; ph?: number }
+interface Obj { flat?: boolean; x: number; y: number; w: number; d: number; kind: Kind; col?: string; seed: number; car?: string | null; round?: boolean; solid: boolean; tall?: boolean; low?: boolean; enter?: boolean; prop?: string; fade?: boolean; ph?: number; plate?: boolean }
 type Rarity = "common" | "uncommon" | "rare" | "epic";
 interface Item { id: number; label: string; value: number; kg: number; icon: string; rarity: Rarity }
 type StashKind = "crate" | "locker" | "bag" | "safe" | "toolbox" | "car" | "shelf" | "desk" | "cabinet";
@@ -331,11 +332,15 @@ const CAR_SPOTS: Array<[number, number]> = [[23, 0], [23, 2], [30, 1], [30, 4], 
 // you come in; exit: the door back out; things: what is in it (relative); spots: its stashes (relative).
 interface Room { name: string; x: number; y: number; w: number; d: number; floor: string; wall: string; outside: [number, number]; outBack?: number;
   inside: [number, number]; exit: [number, number]; from?: string; lights: Array<[number, number]>;
-  things: Array<[Kind, number, number, number, number, Partial<Obj>?]>; spots: Array<[number, number, StashKind, string]> }
+  things: Array<[Kind, number, number, number, number, Partial<Obj>?]>; spots: Array<[number, number, StashKind, string, { x: number; y: number; w: number; d: number }?]>;
+  plate?: boolean }
 const ROOMS: Room[] = [
-  { name: "warehouse", x: 60, y: 2, w: 12, d: 9, floor: "concrete", wall: "#5d6670", outside: [3.9, 8.45], inside: [1.5, 8.2], exit: [1.5, 8.6], lights: [[3, 3], [9, 3], [6, 7]],
-    things: [["rack", 0.4, 0.3, 4, 0.8], ["rack", 5.2, 0.3, 4, 0.8], ["rack", 0.4, 3.2, 0.8, 3.5], ["crates", 6, 4, 0.9, 0.9], ["crates", 7.2, 4.2, 0.9, 0.9], ["pallet", 4, 5.5, 1.2, 1.2], ["forklift", 9.8, 4, 1.2, 2.2], ["barrel", 11, 7.6, 0.7, 0.7, { round: true }]],
-    spots: [[2.4, 1.45, "shelf", "Shelves"], [7.2, 1.45, "shelf", "Shelves"], [6.5, 5.3, "crate", "Crate"], [11.4, 1.2, "locker", "Locker"]] },
+  // the warehouse: drawn from the pre-rendered plates (warehousePlate.ts), its floor as big as the plate's (16 x 14.86
+  // tiles, so below the other rooms), its colliders and stash spots from the plate's manifest; the door is the steel
+  // door in the window wall
+  { name: "warehouse", x: 60, y: 52, w: PLATE_W, d: PLATE_D, floor: "concrete", wall: "#5d6670", outside: [3.9, 8.45], inside: [1.55, 7.43], exit: [0.95, 7.43], lights: [],
+    things: [], plate: true,
+    spots: PLATE_SPOTS.map(([x, y, k, l, b]): [number, number, StashKind, string, { x: number; y: number; w: number; d: number }] => [x, y, k, l, b]) },
   { name: "workshop", x: 60, y: 15, w: 10, d: 8, floor: "concrete", wall: "#566158", outside: [3.83, 15.45], inside: [1.5, 7.2], exit: [1.5, 7.6], lights: [[3, 3], [7, 4]],
     things: [["bench", 0.3, 0.3, 4, 0.8], ["car", 5.5, 2.5, 3.6, 1.8], ["tyres", 0.5, 4, 0.9, 0.9, { round: true }], ["drums", 8.3, 0.4, 1.4, 0.8], ["generator", 3, 5.6, 1.6, 1]],
     spots: [[1.5, 1.45, "toolbox", "Toolbox"], [3.6, 1.45, "toolbox", "Toolbox"], [9.4, 6.8, "locker", "Locker"], [7.3, 3.4, "car", "Car"]] },
@@ -384,8 +389,9 @@ function allSpots(): Array<[number, number, StashKind, string, { x: number; y: n
   if (MAP === "district") return SCENE.spots;
   if (MAP === "farm") for (const [x, y] of FARM_CARS) out.push([x + 0.9, y + 1.7, "car", "Car", { x, y, w: 1.8, d: 3.4 }]);
   else for (const [y, k] of CAR_SPOTS) { const x = 2.3 + k! * 2.9; out.push([x + 0.9, y! + 1.7, "car", "Car", { x, y: y!, w: 1.8, d: 3.4 }]); }
-  for (const rm of ROOMS) for (const [ox, oy, k, l] of rm.spots) {
-    if (k === "car") { const c = rm.things.find((t) => t[0] === "car")!; out.push([rm.x + c[1] + c[3] / 2, rm.y + c[2] + c[4] / 2, "car", l, { x: rm.x + c[1], y: rm.y + c[2], w: c[3], d: c[4] }]); }
+  for (const rm of ROOMS) for (const [ox, oy, k, l, b] of rm.spots) {
+    if (b) out.push([rm.x + ox, rm.y + oy, k, l, { x: rm.x + b.x, y: rm.y + b.y, w: b.w, d: b.d }]);
+    else if (k === "car") { const c = rm.things.find((t) => t[0] === "car")!; out.push([rm.x + c[1] + c[3] / 2, rm.y + c[2] + c[4] / 2, "car", l, { x: rm.x + c[1], y: rm.y + c[2], w: c[3], d: c[4] }]); }
     else out.push([rm.x + ox, rm.y + oy, k, l]);
   }
   return out;
@@ -477,8 +483,11 @@ function buildYard(seed: number): { objs: Obj[]; stashes: Stash[]; zones: Zone[]
   const doors: Door[] = [];
   for (const [ri, rm] of ROOMS.entries()) {
     const { x, y, w, d } = rm, fo = farm ? FARM_OUT[ri]! : null, outside: [number, number] = fo ? [fo[0], fo[1]] : rm.outside, back = fo ? fo[2] : rm.outBack ?? 0.35;
+    if (rm.plate) for (const b of plateColliders()) add(x + b.x, y + b.y, b.w, b.d, b.kind as Kind, { plate: true });   // (drawn by the plate)
+    else {
     add(x, y - 0.2, w, 0.2, "iwall", { col: rm.wall }); add(x - 0.2, y - 0.2, 0.2, d + 0.2, "iwall", { col: rm.wall });
     add(x - 0.2, y + d, w + 0.4, 0.2, "iwall", { col: rm.wall, low: true }); add(x + w, y - 0.2, 0.2, d + 0.2, "iwall", { col: rm.wall, low: true });
+    }
     for (const [k, ox, oy, ow, od, extra] of rm.things) add(x + ox, y + oy, ow, od, k, extra ?? {});
     const what = farm ? ["barn", "garage", "farmhouse", "shed", "container", "container", "trailer"][ri]! : rm.name;
     doors.push({ x: outside[0], y: outside[1], to: [x + rm.inside[0], y + rm.inside[1]], label: `Go into the ${what}` });
@@ -2651,6 +2660,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     TW = Math.max(54, Math.min(96, Math.min(W, H * 1.6) / 11)) * zoomK;
     setView(TW, TW / 2, TW * 0.56, W / 2 - (me.x - me.y) * TW / 2, H * 0.56 - (me.x + me.y) * TW / 4);
   }
+  const plateStash = (s: Stash): boolean => !!plateRoom && s.kind !== "car" && inPlate(s.x, s.y);
   const near = (x: number, y: number, pad = 3): boolean => {
     const rm = roomAt(me.x, me.y);
     if (rm) return x >= rm.x - 1 && x <= rm.x + rm.w + 1 && y >= rm.y - 1 && y <= rm.y + rm.d + 1;
@@ -2696,7 +2706,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   function sceneLights(now: number): void {
     const inside = roomAt(me.x, me.y);
     for (const o of objs) {
-      if (!near(o.x + o.w / 2, o.y + o.d / 2, Math.max(o.w,o.d) + 4)) continue;
+      if (o.plate || !near(o.x + o.w / 2, o.y + o.d / 2, Math.max(o.w,o.d) + 4)) continue;
       const u = o.x + o.w / 2, v = o.y + o.d / 2, edge = o.y + o.d;
       if (o.kind === "iwall" && !o.low && o.d > 3 && o.d > o.w) {
         for (let i=0; i+2.38<o.d; i+=2.45) panes(ctx, o.x+o.w+0.85, o.y+i+0.5, 1.87, 3.15, 0.43);
@@ -2717,7 +2727,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         pool(ctx,px,py,TW*1.65,TW*0.825,"255,116,51",0.3 + 0.05*Math.sin(now/105));
       }
     }
-    if (inside) {
+    if (inside && !inside.plate) {
       for (const [ox,oy] of inside.lights) {
         const [px,py]=P(inside.x+ox,inside.y+oy);
         pool(ctx,px,py,TW*2.55,TW*1.275,"192,226,255",0.22 + Math.sin(now/380+ox)*0.009);
@@ -2734,7 +2744,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
 
   function sceneShadows(): void {
     for (const o of objs) {
-      if (o.flat || (o.kind === "prop" && !o.prop) || !near(o.x+o.w/2, o.y+o.d/2, Math.max(o.w,o.d)+3)) continue;
+      if (o.flat || o.plate || (o.kind === "prop" && !o.prop) || !near(o.x+o.w/2, o.y+o.d/2, Math.max(o.w,o.d)+3)) continue;
       const height = o.low ? 0.3 : o.ph ?? (o.prop ? RS[o.prop]?.[2] : HEIGHT[o.kind]) ?? 1;
       if (/^city\.(oak|maple|fir|cherry)$/.test(o.prop ?? "")) {
         // The collision footprint is only the trunk. Give the canopy a broader,
@@ -2748,7 +2758,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         o.kind === "car" || o.kind === "forklift" || /tree|bush|rock|stump|shrub|grass|barrel|plant/.test(o.prop ?? "");
       cast(ctx,TW,o,height*(o.tall ? 2 : 1),round);
     }
-    for (const s of stashes) if (s.kind !== "car" && (!s.secret || s.found) && near(s.x,s.y)) {
+    for (const s of stashes) if (s.kind !== "car" && (!s.secret || s.found) && near(s.x,s.y) && !plateStash(s)) {
       const art = stashArt(s.kind,s.id);
       cast(ctx,TW,stashBox(s),art ? artSize(art)[2] : 0.6,s.kind === "bag");
     }
@@ -2757,6 +2767,30 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     for (const z of zs) if (near(z.x,z.y) && z.state !== "dead") actorShadow(ctx,TW,z.x,z.y);
     for (const p of peers.values()) if (near(p.x,p.y)) actorShadow(ctx,TW,p.x,p.y,p.dead || p.down || p.prone ? 0.22 : 1 - (p.crouch ?? 0)*0.38);
     if (npc && npc.state>=0) actorShadow(ctx,TW,npc.x,npc.y);
+  }
+
+  // ---- the warehouse plate (warehousePlate.ts): on while you are in the plated room and its pictures are in. The yard
+  // is the night shift, so the night picture.
+  const PLATE_NIGHT = true;
+  preloadPlate(PLATE_NIGHT);
+  let plateRoom: Room | null = null;
+  const platedRoom = (): Room | null => { const r = roomAt(me.x, me.y); return r?.plate && (MAP === "yard" || MAP === "farm") && plateReady(PLATE_NIGHT) ? r : null; };
+  const inPlate = (x: number, y: number): boolean => !!plateRoom && x >= plateRoom.x && x <= plateRoom.x + plateRoom.w && y >= plateRoom.y && y <= plateRoom.y + plateRoom.d;
+  // where the plate's logical (0, 0) is on the screen and how many screen pixels a logical pixel is: the room's corner
+  // is the plate's world corner, a tile is PLATE.unit world units
+  function plateView(rm: Room): PlateView {
+    const k = TW / (2 * Math.SQRT1_2 * PLATE.unit), [sx, sy] = P(rm.x, rm.y), [u0, v0] = plateProject(0, 0);
+    return { ox: sx - k * u0, oy: sy - k * v0, k };
+  }
+  // an actor in the plated room: drawn behind the racks and vehicles in front of it (the height map); ghost: how
+  // faintly its hidden part still shows (you can find yourself behind a rack)
+  function behindPlate(x: number, y: number, draw: () => void, ghost = 0): void {
+    if (!plateRoom || !inPlate(x, y)) { draw(); return; }
+    const [fx, fy] = P(x, y), hidden = occluded(ctx, dpr, plateView(plateRoom), fx, fy, TW, draw, ghost);
+    // mostly hidden (yourself or a friend): the ring round the feet, as behind the yard's buildings
+    if (ghost > 0 && hidden > 0.45) {
+      ctx.save(); ctx.strokeStyle = "rgba(255,210,122,.7)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(fx, fy, TW * 0.26, TW * 0.13, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    }
   }
 
   function frame(now: number): void {
@@ -2771,11 +2805,12 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     // the ground: tarmac slabs, painted lines and bays, cracks, puddles, oil, weeds
     // (outside the yard: the street and the verge, so the edge is not a void)
     const x0 = Math.floor(me.x - 16), x1 = Math.ceil(me.x + 16), y0 = Math.floor(me.y - 16), y1 = Math.ceil(me.y + 16);
+    plateRoom = platedRoom();
     {
       // the City Kit's surfaces (a plain colour until they load), then the night laid over them
       const [ox, oy] = P(0, 0);
       ctx.save(); ctx.transform(TW / 2, TW / 4, -TW / 2, TW / 4, ox, oy);
-      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (near(x, y)) {
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (near(x, y) && !(plateRoom && inPlate(x + 0.5, y + 0.5))) {
         const sid = surfaceAt(x, y), im = sid ? groundPic(sid) : null;
         if (im) { const m = sid!.startsWith("d:") ? 2 : groundDefs![sid!]!.meters, sw = im.naturalWidth / m, u = ((x % m) + m) % m, v = ((y % m) + m) % m; ctx.drawImage(im, u * sw, v * sw, sw, sw, x - 0.01, y - 0.01, 1.02, 1.02); }
         else { const g = groundAt(x, y); if (g) { ctx.fillStyle = g; ctx.fillRect(x, y, 1, 1); } }
@@ -2797,6 +2832,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const inRoom = roomAt(me.x,me.y) || MAP === "place";
       ctx.fillStyle = inRoom ? "rgba(18,35,53,.19)" : MAP === "farm" ? "rgba(14,23,39,.25)" : "rgba(12,28,47,.33)";
       ctx.fillRect(0, 0, W, H);
+      // the warehouse's pre-rendered plate: its floor, walls, racks and vehicles in one picture, lined up with the
+      // tiles (its world corner on the room's corner)
+      if (plateRoom) { const pv = plateView(plateRoom); drawPlate(ctx, pv.ox + pv.k * plateProject(0, 0)[0], pv.oy + pv.k * plateProject(0, 0)[1], pv.k, PLATE_NIGHT); }
     }
     // a City Kit decal flat on the ground, centred on (x, y), `size` metres, turned in quarter turns
     const decal = (id: string, x: number, y: number, size: number, turn: number, alpha = 1): boolean => {
@@ -2907,15 +2945,16 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     for (const o of objs) if (o.w > 0.01 && o.d > 0.01 && near(o.x + o.w / 2, o.y + o.d / 2, Math.max(o.w, o.d))) {
       if (o.col === "water") continue;
       if (o.flat) continue;   // (walked on: under the sorted things)
+      if (o.plate) continue;  // (part of the warehouse plate)
     const h = o.prop ? o.ph ?? RS[o.prop]![2] : (HEIGHT[o.kind] ?? 1) * (o.tall ? 2 : 1);
       items.push({ x0: o.x, y0: o.y, x1: o.x + o.w, y1: o.y + o.d, draw: () => drawObj(o, now), tall: h >= 1.25 && o.kind !== "lamp" && !(o.fade && (o.ph ?? 0) <= 3), h, key: o });
     }
-    for (const s of stashes) if (near(s.x, s.y) && s.kind !== "car" && !(s.secret && !s.found)) { const b = stashBox(s), art = stashArt(s.kind, s.id), sh = art ? artSize(art)[2] : 0.6; items.push({ x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.d, draw: () => drawStash(s, now), tall: sh >= 1.25, h: sh }); }
+    for (const s of stashes) if (near(s.x, s.y) && s.kind !== "car" && !(s.secret && !s.found)) { const b = stashBox(s), art = stashArt(s.kind, s.id), sh = art ? artSize(art)[2] : 0.6; items.push({ x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.d, draw: () => drawStash(s, now), tall: sh >= 1.25 && !plateStash(s), h: sh }); }
     for (const bd of builds) if (near(bd.x, bd.y)) items.push({ x0: bd.x, y0: bd.y, x1: bd.x + bd.w, y1: bd.y + bd.d, draw: () => drawBuild(bd, now), tall: bd.solid, h: bd.solid ? 1.1 : 0.2 });
-    const meItem: Drawn = { x0: me.x - 0.2, y0: me.y - 0.2, x1: me.x + 0.2, y1: me.y + 0.2, draw: () => drawMe(now) };
+    const meItem: Drawn = { x0: me.x - 0.2, y0: me.y - 0.2, x1: me.x + 0.2, y1: me.y + 0.2, draw: () => behindPlate(me.x, me.y, () => drawMe(now), 0.38) };
     items.push(meItem);
-    for (const z of zs) if (near(z.x, z.y)) items.push({ x0: z.x - 0.2, y0: z.y - 0.2, x1: z.x + 0.2, y1: z.y + 0.2, draw: () => drawZed(z, now) });
-    for (const pr of peers.values()) if (near(pr.x, pr.y)) items.push({ x0: pr.x - 0.2, y0: pr.y - 0.2, x1: pr.x + 0.2, y1: pr.y + 0.2, draw: () => drawPeer(pr, now) });
+    for (const z of zs) if (near(z.x, z.y)) items.push({ x0: z.x - 0.2, y0: z.y - 0.2, x1: z.x + 0.2, y1: z.y + 0.2, draw: () => behindPlate(z.x, z.y, () => drawZed(z, now)) });
+    for (const pr of peers.values()) if (near(pr.x, pr.y)) items.push({ x0: pr.x - 0.2, y0: pr.y - 0.2, x1: pr.x + 0.2, y1: pr.y + 0.2, draw: () => behindPlate(pr.x, pr.y, () => drawPeer(pr, now), 0.2) });
     if (npc && npc.state >= 0) items.push({ x0: npc.x - 0.2, y0: npc.y - 0.2, x1: npc.x + 0.2, y1: npc.y + 0.2, draw: () => drawNpc(now) });
     const sorted = order(items);
     // what stands in front of you fades (owner: "improve the layering and what the character can see, hide building and
@@ -3483,6 +3522,20 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }
   }
   function drawStash(s: Stash, now: number): void {
+    if (plateStash(s)) {
+      // (on the plate's shelves: only the search ring, the glint and the open mark, at the height of what you search)
+      const h = PLATE_SPOTS.find((q) => Math.abs(plateRoom!.x + q[0] - s.x) < 0.01 && Math.abs(plateRoom!.y + q[1] - s.y) < 0.01)?.[5] ?? 1, empty = emptyStash(s);
+      if ((srv || waves) && searching?.st === s) {
+        const [gx, gy] = P(s.x, s.y, h + 0.3), f = Math.min(1, searching.t / SEARCH_S);
+        ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.5)"; ctx.beginPath(); ctx.arc(gx, gy, 11, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = "#ffd27a"; ctx.beginPath(); ctx.arc(gx, gy, 11, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); ctx.stroke();
+      } else if (srv ? !empty && !searched.has(s) : !empty && s.revealed < s.items.length) {
+        const [gx, gy] = P(s.x, s.y, h), gl = 0.5 + 0.5 * Math.sin(now / 250 + s.id);
+        ctx.fillStyle = `rgba(255,230,140,${0.4 + 0.5 * gl})`; ctx.beginPath(); ctx.arc(gx, gy, 3 + gl * 2, 0, Math.PI * 2); ctx.fill();
+      }
+      if (open?.st === s) { const [gx, gy] = P(s.x, s.y, h + 0.2); ctx.strokeStyle = "#ffd27a"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(gx, gy, 8, 0, Math.PI * 2); ctx.stroke(); }
+      return;
+    }
     const b = stashBox(s);
     const col = s.kind === "safe" ? "#4a4f57" : s.kind === "locker" ? "#5b6f86" : s.kind === "bag" ? "#3b4a2f" : s.kind === "toolbox" ? "#b33a2c"
       : s.kind === "shelf" ? "#3a6aa0" : s.kind === "desk" ? "#5a3e24" : s.kind === "cabinet" ? "#8a9096" : "#8a6234";
