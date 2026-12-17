@@ -95,7 +95,7 @@ function walk(id, seedTrip) {
         const items0 = Number(PSQL(`SELECT count(*) FROM inv_items i JOIN inventories v ON v.id = i.inventory_id WHERE v.player_id = ${id}`));
         // steer to the find (its spot on the screen against the player's) until the E prompt shows it, then use it
         const findOf = async () => JSON.parse(await p.$eval('#wg-stage', (e) => e.dataset.events || '[]')).find((e) => e.i === w.find.i);
-        const findXY = async () => { let ev = await findOf(); for (let k = 0; !ev && k < 30; k++) { await push(1, 0.5, 600, true); ev = await findOf(); } if (!ev) throw new Error('the find never came into view'); return [ev.x, ev.y]; };
+        const findXY = async () => { let ev = await findOf(); for (let k = 0; !ev && k < 120; k++) { await push(1, 0.5, 900, true); ev = await findOf(); } if (!ev) throw new Error('the find never came into view'); return [ev.x, ev.y]; };
         await walkUp(p, '#wg-stage', phone, findXY, 14);
         let me = await meNow();
         for (let k = 0; me.near !== w.find.kind && k < 6; k++) { await walkUp(p, '#wg-stage', phone, findXY, 4).catch(() => {}); me = await meNow(); }
