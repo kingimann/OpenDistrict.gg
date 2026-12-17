@@ -2,8 +2,10 @@
   {
     "version": "0.41",
     "date": "2026-12-17",
-    "title": "Smarter zombies and more pocket space",
+    "title": "Smarter, tougher zombies, an arena and more pocket space",
     "notes": [
+      "New zombie map, The Arena: flat ground inside a low wall, floodlit, with the supply truck in the middle. Nowhere to hide.",
+      "Zombies get much tougher every round: more health, faster and harder hitting. Runners show up from wave 4 and big, slow brutes from wave 6.",
       "Zombies find their way to you round buildings, containers, fences and the river instead of getting stuck. Any that get lost come back toward you.",
       "When only a few zombies are left in a wave, red arrows at the edge of the screen point to the ones you can't see, with how far away they are.",
       "Your pockets have three rows now (the hotbar is still the first row).",
