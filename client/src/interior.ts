@@ -495,7 +495,9 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
   const promptEl = document.createElement("div");
   promptEl.className = "in-prompt"; promptEl.hidden = true;
   host.appendChild(promptEl);
-  promptEl.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); interact(); });
+  // (on click, not on the press: a press would open a sheet under the finger, and the same tap would then land on it)
+  promptEl.addEventListener("pointerdown", (e) => { e.stopPropagation(); });
+  promptEl.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); interact(); });
   const tip = document.createElement("div");
   tip.className = "in-keys";
   tip.innerHTML = matchMedia("(hover: none) and (pointer: coarse)").matches ? "Drag to walk · tap the prompt to use" : "<b>WASD</b> move · <b>Shift</b> run · <b>E</b> use, talk";

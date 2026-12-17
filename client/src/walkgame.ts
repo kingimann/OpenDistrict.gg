@@ -393,7 +393,9 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     if (q && Math.hypot(q.x - me.x, q.y - me.y) <= 1.5) talk(q);
   }
   const promptEl = root.querySelector<HTMLElement>("#wg-prompt")!;
-  promptEl.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); interact(); });
+  // (on click, not on the press: a press would open a sheet under the finger, and the same tap would then land on it)
+  promptEl.addEventListener("pointerdown", (e) => { e.stopPropagation(); });
+  promptEl.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); interact(); });
   cv.addEventListener("pointermove", (e) => {
     if (press && e.pointerId === press.id && e.pointerType !== "mouse") {
       const dx = e.clientX - press.x, dy = e.clientY - press.y, d = Math.hypot(dx, dy);
