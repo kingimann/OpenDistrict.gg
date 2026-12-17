@@ -307,9 +307,12 @@ body:has(#gm:not([hidden])) #hotbar { z-index: 31; }   /* the bar stays usable o
 #gm .gm-content > #inv { overflow-y: auto; padding: 16px 26px 20px; overscroll-behavior: contain; }
 #gm #inv .inv-head h2 { display: none; }
 #gm #inv #inv-close { display: none; }   /* the menu has its own close */
-/* the window's own title says "Inventory": the inventory's header keeps the portrait, the name and level */
-#gm #inv .inv-who p { margin-top: 0; font-size: 13px; }
-#gm #inv .inv-who p b { display: block; font-size: 16px; }
+/* the ground: its own panel beside the inventory, inside the window (a bar under it on a phone) */
+#gm .gm-content:has(> #inv-ground:not([hidden])) { flex-direction: row; }
+#gm .gm-content > #inv-ground { position: static; transform: none; flex: none; width: 330px; max-height: calc(100% - 32px); margin: 16px 18px 16px 0;
+  align-self: flex-start; background: rgba(255, 255, 255, 0.04); box-shadow: none; }
+#gm .gm-content > #inv-ground.min { width: 104px; }
+#gm .gm-content > #inv[hidden] + #inv-ground { display: none; }
 #gm #training .tr-head { padding: 14px 26px; }
 #gm #training .tr-head [data-close] { display: none; }
 #gm #training .tr-body { padding: 4px 26px 20px; }
@@ -350,6 +353,8 @@ body:has(#gm:not([hidden]):not([data-section=inventory])) #hotbar { display: non
   #gm .gm-stats [data-stat=rank] { display: flex; }
   #gm .gm-stats [data-stat=worth] { display: none; }
   #gm .gm-content > #inv { padding: 10px 12px 12px; }
+  #gm .gm-content:has(> #inv-ground:not([hidden])) { flex-direction: column; }
+  #gm .gm-content > #inv-ground, #gm .gm-content > #inv-ground.min { width: auto; max-height: 46%; margin: 0 10px 10px; align-self: stretch; }
   #gm #training .tr-head, #gm #training .tr-body { padding-left: 14px; padding-right: 14px; }
   /* on a phone the pockets are the hotbar's cells, right here: the floating hotbar would only cover them */
   body:has(#gm:not([hidden])[data-section=inventory]) #hotbar { display: none; }

@@ -2,15 +2,15 @@
   {
     "version": "0.57",
     "date": "2026-12-17",
-    "title": "A new inventory layout",
+    "title": "A new inventory layout and a Ground panel",
     "notes": [
-      "The inventory has a new, more compact layout: a round portrait of your character sits at the top next to your name and level, so there is more room for your things.",
-      "What you wear is now one tidy row of icons (head, body, legs, feet, back and both hands), each with its name under it.",
-      "Your pockets sit under it, and their top row is marked 1-6: that row is your hotbar.",
-      "Each container you wear (a hoodie, jeans, a backpack...) now has its own card on the right with its picture and size. Put on a bag and a new card appears.",
-      "With a shop or a container open (a stash, things on the ground) it takes the right side, and your own containers move under your pockets so you can still reach them.",
+      "The inventory has a new loot-screen layout. On the left is you: a smaller character between what you wear (head, body and legs on one side; feet, back and both hands on the other), with your name and level under it.",
+      "On the right is what you carry: your pockets first (the top row is marked 1-6: that row is your hotbar), then each container you wear (a hoodie, jeans, a backpack...) as its own card with its picture and size. Put on a bag and a new card appears.",
+      "The ground now has its own panel beside the inventory. It shows what lies on the ground where you stand. Drag your things onto it to drop them, and drag them off it (or Shift-click them) to pick them up. Pick up all takes everything. Q and the right-click Drop still work.",
+      "The old \"Drop here\" strip inside the inventory is gone, and the ground is no longer listed under Nearby.",
+      "When you open a shop or a stash it goes beside what you carry, or under it on a smaller screen. On smaller screens the Ground panel folds into a small Ground tab with a count: tap it to open it.",
       "Press Style to see your character big and change your look; press Done to go back.",
-      "On phones everything is in one column: the portrait, what you wear, your pockets, then your containers."
+      "On phones everything is in one column: you, your pockets, then your containers. The ground is a bar along the bottom that opens upwards."
     ]
   },
   {
