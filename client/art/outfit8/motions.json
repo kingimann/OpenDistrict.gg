@@ -1,0 +1,282 @@
+{
+  "idle": {
+    "name": "Breathing",
+    "frames": 8,
+    "fps": 3,
+    "loop": true,
+    "width": 168,
+    "height": 252
+  },
+  "walk": {
+    "name": "Walk",
+    "frames": 8,
+    "fps": 9,
+    "loop": true,
+    "width": 168,
+    "height": 252
+  },
+  "run": {
+    "name": "Run",
+    "frames": 8,
+    "fps": 13,
+    "loop": true,
+    "width": 294,
+    "height": 294
+  },
+  "punch": {
+    "name": "Punch",
+    "frames": 9,
+    "fps": 12,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "kick": {
+    "name": "Kick",
+    "frames": 9,
+    "fps": 12,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "block": {
+    "name": "Defend",
+    "frames": 9,
+    "fps": 12,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "hurt": {
+    "name": "Hurt",
+    "frames": 8,
+    "fps": 15,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "pushlight": {
+    "name": "Push · light",
+    "frames": 9,
+    "fps": 15,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "pushmedium": {
+    "name": "Push · medium",
+    "frames": 9,
+    "fps": 12,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "pushheavy": {
+    "name": "Push · heavy",
+    "frames": 9,
+    "fps": 10,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "shoved": {
+    "name": "Stumble",
+    "frames": 9,
+    "fps": 12,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "search": {
+    "name": "Search",
+    "frames": 9,
+    "fps": 8,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "rest": {
+    "name": "Rest",
+    "frames": 9,
+    "fps": 6,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "drink": {
+    "name": "Drink",
+    "frames": 9,
+    "fps": 8,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "eat": {
+    "name": "Eat",
+    "frames": 9,
+    "fps": 8,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "bandage": {
+    "name": "Bandage",
+    "frames": 9,
+    "fps": 7,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "surrender": {
+    "name": "Surrender",
+    "frames": 9,
+    "fps": 12,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "victory": {
+    "name": "Victory",
+    "frames": 9,
+    "fps": 10,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "defeat": {
+    "name": "Defeat",
+    "frames": 9,
+    "fps": 10,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "death": {
+    "name": "Fall",
+    "frames": 12,
+    "fps": 12,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "pistolhold": {
+    "name": "Sidearm · hold",
+    "frames": 8,
+    "fps": 6,
+    "loop": true,
+    "width": 294,
+    "height": 294
+  },
+  "pistolwalk": {
+    "name": "Sidearm · walk",
+    "frames": 8,
+    "fps": 9,
+    "loop": true,
+    "width": 294,
+    "height": 294
+  },
+  "pistolrun": {
+    "name": "Sidearm · run",
+    "frames": 8,
+    "fps": 13,
+    "loop": true,
+    "width": 294,
+    "height": 294
+  },
+  "pistolfire": {
+    "name": "Sidearm · fire",
+    "frames": 9,
+    "fps": 16,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "pistolreload": {
+    "name": "Sidearm · reload",
+    "frames": 9,
+    "fps": 9,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "pistolbash": {
+    "name": "Sidearm · bash",
+    "frames": 9,
+    "fps": 12,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "batswing": {
+    "name": "Bat swing",
+    "frames": 9,
+    "fps": 12,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "pipeswing": {
+    "name": "Pipe swing",
+    "frames": 9,
+    "fps": 12,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "slingshot": {
+    "name": "Slingshot",
+    "frames": 9,
+    "fps": 12,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "walkpunch": {
+    "name": "Walking punch",
+    "frames": 12,
+    "fps": 14,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "walkkick": {
+    "name": "Walking kick",
+    "frames": 12,
+    "fps": 14,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "runpunch": {
+    "name": "Running punch",
+    "frames": 12,
+    "fps": 14,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "runkick": {
+    "name": "Running kick",
+    "frames": 12,
+    "fps": 14,
+    "loop": false,
+    "width": 294,
+    "height": 294
+  },
+  "strafe": {
+    "name": "Sidestep",
+    "frames": 8,
+    "fps": 9,
+    "loop": true,
+    "width": 294,
+    "height": 294
+  },
+  "retreat": {
+    "name": "Retreat",
+    "frames": 8,
+    "fps": 9,
+    "loop": true,
+    "width": 294,
+    "height": 294
+  }
+}

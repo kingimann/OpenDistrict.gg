@@ -19,6 +19,7 @@ import { dir8, pose, drawClip, CLIP_INFO, ensureClips, zombieSprites, setWear, t
 import { wearFromCondition, type Wear } from "../wear.js";
 import { loadCars, pickCar, drawCar } from "../carsprites.js";
 import { loadObjects, drawObject } from "../objects.js";
+import { loadWardrobe, npcLook, drawPerson, wardrobe, type NpcRole } from "../npclooks.js";
 import { play } from "../sound.js";
 import type { Room as LiveRoom } from "../room.js";
 
@@ -776,6 +777,16 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   MAP = hooks.district ? "district" : hooks.place ? "place" : hooks.map === "farm" ? "farm" : "yard";
   if (hooks.place) PLACE = hooks.place;
   if (hooks.district) DISTRICT = hooks.district;
+  // people in a place or a neighbourhood wear their own clothes (npclooks.ts): the wardrobe loads with the scene
+  if (hooks.place || hooks.district) void loadWardrobe();
+  const looks = new Map<string, WardrobeLook>();
+  const lookOf = (key: string, role: NpcRole, seed: number): WardrobeLook | null => {
+    const w = wardrobe();
+    if (!w) return null;
+    let l = looks.get(key);
+    if (!l) { l = npcLook(w, role, seed); looks.set(key, l); }
+    return l;
+  };
   const seedOf = (t: string): number => { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return Math.abs(h) % 2 ** 31; };
   const { objs, stashes, zones, spawn, decor, doors } = buildYard(hooks.room ? seedOf(hooks.roomSeed ?? "yard") : Math.floor(Math.random() * 2 ** 31));
   // ---- zombie mode (owner, 2026-12-16: "do a zombie mode, where its endless zombie waves, where you can go to shop to buy
@@ -2919,7 +2930,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const [px, py] = P(npc.x, npc.y), h = TW * 0.56 * 1.95, d = Math.hypot(me.x - npc.x, me.y - npc.y);
     if (d < 4) { const [mx, my] = P(me.x, me.y); npc.row = dir8(mx - px, my - py) ?? npc.row; }
     ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.22, TW * 0.11, 0, 0, Math.PI * 2); ctx.fill();
-    figure(npcSpr.s, px, py, h, npc.row, false, 0, now, -1, -1, -1, false);
+    const nl = lookOf("npc", "civilian", (MAP === "district" ? districtSeed() : placeSeed()) ^ 0x5bd1e995);
+    if (!nl || !drawPerson(ctx, nl, "idle", npc.row, (now / 2600) % 1, px, py, h)) figure(npcSpr.s, px, py, h, npc.row, false, 0, now, -1, -1, -1, false);
     const mark = npc.state === 0 ? "!" : npc.state === 2 ? "?" : npc.state === 1 ? "…" : "";
     if (mark) { ctx.font = `900 ${Math.max(14, TW * 0.26)}px system-ui`; ctx.textAlign = "center"; ctx.fillStyle = "#4fd1c5"; ctx.fillText(mark, px, py - h - 6 + Math.sin(now / 300) * 2); }
     label(px, py - h - (mark ? 26 : 10), npc.who, "#e8fbf8");
@@ -2930,9 +2942,15 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const sp = guardSpr[z.id % 2] ?? null, h = TW * 0.56 * 1.95, moving = z.state === "chase" || (z.state === "wander" && (z.dir[0] || z.dir[1]) !== 0);
       ctx.save(); ctx.globalAlpha = z.state === "dead" ? Math.max(0, 1 - Math.max(0, z.t - (BODY_S - 2)) / 2) : 1;
       ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.22, TW * 0.11, 0, 0, Math.PI * 2); ctx.fill();
-      figure(sp, px, py, h, z.row, moving, z.walked, now, z.state === "windup" ? (ZZ.windup - z.t) * 0.6 : t - (z.shoveT ?? -9) < 0.4 ? t - z.shoveT! : -1, z.state === "dead" ? z.t : -1, t - z.hitT, false, -1, "rgba(20,40,130,.55)");   // (a uniform: a dark blue tint)
+      const role: NpcRole = MAP === "district" && z.x < N + 4 ? "police" : "guard";
+      const gl = lookOf(`g${z.id}`, role, (MAP === "district" ? districtSeed() : placeSeed()) ^ (z.id * 7919));
+      const since = t - z.hitT, shove = t - (z.shoveT ?? -9);
+      const [key, ph] = z.state === "dead" ? ["death", Math.min(1, z.t / 1.1)] : z.state === "windup" ? ["punch", Math.min(0.45, (ZZ.windup - z.t) / ZZ.windup * 0.45)]
+        : shove < 0.4 ? ["punch", 0.45 + shove / 0.4 * 0.55] : since >= 0 && since < 0.5 ? ["hurt", since / 0.5] : moving ? [z.state === "chase" ? "run" : "walk", (z.walked / (z.state === "chase" ? 2.6 : 1.3)) % 1] : ["idle", (t / 2.6) % 1];
+      if (!gl || !drawPerson(ctx, gl, key as string, z.row, ph as number, px, py, h))
+        figure(sp, px, py, h, z.row, moving, z.walked, now, z.state === "windup" ? (ZZ.windup - z.t) * 0.6 : t - (z.shoveT ?? -9) < 0.4 ? t - z.shoveT! : -1, z.state === "dead" ? z.t : -1, t - z.hitT, false, -1, "rgba(20,40,130,.55)");   // (a uniform: a dark blue tint)
       if (z.state !== "dead") {
-        ctx.font = `800 ${Math.max(9, TW * 0.13)}px system-ui`; ctx.textAlign = "center"; ctx.fillStyle = "rgba(255,120,110,.95)"; ctx.fillText("GUARD", px, py - h - 4);
+        ctx.font = `800 ${Math.max(9, TW * 0.13)}px system-ui`; ctx.textAlign = "center"; ctx.fillStyle = "rgba(255,120,110,.95)"; ctx.fillText(MAP === "district" && z.x < N + 4 ? "POLICE" : "GUARD", px, py - h - 4);
         if (z.state === "chase" || z.state === "windup") { ctx.fillStyle = "#ff5a4e"; ctx.font = `900 ${Math.max(14, TW * 0.26)}px system-ui`; ctx.fillText("!", px, py - h - 18); }
         if (z.hp < ZZ.hp) { const w = TW * 0.5; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(px - w / 2, py - h - 2, w, 4); ctx.fillStyle = "#e0584c"; ctx.fillRect(px - w / 2, py - h - 2, w * z.hp / ZZ.hp, 4); }
       }

@@ -1,0 +1,3686 @@
+[
+  {
+    "id": "top-0-original",
+    "slot": "top",
+    "name": "Original",
+    "style": "Varsity / Bomber",
+    "values": {
+      "top": 0,
+      "topColor": 0,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-0-night-shift",
+    "slot": "top",
+    "name": "Night shift",
+    "style": "Varsity / Bomber",
+    "values": {
+      "top": 0,
+      "topColor": 1,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-0-brush-camo",
+    "slot": "top",
+    "name": "Brush camo",
+    "style": "Varsity / Bomber",
+    "values": {
+      "top": 0,
+      "topColor": 10,
+      "fabric": 1
+    }
+  },
+  {
+    "id": "top-0-cherry-check",
+    "slot": "top",
+    "name": "Cherry check",
+    "style": "Varsity / Bomber",
+    "values": {
+      "top": 0,
+      "topColor": 7,
+      "fabric": 2
+    }
+  },
+  {
+    "id": "top-0-sea-spray",
+    "slot": "top",
+    "name": "Sea spray",
+    "style": "Varsity / Bomber",
+    "values": {
+      "top": 0,
+      "topColor": 13,
+      "fabric": 3
+    }
+  },
+  {
+    "id": "top-0-speedway",
+    "slot": "top",
+    "name": "Speedway",
+    "style": "Varsity / Bomber",
+    "values": {
+      "top": 0,
+      "topColor": 15,
+      "fabric": 4
+    }
+  },
+  {
+    "id": "top-0-ash-fleck",
+    "slot": "top",
+    "name": "Ash fleck",
+    "style": "Varsity / Bomber",
+    "values": {
+      "top": 0,
+      "topColor": 2,
+      "fabric": 5
+    }
+  },
+  {
+    "id": "top-0-wildflower",
+    "slot": "top",
+    "name": "Wildflower",
+    "style": "Varsity / Bomber",
+    "values": {
+      "top": 0,
+      "topColor": 17,
+      "fabric": 7
+    }
+  },
+  {
+    "id": "legs-0-original",
+    "slot": "legs",
+    "name": "Original",
+    "style": "Cargos / Cuffed jeans",
+    "values": {
+      "legs": 0,
+      "legColor": 0,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-0-midnight",
+    "slot": "legs",
+    "name": "Midnight",
+    "style": "Cargos / Cuffed jeans",
+    "values": {
+      "legs": 0,
+      "legColor": 1,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-0-woodland",
+    "slot": "legs",
+    "name": "Woodland",
+    "style": "Cargos / Cuffed jeans",
+    "values": {
+      "legs": 0,
+      "legColor": 11,
+      "legFabric": 1
+    }
+  },
+  {
+    "id": "legs-0-tattersall",
+    "slot": "legs",
+    "name": "Tattersall",
+    "style": "Cargos / Cuffed jeans",
+    "values": {
+      "legs": 0,
+      "legColor": 5,
+      "legFabric": 2
+    }
+  },
+  {
+    "id": "legs-0-indigo",
+    "slot": "legs",
+    "name": "Indigo",
+    "style": "Cargos / Cuffed jeans",
+    "values": {
+      "legs": 0,
+      "legColor": 16,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-0-granite",
+    "slot": "legs",
+    "name": "Granite",
+    "style": "Cargos / Cuffed jeans",
+    "values": {
+      "legs": 0,
+      "legColor": 2,
+      "legFabric": 5
+    }
+  },
+  {
+    "id": "legs-0-honeycomb",
+    "slot": "legs",
+    "name": "Honeycomb",
+    "style": "Cargos / Cuffed jeans",
+    "values": {
+      "legs": 0,
+      "legColor": 15,
+      "legFabric": 6
+    }
+  },
+  {
+    "id": "legs-0-summer",
+    "slot": "legs",
+    "name": "Summer",
+    "style": "Cargos / Cuffed jeans",
+    "values": {
+      "legs": 0,
+      "legColor": 13,
+      "legFabric": 7
+    }
+  },
+  {
+    "id": "bag-1-original",
+    "slot": "bag",
+    "name": "Original",
+    "style": "Daypack",
+    "values": {
+      "bag": 1,
+      "bagColor": 0
+    }
+  },
+  {
+    "id": "bag-1-jet",
+    "slot": "bag",
+    "name": "Jet",
+    "style": "Daypack",
+    "values": {
+      "bag": 1,
+      "bagColor": 1
+    }
+  },
+  {
+    "id": "bag-1-clay",
+    "slot": "bag",
+    "name": "Clay",
+    "style": "Daypack",
+    "values": {
+      "bag": 1,
+      "bagColor": 6
+    }
+  },
+  {
+    "id": "bag-1-wine",
+    "slot": "bag",
+    "name": "Wine",
+    "style": "Daypack",
+    "values": {
+      "bag": 1,
+      "bagColor": 18
+    }
+  },
+  {
+    "id": "bag-1-amber",
+    "slot": "bag",
+    "name": "Amber",
+    "style": "Daypack",
+    "values": {
+      "bag": 1,
+      "bagColor": 9
+    }
+  },
+  {
+    "id": "bag-1-ranger",
+    "slot": "bag",
+    "name": "Ranger",
+    "style": "Daypack",
+    "values": {
+      "bag": 1,
+      "bagColor": 11
+    }
+  },
+  {
+    "id": "bag-1-ocean",
+    "slot": "bag",
+    "name": "Ocean",
+    "style": "Daypack",
+    "values": {
+      "bag": 1,
+      "bagColor": 13
+    }
+  },
+  {
+    "id": "bag-1-cobalt",
+    "slot": "bag",
+    "name": "Cobalt",
+    "style": "Daypack",
+    "values": {
+      "bag": 1,
+      "bagColor": 15
+    }
+  },
+  {
+    "id": "head-1-original",
+    "slot": "head",
+    "name": "Original",
+    "style": "Quiff / Bun",
+    "values": {
+      "head": 1,
+      "hairColor": 0
+    }
+  },
+  {
+    "id": "head-1-raven",
+    "slot": "head",
+    "name": "Raven",
+    "style": "Quiff / Bun",
+    "values": {
+      "head": 1,
+      "hairColor": 1
+    }
+  },
+  {
+    "id": "head-1-espresso",
+    "slot": "head",
+    "name": "Espresso",
+    "style": "Quiff / Bun",
+    "values": {
+      "head": 1,
+      "hairColor": 2
+    }
+  },
+  {
+    "id": "head-1-copper",
+    "slot": "head",
+    "name": "Copper",
+    "style": "Quiff / Bun",
+    "values": {
+      "head": 1,
+      "hairColor": 4
+    }
+  },
+  {
+    "id": "head-1-golden",
+    "slot": "head",
+    "name": "Golden",
+    "style": "Quiff / Bun",
+    "values": {
+      "head": 1,
+      "hairColor": 7
+    }
+  },
+  {
+    "id": "head-1-silver",
+    "slot": "head",
+    "name": "Silver",
+    "style": "Quiff / Bun",
+    "values": {
+      "head": 1,
+      "hairColor": 9
+    }
+  },
+  {
+    "id": "head-1-orchid",
+    "slot": "head",
+    "name": "Orchid",
+    "style": "Quiff / Bun",
+    "values": {
+      "head": 1,
+      "hairColor": 11
+    }
+  },
+  {
+    "id": "head-1-lagoon",
+    "slot": "head",
+    "name": "Lagoon",
+    "style": "Quiff / Bun",
+    "values": {
+      "head": 1,
+      "hairColor": 12
+    }
+  },
+  {
+    "id": "top-1-original",
+    "slot": "top",
+    "name": "Original",
+    "style": "Stripe tee",
+    "values": {
+      "top": 1,
+      "topColor": 0,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-1-night-shift",
+    "slot": "top",
+    "name": "Night shift",
+    "style": "Stripe tee",
+    "values": {
+      "top": 1,
+      "topColor": 1,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-1-brush-camo",
+    "slot": "top",
+    "name": "Brush camo",
+    "style": "Stripe tee",
+    "values": {
+      "top": 1,
+      "topColor": 10,
+      "fabric": 1
+    }
+  },
+  {
+    "id": "top-1-cherry-check",
+    "slot": "top",
+    "name": "Cherry check",
+    "style": "Stripe tee",
+    "values": {
+      "top": 1,
+      "topColor": 7,
+      "fabric": 2
+    }
+  },
+  {
+    "id": "top-1-sea-spray",
+    "slot": "top",
+    "name": "Sea spray",
+    "style": "Stripe tee",
+    "values": {
+      "top": 1,
+      "topColor": 13,
+      "fabric": 3
+    }
+  },
+  {
+    "id": "top-1-speedway",
+    "slot": "top",
+    "name": "Speedway",
+    "style": "Stripe tee",
+    "values": {
+      "top": 1,
+      "topColor": 15,
+      "fabric": 4
+    }
+  },
+  {
+    "id": "top-1-ash-fleck",
+    "slot": "top",
+    "name": "Ash fleck",
+    "style": "Stripe tee",
+    "values": {
+      "top": 1,
+      "topColor": 2,
+      "fabric": 5
+    }
+  },
+  {
+    "id": "top-1-wildflower",
+    "slot": "top",
+    "name": "Wildflower",
+    "style": "Stripe tee",
+    "values": {
+      "top": 1,
+      "topColor": 17,
+      "fabric": 7
+    }
+  },
+  {
+    "id": "legs-1-original",
+    "slot": "legs",
+    "name": "Original",
+    "style": "Cargo shorts",
+    "values": {
+      "legs": 1,
+      "legColor": 0,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-1-midnight",
+    "slot": "legs",
+    "name": "Midnight",
+    "style": "Cargo shorts",
+    "values": {
+      "legs": 1,
+      "legColor": 1,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-1-woodland",
+    "slot": "legs",
+    "name": "Woodland",
+    "style": "Cargo shorts",
+    "values": {
+      "legs": 1,
+      "legColor": 11,
+      "legFabric": 1
+    }
+  },
+  {
+    "id": "legs-1-tattersall",
+    "slot": "legs",
+    "name": "Tattersall",
+    "style": "Cargo shorts",
+    "values": {
+      "legs": 1,
+      "legColor": 5,
+      "legFabric": 2
+    }
+  },
+  {
+    "id": "legs-1-indigo",
+    "slot": "legs",
+    "name": "Indigo",
+    "style": "Cargo shorts",
+    "values": {
+      "legs": 1,
+      "legColor": 16,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-1-granite",
+    "slot": "legs",
+    "name": "Granite",
+    "style": "Cargo shorts",
+    "values": {
+      "legs": 1,
+      "legColor": 2,
+      "legFabric": 5
+    }
+  },
+  {
+    "id": "legs-1-honeycomb",
+    "slot": "legs",
+    "name": "Honeycomb",
+    "style": "Cargo shorts",
+    "values": {
+      "legs": 1,
+      "legColor": 15,
+      "legFabric": 6
+    }
+  },
+  {
+    "id": "legs-1-summer",
+    "slot": "legs",
+    "name": "Summer",
+    "style": "Cargo shorts",
+    "values": {
+      "legs": 1,
+      "legColor": 13,
+      "legFabric": 7
+    }
+  },
+  {
+    "id": "bag-2-original",
+    "slot": "bag",
+    "name": "Original",
+    "style": "Expedition pack",
+    "values": {
+      "bag": 2,
+      "bagColor": 0
+    }
+  },
+  {
+    "id": "bag-2-jet",
+    "slot": "bag",
+    "name": "Jet",
+    "style": "Expedition pack",
+    "values": {
+      "bag": 2,
+      "bagColor": 1
+    }
+  },
+  {
+    "id": "bag-2-clay",
+    "slot": "bag",
+    "name": "Clay",
+    "style": "Expedition pack",
+    "values": {
+      "bag": 2,
+      "bagColor": 6
+    }
+  },
+  {
+    "id": "bag-2-wine",
+    "slot": "bag",
+    "name": "Wine",
+    "style": "Expedition pack",
+    "values": {
+      "bag": 2,
+      "bagColor": 18
+    }
+  },
+  {
+    "id": "bag-2-amber",
+    "slot": "bag",
+    "name": "Amber",
+    "style": "Expedition pack",
+    "values": {
+      "bag": 2,
+      "bagColor": 9
+    }
+  },
+  {
+    "id": "bag-2-ranger",
+    "slot": "bag",
+    "name": "Ranger",
+    "style": "Expedition pack",
+    "values": {
+      "bag": 2,
+      "bagColor": 11
+    }
+  },
+  {
+    "id": "bag-2-ocean",
+    "slot": "bag",
+    "name": "Ocean",
+    "style": "Expedition pack",
+    "values": {
+      "bag": 2,
+      "bagColor": 13
+    }
+  },
+  {
+    "id": "bag-2-cobalt",
+    "slot": "bag",
+    "name": "Cobalt",
+    "style": "Expedition pack",
+    "values": {
+      "bag": 2,
+      "bagColor": 15
+    }
+  },
+  {
+    "id": "head-2-original",
+    "slot": "head",
+    "name": "Original",
+    "style": "Curls / Ponytail",
+    "values": {
+      "head": 2,
+      "hairColor": 0
+    }
+  },
+  {
+    "id": "head-2-raven",
+    "slot": "head",
+    "name": "Raven",
+    "style": "Curls / Ponytail",
+    "values": {
+      "head": 2,
+      "hairColor": 1
+    }
+  },
+  {
+    "id": "head-2-espresso",
+    "slot": "head",
+    "name": "Espresso",
+    "style": "Curls / Ponytail",
+    "values": {
+      "head": 2,
+      "hairColor": 2
+    }
+  },
+  {
+    "id": "head-2-copper",
+    "slot": "head",
+    "name": "Copper",
+    "style": "Curls / Ponytail",
+    "values": {
+      "head": 2,
+      "hairColor": 4
+    }
+  },
+  {
+    "id": "head-2-golden",
+    "slot": "head",
+    "name": "Golden",
+    "style": "Curls / Ponytail",
+    "values": {
+      "head": 2,
+      "hairColor": 7
+    }
+  },
+  {
+    "id": "head-2-silver",
+    "slot": "head",
+    "name": "Silver",
+    "style": "Curls / Ponytail",
+    "values": {
+      "head": 2,
+      "hairColor": 9
+    }
+  },
+  {
+    "id": "head-2-orchid",
+    "slot": "head",
+    "name": "Orchid",
+    "style": "Curls / Ponytail",
+    "values": {
+      "head": 2,
+      "hairColor": 11
+    }
+  },
+  {
+    "id": "head-2-lagoon",
+    "slot": "head",
+    "name": "Lagoon",
+    "style": "Curls / Ponytail",
+    "values": {
+      "head": 2,
+      "hairColor": 12
+    }
+  },
+  {
+    "id": "top-2-original",
+    "slot": "top",
+    "name": "Original",
+    "style": "Hoodie",
+    "values": {
+      "top": 2,
+      "topColor": 0,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-2-night-shift",
+    "slot": "top",
+    "name": "Night shift",
+    "style": "Hoodie",
+    "values": {
+      "top": 2,
+      "topColor": 1,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-2-brush-camo",
+    "slot": "top",
+    "name": "Brush camo",
+    "style": "Hoodie",
+    "values": {
+      "top": 2,
+      "topColor": 10,
+      "fabric": 1
+    }
+  },
+  {
+    "id": "top-2-cherry-check",
+    "slot": "top",
+    "name": "Cherry check",
+    "style": "Hoodie",
+    "values": {
+      "top": 2,
+      "topColor": 7,
+      "fabric": 2
+    }
+  },
+  {
+    "id": "top-2-sea-spray",
+    "slot": "top",
+    "name": "Sea spray",
+    "style": "Hoodie",
+    "values": {
+      "top": 2,
+      "topColor": 13,
+      "fabric": 3
+    }
+  },
+  {
+    "id": "top-2-speedway",
+    "slot": "top",
+    "name": "Speedway",
+    "style": "Hoodie",
+    "values": {
+      "top": 2,
+      "topColor": 15,
+      "fabric": 4
+    }
+  },
+  {
+    "id": "top-2-ash-fleck",
+    "slot": "top",
+    "name": "Ash fleck",
+    "style": "Hoodie",
+    "values": {
+      "top": 2,
+      "topColor": 2,
+      "fabric": 5
+    }
+  },
+  {
+    "id": "top-2-wildflower",
+    "slot": "top",
+    "name": "Wildflower",
+    "style": "Hoodie",
+    "values": {
+      "top": 2,
+      "topColor": 17,
+      "fabric": 7
+    }
+  },
+  {
+    "id": "legs-2-original",
+    "slot": "legs",
+    "name": "Original",
+    "style": "Track pants",
+    "values": {
+      "legs": 2,
+      "legColor": 0,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-2-midnight",
+    "slot": "legs",
+    "name": "Midnight",
+    "style": "Track pants",
+    "values": {
+      "legs": 2,
+      "legColor": 1,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-2-woodland",
+    "slot": "legs",
+    "name": "Woodland",
+    "style": "Track pants",
+    "values": {
+      "legs": 2,
+      "legColor": 11,
+      "legFabric": 1
+    }
+  },
+  {
+    "id": "legs-2-tattersall",
+    "slot": "legs",
+    "name": "Tattersall",
+    "style": "Track pants",
+    "values": {
+      "legs": 2,
+      "legColor": 5,
+      "legFabric": 2
+    }
+  },
+  {
+    "id": "legs-2-indigo",
+    "slot": "legs",
+    "name": "Indigo",
+    "style": "Track pants",
+    "values": {
+      "legs": 2,
+      "legColor": 16,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-2-granite",
+    "slot": "legs",
+    "name": "Granite",
+    "style": "Track pants",
+    "values": {
+      "legs": 2,
+      "legColor": 2,
+      "legFabric": 5
+    }
+  },
+  {
+    "id": "legs-2-honeycomb",
+    "slot": "legs",
+    "name": "Honeycomb",
+    "style": "Track pants",
+    "values": {
+      "legs": 2,
+      "legColor": 15,
+      "legFabric": 6
+    }
+  },
+  {
+    "id": "legs-2-summer",
+    "slot": "legs",
+    "name": "Summer",
+    "style": "Track pants",
+    "values": {
+      "legs": 2,
+      "legColor": 13,
+      "legFabric": 7
+    }
+  },
+  {
+    "id": "bag-3-original",
+    "slot": "bag",
+    "name": "Original",
+    "style": "Crossbody",
+    "values": {
+      "bag": 3,
+      "bagColor": 0
+    }
+  },
+  {
+    "id": "bag-3-jet",
+    "slot": "bag",
+    "name": "Jet",
+    "style": "Crossbody",
+    "values": {
+      "bag": 3,
+      "bagColor": 1
+    }
+  },
+  {
+    "id": "bag-3-clay",
+    "slot": "bag",
+    "name": "Clay",
+    "style": "Crossbody",
+    "values": {
+      "bag": 3,
+      "bagColor": 6
+    }
+  },
+  {
+    "id": "bag-3-wine",
+    "slot": "bag",
+    "name": "Wine",
+    "style": "Crossbody",
+    "values": {
+      "bag": 3,
+      "bagColor": 18
+    }
+  },
+  {
+    "id": "bag-3-amber",
+    "slot": "bag",
+    "name": "Amber",
+    "style": "Crossbody",
+    "values": {
+      "bag": 3,
+      "bagColor": 9
+    }
+  },
+  {
+    "id": "bag-3-ranger",
+    "slot": "bag",
+    "name": "Ranger",
+    "style": "Crossbody",
+    "values": {
+      "bag": 3,
+      "bagColor": 11
+    }
+  },
+  {
+    "id": "bag-3-ocean",
+    "slot": "bag",
+    "name": "Ocean",
+    "style": "Crossbody",
+    "values": {
+      "bag": 3,
+      "bagColor": 13
+    }
+  },
+  {
+    "id": "bag-3-cobalt",
+    "slot": "bag",
+    "name": "Cobalt",
+    "style": "Crossbody",
+    "values": {
+      "bag": 3,
+      "bagColor": 15
+    }
+  },
+  {
+    "id": "top-3-original",
+    "slot": "top",
+    "name": "Original",
+    "style": "Flannel",
+    "values": {
+      "top": 3,
+      "topColor": 0,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-3-night-shift",
+    "slot": "top",
+    "name": "Night shift",
+    "style": "Flannel",
+    "values": {
+      "top": 3,
+      "topColor": 1,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-3-brush-camo",
+    "slot": "top",
+    "name": "Brush camo",
+    "style": "Flannel",
+    "values": {
+      "top": 3,
+      "topColor": 10,
+      "fabric": 1
+    }
+  },
+  {
+    "id": "top-3-cherry-check",
+    "slot": "top",
+    "name": "Cherry check",
+    "style": "Flannel",
+    "values": {
+      "top": 3,
+      "topColor": 7,
+      "fabric": 2
+    }
+  },
+  {
+    "id": "top-3-sea-spray",
+    "slot": "top",
+    "name": "Sea spray",
+    "style": "Flannel",
+    "values": {
+      "top": 3,
+      "topColor": 13,
+      "fabric": 3
+    }
+  },
+  {
+    "id": "top-3-speedway",
+    "slot": "top",
+    "name": "Speedway",
+    "style": "Flannel",
+    "values": {
+      "top": 3,
+      "topColor": 15,
+      "fabric": 4
+    }
+  },
+  {
+    "id": "top-3-ash-fleck",
+    "slot": "top",
+    "name": "Ash fleck",
+    "style": "Flannel",
+    "values": {
+      "top": 3,
+      "topColor": 2,
+      "fabric": 5
+    }
+  },
+  {
+    "id": "top-3-wildflower",
+    "slot": "top",
+    "name": "Wildflower",
+    "style": "Flannel",
+    "values": {
+      "top": 3,
+      "topColor": 17,
+      "fabric": 7
+    }
+  },
+  {
+    "id": "legs-3-original",
+    "slot": "legs",
+    "name": "Original",
+    "style": "Denim and boots",
+    "values": {
+      "legs": 3,
+      "legColor": 0,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-3-midnight",
+    "slot": "legs",
+    "name": "Midnight",
+    "style": "Denim and boots",
+    "values": {
+      "legs": 3,
+      "legColor": 1,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-3-woodland",
+    "slot": "legs",
+    "name": "Woodland",
+    "style": "Denim and boots",
+    "values": {
+      "legs": 3,
+      "legColor": 11,
+      "legFabric": 1
+    }
+  },
+  {
+    "id": "legs-3-tattersall",
+    "slot": "legs",
+    "name": "Tattersall",
+    "style": "Denim and boots",
+    "values": {
+      "legs": 3,
+      "legColor": 5,
+      "legFabric": 2
+    }
+  },
+  {
+    "id": "legs-3-indigo",
+    "slot": "legs",
+    "name": "Indigo",
+    "style": "Denim and boots",
+    "values": {
+      "legs": 3,
+      "legColor": 16,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-3-granite",
+    "slot": "legs",
+    "name": "Granite",
+    "style": "Denim and boots",
+    "values": {
+      "legs": 3,
+      "legColor": 2,
+      "legFabric": 5
+    }
+  },
+  {
+    "id": "legs-3-honeycomb",
+    "slot": "legs",
+    "name": "Honeycomb",
+    "style": "Denim and boots",
+    "values": {
+      "legs": 3,
+      "legColor": 15,
+      "legFabric": 6
+    }
+  },
+  {
+    "id": "legs-3-summer",
+    "slot": "legs",
+    "name": "Summer",
+    "style": "Denim and boots",
+    "values": {
+      "legs": 3,
+      "legColor": 13,
+      "legFabric": 7
+    }
+  },
+  {
+    "id": "bag-4-original",
+    "slot": "bag",
+    "name": "Original",
+    "style": "Sling",
+    "values": {
+      "bag": 4,
+      "bagColor": 0
+    }
+  },
+  {
+    "id": "bag-4-jet",
+    "slot": "bag",
+    "name": "Jet",
+    "style": "Sling",
+    "values": {
+      "bag": 4,
+      "bagColor": 1
+    }
+  },
+  {
+    "id": "bag-4-clay",
+    "slot": "bag",
+    "name": "Clay",
+    "style": "Sling",
+    "values": {
+      "bag": 4,
+      "bagColor": 6
+    }
+  },
+  {
+    "id": "bag-4-wine",
+    "slot": "bag",
+    "name": "Wine",
+    "style": "Sling",
+    "values": {
+      "bag": 4,
+      "bagColor": 18
+    }
+  },
+  {
+    "id": "bag-4-amber",
+    "slot": "bag",
+    "name": "Amber",
+    "style": "Sling",
+    "values": {
+      "bag": 4,
+      "bagColor": 9
+    }
+  },
+  {
+    "id": "bag-4-ranger",
+    "slot": "bag",
+    "name": "Ranger",
+    "style": "Sling",
+    "values": {
+      "bag": 4,
+      "bagColor": 11
+    }
+  },
+  {
+    "id": "bag-4-ocean",
+    "slot": "bag",
+    "name": "Ocean",
+    "style": "Sling",
+    "values": {
+      "bag": 4,
+      "bagColor": 13
+    }
+  },
+  {
+    "id": "bag-4-cobalt",
+    "slot": "bag",
+    "name": "Cobalt",
+    "style": "Sling",
+    "values": {
+      "bag": 4,
+      "bagColor": 15
+    }
+  },
+  {
+    "id": "head-4-original",
+    "slot": "head",
+    "name": "Original",
+    "style": "Undercut / Pixie",
+    "values": {
+      "head": 4,
+      "hairColor": 0
+    }
+  },
+  {
+    "id": "head-4-raven",
+    "slot": "head",
+    "name": "Raven",
+    "style": "Undercut / Pixie",
+    "values": {
+      "head": 4,
+      "hairColor": 1
+    }
+  },
+  {
+    "id": "head-4-espresso",
+    "slot": "head",
+    "name": "Espresso",
+    "style": "Undercut / Pixie",
+    "values": {
+      "head": 4,
+      "hairColor": 2
+    }
+  },
+  {
+    "id": "head-4-copper",
+    "slot": "head",
+    "name": "Copper",
+    "style": "Undercut / Pixie",
+    "values": {
+      "head": 4,
+      "hairColor": 4
+    }
+  },
+  {
+    "id": "head-4-golden",
+    "slot": "head",
+    "name": "Golden",
+    "style": "Undercut / Pixie",
+    "values": {
+      "head": 4,
+      "hairColor": 7
+    }
+  },
+  {
+    "id": "head-4-silver",
+    "slot": "head",
+    "name": "Silver",
+    "style": "Undercut / Pixie",
+    "values": {
+      "head": 4,
+      "hairColor": 9
+    }
+  },
+  {
+    "id": "head-4-orchid",
+    "slot": "head",
+    "name": "Orchid",
+    "style": "Undercut / Pixie",
+    "values": {
+      "head": 4,
+      "hairColor": 11
+    }
+  },
+  {
+    "id": "head-4-lagoon",
+    "slot": "head",
+    "name": "Lagoon",
+    "style": "Undercut / Pixie",
+    "values": {
+      "head": 4,
+      "hairColor": 12
+    }
+  },
+  {
+    "id": "top-4-original",
+    "slot": "top",
+    "name": "Original",
+    "style": "Biker jacket",
+    "values": {
+      "top": 4,
+      "topColor": 0,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-4-night-shift",
+    "slot": "top",
+    "name": "Night shift",
+    "style": "Biker jacket",
+    "values": {
+      "top": 4,
+      "topColor": 1,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-4-brush-camo",
+    "slot": "top",
+    "name": "Brush camo",
+    "style": "Biker jacket",
+    "values": {
+      "top": 4,
+      "topColor": 10,
+      "fabric": 1
+    }
+  },
+  {
+    "id": "top-4-cherry-check",
+    "slot": "top",
+    "name": "Cherry check",
+    "style": "Biker jacket",
+    "values": {
+      "top": 4,
+      "topColor": 7,
+      "fabric": 2
+    }
+  },
+  {
+    "id": "top-4-sea-spray",
+    "slot": "top",
+    "name": "Sea spray",
+    "style": "Biker jacket",
+    "values": {
+      "top": 4,
+      "topColor": 13,
+      "fabric": 3
+    }
+  },
+  {
+    "id": "top-4-speedway",
+    "slot": "top",
+    "name": "Speedway",
+    "style": "Biker jacket",
+    "values": {
+      "top": 4,
+      "topColor": 15,
+      "fabric": 4
+    }
+  },
+  {
+    "id": "top-4-ash-fleck",
+    "slot": "top",
+    "name": "Ash fleck",
+    "style": "Biker jacket",
+    "values": {
+      "top": 4,
+      "topColor": 2,
+      "fabric": 5
+    }
+  },
+  {
+    "id": "top-4-wildflower",
+    "slot": "top",
+    "name": "Wildflower",
+    "style": "Biker jacket",
+    "values": {
+      "top": 4,
+      "topColor": 17,
+      "fabric": 7
+    }
+  },
+  {
+    "id": "legs-4-original",
+    "slot": "legs",
+    "name": "Original",
+    "style": "Ripped jeans",
+    "values": {
+      "legs": 4,
+      "legColor": 0,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-4-midnight",
+    "slot": "legs",
+    "name": "Midnight",
+    "style": "Ripped jeans",
+    "values": {
+      "legs": 4,
+      "legColor": 1,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-4-woodland",
+    "slot": "legs",
+    "name": "Woodland",
+    "style": "Ripped jeans",
+    "values": {
+      "legs": 4,
+      "legColor": 11,
+      "legFabric": 1
+    }
+  },
+  {
+    "id": "legs-4-tattersall",
+    "slot": "legs",
+    "name": "Tattersall",
+    "style": "Ripped jeans",
+    "values": {
+      "legs": 4,
+      "legColor": 5,
+      "legFabric": 2
+    }
+  },
+  {
+    "id": "legs-4-indigo",
+    "slot": "legs",
+    "name": "Indigo",
+    "style": "Ripped jeans",
+    "values": {
+      "legs": 4,
+      "legColor": 16,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-4-granite",
+    "slot": "legs",
+    "name": "Granite",
+    "style": "Ripped jeans",
+    "values": {
+      "legs": 4,
+      "legColor": 2,
+      "legFabric": 5
+    }
+  },
+  {
+    "id": "legs-4-honeycomb",
+    "slot": "legs",
+    "name": "Honeycomb",
+    "style": "Ripped jeans",
+    "values": {
+      "legs": 4,
+      "legColor": 15,
+      "legFabric": 6
+    }
+  },
+  {
+    "id": "legs-4-summer",
+    "slot": "legs",
+    "name": "Summer",
+    "style": "Ripped jeans",
+    "values": {
+      "legs": 4,
+      "legColor": 13,
+      "legFabric": 7
+    }
+  },
+  {
+    "id": "bag-5-original",
+    "slot": "bag",
+    "name": "Original",
+    "style": "Tactical pack",
+    "values": {
+      "bag": 5,
+      "bagColor": 0
+    }
+  },
+  {
+    "id": "bag-5-jet",
+    "slot": "bag",
+    "name": "Jet",
+    "style": "Tactical pack",
+    "values": {
+      "bag": 5,
+      "bagColor": 1
+    }
+  },
+  {
+    "id": "bag-5-clay",
+    "slot": "bag",
+    "name": "Clay",
+    "style": "Tactical pack",
+    "values": {
+      "bag": 5,
+      "bagColor": 6
+    }
+  },
+  {
+    "id": "bag-5-wine",
+    "slot": "bag",
+    "name": "Wine",
+    "style": "Tactical pack",
+    "values": {
+      "bag": 5,
+      "bagColor": 18
+    }
+  },
+  {
+    "id": "bag-5-amber",
+    "slot": "bag",
+    "name": "Amber",
+    "style": "Tactical pack",
+    "values": {
+      "bag": 5,
+      "bagColor": 9
+    }
+  },
+  {
+    "id": "bag-5-ranger",
+    "slot": "bag",
+    "name": "Ranger",
+    "style": "Tactical pack",
+    "values": {
+      "bag": 5,
+      "bagColor": 11
+    }
+  },
+  {
+    "id": "bag-5-ocean",
+    "slot": "bag",
+    "name": "Ocean",
+    "style": "Tactical pack",
+    "values": {
+      "bag": 5,
+      "bagColor": 13
+    }
+  },
+  {
+    "id": "bag-5-cobalt",
+    "slot": "bag",
+    "name": "Cobalt",
+    "style": "Tactical pack",
+    "values": {
+      "bag": 5,
+      "bagColor": 15
+    }
+  },
+  {
+    "id": "head-5-original",
+    "slot": "head",
+    "name": "Original",
+    "style": "Spikes / Double buns",
+    "values": {
+      "head": 5,
+      "hairColor": 0
+    }
+  },
+  {
+    "id": "head-5-raven",
+    "slot": "head",
+    "name": "Raven",
+    "style": "Spikes / Double buns",
+    "values": {
+      "head": 5,
+      "hairColor": 1
+    }
+  },
+  {
+    "id": "head-5-espresso",
+    "slot": "head",
+    "name": "Espresso",
+    "style": "Spikes / Double buns",
+    "values": {
+      "head": 5,
+      "hairColor": 2
+    }
+  },
+  {
+    "id": "head-5-copper",
+    "slot": "head",
+    "name": "Copper",
+    "style": "Spikes / Double buns",
+    "values": {
+      "head": 5,
+      "hairColor": 4
+    }
+  },
+  {
+    "id": "head-5-golden",
+    "slot": "head",
+    "name": "Golden",
+    "style": "Spikes / Double buns",
+    "values": {
+      "head": 5,
+      "hairColor": 7
+    }
+  },
+  {
+    "id": "head-5-silver",
+    "slot": "head",
+    "name": "Silver",
+    "style": "Spikes / Double buns",
+    "values": {
+      "head": 5,
+      "hairColor": 9
+    }
+  },
+  {
+    "id": "head-5-orchid",
+    "slot": "head",
+    "name": "Orchid",
+    "style": "Spikes / Double buns",
+    "values": {
+      "head": 5,
+      "hairColor": 11
+    }
+  },
+  {
+    "id": "head-5-lagoon",
+    "slot": "head",
+    "name": "Lagoon",
+    "style": "Spikes / Double buns",
+    "values": {
+      "head": 5,
+      "hairColor": 12
+    }
+  },
+  {
+    "id": "top-5-original",
+    "slot": "top",
+    "name": "Original",
+    "style": "Basketball jersey",
+    "values": {
+      "top": 5,
+      "topColor": 0,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-5-night-shift",
+    "slot": "top",
+    "name": "Night shift",
+    "style": "Basketball jersey",
+    "values": {
+      "top": 5,
+      "topColor": 1,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-5-brush-camo",
+    "slot": "top",
+    "name": "Brush camo",
+    "style": "Basketball jersey",
+    "values": {
+      "top": 5,
+      "topColor": 10,
+      "fabric": 1
+    }
+  },
+  {
+    "id": "top-5-cherry-check",
+    "slot": "top",
+    "name": "Cherry check",
+    "style": "Basketball jersey",
+    "values": {
+      "top": 5,
+      "topColor": 7,
+      "fabric": 2
+    }
+  },
+  {
+    "id": "top-5-sea-spray",
+    "slot": "top",
+    "name": "Sea spray",
+    "style": "Basketball jersey",
+    "values": {
+      "top": 5,
+      "topColor": 13,
+      "fabric": 3
+    }
+  },
+  {
+    "id": "top-5-speedway",
+    "slot": "top",
+    "name": "Speedway",
+    "style": "Basketball jersey",
+    "values": {
+      "top": 5,
+      "topColor": 15,
+      "fabric": 4
+    }
+  },
+  {
+    "id": "top-5-ash-fleck",
+    "slot": "top",
+    "name": "Ash fleck",
+    "style": "Basketball jersey",
+    "values": {
+      "top": 5,
+      "topColor": 2,
+      "fabric": 5
+    }
+  },
+  {
+    "id": "top-5-wildflower",
+    "slot": "top",
+    "name": "Wildflower",
+    "style": "Basketball jersey",
+    "values": {
+      "top": 5,
+      "topColor": 17,
+      "fabric": 7
+    }
+  },
+  {
+    "id": "legs-5-original",
+    "slot": "legs",
+    "name": "Original",
+    "style": "Basketball shorts",
+    "values": {
+      "legs": 5,
+      "legColor": 0,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-5-midnight",
+    "slot": "legs",
+    "name": "Midnight",
+    "style": "Basketball shorts",
+    "values": {
+      "legs": 5,
+      "legColor": 1,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-5-woodland",
+    "slot": "legs",
+    "name": "Woodland",
+    "style": "Basketball shorts",
+    "values": {
+      "legs": 5,
+      "legColor": 11,
+      "legFabric": 1
+    }
+  },
+  {
+    "id": "legs-5-tattersall",
+    "slot": "legs",
+    "name": "Tattersall",
+    "style": "Basketball shorts",
+    "values": {
+      "legs": 5,
+      "legColor": 5,
+      "legFabric": 2
+    }
+  },
+  {
+    "id": "legs-5-indigo",
+    "slot": "legs",
+    "name": "Indigo",
+    "style": "Basketball shorts",
+    "values": {
+      "legs": 5,
+      "legColor": 16,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-5-granite",
+    "slot": "legs",
+    "name": "Granite",
+    "style": "Basketball shorts",
+    "values": {
+      "legs": 5,
+      "legColor": 2,
+      "legFabric": 5
+    }
+  },
+  {
+    "id": "legs-5-honeycomb",
+    "slot": "legs",
+    "name": "Honeycomb",
+    "style": "Basketball shorts",
+    "values": {
+      "legs": 5,
+      "legColor": 15,
+      "legFabric": 6
+    }
+  },
+  {
+    "id": "legs-5-summer",
+    "slot": "legs",
+    "name": "Summer",
+    "style": "Basketball shorts",
+    "values": {
+      "legs": 5,
+      "legColor": 13,
+      "legFabric": 7
+    }
+  },
+  {
+    "id": "bag-6-original",
+    "slot": "bag",
+    "name": "Original",
+    "style": "Medical pack",
+    "values": {
+      "bag": 6,
+      "bagColor": 0
+    }
+  },
+  {
+    "id": "bag-6-jet",
+    "slot": "bag",
+    "name": "Jet",
+    "style": "Medical pack",
+    "values": {
+      "bag": 6,
+      "bagColor": 1
+    }
+  },
+  {
+    "id": "bag-6-clay",
+    "slot": "bag",
+    "name": "Clay",
+    "style": "Medical pack",
+    "values": {
+      "bag": 6,
+      "bagColor": 6
+    }
+  },
+  {
+    "id": "bag-6-wine",
+    "slot": "bag",
+    "name": "Wine",
+    "style": "Medical pack",
+    "values": {
+      "bag": 6,
+      "bagColor": 18
+    }
+  },
+  {
+    "id": "bag-6-amber",
+    "slot": "bag",
+    "name": "Amber",
+    "style": "Medical pack",
+    "values": {
+      "bag": 6,
+      "bagColor": 9
+    }
+  },
+  {
+    "id": "bag-6-ranger",
+    "slot": "bag",
+    "name": "Ranger",
+    "style": "Medical pack",
+    "values": {
+      "bag": 6,
+      "bagColor": 11
+    }
+  },
+  {
+    "id": "bag-6-ocean",
+    "slot": "bag",
+    "name": "Ocean",
+    "style": "Medical pack",
+    "values": {
+      "bag": 6,
+      "bagColor": 13
+    }
+  },
+  {
+    "id": "bag-6-cobalt",
+    "slot": "bag",
+    "name": "Cobalt",
+    "style": "Medical pack",
+    "values": {
+      "bag": 6,
+      "bagColor": 15
+    }
+  },
+  {
+    "id": "top-6-original",
+    "slot": "top",
+    "name": "Original",
+    "style": "Tactical vest",
+    "values": {
+      "top": 6,
+      "topColor": 0,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-6-night-shift",
+    "slot": "top",
+    "name": "Night shift",
+    "style": "Tactical vest",
+    "values": {
+      "top": 6,
+      "topColor": 1,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-6-brush-camo",
+    "slot": "top",
+    "name": "Brush camo",
+    "style": "Tactical vest",
+    "values": {
+      "top": 6,
+      "topColor": 10,
+      "fabric": 1
+    }
+  },
+  {
+    "id": "top-6-cherry-check",
+    "slot": "top",
+    "name": "Cherry check",
+    "style": "Tactical vest",
+    "values": {
+      "top": 6,
+      "topColor": 7,
+      "fabric": 2
+    }
+  },
+  {
+    "id": "top-6-sea-spray",
+    "slot": "top",
+    "name": "Sea spray",
+    "style": "Tactical vest",
+    "values": {
+      "top": 6,
+      "topColor": 13,
+      "fabric": 3
+    }
+  },
+  {
+    "id": "top-6-speedway",
+    "slot": "top",
+    "name": "Speedway",
+    "style": "Tactical vest",
+    "values": {
+      "top": 6,
+      "topColor": 15,
+      "fabric": 4
+    }
+  },
+  {
+    "id": "top-6-ash-fleck",
+    "slot": "top",
+    "name": "Ash fleck",
+    "style": "Tactical vest",
+    "values": {
+      "top": 6,
+      "topColor": 2,
+      "fabric": 5
+    }
+  },
+  {
+    "id": "top-6-wildflower",
+    "slot": "top",
+    "name": "Wildflower",
+    "style": "Tactical vest",
+    "values": {
+      "top": 6,
+      "topColor": 17,
+      "fabric": 7
+    }
+  },
+  {
+    "id": "legs-6-original",
+    "slot": "legs",
+    "name": "Original",
+    "style": "Field trousers",
+    "values": {
+      "legs": 6,
+      "legColor": 0,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-6-midnight",
+    "slot": "legs",
+    "name": "Midnight",
+    "style": "Field trousers",
+    "values": {
+      "legs": 6,
+      "legColor": 1,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-6-woodland",
+    "slot": "legs",
+    "name": "Woodland",
+    "style": "Field trousers",
+    "values": {
+      "legs": 6,
+      "legColor": 11,
+      "legFabric": 1
+    }
+  },
+  {
+    "id": "legs-6-tattersall",
+    "slot": "legs",
+    "name": "Tattersall",
+    "style": "Field trousers",
+    "values": {
+      "legs": 6,
+      "legColor": 5,
+      "legFabric": 2
+    }
+  },
+  {
+    "id": "legs-6-indigo",
+    "slot": "legs",
+    "name": "Indigo",
+    "style": "Field trousers",
+    "values": {
+      "legs": 6,
+      "legColor": 16,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-6-granite",
+    "slot": "legs",
+    "name": "Granite",
+    "style": "Field trousers",
+    "values": {
+      "legs": 6,
+      "legColor": 2,
+      "legFabric": 5
+    }
+  },
+  {
+    "id": "legs-6-honeycomb",
+    "slot": "legs",
+    "name": "Honeycomb",
+    "style": "Field trousers",
+    "values": {
+      "legs": 6,
+      "legColor": 15,
+      "legFabric": 6
+    }
+  },
+  {
+    "id": "legs-6-summer",
+    "slot": "legs",
+    "name": "Summer",
+    "style": "Field trousers",
+    "values": {
+      "legs": 6,
+      "legColor": 13,
+      "legFabric": 7
+    }
+  },
+  {
+    "id": "bag-7-original",
+    "slot": "bag",
+    "name": "Original",
+    "style": "Gym duffel",
+    "values": {
+      "bag": 7,
+      "bagColor": 0
+    }
+  },
+  {
+    "id": "bag-7-jet",
+    "slot": "bag",
+    "name": "Jet",
+    "style": "Gym duffel",
+    "values": {
+      "bag": 7,
+      "bagColor": 1
+    }
+  },
+  {
+    "id": "bag-7-clay",
+    "slot": "bag",
+    "name": "Clay",
+    "style": "Gym duffel",
+    "values": {
+      "bag": 7,
+      "bagColor": 6
+    }
+  },
+  {
+    "id": "bag-7-wine",
+    "slot": "bag",
+    "name": "Wine",
+    "style": "Gym duffel",
+    "values": {
+      "bag": 7,
+      "bagColor": 18
+    }
+  },
+  {
+    "id": "bag-7-amber",
+    "slot": "bag",
+    "name": "Amber",
+    "style": "Gym duffel",
+    "values": {
+      "bag": 7,
+      "bagColor": 9
+    }
+  },
+  {
+    "id": "bag-7-ranger",
+    "slot": "bag",
+    "name": "Ranger",
+    "style": "Gym duffel",
+    "values": {
+      "bag": 7,
+      "bagColor": 11
+    }
+  },
+  {
+    "id": "bag-7-ocean",
+    "slot": "bag",
+    "name": "Ocean",
+    "style": "Gym duffel",
+    "values": {
+      "bag": 7,
+      "bagColor": 13
+    }
+  },
+  {
+    "id": "bag-7-cobalt",
+    "slot": "bag",
+    "name": "Cobalt",
+    "style": "Gym duffel",
+    "values": {
+      "bag": 7,
+      "bagColor": 15
+    }
+  },
+  {
+    "id": "top-7-original",
+    "slot": "top",
+    "name": "Original",
+    "style": "Work jacket",
+    "values": {
+      "top": 7,
+      "topColor": 0,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-7-night-shift",
+    "slot": "top",
+    "name": "Night shift",
+    "style": "Work jacket",
+    "values": {
+      "top": 7,
+      "topColor": 1,
+      "fabric": 0
+    }
+  },
+  {
+    "id": "top-7-brush-camo",
+    "slot": "top",
+    "name": "Brush camo",
+    "style": "Work jacket",
+    "values": {
+      "top": 7,
+      "topColor": 10,
+      "fabric": 1
+    }
+  },
+  {
+    "id": "top-7-cherry-check",
+    "slot": "top",
+    "name": "Cherry check",
+    "style": "Work jacket",
+    "values": {
+      "top": 7,
+      "topColor": 7,
+      "fabric": 2
+    }
+  },
+  {
+    "id": "top-7-sea-spray",
+    "slot": "top",
+    "name": "Sea spray",
+    "style": "Work jacket",
+    "values": {
+      "top": 7,
+      "topColor": 13,
+      "fabric": 3
+    }
+  },
+  {
+    "id": "top-7-speedway",
+    "slot": "top",
+    "name": "Speedway",
+    "style": "Work jacket",
+    "values": {
+      "top": 7,
+      "topColor": 15,
+      "fabric": 4
+    }
+  },
+  {
+    "id": "top-7-ash-fleck",
+    "slot": "top",
+    "name": "Ash fleck",
+    "style": "Work jacket",
+    "values": {
+      "top": 7,
+      "topColor": 2,
+      "fabric": 5
+    }
+  },
+  {
+    "id": "top-7-wildflower",
+    "slot": "top",
+    "name": "Wildflower",
+    "style": "Work jacket",
+    "values": {
+      "top": 7,
+      "topColor": 17,
+      "fabric": 7
+    }
+  },
+  {
+    "id": "legs-7-original",
+    "slot": "legs",
+    "name": "Original",
+    "style": "Utility pants",
+    "values": {
+      "legs": 7,
+      "legColor": 0,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-7-midnight",
+    "slot": "legs",
+    "name": "Midnight",
+    "style": "Utility pants",
+    "values": {
+      "legs": 7,
+      "legColor": 1,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-7-woodland",
+    "slot": "legs",
+    "name": "Woodland",
+    "style": "Utility pants",
+    "values": {
+      "legs": 7,
+      "legColor": 11,
+      "legFabric": 1
+    }
+  },
+  {
+    "id": "legs-7-tattersall",
+    "slot": "legs",
+    "name": "Tattersall",
+    "style": "Utility pants",
+    "values": {
+      "legs": 7,
+      "legColor": 5,
+      "legFabric": 2
+    }
+  },
+  {
+    "id": "legs-7-indigo",
+    "slot": "legs",
+    "name": "Indigo",
+    "style": "Utility pants",
+    "values": {
+      "legs": 7,
+      "legColor": 16,
+      "legFabric": 0
+    }
+  },
+  {
+    "id": "legs-7-granite",
+    "slot": "legs",
+    "name": "Granite",
+    "style": "Utility pants",
+    "values": {
+      "legs": 7,
+      "legColor": 2,
+      "legFabric": 5
+    }
+  },
+  {
+    "id": "legs-7-honeycomb",
+    "slot": "legs",
+    "name": "Honeycomb",
+    "style": "Utility pants",
+    "values": {
+      "legs": 7,
+      "legColor": 15,
+      "legFabric": 6
+    }
+  },
+  {
+    "id": "legs-7-summer",
+    "slot": "legs",
+    "name": "Summer",
+    "style": "Utility pants",
+    "values": {
+      "legs": 7,
+      "legColor": 13,
+      "legFabric": 7
+    }
+  },
+  {
+    "id": "bag-8-original",
+    "slot": "bag",
+    "name": "Original",
+    "style": "Hydration pack",
+    "values": {
+      "bag": 8,
+      "bagColor": 0
+    }
+  },
+  {
+    "id": "bag-8-jet",
+    "slot": "bag",
+    "name": "Jet",
+    "style": "Hydration pack",
+    "values": {
+      "bag": 8,
+      "bagColor": 1
+    }
+  },
+  {
+    "id": "bag-8-clay",
+    "slot": "bag",
+    "name": "Clay",
+    "style": "Hydration pack",
+    "values": {
+      "bag": 8,
+      "bagColor": 6
+    }
+  },
+  {
+    "id": "bag-8-wine",
+    "slot": "bag",
+    "name": "Wine",
+    "style": "Hydration pack",
+    "values": {
+      "bag": 8,
+      "bagColor": 18
+    }
+  },
+  {
+    "id": "bag-8-amber",
+    "slot": "bag",
+    "name": "Amber",
+    "style": "Hydration pack",
+    "values": {
+      "bag": 8,
+      "bagColor": 9
+    }
+  },
+  {
+    "id": "bag-8-ranger",
+    "slot": "bag",
+    "name": "Ranger",
+    "style": "Hydration pack",
+    "values": {
+      "bag": 8,
+      "bagColor": 11
+    }
+  },
+  {
+    "id": "bag-8-ocean",
+    "slot": "bag",
+    "name": "Ocean",
+    "style": "Hydration pack",
+    "values": {
+      "bag": 8,
+      "bagColor": 13
+    }
+  },
+  {
+    "id": "bag-8-cobalt",
+    "slot": "bag",
+    "name": "Cobalt",
+    "style": "Hydration pack",
+    "values": {
+      "bag": 8,
+      "bagColor": 15
+    }
+  },
+  {
+    "id": "hat-1-original",
+    "slot": "hat",
+    "name": "Original",
+    "style": "Cap",
+    "values": {
+      "hat": 1,
+      "hatColor": 0
+    }
+  },
+  {
+    "id": "hat-1-jet",
+    "slot": "hat",
+    "name": "Jet",
+    "style": "Cap",
+    "values": {
+      "hat": 1,
+      "hatColor": 1
+    }
+  },
+  {
+    "id": "hat-1-clay",
+    "slot": "hat",
+    "name": "Clay",
+    "style": "Cap",
+    "values": {
+      "hat": 1,
+      "hatColor": 6
+    }
+  },
+  {
+    "id": "hat-1-wine",
+    "slot": "hat",
+    "name": "Wine",
+    "style": "Cap",
+    "values": {
+      "hat": 1,
+      "hatColor": 18
+    }
+  },
+  {
+    "id": "hat-1-amber",
+    "slot": "hat",
+    "name": "Amber",
+    "style": "Cap",
+    "values": {
+      "hat": 1,
+      "hatColor": 9
+    }
+  },
+  {
+    "id": "hat-1-ranger",
+    "slot": "hat",
+    "name": "Ranger",
+    "style": "Cap",
+    "values": {
+      "hat": 1,
+      "hatColor": 11
+    }
+  },
+  {
+    "id": "hat-1-ocean",
+    "slot": "hat",
+    "name": "Ocean",
+    "style": "Cap",
+    "values": {
+      "hat": 1,
+      "hatColor": 13
+    }
+  },
+  {
+    "id": "hat-1-cobalt",
+    "slot": "hat",
+    "name": "Cobalt",
+    "style": "Cap",
+    "values": {
+      "hat": 1,
+      "hatColor": 15
+    }
+  },
+  {
+    "id": "hat-2-original",
+    "slot": "hat",
+    "name": "Original",
+    "style": "Beanie",
+    "values": {
+      "hat": 2,
+      "hatColor": 0
+    }
+  },
+  {
+    "id": "hat-2-jet",
+    "slot": "hat",
+    "name": "Jet",
+    "style": "Beanie",
+    "values": {
+      "hat": 2,
+      "hatColor": 1
+    }
+  },
+  {
+    "id": "hat-2-clay",
+    "slot": "hat",
+    "name": "Clay",
+    "style": "Beanie",
+    "values": {
+      "hat": 2,
+      "hatColor": 6
+    }
+  },
+  {
+    "id": "hat-2-wine",
+    "slot": "hat",
+    "name": "Wine",
+    "style": "Beanie",
+    "values": {
+      "hat": 2,
+      "hatColor": 18
+    }
+  },
+  {
+    "id": "hat-2-amber",
+    "slot": "hat",
+    "name": "Amber",
+    "style": "Beanie",
+    "values": {
+      "hat": 2,
+      "hatColor": 9
+    }
+  },
+  {
+    "id": "hat-2-ranger",
+    "slot": "hat",
+    "name": "Ranger",
+    "style": "Beanie",
+    "values": {
+      "hat": 2,
+      "hatColor": 11
+    }
+  },
+  {
+    "id": "hat-2-ocean",
+    "slot": "hat",
+    "name": "Ocean",
+    "style": "Beanie",
+    "values": {
+      "hat": 2,
+      "hatColor": 13
+    }
+  },
+  {
+    "id": "hat-2-cobalt",
+    "slot": "hat",
+    "name": "Cobalt",
+    "style": "Beanie",
+    "values": {
+      "hat": 2,
+      "hatColor": 15
+    }
+  },
+  {
+    "id": "hat-3-original",
+    "slot": "hat",
+    "name": "Original",
+    "style": "Bucket",
+    "values": {
+      "hat": 3,
+      "hatColor": 0
+    }
+  },
+  {
+    "id": "hat-3-jet",
+    "slot": "hat",
+    "name": "Jet",
+    "style": "Bucket",
+    "values": {
+      "hat": 3,
+      "hatColor": 1
+    }
+  },
+  {
+    "id": "hat-3-clay",
+    "slot": "hat",
+    "name": "Clay",
+    "style": "Bucket",
+    "values": {
+      "hat": 3,
+      "hatColor": 6
+    }
+  },
+  {
+    "id": "hat-3-wine",
+    "slot": "hat",
+    "name": "Wine",
+    "style": "Bucket",
+    "values": {
+      "hat": 3,
+      "hatColor": 18
+    }
+  },
+  {
+    "id": "hat-3-amber",
+    "slot": "hat",
+    "name": "Amber",
+    "style": "Bucket",
+    "values": {
+      "hat": 3,
+      "hatColor": 9
+    }
+  },
+  {
+    "id": "hat-3-ranger",
+    "slot": "hat",
+    "name": "Ranger",
+    "style": "Bucket",
+    "values": {
+      "hat": 3,
+      "hatColor": 11
+    }
+  },
+  {
+    "id": "hat-3-ocean",
+    "slot": "hat",
+    "name": "Ocean",
+    "style": "Bucket",
+    "values": {
+      "hat": 3,
+      "hatColor": 13
+    }
+  },
+  {
+    "id": "hat-3-cobalt",
+    "slot": "hat",
+    "name": "Cobalt",
+    "style": "Bucket",
+    "values": {
+      "hat": 3,
+      "hatColor": 15
+    }
+  },
+  {
+    "id": "hat-4-original",
+    "slot": "hat",
+    "name": "Original",
+    "style": "Field helmet",
+    "values": {
+      "hat": 4,
+      "hatColor": 0
+    }
+  },
+  {
+    "id": "hat-4-jet",
+    "slot": "hat",
+    "name": "Jet",
+    "style": "Field helmet",
+    "values": {
+      "hat": 4,
+      "hatColor": 1
+    }
+  },
+  {
+    "id": "hat-4-clay",
+    "slot": "hat",
+    "name": "Clay",
+    "style": "Field helmet",
+    "values": {
+      "hat": 4,
+      "hatColor": 6
+    }
+  },
+  {
+    "id": "hat-4-wine",
+    "slot": "hat",
+    "name": "Wine",
+    "style": "Field helmet",
+    "values": {
+      "hat": 4,
+      "hatColor": 18
+    }
+  },
+  {
+    "id": "hat-4-amber",
+    "slot": "hat",
+    "name": "Amber",
+    "style": "Field helmet",
+    "values": {
+      "hat": 4,
+      "hatColor": 9
+    }
+  },
+  {
+    "id": "hat-4-ranger",
+    "slot": "hat",
+    "name": "Ranger",
+    "style": "Field helmet",
+    "values": {
+      "hat": 4,
+      "hatColor": 11
+    }
+  },
+  {
+    "id": "hat-4-ocean",
+    "slot": "hat",
+    "name": "Ocean",
+    "style": "Field helmet",
+    "values": {
+      "hat": 4,
+      "hatColor": 13
+    }
+  },
+  {
+    "id": "hat-4-cobalt",
+    "slot": "hat",
+    "name": "Cobalt",
+    "style": "Field helmet",
+    "values": {
+      "hat": 4,
+      "hatColor": 15
+    }
+  },
+  {
+    "id": "hat-5-original",
+    "slot": "hat",
+    "name": "Original",
+    "style": "Snapback",
+    "values": {
+      "hat": 5,
+      "hatColor": 0
+    }
+  },
+  {
+    "id": "hat-5-jet",
+    "slot": "hat",
+    "name": "Jet",
+    "style": "Snapback",
+    "values": {
+      "hat": 5,
+      "hatColor": 1
+    }
+  },
+  {
+    "id": "hat-5-clay",
+    "slot": "hat",
+    "name": "Clay",
+    "style": "Snapback",
+    "values": {
+      "hat": 5,
+      "hatColor": 6
+    }
+  },
+  {
+    "id": "hat-5-wine",
+    "slot": "hat",
+    "name": "Wine",
+    "style": "Snapback",
+    "values": {
+      "hat": 5,
+      "hatColor": 18
+    }
+  },
+  {
+    "id": "hat-5-amber",
+    "slot": "hat",
+    "name": "Amber",
+    "style": "Snapback",
+    "values": {
+      "hat": 5,
+      "hatColor": 9
+    }
+  },
+  {
+    "id": "hat-5-ranger",
+    "slot": "hat",
+    "name": "Ranger",
+    "style": "Snapback",
+    "values": {
+      "hat": 5,
+      "hatColor": 11
+    }
+  },
+  {
+    "id": "hat-5-ocean",
+    "slot": "hat",
+    "name": "Ocean",
+    "style": "Snapback",
+    "values": {
+      "hat": 5,
+      "hatColor": 13
+    }
+  },
+  {
+    "id": "hat-5-cobalt",
+    "slot": "hat",
+    "name": "Cobalt",
+    "style": "Snapback",
+    "values": {
+      "hat": 5,
+      "hatColor": 15
+    }
+  },
+  {
+    "id": "gloves-1-original",
+    "slot": "gloves",
+    "name": "Original",
+    "style": "Fingerless",
+    "values": {
+      "gloves": 1,
+      "gloveColor": 0
+    }
+  },
+  {
+    "id": "gloves-1-jet",
+    "slot": "gloves",
+    "name": "Jet",
+    "style": "Fingerless",
+    "values": {
+      "gloves": 1,
+      "gloveColor": 1
+    }
+  },
+  {
+    "id": "gloves-1-clay",
+    "slot": "gloves",
+    "name": "Clay",
+    "style": "Fingerless",
+    "values": {
+      "gloves": 1,
+      "gloveColor": 6
+    }
+  },
+  {
+    "id": "gloves-1-wine",
+    "slot": "gloves",
+    "name": "Wine",
+    "style": "Fingerless",
+    "values": {
+      "gloves": 1,
+      "gloveColor": 18
+    }
+  },
+  {
+    "id": "gloves-1-amber",
+    "slot": "gloves",
+    "name": "Amber",
+    "style": "Fingerless",
+    "values": {
+      "gloves": 1,
+      "gloveColor": 9
+    }
+  },
+  {
+    "id": "gloves-1-ranger",
+    "slot": "gloves",
+    "name": "Ranger",
+    "style": "Fingerless",
+    "values": {
+      "gloves": 1,
+      "gloveColor": 11
+    }
+  },
+  {
+    "id": "gloves-1-ocean",
+    "slot": "gloves",
+    "name": "Ocean",
+    "style": "Fingerless",
+    "values": {
+      "gloves": 1,
+      "gloveColor": 13
+    }
+  },
+  {
+    "id": "gloves-1-cobalt",
+    "slot": "gloves",
+    "name": "Cobalt",
+    "style": "Fingerless",
+    "values": {
+      "gloves": 1,
+      "gloveColor": 15
+    }
+  },
+  {
+    "id": "gloves-2-original",
+    "slot": "gloves",
+    "name": "Original",
+    "style": "Leather",
+    "values": {
+      "gloves": 2,
+      "gloveColor": 0
+    }
+  },
+  {
+    "id": "gloves-2-jet",
+    "slot": "gloves",
+    "name": "Jet",
+    "style": "Leather",
+    "values": {
+      "gloves": 2,
+      "gloveColor": 1
+    }
+  },
+  {
+    "id": "gloves-2-clay",
+    "slot": "gloves",
+    "name": "Clay",
+    "style": "Leather",
+    "values": {
+      "gloves": 2,
+      "gloveColor": 6
+    }
+  },
+  {
+    "id": "gloves-2-wine",
+    "slot": "gloves",
+    "name": "Wine",
+    "style": "Leather",
+    "values": {
+      "gloves": 2,
+      "gloveColor": 18
+    }
+  },
+  {
+    "id": "gloves-2-amber",
+    "slot": "gloves",
+    "name": "Amber",
+    "style": "Leather",
+    "values": {
+      "gloves": 2,
+      "gloveColor": 9
+    }
+  },
+  {
+    "id": "gloves-2-ranger",
+    "slot": "gloves",
+    "name": "Ranger",
+    "style": "Leather",
+    "values": {
+      "gloves": 2,
+      "gloveColor": 11
+    }
+  },
+  {
+    "id": "gloves-2-ocean",
+    "slot": "gloves",
+    "name": "Ocean",
+    "style": "Leather",
+    "values": {
+      "gloves": 2,
+      "gloveColor": 13
+    }
+  },
+  {
+    "id": "gloves-2-cobalt",
+    "slot": "gloves",
+    "name": "Cobalt",
+    "style": "Leather",
+    "values": {
+      "gloves": 2,
+      "gloveColor": 15
+    }
+  },
+  {
+    "id": "gloves-3-original",
+    "slot": "gloves",
+    "name": "Original",
+    "style": "Work gloves",
+    "values": {
+      "gloves": 3,
+      "gloveColor": 0
+    }
+  },
+  {
+    "id": "gloves-3-jet",
+    "slot": "gloves",
+    "name": "Jet",
+    "style": "Work gloves",
+    "values": {
+      "gloves": 3,
+      "gloveColor": 1
+    }
+  },
+  {
+    "id": "gloves-3-clay",
+    "slot": "gloves",
+    "name": "Clay",
+    "style": "Work gloves",
+    "values": {
+      "gloves": 3,
+      "gloveColor": 6
+    }
+  },
+  {
+    "id": "gloves-3-wine",
+    "slot": "gloves",
+    "name": "Wine",
+    "style": "Work gloves",
+    "values": {
+      "gloves": 3,
+      "gloveColor": 18
+    }
+  },
+  {
+    "id": "gloves-3-amber",
+    "slot": "gloves",
+    "name": "Amber",
+    "style": "Work gloves",
+    "values": {
+      "gloves": 3,
+      "gloveColor": 9
+    }
+  },
+  {
+    "id": "gloves-3-ranger",
+    "slot": "gloves",
+    "name": "Ranger",
+    "style": "Work gloves",
+    "values": {
+      "gloves": 3,
+      "gloveColor": 11
+    }
+  },
+  {
+    "id": "gloves-3-ocean",
+    "slot": "gloves",
+    "name": "Ocean",
+    "style": "Work gloves",
+    "values": {
+      "gloves": 3,
+      "gloveColor": 13
+    }
+  },
+  {
+    "id": "gloves-3-cobalt",
+    "slot": "gloves",
+    "name": "Cobalt",
+    "style": "Work gloves",
+    "values": {
+      "gloves": 3,
+      "gloveColor": 15
+    }
+  },
+  {
+    "id": "shoes-1-original",
+    "slot": "shoes",
+    "name": "Original",
+    "style": "Retro",
+    "values": {
+      "shoes": 1,
+      "shoeColor": 0
+    }
+  },
+  {
+    "id": "shoes-1-jet",
+    "slot": "shoes",
+    "name": "Jet",
+    "style": "Retro",
+    "values": {
+      "shoes": 1,
+      "shoeColor": 1
+    }
+  },
+  {
+    "id": "shoes-1-clay",
+    "slot": "shoes",
+    "name": "Clay",
+    "style": "Retro",
+    "values": {
+      "shoes": 1,
+      "shoeColor": 6
+    }
+  },
+  {
+    "id": "shoes-1-wine",
+    "slot": "shoes",
+    "name": "Wine",
+    "style": "Retro",
+    "values": {
+      "shoes": 1,
+      "shoeColor": 18
+    }
+  },
+  {
+    "id": "shoes-1-amber",
+    "slot": "shoes",
+    "name": "Amber",
+    "style": "Retro",
+    "values": {
+      "shoes": 1,
+      "shoeColor": 9
+    }
+  },
+  {
+    "id": "shoes-1-ranger",
+    "slot": "shoes",
+    "name": "Ranger",
+    "style": "Retro",
+    "values": {
+      "shoes": 1,
+      "shoeColor": 11
+    }
+  },
+  {
+    "id": "shoes-1-ocean",
+    "slot": "shoes",
+    "name": "Ocean",
+    "style": "Retro",
+    "values": {
+      "shoes": 1,
+      "shoeColor": 13
+    }
+  },
+  {
+    "id": "shoes-1-cobalt",
+    "slot": "shoes",
+    "name": "Cobalt",
+    "style": "Retro",
+    "values": {
+      "shoes": 1,
+      "shoeColor": 15
+    }
+  },
+  {
+    "id": "shoes-2-original",
+    "slot": "shoes",
+    "name": "Original",
+    "style": "Runners",
+    "values": {
+      "shoes": 2,
+      "shoeColor": 0
+    }
+  },
+  {
+    "id": "shoes-2-jet",
+    "slot": "shoes",
+    "name": "Jet",
+    "style": "Runners",
+    "values": {
+      "shoes": 2,
+      "shoeColor": 1
+    }
+  },
+  {
+    "id": "shoes-2-clay",
+    "slot": "shoes",
+    "name": "Clay",
+    "style": "Runners",
+    "values": {
+      "shoes": 2,
+      "shoeColor": 6
+    }
+  },
+  {
+    "id": "shoes-2-wine",
+    "slot": "shoes",
+    "name": "Wine",
+    "style": "Runners",
+    "values": {
+      "shoes": 2,
+      "shoeColor": 18
+    }
+  },
+  {
+    "id": "shoes-2-amber",
+    "slot": "shoes",
+    "name": "Amber",
+    "style": "Runners",
+    "values": {
+      "shoes": 2,
+      "shoeColor": 9
+    }
+  },
+  {
+    "id": "shoes-2-ranger",
+    "slot": "shoes",
+    "name": "Ranger",
+    "style": "Runners",
+    "values": {
+      "shoes": 2,
+      "shoeColor": 11
+    }
+  },
+  {
+    "id": "shoes-2-ocean",
+    "slot": "shoes",
+    "name": "Ocean",
+    "style": "Runners",
+    "values": {
+      "shoes": 2,
+      "shoeColor": 13
+    }
+  },
+  {
+    "id": "shoes-2-cobalt",
+    "slot": "shoes",
+    "name": "Cobalt",
+    "style": "Runners",
+    "values": {
+      "shoes": 2,
+      "shoeColor": 15
+    }
+  },
+  {
+    "id": "shoes-3-original",
+    "slot": "shoes",
+    "name": "Original",
+    "style": "High tops",
+    "values": {
+      "shoes": 3,
+      "shoeColor": 0
+    }
+  },
+  {
+    "id": "shoes-3-jet",
+    "slot": "shoes",
+    "name": "Jet",
+    "style": "High tops",
+    "values": {
+      "shoes": 3,
+      "shoeColor": 1
+    }
+  },
+  {
+    "id": "shoes-3-clay",
+    "slot": "shoes",
+    "name": "Clay",
+    "style": "High tops",
+    "values": {
+      "shoes": 3,
+      "shoeColor": 6
+    }
+  },
+  {
+    "id": "shoes-3-wine",
+    "slot": "shoes",
+    "name": "Wine",
+    "style": "High tops",
+    "values": {
+      "shoes": 3,
+      "shoeColor": 18
+    }
+  },
+  {
+    "id": "shoes-3-amber",
+    "slot": "shoes",
+    "name": "Amber",
+    "style": "High tops",
+    "values": {
+      "shoes": 3,
+      "shoeColor": 9
+    }
+  },
+  {
+    "id": "shoes-3-ranger",
+    "slot": "shoes",
+    "name": "Ranger",
+    "style": "High tops",
+    "values": {
+      "shoes": 3,
+      "shoeColor": 11
+    }
+  },
+  {
+    "id": "shoes-3-ocean",
+    "slot": "shoes",
+    "name": "Ocean",
+    "style": "High tops",
+    "values": {
+      "shoes": 3,
+      "shoeColor": 13
+    }
+  },
+  {
+    "id": "shoes-3-cobalt",
+    "slot": "shoes",
+    "name": "Cobalt",
+    "style": "High tops",
+    "values": {
+      "shoes": 3,
+      "shoeColor": 15
+    }
+  },
+  {
+    "id": "shoes-4-original",
+    "slot": "shoes",
+    "name": "Original",
+    "style": "Work boots",
+    "values": {
+      "shoes": 4,
+      "shoeColor": 0
+    }
+  },
+  {
+    "id": "shoes-4-jet",
+    "slot": "shoes",
+    "name": "Jet",
+    "style": "Work boots",
+    "values": {
+      "shoes": 4,
+      "shoeColor": 1
+    }
+  },
+  {
+    "id": "shoes-4-clay",
+    "slot": "shoes",
+    "name": "Clay",
+    "style": "Work boots",
+    "values": {
+      "shoes": 4,
+      "shoeColor": 6
+    }
+  },
+  {
+    "id": "shoes-4-wine",
+    "slot": "shoes",
+    "name": "Wine",
+    "style": "Work boots",
+    "values": {
+      "shoes": 4,
+      "shoeColor": 18
+    }
+  },
+  {
+    "id": "shoes-4-amber",
+    "slot": "shoes",
+    "name": "Amber",
+    "style": "Work boots",
+    "values": {
+      "shoes": 4,
+      "shoeColor": 9
+    }
+  },
+  {
+    "id": "shoes-4-ranger",
+    "slot": "shoes",
+    "name": "Ranger",
+    "style": "Work boots",
+    "values": {
+      "shoes": 4,
+      "shoeColor": 11
+    }
+  },
+  {
+    "id": "shoes-4-ocean",
+    "slot": "shoes",
+    "name": "Ocean",
+    "style": "Work boots",
+    "values": {
+      "shoes": 4,
+      "shoeColor": 13
+    }
+  },
+  {
+    "id": "shoes-4-cobalt",
+    "slot": "shoes",
+    "name": "Cobalt",
+    "style": "Work boots",
+    "values": {
+      "shoes": 4,
+      "shoeColor": 15
+    }
+  },
+  {
+    "id": "shoes-5-original",
+    "slot": "shoes",
+    "name": "Original",
+    "style": "Biker boots",
+    "values": {
+      "shoes": 5,
+      "shoeColor": 0
+    }
+  },
+  {
+    "id": "shoes-5-jet",
+    "slot": "shoes",
+    "name": "Jet",
+    "style": "Biker boots",
+    "values": {
+      "shoes": 5,
+      "shoeColor": 1
+    }
+  },
+  {
+    "id": "shoes-5-clay",
+    "slot": "shoes",
+    "name": "Clay",
+    "style": "Biker boots",
+    "values": {
+      "shoes": 5,
+      "shoeColor": 6
+    }
+  },
+  {
+    "id": "shoes-5-wine",
+    "slot": "shoes",
+    "name": "Wine",
+    "style": "Biker boots",
+    "values": {
+      "shoes": 5,
+      "shoeColor": 18
+    }
+  },
+  {
+    "id": "shoes-5-amber",
+    "slot": "shoes",
+    "name": "Amber",
+    "style": "Biker boots",
+    "values": {
+      "shoes": 5,
+      "shoeColor": 9
+    }
+  },
+  {
+    "id": "shoes-5-ranger",
+    "slot": "shoes",
+    "name": "Ranger",
+    "style": "Biker boots",
+    "values": {
+      "shoes": 5,
+      "shoeColor": 11
+    }
+  },
+  {
+    "id": "shoes-5-ocean",
+    "slot": "shoes",
+    "name": "Ocean",
+    "style": "Biker boots",
+    "values": {
+      "shoes": 5,
+      "shoeColor": 13
+    }
+  },
+  {
+    "id": "shoes-5-cobalt",
+    "slot": "shoes",
+    "name": "Cobalt",
+    "style": "Biker boots",
+    "values": {
+      "shoes": 5,
+      "shoeColor": 15
+    }
+  },
+  {
+    "id": "shoes-6-original",
+    "slot": "shoes",
+    "name": "Original",
+    "style": "Court shoes",
+    "values": {
+      "shoes": 6,
+      "shoeColor": 0
+    }
+  },
+  {
+    "id": "shoes-6-jet",
+    "slot": "shoes",
+    "name": "Jet",
+    "style": "Court shoes",
+    "values": {
+      "shoes": 6,
+      "shoeColor": 1
+    }
+  },
+  {
+    "id": "shoes-6-clay",
+    "slot": "shoes",
+    "name": "Clay",
+    "style": "Court shoes",
+    "values": {
+      "shoes": 6,
+      "shoeColor": 6
+    }
+  },
+  {
+    "id": "shoes-6-wine",
+    "slot": "shoes",
+    "name": "Wine",
+    "style": "Court shoes",
+    "values": {
+      "shoes": 6,
+      "shoeColor": 18
+    }
+  },
+  {
+    "id": "shoes-6-amber",
+    "slot": "shoes",
+    "name": "Amber",
+    "style": "Court shoes",
+    "values": {
+      "shoes": 6,
+      "shoeColor": 9
+    }
+  },
+  {
+    "id": "shoes-6-ranger",
+    "slot": "shoes",
+    "name": "Ranger",
+    "style": "Court shoes",
+    "values": {
+      "shoes": 6,
+      "shoeColor": 11
+    }
+  },
+  {
+    "id": "shoes-6-ocean",
+    "slot": "shoes",
+    "name": "Ocean",
+    "style": "Court shoes",
+    "values": {
+      "shoes": 6,
+      "shoeColor": 13
+    }
+  },
+  {
+    "id": "shoes-6-cobalt",
+    "slot": "shoes",
+    "name": "Cobalt",
+    "style": "Court shoes",
+    "values": {
+      "shoes": 6,
+      "shoeColor": 15
+    }
+  },
+  {
+    "id": "shoes-7-original",
+    "slot": "shoes",
+    "name": "Original",
+    "style": "Field boots",
+    "values": {
+      "shoes": 7,
+      "shoeColor": 0
+    }
+  },
+  {
+    "id": "shoes-7-jet",
+    "slot": "shoes",
+    "name": "Jet",
+    "style": "Field boots",
+    "values": {
+      "shoes": 7,
+      "shoeColor": 1
+    }
+  },
+  {
+    "id": "shoes-7-clay",
+    "slot": "shoes",
+    "name": "Clay",
+    "style": "Field boots",
+    "values": {
+      "shoes": 7,
+      "shoeColor": 6
+    }
+  },
+  {
+    "id": "shoes-7-wine",
+    "slot": "shoes",
+    "name": "Wine",
+    "style": "Field boots",
+    "values": {
+      "shoes": 7,
+      "shoeColor": 18
+    }
+  },
+  {
+    "id": "shoes-7-amber",
+    "slot": "shoes",
+    "name": "Amber",
+    "style": "Field boots",
+    "values": {
+      "shoes": 7,
+      "shoeColor": 9
+    }
+  },
+  {
+    "id": "shoes-7-ranger",
+    "slot": "shoes",
+    "name": "Ranger",
+    "style": "Field boots",
+    "values": {
+      "shoes": 7,
+      "shoeColor": 11
+    }
+  },
+  {
+    "id": "shoes-7-ocean",
+    "slot": "shoes",
+    "name": "Ocean",
+    "style": "Field boots",
+    "values": {
+      "shoes": 7,
+      "shoeColor": 13
+    }
+  },
+  {
+    "id": "shoes-7-cobalt",
+    "slot": "shoes",
+    "name": "Cobalt",
+    "style": "Field boots",
+    "values": {
+      "shoes": 7,
+      "shoeColor": 15
+    }
+  },
+  {
+    "id": "shoes-8-original",
+    "slot": "shoes",
+    "name": "Original",
+    "style": "Utility boots",
+    "values": {
+      "shoes": 8,
+      "shoeColor": 0
+    }
+  },
+  {
+    "id": "shoes-8-jet",
+    "slot": "shoes",
+    "name": "Jet",
+    "style": "Utility boots",
+    "values": {
+      "shoes": 8,
+      "shoeColor": 1
+    }
+  },
+  {
+    "id": "shoes-8-clay",
+    "slot": "shoes",
+    "name": "Clay",
+    "style": "Utility boots",
+    "values": {
+      "shoes": 8,
+      "shoeColor": 6
+    }
+  },
+  {
+    "id": "shoes-8-wine",
+    "slot": "shoes",
+    "name": "Wine",
+    "style": "Utility boots",
+    "values": {
+      "shoes": 8,
+      "shoeColor": 18
+    }
+  },
+  {
+    "id": "shoes-8-amber",
+    "slot": "shoes",
+    "name": "Amber",
+    "style": "Utility boots",
+    "values": {
+      "shoes": 8,
+      "shoeColor": 9
+    }
+  },
+  {
+    "id": "shoes-8-ranger",
+    "slot": "shoes",
+    "name": "Ranger",
+    "style": "Utility boots",
+    "values": {
+      "shoes": 8,
+      "shoeColor": 11
+    }
+  },
+  {
+    "id": "shoes-8-ocean",
+    "slot": "shoes",
+    "name": "Ocean",
+    "style": "Utility boots",
+    "values": {
+      "shoes": 8,
+      "shoeColor": 13
+    }
+  },
+  {
+    "id": "shoes-8-cobalt",
+    "slot": "shoes",
+    "name": "Cobalt",
+    "style": "Utility boots",
+    "values": {
+      "shoes": 8,
+      "shoeColor": 15
+    }
+  },
+  {
+    "id": "glasses-1-round",
+    "slot": "glasses",
+    "name": "Round",
+    "style": "Round",
+    "values": {
+      "glasses": 1
+    }
+  },
+  {
+    "id": "glasses-2-square",
+    "slot": "glasses",
+    "name": "Square",
+    "style": "Square",
+    "values": {
+      "glasses": 2
+    }
+  },
+  {
+    "id": "glasses-3-shades",
+    "slot": "glasses",
+    "name": "Shades",
+    "style": "Shades",
+    "values": {
+      "glasses": 3
+    }
+  },
+  {
+    "id": "glasses-4-aviator",
+    "slot": "glasses",
+    "name": "Aviator",
+    "style": "Aviator",
+    "values": {
+      "glasses": 4
+    }
+  }
+]
