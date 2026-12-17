@@ -392,6 +392,13 @@ dialog.start input { display: block; width: 100%; margin: var(--s3) 0 var(--s2);
 #inv .inv-style select { width: 100%; padding: 7px 8px; border-radius: var(--r1); border: 1px solid var(--line); background: var(--surface-2);
   color: var(--text); font: inherit; font-size: 13px; }
 #inv .inv-style select:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+/* in every mode (the map's window, raids, zombie runs, fights) the character and the bag sit side by side on a wide
+   screen, so the preview stays a small box beside the pockets (owner: "make the character preview in inventory smaller") */
+@media (min-width: 1000px) {
+  #inv .inv-body:not(.two) .inv-me { display: grid; grid-template-columns: minmax(340px, 1fr) minmax(260px, 1fr); gap: 22px; align-items: start; }
+  #inv .inv-body:not(.two) .inv-me .doll-wrap { margin-bottom: 0; }
+  #inv .inv-body:not(.two) .inv-me .grid { align-content: start; }
+}
 /* with a shop or container open, the figure shrinks so your own grid stays in view beside the shelves */
 #inv .inv-body.two .kian-canvas { height: min(230px, 28vh); }
 #inv .inv-body.two .doll { min-height: 0; padding-top: 4px; }
@@ -400,7 +407,7 @@ dialog.start input { display: block; width: 100%; margin: var(--s3) 0 var(--s2);
 #inv .inv-body.two .grid.g { --cell: 50px; }
 @media (max-width: 640px) {
   #inv .doll-wrap { grid-template-columns: 56px 1fr 56px; gap: 8px; }
-  #inv .kian-canvas { height: min(320px, 40vh); }
+  #inv .kian-canvas { height: min(200px, 26vh); }
   #inv .doll { min-height: 0; }
   #inv .doll.styling { display: flex; }
   #inv .inv-style { padding: 8px 4px 4px; width: 100%; max-height: none; }
