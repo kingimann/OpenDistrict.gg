@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.54",
+    "date": "2026-12-17",
+    "title": "A foldable menu sidebar",
+    "notes": [
+      "The game window's sidebar folds down to its icons with the arrow at the top (hover an icon for its name), and stays folded next time.",
+      "No more scrollbar showing in the sidebar (it still scrolls with the mouse wheel or a swipe)."
+    ]
+  },
+  {
     "version": "0.53",
     "date": "2026-12-17",
     "title": "Health and hunger at the bottom left",
