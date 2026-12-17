@@ -16,9 +16,13 @@ interface Person { skin: string; x: number; y: number; dir: number; pose: string
 interface Area { id: string; title: string; action: string; tx: number; ty: number; fronts: number[][]; hit: number[][]; dir: number }
 interface Walker { x: number; y: number; dir: number; phase: number; moving?: boolean; skin: string }
 interface Patrol extends Walker { waypoints: Pt[]; step: number; wait: number; path: Pt[]; blocked?: number }
-interface Guest extends Walker { tx: number; ty: number; rest: boolean; remote: true; name: string; table: string; seen: number }
+interface Guest extends Walker { tx: number; ty: number; rest: boolean; remote: true; name: string; table: string; seen: number; sit?: boolean }
 export interface FloorHooks {
-  table(id: "blackjack" | "roulette"): void;   // open a table's game (the floor hides itself first)
+  table(t: TableDef): void;                   // sit down at a table: its game opens (the floor hides itself first)
+  occupancy(t: TableDef): { names: string[]; max: number } | null;   // who sits there, from the server (for the sign over it)
+  // draws a person in the game's own look (the player's character, or another player's from the live room); false:
+  // not ready yet (the pack's figure is drawn meanwhile). id null: you.
+  paint(g: CanvasRenderingContext2D, id: string | null, x: number, y: number, dir: number, moving: boolean, phase: number, h: number): boolean;
   wheel(): void;                              // the prize wheel
   map(): void;                                // leave the casino
   inventory(): void;                          // open your inventory (I, or the bag button)
@@ -26,11 +30,29 @@ export interface FloorHooks {
   name: string;
   room: Room | null;
 }
-export interface Floor { show(): void; hide(): void; setCash(n: number): void; visible(): boolean }
+export interface Floor { show(): void; hide(): void; setCash(n: number): void; visible(): boolean; seat(n: number | null): void }
 
 const art = (p: string): string => new URL(`art/casino/floor/${p}`, document.baseURI).href;
 const TAU = Math.PI * 2, clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(v, b));
-const W = 1600, H = 1200, LIMITS = [33, 286, 1567, 1156] as const, SPAWN: Pt = [800, 598];
+// the hall: the pack's room with its band of table carpets (y 290-650) three times, one row of tables each
+const ROWS = 3, BAND = 360, SHIFT = (ROWS - 1) * BAND;
+const W = 1600, H = 1200 + SHIFT, LIMITS = [33, 286, 1567, 1156 + SHIFT] as const, SPAWN: Pt = [800, 598];
+const low = (y: number): number => (y > 650 ? y + SHIFT : y);   // (the pack's lower room, moved down below the rows)
+// every table on the floor: the game's own (casino.ts plays them), a row each of a blackjack and a roulette table
+export interface TableDef { key: string; kind: "blackjack" | "roulette"; id: number; name: string; stakes: string; x: number; y: number; seats: Pt[] }
+export const TABLES: TableDef[] = [];
+{
+  const bj = [["Corner table", "$5 to $500"], ["Main floor", "$25 to $2,500"], ["High rollers", "$100 to $5,000"]];
+  const rl = [["Roulette", "$5 to $1,000 a spot"], ["Roulette", "$5 to $1,000 a spot"], ["High stakes roulette", "$100 to $10,000 a spot"]];
+  for (let k = 0; k < ROWS; k++) {
+    const y = 594 + k * BAND;
+    // the seats, from the dealer's left (the right as you look at the table) to the dealer's right
+    TABLES.push({ key: `bj:${k + 1}`, kind: "blackjack", id: k + 1, name: bj[k]![0]!, stakes: bj[k]![1]!, x: 450, y,
+      seats: [2, 1, 0, -1, -2].map((j): Pt => [450 + j * 62, y + 34 - Math.abs(j) * 9]) });
+    TABLES.push({ key: `rl:${k + 1}`, kind: "roulette", id: k + 1, name: rl[k]![0]!, stakes: rl[k]![1]!, x: 1150, y,
+      seats: [2.5, 1.5, 0.5, -0.5, -1.5, -2.5].map((j): Pt => [1150 + j * 56, y + 30]) });
+  }
+}
 
 // ---- the room: props (bottom-centred, painted by z against feet), solid footprints, people, places to use ----
 function buildWorld() {
@@ -44,37 +66,35 @@ function buildWorld() {
   prop("window", 275.5, 268, 413, 68, 0, 0, 0, 263); prop("counter", 1324.5, 268, 413, 68, 0, 0, 0, 263);
   zone("cashier", "Cashier", "Directory and the prize wheel", 274, 321, [[274, 291, 189, 76]], [[69, 65, 410, 218]]);
   zone("bar", "Bar", "Order a drink", 1325, 321, [[1325, 291, 189, 76]], [[1120, 65, 410, 218]]);
-  for (let side = 0; side < 2; side++) {
-    const x = side ? 1150 : 450, key = side ? "roulette" : "blackjack";
-    prop(key, x, 594, side ? 326 : 296, side ? 156 : 164, side ? 155 : 139, 49, -59, 583);
-    person("dealer", x, 462, 0, "dealer", side); solid(x, 474, 26, 18);
-    for (let j = -1; j < 2; j++) {
-      const X = x + 98 * j, Y = side ? 624 : 628 - Math.abs(j) * 15;
-      prop("stool", X, Y, 53, 59, 20, 10, -7);
-    }
-    prop(side ? "rt" : "bj", x, 712, 204, 37);
-    zone(key, side ? "Roulette" : "Blackjack", side ? "Play roulette" : "Take a seat", x, 659, [[x, 541, side ? 210 : 199, 147], [x, 684, 119, 46]], [[x - (side ? 164 : 149), 426, side ? 328 : 298, 225], [x - 102, 675, 204, 38]]);
-    for (let row = 0; row < 2; row++) {
-      const X = side ? 1495 : 105, Y = 481 + row * 189, id = "slots" + (2 * side + row);
-      prop("slots", X, Y, 162, 131, 76, 20, -17, Y - 1);
-      zone(id, "Slot machines", "Spin the reels (for fun)", X, Y + 55, [[X, Y, 121, 88]], [[X - 84, Y - 132, 168, 144]]);
-    }
-    prop("palm", side ? 1045 : 555, 884, 139, 156, 26, 15, -2); prop("palm", side ? 1541 : 59, 877, 127, 143, 23, 15, -2);
-    prop("lamp", side ? 1496 : 104, 1090, 61, 147, 17, 12, -6); prop("lamp", side ? 1066 : 534, 1090, 61, 147, 17, 12, -6);
-    for (const y of [791, 914, 1037, 1160]) prop("brass", side ? 963 : 637, y, 48, 64, 13, 6, -4);
-    solid(side ? 963 : 637, 974, 6, 188);
+  for (const t of TABLES) {
+    const side = t.kind === "roulette" ? 1 : 0, { x, y } = t;
+    prop(t.kind, x, y, side ? 326 : 296, side ? 156 : 164, side ? 155 : 139, 49, -59, y - 11);
+    person("dealer", x, y - 132, 0, "dealer", side); solid(x, y - 120, 26, 18);
+    for (const [X, Y] of t.seats) prop("stool", X, Y, 46, 52, 17, 9, -6);
+    zone(t.key, `${t.name} · ${t.stakes}`, "Sit down", x, y + 65, [[x, y + 62, side ? 220 : 200, 62], [x + (side ? -1 : 1) * 175, y - 20, 60, 70]], [[x - (side ? 164 : 149), y - 168, side ? 328 : 298, 225]]);
   }
-  prop("piano", 256, 996, 186, 203, 85, 53, -60, 991); prop("stool", 256, 1033, 52, 59, 19, 10, -5);
-  zone("piano", "Grand piano", "Play music", 256, 1064, [[256, 978, 134, 131]], [[162, 793, 190, 250], [201, 1077, 201, 36]]);
-  prop("sofa", 1274, 953, 224, 159, 102, 32, -37, 944); prop("drinks", 1274, 1049, 83, 85, 34, 21, -18);
-  zone("lounge", "Cocktail lounge", "Sit down", 1274, 970, [[1274, 936, 156, 111]], [[1160, 795, 230, 169], [1230, 965, 88, 88], [1197, 1077, 205, 36]]);
-  prop("pn", 301, 1113, 195, 36); prop("ls", 1299, 1113, 195, 36);
+  for (let k = 0; k < ROWS; k++) for (let side = 0; side < 2; side++) {
+    const X = side ? 1495 : 105, Y = 481 + k * BAND, id = "slots" + (2 * k + side);
+    prop("slots", X, Y, 162, 131, 76, 20, -17, Y - 1);
+    zone(id, "Slot machines", "Spin the reels (for fun)", X, Y + 55, [[X, Y, 121, 88]], [[X - 84, Y - 132, 168, 144]]);
+  }
+  for (let side = 0; side < 2; side++) {
+    prop("palm", side ? 1045 : 555, low(884), 139, 156, 26, 15, -2); prop("palm", side ? 1541 : 59, low(877), 127, 143, 23, 15, -2);
+    prop("lamp", side ? 1496 : 104, low(1090), 61, 147, 17, 12, -6); prop("lamp", side ? 1066 : 534, low(1090), 61, 147, 17, 12, -6);
+    for (const y of [791, 914, 1037, 1160]) prop("brass", side ? 963 : 637, low(y), 48, 64, 13, 6, -4);
+    solid(side ? 963 : 637, low(974), 6, 188);
+  }
+  prop("piano", 256, low(996), 186, 203, 85, 53, -60, low(991)); prop("stool", 256, low(1033), 52, 59, 19, 10, -5);
+  zone("piano", "Grand piano", "Play music", 256, low(1064), [[256, low(978), 134, 131]], [[162, low(793), 190, 250], [201, low(1077), 201, 36]]);
+  prop("sofa", 1274, low(953), 224, 159, 102, 32, -37, low(944)); prop("drinks", 1274, low(1049), 83, 85, 34, 21, -18);
+  zone("lounge", "Cocktail lounge", "Sit down", 1274, low(970), [[1274, low(936), 156, 111]], [[1160, low(795), 230, 169], [1230, low(965), 88, 88], [1197, low(1077), 205, 36]]);
+  prop("pn", 301, low(1113), 195, 36); prop("ls", 1299, low(1113), 195, 36);
   person("gold", 1418, 329, 4, "still"); person("violet", 356, 317, 4, "still");
-  zone("entrance", "Main entrance", "Leave the casino", 800, 1114, [[800, 1160, 137, 79]], [[670, 1108, 260, 90]], 0);
+  zone("entrance", "Main entrance", "Leave the casino", 800, low(1114), [[800, low(1160), 137, 79]], [[670, low(1108), 260, 90]], 0);
   // the house's own guests, walking their rounds
   const patrols: Array<{ skin: string; waypoints: Pt[] }> = [
-    { skin: "gold", waypoints: [[154, 560], [208, 775], [400, 785], [492, 865], [441, 783], [217, 774], [203, 528], [245, 342], [379, 385], [207, 401]] },
-    { skin: "silver", waypoints: [[1382, 586], [1394, 731], [1113, 781], [1081, 955], [1118, 1112], [1370, 1111], [1406, 825], [1377, 723], [1392, 530]] },
+    { skin: "gold", waypoints: [[245, 342], [640, 360], [700, 760], [700, 1120], [760, 1500], [700, 1120], [640, 700], [379, 385]] },
+    { skin: "silver", waypoints: [[1392, 340], [960, 350], [900, 800], [900, 1250], [1081, low(955)], [1118, low(1112)], [1370, low(1111)], [900, 1250], [960, 360]] },
   ];
   return { props, obstacles, people, areas, patrols };
 }
@@ -168,7 +188,7 @@ const CSS = `
 .cf-box h2 { font: 600 27px/1.1 Georgia, serif; color: #ffe0a3; margin: 8px 40px 12px 0; } .cf-box p { color: #ddd6ca; font-size: 14px; margin: 10px 0 14px; line-height: 1.55; }
 #cf .cf-x { position: absolute; right: 14px; top: 14px; width: 40px; min-height: 40px; padding: 0; font: 400 24px/1 system-ui; color: #f7d895; }
 .cf-opts { display: grid; gap: 7px; } #cf .cf-opts button { border-radius: 11px; box-shadow: none; background: #ffffff06; justify-content: space-between; border-color: #fbdb9e30; min-height: 50px; text-align: left; }
-.cf-opts button span { color: #e6c990; font-size: 12px; text-align: right; } .cf-opts button:disabled { opacity: .45; cursor: default; }
+.cf-opts button span { color: #e6c990; font-size: 12px; text-align: right; } .cf-opts button:disabled { opacity: .92; cursor: default; }
 .cf-tip { display: none; position: absolute; pointer-events: none; font-size: 13px; white-space: nowrap; background: #101619ed; border: 1px solid #c89a5699; color: #f7d895; padding: 6px 12px; border-radius: 8px; }
 .cf-boot[hidden] { display: none; }
 #hotbar, #vitals { display: none !important; }   /* (the casino: the inventory opens from the bag button; no hotbar over the floor) */
@@ -192,7 +212,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
       <button class="round" data-cf="zoom" aria-label="Change the view (Z)"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></svg></button>
       <button class="round" data-cf="look" aria-label="Choose your look"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4.3"/><path d="M3 21a9 8 0 0 1 18 0Z"/></svg></button></div></div>
     <div class="cf-foot"><div class="cf-notice" role="status" hidden></div><button class="cf-prompt" hidden><kbd>E</kbd><span></span></button>
-      <div class="cf-line"><span class="cf-desk"><kbd>W A S D</kbd> move &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>E</kbd> use &nbsp; · &nbsp; click to walk</span><span class="cf-mobile">Tap to walk · drag to steer</span></div></div>
+      <div class="cf-line"><span class="cf-desk"><kbd>W A S D</kbd> move &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>E</kbd> use &nbsp; <kbd>I</kbd> inventory &nbsp; <kbd>M</kbd> tables</span><span class="cf-mobile">Drag to walk</span></div></div>
     <div class="cf-tip"></div>
     <section class="cf-veil" role="dialog" aria-modal="true" hidden><div class="cf-box"><small class="cf-brand">OpenDistrict / Casino</small><h2></h2><button class="cf-x" aria-label="Close">×</button><p></p><div class="cf-opts"></div></div></section>
     <div class="cf-boot">Opening the casino…</div>`;
@@ -216,13 +236,13 @@ export function mountFloor(hooks: FloorHooks): Floor {
   const keysOff = (): void => { pressed.clear(); stick = press = null; };
   const cancel = (): void => { path = []; target = null; };
   function camera(dt: number, reset = false): void {
-    const min = Math.min(w / W, h / H), base = Math.min(Math.max(w / 1600, h / 1040), Math.max(w / 682, h / 1330), h / 474);
+    const min = Math.min(w / W, h / 1200), base = Math.min(Math.max(w / 1600, h / 1040), Math.max(w / 682, h / 1330), h / 474);
     const want = [base, base * 1.37, min][cam.zoom]!, smooth = reset || reduce ? 1 : 1 - Math.exp(-9 * dt);
     cam.k += (want - cam.k) * smooth;
     const a = w / (cam.k * 2), b = h / (cam.k * 2);
     const cx = hero.x, cy = hero.y - (cam.zoom === 0 ? Math.min(161, b * 0.385) : Math.min(56, b * 0.17));
     cam.x = a >= 800 ? 800 : clamp(cam.x + (cx - cam.x) * smooth, a, 1600 - a);
-    cam.y = b >= 600 ? 600 : clamp(cam.y + (cy - cam.y) * smooth, b, 1200 - b);
+    cam.y = b >= H / 2 ? H / 2 : clamp(cam.y + (cy - cam.y) * smooth, b, H - b);
   }
   function resize(): void { w = innerWidth; h = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2, 2650 / w, 2120 / h); canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); camera(0, true); }
   const worldPoint = (x: number, y: number): Pt => [(x - w / 2) / cam.k + cam.x, (y - h / 2) / cam.k + cam.y];
@@ -244,13 +264,18 @@ export function mountFloor(hooks: FloorHooks): Floor {
     const seat = !!p.seat, table = typeof p.t === "string" ? p.t : "";
     let s = String(p.s ?? "player"); if (!SKINS.includes(s)) s = "player"; if (seat && !SEATED.includes(s)) s = "player";
     let dir = Number(p.d); if (!Number.isInteger(dir) || dir < 0 || dir > 7) dir = 0;
-    if (seat) { x = 1274; y = 946; }
-    else if (table === "blackjack" || table === "roulette") { const k = [...id].reduce((a, c) => a + c.charCodeAt(0), 0) % 3; x = (table === "blackjack" ? 450 : 1150) + (k - 1) * 98; y = 700; dir = 4; }
+    const tbl = TABLES.find((t) => t.key === table), st = Number(p.st);
+    if (seat) { x = 1274; y = low(946); }
+    else if (tbl) {   // at a table: on their stool, facing the dealer (just behind the stool, so it hides their legs)
+      const at = tbl.seats[Math.max(0, Math.min(tbl.seats.length - 1, (Number.isInteger(st) && st > 0 ? st : 1) - 1))]!;
+      x = at[0]; y = at[1] - 5; dir = 4;
+    }
     else if (!nav.allowed(x, y)) return;
     let r = guests.get(id);
-    if (!r) { r = { x, y, phase: 0, remote: true, tx: x, ty: y, rest: false, dir, skin: s, name: "", table: "", seen: clock }; guests.set(id, r); }
+    if (!r) { r = { x, y, phase: 0, remote: true, tx: x, ty: y, rest: false, dir, skin: s, name: "", table: "", seen: clock }; (r as Guest & { id: string }).id = id; guests.set(id, r); }
     if (seat || r.rest || Math.hypot(x - r.x, y - r.y) > 260) { r.x = x; r.y = y; }
-    Object.assign(r, { skin: s, rest: seat, tx: x, ty: y, dir, table, seen: clock, name: String(p.n ?? r.name).slice(0, 24) });
+    if (tbl && r.table !== table) { r.x = x; r.y = y; }   // (sitting down: straight onto the stool)
+    Object.assign(r, { skin: s, rest: seat, tx: x, ty: y, dir, table, sit: !!tbl, seen: clock, name: String(p.n ?? r.name).slice(0, 24) });
   }
   function animateGuests(dt: number): void {
     for (const [id, r] of guests) {
@@ -261,7 +286,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
     }
   }
   const room = hooks.room;
-  let netT = 0, lastSent = "", atTable = "";
+  let netT = 0, lastSent = "", atTable = "", mySeat: number | null = null;
   if (room) {
     room.on("pose", (p, from) => setGuest(from, p));
     room.onLeave((id) => guests.delete(id));
@@ -270,7 +295,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
   function announce(dt: number): void {
     if (!room) return;
     netT += dt;
-    const m = { x: Math.round(hero.x), y: Math.round(hero.y), d: hero.dir, s: hero.skin, seat: chair ? 1 : 0, t: atTable, n: hooks.name };
+    const m = { x: Math.round(hero.x), y: Math.round(hero.y), d: hero.dir, s: hero.skin, seat: chair ? 1 : 0, t: atTable, st: mySeat ?? 0, n: hooks.name };
     const key = JSON.stringify(m);
     if ((key !== lastSent && netT >= 0.15) || netT >= 3) { room.send("pose", m); lastSent = key; netT = 0; }
   }
@@ -350,14 +375,16 @@ export function mountFloor(hooks: FloorHooks): Floor {
     }
     veil.hidden = false; (veil.querySelector(".cf-x") as HTMLElement).focus({ preventScroll: true }); status();
   }
+  // the directory: every table, who sits there and where it is (walk there yourself: owner, "move only with wasd")
   function directory(from = ""): void {
-    const stops: Array<[string, string]> = [["blackjack", "Blackjack tables"], ["roulette", "Roulette"], ["cashier", "Prize wheel and directory"], ["bar", "Drinks"], ["slots0", "Reels, for fun"], ["piano", "Music"], ["lounge", "Take a seat"], ["entrance", "The way out"]];
-    panel(from === "cashier" ? "Cashier" : "Floor directory", from === "cashier" ? "Welcome to the OpenDistrict casino. Your daily spin is on the prize wheel; or pick where to go." : "Choose a stop and you will walk there.", [
+    const where = (t: TableDef): string => `${["front", "middle", "back"][Math.round((t.y - 594) / BAND)] ?? ""} row, ${t.kind === "blackjack" ? "left" : "right"}`;
+    const list: Array<[string, string, () => void, boolean?]> = TABLES.map((t) => {
+      const o = hooks.occupancy(t), n = o?.names.length ?? 0, max = o?.max ?? t.seats.length;
+      return [`${t.name} · ${t.stakes}`, `${n ? `${n}/${max} seated` : "empty: play alone"} · ${where(t)}`, () => {}, true];
+    });
+    panel(from === "cashier" ? "Cashier" : "Floor directory", from === "cashier" ? "Welcome to the OpenDistrict casino. Your daily spin is on the prize wheel. Every table is on the floor: sit at an empty one to play alone." : "Every table on the floor. Sit at an empty one to play alone, or join the others at theirs.", [
       ...(from === "cashier" ? [["Prize wheel", "A free spin every day", () => hooks.wheel()] as [string, string, () => void]] : []),
-      ...stops.filter(([id]) => id !== from).map(([id, detail]): [string, string, () => void] => {
-        const real = id === "slots0" && hero.x > 800 ? "slots2" : id;
-        return [dest[real]!.title, detail, () => go(dest[real]!)];
-      }),
+      ...list,
       ...(from === "entrance" ? [["Leave the casino", "Back to the map", () => hooks.map()] as [string, string, () => void]] : []),
     ]);
   }
@@ -367,13 +394,18 @@ export function mountFloor(hooks: FloorHooks): Floor {
     if (!area) { toast("Walk closer, or pick a stop in the directory."); return; }
     keysOff(); cancel(); noticeUntil = 0; hero.moving = false;
     const id = area.id;
-    if (id === "blackjack" || id === "roulette") { sfx("felt"); atTable = id; lastSent = ""; announce(1); hooks.table(id); }
+    const tbl = TABLES.find((t) => t.key === id);
+    if (tbl) {
+      const o = hooks.occupancy(tbl);
+      if (o && o.names.length >= o.max) { toast(`${tbl.name} is full. Try another table.`); return; }
+      sfx("felt"); atTable = id; mySeat = null; lastSent = ""; announce(1); hooks.table(tbl);
+    }
     else if (id === "bar") panel("House drinks", "A drink on the house for your walk.", ([["Cherry fizz", "#f34754"], ["Citrus cooler", "#ffb931"], ["Mint spritz", "#6bf4cd"]] as Array<[string, string]>).map(([name, color]) => [name, "Order", () => { sfx("glass"); serving = { name, color, end: clock + 16 }; toast(`${name} served`); }]));
     else if (id === "cashier") { sfx("cashier"); directory("cashier"); }
     else if (id === "entrance") directory("entrance");
     else if (id === "piano") { setSound(!soundOn); toast(soundOn ? "Now playing  ·  Midnight Suite" : "Music paused"); }
     else if (id === "lounge") {
-      if (Math.abs(hero.x - area.tx) > 22 || Math.abs(hero.y - area.ty) > 32) { go(area); return; }
+      if (Math.abs(hero.x - area.tx) > 22 || Math.abs(hero.y - area.ty) > 32) { toast("Walk up to the sofa first."); return; }
       chair = { x: hero.x, y: hero.y, dir: hero.dir }; hero.x = 1274; hero.y = 946; hero.dir = 0; sfx("felt");
     } else if (id.startsWith("slots")) { if (slotId === id && clock - slotTime < 2.2) return; slotId = id; slotTime = clock; hero.dir = 4; sfx("cashier"); }
     status();
@@ -409,7 +441,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
   canvas.onpointerdown = (e) => { if (!ready || panelOpen || e.button !== 0 || !e.isPrimary) return; canvas.setPointerCapture(e.pointerId); press = { id: e.pointerId, x: e.clientX, y: e.clientY, pt: worldPoint(e.clientX, e.clientY) }; };
   canvas.onpointermove = (e) => {
     if (panelOpen || !ready) return;
-    if (press && e.pointerId === press.id) {
+    if (press && e.pointerId === press.id && e.pointerType !== "mouse") {
       const dx = e.clientX - press.x, dy = e.clientY - press.y, d = Math.hypot(dx, dy);
       if (d > 10 || stick) { cancel(); stick = { x: dx / 42, y: dy / 42, run: d > 70, ox: press.x, oy: press.y }; tip.style.display = "none"; }
       return;
@@ -422,8 +454,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
   canvas.onpointerleave = () => { tip.style.display = "none"; hover = null; };
   canvas.onpointerup = (e) => {
     if (press && e.pointerId === press.id) {
-      const pos = press.pt, tap = !stick; press = stick = null;
-      if (tap) { const a = pick(pos[0], pos[1]); if (a) go(a); else go(null, pos[0], pos[1]); }
+      press = stick = null;   // (no click or tap to walk: WASD, or the drag stick on a touch screen)
     }
   };
   canvas.onpointercancel = keysOff;
@@ -452,7 +483,10 @@ export function mountFloor(hooks: FloorHooks): Floor {
     if (me && !relax) { halo(x, y, 43, "#ffde774f", 0.5); oval(x, y, 26, 11, "#ffcc3720", "#36170eac", 4); oval(x, y, 26, 11, null, "#ffe392", 1.9); }
     g.save();
     if (!me && pose !== "staff" && Math.abs(hero.x - x) < 44 && y > hero.y && y - hero.y < 72) g.globalAlpha = 0.52;
-    if (pose === "seat" || relax) {
+    const own = me || n.remote;   // (you and the other players: the game's own characters, as on the map and in raids)
+    if (own && !relax && hooks.paint(g, me ? null : n.id, x, y, n.dir, !!n.moving, n.phase, n.sit ? 104 : 120)) { /* drawn */ }
+    else if (own && relax && hooks.paint(g, me ? null : n.id, x, y - 40, 0, false, 0, 112)) { /* on the sofa */ }
+    else if (pose === "seat" || relax) {
       const scale = relax ? 1.15 : 0.95, seatY = relax ? y - 65 : y - 44, sprite = I["seat-" + n.skin];
       if (sprite) g.drawImage(sprite, x - 42 * scale, seatY - 72 * scale, 84 * scale, 108 * scale); else rig(n, x, y - 8, 0.95, phase);
     } else rig(n, x, y, s, phase);
@@ -460,7 +494,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
     if (n.remote && n.name) {
       const top = y - (relax ? 160 : 118);
       g.font = "700 13px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-      const label = n.table ? `${n.name} · at ${n.table}` : n.name, tw = g.measureText(label).width + 14;
+      const label = n.name, tw = g.measureText(label).width + 14;
       g.fillStyle = "rgba(10,14,16,.8)"; g.beginPath(); g.roundRect(x - tw / 2, top - 10, tw, 20, 10); g.fill();
       g.fillStyle = "#9fe9dc"; g.fillText(label, x, top);
     }
@@ -476,7 +510,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
     }
   }
   function reel(x: number, y: number, wd: number, ht: number): void {
-    const id = "slots" + ((x > 800 ? 2 : 0) + (y > 520 ? 1 : 0)), t = id === slotId ? clock - slotTime : 100;
+    const id = "slots" + (2 * Math.round((y - 481) / BAND) + (x > 800 ? 1 : 0)), t = id === slotId ? clock - slotTime : 100;
     for (let i = 0; i < 3; i++) {
       const cx = x + (i - 1) * wd * 0.305, cy = y - ht * 0.51, fade = (1 + Math.sin(clock * 3.5 + x + y + i * 2)) * 0.5;
       halo(cx, y - ht * 0.84, 22 + fade * 7, "#ffab344e", 0.85); oval(cx, y - ht * 0.7, 1.9, 1.8, fade > 0.5 ? "#fff9a5" : "#e3348d");
@@ -513,7 +547,12 @@ export function mountFloor(hooks: FloorHooks): Floor {
   function paint(): void {
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = "#100d13"; g.fillRect(0, 0, w, h);
     g.save(); g.translate(w / 2, h / 2); g.scale(cam.k, cam.k); g.translate(-cam.x, -cam.y);
-    if (I.floor) g.drawImage(I.floor, 0, 0, 1600, 1200);
+    if (I.floor) {
+      const k = I.floor.naturalWidth / 1600;   // (the art's pixels a world unit)
+      g.drawImage(I.floor, 0, 0, 1600 * k, 650 * k, 0, 0, 1600, 650);
+      for (let r = 1; r < ROWS; r++) g.drawImage(I.floor, 0, 290 * k, 1600 * k, BAND * k, 0, 650 + (r - 1) * BAND, 1600, BAND);
+      g.drawImage(I.floor, 0, 650 * k, 1600 * k, 550 * k, 0, 650 + SHIFT, 1600, 550);
+    }
     for (const x of [39, 514, 1086, 1560]) halo(x, 117, 98, "#ffe49823", 1.23);
     const actors: any[] = [...world.people, ...patrols, ...guests.values(), hero];
     for (const p of world.props) {
@@ -533,6 +572,15 @@ export function mountFloor(hooks: FloorHooks): Floor {
     const layers: any[] = (world.props.filter((p) => !flat.has(p.kind)) as any[]).concat(actors)
       .sort((a, b) => (a.z ?? (a.pose === "seat" ? a.y + 8 : a.y)) - (b.z ?? (b.pose === "seat" ? b.y + 8 : b.y)));
     for (const l of layers) if (l.kind) furniture(l); else actor(l);
+    for (const t of TABLES) {
+      const o = hooks.occupancy(t), n = o?.names.length ?? 0, max = o?.max ?? t.seats.length, top = t.y - 236;
+      g.font = "700 15px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+      const a = t.name, b2 = `${t.stakes} · ${n ? `${n}/${max} seated` : "empty"}`, tw = Math.max(g.measureText(a).width, g.measureText(b2).width * 0.86) + 24;
+      g.fillStyle = "rgba(10,12,16,.82)"; g.strokeStyle = n >= max ? "#e0584c" : n ? "#4fd1c5" : "#d4a843"; g.lineWidth = 2;
+      g.beginPath(); g.roundRect(t.x - tw / 2, top - 22, tw, 44, 12); g.fill(); g.stroke();
+      g.fillStyle = "#ffe0a3"; g.fillText(a, t.x, top - 8);
+      g.font = "600 13px system-ui, sans-serif"; g.fillStyle = n >= max ? "#ff9f93" : n ? "#9fe9dc" : "#d8cfbf"; g.fillText(b2, t.x, top + 10);
+    }
     g.restore();
     if (stick) { const mag = Math.max(1, Math.hypot(stick.x, stick.y)); oval(stick.ox, stick.oy, 48, 48, "#0704115e", "#ffefc48a", 1.8); oval(stick.ox + 32 * stick.x / mag, stick.oy + 32 * stick.y / mag, 20, 20, "#fff1ccb3", "#ffffff", 1.5); }
   }
@@ -556,7 +604,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
   return {
     // back on the floor where you stood (in front of the table you left)
     show(): void {
-      shown = true; host.hidden = false; atTable = ""; lastSent = ""; keysOff(); cancel(); was = 0;
+      shown = true; host.hidden = false; atTable = ""; mySeat = null; lastSent = ""; keysOff(); cancel(); was = 0;
       if (ready) { resize(); status(); }
       if (soundOn) setSound(true);
       canvas.focus({ preventScroll: true });
@@ -564,5 +612,6 @@ export function mountFloor(hooks: FloorHooks): Floor {
     hide(): void { shown = false; host.hidden = true; keysOff(); cancel(); Object.values(sounds).forEach((a) => a.pause()); },
     setCash(n: number): void { const el = host.querySelector("[data-cf-cash]"); if (el) el.textContent = `$${Math.round(n).toLocaleString("en-US")}`; },
     visible: () => shown,
+    seat(n: number | null): void { mySeat = n; lastSent = ""; },
   };
 }

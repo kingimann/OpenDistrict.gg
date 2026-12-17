@@ -12,6 +12,16 @@ interface Zone { id: string; kind: string; x: number; y: number; numbers: number
 interface Line { spot: string; amount: number; win: boolean; payout: number }
 interface Answer { cash: number; history: number[]; limits: { min: number; spot: number; total: number };
   spin?: { number: number; color: string; bets: Line[]; total: number; payout: number } }
+// a shared table (101): everyone seated plays the same spins
+interface TPlayer { seat: number; name: string; you: boolean; total: number; bets: Line[]; payout: number }
+interface TAnswer { table: { id: number; name: string; seats: number }; seat: number | null; cash: number; seats: Array<{ seat: number; name: string; you: boolean }>;
+  round: { id: number; phase: "betting" | "spinning" | "done"; left: number | null; number: number | null; players: TPlayer[] } | null;
+  can: { bet?: boolean; unbet?: boolean }; history: number[]; limits: { min: number; spot: number; total: number } }
+interface FLine extends Line { owner: number }   // (whose chips: 0 you, else a colour for the seat)
+const SPIN_SECS = 11;   // (casino.rl_spin_secs: how long a table's spin lasts)
+const COLORS = ["mint", "orchid", "coral", "ivory", "azure", "gold"];
+// where the others at the table sit, from the pack's placement (their winnings go there)
+const SEAT_AT: Array<[number, number]> = [[2286, 1051], [2006, 1049], [1071, 1040], [212, 1226], [1300, 1100], [2150, 1150]];
 
 const W = 2880, H = 1872, X = 240, Y = 320;   // the stage, and the table's place on it (the pack's preview frame)
 const LEAD = 0.7;                             // from Spin to the ball leaving the dealer's hand
@@ -41,7 +51,7 @@ function sound(name: string, vol = 0.8): void {
   const c = a.cloneNode() as HTMLAudioElement; c.volume = vol; void c.play().catch(() => {});
 }
 
-export async function mountRoulette(root: HTMLElement, setCash: (n: number) => void): Promise<() => void> {
+export async function mountRoulette(root: HTMLElement, setCash: (n: number) => void, table?: { id: number; onSeat(n: number | null): void }): Promise<() => void> {
   root.insertAdjacentHTML("beforeend", `<main class="rl-stage" id="rl-stage"><canvas id="rl-canvas"></canvas><div class="rl-banner" id="rl-banner"></div></main>
     <footer class="cs-bar" id="rl-bar"></footer>`);
   const stage = document.getElementById("rl-stage")!, cv = document.getElementById("rl-canvas") as HTMLCanvasElement, bar = document.getElementById("rl-bar")!;
@@ -54,6 +64,8 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
   const wheel: WheelImages = { bowl: bowl!, rotor: rotor!, spindle: spindle!, light: light!, ball: ball!, glow: glow! };
   const chipIm = new Map<number, HTMLImageElement>(), tossIm = new Map<number, HTMLImageElement>();
   await Promise.all(CHIPS.map(async (v) => { chipIm.set(v, await load(`chips/${v}.webp`)); tossIm.set(v, await load(`chips/toss-${v}.webp`)); }));
+  const colorIm = new Map<string, HTMLImageElement>();
+  if (table) await Promise.all(COLORS.map(async (c) => { colorIm.set(c, await load(`chips/${c}.webp`)); }));
   let zones: Zone[] = [];
   try { zones = (await (await fetch(art("zones.json"))).json() as { zones: Zone[] }).zones; } catch { /* no betting without the layout */ }
   const zoneById = new Map(zones.map((z) => [z.id, z]));
@@ -64,7 +76,8 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
   const bets = new Map<string, number>(), undo: Array<{ spot: string; amount: number }> = [];
   let lastBets: Array<[string, number]> = [];
   const flying: Array<{ spot: string; value: number; start: number; landed: boolean }> = [];
-  let spin: { number: number; t0: number; from: number; lines: Line[]; payout: number; win: boolean; cues: Set<string> } | null = null;
+  let spin: { number: number; t0: number; from: number; lines: FLine[]; payout: number; win: boolean; cues: Set<string>; total: number } | null = null;
+  let tst: TAnswer | null = null, spunRound = 0, deadline = 0;
   let rest: { number: number; from: number } | null = null, angle = 0;
   const total = (): number => [...bets.values()].reduce((a, b) => a + b, 0);
   const inAir = (spot: string): number => flying.filter((f) => f.spot === spot && !f.landed).reduce((a, f) => a + f.value, 0);
@@ -83,11 +96,20 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
     g.restore();
   }
   // a stack of chips on the felt: the largest at the bottom, 5 px a chip
-  function stack(amount: number, x: number, y: number, alpha = 1, d = 66): void {
+  function stack(amount: number, x: number, y: number, alpha = 1, d = 66, owner = 0): void {
     if (amount <= 0) return;
     g.save(); g.globalAlpha = alpha;
-    chipsOf(amount).forEach((v, k) => { circle(x + 2, y + 4 - k * 5, d * 0.47, "rgba(21,16,21,.55)"); g.drawImage(chipIm.get(v)!, x - d / 2, y - d / 2 - k * 5, d, d); });
+    const col = owner ? colorIm.get(COLORS[(owner - 1) % COLORS.length]!) : undefined;
+    chipsOf(amount).forEach((v, k) => { circle(x + 2, y + 4 - k * 5, d * 0.47, "rgba(21,16,21,.55)"); g.drawImage(col ?? chipIm.get(v)!, x - d / 2, y - d / 2 - k * 5, d, d); });
     g.restore();
+  }
+  // everyone's chips on the felt at a table: yours as you place them (or as placed), the others' in their colours
+  function feltLines(): FLine[] {
+    const mine: FLine[] = [...bets.entries()].map(([sp, a]) => ({ spot: sp, amount: a, win: false, payout: 0, owner: 0 }));
+    if (!tst?.round) return mine;
+    const out: FLine[] = [];
+    for (const p of tst.round.players) for (const l of p.bets) out.push({ ...l, win: false, payout: 0, owner: p.you ? 0 : p.seat });
+    return [...out, ...(tst.round.players.some((p) => p.you) ? [] : mine)];
   }
   function cell(n: number): [number, number, number, number] { const [x, y] = centerOf(n); return n === 0 ? [x - 44, y - 186, 88, 372] : [x - 44, y - 62, 88, 124]; }
 
@@ -108,7 +130,7 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
     else drawWheel(g, wheel, 0, -1, 555, 560, 880.64, angle);
     // the history board: the newest first
     const settled = spin && el >= SETTLE;
-    const hist = spin && !settled ? st.history.slice(1) : st.history;
+    const hist = table ? (spin && settled ? [spin.number, ...st.history] : st.history) : spin && !settled ? st.history.slice(1) : st.history;
     g.drawImage(board!, 1428, -192, 924, 924 * board!.naturalHeight / Math.max(1, board!.naturalWidth));
     hist.slice(0, 7).forEach((n, j) => badge(n, 1428 + (104.5 + j * 148) * 0.84, -111.36, settled && j === 0 ? 98 : 89));
     // where the chip would go
@@ -119,19 +141,21 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
       stack(chip, hover.x, hover.y - (bets.get(hover.id) ?? 0 ? chipsOf(bets.get(hover.id)!).length * 5 : 0), 0.5);
     }
     // the chips on the felt, and after the spin: the losers raked to the dealer, the winners paid and pushed back to you
-    const lines = spin ? spin.lines : [...bets.entries()].map(([s, a]) => ({ spot: s, amount: a, win: false, payout: 0 }));
+    const lines: FLine[] = spin ? spin.lines : table ? feltLines() : [...bets.entries()].map(([s2, a]) => ({ spot: s2, amount: a, win: false, payout: 0, owner: 0 }));
     lines.forEach((ln, j) => {
       const z = zoneById.get(ln.spot); if (!z) return;
-      const shown = spin ? ln.amount : ln.amount - inAir(ln.spot);
-      if (!spin || t < LEAD + 7.14) { stack(shown, z.x, z.y); return; }
+      const ox = ln.owner ? ((ln.owner * 37) % 5 - 2) * 9 : 0, oy = ln.owner ? -6 : 0;   // (the others' stacks a little aside of yours)
+      const zx = z.x + ox, zy = z.y + oy, home = ln.owner ? SEAT_AT[(ln.owner - 1) % SEAT_AT.length]! : HOME;
+      const shown = spin || ln.owner ? ln.amount : ln.amount - inAir(ln.spot);
+      if (!spin || t < LEAD + 7.14) { stack(shown, zx, zy, 1, ln.owner ? 56 : 66, ln.owner); return; }
       if (!ln.win) {
         const f = smooth(LEAD + 7.14 + j * 0.05, LEAD + 7.98 + j * 0.05, t);
-        stack(ln.amount, mix(z.x, TRAY[0], f), mix(z.y, TRAY[1], f), 1 - smooth(0.84, 1, f)); return;
+        stack(ln.amount, mix(zx, TRAY[0], f), mix(zy, TRAY[1], f), 1 - smooth(0.84, 1, f), ln.owner ? 56 : 66, ln.owner); return;
       }
       const p = smooth(LEAD + 7.34, LEAD + 8.27, t), q = smooth(LEAD + 8.28, LEAD + 9.18, t);
-      const side = z.x > 2110 ? -69 : 69;
-      stack(ln.payout - ln.amount, mix(mix(1450, z.x + side, p), HOME[0], q), mix(mix(215, z.y, p), HOME[1], q), smooth(LEAD + 7.34, LEAD + 7.48, t) * (1 - smooth(0.82, 1, q)));
-      stack(ln.amount, mix(z.x, HOME[0], q), mix(z.y, HOME[1], q), 1 - smooth(0.82, 1, q));
+      const side = zx > 2110 ? -69 : 69;
+      stack(ln.payout - ln.amount, mix(mix(1450, zx + side, p), home[0], q), mix(mix(215, zy, p), home[1], q), smooth(LEAD + 7.34, LEAD + 7.48, t) * (1 - smooth(0.82, 1, q)), ln.owner ? 56 : 66, ln.owner);
+      stack(ln.amount, mix(zx, home[0], q), mix(zy, home[1], q), 1 - smooth(0.82, 1, q), ln.owner ? 56 : 66, ln.owner);
     });
     // chips in the air, from your hand to the felt
     for (const f of flying) {
@@ -184,6 +208,7 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
   // ---- the bar ----
   function drawBar(): void {
     if (!alive) return;
+    if (table) { tableBar(); return; }
     setCash(spin ? st.cash - (st.spin?.payout ?? 0) : st.cash);
     if (closed) { bar.innerHTML = `<div class="cs-note">Roulette opens soon.</div>`; return; }
     const tot = total(), lim = st.limits, off = busy || !!spin;
@@ -194,6 +219,57 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
       + (lastBets.length && !bets.size ? `<button class="cs-btn" data-a="rebet"${!off && lastBets.reduce((a, [, v]) => a + v, 0) <= st.cash ? "" : " disabled"}>Rebet</button>` : "")
       + `<button class="cs-btn go" data-a="spin"${tot >= lim.min && tot <= st.cash && !off ? "" : " disabled"}>Spin${tot ? ` ${money(tot)}` : ""}</button>`
       + `<div class="cs-note">Pick a chip, tap the felt · straight up 35:1 · split 17:1 · street 11:1 · corner 8:1 · line 5:1 · dozen/column 2:1 · red/black, odd/even, 1–18/19–36 1:1 · up to ${money(lim.total)} a spin</div>`;
+  }
+  function tableBar(): void {
+    const a = tst, r = a?.round, me = r?.players.find((p) => p.you);
+    setCash((a?.cash ?? 0) - (spin && me ? me.payout : 0));
+    const others = (a?.seats ?? []).filter((x) => !x.you).map((x) => esc(x.name));
+    const who = `<div class="cs-note">${others.length ? `At the table with you: ${others.join(", ")}` : "You have the table to yourself: the wheel spins as soon as you bet"}</div>`;
+    const left = `<span id="rl-left"></span>`;
+    if (!a || !r) { bar.innerHTML = `<div class="cs-wait">Sitting down…</div>`; return; }
+    if (spin || r.phase === "spinning") { bar.innerHTML = `<div class="cs-wait">No more bets</div>${who}`; return; }
+    if (r.phase === "done") { bar.innerHTML = `<div class="cs-wait">Next spin in ${left}</div>${who}`; tickLeft(); return; }
+    if (me) { bar.innerHTML = `<div class="cs-wait">Your bets are down (${money(me.total)}) · ${others.length ? `waiting for the others · ${left}` : "spinning…"}</div><button class="cs-btn" data-a="unbet"${a.can.unbet && !busy ? "" : " disabled"}>Take them back</button>${who}`; tickLeft(); return; }
+    const tot = total(), lim = a.limits, off = busy;
+    bar.innerHTML = CHIPS.map((v) => `<button class="cs-chip${v === chip ? " on" : ""}" data-chip="${v}" aria-label="$${v} chip"><img src="${art(`chips/${v}.webp`)}" alt=""></button>`).join("")
+      + `<button class="cs-btn" data-a="undo"${undo.length && !off ? "" : " disabled"}>Undo</button>`
+      + `<button class="cs-btn" data-a="clear"${bets.size && !off ? "" : " disabled"}>Clear</button>`
+      + (lastBets.length && !bets.size ? `<button class="cs-btn" data-a="rebet"${!off ? "" : " disabled"}>Rebet</button>` : "")
+      + `<button class="cs-btn go" data-a="spin"${tot >= lim.min && tot <= a.cash && !off ? "" : " disabled"}>Place bets${tot ? ` ${money(tot)}` : ""}</button>`
+      + `<div class="cs-note">${r.players.length ? `Bets close in ${left} · ` : ""}${money(lim.min)} to ${money(lim.spot)} a spot · up to ${money(lim.total)} a spin</div>${who}`;
+    tickLeft();
+  }
+  const esc = (x: string): string => x.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  function tickLeft(): void { const el = document.getElementById("rl-left"); if (el) el.textContent = deadline ? `${Math.max(0, Math.ceil((deadline - performance.now()) / 1000))}s` : ""; }
+  // a table's answer: who has bet, and when the spin comes, the ball's run (from where it is now, for a late arrival)
+  function applyTable(a: TAnswer): void {
+    tst = a; st = { ...st, cash: a.cash, history: a.history, limits: a.limits };
+    deadline = a.round?.left != null ? performance.now() + a.round.left * 1000 : 0;
+    const r = a.round;
+    if (r && r.phase !== "betting" && r.number != null && r.id !== spunRound && !spin) {
+      spunRound = r.id;
+      const elapsed = r.phase === "spinning" ? Math.max(0, SPIN_SECS - (r.left ?? SPIN_SECS)) : 99;
+      const me = r.players.find((p) => p.you);
+      const from = rest ? drawWheelAngle(rest) : angle;
+      const lines: FLine[] = r.players.flatMap((p) => p.bets.map((l) => ({ ...l, owner: p.you ? 0 : p.seat })));
+      spin = { number: r.number, t0: performance.now() - elapsed * 1000, from, lines, payout: me?.payout ?? 0, win: (me?.payout ?? 0) > 0, cues: new Set(), total: me?.total ?? 0 };
+      if (me) { lastBets = me.bets.map((l): [string, number] => [l.spot, l.amount]); }
+      bets.clear(); undo.length = 0; say("");
+      if (elapsed > LEAD + 9.3) finish();
+    }
+    if (r?.phase === "betting" && spunRound && r.id !== spunRound && !spin) { /* a new round: the felt is clear */ }
+    drawBar();
+  }
+  async function placeBets(): Promise<void> {
+    if (!table || busy || spin || !bets.size) return;
+    busy = true; drawBar();
+    while (flying.some((f) => !f.landed)) await sleep(40);
+    try {
+      const a = await Api.post<TAnswer>("/api/empire/rltable", { action: "bet", bets: [...bets.entries()].map(([spot, amount]) => ({ spot, amount })) });
+      if (!alive) return;
+      lastBets = [...bets.entries()]; bets.clear(); undo.length = 0;
+      busy = false; applyTable(a);
+    } catch (e) { busy = false; say(e instanceof Error ? e.message : String(e), "bad"); drawBar(); }
   }
   const say = (text: string, kind = ""): void => { banner.textContent = text; banner.className = `rl-banner${text ? " on" : ""} ${kind}`; };
   function place(z: Zone, value: number): void {
@@ -207,6 +283,12 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
   }
   function finish(): void {
     if (!spin) return;
+    if (table) {
+      const s2 = spin; rest = { number: s2.number, from: s2.from }; angle = s2.from; spin = null; busy = false;
+      const net = s2.payout - s2.total;
+      say(`${s2.number} ${colorOf(s2.number).toUpperCase()}${s2.total ? ` · ${s2.payout ? `You win ${money(s2.payout)}${net !== 0 ? ` (${net > 0 ? "+" : "−"}${money(Math.abs(net))})` : ""}` : `No win · −${money(s2.total)}`}` : ""}`, net > 0 ? "good" : net < 0 ? "bad" : "even");
+      drawBar(); return;
+    }
     const s = spin, ans = st.spin!;
     rest = { number: s.number, from: s.from }; angle = s.from;
     spin = null; busy = false;
@@ -215,6 +297,7 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
     drawBar();
   }
   async function doSpin(): Promise<void> {
+    if (table) { await placeBets(); return; }
     if (busy || spin || !bets.size) return;
     busy = true; drawBar();
     while (flying.some((f) => !f.landed)) await sleep(40);
@@ -225,7 +308,7 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
       st = a; lastBets = sent; bets.clear(); undo.length = 0; say("");
       // the rotor carries on from where it stopped
       const from = rest ? drawWheelAngle(rest) : angle;
-      spin = { number: a.spin.number, t0: performance.now(), from, lines: a.spin.bets, payout: a.spin.payout, win: a.spin.payout > 0, cues: new Set() };
+      spin = { number: a.spin.number, t0: performance.now(), from, lines: a.spin.bets.map((l) => ({ ...l, owner: 0 })), total: a.spin.total, payout: a.spin.payout, win: a.spin.payout > 0, cues: new Set() };
       drawBar();
     } catch (e) {
       busy = false;
@@ -249,7 +332,7 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
   cv.addEventListener("pointermove", (e) => { const [x, y] = toTable(e); hover = spin ? null : zoneAt(x, y); cv.style.cursor = hover ? "pointer" : "default"; });
   cv.addEventListener("pointerleave", () => { hover = null; });
   cv.addEventListener("pointerdown", (e) => {
-    if (spin || busy || closed) return;
+    if (spin || busy || closed || (table && (!tst?.can.bet))) return;
     const [x, y] = toTable(e), z = zoneAt(x, y);
     if (z) place(z, chip);
   });
@@ -258,6 +341,10 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
     if (c) { chip = Number(c.dataset.chip); drawBar(); return; }
     if (!b || b.disabled || busy || spin) return;
     const a = b.dataset.a;
+    if (a === "unbet" && table) {
+      void (async () => { busy = true; drawBar(); try { applyTable(await Api.post<TAnswer>("/api/empire/rltable", { action: "unbet" })); } catch (err) { say(err instanceof Error ? err.message : String(err), "bad"); } busy = false; drawBar(); })();
+      return;
+    }
     if (a === "undo") { const u = undo.pop(); if (u) { const v = (bets.get(u.spot) ?? 0) - u.amount; if (v > 0) bets.set(u.spot, v); else bets.delete(u.spot); } drawBar(); }
     else if (a === "clear") { bets.clear(); undo.length = 0; drawBar(); }
     else if (a === "rebet") {
@@ -272,6 +359,20 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
   const onKey = (e: KeyboardEvent): void => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); void doSpin(); } };
   addEventListener("keydown", onKey);
 
+  if (table) {
+    // sit down, then ask the table about once a second (the others' bets, the spin)
+    try { const a = await Api.post<TAnswer>("/api/empire/rltable", { action: "join", table: table.id }); table.onSeat(a.seat); applyTable(a); }
+    catch (e) { closed = true; say(e instanceof Error ? e.message : String(e), "bad"); bar.innerHTML = `<div class="cs-wait">${(e as { status?: number }).status === 404 ? "Roulette tables open soon." : esc(e instanceof Error ? e.message : String(e))}</div>`; }
+    const timer = window.setInterval(tickLeft, 250);
+    void (async () => {
+      while (alive && !closed) {
+        await sleep(1000);
+        if (!alive || busy) continue;
+        try { const a = await Api.post<TAnswer>("/api/empire/rltable", { action: "state", table: table.id }); if (alive) applyTable(a); } catch { /* the next one */ }
+      }
+    })();
+    return () => { alive = false; clearInterval(timer); removeEventListener("keydown", onKey); void Api.post("/api/empire/rltable", { action: "leave" }).catch(() => {}); };
+  }
   try { st = await Api.post<Answer>("/api/empire/roulette", { action: "state" }); }
   catch (e) { if ((e as { status?: number }).status === 404 || /not found/i.test(String((e as Error)?.message))) closed = true; }
   drawBar();
