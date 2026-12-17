@@ -16,7 +16,7 @@
 // the slots: health, food, water (server 057) and energy (they run down; low energy or health slows walking).
 import type { InvView, Inventory, InvItem, InvSection, ItemKind } from "./generated/messages.js";
 import { ask } from "./ui.js";
-import { loadCatalog, pieceArt } from "./npclooks.js";
+import { loadCatalog, pieceArt, loadWardrobe, wardrobe, outfitOf as wardrobeOutfit, drawPerson } from "./npclooks.js";
 import { show as showFigure, lookOf, type Look, type Who } from "./figures.js";
 import { Kian, CLIP_SECONDS, LOOK_PARTS, LOOK_TONES, LOOK_LABEL, PRESETS, cleanLook, randomLook, sameLook, myLook, loadMyLook,
   setMyLook, type KianLook } from "./kian.js";
@@ -429,6 +429,20 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     const box = document.getElementById("inv-doll");
     const who = deps.who?.();
     if (!box || !who) return;
+    // wearing found clothes (091): the preview is drawn with the wardrobe in them (owner: "if user changes clothes,
+    // have it change in character preview"), in your own body and skin; else Kian as before
+    const pieces = me.items.filter((i) => i.slot <= -1 && i.slot >= -4 && i.look).map((i) => i.look!);
+    if (pieces.length) {
+      if (!wardrobe()) void loadWardrobe().then((w) => { if (w && view && !root.hidden) drawDoll(view.me); });
+      const lk = current() as unknown as { body?: number; skin?: number };
+      const look = wardrobeOutfit(pieces, lk.body ?? 0, lk.skin ?? 0);
+      if (look) {
+        drawWardrobeDoll(box, look);
+        const cap0 = document.getElementById("inv-doll-name");
+        if (cap0) cap0.innerHTML = `<b>${esc(who.name)}</b><small>Level ${who.level} · ${me.items.filter((i) => i.slot < 0).length}/7 worn</small>`;
+        return;
+      }
+    }
     if (!kianReady) {
       const base: Who = { id: "player:" + who.name.toLowerCase(), role: "ped", mood: "happy", pose: "idle", job: "casual", age: "adult" };
       showFigure(box, { ...base, outfit: outfitOf(me, lookOf(base).skin) }, 200);
@@ -440,6 +454,28 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     }
     const cap = document.getElementById("inv-doll-name");
     if (cap) cap.innerHTML = `<b>${esc(who.name)}</b><small>Level ${who.level} · ${me.items.filter((i) => i.slot < 0).length}/7 worn</small>`;
+  }
+
+  // The wardrobe preview: one canvas, idle and facing you, redrawn while it is on the page.
+  let wdCanvas: HTMLCanvasElement | null = null, wdRaf = 0, wdLook: Parameters<typeof drawPerson>[1] | null = null;
+  function drawWardrobeDoll(box: HTMLElement, look: Parameters<typeof drawPerson>[1]): void {
+    if (!wdCanvas) { wdCanvas = document.createElement("canvas"); wdCanvas.className = "kian-canvas wd-doll"; wdCanvas.setAttribute("role", "img"); wdCanvas.setAttribute("aria-label", "Your character"); }
+    if (wdCanvas.parentElement !== box) box.replaceChildren(wdCanvas);
+    box.classList.add("kian");
+    wdLook = look;
+    const tick = (t: number): void => {
+      wdRaf = 0;
+      if (!wdCanvas || !wdCanvas.isConnected || root.hidden || !wdLook) return;
+      const dpr = Math.min(2, window.devicePixelRatio || 1), r = box.getBoundingClientRect();
+      const cw = Math.max(160, Math.round(r.width || 300)), ch = Math.max(220, Math.round(r.height || 420));
+      if (wdCanvas.width !== cw * dpr || wdCanvas.height !== ch * dpr) { wdCanvas.width = cw * dpr; wdCanvas.height = ch * dpr; wdCanvas.style.width = `${cw}px`; wdCanvas.style.height = `${ch}px`; }
+      const ctx = wdCanvas.getContext("2d")!;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, cw, ch);
+      ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.beginPath(); ctx.ellipse(cw / 2, ch * 0.93, cw * 0.17, ch * 0.025, 0, 0, Math.PI * 2); ctx.fill();
+      drawPerson(ctx, wdLook, "idle", 0, (t / 2600) % 1, cw / 2, ch * 0.93, ch * 0.8);
+      wdRaf = requestAnimationFrame(tick);
+    };
+    if (!wdRaf) wdRaf = requestAnimationFrame(tick);
   }
 
   // Mend a worn thing (085): the price first, then pay and it is as good as new.

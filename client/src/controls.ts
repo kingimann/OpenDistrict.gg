@@ -1,0 +1,52 @@
+// Controls the player can change (owner: "add bindable controls, so the user can change the controls to their liking").
+// Each action has a default key (the one the game is written against) and the player's own key, kept in the browser.
+// A scene reads its keys through translate(): the key pressed becomes the default key of the action it is bound to, so
+// the game's own checks (keys.has("w"), k === "e"...) stay as they are. Arrow keys, Space, Escape, Tab and the hotbar
+// digits keep working as before.
+export type Action = "up" | "down" | "left" | "right" | "sprint" | "use" | "punch" | "kick" | "reload" | "inventory" | "swap" | "crouch" | "dive" | "pause" | "zoomin" | "zoomout";
+export const ACTIONS: ReadonlyArray<{ a: Action; label: string; def: string }> = [
+  { a: "up", label: "Move up", def: "w" }, { a: "down", label: "Move down", def: "s" },
+  { a: "left", label: "Move left", def: "a" }, { a: "right", label: "Move right", def: "d" },
+  { a: "sprint", label: "Sprint", def: "shift" }, { a: "use", label: "Search, use, doors", def: "e" },
+  { a: "punch", label: "Punch", def: "f" }, { a: "kick", label: "Kick", def: "q" },
+  { a: "reload", label: "Reload", def: "r" }, { a: "inventory", label: "Inventory", def: "i" },
+  { a: "swap", label: "Swap weapon", def: "x" }, { a: "crouch", label: "Crouch", def: "z" },
+  { a: "dive", label: "Dive", def: "b" }, { a: "pause", label: "Pause", def: "p" },
+  { a: "zoomin", label: "Zoom in", def: "=" }, { a: "zoomout", label: "Zoom out", def: "-" },
+];
+// keys that cannot be given to an action (they close things, or are the hotbar)
+const RESERVED = new Set(["escape", "tab", "enter", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "meta", "control", "alt", "contextmenu"]);
+const KEY = "ow.keys";
+
+let binds: Partial<Record<Action, string>> = (() => {
+  try { return JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Record<Action, string>>; } catch { return {}; }
+})();
+const save = (): void => { try { localStorage.setItem(KEY, JSON.stringify(binds)); } catch { /* private mode */ } };
+
+export const keyOf = (a: Action): string => binds[a] ?? ACTIONS.find((x) => x.a === a)!.def;
+export const reserved = (k: string): boolean => RESERVED.has(k);
+
+// The key pressed (KeyboardEvent.key, lower case) as the game knows it: the default key of the action bound to it;
+// null when it is a default key whose action now has another key (so it does nothing); else itself.
+export function translate(k: string): string | null {
+  for (const x of ACTIONS) if (keyOf(x.a) === k) return x.def;
+  if (ACTIONS.some((x) => x.def === k)) return null;
+  return k;
+}
+// Gives an action a key; the action that had it takes this one's old key (a swap, so nothing is left without one).
+export function setKey(a: Action, k: string): boolean {
+  if (RESERVED.has(k)) return false;
+  const old = keyOf(a), other = ACTIONS.find((x) => x.a !== a && keyOf(x.a) === k);
+  binds[a] = k;
+  if (other) binds[other.a] = old;
+  for (const x of ACTIONS) if (binds[x.a] === x.def) delete binds[x.a];
+  save();
+  return true;
+}
+export function resetKeys(): void { binds = {}; save(); }
+
+// How a key is written for people
+export function keyLabel(k: string): string {
+  const names: Record<string, string> = { " ": "Space", shift: "Shift", arrowup: "↑", arrowdown: "↓", arrowleft: "←", arrowright: "→", backspace: "Backspace", capslock: "Caps Lock", "=": "=", "-": "−" };
+  return names[k] ?? (k.length === 1 ? k.toUpperCase() : k[0]!.toUpperCase() + k.slice(1));
+}
