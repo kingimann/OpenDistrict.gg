@@ -1,0 +1,210 @@
+{
+ "source": "OpenDistrict warehouse environment study (staged set, isometric view)",
+ "size": [
+  1120,
+  1040
+ ],
+ "units": "world",
+ "coordinateSystem": "right +x, down +y, up +z",
+ "projection": "u = 800 + c*(x-560) - s*(y-520); v = 665 + 0.5*(s*(x-560) + c*(y-520)) - 0.8660254*z; c = s = sqrt(0.5)",
+ "iso": {
+  "size": [
+   3200,
+   2280
+  ],
+  "logical": [
+   1600,
+   1140
+  ],
+  "angle": 45,
+  "center": [
+   800,
+   665
+  ],
+  "rowOffset": -1,
+  "day": "iso-day.webp",
+  "night": "iso-night.webp",
+  "z": "iso-z.png"
+ },
+ "obstacles": {
+  "boundary": [
+   50,
+   52,
+   1095,
+   1015
+  ],
+  "playerRadius": 15,
+  "fixed": [
+   {
+    "key": "grocery",
+    "x": 148,
+    "y": 124,
+    "w": 210,
+    "h": 54,
+    "yaw": 0
+   },
+   {
+    "key": "grocery",
+    "x": 371,
+    "y": 124,
+    "w": 210,
+    "h": 54,
+    "yaw": 0
+   },
+   {
+    "key": "rack",
+    "x": 682,
+    "y": 128,
+    "w": 210,
+    "h": 54,
+    "yaw": 0
+   },
+   {
+    "key": "rack",
+    "x": 906,
+    "y": 128,
+    "w": 210,
+    "h": 54,
+    "yaw": 0
+   },
+   {
+    "key": "cone",
+    "x": 530,
+    "y": 104,
+    "w": 26,
+    "h": 26,
+    "yaw": 0
+   },
+   {
+    "key": "cone",
+    "x": 555,
+    "y": 104,
+    "w": 26,
+    "h": 26,
+    "yaw": 0
+   },
+   {
+    "key": "cone",
+    "x": 515,
+    "y": 942,
+    "w": 26,
+    "h": 26,
+    "yaw": 0
+   },
+   {
+    "key": "cone",
+    "x": 544,
+    "y": 942,
+    "w": 26,
+    "h": 26,
+    "yaw": 0
+   },
+   {
+    "key": "drums",
+    "x": 1047,
+    "y": 126,
+    "w": 84,
+    "h": 48,
+    "yaw": 0
+   },
+   {
+    "key": "drums",
+    "x": 375,
+    "y": 932,
+    "w": 84,
+    "h": 48,
+    "yaw": 0
+   },
+   {
+    "key": "barrier",
+    "x": 153,
+    "y": 951,
+    "w": 104,
+    "h": 22,
+    "yaw": 0
+   },
+   {
+    "key": "post",
+    "x": 1095,
+    "y": 1020,
+    "w": 21,
+    "h": 21,
+    "yaw": 0
+   },
+   {
+    "key": "post",
+    "x": 24,
+    "y": 1021,
+    "w": 21,
+    "h": 21,
+    "yaw": 0
+   }
+  ],
+  "movable": [
+   {
+    "key": "pallet",
+    "x": 858,
+    "y": 485,
+    "w": 58,
+    "h": 58,
+    "yaw": 0
+   },
+   {
+    "key": "pallet",
+    "x": 960,
+    "y": 864,
+    "w": 58,
+    "h": 58,
+    "yaw": 0
+   },
+   {
+    "key": "empty",
+    "x": 813,
+    "y": 870,
+    "w": 58,
+    "h": 58,
+    "yaw": 0
+   },
+   {
+    "key": "cart",
+    "x": 318,
+    "y": 485,
+    "w": 69,
+    "h": 39,
+    "yaw": 0
+   },
+   {
+    "key": "cart",
+    "x": 180,
+    "y": 723,
+    "w": 69,
+    "h": 39,
+    "yaw": 45
+   },
+   {
+    "key": "forklift",
+    "x": 756,
+    "y": 485,
+    "w": 136,
+    "h": 72,
+    "yaw": 0
+   },
+   {
+    "key": "forklift",
+    "x": 640,
+    "y": 846,
+    "w": 136,
+    "h": 72,
+    "yaw": -45
+   },
+   {
+    "key": "tines",
+    "x": 709,
+    "y": 777,
+    "w": 64,
+    "h": 44,
+    "yaw": -45
+   }
+  ]
+ }
+}
