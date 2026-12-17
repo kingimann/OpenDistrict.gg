@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.42",
+    "date": "2026-12-17",
+    "title": "Loading screens",
+    "notes": [
+      "The opening screen now stays up until you're signed in, zoomed in on your character and the streets around you are drawn, so the map doesn't pop in.",
+      "Jumping somewhere far on the map (a searched city, going home) shows a short loading screen until that area is ready."
+    ]
+  },
+  {
     "version": "0.41",
     "date": "2026-12-17",
     "title": "Smarter, tougher zombies, an arena and more pocket space",

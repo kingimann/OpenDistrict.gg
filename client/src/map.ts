@@ -344,6 +344,9 @@ export class GameMap {
   onPerson(f: (p: Person, lon: number, lat: number) => void): void {
     this.personListeners.push(f);
   }
+  // a jump too far to glide: everything there has to load (the page covers the map meanwhile)
+  private readonly jumpListeners: Array<() => void> = [];
+  onJump(f: () => void): void { this.jumpListeners.push(f); }
   onView(f: (v: ViewInfo) => void): void {
     this.viewListeners.push(f);
   }
@@ -471,6 +474,7 @@ export class GameMap {
     const x = lonToX(lon);
     const y = latToY(lat) + offsetY / (TILE * 2 ** zoom);
     const far = Math.hypot(x - this.cx, y - this.cy) * TILE * 2 ** Math.min(zoom, this.zoom) > this.width * 4;
+    if (far && Math.abs(zoom - this.zoom) < 30) for (const f of this.jumpListeners) f();
     this.anim = {
       from: [this.cx, this.cy, this.zoom],
       to: [x, y, zoom],
@@ -651,6 +655,8 @@ export class GameMap {
   }
 
   // World tiles in view or around the player that the server does not have yet: what the map loader should fetch.
+  // map data still being fetched for the view (not counting areas the loader has yet to import)
+  get fetching(): number { return this.queue.length + this.inFlight; }
   waitingTiles(): number {
     const keys = new Set([...this.worldInView(), ...this.worldAround()]);
     let n = 0;

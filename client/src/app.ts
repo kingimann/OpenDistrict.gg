@@ -75,7 +75,7 @@ const TIPS = [
   "Look inside a property before you buy it.",
   "Bank your cash before walking home: muggers love a full pocket.",
 ];
-let splashDone = false;
+let splashDone = false, bootDone = false;   // (the splash waits for the boot: signed in and flown to you)
 function splash(pct: number, step: string): void {
   if (splashDone) return;
   const bar = document.getElementById("splash-bar");
@@ -103,7 +103,7 @@ function hideSplash(): void {
     window.setTimeout(() => { el.textContent = TIPS[++tip % TIPS.length]!; el.style.opacity = "1"; }, 400);
   }, 2600);
   splash(25, "Opening the map…");
-  window.setTimeout(hideSplash, 8000);   // never in the way for long
+  window.setTimeout(hideSplash, 15000);   // never in the way for long
 }
 const map = new GameMap($<HTMLCanvasElement>("map"));
 // ?routes=1 (watching how people move): the map is reachable from the browser's console and the browser tests
@@ -2354,6 +2354,40 @@ async function runSearch(): Promise<void> {
   }
 }
 
+// ---- the loading cover (owner: "add loading screens to cover up the map loading"): over the map from a jump too far
+// to glide (a city, home, a searched place) until that area has loaded and been drawn; at least COVER.minMs so it
+// does not flicker, never more than COVER.maxMs.
+const COVER = { minMs: 600, maxMs: 12000 };
+let coverShown = false, coverSince = 0, coverTimer = 0;
+function coverEl(): HTMLElement {
+  let el = document.getElementById("mapcover");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "mapcover"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite");
+    el.innerHTML = `<div class="mc-box"><div class="mc-spin" aria-hidden="true"></div><b class="mc-text">Loading the streets…</b><small class="mc-tip"></small></div>`;
+    document.body.append(el);
+  }
+  return el;
+}
+function coverMap(text = "Loading the streets…"): void {
+  if (!splashDone) return;   // (the first load has its own screen)
+  const el = coverEl();
+  el.querySelector(".mc-text")!.textContent = text;
+  el.querySelector(".mc-tip")!.textContent = TIPS[Math.floor(Math.random() * TIPS.length)]!;
+  el.classList.remove("gone"); el.hidden = false;
+  coverShown = true; coverSince = performance.now();
+  window.clearTimeout(coverTimer); coverTimer = window.setTimeout(() => uncover(true), COVER.maxMs);
+}
+function uncover(force = false): void {
+  if (!coverShown) return;
+  const wait = COVER.minMs - (performance.now() - coverSince);
+  if (!force && (wait > 0 || map.fetching > 0)) { window.setTimeout(() => uncover(), Math.max(150, wait)); return; }
+  coverShown = false; window.clearTimeout(coverTimer);
+  const el = coverEl(); el.classList.add("gone");
+  window.setTimeout(() => { if (!coverShown) el.hidden = true; }, 450);
+}
+map.onJump(() => coverMap());
+
 // A short "Travelling to …" card while a far-away city streams in.
 function cityCard(name: string): void {
   const card = $("citycard");
@@ -2407,7 +2441,8 @@ async function pokeLoader(): Promise<void> {
 }
 window.setInterval(() => void pokeLoader(), 2000);
 map.onView((v) => {
-  if (!splashDone && v.loading === 0 && performance.now() > 600) hideSplash();
+  if (!splashDone && bootDone && v.loading === 0) window.setTimeout(() => { if (map.fetching === 0) hideSplash(); }, 350);   // (a moment for the streets to be drawn)
+  if (coverShown && v.loading === 0) window.setTimeout(() => uncover(), 350);
   const hint = $("zoom-hint");
   if (v.streaming > 0) {
     const now = performance.now();
@@ -2534,6 +2569,8 @@ async function start(): Promise<void> {
   await loadMe();
   await authFromLink();
   splash(85, "Drawing the streets…");
+  bootDone = true;
+  map.reportView();
   openLive();
   void updater.start(async (version) => {
     const list = await changelog();
