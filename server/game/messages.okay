@@ -733,6 +733,9 @@ public struct InvItem : json.Fields {
     @json(required) public long h
     @json(required) public bool rot
     @json(required) public long cond    // its condition, 0 (broken) to 100 (new): worn things wear in fights (085)
+    @json(required) public string? look // a found piece of clothing (091): its wardrobe item (client/art/outfit8 catalog id)
+    @json(required) public string? name // and its own name ("Night shift top")
+    @json(required) public long? rarity // 0 common, 1 uncommon, 2 rare, 3 very rare
 }
 
 // A section of an inventory's grid (067): a player's pockets, or what a worn thing holds; a container has one.

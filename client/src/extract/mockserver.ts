@@ -7,6 +7,7 @@ import type { InvView, Inventory, InvItem, ItemKind } from "../generated/message
 import { setupInventory, iconSvg } from "../inventory.js";
 import type { RaidServer, RaidStart, RaidEnd, ShopGood } from "./game.js";
 import { toast } from "./raidserver.js";
+import { loadCatalog, rollPiece } from "../npclooks.js";
 
 interface Kind extends ItemKind { w: number; h: number }
 interface Box { id: number; label: string; kind: "player" | "raid"; items: InvItem[]; cols: number; rows: number }
@@ -14,6 +15,7 @@ interface Box { id: number; label: string; kind: "player" | "raid"; items: InvIt
 const POCKETS = { offset: 0, cols: 6, rows: 1 }, PACK = { offset: 6, cols: 6, rows: 4 };
 const SHOP: Array<[string, number, number]> = [["brass_knuckles", 150, 1], ["baseball_bat", 400, 1], ["pipe", 650, 1], ["pistol", 500, 1], ["ammo_9mm", 40, 24],
   ["bandage", 60, 1], ["first_aid", 180, 1], ["energy_bar", 40, 1], ["water", 20, 1]];
+const CLOTHES: Record<string, number> = { locker: 0.45, bag: 0.4, cabinet: 0.35, car: 0.3, shelf: 0.25, desk: 0.15, crate: 0.12, zombie: 0.12 };
 const LOOT: Record<string, string[]> = {
   crate: ["copper_wire", "spark_plugs", "duct_tape", "work_gloves", "power_drill", "ammo_9mm"], toolbox: ["wrench_set", "screwdriver", "duct_tape", "angle_grinder"],
   locker: ["watch", "headphones", "cash_envelope", "bandage", "ammo_9mm", "keycard"], bag: ["wallet", "cash_envelope", "bandage", "energy_bar", "ammo_9mm"],
@@ -29,11 +31,12 @@ export async function mockRaidServer(name: string, opts: { practice?: boolean; m
   const practice = opts.practice ?? true, mode = opts.mode ?? "waves";
   const kinds: Kind[] = await (await fetch(new URL("data/item-kinds.json", document.baseURI).href)).json() as Kind[];
   const K = new Map(kinds.map((k) => [k.code, k]));
+  await loadCatalog();
   let nextId = 10, cash = practice ? 99999 : 0, shown: number | null = null, view: InvView | null = null, ending = false;
   const me: Box = { id: 1, label: "You", kind: "player", items: [], cols: 6, rows: 5 };
   const boxes = new Map<number, Box>([[1, me]]);
   const dims = (code: string): [number, number] => { const k = K.get(code); return [k?.w ?? 1, k?.h ?? 1]; };
-  const item = (slot: number, kind: string, qty = 1): InvItem => { const [w, h] = dims(kind); return { slot, kind, qty, price: null, w, h, rot: false, cond: 100 }; };
+  const item = (slot: number, kind: string, qty = 1): InvItem => { const [w, h] = dims(kind); return { slot, kind, qty, price: null, w, h, rot: false, cond: 100, look: null, name: null, rarity: null }; };
   // where a thing fits in the player's grid (the pockets, then the backpack), or in a container (one cell each)
   const sectionOf = (slot: number): typeof POCKETS | null => (slot >= 0 && slot < 6 ? POCKETS : slot >= 6 && slot < 30 ? PACK : null);
   function fits(b: Box, slot: number, w: number, h: number, ignore?: InvItem): boolean {
@@ -153,6 +156,9 @@ export async function mockRaidServer(name: string, opts: { practice?: boolean; m
   const roll = (stash: string, n: number): InvItem[] => {
     const pool = LOOT[stash] ?? LOOT.crate!, out: InvItem[] = [];
     for (let s = 0; s < n; s++) { const code = pool[Math.floor(Math.random() * pool.length)]!; out.push(item(s, code, code === "ammo_9mm" ? 12 : 1)); }
+    // now and then a piece of clothing (091's wardrobe_stash chances)
+    const pc = Math.random() < (CLOTHES[stash] ?? 0) ? rollPiece() : null, wk = pc ? K.get(`wd_${pc.slot}`) : undefined;
+    if (pc && wk) out.push({ ...item(out.length, wk.code), look: pc.id, name: `${pc.name} ${wk.label.toLowerCase()}`, rarity: pc.rarity });
     return out;
   };
   const kg = (g: number): string => `${(g / 1000).toFixed(1).replace(/\.0$/, "")} kg`;
@@ -185,6 +191,7 @@ export async function mockRaidServer(name: string, opts: { practice?: boolean; m
     },
     icon: iconSvg,
     worn: () => null,
+    outfit: () => me.items.filter((i) => i.slot <= -1 && i.slot >= -4 && i.look).map((i) => i.look!),
     money: () => cash,
     holding: () => me.items.find((i) => i.slot === -6)?.kind ?? null,
     second: () => me.items.find((i) => i.slot === -7)?.kind ?? null,

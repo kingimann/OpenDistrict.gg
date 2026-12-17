@@ -59,27 +59,107 @@ export function npcLook(w: WardrobeRuntime, role: NpcRole, seed: number): Wardro
 // The sheets for a look (made once each, a bounded cache): the standing sheet (one column) and each motion's
 // (a column a frame), eight rows (S, SE, E, NE, N, NW, W, SW: the game's dir8 order).
 const sheets = new Map<string, HTMLCanvasElement>();
-function sheetOf(w: WardrobeRuntime, look: WardrobeLook, key: string): HTMLCanvasElement {
+let builtAt = 0, built = 0;   // (sheets made in this moment: a crowd's are made a few a frame, not all at once)
+function sheetOf(w: WardrobeRuntime, look: WardrobeLook, key: string, lazy = false): HTMLCanvasElement | null {
   const k = `${key}|${JSON.stringify(look)}`;
   let c = sheets.get(k);
   if (!c) {
+    const t = performance.now();
+    if (t - builtAt > 25) { builtAt = t; built = 0; }
+    if (lazy && built >= 2) return null;
+    built++;
     c = key === "stand" ? w.sheet(look) : w.motionSheet(look, key);
-    if (sheets.size > 60) sheets.delete(sheets.keys().next().value!);
+    if (sheets.size > 90) sheets.delete(sheets.keys().next().value!);
     sheets.set(k, c);
   }
   return c;
 }
 // Draws a person in a look: a motion (stand, idle, walk, run, punch, hurt, death...) at a phase (0 to 1), facing a row,
 // standing on (px, py), `h` screen pixels tall (the game's figure height). False when the wardrobe is not ready.
-export function drawPerson(ctx: CanvasRenderingContext2D, look: WardrobeLook, key: string, row: number, phase: number, px: number, py: number, h: number): boolean {
+export function drawPerson(ctx: CanvasRenderingContext2D, look: WardrobeLook, key: string, row: number, phase: number, px: number, py: number, h: number, lazy = false): boolean {
   const w = W;
   if (!w) return false;
   const m = key === "stand" ? { frames: 1, loop: true, width: 168, height: 252 } : w.motions[key];
   if (!m) return false;
-  const sheet = sheetOf(w, look, key);
+  const sheet = sheetOf(w, look, key, lazy);
+  if (!sheet) return false;
   const f = m.frames <= 1 ? 0 : m.loop ? Math.floor(((phase % 1) + 1) % 1 * m.frames) % m.frames : Math.min(m.frames - 1, Math.max(0, Math.round(phase * (m.frames - 1))));
   const ax = m.width === 168 ? 84 : 147, ay = 237;   // the feet in a cell
   const s = h / 214;   // (the wardrobe's figure stands about 214 px tall in its cell, feet to crown)
   ctx.drawImage(sheet, f * m.width, ((row % 8) + 8) % 8 * m.height, m.width, m.height, px - ax * s, py - ay * s, m.width * s, m.height * s);
   return true;
+}
+
+// ---- found clothes (091): the catalogue's order (for the pictures) and the player's outfit
+
+// The catalogue alone (a small JSON file; the inventory shows found clothes before the runtime is needed): each
+// piece's index, which is where its picture is in thumbs-<body>.webp (128 px tiles, 8 a row).
+interface Piece { id: string; slot: string; name: string; style: string }
+let catalog: Map<string, number> | null = null, pieces: Piece[] = [], catLoading: Promise<void> | null = null;
+export function loadCatalog(): Promise<void> {
+  catLoading ??= fetch(new URL("art/outfit8/catalog.json", document.baseURI).href)
+    .then((r) => r.json() as Promise<Piece[]>)
+    .then((all) => { pieces = all; catalog = new Map(all.map((it, i) => [it.id, i])); })
+    .catch(() => { catLoading = null; });
+  return catLoading;
+}
+// A piece of clothing as the server rolls one (091's wardrobe_items and wardrobe_rarity, for a page that plays without
+// it: a guest's run): a hat, top, trousers or shoes; within each style the first half common, then uncommon, rare, and
+// its last very rare; weighted 60 / 25 / 10 / 3. Null until the catalogue is in.
+const ROLL_SLOTS = ["hat", "top", "legs", "shoes"], ROLL_WEIGHT = [60, 25, 10, 3];
+export function rollPiece(): { id: string; slot: string; name: string; rarity: number } | null {
+  const pool = pieces.filter((p) => ROLL_SLOTS.includes(p.slot));
+  if (!pool.length) return null;
+  const rated = pool.map((p) => {
+    const same = pool.filter((q) => q.slot === p.slot && q.style === p.style), i = same.indexOf(p), f = i / same.length;
+    return { p, r: f < 0.5 ? 0 : f < 0.75 ? 1 : i < same.length - 1 ? 2 : 3 };
+  });
+  let best = rated[0]!, score = Infinity;
+  for (const x of rated) { const v = -Math.log(Math.max(Math.random(), 1e-9)) / ROLL_WEIGHT[x.r]!; if (v < score) { score = v; best = x; } }
+  return { id: best.p.id, slot: best.p.slot, name: best.p.name, rarity: best.r };
+}
+// A piece's picture, as markup for an inventory cell ("" until the catalogue is in, or for an unknown piece).
+export function pieceArt(id: string, body = 0): string {
+  const i = catalog?.get(id);
+  if (i === undefined) return "";
+  const url = new URL(`art/outfit8/thumbs-${body ? 1 : 0}.webp`, document.baseURI).href;
+  return `<span class="wd-thumb" aria-hidden="true" style="background-image:url('${url}');background-position:${(i % 8) / 7 * 100}% ${Math.floor(i / 8) / 44 * 100}%"></span>`;
+}
+
+// The player in what they wear: the wardrobe's basics for their body and skin, with each found piece put on. Null
+// when they wear none (they are drawn as before) or the runtime is not ready.
+const outfits = new Map<string, WardrobeLook>();
+export function outfitOf(pieces: string[], body: number, skin = 0): WardrobeLook | null {
+  const w = W;
+  if (!w || !pieces.length) return null;
+  const key = `${body}|${skin}|${pieces.join(",")}`;
+  let look = outfits.get(key);
+  if (!look) {
+    look = w.basics((body ? 1 : 0) as 0 | 1);
+    for (const id of pieces) if (w.catalog.some((c) => c.id === id)) look = w.equip(look, id);
+    look = w.clean({ ...look, skin: Math.max(0, skin) % Math.max(1, w.limits.skin) });
+    if (outfits.size > 20) outfits.delete(outfits.keys().next().value!);
+    outfits.set(key, look);
+  }
+  return look;
+}
+export const hasMotion = (key: string): boolean => !!W?.motions[key];
+
+// ---- people on the city map (owner: "replace the npcs on the maps to show the new npcs")
+
+// A person walking a street of the map, seen close up: a figure in the wardrobe's clothes instead of a dot. The
+// crowd comes from a pool of outfits (32 everyday, 8 for gangs, 4 police) so a busy street makes a few dozen sheets,
+// not one a person. `heading` is the way they go on screen (radians, y down). False when the figure cannot be drawn
+// yet (the runtime or that outfit's sheet not ready): draw the dot.
+const strHash = (s: string): number => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+const crowd = new Map<string, WardrobeLook>();
+export function drawWalker(ctx: CanvasRenderingContext2D, id: string, kind: "walker" | "police" | "gang", heading: number, moving: boolean, sx: number, sy: number, h: number): boolean {
+  const w = W;
+  if (!w) { void loadWardrobe(); return false; }
+  const n = strHash(id), pool = kind === "police" ? `p${n % 4}` : kind === "gang" ? `g${n % 8}` : `c${n % 32}`;
+  let look = crowd.get(pool);
+  if (!look) { look = npcLook(w, kind === "police" ? "police" : "civilian", kind === "police" ? 9001 + n % 4 : kind === "gang" ? 7001 + n % 8 : 101 + n % 32); crowd.set(pool, look); }
+  const k = Math.round(heading / (Math.PI / 4)), row = (((2 - k) % 8) + 8) % 8;
+  const ph = (Date.now() / (moving ? 1100 : 2600) + (n % 1000) / 1000) % 1;
+  return drawPerson(ctx, look, moving ? "walk" : "idle", row, ph, sx, sy, h, true);
 }

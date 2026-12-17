@@ -16,6 +16,7 @@
 // the slots: health, food, water (server 057) and energy (they run down; low energy or health slows walking).
 import type { InvView, Inventory, InvItem, InvSection, ItemKind } from "./generated/messages.js";
 import { ask } from "./ui.js";
+import { loadCatalog, pieceArt } from "./npclooks.js";
 import { show as showFigure, lookOf, type Look, type Who } from "./figures.js";
 import { Kian, CLIP_SECONDS, LOOK_PARTS, LOOK_TONES, LOOK_LABEL, PRESETS, cleanLook, randomLook, sameLook, myLook, loadMyLook,
   setMyLook, type KianLook } from "./kian.js";
@@ -137,7 +138,15 @@ export const ICON: Record<string, string> = {
   ammo: "M7 20V9l1.5-4L10 9v11zM11 20V9l1.5-4L14 9v11zM15 20V9l1.5-4L18 9v11zM6 20h13",
 };
 const icon = (code: string): string =>
-  `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[code] ?? "M5 5h14v14H5z"}"/></svg>`;
+  code.startsWith("wd:") ? pieceArt(code.slice(3)) || icon("hoodie")   // (a found piece of clothing: its own picture, 091)
+    : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[code] ?? "M5 5h14v14H5z"}"/></svg>`;
+// A found piece of clothing (091) shows as itself: its name, its picture from the wardrobe, its rarity's colour.
+const RARITY_TIER = ["common", "uncommon", "rare", "epic"];
+type Shown = ItemKind & { tier?: string };
+function shownKind(k: ItemKind | undefined, it: InvItem | undefined): Shown | undefined {
+  if (!k || !it?.look) return k;
+  return { ...k, label: it.name ?? k.label, icon: `wd:${it.look}`, tier: RARITY_TIER[it.rarity ?? 0] ?? "common" };
+}
 // a stack of money shows its amount ($25k), not a count
 const isMoney = (kind: string): boolean => kind === "cash" || kind === "dirty_cash";
 const amount = (n: number): string => (n >= 10000 ? `$${Math.round(n / 1000)}k` : n >= 1000 ? `$${(n / 1000).toFixed(1).replace(/\.0$/, "")}k` : `$${n}`);
@@ -191,6 +200,7 @@ function condText(k: ItemKind, it: InvItem): string {
 
 export const iconSvg = (code: string): string => icon(code);
 export function setupInventory(deps: Deps): { open: (target?: { inv?: number; venue?: number }) => Promise<void>; close: () => void; peek: () => Promise<void>; hide: () => void; shown: () => boolean } {
+  void loadCatalog();
   let kinds = new Map<string, ItemKind>();
   let view: InvView | null = null;
   let half = false;
@@ -229,7 +239,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
 
   function cell(inv: Inventory, slot: number, label = "", extra = ""): string {
     const it = inv.items.find((i) => i.slot === slot);
-    const k = it ? kinds.get(it.kind) : undefined;
+    const k = shownKind(it ? kinds.get(it.kind) : undefined, it);
     const money = !!it && isMoney(it.kind);
     const tip = k ? (money ? `${k.label}: $${it!.qty.toLocaleString("en-US")}` : `${k.label}${it!.qty > 1 ? ` × ${it!.qty}` : ""} · ${kg(k.weightG * it!.qty)}${it!.price != null ? ` · $${it!.price}` : ""}`) : label;
     return `<div class="slot${slot < 0 ? " eq" : ""}${extra}" data-inv="${inv.kind === "player" ? "me" : inv.id}" data-slot="${slot}" title="${esc(tip)}">
@@ -247,7 +257,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     }
     for (const it of inv.items) {
       if (it.slot < sec.offset || it.slot >= sec.offset + cellsOf(sec)) continue;
-      const k = kinds.get(it.kind);
+      const k = shownKind(kinds.get(it.kind), it);
       if (!k) continue;
       const [w, h] = shownDims(inv, it), i = it.slot - sec.offset, c = i % sec.cols, r = Math.floor(i / sec.cols);
       const money = isMoney(it.kind);
@@ -259,7 +269,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     return `<div class="grid g" data-inv="${key}" data-off="${sec.offset}" data-cols="${sec.cols}" data-rows="${sec.rows}" style="--cols:${sec.cols}">${html}</div>`;
   }
   // a thing's value tier, for the colour strip on its cell (the Tactical look: owner, "first one"): by its price
-  const tierOf = (k: ItemKind): string => isMoney(k.code) ? "cash" : k.price >= 1000 ? "epic" : k.price >= 250 ? "rare" : k.price >= 60 ? "uncommon" : "common";
+  const tierOf = (k: Shown): string => k.tier ?? (isMoney(k.code) ? "cash" : k.price >= 1000 ? "epic" : k.price >= 250 ? "rare" : k.price >= 60 ? "uncommon" : "common");
   const pocketsOf = (me: Inventory): InvSection => me.sections[0] ?? { offset: 0, cols: 6, rows: 1, equip: null, label: "Pockets" };
 
   // ---- the hotbar
@@ -285,7 +295,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     bar.hidden = false;
   }
   function showName(): void {
-    const it = view ? covering(view.me, picked) : undefined, k = it ? kinds.get(it.kind) : undefined;
+    const it = view ? covering(view.me, picked) : undefined, k = shownKind(it ? kinds.get(it.kind) : undefined, it);
     const el = document.getElementById("hb-name");
     if (!el) return;
     el.textContent = k ? `${k.label}${it!.qty > 1 ? ` × ${it!.qty}` : ""}${k.use ? ` · tap again to ${k.use}` : k.equip ? " · tap again to wear" : ""}` : "";
@@ -686,7 +696,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     menuClose();
     if (!view) return;
     const key = thing.dataset.inv!, inv = invOf(key), slot = Number(thing.dataset.slot);
-    const it = inv?.items.find((i) => i.slot === slot), k = it ? kinds.get(it.kind) : undefined;
+    const it = inv?.items.find((i) => i.slot === slot), k = shownKind(it ? kinds.get(it.kind) : undefined, it);
     if (!inv || !it || !k) return;
     const shop = inv.kind === "shop", mine = key === "me";
     const rows: string[] = [`<header>${esc(k.label)}${it.qty > 1 ? ` × ${isMoney(it.kind) ? `$${it.qty.toLocaleString("en-US")}` : it.qty}` : ""}<small>${it.w}×${it.h} · ${kg(k.weightG * it.qty)}</small></header>`];

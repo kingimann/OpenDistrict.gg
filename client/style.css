@@ -849,3 +849,9 @@ html body #game.errand { background: rgba(10, 14, 20, 0.8); -webkit-backdrop-fil
 #stat-level { position: relative; }
 #stat-level .lvl-bar { position: absolute; left: 0; right: 0; bottom: -5px; height: 3px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
 #stat-level .lvl-bar u { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--gold), var(--gold-hi)); }
+
+/* a found piece of clothing (091): its own picture from the wardrobe's thumbnails (128 px tiles, 8 a row, 45 rows) */
+.wd-thumb { display: block; position: relative; z-index: 1; width: 78%; height: 78%; max-width: 64px; max-height: 64px; aspect-ratio: 1;
+  background-repeat: no-repeat; background-size: 800% 4500%; pointer-events: none; filter: drop-shadow(0 1px 1px rgba(0,0,0,.5)); }
+#inv .thing.big .wd-thumb { width: auto; height: 86%; }
+#hotbar .thing .wd-thumb { width: 70%; height: 70%; }
