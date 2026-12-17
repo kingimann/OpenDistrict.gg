@@ -20,6 +20,7 @@ import { initSound, soundButtons, play as playSound } from "./sound.js";
 import { openWalk, walkOpen, closeWalk, type WalkHooks } from "./walkgame.js";
 import { show as showFigure, whoOf } from "./figures.js";
 import { previewPerson } from "./npclooks.js";
+import { showLevelUp, showRoadmap, unlockedBetween, type Unlock } from "./levelup.js";
 import type { MapPlace } from "./map.js";
 import { findRoute, estimate, durationText, distanceText, metersBetween } from "./travel.js";
 import { errandText, runErrand } from "./errands.js";
@@ -255,7 +256,7 @@ function showPlayer(p: Player | null): void {
 }
 
 // Every level has a title (server 058, GET /api/empire/levels): beside the level number, and said when it changes.
-let levelTitles: string[] | null = null, titlesAsked = false, shownLevel = 0;
+let levelTitles: string[] | null = null, titlesAsked = false, shownLevel = 0, levelUnlocks: Unlock[] | null = null;
 function levelTitle(level: number): string {
   const t = levelTitles;
   if (!t || !t.length) return "";
@@ -268,14 +269,33 @@ function showLevel(level: number): void {
   const floor = ex?.xpFloor ?? (level - 1) ** 2 * 250, next = ex?.xpNext ?? level ** 2 * 250, pct = Math.max(0, Math.min(100, Math.round((xp - floor) / Math.max(1, next - floor) * 100)));
   el.innerHTML = `${level}${title ? ` <em class="lvl-title">${esc(title)}</em>` : ""}<i class="lvl-bar" title="${Math.max(0, xp - floor).toLocaleString("en-US")} / ${(next - floor).toLocaleString("en-US")} XP to level ${level + 1}"><u style="width:${pct}%"></u></i>`;
   el.parentElement?.setAttribute("title", title ? `Level ${level}: ${title}` : `Level ${level}`);
-  if (title && shownLevel && level > shownLevel) toast(`Level ${level}: you're a ${title} now.`, "good");
-  if (title) shownLevel = level;
+  // a level up: what it unlocked (092), and what comes next. The last level shown is kept (per account, in the
+  // browser), so a level gained anywhere (a raid, zombie mode, a job) is shown when you are back on the map; a scene
+  // that showed its own card marks the level as seen.
+  if (title && me) {
+    const key = `ow.lvlseen.${me.username}`;
+    let seen = shownLevel;
+    try { seen = Math.max(seen, Number(localStorage.getItem(key) || 0)); } catch { /* private mode */ }
+    if (seen && level > seen) showLevelUp(level, title, levelUnlocks ? unlockedBetween(levelUnlocks, seen, level) : [], levelUnlocks, levelTitle);
+    if (level !== seen) { try { localStorage.setItem(key, String(level)); } catch { /* private mode */ } }
+    shownLevel = level;
+  }
   if (!levelTitles && !titlesAsked) {
     titlesAsked = true;
-    void Api.get<{ titles: Array<{ level: number; title: string }> }>("/api/empire/levels").then((r) => {
+    void Api.get<{ titles: Array<{ level: number; title: string }>; unlocks?: Unlock[] }>("/api/empire/levels").then((r) => {
       levelTitles = r.titles.map((x) => x.title);
+      levelUnlocks = r.unlocks ?? null;
       if (me) showLevel(me.level);
     }).catch(() => { titlesAsked = false; });
+  }
+}
+
+// the level chip opens the road of levels: what each unlocks, where you are
+{
+  const chip = document.getElementById("stat-level")?.parentElement;
+  if (chip) {
+    chip.style.cursor = "pointer";
+    chip.addEventListener("click", () => { if (me) showRoadmap(me.level, levelUnlocks ?? [], levelTitle); });
   }
 }
 

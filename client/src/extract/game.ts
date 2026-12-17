@@ -1,4 +1,5 @@
 import { rig, detach, type Injury } from "./zedRig.js";
+import { showLevelUp, type Unlock } from "../levelup.js";
 import { Gait, drawLayers, layers, pointer, selectLayers } from "./layers.js";
 // Extraction mode (owner, 2026-12-16: "i want to do an extraction, where the user can move with wasd", "improve
 // collisions, layers, and add more detail", "bigger map", "the items user finds from extraction they should have option
@@ -692,7 +693,7 @@ export interface ShopGood { code: string; label: string; icon: string; price: nu
 export interface RaidStart { raid: number; seed: number; left: number; stashes: Array<{ inv: number; n: number; kind: string; label: string; count: number }>;
   mode?: string; cash?: number; shop?: ShopGood[]; builds?: Record<string, number> }
 // (090) what a raid's end or a kill earned: XP, the level and its title, whether it went up, where it stands
-export interface XpGain { xp?: number; xpTotal?: number; level?: number; levelTitle?: string; levelUp?: boolean; xpFloor?: number; xpNext?: number }
+export interface XpGain { xp?: number; xpTotal?: number; level?: number; levelTitle?: string; levelUp?: boolean; xpFloor?: number; xpNext?: number; unlocked?: Unlock[] }
 export interface RaidEnd extends XpGain { state: string; finds: RaidFind[]; line: string }
 export interface RaidServer {
   start(): Promise<RaidStart>;
@@ -1679,8 +1680,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (live()) {
       void srv!.kill!(raidId, Math.max(1, wave)).then((r) => {
         cash = r.cash; floats.push({ x: z.x, y: z.y, text: `+$${r.pay}`, col: "#7fe39a", t: performance.now() / 1000 });
-        if (r.xp) { runXp += r.xp; lastXp = r; floats.push({ x: z.x + 0.35, y: z.y - 0.35, text: `+${r.xp} XP`, col: "#9fe7e0", t: performance.now() / 1000 + 0.12 }); }
-        if (r.levelUp) { runLevelUp = true; banner("Level up!", `Level ${r.level}${r.levelTitle ? `: ${r.levelTitle}` : ""}`, "clear"); play("ok"); }
+        if (r.xp) { gainXp(r); floats.push({ x: z.x + 0.35, y: z.y - 0.35, text: `+${r.xp} XP`, col: "#9fe7e0", t: performance.now() / 1000 + 0.12 }); }
+        if (r.levelUp) banner("Level up!", `Level ${r.level}${r.levelTitle ? `: ${r.levelTitle}` : ""}${r.unlocked?.length ? ` · ${r.unlocked.length} new unlock${r.unlocked.length === 1 ? "" : "s"}` : ""}`, "clear");
       }).catch(() => undefined);
       return;
     }
@@ -3157,12 +3158,27 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const selling = new Set<number>();
   const money = (n: number): string => `$${n.toLocaleString("en-US")}`;
   // (090) the XP a run earned: its kills' (zombie mode) and its end's, shown at the end with the level bar
-  let runXp = 0, lastXp: XpGain | null = null, runLevelUp = false;
+  let runXp = 0, lastXp: XpGain | null = null, runLevelUp = false, luShown = false, luKnown = false;
+  const runUnlocked: Unlock[] = [];
+  // an XP answer: its XP, and on a level up what it unlocked (092), kept for the end of the run
+  function gainXp(r: XpGain): void {
+    if (!r.xp) return;
+    runXp += r.xp; lastXp = r;
+    if (r.levelUp) {
+      runLevelUp = true; play("ok"); if (r.unlocked) luKnown = true;
+      for (const u of r.unlocked ?? []) if (!runUnlocked.some((x) => x.kind === u.kind && x.name === u.name)) runUnlocked.push(u);
+      // shown here: the map need not show it again (app.ts showLevel)
+      if (r.level) { try { localStorage.setItem(`ow.lvlseen.${hooks.name}`, String(r.level)); } catch { /* private mode */ } }
+    }
+  }
   function xpLine(): string {
     const g = lastXp;
     if (!runXp || !g || g.level === undefined) return "";
     const span = Math.max(1, (g.xpNext ?? 0) - (g.xpFloor ?? 0)), into = Math.max(0, Math.min(span, (g.xpTotal ?? 0) - (g.xpFloor ?? 0)));
-    return `<div class="xr-xp${runLevelUp ? " up" : ""}"><b>+${runXp} XP</b>${runLevelUp ? "<em>Level up!</em>" : ""}<span>Level ${g.level}${g.levelTitle ? ` · ${g.levelTitle}` : ""}</span><i><u style="width:${Math.round(into / span * 100)}%"></u></i></div>`;
+    // the level-up card over the end screen, once (what the run's level ups unlocked)
+    if (runLevelUp && !luShown) { luShown = true; const lv = g.level, t = g.levelTitle ?? ""; setTimeout(() => showLevelUp(lv, t, runUnlocked, null, undefined, luKnown), 700); }
+    const un = runUnlocked.length ? `<div class="xr-unl">Unlocked: ${runUnlocked.slice(0, 6).map((u) => `<span>${u.name.replace(/[&<>"']/g, "")}</span>`).join("")}${runUnlocked.length > 6 ? `<span>+${runUnlocked.length - 6} more</span>` : ""}</div>` : "";
+    return `<div class="xr-xp${runLevelUp ? " up" : ""}"><b>+${runXp} XP</b>${runLevelUp ? "<em>Level up!</em>" : ""}<span>Level ${g.level}${g.levelTitle ? ` · ${g.levelTitle}` : ""}</span><i><u style="width:${Math.round(into / span * 100)}%"></u></i></div>${un}`;
   }
   async function finishRaid(extracted: boolean, died: boolean): Promise<void> {
     over = true; searching = null; inZone = null; srv!.close();
@@ -3171,7 +3187,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     let r: RaidEnd;
     try { r = await srv!.end(raidId, extracted, died); } catch (e) { box("lost", `<h2>Something went wrong</h2><p>${e instanceof Error ? e.message : String(e)}</p>${endBtns()}`); return; }
     play(r.state === "out" ? "coin" : "no");
-    if (r.xp) { runXp += r.xp; lastXp = r; if (r.levelUp) { runLevelUp = true; play("ok"); } }
+    gainXp(r);
     hooks.onDone?.({ extracted: r.state === "out", loot: [] });
     if (r.state !== "out") { box("lost", `<h2>${r.state === "dead" ? (timedOut ? "Out of time" : "You died") : "Missing in action"}</h2><p>${timedOut && r.state === "dead" ? "Time ran out before you found the way out. " : ""}${r.line}</p>${xpLine()}${endBtns()}`); return; }
     finds = r.finds; selling.clear();
@@ -3454,6 +3470,7 @@ function injectStyles(): void {
 .xr-talkbox .xr-btns { justify-content: flex-start; margin-top: 8px; }
 .xr-xp { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 10px; margin: 10px auto 4px; max-width: 360px; padding: 10px 14px; border-radius: 16px; background: rgba(79,209,197,.12); border: 1px solid rgba(79,209,197,.4); text-align: left; }
 .xr-xp b { font-size: 18px; color: #7fe3da; } .xr-xp em { font-style: normal; justify-self: end; font-weight: 800; color: #052a26; background: #f3c969; padding: 2px 10px; border-radius: 999px; font-size: 12px; animation: xr-pop .6s ease-out; }
+.xr-unl { max-width: 360px; margin: 6px auto; display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; align-items: center; font-size: 12px; font-weight: 800; color: #f3c969; } .xr-unl span { font-weight: 600; color: #eef3f8; background: rgba(255,255,255,.08); padding: 3px 8px; border-radius: 999px; }
 .xr-xp span { grid-column: 1 / -1; font-size: 12px; color: #cfe9e6; } .xr-xp i { grid-column: 1 / -1; height: 6px; border-radius: 999px; background: rgba(255,255,255,.12); overflow: hidden; }
 .xr-xp i u { display: block; height: 100%; background: linear-gradient(90deg, #4fd1c5, #9fe7e0); border-radius: 999px; transition: width .8s ease-out; }
 .xr-xp.up { border-color: #f3c969; box-shadow: 0 0 24px rgba(243,201,105,.25); } @keyframes xr-pop { 0% { transform: scale(.4); } 70% { transform: scale(1.15); } 100% { transform: scale(1); } }
