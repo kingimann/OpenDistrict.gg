@@ -4,7 +4,6 @@
 // player looking at the same street at the same moment sees the same people on the same paths in the same moods, at no
 // cost to the server. A person is born in one window and walks for two, so two generations overlap and nobody pops.
 
-import { drawWalker } from "./npclooks.js";
 const EARTH = 40075016.686;     // metres around the equator
 export const STREET_Z = 17;     // people are seeded per tile of this zoom
 const WINDOW_MS = 30000;        // a new generation per tile every window
@@ -1068,22 +1067,6 @@ const CAR_PAINT = ["#b8423a", "#3e6fb0", "#d9d4c8", "#2f3338", "#5f7d4a", "#c9a2
 export function drawPerson(ctx: CanvasRenderingContext2D, p: Person, sx: number, sy: number, size: number): void {
   ctx.save();
   ctx.globalAlpha = p.alpha;
-  // close up, people on foot are figures in their own clothes (npclooks.ts), standing on a small mark in their mood's
-  // (a gang's, the police's) colour; further out, or until the wardrobe is ready, a dot
-  if ((p.kind === "walker" || p.kind === "police" || p.kind === "gang") && size >= 5) {
-    const h = size * 7;
-    ctx.fillStyle = p.kind === "police" ? "#3b6bd6" : p.kind === "gang" ? p.look.top : MOOD_COLOUR[p.mood];
-    ctx.beginPath(); ctx.ellipse(sx, sy, size * 0.9, size * 0.42, 0, 0, Math.PI * 2); ctx.fill();
-    if (drawWalker(ctx, p.id, p.kind, p.heading, true, sx, sy, h)) {
-      if (p.chase && p.kind === "police") {
-        ctx.beginPath(); ctx.arc(sx, sy - h * 0.45, h * 0.6, 0, Math.PI * 2);
-        ctx.strokeStyle = Math.floor(Date.now() / 250) % 2 ? "rgba(214, 59, 59, 0.7)" : "rgba(59, 107, 214, 0.7)"; ctx.lineWidth = 2; ctx.stroke();
-      }
-      if (p.calling) drawPhone(ctx, sx, sy - h - Math.max(7, size * 0.9), Math.max(6, size * 0.75));
-      ctx.restore();
-      return;
-    }
-  }
   if (p.kind === "walker" || p.kind === "police" || p.kind === "gang" || isCrew(p.kind)) {
     const r = Math.max(2.2, size * 0.5);
     ctx.beginPath();

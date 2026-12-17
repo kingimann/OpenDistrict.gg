@@ -145,21 +145,33 @@ export function outfitOf(pieces: string[], body: number, skin = 0): WardrobeLook
 }
 export const hasMotion = (key: string): boolean => !!W?.motions[key];
 
-// ---- people on the city map (owner: "replace the npcs on the maps to show the new npcs")
+// ---- people on the city map (owner: "i dont want the characters to be literally on the map, i just want a preview
+// with dots on the map"): the map keeps its dots; a person's card and hover tip show them in their outfit.
 
-// A person walking a street of the map, seen close up: a figure in the wardrobe's clothes instead of a dot. The
-// crowd comes from a pool of outfits (32 everyday, 8 for gangs, 4 police) so a busy street makes a few dozen sheets,
-// not one a person. `heading` is the way they go on screen (radians, y down). False when the figure cannot be drawn
-// yet (the runtime or that outfit's sheet not ready): draw the dot.
+// The outfit of someone on the map's streets, from a pool (32 everyday, 8 for gangs, 4 police), the same for the same id.
 const strHash = (s: string): number => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const crowd = new Map<string, WardrobeLook>();
-export function drawWalker(ctx: CanvasRenderingContext2D, id: string, kind: "walker" | "police" | "gang", heading: number, moving: boolean, sx: number, sy: number, h: number): boolean {
-  const w = W;
-  if (!w) { void loadWardrobe(); return false; }
+function streetLook(w: WardrobeRuntime, id: string, kind: "walker" | "police" | "gang"): WardrobeLook {
   const n = strHash(id), pool = kind === "police" ? `p${n % 4}` : kind === "gang" ? `g${n % 8}` : `c${n % 32}`;
   let look = crowd.get(pool);
   if (!look) { look = npcLook(w, kind === "police" ? "police" : "civilian", kind === "police" ? 9001 + n % 4 : kind === "gang" ? 7001 + n % 8 : 101 + n % 32); crowd.set(pool, look); }
-  const k = Math.round(heading / (Math.PI / 4)), row = (((2 - k) % 8) + 8) % 8;
-  const ph = (Date.now() / (moving ? 1100 : 2600) + (n % 1000) / 1000) % 1;
-  return drawPerson(ctx, look, moving ? "walk" : "idle", row, ph, sx, sy, h, true);
+  return look;
+}
+// A preview of them in `el`: a canvas, `h` px tall, standing (idle, facing you; still when `still`). False when the
+// wardrobe is not ready yet (the caller shows its old figure; `onReady` is called once it is, to try again).
+export function previewPerson(el: HTMLElement, id: string, kind: "walker" | "police" | "gang", h: number, still = false, onReady?: () => void): boolean {
+  const w = W;
+  if (!w) { void loadWardrobe().then((r) => { if (r && el.isConnected) onReady?.(); }); return false; }
+  const look = streetLook(w, id, kind), dpr = Math.min(2, window.devicePixelRatio || 1);
+  const c = document.createElement("canvas"), cw = Math.round(h * 0.7), ch = Math.round(h * 1.08);
+  c.width = cw * dpr; c.height = ch * dpr; c.style.width = `${cw}px`; c.style.height = `${ch}px`; c.className = "wd-preview";
+  const ctx = c.getContext("2d")!;
+  const paint = (): void => {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, cw, ch);
+    drawPerson(ctx, look, still ? "stand" : "idle", 0, still ? 0 : (performance.now() / 2600) % 1, cw / 2, ch - h * 0.04, h * 0.92);
+    if (!still && c.isConnected) requestAnimationFrame(paint);
+  };
+  el.innerHTML = ""; el.append(c);
+  paint(); if (!still) requestAnimationFrame(paint);
+  return true;
 }

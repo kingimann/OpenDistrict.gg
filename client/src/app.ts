@@ -19,6 +19,7 @@ import { enterHome } from "./homes.js";
 import { initSound, soundButtons, play as playSound } from "./sound.js";
 import { openWalk, walkOpen, closeWalk, type WalkHooks } from "./walkgame.js";
 import { show as showFigure, whoOf } from "./figures.js";
+import { previewPerson } from "./npclooks.js";
 import type { MapPlace } from "./map.js";
 import { findRoute, estimate, durationText, distanceText, metersBetween } from "./travel.js";
 import { errandText, runErrand } from "./errands.js";
@@ -1331,7 +1332,10 @@ function talkHead(): void {
     const key = `${p.id}|${posed}|${mood}|${talkWith.occupation ?? ""}|${talkWith.ageRange ?? ""}`;
     if (fig.dataset.key !== key) {
       fig.dataset.key = key;
-      showFigure(fig, whoOf({ ...p, mood }, posed, talkWith.occupation, talkWith.ageRange), window.innerWidth <= 640 ? 90 : 113);
+      const fh = window.innerWidth <= 640 ? 90 : 113, occ = talkWith.occupation, age = talkWith.ageRange, old = (): void => showFigure(fig, whoOf({ ...p, mood }, posed, occ, age), fh);
+      // in their own outfit (the wardrobe, npclooks.ts) for people on foot; the drawn figure until it is ready
+      const kind = p.kind === "walker" || p.kind === "police" || p.kind === "gang" ? p.kind : null;
+      if (!kind || !previewPerson(fig, p.id, kind, fh, false, () => { if (fig.dataset.key === key) previewPerson(fig, p.id, kind, fh); })) old();
     }
     fig.hidden = false;
     dot.hidden = true;
@@ -1457,7 +1461,8 @@ map.onHover((p, x, y) => {
     const box = document.createElement("div");
     box.className = "figbox";
     tip.prepend(box);
-    showFigure(box, whoOf(p, p.calling ? "call" : "idle"), 50, true);
+    const kind = p.kind === "walker" || p.kind === "police" || p.kind === "gang" ? p.kind : null;
+    if (!kind || !previewPerson(box, p.id, kind, 50, true)) showFigure(box, whoOf(p, p.calling ? "call" : "idle"), 50, true);
   }
   tip.style.left = `${Math.min(x + 14, window.innerWidth - 250)}px`;
   tip.style.top = `${y + 14}px`;
