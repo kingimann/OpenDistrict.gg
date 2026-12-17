@@ -1,3 +1,4 @@
+import { CASINO_TIPS, rotateTips, stageHTML, startStage } from "./loadstage.js";
 import { pool } from "./sceneDepth.js";
 // The casino floor (owner, 2026-12-17: "build a casino where users can walk around and join tables and leave"), from
 // the owner's walkable-casino pack (art/casino/floor; the pack's world.js, walk.js and lobby.js, typed and joined
@@ -216,9 +217,10 @@ export function mountFloor(hooks: FloorHooks): Floor {
       <div class="cf-line"><span class="cf-desk"><kbd>W A S D</kbd> move &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>E</kbd> use &nbsp; <kbd>I</kbd> inventory &nbsp; <kbd>M</kbd> tables</span><span class="cf-mobile">Drag to walk</span></div></div>
     <div class="cf-tip"></div>
     <section class="cf-veil" role="dialog" aria-modal="true" hidden><div class="cf-box"><small class="cf-brand">OpenDistrict / Casino</small><h2></h2><button class="cf-x" aria-label="Close">×</button><p></p><div class="cf-opts"></div></div></section>
-    <div class="cf-boot">Opening the casino…</div>`;
+    <div class="cf-boot" role="status"><div class="ls-casino"><div class="ls-title">CASINO</div><div class="ls-sub">Opening the floor…</div>${stageHTML("casino", "casino")}<div class="ls-line"><i></i></div><div class="ls-tip"></div></div></div>`;
   document.body.append(host);
   const q = <T extends HTMLElement>(s: string): T => host.querySelector<T>(s)!;
+  startStage(q(".cf-boot .ls-stage")); rotateTips(q(".cf-boot .ls-tip"), CASINO_TIPS);   // (the boot screen: loadstage.ts)
   const canvas = q<HTMLCanvasElement>("canvas.cf-room"), g = canvas.getContext("2d", { alpha: false })!;
   const notice = q(".cf-notice"), prompt = q<HTMLButtonElement>(".cf-prompt"), line = q(".cf-line"), tip = q(".cf-tip"), veil = q(".cf-veil");
   const world = buildWorld(), nav = navigation(world.obstacles, world.people);

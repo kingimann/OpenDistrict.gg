@@ -17,6 +17,7 @@ import { LOOK_PARTS, LOOK_TONES, LOOK_LABEL, PRESETS, KEYS, choices, cleanLook a
 export { LOOK_PARTS, LOOK_TONES, LOOK_LABEL, PRESETS };
 export type KianLook = Look;
 import { applyWear, worn, wearKey, type Wear } from "./wear.js";
+import { rememberBody } from "./loadstage.js";
 export const cleanLook = (x: unknown): KianLook => clean(x);
 export function randomLook(): KianLook {
   const out: KianLook = {};
@@ -369,13 +370,14 @@ export function onMyLook(f: (l: KianLook) => void): void { listeners.push(f); if
 export function loadMyLook(get: Get): Promise<KianLook> {
   loading ??= get<{ look: unknown }>("/api/empire/look")
     .then((r) => cleanLook(r.look), () => cleanLook({}))
-    .then((l) => { mine = l; for (const f of listeners) f(l); return l; });
+    .then((l) => { mine = l; rememberBody(l.body); for (const f of listeners) f(l); return l; });
   return loading;
 }
 // After signing out or in as someone else.
 export function forgetMyLook(): void { mine = null; loading = null; }
 export function setMyLook(l: KianLook, post: Post, onError?: (e: unknown) => void): void {
   mine = cleanLook(l);
+  rememberBody(mine.body);   // (for the loading screens: loadstage.ts)
   for (const f of listeners) f(mine);
   clearTimeout(saveTimer);
   const body = mine;

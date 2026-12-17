@@ -938,6 +938,10 @@ html body #game.errand { background: rgba(10, 14, 20, 0.8); -webkit-backdrop-fil
 #mapcover[hidden] { display: none; }
 #mapcover .mc-box { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 360px; padding: 0 20px; text-align: center; }
 #mapcover .mc-spin { width: 46px; height: 46px; border-radius: 50%; border: 3px solid rgba(79, 209, 197, .18); border-top-color: #4fd1c5; animation: mc-spin .9s linear infinite; }
+#mapcover .ls-stage { width: min(300px, 78vw); margin-bottom: -6px; }
+#mapcover .mc-line { position: relative; width: 180px; height: 3px; border-radius: 2px; background: rgba(255,255,255,.08); overflow: hidden; }
+#mapcover .mc-line i { position: absolute; top: 0; bottom: 0; width: 40%; border-radius: 2px; background: linear-gradient(90deg, transparent, #4fd1c5, transparent); animation: mc-sweep 1.2s ease-in-out infinite; }
+@keyframes mc-sweep { from { left: -40%; } to { left: 100%; } }
 #mapcover .mc-text { font-size: 17px; color: #eef3f8; letter-spacing: .02em; }
 #mapcover .mc-tip { font-size: 13px; color: #9fb0c2; line-height: 1.5; min-height: 2.6em; }
 @keyframes mc-spin { to { transform: rotate(360deg); } }
