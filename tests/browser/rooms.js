@@ -69,6 +69,11 @@ const EXPECT = {
         await walkUp(p, '#vi-stage', phone, goal, 5, (me) => me.near === code);
         t = (await things()).find((x) => x.use === code && x.label === label0) || await nearest();
         // use it as a player does: E (on a phone, the prompt)
+        const promptText = () => p.$eval('#vi-stage', (e) => e.querySelector('.in-prompt:not([hidden])')?.textContent || '');
+        for (let i = 0; i < 20 && !(await promptText()).includes(t.label); i++) {   // (a passer-by can take the prompt for a moment)
+          if (i % 5 === 4) await walkUp(p, '#vi-stage', phone, goal, 5, async () => (await promptText()).includes(t.label)).catch(() => {});
+          await p.waitForTimeout(250);
+        }
         if (phone) await p.tap('#vi-stage .in-prompt'); else await p.keyboard.press('e');
         try {
           if (code === 'inside') await p.waitForFunction(() => JSON.parse(document.getElementById('vi-stage').dataset.things || '[]').some((x) => x.label === 'Till'), null, { timeout: 9000 });
