@@ -21,7 +21,7 @@ import { wearFromCondition, type Wear } from "../wear.js";
 import { loadCars, pickCar, drawCar } from "../carsprites.js";
 import { loadObjects, drawObject } from "../objects.js";
 import { loadWardrobe, npcLook, drawPerson, wardrobe, outfitOf, hasMotion, type NpcRole } from "../npclooks.js";
-import { play, soundState } from "../sound.js";
+import { play, soundState, setSfx, setMusic } from "../sound.js";
 import type { Room as LiveRoom } from "../room.js";
 
 const N = 44;                 // the yard: N x N tiles
@@ -856,7 +856,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   root.innerHTML = `<canvas></canvas>
     <header class="xr-top"><div class="xr-title"><b>${hooks.mode === "waves" ? "Zombie mode" : hooks.mode === "duel" ? "Duel" : "Extraction"}</b><span>${hooks.mode === "waves" ? MAP_NAMES[hooks.map === "farm" ? "farm" : "yard"].waves : hooks.mode === "duel" ? "Fists only · first to knock the others out" : (hooks.district ? `Raiding · ${hooks.district.name.replace(/[<>&"]/g, "")} ${"★".repeat(hooks.district.danger)}` : hooks.place ? `Exploring · ${hooks.place.name.replace(/[<>&"]/g, "")}` : MAP_NAMES[hooks.map === "farm" ? "farm" : "yard"].raid)}</span><em class="xr-mp" id="xr-mp" hidden></em></div>
       <div class="xr-clock" id="xr-clock">6:00</div><div class="xr-talk" id="xr-talk" hidden></div>
-      <button type="button" class="xr-x" id="xr-close" aria-label="Leave">×</button></header>
+      <button type="button" class="xr-x xr-pausebtn" id="xr-pause" aria-label="Pause">❚❚</button><button type="button" class="xr-x" id="xr-close" aria-label="Leave">×</button></header>
     <div class="xr-bag" id="xr-bag"${hooks.mode === "waves" || hooks.mode === "duel" ? " hidden" : ""}></div><div class="xr-wave" id="xr-wave"${hooks.mode === "waves" || hooks.mode === "duel" ? "" : " hidden"}></div><div class="xr-shop" id="xr-shop" hidden></div><div class="xr-zbar" id="xr-zbar"${hooks.mode === "waves" ? "" : " hidden"}></div><div class="xr-zinv" id="xr-zinv" hidden></div><div class="xr-banner" id="xr-banner" hidden></div><div class="xr-break" id="xr-break" hidden></div><div class="xr-test" id="xr-test"${hooks.sandbox ? "" : " hidden"}></div>
     <div class="xr-compass" id="xr-compass"></div>
     <div class="xr-prompt" id="xr-prompt" hidden></div>
@@ -865,7 +865,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     <div class="xr-stick" id="xr-stick"><i></i></div><button type="button" class="xr-use" id="xr-use">E</button><button type="button" class="xr-fist" id="xr-fist" aria-label="Punch">👊</button><button type="button" class="xr-kick" id="xr-kick" aria-label="Kick">🦶</button><button type="button" class="xr-swap" id="xr-swap" aria-label="Swap weapon" hidden>⇄</button>
     <div class="xr-zoom"><button type="button" id="xr-zin" aria-label="Zoom in">+</button><button type="button" id="xr-zout" aria-label="Zoom out">−</button></div>
     <div class="xr-hp" id="xr-hp"><span>Health</span><div><i></i></div><b></b></div><canvas class="xr-mini" id="xr-mini" width="150" height="150"></canvas>
-    <div class="xr-over" id="xr-over" hidden></div>`;
+    <div class="xr-over" id="xr-over" hidden></div><div class="xr-pause" id="xr-pausemenu" hidden></div>`;
   host.appendChild(root);
   const cv = root.querySelector("canvas")!, ctx = cv.getContext("2d")!;
   const $ = (id: string): HTMLElement => root.querySelector<HTMLElement>("#" + id)!;
@@ -1009,6 +1009,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // ---- input
   const onKey = (e: KeyboardEvent, down: boolean): void => {
     const k = e.key.toLowerCase();
+    if (menuOpen) { if (down && !e.repeat && (k === "escape" || k === "p")) closeMenu(); e.preventDefault(); return; }
+    if (down && !e.repeat && !over && (k === "p" || (k === "escape" && !open && !placing && !(waves && shopOpen()) && !srv?.isOpen()))) { e.preventDefault(); openMenu(); return; }
     if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift", "e", "escape", "f", "q", " "].includes(k)) e.preventDefault();
     if (down) keys.add(k); else keys.delete(k);
     if (waves && down && !e.repeat) {
@@ -1084,6 +1086,50 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // touch: the kick (with the pistol out, the gun butt) and the swap between the two weapons (X)
   $("xr-kick").addEventListener("pointerdown", (e) => { e.preventDefault(); punch(undefined, undefined, "kick"); });
   $("xr-swap").addEventListener("pointerdown", (e) => { e.preventDefault(); toggleWeapon(); });
+  // ---- the pause menu (owner: "add pause menu when user is playing solo"): Esc, P or the pause button. Alone, the world
+  // stops (zombies, guards, your figure); a raid on the server keeps its clock (the server's), and says so. With
+  // others in the scene it is a menu only: the game goes on.
+  let menuOpen = false, paused = false;
+  const solo = (): boolean => !duel && [...peers.values()].filter((q) => fresh(q)).length === 0;
+  const pauseStopsClock = (): boolean => !(srv && raidId && !waves && !(srv as { give?: unknown }).give);
+  function drawMenu(): void {
+    const snd = soundState(), alone = solo();
+    $("xr-pausemenu").innerHTML = `<div class="xr-pbox" role="dialog" aria-label="Paused">
+      <h2>${alone ? "Paused" : "Menu"}</h2>
+      <p class="xr-pnote">${!alone ? "Others are in this game with you, so it keeps going while this is open." : pauseStopsClock() ? "Everything has stopped. Take your time." : "Everything has stopped, but the raid clock keeps running on the server."}</p>
+      <button type="button" class="xr-gold" data-p="resume">Resume</button>
+      <div class="xr-prow"><span>Sound effects</span><button type="button" class="xr-tog${snd.sfx ? " on" : ""}" data-p="sfx">${snd.sfx ? "On" : "Off"}</button></div>
+      <div class="xr-prow"><span>Music</span><button type="button" class="xr-tog${snd.music ? " on" : ""}" data-p="music">${snd.music ? "On" : "Off"}</button></div>
+      <div class="xr-prow"><span>Zoom</span><span class="xr-pz"><button type="button" data-p="zout" aria-label="Zoom out">−</button><b>${Math.round(zoomK * 100)}%</b><button type="button" data-p="zin" aria-label="Zoom in">+</button></span></div>
+      <details class="xr-pkeys"><summary>Controls</summary><p>${HELP}</p><p>Esc or P: pause · mouse wheel or + / −: zoom</p></details>
+      <button type="button" class="xr-ghost" data-p="leave">Leave</button>
+    </div>`;
+  }
+  function openMenu(): void {
+    if (menuOpen || over) return;
+    menuOpen = true; paused = solo(); keys.clear();
+    if (srv?.isOpen()) srv.close();
+    drawMenu(); $("xr-pausemenu").hidden = false; play("click");
+    const hb = document.getElementById("hotbar"); if (hb) hb.style.visibility = "hidden";   // (the shared hotbar sits over the scene)
+  }
+  function closeMenu(): void {
+    if (!menuOpen) return;
+    menuOpen = false; paused = false; last = performance.now();
+    $("xr-pausemenu").hidden = true;
+    const hb = document.getElementById("hotbar"); if (hb) hb.style.visibility = "";
+  }
+  $("xr-pause").addEventListener("click", () => (menuOpen ? closeMenu() : openMenu()));
+  $("xr-pausemenu").addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-p]");
+    if (!b) { if (e.target === $("xr-pausemenu")) closeMenu(); return; }
+    const a = b.dataset.p;
+    if (a === "resume") closeMenu();
+    else if (a === "sfx") { setSfx(!soundState().sfx); drawMenu(); }
+    else if (a === "music") { setMusic(!soundState().music); drawMenu(); }
+    else if (a === "zin") { setZoom(zoomK * 1.2); drawMenu(); }
+    else if (a === "zout") { setZoom(zoomK / 1.2); drawMenu(); }
+    else if (a === "leave") { closeMenu(); $("xr-close").click(); }
+  });
   $("xr-close").addEventListener("click", () => {
     // leaving a server raid part way loses what you found: ask first
     if (live() && !over) {
@@ -2417,7 +2463,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (!alive) return;
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    step(dt);
+    if (!paused) step(dt);
+    else if (!pauseStopsClock() && !waves && !duel && !over) { clock -= dt; if (clock <= 0) { clock = 0; timedOut = true; closeMenu(); finish(false, MAP !== "place" && MAP !== "district"); } }
     fit();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = "#07090c"; ctx.fillRect(0, 0, W, H);
@@ -3627,6 +3674,23 @@ function injectStyles(): void {
 .xr-talkbox .xr-btns { justify-content: flex-start; margin-top: 8px; }
 .xr-xp { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 10px; margin: 10px auto 4px; max-width: 360px; padding: 10px 14px; border-radius: 16px; background: rgba(79,209,197,.12); border: 1px solid rgba(79,209,197,.4); text-align: left; }
 .xr-xp b { font-size: 18px; color: #7fe3da; } .xr-xp em { font-style: normal; justify-self: end; font-weight: 800; color: #052a26; background: #f3c969; padding: 2px 10px; border-radius: 999px; font-size: 12px; animation: xr-pop .6s ease-out; }
+.xr-pausebtn { font-size: 12px !important; letter-spacing: -1px; margin-right: 6px; }
+.xr-pause { position: absolute; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(4, 6, 10, .55);
+  -webkit-backdrop-filter: blur(6px) saturate(.8); backdrop-filter: blur(6px) saturate(.8); animation: xr-pin .18s ease-out; }
+.xr-pause[hidden] { display: none; }
+@keyframes xr-pin { from { opacity: 0; } }
+.xr-pbox { width: min(360px, calc(100% - 32px)); display: flex; flex-direction: column; gap: 10px; padding: 22px 20px 18px; border-radius: 20px;
+  background: linear-gradient(160deg, rgba(40,52,68,.86), rgba(18,24,33,.92)); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 24px 60px rgba(0,0,0,.5);
+  color: #eef3f8; font-family: Inter, 'Segoe UI', system-ui, sans-serif; text-align: left; }
+.xr-pbox h2 { margin: 0; font-size: 26px; font-weight: 900; letter-spacing: .02em; text-align: center; }
+.xr-pnote { margin: 0 0 4px; font-size: 13px; color: #9fb0c2; text-align: center; }
+.xr-pbox > button { width: 100%; padding: 12px; border-radius: 12px; font: 800 15px system-ui, sans-serif; cursor: pointer; }
+.xr-prow { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-radius: 12px; background: rgba(255,255,255,.05); font-size: 14px; font-weight: 600; }
+.xr-tog { min-width: 56px; padding: 6px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); color: #9fb0c2; font: 700 13px system-ui, sans-serif; cursor: pointer; }
+.xr-tog.on { background: #4fd1c5; color: #08221f; border-color: transparent; }
+.xr-pz { display: flex; align-items: center; gap: 8px; } .xr-pz b { min-width: 46px; text-align: center; }
+.xr-pz button { width: 32px; height: 32px; border-radius: 10px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); color: #eef3f8; font: 700 18px system-ui, sans-serif; cursor: pointer; }
+.xr-pkeys { font-size: 12px; color: #9fb0c2; padding: 4px 2px; } .xr-pkeys summary { cursor: pointer; font-weight: 700; color: #cfe0ee; } .xr-pkeys p { margin: 6px 0 0; line-height: 1.5; }
 .xr-zoom { position: absolute; right: 14px; bottom: 120px; z-index: 12; display: flex; flex-direction: column; border-radius: 12px; overflow: hidden;
   background: rgba(20,26,36,.72); border: 1px solid rgba(255,255,255,.12); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 .xr-zoom button { width: 40px; height: 40px; border: 0; background: none; color: #e8f3f2; font: 700 22px/1 system-ui, sans-serif; cursor: pointer; }
