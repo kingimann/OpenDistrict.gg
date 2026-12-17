@@ -139,6 +139,7 @@ export const ICON: Record<string, string> = {
 };
 const icon = (code: string): string =>
   code.startsWith("wd:") ? pieceArt(code.slice(3)) || icon("hoodie")   // (a found piece of clothing: its own picture, 091)
+    : code.startsWith("img:") ? `<img class="it-img" src="art/items/pack/${code.slice(4).replace(/[^a-z0-9_/]/g, "")}.webp" alt="" draggable="false" loading="lazy">`   // (094: a picture from the owner's item pack)
     : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[code] ?? "M5 5h14v14H5z"}"/></svg>`;
 // A found piece of clothing (091) shows as itself: its name, its picture from the wardrobe, its rarity's colour.
 const RARITY_TIER = ["common", "uncommon", "rare", "epic"];
