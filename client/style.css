@@ -228,8 +228,9 @@ button.icon { padding: 8px; width: 40px; height: 40px; display: inline-flex; ali
 #hotbar .thing svg { width: 60%; height: 60%; fill: none; stroke: var(--text); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 #hotbar .thing b { position: absolute; right: 4px; bottom: 2px; font-size: 11px; color: var(--gold-hi); }
 #hotbar .thing.lifted { opacity: 0.3; }
-/* health, food, water and energy: a panel of their own on the left, apart from the hotbar */
-#vitals { position: fixed; left: 14px; top: 50%; transform: translateY(-50%); z-index: 6; display: flex; flex-direction: column; gap: 8px; width: 168px;
+/* health, food, water and energy: a panel of their own at the bottom left, apart from the hotbar */
+#vitals { position: fixed; left: 14px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 6;   /* (owner: "bottom left") */
+  display: flex; flex-direction: column; gap: 8px; width: 168px;
   padding: 10px 12px; border-radius: var(--r2); background: rgba(13, 15, 18, 0.78); border: 1px solid var(--line); box-shadow: var(--shadow); pointer-events: auto; }
 #vitals[hidden] { display: none; }
 #vitals .hb-vital { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 12px; }
