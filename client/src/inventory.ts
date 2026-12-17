@@ -226,7 +226,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     // no storage: start at the first slot
   }
   const phone = window.matchMedia("(max-width: 640px)");
-  const barSize = (): number => (view ? cellsOf(pocketsOf(view.me)) : 6);   // the pockets are the hotbar
+  const barSize = (): number => (view ? barOf(view.me).cols : 6);   // the pockets' first row is the hotbar
 
   async function loadKinds(): Promise<void> {
     if (kinds.size) return;
@@ -260,7 +260,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
       if (it.slot < sec.offset || it.slot >= sec.offset + cellsOf(sec)) continue;
       const k = shownKind(kinds.get(it.kind), it);
       if (!k) continue;
-      const [w, h] = shownDims(inv, it), i = it.slot - sec.offset, c = i % sec.cols, r = Math.floor(i / sec.cols);
+      const [w, h0] = shownDims(inv, it), h = Math.min(h0, sec.rows - Math.floor((it.slot - sec.offset) / sec.cols)), i = it.slot - sec.offset, c = i % sec.cols, r = Math.floor(i / sec.cols);
       const money = isMoney(it.kind);
       const tip = money ? `${k.label}: $${it.qty.toLocaleString("en-US")}` : `${k.label}${it.qty > 1 ? ` × ${it.qty}` : ""} · ${kg(k.weightG * it.qty)} · ${it.w}×${it.h}${it.price != null ? ` · $${it.price}` : ""}${condText(k, it)}`;
       const pick = hotbar && picked >= i && picked < i + w ? " picked" : "";
@@ -272,6 +272,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
   // a thing's value tier, for the colour strip on its cell (the Tactical look: owner, "first one"): by its price
   const tierOf = (k: Shown): string => k.tier ?? (isMoney(k.code) ? "cash" : k.price >= 1000 ? "epic" : k.price >= 250 ? "rare" : k.price >= 60 ? "uncommon" : "common");
   const pocketsOf = (me: Inventory): InvSection => me.sections[0] ?? { offset: 0, cols: 6, rows: 1, equip: null, label: "Pockets" };
+  const barOf = (me: Inventory): InvSection => ({ ...pocketsOf(me), rows: 1 });   // (096: the pockets have 3 rows; the hotbar is the first)
 
   // ---- the hotbar
   let nameTimer = 0;
@@ -291,7 +292,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
         + meter("hunger", "Food", vit.hunger, vit.hunger < 25 ? ": hungry, eat something" : "")
         + meter("thirst", "Water", vit.thirst, vit.thirst < 25 ? ": thirsty, drink something" : "") : ""}
         ${meter("energy", "Energy", energy, slow ? `: tired, walking at ${Math.round((view.energySpeed ?? 1) * 100)}%` : "")}</div>
-      <div class="hb-slots">${gridHtml(me, pocketsOf(me), true)}</div>`;
+      <div class="hb-slots">${gridHtml(me, barOf(me), true)}</div>`;
     bar.dataset.energy = String(energy);
     bar.hidden = false;
   }

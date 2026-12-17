@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.41",
+    "date": "2026-12-17",
+    "title": "Smarter zombies and more pocket space",
+    "notes": [
+      "Zombies find their way to you round buildings, containers, fences and the river instead of getting stuck. Any that get lost come back toward you.",
+      "When only a few zombies are left in a wave, red arrows at the edge of the screen point to the ones you can't see, with how far away they are.",
+      "Your pockets have three rows now (the hotbar is still the first row).",
+      "New male voice for the headshot, double headshot and reload callouts.",
+      "Fixed: you could be drawn under the countryside bridges and the pier."
+    ]
+  },
+  {
     "version": "0.40",
     "date": "2026-12-17",
     "title": "Moves, voices and your own controls",
