@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.50",
+    "date": "2026-12-17",
+    "title": "Walk around the casino",
+    "notes": [
+      "The casino is now a room you walk around: WASD or the arrow keys (Shift to run), or click the floor to walk there. Press E to use what you are next to.",
+      "Walk up to the blackjack table to pick a seat (alone or at a shared table), or to the roulette table to play. When you leave a game you are back on the floor where you stood.",
+      "You can see the other players in the casino walking around, with their names, and who is playing at which table.",
+      "The cashier has the prize wheel and a floor directory (or press M). There is also a bar with free drinks, slot machines just for fun, a piano that plays music and a lounge sofa to sit on.",
+      "Change your look with the person button, and the view with Z."
+    ]
+  },
+  {
     "version": "0.49",
     "date": "2026-12-17",
     "title": "A smaller character in the inventory, again",
