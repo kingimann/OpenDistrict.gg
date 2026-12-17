@@ -1,7 +1,7 @@
-// The empire screen (server: migrations 043-048, all under /api/empire/): daily rewards and the daily spin, an
+// The empire screen (server: migrations 043-048, all under /api/empire/): daily rewards (the daily spin is in the casino now, prizewheel.ts), an
 // overview, activities, staff, businesses, the market, vehicles, research/education/licences, headquarters, the bank,
 // contracts, goals and territory. Every rule, price and result is the server's: this file only shows what it answers
-// and sends what the player picks. The wheel spins to the prize the server already chose.
+// and sends what the player picks.
 import * as Api from "./api.js";
 import { injectGameStyles } from "./gamestyle.js";
 import { alliancesHtml } from "./empire_alliances.js";
@@ -50,7 +50,6 @@ let tab: Tab = "daily";
 let data: J = null;
 let badge: J = null;
 let busy = false;
-let wheelTurn = 0;
 let timer = 0;
 // Each tab's last answer, shown at once when the tab is picked again while the server is asked again in the
 // background (the screen is drawn again only if the answer draws differently). An action drops the other tabs'
@@ -174,7 +173,6 @@ async function toggle(): Promise<void> {
 }
 
 function closeEmpire(): void {
-  if (wheel) wheel.fast = true;   // a spin under way lands at once
   el("empire").hidden = true;
   window.clearInterval(timer);
   timer = 0;
@@ -182,7 +180,6 @@ function closeEmpire(): void {
 
 // show a tab: what we have for it at once, then the server's answer
 async function show(t: Tab): Promise<void> {
-  if (wheel) wheel.fast = true;
   const box = el("empire");
   const fresh = t !== tab || box.hidden;
   tab = t;
@@ -214,7 +211,7 @@ function tick(): void {
       due = true;
     }
   });
-  if (due && !busy && !wheel) void load(true);
+  if (due && !busy) void load(true);
 }
 
 async function load(quiet = false): Promise<void> {
@@ -287,7 +284,7 @@ function html(t: Tab, d: J): string {
 // draw the tab into the body; never while the wheel turns (it would be replaced mid-turn), and not at all when the
 // answer draws the same as what is there
 function draw(quiet = false): void {
-  if (wheel || !data) return;
+  if (!data) return;
   let h: string;
   try {
     h = html(tab, data);
@@ -304,7 +301,6 @@ function draw(quiet = false): void {
   shown = h;
   b.scrollTop = scroll;
   if (tab === "daily") {
-    setWheel(el("em-wheel"), wheelTurn);
     const today = b.querySelector<HTMLElement>(".em-ladder li.today");
     const lad = today?.parentElement;
     if (today && lad && lad.scrollWidth > lad.clientWidth) lad.scrollLeft = today.offsetLeft - lad.offsetLeft - 8;
@@ -312,65 +308,9 @@ function draw(quiet = false): void {
 }
 
 // ---------- daily ----------
-// the server writes goods as 15.0: whole amounts read better without the .0
-const tidy = (t: unknown): string => String(t ?? "").replace(/\b(\d+)\.0\b/g, "$1");
-// the wheel turned to an angle; its icons and labels turn back the other way, so they always read upright
-function setWheel(svgEl: HTMLElement | null, a: number): void {
-  if (!svgEl?.isConnected) return;
-  svgEl.style.transform = `rotate(${a.toFixed(2)}deg)`;
-  const back = ` rotate(${(-a).toFixed(2)})`;
-  svgEl.querySelectorAll<SVGGElement>(".em-up").forEach((g) => g.setAttribute("transform", `translate(${g.dataset.at})${back}`));
-}
-const PRIZE_ICON: Record<string, string> = {
-  cash: "M3 7h18v10H3zM12 12m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M6 10v4M18 10v4",
-  energy: "M13 2L4 14h7l-1 8 9-12h-7z",
-  xp: "M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z",
-  goods: "M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10",
-  research: "M9 3h6M10 3v6L5 19a1.5 1.5 0 0 0 1.3 2h11.4a1.5 1.5 0 0 0 1.3-2L14 9V3M7.5 14h9",
-  spins: "M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5",
-  collectible: "M6 3h12l3 6-9 12L3 9zM3 9h18M9 3l3 6 3-6",
-  jackpot: "M3 19h18M4 16L3 7l5 4 4-7 4 7 5-4-1 9z",
-};
-const prizeIcon = (kind: string, cls = ""): string =>
-  `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${PRIZE_ICON[kind] ?? PRIZE_ICON.goods}"/></svg>`;
-// a few characters on the wheel itself; the legend beside it has the full name and the odds
-const short = (p: J): string => {
-  switch (p.kind) {
-    case "cash": case "jackpot": return usd(p.value);
-    case "energy": return `+${p.value}`;
-    case "xp": return `${p.value} XP`;
-    case "goods": return "Crate";
-    case "research": return "Boost";
-    case "spins": return "Again";
-    case "collectible": return "Rare";
-  }
-  return String(p.label).split(" ")[0] ?? "";
-};
-
-function wheelSvg(prizes: J[]): string {
-  const n = prizes.length;
-  const R = 100;
-  const seg = (2 * Math.PI) / n;
-  let s = "";
-  prizes.forEach((p, i) => {
-    const a0 = i * seg - Math.PI / 2;
-    const a1 = a0 + seg;
-    const x0 = R + R * Math.cos(a0), y0 = R + R * Math.sin(a0), x1 = R + R * Math.cos(a1), y1 = R + R * Math.sin(a1);
-    const mid = a0 + seg / 2;
-    const at = (r: number): string => `${(R + r * Math.cos(mid)).toFixed(2)} ${(R + r * Math.sin(mid)).toFixed(2)}`;
-    s += `<g class="em-seg" data-i="${i}" data-code="${esc(p.code)}"><path d="M${R},${R} L${x0.toFixed(2)},${y0.toFixed(2)} A${R},${R} 0 ${seg > Math.PI ? 1 : 0},1 ${x1.toFixed(2)},${y1.toFixed(2)} Z" fill="${esc(p.color)}"/>
-      <g class="em-up" data-at="${at(R * 0.74)}" transform="translate(${at(R * 0.74)})"><g class="em-seg-ico" transform="translate(-${p.kind === "jackpot" ? 11 : 8} -${p.kind === "jackpot" ? 11 : 8}) scale(${p.kind === "jackpot" ? 0.9167 : 0.6667})"><path d="${PRIZE_ICON[p.kind] ?? PRIZE_ICON.goods}"/></g></g>
-      ${p.kind === "jackpot" ? "" : `<g class="em-up" data-at="${at(R * 0.5)}" transform="translate(${at(R * 0.5)})"><text text-anchor="middle" dominant-baseline="central">${esc(short(p))}</text></g>`}</g>`;
-  });
-  return `<svg id="em-wheel" viewBox="0 0 200 200" aria-hidden="true"><defs><radialGradient id="em-shine" cx="50%" cy="50%" r="50%">
-      <stop offset="55%" stop-color="#fff" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity=".28"/></radialGradient></defs>
-    ${s}<circle cx="100" cy="100" r="100" fill="url(#em-shine)" pointer-events="none"/></svg>`;
-}
-
 function dailyHtml(d: J): string {
   const sp = d.spin;
   const left = (sp.free ? 1 : 0) + sp.banked;
-  const canBuy = !left && sp.bought < sp.buyMax;
   const gave = (r: J): string => [r.cash ? usd(r.cash) : "", r.xp ? `${r.xp} XP` : "", r.energy ? `${r.energy} energy` : "",
     r.spins ? `${r.spins} spin${r.spins > 1 ? "s" : ""}` : "", ...(r.goods || []).map((g: J) => `${g.qty} ${esc(g.name)}`), r.collectible ? "a collectible" : ""]
     .filter(Boolean).map((x) => `<span>${x}</span>`).join("");
@@ -387,141 +327,11 @@ function dailyHtml(d: J): string {
         <div class="em-gave">${gave(r)}</div>
         ${r.done ? '<i aria-label="claimed">✓</i>' : ""}
       </li>`).join("")}</ol>
-    <section class="em-card em-spin">
-      <div class="em-wheel-wrap">
-        <div class="em-rim" aria-hidden="true"></div>
-        ${wheelSvg(sp.prizes)}
-        <div class="em-hub" aria-hidden="true"></div>
-        <i class="em-pointer" aria-hidden="true"></i>
-      </div>
-      <div class="em-spin-side">
-        <h3>Daily spin</h3>
-        <p class="em-spin-state">${sp.free ? "Your free spin is ready." : sp.banked ? `${sp.banked} bonus spin${sp.banked > 1 ? "s" : ""} banked.` : `Free spin again in <b data-until="${esc(d.resetAt)}">${until(d.resetAt)}</b>.`}</p>
-        <button type="button" class="gold em-big" id="em-spin-btn" data-spin ${left || canBuy ? "" : "disabled"}>${left ? "Spin the wheel" : canBuy ? `Buy a spin · ${usd(sp.cost)}` : "No spins left today"}</button>
-        ${!left ? `<small class="muted">${sp.bought}/${sp.buyMax} bought today</small>` : ""}
-        <div id="em-prize" class="em-prize" aria-live="polite">${sp.last ? `<small>Last spin</small><b>${esc(sp.last.label)}</b><span>${esc(tidy((sp.last.gave || []).join(", ")))}</span>` : ""}</div>
-        <ul class="em-odds" aria-label="Prizes and odds">${sp.prizes.map((p: J) => `<li data-code="${esc(p.code)}"><i style="background:${esc(p.color)}">${prizeIcon(p.kind)}</i><span>${esc(p.label)}${p.kind === "cash" || p.kind === "jackpot" ? ` <small>${usd(p.value)}</small>` : ""}</span><em>${(p.chance * 100).toFixed(1)}%</em></li>`).join("")}</ul>
-      </div>
+    <section class="em-card em-spin-moved">
+      <div><h3>Prize wheel</h3>
+        <p>${sp.free ? "Your free spin is ready" : sp.banked ? `${sp.banked} bonus spin${sp.banked > 1 ? "s" : ""} banked` : `Free spin again in <b data-until="${esc(d.resetAt)}">${until(d.resetAt)}</b>`}. The wheel is in the casino now.</p></div>
+      <button type="button" class="gold em-big" data-casino>${left ? "Spin in the casino" : "Go to the casino"}</button>
     </section>`;
-}
-
-// The wheel: it starts turning the moment the button is pressed (speeding up while the server picks the prize), then
-// slows down over about three seconds onto the segment the server chose. Drawn frame by frame with a capped speed: a
-// CSS transition that starts at full tilt moves a whole segment or more each frame, which the eye sees as a wheel
-// standing still or jumping (the old wheel's "it does not spin"). Nothing redraws the panel while it turns.
-const VMAX = 900;      // degrees a second at full speed (15 a frame at 60 Hz: well under a segment)
-const WIND_MS = 650;   // to full speed
-interface Wheel { fast: boolean; angle: number; target: number | null; landing: { from: number; dist: number; ms: number; t0: number } | null }
-let wheel: Wheel | null = null;
-
-function turn(w: Wheel, reduce: boolean): Promise<void> {
-  return new Promise((done) => {
-    const svgEl = el("em-wheel");
-    const ptr = el("empire").querySelector<HTMLElement>(".em-pointer");
-    const seg = 360 / Math.max(1, data?.spin?.prizes?.length ?? 1);
-    let t0 = 0, last = 0, lastSeg = 0;
-    const put = (a: number): void => {
-      w.angle = a;
-      setWheel(svgEl, a);
-      const s = Math.floor(a / seg);
-      if (s !== lastSeg && ptr && !reduce) ptr.animate?.([{ transform: "translateX(-50%) rotate(-22deg)" }, { transform: "translateX(-50%) rotate(0)" }], { duration: 140, easing: "ease-out" });
-      lastSeg = s;
-    };
-    const frame = (now: number): void => {
-      if (!t0) t0 = last = now;
-      const dt = Math.min(64, now - last) / 1000;
-      last = now;
-      if (w.target !== null && (w.fast || reduce)) {
-        put(w.angle + (((w.target - w.angle) % 360) + 360) % 360);
-        return done();
-      }
-      if (!w.landing) {
-        const v = VMAX * Math.min(1, ((now - t0) / WIND_MS) ** 2);
-        if (!reduce) put(w.angle + v * dt);
-        if (w.target !== null && now - t0 >= WIND_MS) {
-          // the rest: at least two more turns, slowing from full speed to nothing (cubic ease-out starts at 3·dist/ms)
-          const rem = (((w.target - w.angle) % 360) + 360) % 360;
-          const dist = rem + 720;
-          w.landing = { from: w.angle, dist, ms: (3 * dist / VMAX) * 1000, t0: now };
-        }
-      } else {
-        const u = Math.min(1, (now - w.landing.t0) / w.landing.ms);
-        put(w.landing.from + w.landing.dist * (1 - (1 - u) ** 3));
-        if (u >= 1) return done();
-      }
-      requestAnimationFrame(frame);
-    };
-    requestAnimationFrame(frame);
-  });
-}
-
-async function spin(): Promise<void> {
-  if (wheel || busy || !data?.spin) return;
-  const sp = data.spin;
-  const left = (sp.free ? 1 : 0) + sp.banked;
-  const reduce = !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  busy = true;
-  const w: Wheel = { fast: false, angle: wheelTurn, target: null, landing: null };
-  wheel = w;
-  const b = el<HTMLButtonElement>("em-spin-btn");
-  if (b) {
-    b.disabled = true;
-    b.textContent = "Spinning…";
-  }
-  const pz = el("em-prize");
-  if (pz) {
-    pz.className = "em-prize";
-    pz.innerHTML = "<small>Good luck…</small>";
-  }
-  el("empire").querySelector(".em-wheel-wrap")?.classList.add("turning");
-  const going = turn(w, reduce);
-  let r: J;
-  try {
-    r = await Api.post<J>("/api/empire/daily/spin", { buy: !left, key: hooks.key() });
-  } catch (e) {
-    hooks.toast((e as Error).message, "bad");
-    w.target = w.angle;   // stop where it is
-    w.fast = true;
-    await going;
-    wheelTurn = w.angle;
-    wheel = null;
-    busy = false;
-    shown = "";
-    draw();
-    return;
-  }
-  // the chosen segment under the pointer at the top, somewhere inside it (not always dead centre)
-  const n = sp.prizes.length;
-  const idx = Math.max(0, sp.prizes.findIndex((p: J) => p.code === r.prize.code));
-  const segDeg = 360 / n;
-  const jitter = (Math.random() - 0.5) * segDeg * 0.6;
-  w.target = (((360 - (idx + 0.5) * segDeg + jitter) % 360) + 360) % 360;
-  await going;
-  wheelTurn = w.angle;
-  wheel = null;
-  busy = false;
-  cache.set("daily", { d: r, at: Date.now() });
-  noteBadge("daily", r);
-  for (const k of [...cache.keys()]) if (k !== "daily") cache.delete(k);
-  hooks.refresh();
-  void headStats();
-  if (tab !== "daily" || el("empire").hidden) {
-    hooks.toast(tidy(r.line), "good");
-    return;
-  }
-  data = r;
-  shown = "";
-  draw();
-  // the prize, now that the wheel has stopped
-  const big = r.prize.kind === "jackpot";
-  hooks.toast(tidy(r.line), "good");
-  el("empire").querySelector(`.em-seg[data-i="${idx}"]`)?.classList.add("won");
-  el("empire").querySelector(`.em-odds li[data-code="${CSS.escape(r.prize.code)}"]`)?.classList.add("won");
-  const out = el("em-prize");
-  if (out) {
-    out.innerHTML = `<small>${big ? "JACKPOT!" : "You won"}</small><b>${esc(r.prize.label)}</b><span>${esc(tidy((r.prize.gave || []).join(", ")))}</span>`;
-    out.classList.add(big ? "jackpot" : "win");
-  }
 }
 
 // ---------- overview ----------
@@ -987,8 +797,8 @@ function warsHtml(w: J | null): string {
 async function onClick(e: Event): Promise<void> {
   const t = (e.target as HTMLElement).closest<HTMLButtonElement>("button");
   if (!t || (t as HTMLButtonElement).disabled) return;
-  if (t.dataset.spin !== undefined) {
-    await spin();
+  if (t.dataset.casino !== undefined) {
+    location.href = new URL("casino.html#wheel", document.baseURI).href;
     return;
   }
   if (t.dataset.goLon || t.dataset.goKind) {
@@ -1135,54 +945,12 @@ body:has(#panel:not([hidden])) #btn-empire { display: none; }
 .em-ladder li.done.today { opacity: 1; }
 .em-ladder li i { position: absolute; top: 8px; right: 10px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
   background: var(--ok); color: #fff; font-style: normal; font-weight: 700; font-size: 12px; }
-.em-spin { flex-direction: row; align-items: flex-start; gap: 36px; padding: 26px 30px; margin-top: 14px;
-  background: radial-gradient(60% 120% at 22% 50%, rgba(212,168,67,.1), transparent 70%), var(--surface-2); }
-.em-wheel-wrap { position: relative; width: 380px; height: 380px; flex: none; }
-.em-rim { position: absolute; inset: -12px; border-radius: 50%;
-  background: radial-gradient(circle, transparent 63%, rgba(0,0,0,0) 64%), conic-gradient(from 0deg, #f4d27a, #9c7a2c, #f0c75e, #7a5c1e, #f4d27a, #9c7a2c, #f0c75e, #7a5c1e, #f4d27a);
-  box-shadow: 0 14px 40px rgba(0,0,0,.6), inset 0 0 0 2px rgba(0,0,0,.35); }
-.em-rim::after { content: ""; position: absolute; inset: 3px; border-radius: 50%;
-  background: repeating-conic-gradient(from 0deg, #fff6d6 0 1.2deg, transparent 1.2deg 20deg); -webkit-mask: radial-gradient(circle, transparent 92%, #000 92.5%, #000 97%, transparent 97.5%);
-  mask: radial-gradient(circle, transparent 92%, #000 92.5%, #000 97%, transparent 97.5%); opacity: .85; }
-.em-wheel-wrap.turning .em-rim::after { animation: em-lights .5s steps(2) infinite; }
-@keyframes em-lights { 50% { opacity: .35; } }
-#em-wheel { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; will-change: transform; box-shadow: 0 0 0 3px #1a140a; }
-#em-wheel .em-seg > path { stroke: rgba(20,16,8,.55); stroke-width: .8; }
-#em-wheel .em-seg-ico path { fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; opacity: .95; }
-#em-wheel text { font: 700 8.6px var(--sans); fill: #fff; paint-order: stroke; stroke: rgba(0,0,0,.45); stroke-width: 2px; letter-spacing: .1px; }
-#em-wheel .em-seg.won > path { filter: brightness(1.35) saturate(1.1); }
-.em-hub { position: absolute; left: 50%; top: 50%; width: 22%; height: 22%; transform: translate(-50%, -50%); border-radius: 50%;
-  background: radial-gradient(circle at 40% 35%, #fbe39a, #c08a2c 55%, #6e4f17); box-shadow: 0 0 0 4px #1a140a, 0 4px 12px rgba(0,0,0,.55); }
-.em-hub::after { content: ""; position: absolute; inset: 30%; border-radius: 50%; background: #1a140a; box-shadow: inset 0 2px 3px rgba(0,0,0,.6); }
-.em-pointer { position: absolute; top: -26px; left: 50%; z-index: 2; width: 34px; height: 46px; transform: translateX(-50%); transform-origin: 50% 25%;
-  background: linear-gradient(180deg, #fff1c0, #e6bd5a 45%, #9c7a2c); clip-path: polygon(0 0, 100% 0, 100% 38%, 50% 100%, 0 38%);
-  filter: drop-shadow(0 3px 3px rgba(0,0,0,.6)); }
-.em-spin-side { flex: 1 1 260px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.em-spin-side h3 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: 26px; color: var(--gold-hi); }
-.em-spin-state { margin: 0; color: var(--text); }
-.em-spin-side .em-big { align-self: flex-start; min-width: 220px; }
-.em-prize { min-height: 64px; padding: 10px 14px; border-radius: var(--r2); background: rgba(0,0,0,.22); border: 1px solid var(--line); }
-.em-prize:empty { visibility: hidden; }
-.em-prize small { text-transform: uppercase; letter-spacing: 1.2px; font-size: 10.5px; }
-.em-prize b { display: block; font-family: var(--serif); font-weight: 400; font-size: 20px; }
-.em-prize span { color: var(--muted); }
-.em-prize.win { border-color: var(--ok); background: rgba(76,154,98,.12); animation: em-pop .45s cubic-bezier(.2,1.4,.4,1); }
-.em-prize.win b { color: var(--green-text); }
-.em-prize.jackpot { border-color: var(--gold); background: rgba(212,168,67,.16); animation: em-pop .45s cubic-bezier(.2,1.4,.4,1), em-glow 1s 3; }
-.em-prize.jackpot b { color: var(--gold-hi); font-size: 24px; }
-@keyframes em-pop { from { transform: scale(.85); opacity: 0; } }
-@keyframes em-glow { 50% { box-shadow: 0 0 0 6px rgba(212,168,67,.25); } }
-.em-odds { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 14px; font-size: 12.5px; }
-.em-odds li { display: flex; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px dashed var(--line-soft); }
-.em-odds li i { width: 22px; height: 22px; border-radius: 6px; flex: none; display: grid; place-items: center; color: #fff; }
-.em-odds li i svg { width: 14px; height: 14px; }
-.em-odds li span { flex: 1; min-width: 0; }
-.em-odds li span small { display: inline; }
-.em-odds li em { font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; }
-.em-odds li.won { color: var(--gold-hi); }
+.em-spin-moved { flex-direction: row; align-items: center; justify-content: space-between; gap: 18px; margin-top: 14px; flex-wrap: wrap;
+  background: radial-gradient(60% 140% at 90% 50%, rgba(212,168,67,.14), transparent 70%), var(--surface-2); }
+.em-spin-moved h3 { margin: 0 0 4px; font-family: var(--serif); font-weight: 400; font-size: 24px; color: var(--gold-hi); }
+.em-spin-moved p { margin: 0; color: var(--text); }
 .ghost.small, button.small { padding: 3px 9px; font-size: 11.5px; }
-@media (max-width: 1180px) { .em-ladder { grid-template-columns: repeat(4, minmax(0, 1fr)); } .em-wheel-wrap { width: 320px; height: 320px; } }
-@media (max-width: 860px) { .em-spin { flex-direction: column; align-items: stretch; } .em-wheel-wrap { align-self: center; } }
+@media (max-width: 1180px) { .em-ladder { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 640px) {
   .em-body { padding: 12px 12px calc(20px + env(safe-area-inset-bottom, 0px)); }
   .em-rows { grid-template-columns: 1fr; gap: 8px; }
@@ -1194,12 +962,9 @@ body:has(#panel:not([hidden])) #btn-empire { display: none; }
   .em-streak > button, .em-streak > .em-next { flex: 1 1 100%; text-align: center; }
   .em-ladder { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding: 2px 2px 6px; scrollbar-width: none; }
   .em-ladder li { flex: 0 0 128px; scroll-snap-align: start; }
-  .em-spin { padding: 26px 14px 16px; gap: 18px; }
-  .em-wheel-wrap { width: min(290px, 76vw); height: min(290px, 76vw); }
-  .em-spin-side .em-big { align-self: stretch; }
   .em-grid { grid-template-columns: 1fr 1fr; }
 }
-@media (prefers-reduced-motion: reduce) { #btn-empire b, .em-wheel-wrap.turning .em-rim::after, .em-prize.win, .em-prize.jackpot, .em-loading i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #btn-empire b, .em-loading i { animation: none; } }
 `;
   document.head.appendChild(s);
 }

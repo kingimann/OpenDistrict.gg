@@ -6,13 +6,15 @@
 // * at a shared table (099, POST /api/empire/bjtable; owner: "make blackjack multiplayer so players share a table"):
 //   up to five players against one dealer, one round for all, the turns in seat order. The page asks the table
 //   about once a second and plays out what changed: bets going down, the deal, every hit, the dealer's draw.
-// And roulette (100, roulette.ts, the owner's roulette pack). The server deals and keeps the money; this page shows the table and plays the cards out one at a time (owner: "i
+// Roulette (100, roulette.ts, the owner's roulette pack), and the daily prize wheel (prizewheel.ts, moved here from the
+// empire's Daily tab). The server deals and keeps the money; this page shows the table and plays the cards out one at a time (owner: "i
 // dont want it to be instant"), with every button locked while a card or a chip is moving (no spamming Deal).
 import * as Api from "./api.js";
 import { reloadIfStale } from "./updater.js";
 import { play } from "./sound.js";
 import { Stage, chipsOf, BET, type Pos } from "./casinoStage.js";
 import { mountRoulette } from "./roulette.js";
+import { mountPrizeWheel } from "./prizewheel.js";
 
 type Result = "blackjack" | "win" | "push" | "lose" | "bust" | "surrender" | null;
 interface Hand { cards: string[]; bet: number; doubled: boolean; done: boolean; split: boolean; aces: boolean; result: Result; payout: number; total: number; soft: boolean }
@@ -135,6 +137,7 @@ function styles(): void {
 .cs-pick.solo { background: linear-gradient(160deg, rgba(91,66,20,.55), rgba(20,14,6,.85)); }
 .cs-pick.roulette { grid-column: 1 / -1; min-height: 150px; padding-right: 300px; background: url("${art("roulette/floor-roulette.webp")}") right 10px center / auto 150% no-repeat, linear-gradient(160deg, rgba(110,24,44,.6), rgba(24,8,14,.9)); }
 .cs-pick.roulette b { font-size: 22px; }
+.cs-pick.wheel { grid-column: 1 / -1; background: radial-gradient(70% 140% at 92% 50%, rgba(244,210,122,.35), transparent 60%), linear-gradient(160deg, rgba(90,66,18,.6), rgba(22,16,6,.9)); }
 #casino.rl { background: radial-gradient(120% 100% at 50% 20%, #4a1426, #1a0710 75%); }
 .rl-stage { position: relative; align-self: center; justify-self: center; width: min(98vw, calc((100vh - 190px) * 1.5385)); aspect-ratio: 2880 / 1872; }
 .rl-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: manipulation; }
@@ -186,7 +189,7 @@ async function main(): Promise<void> {
   await Promise.all(warm.map((p) => new Promise<void>((ok) => { const im = new Image(); im.onload = im.onerror = () => ok(); im.src = art(p); })));
 
   // ---- the page's frame: the header, then the room ----
-  let mode: "lobby" | "solo" | "table" | "roulette" = "lobby";
+  let mode: "lobby" | "solo" | "table" | "roulette" | "wheel" = "lobby";
   let leave: (() => void) | null = null;   // ends the current room (its loops and keys)
   const $ = (id: string): HTMLElement => document.getElementById(id)!;
   function frame(title: string, sub: string, withLeave: boolean): void {
@@ -201,14 +204,15 @@ async function main(): Promise<void> {
   async function lobby(): Promise<void> {
     leave?.(); leave = null; mode = "lobby"; history.replaceState(null, "", location.pathname + location.search);
     frame("CASINO", "OPENDISTRICT", false);
-    root.insertAdjacentHTML("beforeend", `<main class="cs-lobby" id="cs-lobby"><h2>Roulette</h2><h2>Blackjack</h2></main><footer class="cs-bar"><div class="cs-note" id="cs-lnote"></div></footer>`);
+    root.insertAdjacentHTML("beforeend", `<main class="cs-lobby" id="cs-lobby"><h2>Wheels</h2><h2>Blackjack</h2></main><footer class="cs-bar"><div class="cs-note" id="cs-lnote"></div></footer>`);
     let alive = true, first = true;
     leave = () => { alive = false; };
     const draw = (l: Lobby | null, err = ""): void => {
       $("cs-cash").textContent = l ? money(l.cash) : "…";
       const tables = l?.tables ?? [];
-      $("cs-lobby").innerHTML = `<h2>Roulette</h2>
+      $("cs-lobby").innerHTML = `<h2>Wheels</h2>
         <button class="cs-pick game roulette" data-game="roulette"><b>Roulette</b><span>European single zero · $5 to $10,000 a spin</span><span>Straight up pays 35 to 1</span></button>
+        <button class="cs-pick game wheel" data-game="wheel"><b>Prize wheel</b><span>A free spin every day</span><span>Cash, XP, crates and a jackpot</span></button>
         <h2>Blackjack</h2>
         <button class="cs-pick solo" data-solo="1"><b>Play alone</b><span>Your own dealer · $5 to $5,000</span><span>Deal whenever you like</span></button>`
         + tables.map((t) => `<button class="cs-pick" data-table="${t.id}"${t.players.length >= t.seats ? " disabled" : ""}><b>${esc(t.name)}</b><span>${money(t.min)} to ${money(t.max)} · shared table</span>
@@ -221,7 +225,7 @@ async function main(): Promise<void> {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>(".cs-pick");
       if (!b || b.disabled) return;
       play("click");
-      if (b.dataset.game === "roulette") void roulette(); else if (b.dataset.solo) void solo(); else void table(Number(b.dataset.table));
+      if (b.dataset.game === "roulette") void roulette(); else if (b.dataset.game === "wheel") void prizeWheel(); else if (b.dataset.solo) void solo(); else void table(Number(b.dataset.table));
     });
     while (alive) {
       try {
@@ -464,6 +468,18 @@ async function main(): Promise<void> {
     if (gone) s(); else stop = s;
   }
 
+  // ---- the daily prize wheel ----
+  async function prizeWheel(): Promise<void> {
+    leave?.(); leave = null; mode = "wheel"; history.replaceState(null, "", "#wheel");
+    frame("PRIZE WHEEL", "ONE FREE SPIN A DAY", false);
+    let stop: (() => void) | null = null, gone = false;
+    leave = () => { gone = true; stop?.(); };
+    const setCash = (n: number): void => { const el = document.getElementById("cs-cash"); if (el) el.textContent = money(n); };
+    const refresh = (): void => { void Api.get<{ cash: number }>("/api/empire/overview").then((o) => setCash(o.cash)).catch(() => {}); };
+    const s = await mountPrizeWheel(root, setCash, refresh);
+    if (gone) s(); else stop = s;
+  }
+
   // ---- a shared table ----
   async function table(id: number): Promise<void> {
     leave?.(); leave = null; mode = "table";
@@ -619,6 +635,7 @@ async function main(): Promise<void> {
   const h = location.hash;
   if (h === "#solo") await solo();
   else if (h === "#roulette") await roulette();
+  else if (h === "#wheel") await prizeWheel();
   else if (h.startsWith("#table=")) await table(Number(h.slice(7)));
   else void lobby();
   done();
