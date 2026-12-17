@@ -51,7 +51,7 @@ export const NAV: NavItem[] = [
   { id: "extract", label: "Extraction", group: "Character" },  // the real-time raid scene; its lobby picks the map and who you raid with (client/extraction.html)
   { id: "zombies", label: "Zombie mode", group: "Character" },  // endless waves; its lobby picks the map, survival or practice, solo or co-op (client/zombies.html)
   { id: "duel", label: "Duel a friend", group: "Character" },
-  { id: "casino", label: "Casino", group: "Character" },   // blackjack for cash (client/casino.html, 097)   // a private PvP yard with a link to share (extraction.html?duel=…)
+  { id: "casino", label: "Casino", group: "Character" },   // every casino game: blackjack (097-099) and roulette (100), in client/casino.html   // a private PvP yard with a link to share (extraction.html?duel=…)
   { id: "daily", label: "Daily rewards", group: "Empire" },
   { id: "overview", label: "Overview", group: "Empire" },
   { id: "goals", label: "Goals", group: "Empire" },
@@ -75,7 +75,7 @@ export const NAV: NavItem[] = [
   { id: "guard", label: "Anti-cheat", group: "Admin" },   // admins only (body.is-admin; client/src/guard.ts)
 ];
 const SUB: Record<string, string> = {
-  casino: "Blackjack for real cash: bet, hit, stand or double", extract: "Real time: pick a map and your squad, grab what you can, get out before the clock runs out", zombies: "Endless zombie waves: pick a map, survival or practice, solo or with friends", duel: "Fists only, nothing at stake: send a friend the link and knock each other out", fight: "A turn-based street fight against an NPC: lose or give up and you lose some cash", inventory: "What you carry and wear", training: "Your stats and where to train", daily: "Come back every day: rewards and a free spin",
+  casino: "Blackjack and roulette for real cash: play alone or share a blackjack table", extract: "Real time: pick a map and your squad, grab what you can, get out before the clock runs out", zombies: "Endless zombie waves: pick a map, survival or practice, solo or with friends", duel: "Fists only, nothing at stake: send a friend the link and knock each other out", fight: "A turn-based street fight against an NPC: lose or give up and you lose some cash", inventory: "What you carry and wear", training: "Your stats and where to train", daily: "Come back every day: rewards and a free spin",
   overview: "Your empire at a glance", goals: "Objectives, ranks, achievements and collections", activities: "Jobs you can do now",
   staff: "Who works for you", businesses: "Your businesses", vehicles: "Your vehicles and the dealer", crafting: "Make goods from goods",
   franchise: "Your brand and others' franchises", market: "Buy and sell goods", bank: "Loans and credit", stocks: "Shares whose prices change every day", contracts: "Jobs from your contacts",

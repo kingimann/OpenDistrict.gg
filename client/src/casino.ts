@@ -1,17 +1,18 @@
 // The casino (client/casino.html; owner, 2026-12-17: "make a casino section with blackjack for now. they can bet
 // money"), with the owner's casino art (client/art/casino: the overhead emerald table, a 52-card deck, chips) and their
 // animation pack (art/casino/anim, drawn by casinoStage.ts: the dealer, the player, the guests and the chips in motion).
-// Two ways to play, chosen in the lobby:
+// Every casino game is here, chosen in the lobby. Blackjack, two ways:
 // * alone (migrations 097, 098: POST /api/empire/blackjack): your own dealer, at once;
 // * at a shared table (099, POST /api/empire/bjtable; owner: "make blackjack multiplayer so players share a table"):
 //   up to five players against one dealer, one round for all, the turns in seat order. The page asks the table
 //   about once a second and plays out what changed: bets going down, the deal, every hit, the dealer's draw.
-// The server deals and keeps the money; this page shows the table and plays the cards out one at a time (owner: "i
+// And roulette (100, roulette.ts, the owner's roulette pack). The server deals and keeps the money; this page shows the table and plays the cards out one at a time (owner: "i
 // dont want it to be instant"), with every button locked while a card or a chip is moving (no spamming Deal).
 import * as Api from "./api.js";
 import { reloadIfStale } from "./updater.js";
 import { play } from "./sound.js";
 import { Stage, chipsOf, BET, type Pos } from "./casinoStage.js";
+import { mountRoulette } from "./roulette.js";
 
 type Result = "blackjack" | "win" | "push" | "lose" | "bust" | "surrender" | null;
 interface Hand { cards: string[]; bet: number; doubled: boolean; done: boolean; split: boolean; aces: boolean; result: Result; payout: number; total: number; soft: boolean }
@@ -132,6 +133,17 @@ function styles(): void {
 .cs-pick .seats { margin-top: 8px; display: flex; gap: 4px; } .cs-pick .seats u { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #d4a843; text-decoration: none; box-sizing: border-box; }
 .cs-pick .seats u.on { background: #d4a843; }
 .cs-pick.solo { background: linear-gradient(160deg, rgba(91,66,20,.55), rgba(20,14,6,.85)); }
+.cs-pick.roulette { grid-column: 1 / -1; min-height: 150px; padding-right: 300px; background: url("${art("roulette/floor-roulette.webp")}") right 10px center / auto 150% no-repeat, linear-gradient(160deg, rgba(110,24,44,.6), rgba(24,8,14,.9)); }
+.cs-pick.roulette b { font-size: 22px; }
+#casino.rl { background: radial-gradient(120% 100% at 50% 20%, #4a1426, #1a0710 75%); }
+.rl-stage { position: relative; align-self: center; justify-self: center; width: min(98vw, calc((100vh - 190px) * 1.5385)); aspect-ratio: 2880 / 1872; }
+.rl-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: manipulation; }
+.rl-banner { position: absolute; left: 30%; top: 80%; transform: translateX(-50%) scale(.9); padding: 8px 20px; border-radius: 14px; font: 900 clamp(16px, 2.4vw, 26px) system-ui; white-space: nowrap;
+  background: rgba(10,6,10,.85); border: 1px solid rgba(255,255,255,.16); opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
+.rl-banner.on { opacity: 1; transform: translateX(-50%) scale(1); }
+.rl-banner.good { color: #7fe39a; } .rl-banner.bad { color: #ff8a7e; } .rl-banner.even { color: #ffd27a; }
+.cs-chip.on { transform: translateY(-6px); filter: drop-shadow(0 0 8px rgba(255,210,110,.9)); }
+@media (max-width: 640px) { .cs-pick.roulette { padding-right: 16px; background-size: auto 90%, auto; background-position: right -40px center, 0 0; } }
 @media (max-width: 640px) { .cs-chip { width: 46px; height: 46px; } .cs-btn { min-width: 70px; padding: 10px 10px; } .cs-table { width: min(94vw, calc((100vh - 380px) * 1.3233)); } }`;
   document.head.append(el);
 }
@@ -174,7 +186,7 @@ async function main(): Promise<void> {
   await Promise.all(warm.map((p) => new Promise<void>((ok) => { const im = new Image(); im.onload = im.onerror = () => ok(); im.src = art(p); })));
 
   // ---- the page's frame: the header, then the room ----
-  let mode: "lobby" | "solo" | "table" = "lobby";
+  let mode: "lobby" | "solo" | "table" | "roulette" = "lobby";
   let leave: (() => void) | null = null;   // ends the current room (its loops and keys)
   const $ = (id: string): HTMLElement => document.getElementById(id)!;
   function frame(title: string, sub: string, withLeave: boolean): void {
@@ -189,13 +201,15 @@ async function main(): Promise<void> {
   async function lobby(): Promise<void> {
     leave?.(); leave = null; mode = "lobby"; history.replaceState(null, "", location.pathname + location.search);
     frame("CASINO", "OPENDISTRICT", false);
-    root.insertAdjacentHTML("beforeend", `<main class="cs-lobby" id="cs-lobby"></main><footer class="cs-bar"><div class="cs-note" id="cs-lnote"></div></footer>`);
+    root.insertAdjacentHTML("beforeend", `<main class="cs-lobby" id="cs-lobby"><h2>Roulette</h2><h2>Blackjack</h2></main><footer class="cs-bar"><div class="cs-note" id="cs-lnote"></div></footer>`);
     let alive = true, first = true;
     leave = () => { alive = false; };
     const draw = (l: Lobby | null, err = ""): void => {
       $("cs-cash").textContent = l ? money(l.cash) : "…";
       const tables = l?.tables ?? [];
-      $("cs-lobby").innerHTML = `<h2>Choose a blackjack table</h2>
+      $("cs-lobby").innerHTML = `<h2>Roulette</h2>
+        <button class="cs-pick game roulette" data-game="roulette"><b>Roulette</b><span>European single zero · $5 to $10,000 a spin</span><span>Straight up pays 35 to 1</span></button>
+        <h2>Blackjack</h2>
         <button class="cs-pick solo" data-solo="1"><b>Play alone</b><span>Your own dealer · $5 to $5,000</span><span>Deal whenever you like</span></button>`
         + tables.map((t) => `<button class="cs-pick" data-table="${t.id}"${t.players.length >= t.seats ? " disabled" : ""}><b>${esc(t.name)}</b><span>${money(t.min)} to ${money(t.max)} · shared table</span>
             <div class="seats">${Array.from({ length: t.seats }, (_, i) => `<u class="${i < t.players.length ? "on" : ""}"></u>`).join("")}</div>
@@ -207,7 +221,7 @@ async function main(): Promise<void> {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>(".cs-pick");
       if (!b || b.disabled) return;
       play("click");
-      if (b.dataset.solo) void solo(); else void table(Number(b.dataset.table));
+      if (b.dataset.game === "roulette") void roulette(); else if (b.dataset.solo) void solo(); else void table(Number(b.dataset.table));
     });
     while (alive) {
       try {
@@ -439,6 +453,17 @@ async function main(): Promise<void> {
     drawBar();
   }
 
+  // ---- roulette ----
+  async function roulette(): Promise<void> {
+    leave?.(); leave = null; mode = "roulette"; history.replaceState(null, "", "#roulette");
+    frame("ROULETTE", "EUROPEAN · SINGLE ZERO", false);
+    root.classList.add("rl");
+    let stop: (() => void) | null = null, gone = false;
+    leave = () => { gone = true; stop?.(); root.classList.remove("rl"); };
+    const s = await mountRoulette(root, (n) => { const el = document.getElementById("cs-cash"); if (el) el.textContent = money(n); });
+    if (gone) s(); else stop = s;
+  }
+
   // ---- a shared table ----
   async function table(id: number): Promise<void> {
     leave?.(); leave = null; mode = "table";
@@ -593,6 +618,7 @@ async function main(): Promise<void> {
 
   const h = location.hash;
   if (h === "#solo") await solo();
+  else if (h === "#roulette") await roulette();
   else if (h.startsWith("#table=")) await table(Number(h.slice(7)));
   else void lobby();
   done();
