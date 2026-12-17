@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.45",
+    "date": "2026-12-17",
+    "title": "Shared blackjack tables and a living casino",
+    "notes": [
+      "New: shared blackjack tables. Pick a table in the casino lobby and play with up to four other players against one dealer. Everyone bets, the cards go round the table in seat order, and each player takes their turn.",
+      "Betting closes when everyone has bet, or 12 seconds after the first bet. You get 20 seconds for each move, or you stand.",
+      "Three tables to choose from: Corner table ($5 to $500), Main floor ($25 to $2,500) and High rollers ($100 to $5,000). You can still play alone too.",
+      "The casino now has a dealer and players at the table. Chips fly from your rack onto the betting circle, the dealer sweeps up losing bets and pushes out winnings, and a surrender splits your chips in two.",
+      "Pressing Deal while chips are still moving waits for them, then deals once."
+    ]
+  },
+  {
     "version": "0.44",
     "date": "2026-12-17",
     "title": "Blackjack like a real table",
