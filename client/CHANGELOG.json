@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.44",
+    "date": "2026-12-17",
+    "title": "Blackjack like a real table",
+    "notes": [
+      "Cards are now dealt one at a time from the shoe, in the real order: you, the dealer, you, then the dealer's face-down card. Each card flips over as it lands.",
+      "The dealer turns over the hidden card and draws one card at a time at the end of the round.",
+      "You can't press Deal or Hit twice by accident: the buttons lock until the cards finish moving.",
+      "New moves: split a pair (up to 4 hands), surrender your first two cards for half your bet back, and take insurance when the dealer shows an ace (pays 2:1).",
+      "If the dealer shows an ace or a ten, they check for blackjack before you play."
+    ]
+  },
+  {
     "version": "0.43",
     "date": "2026-12-17",
     "title": "The casino: blackjack",
