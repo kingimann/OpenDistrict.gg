@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.51",
+    "date": "2026-12-17",
+    "title": "A small character preview in every inventory",
+    "notes": [
+      "In raids, zombie runs and fights the inventory now looks like the main game window: a small character beside your pockets, so everything fits on screen. On phones the preview is smaller too."
+    ]
+  },
+  {
     "version": "0.50",
     "date": "2026-12-17",
     "title": "Walk around the casino",
