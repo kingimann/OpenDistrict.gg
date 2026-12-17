@@ -1,21 +1,40 @@
 // The casino (client/casino.html; owner, 2026-12-17: "make a casino section with blackjack for now. they can bet
-// money"), with the owner's casino art (client/art/casino: the overhead emerald table, a 52-card deck, chips). The
-// server deals and keeps the money (migration 097, POST /api/empire/blackjack): this page shows the table, takes the
-// bet from the chips, and plays out what the server answers, card by card.
+// money"), with the owner's casino art (client/art/casino: the overhead emerald table, a 52-card deck, chips) and their
+// animation pack (art/casino/anim, drawn by casinoStage.ts: the dealer, the player, the guests and the chips in motion).
+// Two ways to play, chosen in the lobby:
+// * alone (migrations 097, 098: POST /api/empire/blackjack): your own dealer, at once;
+// * at a shared table (099, POST /api/empire/bjtable; owner: "make blackjack multiplayer so players share a table"):
+//   up to five players against one dealer, one round for all, the turns in seat order. The page asks the table
+//   about once a second and plays out what changed: bets going down, the deal, every hit, the dealer's draw.
+// The server deals and keeps the money; this page shows the table and plays the cards out one at a time (owner: "i
+// dont want it to be instant"), with every button locked while a card or a chip is moving (no spamming Deal).
 import * as Api from "./api.js";
 import { reloadIfStale } from "./updater.js";
 import { play } from "./sound.js";
+import { Stage, chipsOf, BET, type Pos } from "./casinoStage.js";
 
-interface Seat { cards: string[]; bet: number; doubled: boolean; done: boolean; split: boolean; aces: boolean;
-  result: "blackjack" | "win" | "push" | "lose" | "bust" | "surrender" | null; payout: number; total: number; soft: boolean }
-interface Round { id: number; bet: number; phase: "insurance" | "playing" | "done"; active: number; hands: Seat[]; insurance: number;
-  result: string | null; payout: number; dealer: string[]; dealerTotal: number;
-  can: { insure?: boolean; hit?: boolean; stand?: boolean; double?: boolean; split?: boolean; surrender?: boolean } }
+type Result = "blackjack" | "win" | "push" | "lose" | "bust" | "surrender" | null;
+interface Hand { cards: string[]; bet: number; doubled: boolean; done: boolean; split: boolean; aces: boolean; result: Result; payout: number; total: number; soft: boolean }
+interface Can { bet?: boolean; insure?: boolean; hit?: boolean; stand?: boolean; double?: boolean; split?: boolean; surrender?: boolean }
 interface Limits { min: number; max: number; blackjackPays: number; maxHands?: number }
+// the solo table's answer (098), and 097's one-hand answer before it
+interface Round { id: number; bet: number; phase: "insurance" | "playing" | "done"; active: number; hands: Hand[]; insurance: number;
+  result: string | null; payout: number; dealer: string[]; dealerTotal: number; can: Can }
 interface Answer { round: Round | null; cash: number; limits: Limits }
-// the first casino (migration 097) answered one hand with no split: read it as a round of one until 098 is live
-interface Old { hand: { id: number; bet: number; doubled: boolean; state: "playing" | "done"; result: Seat["result"]; payout: number;
+interface Old { hand: { id: number; bet: number; doubled: boolean; state: "playing" | "done"; result: Result; payout: number;
   cards: string[]; total: number; soft: boolean; dealer: string[]; dealerTotal: number; canDouble: boolean } | null; cash: number; limits: Limits }
+// a shared table's answer (099)
+interface TSeat { seat: number; name: string; you: boolean; bet: number; insurance: number; insured: boolean; payout: number; result: string | null; active: number; hands: Hand[] }
+interface TAnswer { table: { id: number; name: string; min: number; max: number; seats: number }; seat: number | null; cash: number;
+  seats: Array<{ seat: number; name: string; you: boolean }>;
+  round: { id: number; phase: "betting" | "insurance" | "playing" | "done"; turn: number | null; left: number | null; dealer: string[]; dealerTotal: number; players: TSeat[] } | null;
+  can: Can; limits: Limits }
+interface Lobby { tables: Array<{ id: number; name: string; min: number; max: number; seats: number; players: string[] }>; seat: { table: number; seat: number } | null; cash: number }
+
+// what the felt shows, from either answer: the seats in play (at their places), the dealer, whose turn it is
+interface VSeat { pos: Pos; order: number; hands: Hand[]; active: number }
+interface View { id: number; phase: string; dealer: string[]; dealerTotal: number; seats: VSeat[]; turn: Pos | null }
+
 function readAnswer(a: Answer | Old): Answer {
   if ("round" in a) return a;
   const h = a.hand;
@@ -25,96 +44,115 @@ function readAnswer(a: Answer | Old): Answer {
     dealer: h.dealer, dealerTotal: h.dealerTotal, hands: [{ cards: h.cards, bet: h.bet, doubled: h.doubled, done: !playing, split: false, aces: false, result: h.result, payout: h.payout, total: h.total, soft: h.soft }],
     can: { hit: playing, stand: playing, double: playing && h.canDouble } } };
 }
+const staked = (hs: Array<Pick<Hand, "bet" | "doubled">>): number => hs.reduce((n, h) => n + h.bet * (h.doubled ? 2 : 1), 0);
 
-// how long one card takes from the shoe to the felt (the owner: "i dont want it to be instant")
+const CHIPS = [5, 25, 100, 500, 1000];
 const DEAL_MS = 330;
+const art = (p: string): string => new URL(`art/casino/${p}`, document.baseURI).href;
+const money = (n: number): string => `$${Math.round(n).toLocaleString("en-US")}`;
+const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const sleep = (ms: number): Promise<void> => new Promise((ok) => window.setTimeout(ok, ms));
 const VALUE: Record<string, number> = { A: 11, K: 10, Q: 10, J: 10, T: 10 };
-// the total of the cards on the felt so far (the server's own total is the truth once a hand ends)
 function count(cards: string[]): { total: number; soft: boolean } {
   let t = 0, aces = 0;
-  for (const c of cards) { if (c === "??") continue; const r = c.slice(0, -1); const v = VALUE[r] ?? Number(r); t += v; if (r === "A") aces++; }
+  for (const c of cards) { if (c === "??") continue; const r = c.slice(0, -1); t += VALUE[r] ?? Number(r); if (r === "A") aces++; }
   while (t > 21 && aces) { t -= 10; aces--; }
   return { total: t, soft: aces > 0 };
 }
 const RESULT: Record<string, [string, string]> = { blackjack: ["Blackjack", "good"], win: ["Win", "good"], push: ["Push", "even"], lose: ["Lose", "bad"], bust: ["Bust", "bad"], surrender: ["Surrender", "even"] };
-
-const CHIPS = [5, 25, 100, 500, 1000];
-const art = (p: string): string => new URL(`art/casino/${p}`, document.baseURI).href;
-const money = (n: number): string => `$${Math.round(n).toLocaleString("en-US")}`;
-const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+// where each seat's cards sit (centre x, top y), as fractions of the table; the player's chair is the middle
+const CARDS: Array<[number, number]> = [[0.7, 0.385], [0.635, 0.495], [0.5, 0.5], [0.365, 0.495], [0.3, 0.385]];
+const SHOE: [number, number] = [0.79, 0.25];   // the card shoe in the table art
 
 function styles(): void {
   const el = document.createElement("style");
   el.textContent = `
-#casino { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr auto; background: radial-gradient(130% 100% at 50% 0%, #14231b, #07090c 70%); }
-.cs-top { display: flex; align-items: center; gap: 14px; padding: 14px 18px; }
+#casino { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr auto; background: radial-gradient(130% 100% at 50% 0%, #14231b, #07090c 70%); overflow: hidden; }
+.cs-top { display: flex; align-items: center; gap: 14px; padding: 14px 18px; position: relative; z-index: 3; }
 .cs-top h1 { margin: 0; font: 700 22px Georgia, serif; letter-spacing: .16em; color: #d4a843; }
 .cs-top h1 small { display: block; font: 600 11px Inter, system-ui, sans-serif; letter-spacing: .24em; color: #9fb0c2; }
 .cs-cash { margin-left: auto; padding: 8px 14px; border-radius: 12px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); text-align: right; }
 .cs-cash small { display: block; font-size: 10px; letter-spacing: .16em; color: #9fb0c2; text-transform: uppercase; }
 .cs-cash b { font-size: 18px; color: #7fe39a; }
 .cs-back { width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); color: #fff; font: 700 20px system-ui; cursor: pointer; }
-.cs-table { position: relative; align-self: center; justify-self: center; width: min(96vw, 1100px); aspect-ratio: 1400 / 1058; max-height: calc(100vh - 220px);
-  background: url("${art("table.webp")}") center / contain no-repeat; }
-.cs-zone { position: absolute; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.cs-dealer { top: 11%; flex-direction: row; gap: 12px; } .cs-player { top: 45%; width: 96%; }
-#cs-table { --cw: clamp(60px, 9.3vw, 100px); }
-#cs-table.n2 { --cw: clamp(52px, 8vw, 88px); } #cs-table.n3, #cs-table.n4 { --cw: clamp(40px, 6.2vw, 72px); }
-.cs-hands { display: flex; justify-content: center; gap: clamp(10px, 3vw, 36px); }
-.cs-hand { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 8px 8px; border-radius: 14px; border: 2px solid transparent; transition: border-color .2s, background .2s; }
-.cs-hand.active { border-color: rgba(212,168,67,.85); background: rgba(212,168,67,.10); box-shadow: 0 0 22px rgba(212,168,67,.25); }
-.cs-hand .meta { display: flex; gap: 6px; align-items: center; }
-.cs-hbet { padding: 2px 8px; border-radius: 999px; background: rgba(4,8,6,.72); font: 700 12px system-ui; color: #ffd27a; }
-.cs-res { padding: 2px 9px; border-radius: 999px; font: 900 12px system-ui; letter-spacing: .06em; text-transform: uppercase; animation: cs-pop .25s ease-out both; }
+.cs-leave { margin-left: auto; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); color: #eef3f8; font: 700 13px system-ui; cursor: pointer; }
+.cs-leave + .cs-cash { margin-left: 0; }
+.cs-table { position: relative; align-self: start; justify-self: center; width: min(92vw, 960px); aspect-ratio: 1400 / 1058; max-height: calc(100vh - 330px);
+  margin-top: clamp(48px, 11vh, 120px); background: url("${art("table.webp")}") center / contain no-repeat; --cw: clamp(44px, 6.6vw, 74px); }
+.cs-table.shared { --cw: clamp(34px, 4.6vw, 54px); }
+.cs-table > *:not(canvas) { position: absolute; z-index: 1; }
+.cs-dealer { left: 50%; top: 27%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; }
+#cs-seats, #cs-tags { inset: 0; pointer-events: none; }
+.cs-seat { position: absolute; transform: translateX(-50%); display: flex; gap: 6px; }
+.cs-seat.many { --cw: clamp(28px, 3.6vw, 44px); }
+.cs-hand { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 6px 6px; border-radius: 12px; border: 2px solid transparent; transition: border-color .2s, background .2s; }
+.cs-hand.active { border-color: rgba(212,168,67,.9); background: rgba(212,168,67,.12); box-shadow: 0 0 22px rgba(212,168,67,.3); }
+.cs-hand .meta { display: flex; gap: 4px; align-items: center; }
+.cs-res { padding: 2px 8px; border-radius: 999px; font: 900 11px system-ui; letter-spacing: .06em; text-transform: uppercase; animation: cs-pop .25s ease-out both; }
 .cs-res.good { background: #1f6b3a; color: #c9ffd8; } .cs-res.bad { background: #6b231f; color: #ffd2cc; } .cs-res.even { background: #5c4a1a; color: #ffe7a8; }
 @keyframes cs-pop { from { transform: scale(.4); opacity: 0; } }
 .cs-cards { display: flex; height: calc(var(--cw) * 1.4); }
-.cs-card { width: var(--cw); aspect-ratio: 240 / 336; margin-left: calc(var(--cw) * -0.42); perspective: 800px; }
+.cs-card { width: var(--cw); aspect-ratio: 240 / 336; margin-left: calc(var(--cw) * -0.42); }
 .cs-card:first-child { margin-left: 0; }
 .cs-card .in { position: relative; width: 100%; height: 100%; }
 .cs-card.deal .in { animation: cs-deal ${DEAL_MS}ms cubic-bezier(.2,.9,.3,1) both; }
-.cs-card img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 7px; box-shadow: 0 6px 14px rgba(0,0,0,.45); }
-@keyframes cs-deal { from { transform: translate(40vw, -38vh) rotate(-30deg); } }
+.cs-card img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 6px; box-shadow: 0 5px 12px rgba(0,0,0,.45); }
+@keyframes cs-deal { from { transform: translate(var(--fx, 40vw), var(--fy, -30vh)) rotate(-30deg) scale(.8); } }
 .cs-card.flip .in { animation: cs-flip .22s ease-in-out both; }
-.cs-shoe { position: absolute; right: 6%; top: 5%; width: calc(var(--cw) * .9); aspect-ratio: 240 / 336; border-radius: 7px; background: url("${art("cards/back.webp")}") center / cover;
-  box-shadow: 3px 3px 0 #2a1d10, 6px 6px 0 #1b130a, 0 10px 18px rgba(0,0,0,.5); transform: rotate(8deg); opacity: .95; }
-.cs-ins { width: 100%; text-align: center; font: 700 15px system-ui; color: #ffd27a; }
 @keyframes cs-flip { 0% { transform: scaleX(1); } 50% { transform: scaleX(0); } 100% { transform: scaleX(1); } }
-.cs-total { min-width: 44px; padding: 3px 10px; border-radius: 999px; background: rgba(4,8,6,.72); border: 1px solid rgba(255,255,255,.18); font: 800 15px system-ui; text-align: center; }
+.cs-total { min-width: 36px; padding: 2px 8px; border-radius: 999px; background: rgba(4,8,6,.78); border: 1px solid rgba(255,255,255,.18); font: 800 13px system-ui; text-align: center; }
 .cs-total:empty { visibility: hidden; }
-.cs-bet { position: absolute; left: 50%; top: 79%; transform: translate(-50%, -50%); display: grid; place-items: center; }
-.cs-bet .stack { position: relative; width: 64px; height: 64px; }
-.cs-bet .stack img { position: absolute; left: 0; width: 64px; height: 64px; filter: drop-shadow(0 3px 3px rgba(0,0,0,.5)); }
-.cs-bet b { margin-top: 4px; padding: 2px 10px; border-radius: 999px; background: rgba(4,8,6,.75); font-size: 14px; color: #ffd27a; }
-.cs-msg { position: absolute; left: 50%; top: 35.5%; transform: translate(-50%, -50%) scale(.9); padding: 10px 22px; border-radius: 14px; font: 900 clamp(20px, 3.4vw, 34px) system-ui;
-  letter-spacing: .05em; background: rgba(6,10,8,.82); border: 1px solid rgba(255,255,255,.16); opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; white-space: nowrap; }
+.cs-tag { position: absolute; transform: translate(-50%, 0); display: flex; flex-direction: column; align-items: center; gap: 2px; white-space: nowrap; }
+.cs-tag b { padding: 1px 8px; border-radius: 999px; background: rgba(4,8,6,.8); font: 800 11px system-ui; color: #e8eef5; }
+.cs-tag b.you { color: #ffd27a; } .cs-tag i { font: 700 11px system-ui; font-style: normal; color: #ffd27a; text-shadow: 0 1px 2px #000; }
+.cs-tag .clock { height: 4px; width: 56px; border-radius: 4px; background: rgba(255,255,255,.15); overflow: hidden; }
+.cs-tag .clock span { display: block; height: 100%; width: 100%; background: #d4a843; transition: width .25s linear; }
+.cs-msg { left: 50%; top: 45%; transform: translate(-50%, -50%) scale(.9); padding: 10px 22px; border-radius: 14px; font: 900 clamp(18px, 3vw, 30px) system-ui;
+  letter-spacing: .04em; background: rgba(6,10,8,.85); border: 1px solid rgba(255,255,255,.16); opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; white-space: nowrap; z-index: 4 !important; }
 .cs-msg.on { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 .cs-msg.good { color: #7fe39a; border-color: rgba(127,227,154,.5); } .cs-msg.bad { color: #ff8a7e; border-color: rgba(255,138,126,.5); } .cs-msg.even { color: #ffd27a; }
-.cs-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
+.cs-bar { position: relative; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; padding: 12px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(transparent, rgba(5,7,9,.85) 30%); }
 .cs-chip { width: 58px; height: 58px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; transition: transform .12s; }
 .cs-chip img { width: 100%; height: 100%; filter: drop-shadow(0 3px 4px rgba(0,0,0,.5)); }
 .cs-chip:hover:not(:disabled) { transform: translateY(-4px); } .cs-chip:disabled { opacity: .35; cursor: default; }
-.cs-btn { min-width: 96px; padding: 13px 18px; border-radius: 12px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.07); color: #eef3f8; font: 800 15px system-ui; cursor: pointer; }
+.cs-btn { min-width: 92px; padding: 12px 16px; border-radius: 12px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.07); color: #eef3f8; font: 800 15px system-ui; cursor: pointer; }
 .cs-btn.go { background: #d4a843; color: #231a05; border-color: transparent; } .cs-btn:disabled { opacity: .4; cursor: default; }
 .cs-note { width: 100%; text-align: center; font-size: 12px; color: #9fb0c2; }
+.cs-wait { width: 100%; text-align: center; font: 700 15px system-ui; color: #ffd27a; }
 .cs-signin { text-align: center; margin: auto; max-width: 420px; line-height: 1.6; color: #cfe0ee; }
 .cs-signin a { color: #4fd1c5; }
-@media (max-width: 640px) { .cs-chip { width: 46px; height: 46px; } .cs-btn { min-width: 76px; padding: 11px 12px; } .cs-table { max-height: calc(100vh - 260px); } }`;
+.cs-lobby { align-self: center; justify-self: center; width: min(94vw, 900px); display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); padding: 10px; }
+.cs-lobby h2 { grid-column: 1 / -1; margin: 0 0 4px; font: 700 18px Georgia, serif; color: #e8d9a8; letter-spacing: .08em; text-align: center; }
+.cs-pick { text-align: left; padding: 16px; border-radius: 16px; border: 1px solid rgba(255,255,255,.14); background: linear-gradient(160deg, rgba(31,86,58,.55), rgba(10,20,16,.85)); color: #eef3f8; cursor: pointer; transition: transform .12s, border-color .12s; font: inherit; }
+.cs-pick:hover:not(:disabled) { transform: translateY(-3px); border-color: rgba(212,168,67,.7); } .cs-pick:disabled { opacity: .5; cursor: default; }
+.cs-pick b { display: block; font: 800 17px system-ui; } .cs-pick span { display: block; margin-top: 4px; font-size: 13px; color: #b9c7d3; }
+.cs-pick .who { margin-top: 10px; display: flex; gap: 4px; flex-wrap: wrap; }
+.cs-pick .who i { font-style: normal; font-size: 11px; padding: 2px 7px; border-radius: 999px; background: rgba(255,255,255,.1); }
+.cs-pick .seats { margin-top: 8px; display: flex; gap: 4px; } .cs-pick .seats u { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #d4a843; text-decoration: none; box-sizing: border-box; }
+.cs-pick .seats u.on { background: #d4a843; }
+.cs-pick.solo { background: linear-gradient(160deg, rgba(91,66,20,.55), rgba(20,14,6,.85)); }
+@media (max-width: 640px) { .cs-chip { width: 46px; height: 46px; } .cs-btn { min-width: 70px; padding: 10px 10px; } .cs-table { max-height: calc(100vh - 340px); } }`;
   document.head.append(el);
 }
 
-// a card: face down shows only its back (the server does not say what it is until the hand ends)
 function cardHtml(c: string): string {
   const down = c === "??";
   return `<div class="cs-card${down ? " down" : ""}"><div class="in"><img src="${art(`cards/${down ? "back" : c}.webp`)}" alt="${down ? "face down" : esc(c)}"></div></div>`;
 }
-// the bet as a stack of chips: the largest that fit first
-function stackHtml(bet: number): string {
-  const out: number[] = [];
-  let left = bet;
-  for (const v of [...CHIPS].reverse()) while (left >= v && out.length < 14) { out.push(v); left -= v; }
-  return out.map((v, i) => `<img src="${art(`chips/${v}.webp`)}" alt="" style="top:${-i * 5}px">`).join("");
+const chipBar = (bet: number, cash: number, lim: Limits, off: boolean, extra: string): string =>
+  CHIPS.map((v) => `<button class="cs-chip" data-chip="${v}" aria-label="Add $${v}"${off || bet + v > Math.min(lim.max, cash) ? " disabled" : ""}><img src="${art(`chips/${v}.webp`)}" alt=""></button>`).join("") + extra;
+const playBar = (can: Can, off: boolean, note: string): string => {
+  const b = (k: keyof Can, label: string, go = false): string => `<button class="cs-btn${go ? " go" : ""}" data-a="${k}"${can[k] && !off ? "" : " disabled"}>${label}</button>`;
+  return b("hit", "Hit", true) + b("stand", "Stand") + b("double", "Double") + b("split", "Split") + b("surrender", "Surrender") + `<div class="cs-note">${note}H hit · S stand · D double · P split · R surrender</div>`;
+};
+// the line over the table when your round ends
+function resultLine(stake: number, payout: number, results: Result[], insured: boolean, dealerBj: boolean): [string, string] {
+  const net = payout - stake, one = results.length === 1 ? results[0] : null;
+  const line = one === "blackjack" ? `Blackjack! +${money(net)}` : one === "surrender" ? `Surrendered: half back (−${money(-net)})` : one === "bust" ? `Bust −${money(-net)}`
+    : insured && dealerBj ? `Dealer blackjack · insurance paid 2:1${net === 0 ? ", you break even" : ` (${net > 0 ? "+" : "−"}${money(Math.abs(net))})`}`
+    : net > 0 ? `You win +${money(net)}` : net < 0 ? `Dealer wins −${money(-net)}` : "Push: your money back";
+  return [line, net > 0 ? "good" : net < 0 ? "bad" : "even"];
 }
 
 async function main(): Promise<void> {
@@ -127,195 +165,436 @@ async function main(): Promise<void> {
   const root = document.getElementById("casino")!;
   const loading = document.getElementById("cs-loading");
   const done = (): void => { loading?.classList.add("gone"); window.setTimeout(() => loading?.remove(), 500); };
-  const back = (): void => { location.href = new URL("./", document.baseURI).href; };
+  const toMap = (): void => { location.href = new URL("./", document.baseURI).href; };
   if (!Api.signedIn()) {
     root.innerHTML = `<div class="cs-signin"><h2>The casino</h2><p>Play on the map first (as a guest or with an account), then come back: the bets are in your own cash.</p><p><a href="./">Back to the map</a></p></div>`;
     done(); return;
   }
-  root.innerHTML = `<header class="cs-top"><button class="cs-back" id="cs-back" aria-label="Back to the map">←</button>
-      <h1>BLACKJACK<small>OPENDISTRICT CASINO</small></h1><div class="cs-cash"><small>Cash on you</small><b id="cs-cash">…</b></div></header>
-    <main class="cs-table" id="cs-table">
-      <div class="cs-shoe" aria-hidden="true"></div>
-      <div class="cs-zone cs-dealer"><div class="cs-cards" id="cs-dealer"></div><div class="cs-total" id="cs-dtotal"></div></div>
-      <div class="cs-zone cs-player"><div class="cs-hands" id="cs-hands"></div></div>
-      <div class="cs-bet" id="cs-betzone"><div class="stack" id="cs-stack"></div><b id="cs-bet">$0</b></div>
-      <div class="cs-msg" id="cs-msg"></div>
-    </main>
-    <footer class="cs-bar" id="cs-bar"></footer>`;
-  const $ = (id: string): HTMLElement => document.getElementById(id)!;
-  $("cs-back").addEventListener("click", back);
-  // st: the server's last answer; view: the cards on the felt right now (behind st while the cards are dealt)
-  let st: Answer | null = null, bet = 0, lastBet = 0, busy = false, closed = false;
-  let view: { id: number; dealer: string[]; hands: string[][] } | null = null;
-
-  const msg = (text: string, kind: "good" | "bad" | "even" | ""): void => {
-    const el = $("cs-msg"); el.textContent = text; el.className = `cs-msg${text ? " on" : ""} ${kind}`;
-  };
-  const handEl = (i: number): HTMLElement => $("cs-hands").children[i] as HTMLElement;
-  const handCards = (i: number): HTMLElement => handEl(i).querySelector<HTMLElement>(".cs-cards")!;
-  function totals(): void {
-    if (!view) { $("cs-dtotal").textContent = ""; return; }
-    $("cs-dtotal").textContent = view.dealer.length ? String(count(view.dealer).total) : "";
-    view.hands.forEach((cs, i) => {
-      const t = count(cs), el = handEl(i)?.querySelector(".cs-total");
-      if (el) el.textContent = cs.length ? `${t.soft && t.total < 21 ? "soft " : ""}${t.total}` : "";
-    });
-  }
-  function handsDom(r: Round, shown: string[][]): void {
-    $("cs-table").className = `cs-table n${Math.max(1, r.hands.length)}`;
-    $("cs-hands").innerHTML = r.hands.map((h, i) => `<div class="cs-hand"><div class="cs-cards">${shown[i]!.map((c) => cardHtml(c)).join("")}</div>
-      <div class="meta"><span class="cs-total"></span><span class="cs-hbet">${money(h.bet * (h.doubled ? 2 : 1))}</span></div></div>`).join("");
-  }
-  function clearTable(): void {
-    view = null; $("cs-dealer").innerHTML = ""; $("cs-hands").innerHTML = ""; $("cs-table").className = "cs-table n1";
-    $("cs-betzone").style.display = ""; $("cs-stack").innerHTML = stackHtml(bet); $("cs-bet").textContent = money(bet); totals();
-  }
-  // one card from the shoe: it travels face down and turns over where it lands (the hole card stays down)
-  async function deal(into: HTMLElement, c: string, instant: boolean): Promise<void> {
-    into.insertAdjacentHTML("beforeend", cardHtml(instant ? c : "??"));
-    if (instant) return;
-    const el = into.lastElementChild as HTMLElement;
-    el.classList.add("deal"); play("click");
-    await sleep(DEAL_MS);
-    if (c !== "??") await turn(el, c);
-  }
-  async function turn(el: HTMLElement, c: string): Promise<void> {
-    const im = el.querySelector<HTMLImageElement>("img")!;
-    el.classList.remove("down", "deal"); void el.offsetWidth; el.classList.add("flip");
-    await sleep(110); im.src = art(`cards/${c}.webp`); im.alt = c; await sleep(110);
-  }
-  // play the server's answer out on the felt, one card at a time
-  async function present(r: Round | null, instant: boolean): Promise<void> {
-    if (!r) { clearTable(); return; }
-    $("cs-betzone").style.display = "none";
-    if (!view || view.id !== r.id) {
-      view = { id: r.id, dealer: [], hands: r.hands.map(() => []) };
-      $("cs-dealer").innerHTML = ""; handsDom(r, view.hands);
-      if (!instant && r.hands.length === 1) {
-        // the real order: player, dealer, player, the dealer's hole card
-        const order: Array<[number, number]> = [[0, 0], [-1, 0], [0, 1], [-1, 1]];
-        for (const [who, k] of order) {
-          if (who < 0) { const c = k === 1 ? "??" : r.dealer[k]!; await deal($("cs-dealer"), c, false); view.dealer.push(c); }
-          else { const c = r.hands[0]!.cards[k]; if (!c) continue; await deal(handCards(0), c, false); view.hands[0]!.push(c); }
-          totals();
-          await sleep(DEAL_MS * 0.35);
-        }
-      }
-    }
-    // a split: the pair parts into two hands; each gets its second card from the shoe
-    if (r.hands.length !== view.hands.length) {
-      const old = view.hands.map((h) => h.join());
-      view.hands = r.hands.map((h) => (old.includes(h.cards.join()) ? [...h.cards] : h.cards.slice(0, 1)));
-      handsDom(r, view.hands); totals(); play("click");
-      if (!instant) await sleep(DEAL_MS);
-    } else r.hands.forEach((h, i) => { const b = handEl(i)?.querySelector(".cs-hbet"); if (b) b.textContent = money(h.bet * (h.doubled ? 2 : 1)); });
-    for (let i = 0; i < r.hands.length; i++) {
-      const want = r.hands[i]!.cards, have = view.hands[i]!;
-      for (let k = have.length; k < want.length; k++) { await deal(handCards(i), want[k]!, instant); have.push(want[k]!); totals(); if (!instant) await sleep(DEAL_MS * 0.3); }
-    }
-    // the dealer: the hole card turned over, then what they draw, one by one
-    for (let i = 0; i < r.dealer.length; i++) {
-      const c = r.dealer[i]!;
-      if (i < view.dealer.length) {
-        if (view.dealer[i] === "??" && c !== "??") {
-          if (!instant) await sleep(DEAL_MS * 1.2);
-          const el = $("cs-dealer").children[i] as HTMLElement;
-          if (instant) { el.querySelector<HTMLImageElement>("img")!.src = art(`cards/${c}.webp`); el.classList.remove("down"); } else await turn(el, c);
-          view.dealer[i] = c; totals();
-        }
-      } else { if (!instant) await sleep(DEAL_MS * 1.4); await deal($("cs-dealer"), c, instant); view.dealer.push(c); totals(); }
-    }
-    // whose turn it is, and each hand's result once the round is over
-    [...$("cs-hands").children].forEach((el, i) => {
-      el.classList.toggle("active", r.phase === "playing" && i === r.active);
-      const res = r.hands[i]!.result, meta = el.querySelector(".meta")!;
-      meta.querySelector(".cs-res")?.remove();
-      if (res && (r.phase === "done" || res === "surrender")) { const [t, k] = RESULT[res] ?? [res, "even"]; meta.insertAdjacentHTML("beforeend", `<span class="cs-res ${k}">${t}</span>`); }
-    });
-    if (r.phase === "done") $("cs-dtotal").textContent = String(r.dealerTotal);
-  }
-  function drawBar(): void {
-    const a = st, r = a?.round, live = r && r.phase !== "done", cash = a?.cash ?? 0, lim = a?.limits ?? { min: 5, max: 5000, blackjackPays: 1.5 };
-    const off = busy ? " disabled" : "";
-    $("cs-cash").textContent = money(cash);
-    if (closed) return;
-    if (live && r.phase === "insurance") {
-      $("cs-bar").innerHTML = `<div class="cs-ins">The dealer shows an ace. Insurance costs ${money(Math.floor(r.bet / 2))} and pays 2:1 if they have blackjack.</div>
-        <button class="cs-btn go" data-a="insure"${r.can.insure && !busy ? "" : " disabled"}>Insure</button><button class="cs-btn" data-a="noinsure"${off}>No thanks</button>`;
-    } else if (live) {
-      const b = (k: keyof Round["can"], label: string, go = false): string => `<button class="cs-btn${go ? " go" : ""}" data-a="${k}"${r.can[k] && !busy ? "" : " disabled"}>${label}</button>`;
-      $("cs-bar").innerHTML = b("hit", "Hit", true) + b("stand", "Stand") + b("double", "Double") + b("split", "Split") + b("surrender", "Surrender")
-        + `<div class="cs-note">${r.hands.length > 1 ? `Hand ${r.active + 1} of ${r.hands.length} · ` : ""}H hit · S stand · D double · P split · R surrender</div>`;
-    } else {
-      $("cs-bar").innerHTML = CHIPS.map((v) => `<button class="cs-chip" data-chip="${v}" aria-label="Add $${v}"${busy || bet + v > Math.min(lim.max, cash) ? " disabled" : ""}><img src="${art(`chips/${v}.webp`)}" alt=""></button>`).join("")
-        + `<button class="cs-btn" data-a="clear"${bet && !busy ? "" : " disabled"}>Clear</button>`
-        + (lastBet && !bet ? `<button class="cs-btn" data-a="rebet"${lastBet <= cash && !busy ? "" : " disabled"}>Rebet ${money(lastBet)}</button>` : "")
-        + `<button class="cs-btn go" data-a="deal"${bet >= lim.min && bet <= cash && !busy ? "" : " disabled"}>Deal</button>`
-        + `<div class="cs-note">Bets ${money(lim.min)} to ${money(lim.max)} · blackjack pays 3:2 · dealer stands on 17 · split up to ${lim.maxHands ?? 4} hands · insurance pays 2:1</div>`;
-    }
-  }
-  // one request at a time, and nothing more until its cards have all been dealt (no spamming Deal or Hit)
-  async function ask(action: string, extra: Record<string, unknown> = {}): Promise<void> {
-    if (busy || closed) return;
-    busy = true; drawBar();
-    try {
-      const before = st?.round ?? null;
-      const a = readAnswer(await Api.post<Answer | Old>("/api/empire/blackjack", { action, ...extra }));
-      if (action === "deal") msg("", "");
-      st = a;
-      $("cs-cash").textContent = money(a.cash);
-      const r = a.round;
-      await present(r && action === "state" && r.phase === "done" ? null : r, action === "state");
-      if (r && r.phase === "done" && action !== "state" && (!before || before.id !== r.id || before.phase !== "done")) {
-        const staked = r.hands.reduce((n, h) => n + h.bet * (h.doubled ? 2 : 1), 0) + r.insurance;
-        const net = r.payout - staked, many = r.hands.length > 1;
-        const line = !many && r.result === "blackjack" ? `Blackjack! +${money(net)}`
-          : !many && r.result === "surrender" ? `Surrendered: half back (−${money(-net)})`
-          : !many && r.result === "bust" ? `Bust −${money(-net)}`
-          : r.insurance && r.dealer.length === 2 && r.dealerTotal === 21 ? `Dealer blackjack · insurance paid 2:1${net === 0 ? ", you break even" : ` (${net > 0 ? "+" : "−"}${money(Math.abs(net))})`}`
-          : net > 0 ? `You win +${money(net)}` : net < 0 ? `Dealer wins −${money(-net)}` : "Push: your money back";
-        await sleep(250);
-        msg(line, net > 0 ? "good" : net < 0 ? "bad" : "even"); play(net > 0 ? "coin" : net < 0 ? "no" : "click");
-        lastBet = r.bet; bet = 0;
-      }
-    } catch (e) {
-      // a server without the casino yet (before 097): say so plainly
-      if ((e as { status?: number }).status === 404 || /not found/i.test(String((e as Error)?.message))) { closed = true; $("cs-bar").innerHTML = `<div class="cs-note">The casino opens soon.</div>`; msg("Opening soon", "even"); }
-      else msg(e instanceof Error ? e.message : String(e), "bad");
-    } finally { busy = false; drawBar(); }
-  }
-  $("cs-bar").addEventListener("click", (e) => {
-    if (busy) return;
-    const t = e.target as HTMLElement, chip = t.closest<HTMLButtonElement>("[data-chip]"), btn = t.closest<HTMLButtonElement>("[data-a]");
-    if (chip && !chip.disabled) {
-      if (view) { msg("", ""); clearTable(); }
-      bet += Number(chip.dataset.chip); play("click"); $("cs-stack").innerHTML = stackHtml(bet); $("cs-bet").textContent = money(bet); drawBar(); return;
-    }
-    if (!btn || btn.disabled) return;
-    act(btn.dataset.a!);
-  });
-  function act(a: string): void {
-    if (a === "clear") { bet = 0; msg("", ""); clearTable(); drawBar(); }
-    else if (a === "rebet") { bet = lastBet; msg("", ""); clearTable(); drawBar(); }
-    else if (a === "deal") void ask("deal", { bet });
-    else if (a === "insure") void ask("insurance", { take: true });
-    else if (a === "noinsure") void ask("insurance", { take: false });
-    else void ask(a);
-  }
-  addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { back(); return; }
-    if (busy || e.repeat) return;
-    const r = st?.round;
-    if (!r || r.phase === "done") { if (e.key === "Enter" && bet >= (st?.limits.min ?? 5)) act("deal"); return; }
-    if (r.phase !== "playing") return;
-    const k = ({ h: "hit", s: "stand", d: "double", p: "split", r: "surrender" } as Record<string, keyof Round["can"]>)[e.key.toLowerCase()];
-    if (k && r.can[k]) act(k);
-  });
-  // the cards, before the first hand
   const warm = [...["back", "AS", "KH"].map((c) => `cards/${c}.webp`), "table.webp", ...CHIPS.map((v) => `chips/${v}.webp`)];
   await Promise.all(warm.map((p) => new Promise<void>((ok) => { const im = new Image(); im.onload = im.onerror = () => ok(); im.src = art(p); })));
-  clearTable();
-  await ask("state");
+
+  // ---- the page's frame: the header, then the room ----
+  let mode: "lobby" | "solo" | "table" = "lobby";
+  let leave: (() => void) | null = null;   // ends the current room (its loops and keys)
+  const $ = (id: string): HTMLElement => document.getElementById(id)!;
+  function frame(title: string, sub: string, withLeave: boolean): void {
+    root.innerHTML = `<header class="cs-top"><button class="cs-back" id="cs-back" aria-label="Back">←</button>
+        <h1>${esc(title)}<small>${esc(sub)}</small></h1>${withLeave ? `<button class="cs-leave" id="cs-leave">Leave table</button>` : ""}
+        <div class="cs-cash"><small>Cash on you</small><b id="cs-cash">…</b></div></header>`;
+    $("cs-back").addEventListener("click", () => { if (mode === "lobby") toMap(); else { if (mode === "table") void Api.post("/api/empire/bjtable", { action: "leave" }).catch(() => {}); void lobby(); } });
+  }
+  addEventListener("keydown", (e) => { if (e.key === "Escape") { if (mode === "lobby") toMap(); else void lobby(); } });
+
+  // ---- the lobby: alone, or one of the shared tables ----
+  async function lobby(): Promise<void> {
+    leave?.(); leave = null; mode = "lobby"; history.replaceState(null, "", location.pathname + location.search);
+    frame("CASINO", "OPENDISTRICT", false);
+    root.insertAdjacentHTML("beforeend", `<main class="cs-lobby" id="cs-lobby"></main><footer class="cs-bar"><div class="cs-note" id="cs-lnote"></div></footer>`);
+    let alive = true, first = true;
+    leave = () => { alive = false; };
+    const draw = (l: Lobby | null, err = ""): void => {
+      $("cs-cash").textContent = l ? money(l.cash) : "…";
+      const tables = l?.tables ?? [];
+      $("cs-lobby").innerHTML = `<h2>Choose a blackjack table</h2>
+        <button class="cs-pick solo" data-solo="1"><b>Play alone</b><span>Your own dealer · $5 to $5,000</span><span>Deal whenever you like</span></button>`
+        + tables.map((t) => `<button class="cs-pick" data-table="${t.id}"${t.players.length >= t.seats ? " disabled" : ""}><b>${esc(t.name)}</b><span>${money(t.min)} to ${money(t.max)} · shared table</span>
+            <div class="seats">${Array.from({ length: t.seats }, (_, i) => `<u class="${i < t.players.length ? "on" : ""}"></u>`).join("")}</div>
+            <div class="who">${t.players.length ? t.players.map((p) => `<i>${esc(p)}</i>`).join("") : `<i>Empty: start it off</i>`}</div></button>`).join("");
+      $("cs-lnote").textContent = err || (l ? "Shared tables: up to five players, one dealer, one round for everyone." : "");
+    };
+    draw(null);
+    $("cs-lobby").addEventListener("click", (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>(".cs-pick");
+      if (!b || b.disabled) return;
+      play("click");
+      if (b.dataset.solo) void solo(); else void table(Number(b.dataset.table));
+    });
+    while (alive) {
+      try {
+        const l = await Api.post<Lobby>("/api/empire/bjtable", { action: "tables" });
+        if (!alive) return;
+        if (first && l.seat) { void table(l.seat.table); return; }   // back at the table you sat at (a reload)
+        draw(l);
+      } catch (e) {
+        if (!alive) return;
+        const missing = (e as { status?: number }).status === 404 || /not found/i.test(String((e as Error)?.message));
+        draw(null, missing ? "Shared tables open soon. You can still play alone." : (e instanceof Error ? e.message : String(e)));
+      }
+      first = false;
+      for (let i = 0; i < 8 && alive; i++) await sleep(500);
+    }
+  }
+
+  // ---- the felt, for both rooms: the cards dealt one at a time (the chips are the stage's) ----
+  function felt(shared: boolean): { stage: Stage; present: (v: View | null, instant: boolean) => Promise<void>; clear: () => void; msg: (t: string, k: string) => void } {
+    root.insertAdjacentHTML("beforeend", `<main class="cs-table${shared ? " shared" : ""}" id="cs-table">
+        <div class="cs-dealer"><div class="cs-cards" id="cs-dealer"></div><div class="cs-total" id="cs-dtotal"></div></div>
+        <div id="cs-seats"></div><div id="cs-tags"></div><div class="cs-msg" id="cs-msg"></div></main>
+      <footer class="cs-bar" id="cs-bar"></footer>`);
+    const tableEl = $("cs-table"), stage = new Stage(tableEl);
+    let view: { id: number; dealer: string[]; seats: Map<Pos, string[][]> } | null = null;
+    const msg = (text: string, kind: string): void => { const el = $("cs-msg"); el.textContent = text; el.className = `cs-msg${text ? " on" : ""} ${kind}`; };
+    const seatEl = (p: Pos): HTMLElement | null => tableEl.querySelector<HTMLElement>(`.cs-seat[data-pos="${p}"]`);
+    const handCards = (p: Pos, i: number): HTMLElement => seatEl(p)!.children[i]!.querySelector<HTMLElement>(".cs-cards")!;
+    function totals(): void {
+      $("cs-dtotal").textContent = view && view.dealer.length ? String(count(view.dealer).total) : "";
+      view?.seats.forEach((hs, p) => hs.forEach((cs, i) => {
+        const el = seatEl(p)?.children[i]?.querySelector(".cs-total");
+        if (el) { const t = count(cs); el.textContent = cs.length ? `${t.soft && t.total < 21 ? "soft " : ""}${t.total}` : ""; }
+      }));
+    }
+    function seatDom(pos: Pos, shown: string[][]): void {
+      let el = seatEl(pos);
+      if (!el) {
+        el = document.createElement("div"); el.className = "cs-seat"; el.dataset.pos = String(pos);
+        const [x, y] = CARDS[pos]!; el.style.left = `${x * 100}%`; el.style.top = `${y * 100}%`;
+        $("cs-seats").append(el);
+      }
+      el.classList.toggle("many", shown.length > 1);
+      el.innerHTML = shown.map((cs) => `<div class="cs-hand"><div class="cs-cards">${cs.map((c) => cardHtml(c)).join("")}</div><div class="meta"><span class="cs-total"></span></div></div>`).join("");
+    }
+    function clear(): void { view = null; $("cs-dealer").innerHTML = ""; $("cs-seats").innerHTML = ""; totals(); }
+    // one card from the shoe: it travels face down and turns over where it lands (the hole card stays down)
+    async function deal(into: HTMLElement, c: string, instant: boolean): Promise<void> {
+      into.insertAdjacentHTML("beforeend", cardHtml(instant ? c : "??"));
+      if (instant) return;
+      const el = into.lastElementChild as HTMLElement, r = el.getBoundingClientRect(), t = tableEl.getBoundingClientRect();
+      el.style.setProperty("--fx", `${t.left + SHOE[0] * t.width - (r.left + r.width / 2)}px`);
+      el.style.setProperty("--fy", `${t.top + SHOE[1] * t.height - (r.top + r.height / 2)}px`);
+      el.classList.add("deal"); play("click");
+      await sleep(DEAL_MS);
+      if (c !== "??") await turn(el, c);
+    }
+    async function turn(el: HTMLElement, c: string): Promise<void> {
+      const im = el.querySelector<HTMLImageElement>("img")!;
+      el.classList.remove("down", "deal"); void el.offsetWidth; el.classList.add("flip");
+      await sleep(110); im.src = art(`cards/${c}.webp`); im.alt = c; await sleep(110);
+    }
+    async function present(v: View | null, instant: boolean): Promise<void> {
+      if (!v) { clear(); return; }
+      const order = [...v.seats].sort((a, b) => a.order - b.order);
+      if (!view || view.id !== v.id) { clear(); view = { id: v.id, dealer: [], seats: new Map() }; }
+      const cur = view;
+      for (const s of order) if (!cur.seats.has(s.pos)) { cur.seats.set(s.pos, [[]]); seatDom(s.pos, [[]]); }
+      // the deal: one card each in seat order, the dealer's, again, the hole card
+      if (!cur.dealer.length && v.dealer.length >= 2) {
+        for (let pass = 0; pass < 2; pass++) {
+          for (const s of order) {
+            const c = s.hands[0]?.cards[pass], hs = cur.seats.get(s.pos)!;
+            if (!c || hs.length !== 1 || hs[0]!.length > pass) continue;
+            await deal(handCards(s.pos, 0), c, instant); hs[0]!.push(c); totals();
+            if (!instant) await sleep(DEAL_MS * 0.3);
+          }
+          const c = pass === 0 ? v.dealer[0]! : (v.dealer[1] ?? "??");
+          await deal($("cs-dealer"), c, instant); cur.dealer.push(c); totals();
+          if (!instant) await sleep(DEAL_MS * 0.3);
+        }
+      }
+      // splits (the pair parts into two hands) and every card since, seat by seat
+      for (const s of order) {
+        let hs = cur.seats.get(s.pos)!;
+        if (hs.length !== s.hands.length) {
+          const old = hs.map((h) => h.join());
+          hs = s.hands.map((h, i) => (old.includes(h.cards.join()) ? [...h.cards] : hs.length === 1 && i === 0 && !hs[0]!.length ? [] : h.cards.slice(0, 1)));
+          cur.seats.set(s.pos, hs); seatDom(s.pos, hs); totals();
+          if (!instant && hs.length > 1) { play("click"); await sleep(DEAL_MS); }
+        }
+        for (let i = 0; i < s.hands.length; i++) {
+          const want = s.hands[i]!.cards, have = hs[i]!;
+          for (let k = have.length; k < want.length; k++) { await deal(handCards(s.pos, i), want[k]!, instant); have.push(want[k]!); totals(); if (!instant) await sleep(DEAL_MS * 0.3); }
+        }
+      }
+      // the dealer: the hole card turned over, then what they draw, one by one
+      for (let i = 0; i < v.dealer.length; i++) {
+        const c = v.dealer[i]!;
+        if (i < cur.dealer.length) {
+          if (cur.dealer[i] === "??" && c !== "??") {
+            if (!instant) await sleep(DEAL_MS * 1.2);
+            const el = $("cs-dealer").children[i] as HTMLElement;
+            if (instant) { el.querySelector<HTMLImageElement>("img")!.src = art(`cards/${c}.webp`); el.classList.remove("down"); } else await turn(el, c);
+            cur.dealer[i] = c; totals();
+          }
+        } else { if (!instant) await sleep(DEAL_MS * 1.4); await deal($("cs-dealer"), c, instant); cur.dealer.push(c); totals(); }
+      }
+      // whose hand is up, and each hand's result once the round is over
+      for (const s of v.seats) {
+        const el = seatEl(s.pos);
+        if (!el) continue;
+        [...el.children].forEach((h, i) => {
+          h.classList.toggle("active", v.turn === s.pos && i === s.active && v.phase === "playing");
+          const res = s.hands[i]?.result, meta = h.querySelector(".meta")!;
+          meta.querySelector(".cs-res")?.remove();
+          if (res && (v.phase === "done" || res === "surrender")) { const [t, k] = RESULT[res] ?? [res, "even"]; meta.insertAdjacentHTML("beforeend", `<span class="cs-res ${k}">${t}</span>`); }
+        });
+      }
+      if (v.phase === "done") $("cs-dtotal").textContent = String(v.dealerTotal);
+    }
+    return { stage, present, clear, msg };
+  }
+
+  // ---- alone at the table ----
+  async function solo(): Promise<void> {
+    leave?.(); leave = null; mode = "solo"; history.replaceState(null, "", "#solo");
+    frame("BLACKJACK", "PLAYING ALONE", false);
+    const f = felt(false);
+    f.stage.seat([null, null, null, null, null], true);
+    let st: Answer | null = null, bet = 0, lastBet = 0, busy = false, closed = false, alive = true, tossing = 0;
+    const toView = (r: Round): View => ({ id: r.id, phase: r.phase, dealer: r.dealer, dealerTotal: r.dealerTotal, turn: r.phase === "playing" ? 2 : null,
+      seats: [{ pos: 2, order: 1, hands: r.hands, active: r.active }] });
+    function drawBar(): void {
+      if (!alive) return;
+      const r = st?.round, live = r && r.phase !== "done", cash = st?.cash ?? 0, lim = st?.limits ?? { min: 5, max: 5000, blackjackPays: 1.5 };
+      $("cs-cash").textContent = money(cash);
+      if (closed) return;
+      if (live && r.phase === "insurance") {
+        $("cs-bar").innerHTML = `<div class="cs-wait">The dealer shows an ace. Insurance costs ${money(Math.floor(r.bet / 2))} and pays 2:1 if they have blackjack.</div>
+          <button class="cs-btn go" data-a="insure"${r.can.insure && !busy ? "" : " disabled"}>Insure</button><button class="cs-btn" data-a="noinsure"${busy ? " disabled" : ""}>No thanks</button>`;
+      } else if (live) {
+        $("cs-bar").innerHTML = playBar(r.can, busy, r.hands.length > 1 ? `Hand ${r.active + 1} of ${r.hands.length} · ` : "");
+      } else {
+        $("cs-bar").innerHTML = chipBar(bet, cash, lim, busy,
+          `<button class="cs-btn" data-a="clear"${bet && !busy ? "" : " disabled"}>Clear</button>`
+          + (lastBet && !bet ? `<button class="cs-btn" data-a="rebet"${lastBet <= cash && !busy ? "" : " disabled"}>Rebet ${money(lastBet)}</button>` : "")
+          + `<button class="cs-btn go" data-a="deal"${bet >= lim.min && bet <= cash && !busy ? "" : " disabled"}>Deal${bet ? ` ${money(bet)}` : ""}</button>`
+          + `<div class="cs-note">Bets ${money(lim.min)} to ${money(lim.max)} · blackjack pays 3:2 · dealer stands on 17 · split up to ${lim.maxHands ?? 4} hands · insurance pays 2:1</div>`);
+      }
+    }
+    // one request at a time, and nothing more until its cards and chips have all moved
+    async function ask(action: string, extra: Record<string, unknown> = {}): Promise<void> {
+      if (busy || closed) return;
+      busy = true; drawBar();
+      try {
+        const before = st?.round ?? null;
+        const a = readAnswer(await Api.post<Answer | Old>("/api/empire/blackjack", { action, ...extra }));
+        if (!alive) return;
+        if (action === "deal") f.msg("", "");
+        st = a; $("cs-cash").textContent = money(a.cash);
+        const r = a.round;
+        if (action === "state") {
+          if (r && r.phase !== "done") { f.stage.set(2, staked(r.hands)); await f.present(toView(r), true); }
+          else st = { ...a, round: null };
+          return;
+        }
+        // more on the table (a double, a split): the extra chips tossed on
+        if (r && before && before.id === r.id) {
+          const more = staked(r.hands) - staked(before.hands);
+          if (more > 0) for (const v of chipsOf(more).slice(0, 4)) { void f.stage.toss(2, v); await sleep(110); }
+        }
+        await f.present(r ? toView(r) : null, false);
+        if (r && r.phase === "done" && (!before || before.id !== r.id || before.phase !== "done")) {
+          const dealerBj = r.dealer.length === 2 && r.dealerTotal === 21;
+          await sleep(200);
+          await f.stage.settle(2, staked(r.hands), Math.max(0, r.payout - (r.insurance && dealerBj ? r.insurance * 3 : 0)), r.result === "surrender");
+          const [line, kind] = resultLine(staked(r.hands) + r.insurance, r.payout, r.hands.map((h) => h.result), r.insurance > 0, dealerBj);
+          f.msg(line, kind); play(kind === "good" ? "coin" : kind === "bad" ? "no" : "click");
+          lastBet = r.bet; bet = 0;
+        }
+      } catch (e) {
+        if ((e as { status?: number }).status === 404 || /not found/i.test(String((e as Error)?.message))) { closed = true; $("cs-bar").innerHTML = `<div class="cs-note">The casino opens soon.</div>`; f.msg("Opening soon", "even"); }
+        else f.msg(e instanceof Error ? e.message : String(e), "bad");
+      } finally { busy = false; drawBar(); }
+    }
+    // (Deal pressed while a chip is still in the air: the chips land first, then one deal)
+    async function settleThen(go: () => Promise<void>): Promise<void> {
+      busy = true; drawBar();
+      while (tossing) await sleep(40);
+      busy = false; await go();
+    }
+    // a fresh bet: last round's cards off the felt
+    const fresh = (): void => { if (st?.round) { f.clear(); f.msg("", ""); st = { ...st, round: null }; } };
+    $("cs-bar").addEventListener("click", (e) => {
+      if (busy) return;
+      const t = e.target as HTMLElement, chip = t.closest<HTMLButtonElement>("[data-chip]"), btn = t.closest<HTMLButtonElement>("[data-a]");
+      if (chip && !chip.disabled) {
+        // each chip tossed from its button onto the circle
+        fresh(); const v = Number(chip.dataset.chip); bet += v; tossing++; play("click"); drawBar();
+        void f.stage.toss(2, v, f.stage.frac(chip)).then(() => { tossing--; });
+        return;
+      }
+      if (!btn || btn.disabled) return;
+      act(btn.dataset.a!);
+    });
+    function act(a: string): void {
+      if (a === "clear") { bet = 0; f.msg("", ""); void f.stage.clear(2); drawBar(); }
+      else if (a === "rebet") {
+        fresh();
+        void (async () => { busy = true; drawBar(); for (const v of chipsOf(lastBet)) { void f.stage.toss(2, v); await sleep(120); } bet = lastBet; await sleep(700); busy = false; drawBar(); })();
+      }
+      else if (a === "deal") void settleThen(() => ask("deal", { bet }));
+      else if (a === "insure") void ask("insurance", { take: true });
+      else if (a === "noinsure") void ask("insurance", { take: false });
+      else void ask(a);
+    }
+    const onKey = (e: KeyboardEvent): void => {
+      if (busy || e.repeat) return;
+      const r = st?.round;
+      if (!r || r.phase === "done") { if (e.key === "Enter" && bet >= (st?.limits.min ?? 5)) act("deal"); return; }
+      if (r.phase !== "playing") return;
+      const k = ({ h: "hit", s: "stand", d: "double", p: "split", r: "surrender" } as Record<string, keyof Can>)[e.key.toLowerCase()];
+      if (k && r.can[k]) act(k);
+    };
+    addEventListener("keydown", onKey);
+    leave = () => { alive = false; removeEventListener("keydown", onKey); };
+    await ask("state");
+    drawBar();
+  }
+
+  // ---- a shared table ----
+  async function table(id: number): Promise<void> {
+    leave?.(); leave = null; mode = "table";
+    let st: TAnswer;
+    try { st = await Api.post<TAnswer>("/api/empire/bjtable", { action: "join", table: id }); }
+    catch (e) { await lobby(); const n = document.getElementById("cs-lnote"); if (n) n.textContent = e instanceof Error ? e.message : String(e); return; }
+    history.replaceState(null, "", `#table=${id}`);
+    frame("BLACKJACK", st.table.name.toUpperCase(), true);
+    const f = felt(true);
+    let alive = true, busy = false, bet = 0, lastBet = 0, deadline = 0, shownRound = 0, settled = 0, tossing = 0;
+    const placed = new Map<number, number>();   // what the stage shows at each seat number this round
+    $("cs-leave").addEventListener("click", () => { void Api.post("/api/empire/bjtable", { action: "leave" }).catch(() => {}); void lobby(); });
+    // the seats as seen from your chair: you in the middle, the others around you in seat order
+    const posOf = (seat: number): Pos => ((((2 + seat - (st.seat ?? 3)) % 5) + 5) % 5) as Pos;
+    const betOf = (p: TSeat): number => (p.hands.length ? staked(p.hands) : p.bet);
+    const toView = (a: TAnswer): View | null => a.round ? {
+      id: a.round.id, phase: a.round.phase, dealer: a.round.dealer, dealerTotal: a.round.dealerTotal,
+      turn: a.round.turn ? posOf(a.round.turn) : null,
+      seats: a.round.players.filter((p) => p.hands.length).map((p) => ({ pos: posOf(p.seat), order: p.seat, hands: p.hands, active: p.active })) } : null;
+    // the name tags under the betting circles, and the guests' figures in the seats taken
+    function tags(): void {
+      const r = st.round, sitting = new Map(st.seats.map((s) => [s.seat, s]));
+      const bets = new Map((r?.players ?? []).map((p) => [p.seat, p]));
+      const seats = [...new Set([...sitting.keys(), ...bets.keys()])];
+      $("cs-tags").innerHTML = seats.map((n) => {
+        const pos = posOf(n), s = sitting.get(n), p = bets.get(n), [x, y] = BET[pos]!, you = s?.you ?? p?.you ?? false;
+        const turn = r?.phase === "playing" && r.turn === n, amt = p ? betOf(p) : 0;
+        return `<div class="cs-tag" style="left:${x * 100}%;top:${(y + 0.05) * 100}%"><b class="${you ? "you" : ""}">${esc(you ? "You" : (s?.name ?? p?.name ?? ""))}${s ? "" : " (left)"}</b>
+          ${amt ? `<i>${money(amt)}</i>` : ""}${turn ? `<div class="clock"><span id="cs-clock"></span></div>` : ""}</div>`;
+      }).join("");
+      f.stage.seat([0, 1, 2, 3, 4].map((pos) => (pos !== 2 && seats.some((n) => posOf(n) === pos && sitting.has(n)) ? "guest" : null)), st.seat != null);
+    }
+    function drawBar(): void {
+      if (!alive) return;
+      const r = st.round, can = st.can, cash = st.cash, lim = st.limits, mine = r?.players.find((p) => p.you), off = busy;
+      $("cs-cash").textContent = money(cash);
+      const left = `<span id="cs-left"></span>`;
+      if (st.seat == null) $("cs-bar").innerHTML = `<div class="cs-wait">You're watching: every seat is taken.</div>`;
+      else if (!r || r.phase === "betting") {
+        if (can.bet) {
+          $("cs-bar").innerHTML = chipBar(bet, cash, lim, off,
+            `<button class="cs-btn" data-a="clear"${bet && !off ? "" : " disabled"}>Clear</button>`
+            + (lastBet && !bet ? `<button class="cs-btn" data-a="rebet"${lastBet <= cash && lastBet >= lim.min && lastBet <= lim.max && !off ? "" : " disabled"}>Rebet ${money(lastBet)}</button>` : "")
+            + `<button class="cs-btn go" data-a="bet"${bet >= lim.min && bet <= cash && !off ? "" : " disabled"}>Place bet${bet ? ` ${money(bet)}` : ""}</button>`
+            + `<div class="cs-note">${r && r.players.length ? `Bets close in ${left} · ` : "Place a bet to start the round · "}${money(lim.min)} to ${money(lim.max)} · blackjack pays 3:2</div>`);
+        } else $("cs-bar").innerHTML = `<div class="cs-wait">Your bet is down. Dealing in ${left}, or as soon as everyone has bet.</div>`;
+      } else if (r.phase === "insurance") {
+        if (can.insure || (mine && !mine.insured)) {
+          $("cs-bar").innerHTML = `<div class="cs-wait">The dealer shows an ace. Insurance costs ${money(Math.floor(((mine?.bet ?? 0) + 1) / 2))} and pays 2:1 if they have blackjack. ${left}</div>
+            <button class="cs-btn go" data-a="insure"${can.insure && !off ? "" : " disabled"}>Insure</button><button class="cs-btn" data-a="noinsure"${off ? " disabled" : ""}>No thanks</button>`;
+        } else $("cs-bar").innerHTML = `<div class="cs-wait">Waiting for the others to decide on insurance… ${left}</div>`;
+      } else if (r.phase === "playing") {
+        if (mine && r.turn === mine.seat && can.stand) $("cs-bar").innerHTML = playBar(can, off, `Your turn: ${left} · ${mine.hands.length > 1 ? `hand ${mine.active + 1} of ${mine.hands.length} · ` : ""}`);
+        else { const who = r.players.find((p) => p.seat === r.turn); $("cs-bar").innerHTML = `<div class="cs-wait">${who ? `${esc(who.name)}'s turn · ${left}` : "The dealer plays…"}</div>`; }
+      } else $("cs-bar").innerHTML = `<div class="cs-wait">Next round in ${left}</div>`;
+      tick();
+    }
+    function tick(): void {
+      const s = Math.max(0, (deadline - performance.now()) / 1000), el = document.getElementById("cs-left");
+      if (el) el.textContent = deadline ? `${Math.ceil(s)}s` : "";
+      const c = document.getElementById("cs-clock");
+      if (c) c.style.width = `${Math.min(100, s / 20 * 100)}%`;
+    }
+    // play an answer out: the bets going down, the cards, the round's end
+    async function apply(a: TAnswer, instant: boolean): Promise<void> {
+      st = a;
+      deadline = a.round?.left != null ? performance.now() + a.round.left * 1000 : 0;
+      const r = a.round;
+      tags(); drawBar();   // (the bar says what is going on while the cards are still being played out)
+      if (!r) return;
+      if (r.id !== shownRound) {
+        // a new round: last round's cards off the felt, the chips left there are the new bets
+        if (shownRound) { f.clear(); f.msg("", ""); }
+        shownRound = r.id; placed.clear();
+        for (let p = 0; p < 5; p++) if (p !== 2 || bet === 0) f.stage.set(p as Pos, 0);
+      }
+      const done = r.phase === "done", quiet = instant || (done && settled === r.id);
+      // the bets: tossed in from each player's place (yours went on from the chips you clicked)
+      for (const p of r.players) {
+        const want = betOf(p), had = placed.get(p.seat) ?? 0;
+        if (want <= had) continue;
+        placed.set(p.seat, want);
+        if (quiet || (p.you && had === 0)) { if (!(p.you && had === 0 && f.stage.amount(2) === want)) f.stage.set(posOf(p.seat), want); }
+        else for (const v of chipsOf(want - had).slice(0, 5)) { void f.stage.toss(posOf(p.seat), v); await sleep(100); }
+      }
+      await f.present(toView(a), quiet);
+      if (done && settled !== r.id && !instant) {
+        settled = r.id;
+        await sleep(250);
+        const dealerBj = r.dealer.length === 2 && r.dealerTotal === 21;
+        await Promise.all(r.players.map((p) => f.stage.settle(posOf(p.seat), staked(p.hands),
+          Math.max(0, p.payout - (p.insurance && dealerBj ? p.insurance * 3 : 0)), p.result === "surrender")));
+        const mine = r.players.find((p) => p.you);
+        if (mine) {
+          const [line, kind] = resultLine(staked(mine.hands) + mine.insurance, mine.payout, mine.hands.map((h) => h.result), mine.insurance > 0, dealerBj);
+          f.msg(line, kind); play(kind === "good" ? "coin" : kind === "bad" ? "no" : "click");
+          lastBet = mine.bet;
+        }
+      } else if (done && instant) settled = r.id;
+    }
+    async function send(action: string, extra: Record<string, unknown> = {}): Promise<void> {
+      if (busy) return;
+      busy = true; drawBar();
+      try {
+        const a = await Api.post<TAnswer>("/api/empire/bjtable", { action, ...extra });
+        if (!alive) return;
+        if (action === "bet") bet = 0;
+        await apply(a, false);
+      } catch (e) { f.msg(e instanceof Error ? e.message : String(e), "bad"); window.setTimeout(() => f.msg("", ""), 2200); }
+      finally { busy = false; drawBar(); }
+    }
+    $("cs-bar").addEventListener("click", (e) => {
+      if (busy) return;
+      const t = e.target as HTMLElement, chip = t.closest<HTMLButtonElement>("[data-chip]"), btn = t.closest<HTMLButtonElement>("[data-a]");
+      if (chip && !chip.disabled) {
+        if (st.round?.phase === "done") return;
+        if (!bet) f.msg("", "");
+        const v = Number(chip.dataset.chip); bet += v; tossing++; play("click"); drawBar();
+        void f.stage.toss(2, v, f.stage.frac(chip)).then(() => { tossing--; });
+        return;
+      }
+      if (!btn || btn.disabled) return;
+      const a = btn.dataset.a!;
+      if (a === "clear") { bet = 0; void f.stage.clear(2); drawBar(); }
+      else if (a === "rebet") { void (async () => { busy = true; drawBar(); for (const v of chipsOf(lastBet)) { void f.stage.toss(2, v); await sleep(120); } bet = lastBet; await sleep(700); busy = false; drawBar(); })(); }
+      else if (a === "bet") void (async () => { busy = true; drawBar(); while (tossing) await sleep(40); busy = false; await send("bet", { amount: bet }); })();
+      else if (a === "insure") void send("insurance", { take: true });
+      else if (a === "noinsure") void send("insurance", { take: false });
+      else void send(a);
+    });
+    const onKey = (e: KeyboardEvent): void => {
+      if (busy || e.repeat) return;
+      const k = ({ h: "hit", s: "stand", d: "double", p: "split", r: "surrender" } as Record<string, keyof Can>)[e.key.toLowerCase()];
+      if (k && st.can[k]) void send(k);
+      else if (e.key === "Enter" && st.can.bet && bet >= st.limits.min && !tossing) void send("bet", { amount: bet });
+    };
+    addEventListener("keydown", onKey);
+    const timer = window.setInterval(tick, 250);
+    leave = () => { alive = false; removeEventListener("keydown", onKey); clearInterval(timer); };
+    await apply(st, true); drawBar(); done();
+    // the table, about once a second
+    while (alive) {
+      await sleep(1000);
+      if (!alive) return;
+      if (busy) continue;
+      busy = true;
+      try { const a = await Api.post<TAnswer>("/api/empire/bjtable", { action: "state", table: id }); if (alive) await apply(a, false); }
+      catch (e) { if ((e as { status?: number }).status === 409 && alive) { busy = false; void lobby(); return; } }
+      finally { busy = false; drawBar(); }
+    }
+  }
+
+  const h = location.hash;
+  if (h === "#solo") await solo();
+  else if (h.startsWith("#table=")) await table(Number(h.slice(7)));
+  else void lobby();
   done();
 }
 void main();
