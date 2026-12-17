@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.61",
+    "date": "2026-12-17",
+    "title": "A much bigger inventory",
+    "notes": [
+      "The inventory is much bigger in every mode (the main game, zombie mode, extraction and the casino floor): bigger slots, bigger item pictures and names, a wider window. It grows with your screen, up to 100 px slots on a large monitor.",
+      "The ground panel beside it is bigger to match. Your character picture stays compact.",
+      "Dragging is fixed in zombie mode and extraction: the item you drag now shows on top, the right size."
+    ]
+  },
+  {
     "version": "0.60",
     "date": "2026-12-17",
     "title": "Loading screens with the new characters",
