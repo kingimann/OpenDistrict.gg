@@ -182,19 +182,59 @@ export function appeal<T>(body: unknown, accessToken = ""): Promise<T> {
 
 // A block of map tiles (server migration 017): the same for everyone, so it is a plain GET the browser may cache. On
 // Supabase it is the public GET function openwar_tiles beside openwar_api; else the server's /api/map/block.
-export async function getBlock<T>(layer: string, z: number, bx: number, by: number, detail: number, fresh = false): Promise<T> {
+// Blocks are also kept in the browser's Cache Storage for MAP_KEEP_MS (owner: "make map loading more smooth"): a place
+// seen before shows at once from there, and is asked for again in the background when older than MAP_FRESH_MS
+// (onFresh gets the new copy when it differs). Without Cache Storage (private windows, old browsers) it is as before.
+const MAP_CACHE = "ow-map-v1", MAP_KEEP_MS = 3 * 86400000, MAP_FRESH_MS = 120000, MAP_MAX = 1500;
+let mapPruned = false;
+async function mapCache(): Promise<Cache | null> {
+  try { return typeof caches === "undefined" ? null : await caches.open(MAP_CACHE); } catch { return null; }
+}
+// the oldest go when there are too many (once a session)
+async function pruneMap(c: Cache): Promise<void> {
+  if (mapPruned) return;
+  mapPruned = true;
+  try {
+    const keys = await c.keys();
+    if (keys.length <= MAP_MAX) return;
+    for (const k of keys.slice(0, keys.length - MAP_MAX)) await c.delete(k);
+  } catch { /* nothing to prune */ }
+}
+export async function getBlock<T>(layer: string, z: number, bx: number, by: number, detail: number, fresh = false, onFresh?: (data: T) => void): Promise<T> {
   const q = `layer=${layer}&z=${z}&bx=${bx}&by=${by}&detail=${detail}`;
   const r = rpc ?? supa;
-  if (r) {
-    // The publishable key goes in the query, not an `apikey` header: a GET with no custom header is a "simple" request,
-    // so the browser sends no CORS preflight (an OPTIONS round trip before every block: preflights are cached per URL,
-    // and each block is a new URL). Supabase's gateway reads `apikey` from either place.
-    const url = `${r.url.replace(/openwar_api$/, "openwar_tiles")}?${q}&apikey=${encodeURIComponent(r.key)}`;
-    const res = await fetch(url, { cache: fresh ? "reload" : "default" });
+  // The publishable key goes in the query, not an `apikey` header: a GET with no custom header is a "simple" request,
+  // so the browser sends no CORS preflight (an OPTIONS round trip before every block: preflights are cached per URL,
+  // and each block is a new URL). Supabase's gateway reads `apikey` from either place.
+  const url = r ? `${r.url.replace(/openwar_api$/, "openwar_tiles")}?${q}&apikey=${encodeURIComponent(r.key)}` : "";
+  const key = `https://map.openwar.cache/${q}`;
+  const load = async (reload: boolean): Promise<string> => {
+    if (!r) return JSON.stringify(await call<T>("GET", `/api/map/block?${q}`, undefined, false));
+    const res = await fetch(url, { cache: reload ? "reload" : "default" });
     if (!res.ok) throw new ApiError(`map block failed (${res.status})`, res.status);
-    return (await res.json()) as T;
+    return res.text();
+  };
+  const c = await mapCache();
+  const keep = async (text: string): Promise<void> => {
+    if (!c) return;
+    try { await c.put(key, new Response(text, { headers: { "content-type": "application/json", "x-ow-at": String(Date.now()) } })); void pruneMap(c); } catch { /* full: fine */ }
+  };
+  if (c && !fresh) {
+    try {
+      const hit = await c.match(key);
+      const at = Number(hit?.headers.get("x-ow-at") ?? 0);
+      if (hit && Date.now() - at < MAP_KEEP_MS) {
+        const text = await hit.text();
+        if (Date.now() - at > MAP_FRESH_MS) {
+          void load(false).then(async (t2) => { await keep(t2); if (t2 !== text) onFresh?.(JSON.parse(t2) as T); }).catch(() => undefined);
+        }
+        return JSON.parse(text) as T;
+      }
+    } catch { /* fall through to the network */ }
   }
-  return call<T>("GET", `/api/map/block?${q}`, undefined, false);
+  const text = await load(fresh);
+  void keep(text);
+  return JSON.parse(text) as T;
 }
 
 // Endpoints written only in SQL (migration 041: the username check, the sign-in hint, the live player count): through
