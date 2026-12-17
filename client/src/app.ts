@@ -1103,7 +1103,11 @@ function watchBtn(): HTMLButtonElement {
 async function loadTravel(): Promise<void> {
   if (!Api.signedIn()) return;
   try {
-    applyTravel(await Api.get<TravelState>("/api/travel"));
+    const st = await Api.get<TravelState>("/api/travel");
+    applyTravel(st);
+    // the map opens zoomed in on you (owner: "be automatically zoomed in"), at street level
+    const at: [number, number] | null = st.loc && st.loc.length >= 2 ? [st.loc[0]!, st.loc[1]!] : st.home ? [st.home.lon, st.home.lat] : null;
+    if (at && map.currentZoom < 15.5) map.flyTo(at[0], at[1], 16.5);
   } catch {
     // shown next time
   }

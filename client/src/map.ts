@@ -531,6 +531,7 @@ export class GameMap {
   }
 
   private changed(): void {
+    this.keepInPlay();
     this.dirty = true;
     window.clearTimeout(this.fetchTimer);
     this.fetchTimer = window.setTimeout(() => this.loadView(), 120);
@@ -901,6 +902,7 @@ export class GameMap {
   // A frame: the static layers from the cached bitmaps, then what changes over them (the selected building, the
   // loading shimmer, places, the journey and the character).
   private draw(): void {
+    this.keepInPlay();
     this.dirty = false;
     const ctx = this.ctx;
     const more = this.raster.draw(ctx, { cx: this.cx, cy: this.cy, zoom: this.zoom, width: this.width, height: this.height, dpr: this.dpr, now: performance.now(),
@@ -921,6 +923,19 @@ export class GameMap {
     this.drawJourney();
     this.moveLabelsOffMarker();
     if (more) this.dirty = true;   // bitmaps still to draw (a new zoom, new data): a few more each frame
+  }
+
+  // The view never goes past the open area (owner: "don't allow them to zoom out to outside of Ontario"): the zoom stops
+  // where the screen shows the whole of Ontario's box, and the centre stays where the screen is inside that box.
+  private keepInPlay(): void {
+    if (!this.width || !this.height) return;
+    const [w, s, e, n] = PLAY_AREA.bbox;
+    const x1 = lonToX(w), x2 = lonToX(e), y1 = latToY(n), y2 = latToY(s);
+    const minZ = Math.max(Math.log2(this.width / ((x2 - x1) * TILE)), Math.log2(this.height / ((y2 - y1) * TILE)));
+    if (this.zoom < minZ) this.zoom = minZ;
+    const hw = this.width / 2 / this.scale, hh = this.height / 2 / this.scale;
+    this.cx = x2 - x1 <= hw * 2 ? (x1 + x2) / 2 : Math.min(Math.max(this.cx, x1 + hw), x2 - hw);
+    this.cy = y2 - y1 <= hh * 2 ? (y1 + y2) / 2 : Math.min(Math.max(this.cy, y1 + hh), y2 - hh);
   }
 
   // Outside the open area (playarea.ts: Ontario) the map is greyed out, behind a glowing border; looking at a locked
@@ -946,7 +961,7 @@ export class GameMap {
     ctx.strokeStyle = "rgba(79, 209, 197, 0.9)"; ctx.lineWidth = 2; ctx.shadowColor = "rgba(79, 209, 197, 0.7)"; ctx.shadowBlur = 12; ctx.stroke();
     ctx.restore();
     const [lon, lat] = this.centre;
-    if (!inPlay(lon, lat)) {
+    if (this.zoom >= 9 && !inPlay(lon, lat)) {   // (zoomed in on a locked place; far out, the province shows itself)
       const text = "🔒  Locked · only Ontario is open for now";
       ctx.save();
       ctx.font = "700 14px Inter, 'Segoe UI', system-ui, sans-serif";
