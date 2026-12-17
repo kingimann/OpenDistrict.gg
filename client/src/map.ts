@@ -1184,14 +1184,14 @@ export class GameMap {
   private drawRaidZones(): void {
     this.zoneDrawn = [];
     if (this.zoom < 11 || this.raidZones.length === 0) return;
-    const ctx = this.ctx, now = performance.now(), pulse = 0.5 + 0.5 * Math.sin(now / 600);
+    const ctx = this.ctx, pulse = 0.5;   // (still: no pulsing glow or moving dashes; owner: "make it so raids arent constantly moving")
     for (const z of this.raidZones) {
       const cx = this.sx(lonToX(z.lon)), cy = this.sy(latToY(z.lat));
       const rpx = Math.abs(this.sx(lonToX(z.lon + z.radius / (111320 * Math.cos(z.lat * Math.PI / 180)))) - cx);
       if (cx < -rpx - 40 || cy < -rpx - 40 || cx > this.width + rpx + 40 || cy > this.height + rpx + 40) continue;
       const col = RARITY[z.rarity].col, big = z.rarity === "legendary" ? 1.8 : z.rarity === "rare" ? 1.3 : 1;
       const rgba = (a: number): string => `rgba(${col[0]},${col[1]},${col[2]},${a})`;
-      // the outline: a wandering ring through its 16 radius factors (a smooth closed curve)
+      // the outline: an uneven ring through its 16 radius factors (a smooth closed curve), standing still
       const pts = z.shape.map((f, n) => { const a = (n / z.shape.length) * Math.PI * 2; return [cx + Math.cos(a) * rpx * f, cy + Math.sin(a) * rpx * f * 0.92] as [number, number]; });
       ctx.save();
       ctx.beginPath();
@@ -1204,7 +1204,7 @@ export class GameMap {
       g.addColorStop(0, rgba(0.06)); g.addColorStop(0.7, rgba(0.14)); g.addColorStop(1, rgba(0.26));
       ctx.fillStyle = g; ctx.fill();
       ctx.shadowColor = rgba(0.9); ctx.shadowBlur = (14 + pulse * 10) * big;
-      ctx.lineWidth = 2.5; ctx.setLineDash([10, 7]); ctx.lineDashOffset = -now / 60; ctx.strokeStyle = rgba(0.75 + pulse * 0.25); ctx.stroke();
+      ctx.lineWidth = 2.5; ctx.setLineDash([10, 7]); ctx.strokeStyle = rgba(0.75 + pulse * 0.25); ctx.stroke();
       ctx.restore();
       // its name and danger, on a frosted chip
       if (this.zoom >= 12.5) {
@@ -1221,7 +1221,6 @@ export class GameMap {
       }
       this.zoneDrawn.push({ x: cx, y: cy, r: rpx, zone: z });
     }
-    if (this.zoneDrawn.length) this.dirty = true;   // (the outline moves: keep drawing)
     this.canvas.dataset.zones = JSON.stringify(this.zoneDrawn.map((d) => ({ id: d.zone.id, name: d.zone.name, x: Math.round(d.x), y: Math.round(d.y), r: Math.round(d.r) })));
   }
   // Places from zoom 14; close in, each its own marker; further out, ones that would overlap gather into a group.
