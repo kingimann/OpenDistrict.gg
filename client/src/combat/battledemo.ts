@@ -352,7 +352,7 @@ async function main(): Promise<void> {
 .bd-row button.on { background: #2f5e9e; } .bd-row button:disabled { opacity: .4; }
 .bd-note { color: #b9b2a2; font-size: 12px; margin: 6px 0; }
 .bd-check { display: flex; gap: 6px; align-items: center; margin-top: 10px; }
-#inv, #hotbar, .inv-menu { z-index: 75 !important; }
+#inv, #inv-ground, #hotbar, .inv-menu { z-index: 75 !important; }
 #hotbar { bottom: 96px !important; left: 14px !important; transform: none !important; }
 body:has(#bt-confirm:not([hidden])) #hotbar, body:has(.bt-over:not([hidden])) #hotbar { display: none !important; }
 #bd-toasts { position: fixed; left: 50%; top: 70px; transform: translateX(-50%); z-index: 80; display: grid; gap: 6px; pointer-events: none; }

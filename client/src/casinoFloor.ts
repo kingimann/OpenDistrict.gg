@@ -192,7 +192,7 @@ const CSS = `
 .cf-tip { display: none; position: absolute; pointer-events: none; font-size: 13px; white-space: nowrap; background: #101619ed; border: 1px solid #c89a5699; color: #f7d895; padding: 6px 12px; border-radius: 8px; }
 .cf-boot[hidden] { display: none; }
 #hotbar, #vitals { display: none !important; }   /* (the casino: the inventory opens from the bag button; no hotbar over the floor) */
-#inv { z-index: 30; }
+#inv, #inv-ground { z-index: 30; }
 .cf-boot { position: absolute; inset: 0; display: grid; place-content: center; background: radial-gradient(#143036, #08090c); font: 600 19px Georgia, serif; color: #f7d895; letter-spacing: .1em; z-index: 10; }
 .cf-mobile { display: none; }
 @media (pointer: coarse), (max-width: 690px) { .cf-mobile { display: inline; } .cf-desk, #cf .cf-prompt kbd { display: none; } .cf-top button { font-size: 12px; } .cf-cash b { font-size: 14px; } }`;

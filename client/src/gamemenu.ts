@@ -307,15 +307,12 @@ body:has(#gm:not([hidden])) #hotbar { z-index: 31; }   /* the bar stays usable o
 #gm .gm-content > #inv { overflow-y: auto; padding: 16px 26px 20px; overscroll-behavior: contain; }
 #gm #inv .inv-head h2 { display: none; }
 #gm #inv #inv-close { display: none; }   /* the menu has its own close */
-/* in the menu the character and the bag sit side by side, so both fit on a laptop screen without scrolling */
-@media (min-width: 1000px) {
-  #gm #inv .inv-body:not(.two) .inv-me { display: grid; grid-template-columns: auto minmax(260px, 1fr); gap: 22px; align-items: start; }
-  #gm #inv .inv-body:not(.two) .doll-wrap { grid-template-columns: 76px 190px 76px; }
-  #gm #inv .inv-body:not(.two) .inv-me .doll-wrap { margin-bottom: 0; }
-  #gm #inv .inv-body:not(.two) .inv-me .grid { align-content: start; }
-  #gm #inv .kian-canvas { height: min(190px, 24vh); }   /* (owner: "make the character preview smaller") */
-  #gm #inv .inv-body.two .kian-canvas { height: min(160px, 22vh); min-height: 120px; }
-}
+/* the ground: its own panel beside the inventory, inside the window (a bar under it on a phone) */
+#gm .gm-content:has(> #inv-ground:not([hidden])) { flex-direction: row; }
+#gm .gm-content > #inv-ground { position: static; transform: none; flex: none; width: 330px; max-height: calc(100% - 32px); margin: 16px 18px 16px 0;
+  align-self: flex-start; background: rgba(255, 255, 255, 0.04); box-shadow: none; }
+#gm .gm-content > #inv-ground.min { width: 104px; }
+#gm .gm-content > #inv[hidden] + #inv-ground { display: none; }
 #gm #training .tr-head { padding: 14px 26px; }
 #gm #training .tr-head [data-close] { display: none; }
 #gm #training .tr-body { padding: 4px 26px 20px; }
@@ -356,14 +353,12 @@ body:has(#gm:not([hidden]):not([data-section=inventory])) #hotbar { display: non
   #gm .gm-stats [data-stat=rank] { display: flex; }
   #gm .gm-stats [data-stat=worth] { display: none; }
   #gm .gm-content > #inv { padding: 10px 12px 12px; }
+  #gm .gm-content:has(> #inv-ground:not([hidden])) { flex-direction: column; }
+  #gm .gm-content > #inv-ground, #gm .gm-content > #inv-ground.min { width: auto; max-height: 46%; margin: 0 10px 10px; align-self: stretch; }
   #gm #training .tr-head, #gm #training .tr-body { padding-left: 14px; padding-right: 14px; }
   /* on a phone the pockets are the hotbar's cells, right here: the floating hotbar would only cover them */
   body:has(#gm:not([hidden])[data-section=inventory]) #hotbar { display: none; }
   #gm[data-section=inventory] .gm-content { padding-bottom: 16px; }
-  /* a smaller figure, so the pockets and what you wear show without scrolling */
-  #gm #inv .kian-canvas { height: min(190px, 24vh); }
-  #gm #inv .doll { min-height: 0; padding-top: 6px; }
-  #gm #inv .doll-wrap .eqs .slot { min-height: 0; }
 }
 @media (prefers-reduced-motion: reduce) { #gm .gm-shade, #gm .gm-win { animation: none; } }
 `;

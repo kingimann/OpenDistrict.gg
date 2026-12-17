@@ -6,7 +6,7 @@
 // touch screen, hold for a moment, then drag; where it would land lights up, green if it fits. Double-click or
 // double-tap moves a thing across in one go (or puts on / takes off what you can wear). Right-click (or a long press
 // that is not dragged) opens a menu: split a stack, turn, use or wear, drop. "Half" moves half a stack; drop on the
-// strip at the bottom to leave it on the ground.
+// Ground panel beside the inventory (its own window: what lies on the ground where you stand) to leave it there.
 // The page only shows and asks: every move is one request the server checks (reach, slot, weight, price).
 //
 // The hotbar (migration 036; owner: "show the inventory bar at the bottom middle like minecraft does"): the first 9
@@ -205,7 +205,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
   let kinds = new Map<string, ItemKind>();
   let view: InvView | null = null;
   let half = false;
-  let nearby: Array<{ id: number; label: string }> = [];
+  let nearby: Array<{ id: number; label: string; kind?: string }> = [];
   // the map page has these; another page gets them made
   const made = (id: string, label: string, role?: string): HTMLElement => {
     let el = document.getElementById(id);
@@ -222,6 +222,10 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
   // from inventory hot bar, put it on the left hand side")
   const vitals = made("vitals", "Health, food, water and energy");
   const root = made("inv", "Inventory", "dialog");
+  // the ground near you: a panel of its own beside the inventory (owner: "i want ground to be a seperate UI from inventory")
+  const gp = made("inv-ground", "Things on the ground near you", "region");
+  gp.classList.add("inv-drop");
+  gp.dataset.drop = "ground";
   let picked = 0;
   try {
     picked = Number(localStorage.getItem("openwar.hotbar") ?? 0) || 0;
@@ -241,23 +245,26 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     }
   }
 
-  function cell(inv: Inventory, slot: number, label = "", extra = ""): string {
+  // A worn place (head, body, ... secondary) beside the figure: its name shows while it is empty.
+  function cell(inv: Inventory, slot: number, label = ""): string {
     const it = inv.items.find((i) => i.slot === slot);
     const k = shownKind(it ? kinds.get(it.kind) : undefined, it);
     const money = !!it && isMoney(it.kind);
     const tip = k ? (money ? `${k.label}: $${it!.qty.toLocaleString("en-US")}` : `${k.label}${it!.qty > 1 ? ` × ${it!.qty}` : ""} · ${kg(k.weightG * it!.qty)}${it!.price != null ? ` · $${it!.price}` : ""}`) : label;
-    return `<div class="slot${slot < 0 ? " eq" : ""}${extra}" data-inv="${inv.kind === "player" ? "me" : inv.id}" data-slot="${slot}" title="${esc(tip)}">
+    return `<div class="slot${slot < 0 ? " eq" : ""}${it ? " full" : ""}" data-inv="${inv.kind === "player" ? "me" : inv.id}" data-slot="${slot}" data-label="${esc(label)}" title="${esc(tip)}">
       ${it && k ? `<div class="thing${money ? " money" : ""}" data-tier="${tierOf(k)}" data-kind="${it.kind}" data-inv="${inv.kind === "player" ? "me" : inv.id}" data-slot="${slot}" data-w="${it.w}" data-h="${it.h}" data-rot="${it.rot ? 1 : 0}" title="${esc(k.label + condText(k, it))}">${icon(k.icon)}${money ? `<b>${amount(it.qty)}</b>` : it.qty > 1 ? `<b>${it.qty}</b>` : ""}${it.price != null ? `<i>$${it.price}</i>` : ""}${condBar(k, it)}</div>`
-        : label && !extra ? `<span>${label}</span>` : ""}${extra ? `<u>${slot + 1}</u>` : ""}</div>`;
+        : `<span>${esc(label)}</span>`}</div>`;
   }
 
   // A section as a grid: its cells, and on top of them the things, each spanning its size.
-  function gridHtml(inv: Inventory, sec: InvSection, hotbar = false): string {
+  // (mark: the pockets in the open inventory, their first row numbered as the hotbar it is)
+  function gridHtml(inv: Inventory, sec: InvSection, hotbar = false, mark = false): string {
     const key = inv.kind === "player" ? "me" : String(inv.id);
     let html = "";
     for (let i = 0; i < cellsOf(sec); i++) {
       const c = i % sec.cols, r = Math.floor(i / sec.cols), slot = sec.offset + i;
-      html += `<div class="slot${hotbar ? ` hb${i === picked ? " picked" : ""}` : ""}" data-inv="${key}" data-slot="${slot}" style="grid-column:${c + 1};grid-row:${r + 1}">${hotbar ? `<u>${i + 1}</u>` : ""}</div>`;
+      const hb = hotbar || (mark && r === 0);
+      html += `<div class="slot${hb ? ` hb${hotbar && i === picked ? " picked" : ""}` : ""}" data-inv="${key}" data-slot="${slot}" style="grid-column:${c + 1};grid-row:${r + 1}">${hb ? `<u>${i + 1}</u>` : ""}</div>`;
     }
     for (const it of inv.items) {
       if (it.slot < sec.offset || it.slot >= sec.offset + cellsOf(sec)) continue;
@@ -386,6 +393,36 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     root.querySelectorAll<HTMLSelectElement>("select[data-look]").forEach((s) => { s.value = String(l[s.dataset.look!] ?? 0); });
   }
 
+  // ---- the ground (the server's "On the ground" container where you stand): its own panel, like a loot screen's
+  // vicinity list. Drag a thing onto it to drop it, drag or Shift-click one off it to pick it up. With a container or
+  // shop open on a narrow screen (and on a phone) it folds to a small "Ground (n)" tab; a tap opens it.
+  let ground: Inventory | null = null, groundWant: boolean | null = null;
+  const groundMin = (): boolean => (groundWant !== null ? !groundWant : phone.matches || window.innerWidth < 1360 || (!!view?.other && window.innerWidth < 1600));
+  async function loadGround(): Promise<void> {
+    try {
+      const r = await deps.post<{ containers: Array<{ id: number; label: string; kind?: string }> }>("/api/inv/near", {});
+      nearby = r.containers.filter((c) => c.kind !== "ground");
+      const g = r.containers.find((c) => c.kind === "ground");
+      ground = g ? ((await deps.post<InvView>("/api/inv/open", { inv: g.id })).other ?? null) : null;
+      if (ground && ground.kind !== "ground") ground = null;
+    } catch {
+      // an older server: no ground panel contents
+    }
+  }
+  function renderGround(): void {
+    if (!view || root.hidden) { gp.hidden = true; return; }
+    if (root.parentElement && gp.previousElementSibling !== root) root.after(gp);   // (in the game window too: beside it, not in it)
+    const n = ground?.items.length ?? 0, min = groundMin();
+    // (its cells are one thing each, numbered in a line: shown six to a row, so they fit the panel)
+    gp.classList.toggle("min", min);
+    gp.innerHTML = `<button type="button" class="gp-head" id="gp-toggle" aria-expanded="${!min}" title="${min ? "Show" : "Fold"} what is on the ground">
+        <span>Ground</span><b>${n}</b><small>${min ? "show" : "near you"}</small></button>
+      <div class="gp-body">${ground?.sections.length ? ground.sections.map((q) => gridHtml(ground!, { ...q, cols: Math.min(q.cols, 6), rows: Math.ceil(cellsOf(q) / Math.min(q.cols, 6)) })).join("") : `<div class="gp-empty">${"<i></i>".repeat(12)}</div>`}
+        <p class="gp-hint">${n ? "Drag your things here to drop them · drag or Shift-click to pick up" : "Nothing on the ground here. Drag things here to drop them."}</p>
+        ${n ? '<button type="button" class="ghost small" id="gp-takeall">Pick up all</button>' : ""}</div>`;
+    gp.hidden = false;
+  }
+
   function render(): void {
     if (!view) return;
     hud(view.me);
@@ -393,22 +430,40 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     const me = view.me, other = view.other;
     const w = me.weightG, c = me.carryG ?? 1, speed = me.speed ?? 1;
     const pct = Math.min(100, Math.round((w / c) * 100));
+    const who = deps.who?.(), worn = me.items.filter((i) => i.slot < 0).length;
+    const pockets = me.sections.find((q) => !q.equip) ?? pocketsOf(me), bags = me.sections.filter((q) => q !== pockets);
+    // the worn thing a section belongs to (its card shows its picture)
+    const wornFor = (q: InvSection): Shown | undefined => {
+      const at = EQUIP.filter(([, e]) => e === q.equip).map(([s]) => s), it = me.items.find((i) => at.includes(i.slot));
+      return shownKind(it ? kinds.get(it.kind) : undefined, it);
+    };
+    const cells = bags.reduce((n, q) => n + cellsOf(q), 0);
+    const tip = matchMedia("(pointer: coarse)").matches ? "Hold, then drag to move · hold still for more (turn, split, drop)" : "Drag to move · <kbd>Shift</kbd>-click to send it across · hover and press <kbd>1</kbd>-<kbd>9</kbd> for the hotbar, <kbd>Q</kbd> to drop · <kbd>R</kbd> while dragging turns it · right-click for more";
+    const name = who ? `<b>${esc(who.name)}</b><small>Level ${who.level} · ${worn}/7 worn</small>` : "";
+    // (owner: the loot-style layout of four mockups, "character preview smaller", "i want the pocket to be right side
+    // too"): on the left only you, a small figure between what you wear; on the right the pockets and then each
+    // container you wear, each its own titled card. Style makes the figure big, with the look choices under it.
     let html = `<div class="inv-head"><h2>Inventory</h2>
         <div class="inv-weight" title="What you carry and the most you can"><div class="bar"><i style="width:${pct}%" class="${pct > 50 ? "slow" : ""}"></i></div>
           <span>${kg(w)} / ${kg(c)} · ${speed >= 0.995 ? "full speed" : `walking at ${Math.round(speed * 100)}%`}</span></div>
         <button type="button" class="ghost small${half ? " on" : ""}" id="inv-half" aria-pressed="${half}" title="Move half a stack">Half</button>
         <button type="button" class="ghost icon small" id="inv-close" aria-label="Close" title="Close">×</button></div>
-      <div class="inv-body${other ? " two" : ""}">
-        <section class="inv-me"><div class="doll-wrap">
+      <div class="inv-body${other ? " two" : ""}${styling ? " styling" : ""}">
+        <section class="inv-me"><h4 class="inv-colhead">You <small>${worn}/7 worn</small></h4>
+          <div class="doll-wrap">
             <div class="eqs">${EQUIP.slice(0, 3).map(([s, , l]) => cell(me, s, l)).join("")}</div>
-            <figure class="doll${styling ? " styling" : ""}"><div id="inv-doll"></div><figcaption id="inv-doll-name"></figcaption>
-              <button type="button" class="ghost small doll-style-btn" id="inv-style" aria-pressed="${styling}">${styling ? "Done" : "Style"}</button>
-              ${styling ? styleHtml() : ""}</figure>
+            <figure class="doll${styling ? " styling" : ""}">
+              <button type="button" class="ghost small${styling ? " on" : ""}" id="inv-style" aria-pressed="${styling}" title="Change how your character looks">${styling ? "Done" : "Style"}</button>
+              <div id="inv-doll"></div><figcaption id="inv-doll-name">${name}</figcaption></figure>
             <div class="eqs">${EQUIP.slice(3).map(([s, , l]) => cell(me, s, l)).join("")}</div></div>
-          <div class="inv-bag"><div class="inv-secs">${me.sections.map((q) => `<div class="inv-sec${q.equip ? "" : " pockets"}"><h5>${esc(q.label)}<small>${q.cols}×${q.rows}</small></h5>${gridHtml(me, q)}</div>`).join("")}</div>
-          <p class="inv-tip">${matchMedia("(pointer: coarse)").matches ? "Hold, then drag to move · hold still for more (turn, split, drop)" : "Drag to move · <kbd>Shift</kbd>-click to send it across · hover and press <kbd>1</kbd>-<kbd>9</kbd> for the hotbar, <kbd>Q</kbd> to drop · <kbd>R</kbd> while dragging turns it · right-click for more"}</p>
-          <div class="inv-drop" data-drop="ground">Drop here to leave it on the ground</div>
-          <p class="inv-line" id="inv-line">${esc(view.line ?? "")}</p></div></section>`;
+          ${styling ? `<h4 class="inv-colhead look">Your look <small>saved as you change it</small></h4>${styleHtml()}` : ""}</section>
+        <section class="inv-bag"><h4 class="inv-colhead">What you carry <small>pockets${bags.length ? ` + ${bags.length} container${bags.length > 1 ? "s" : ""}` : ""} · ${cells + cellsOf(pockets)} slots</small></h4>
+          <div class="inv-secs"><div class="inv-sec card pockets"><h5><span>${esc(pockets.label)}</span><em>top row is your hotbar</em><small>${pockets.cols}×${pockets.rows}</small></h5>${gridHtml(me, pockets, false, true)}</div>${bags.map((q) => {
+            const k = wornFor(q);
+            return `<div class="inv-sec card"><h5>${k ? icon(k.icon) : ""}<span>${esc(q.label)}</span><small>${q.cols}×${q.rows}</small></h5>${gridHtml(me, q)}</div>`;
+          }).join("")}</div>
+          ${bags.length ? "" : '<p class="inv-none">Wear a hoodie, jeans or a backpack for more room: each adds a container here.</p>'}</section>`;
+    const foot = `<div class="inv-foot"><p class="inv-tip">${tip}</p><p class="inv-line" id="inv-line">${esc(view.line ?? "")}</p></div>`;
     if (other) {
       const st = other.store;
       const lvl = st ? Math.round((st.priceLevel - 1) * 100) : 0;
@@ -419,12 +474,14 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
           ${other.sections.map((q) => gridHtml(other, q)).join("")}
           ${other.kind !== "shop" ? '<button type="button" class="gold small" id="inv-takeall">Take all</button>' : ""}</section>`;
     }
+    html += foot;
     if (!other && nearby.length) {
       html += `<section class="inv-near"><h3>Nearby</h3>${nearby.map((c) => `<button type="button" class="ghost small" data-open="${c.id}">${esc(c.label)}</button>`).join("")}</section>`;
     }
     html += `</div>`;
     root.innerHTML = html;
     drawDoll(me);
+    renderGround();
   }
 
   // The player's character, Kian (kian.ts): one canvas kept across redraws (moved into each new panel, so there is
@@ -443,8 +500,6 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
       const look = wardrobeOutfit(pieces, lk.body ?? 0, lk.skin ?? 0);
       if (look) {
         drawWardrobeDoll(box, look);
-        const cap0 = document.getElementById("inv-doll-name");
-        if (cap0) cap0.innerHTML = `<b>${esc(who.name)}</b><small>Level ${who.level} · ${me.items.filter((i) => i.slot < 0).length}/7 worn</small>`;
         return;
       }
     }
@@ -457,8 +512,6 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
       box.classList.add("kian");
       animate();
     }
-    const cap = document.getElementById("inv-doll-name");
-    if (cap) cap.innerHTML = `<b>${esc(who.name)}</b><small>Level ${who.level} · ${me.items.filter((i) => i.slot < 0).length}/7 worn</small>`;
   }
 
   // The wardrobe preview: one canvas, idle and facing you, redrawn while it is on the page.
@@ -505,8 +558,10 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     }
     try {
       const r = await deps.post<InvView>(path, body);
+      // the ground has its own panel: an answer about it (a drop, a pick-up) updates that, not the open side
+      if (r.other?.kind === "ground" && view?.other?.id !== r.other.id) { ground = r.other; r.other = null; }
       // keep the container open across moves into the player's own slots
-      if (!r.other && view?.other && path !== "/api/inv/drop") {
+      if (!r.other && view?.other) {
         r.other = view.other.id === r.me.id ? null : (await deps.post<InvView>("/api/inv/open", { inv: view.other.id }).catch(() => ({ other: null } as unknown as InvView))).other;
       }
       view = r;
@@ -521,7 +576,8 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     }
   }
 
-  const invOf = (key: string): Inventory | null => (key === "me" ? view?.me ?? null : view?.other && String(view.other.id) === key ? view.other : null);
+  const invOf = (key: string): Inventory | null => (key === "me" ? view?.me ?? null : view?.other && String(view.other.id) === key ? view.other
+    : ground && String(ground.id) === key ? ground : null);
   const keyOf = (inv: Inventory): string => (inv.kind === "player" ? "me" : String(inv.id));
 
   function move(fromInv: string, fromSlot: number, toInv: string, toSlot: number, all = false, rot?: boolean, n?: number): void {
@@ -621,8 +677,8 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     const key = `${thing.dataset.inv}/${thing.dataset.slot}`;
     const now = performance.now();
     // Shift-click (as in Minecraft): straight across, onto you, or into the other side, without dragging
-    if (e.shiftKey && host === root) { quick(thing.dataset.inv!, Number(thing.dataset.slot)); return; }
-    if (host === root && now - lastTap.at < 350 && lastTap.key === key) {
+    if (e.shiftKey && host !== bar) { quick(thing.dataset.inv!, Number(thing.dataset.slot)); return; }
+    if (host !== bar && now - lastTap.at < 350 && lastTap.key === key) {
       lastTap = { at: 0, key: "" };
       quick(thing.dataset.inv!, Number(thing.dataset.slot));
       return;
@@ -641,6 +697,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
   };
   root.addEventListener("pointerdown", down(root));
   bar.addEventListener("pointerdown", down(bar));
+  gp.addEventListener("pointerdown", down(gp));
   let CELL = 52;   // (the ghost's cell: the grid's own, measured when it lifts)
   function sizeGhost(): void {
     if (!drag?.ghost) return;
@@ -662,7 +719,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     place(x, y);
   }
   // Where it would land: in a player's grid, the cells it would cover (green if it fits, red if not); onto a thing of
-  // the same kind, that stack; otherwise the cell (a worn slot, a container's cell) or the drop strip.
+  // the same kind, that stack; otherwise the cell (a worn slot, a container's cell) or the Ground panel.
   interface Foot { grid: HTMLElement; c: number; r: number; w: number; h: number }
   function aim(x: number, y: number): { target: Target | null; foot: Foot | null; over: HTMLElement | null } {
     const none = { target: null, foot: null, over: null };
@@ -740,6 +797,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     if (!dragRaf) dragRaf = requestAnimationFrame(() => { dragRaf = 0; if (drag) place(drag.x, drag.y); });
   };
   root.addEventListener("pointermove", moveTo);
+  gp.addEventListener("pointermove", moveTo);
   bar.addEventListener("pointermove", moveTo);
   function end(): void {
     if (!drag) return;
@@ -831,6 +889,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     openMenu(thing, e.clientX, e.clientY);
   };
   root.addEventListener("contextmenu", onMenu);
+  gp.addEventListener("contextmenu", onMenu);
   bar.addEventListener("contextmenu", onMenu);
   document.addEventListener("pointerdown", (e) => { if (menu && !menu.contains(e.target as Node)) menuClose(); }, true);
   const up = (e: PointerEvent): void => {
@@ -875,6 +934,8 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     move(d.inv, d.slot, t.inv, t.slot, false, d.rot);
   };
   root.addEventListener("pointerup", up);
+  gp.addEventListener("pointerup", up);
+  gp.addEventListener("pointercancel", end);
   bar.addEventListener("pointerup", up);
   root.addEventListener("pointercancel", end);
   bar.addEventListener("pointercancel", () => {
@@ -926,6 +987,14 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
   let hovered: HTMLElement | null = null;
   root.addEventListener("pointerover", (e) => { hovered = (e.target as HTMLElement).closest<HTMLElement>(".thing[data-inv]"); });
   root.addEventListener("pointerleave", () => { hovered = null; });
+  gp.addEventListener("pointerover", (e) => { hovered = (e.target as HTMLElement).closest<HTMLElement>(".thing[data-inv]"); });
+  gp.addEventListener("pointerleave", () => { hovered = null; });
+  gp.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest("#gp-toggle")) { groundWant = groundMin(); renderGround(); }
+    else if (t.closest("#gp-takeall") && ground) void send("/api/inv/take", { inv: ground.id });
+  });
+  window.addEventListener("resize", () => { if (!root.hidden && !drag) renderGround(); });
   // Quick grabs over a thing, as in Minecraft: 1-9 put it in that hotbar cell (the pockets' first row), Q drops one,
   // Ctrl+Q the whole stack
   function hoverKey(e: KeyboardEvent): boolean {
@@ -973,6 +1042,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
 
   function close(): void {
     root.hidden = true;
+    gp.hidden = true;
     end();
     menuClose();
   }
@@ -981,15 +1051,17 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     await loadKinds();
     try {
       view = target ? await deps.post<InvView>("/api/inv/open", target) : await deps.post<InvView>("/api/inv/me", {});
-      nearby = target ? [] : (await deps.post<{ containers: Array<{ id: number; label: string }> }>("/api/inv/near", {}).catch(() => ({ containers: [] }))).containers;
+      groundWant = null;
+      if (view.other?.kind === "ground") { ground = view.other; view.other = null; }   // (the ground opens in its own panel)
+      await loadGround();
     } catch (err) {
       deps.toast(deps.message(err), true);
       return;
     }
     deps.onView?.(view);
     deps.onCash(view.cash, view.dirtyCash);
-    render();
     root.hidden = false;
+    render();
   }
   // the map's badge and the hotbar, without opening anything
   async function peek(): Promise<void> {
