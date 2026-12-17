@@ -1,8 +1,9 @@
 // Browser test of the walk as a mini-game (client/src/walkgame.ts, server migration 075): a walk under way opens the
-// pop-up with the street in 2.5D; the arrow keys change side; a find on the way (coins, cash, a wallet, a tourist, a
-// dog) is tapped when the player reaches it and the server pays it, once; three different trips look different
+// scene with the street in 2.5D; WASD (a drag stick on a phone) walks, Shift runs; a find on the way (coins, cash, a
+// wallet, a tourist, a dog) is used with E (or its prompt) once the player reaches it and the server pays it, once; three different trips look different
 // (screenshots). Screenshots go to the folder given as the first argument (desktop; "phone" as the second for a phone).
 const { chromium } = require('playwright');
+const { walkUp } = require('./steer.js');
 const { execFileSync } = require('child_process');
 const out = process.argv[2] || '.';
 const phone = process.argv[3] === 'phone';
@@ -55,29 +56,53 @@ function walk(id, seedTrip) {
         console.log(dev, `trip ${k + 1}:`, sub, '|', w.evs.map((e) => e.kind).join(', '));
         await p.screenshot({ path: `${out}/walk-${k + 1}-${dev}.png` });
         if (k < 2) continue;
-        // the last trip: as in a shop, the player walks where they are told: a tap on the pavement ahead
+        // the last trip: the player walks as in the other modes: WASD / the arrows (a drag stick on a phone), no tap to walk
         const meNow = async () => JSON.parse(await p.$eval('#wg-stage', (e) => e.dataset.me || '{}'));
         const box = await p.$eval('#wg-stage', (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
-        const tap = async (x, y) => { if (phone) await p.touchscreen.tap(box.x + x, box.y + y); else await p.mouse.click(box.x + x, box.y + y); };
+        // a short push in a screen direction (dx, dy in -1..1): keys on a desktop, the drag stick (touch pointer events) on a phone
+        const push = async (dx, dy, ms, run = false) => {
+          if (!phone) {
+            const ks = [dx > 0.3 && 'KeyD', dx < -0.3 && 'KeyA', dy > 0.3 && 'KeyS', dy < -0.3 && 'KeyW', run && 'ShiftLeft'].filter(Boolean);
+            for (const k of ks) await p.keyboard.down(k);
+            await p.waitForTimeout(ms);
+            for (const k of ks) await p.keyboard.up(k);
+            return;
+          }
+          const cx = box.x + box.w / 2, cy = box.y + box.h / 2, r = run ? 90 : 40, n = Math.hypot(dx, dy) || 1;
+          await p.$eval('#wg-stage canvas', (c, [cx, cy, tx, ty, ms]) => new Promise((res) => {
+            const ev = (t, x, y) => c.dispatchEvent(new PointerEvent(t, { pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, clientX: x, clientY: y, bubbles: true }));
+            ev('pointerdown', cx, cy); ev('pointermove', cx + (tx - cx) / 2, cy + (ty - cy) / 2); ev('pointermove', tx, ty);
+            setTimeout(() => { ev('pointerup', tx, ty); res(); }, ms);
+          }), [cx, cy, cx + dx / n * r, cy + dy / n * r, ms]);
+        };
+        // a tap on the pavement no longer walks anywhere
         const m0 = await meNow();
         const ahead = JSON.parse(await p.$eval('#wg-stage', (e) => e.dataset.ahead));
-        await tap(ahead.x, ahead.y);
-        await p.waitForTimeout(4000);
+        if (phone) await p.touchscreen.tap(box.x + ahead.x, box.y + ahead.y); else await p.mouse.click(box.x + ahead.x, box.y + ahead.y);
+        await p.waitForTimeout(1500);
+        const mt = await meNow();
+        if (Math.abs(mt.x - m0.x) > 0.5) throw new Error('a tap should not walk the player (WASD only)');
+        // along the street (screen down-right is +x): walking, then running further in the same time
+        await push(1, 0.5, 1500);
         const m1 = await meNow();
-        console.log(dev, 'walked where tapped:', JSON.stringify(m0), '→', JSON.stringify(m1));
-        if (!(m1.x > m0.x + 6)) throw new Error('a tap on the pavement should walk the player there');
+        await push(1, 0.5, 1500, true);
+        const m2 = await meNow();
+        console.log(dev, 'walked:', JSON.stringify(m0), '→', JSON.stringify(m1), '→ ran →', JSON.stringify(m2));
+        if (!(m1.x > m0.x + 0.8)) throw new Error('WASD (or the stick) should walk the player along the street');
+        if (!(m2.x - m1.x > (m1.x - m0.x) * 1.2)) throw new Error('Shift (or a long drag) should run');
         if (!w.find) { console.log(dev, 'no find on this trip'); break; }
         const cash0 = Number(PSQL(`SELECT cash FROM players WHERE id = ${id}`));
         const items0 = Number(PSQL(`SELECT count(*) FROM inv_items i JOIN inventories v ON v.id = i.inventory_id WHERE v.player_id = ${id}`));
-        // walk along until the find is on the screen, then tap it: the player walks over and takes it
-        const onScreen = async () => (JSON.parse(await p.$eval('#wg-stage', (e) => e.dataset.events || '[]')).find((e) => e.i === w.find.i && e.x > 20 && e.x < box.w - 20 && e.y > 20 && e.y < box.h - 20));
-        let ev = await onScreen();
-        for (let k = 0; !ev && k < 40; k++) {
-          const a = JSON.parse(await p.$eval('#wg-stage', (e) => e.dataset.ahead));
-          await tap(a.x, a.y); await p.waitForTimeout(2500); ev = await onScreen();
-        }
-        if (!ev) throw new Error('the find never came into view');
-        if (phone) await p.touchscreen.tap(box.x + ev.x, box.y + ev.y); else await p.mouse.click(box.x + ev.x, box.y + ev.y);
+        // steer to the find (its spot on the screen against the player's) until the E prompt shows it, then use it
+        const findOf = async () => JSON.parse(await p.$eval('#wg-stage', (e) => e.dataset.events || '[]')).find((e) => e.i === w.find.i);
+        const findXY = async () => { let ev = await findOf(); for (let k = 0; !ev && k < 30; k++) { await push(1, 0.5, 600, true); ev = await findOf(); } if (!ev) throw new Error('the find never came into view'); return [ev.x, ev.y]; };
+        await walkUp(p, '#wg-stage', phone, findXY, 14);
+        let me = await meNow();
+        for (let k = 0; me.near !== w.find.kind && k < 6; k++) { await walkUp(p, '#wg-stage', phone, findXY, 4).catch(() => {}); me = await meNow(); }
+        if (me.near !== w.find.kind) throw new Error('never got within reach of the ' + w.find.kind + ' ' + JSON.stringify(me));
+        const prompt = (await p.textContent('#wg-prompt')).trim();
+        console.log(dev, 'prompt:', prompt);
+        if (phone) await p.tap('#wg-prompt'); else await p.keyboard.press('e');
         await p.waitForSelector('#wg-toast.show:not(.bad)', { timeout: 20000 });
         const said = (await p.textContent('#wg-toast')).trim();
         const cash1 = Number(PSQL(`SELECT cash FROM players WHERE id = ${id}`));

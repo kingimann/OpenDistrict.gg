@@ -330,7 +330,7 @@ export function spritesFor(look: KianLook): Promise<Sprites> {
 
 interface Body {
   x: number; y: number; side: number; row: number; path: Array<[number, number]>; walked: number; spr: Sprites | null;
-  phase: number; said?: string; saidAt?: number; badge?: string | undefined; badgeCol?: string | undefined; speed: number;
+  phase: number; moving?: boolean; said?: string; saidAt?: number; badge?: string | undefined; badgeCol?: string | undefined; speed: number;
   stops?: Array<[number, number]>; stop?: number; waitUntil?: number; wait?: [number, number];
   who?: Who; stand?: [number, number] | undefined; hit?: [number, number, number, number];   // (x, y, w, h on the screen)
 }
@@ -396,7 +396,6 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
     return null;
   }
   // a tap walks (or uses what was tapped); a drag looks round the room (where it does not all fit: a phone)
-  let drag: { x: number; cam: number; moved: boolean; id: number } | null = null;
   // the person drawn at a point on the screen (the one in front, when two overlap)
   function personAt(sx: number, sy: number): Body | null {
     let best: Body | null = null;
@@ -417,51 +416,168 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
     if (b.stops) { b.path = []; b.waitUntil = Infinity; }   // a customer stops to talk
     if (walkTo(me, spot)) { goal = null; talkTo = b; }
   }
+  // ---- moving as in the other modes (owner: "when i go inside stores or visit places for sale or for rent i want to
+  // move around with wasd no more point to click to move, thats only for the map now"): WASD or the arrows walk,
+  // Shift runs, E uses what is in reach (or talks, or leaves at the door); a drag on a touch screen is the stick.
+  // A click or tap still works on what is in reach (a shortcut for E), and on the floor while placing furniture.
+  const pressed = new Set<string>();
+  let press: { id: number; x: number; y: number } | null = null, stick: { x: number; y: number; run: boolean; ox: number; oy: number } | null = null;
+  const GW = Math.round(room.w / CELL), GD = Math.round(room.d / CELL);
+  const atDoor = (x: number, y: number): boolean => y > room.d - 0.45 && Math.abs(x - room.door[0]) < 0.9;
+  function freeAt(x: number, y: number): boolean {
+    if (atDoor(x, y)) return y < room.d + 0.6;   // (out through the door)
+    if (x < 0.25 || y < 0.25 || x > room.w - 0.25 || y > room.d - 0.25) return false;
+    const i = Math.floor(x / CELL), j = Math.floor(y / CELL);
+    if (i < 0 || j < 0 || i >= GW || j >= GD) return false;
+    if (grid[j * GW + i]) return false;
+    for (const b of visitors) if (Math.hypot(b.x - x, b.y - y) < 0.42) return false;
+    return true;
+  }
+  const REACH = 1.0;
+  type Near = { kind: "thing"; t: Thing } | { kind: "person"; b: Body } | { kind: "door" };
+  let near: Near | null = null;
+  const standOf = (t: Thing): [number, number] => t.stand ?? [t.x + t.w / 2, t.y + t.d + 0.6];
+  const edgeDist = (t: Thing): number => Math.hypot(Math.max(t.x - me.x, 0, me.x - (t.x + t.w)), Math.max(t.y - me.y, 0, me.y - (t.y + t.d)));
+  function nearest(): Near | null {
+    let best: Near | null = null, bd = Infinity;
+    for (const t of room.things) {
+      if (!t.use) continue;
+      const [sx, sy] = standOf(t), d = Math.min(Math.hypot(sx - me.x, sy - me.y), edgeDist(t) + 0.35);
+      if (d < REACH && d < bd) { bd = d; best = { kind: "thing", t }; }
+    }
+    for (const b of [...staff, ...visitors]) {
+      const st = b.stand, d = Math.min(Math.hypot(b.x - me.x, b.y - me.y) - 0.4, st ? Math.hypot(st[0] - me.x, st[1] - me.y) : Infinity);
+      if (d < REACH && d < bd) { bd = d; best = { kind: "person", b }; }
+    }
+    if (!best && me.y > room.d - 1.1 && Math.abs(me.x - room.door[0]) < 1.1) best = { kind: "door" };
+    return best;
+  }
+  function talkWith(b: Body): void {
+    const toB = (b.x - b.y) - (me.x - me.y);
+    if (Math.abs(toB) > 0.05) { me.side = toB > 0 ? 0 : 1; if (b.stops) b.side = toB > 0 ? 1 : 0; }
+    face(me, b.x - me.x, b.y - me.y);
+    if (b.stops) { b.path = []; b.waitUntil = Infinity; face(b, me.x - b.x, me.y - b.y); }
+    hooks.onTalk(b.who!);
+  }
+  function useThing(t: Thing): void {
+    const cx = t.x + t.w / 2, cy = t.y + t.d / 2;
+    if (Math.hypot(cx - me.x, cy - me.y) > 0.05) face(me, cx - me.x, cy - me.y);
+    hooks.onUse(t.use!, t);
+  }
+  function interact(): void {
+    const n = near ?? nearest();
+    if (!n) return;
+    if (n.kind === "door") hooks.onLeave();
+    else if (n.kind === "person") talkWith(n.b);
+    else useThing(n.t);
+  }
+  if (!document.getElementById("in-wasd-css")) {
+    const st = document.createElement("style"); st.id = "in-wasd-css";
+    st.textContent = `.in-prompt, .in-keys { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; color: #f4f7fb;
+  background: rgba(24,30,40,.62); border: 1px solid rgba(255,255,255,.16); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-radius: 999px; }
+.in-prompt { bottom: calc(22px + env(safe-area-inset-bottom)); padding: 8px 18px; font: 700 14px system-ui, sans-serif; cursor: pointer; box-shadow: 0 12px 30px rgba(0,0,0,.35); }
+.in-prompt[hidden] { display: none; }
+.in-prompt kbd { display: inline-block; min-width: 18px; padding: 0 5px; margin-right: 6px; border-radius: 5px; background: #ffd27a; color: #17130a; font: 800 11px system-ui; text-align: center; }
+.in-keys { top: 12px; padding: 5px 12px; font: 12px system-ui, sans-serif; color: #c9d1da; pointer-events: none; transition: opacity .6s; }
+.in-keys b { color: #fff; } .in-keys.fade { opacity: 0; }
+@media (hover: none) and (pointer: coarse) { .in-prompt kbd { display: none; } .in-prompt::before { content: "👆 "; } }`;
+    document.head.appendChild(st);
+  }
+  if (getComputedStyle(host).position === "static") host.style.position = "relative";
+  // (for tests that walk with the keys: the next turn on the way to a point on the screen, round the counters)
+  (host as HTMLElement & { route?: (sx: number, sy: number) => [number, number] }).route = (sx, sy) => {
+    const goalAt = unP(sx, sy), path = findPath(room, grid, [me.x, me.y], [Math.max(0.3, Math.min(room.w - 0.3, goalAt[0])), Math.max(0.3, Math.min(room.d - 0.3, goalAt[1]))]);
+    const next = path?.find((q) => Math.hypot(q[0] - me.x, q[1] - me.y) > 0.35) ?? null;
+    if (!next || (path && next === path[path.length - 1])) return [sx, sy];
+    const [nx, ny] = P(next[0], next[1]);
+    return [nx, ny];
+  };
+  const promptEl = document.createElement("div");
+  promptEl.className = "in-prompt"; promptEl.hidden = true;
+  host.appendChild(promptEl);
+  promptEl.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); interact(); });
+  const tip = document.createElement("div");
+  tip.className = "in-keys";
+  tip.innerHTML = matchMedia("(hover: none) and (pointer: coarse)").matches ? "Drag to walk · tap the prompt to use" : "<b>WASD</b> move · <b>Shift</b> run · <b>E</b> use, talk";
+  host.appendChild(tip);
+  window.setTimeout(() => tip.classList.add("fade"), 6000);
+  // a click (or tap) on what is in reach uses it; anything else: no walking there
   function tapAt(sx: number, sy: number): void {
-    follow = true;
     if (hooks.floorOnly?.()) {
       const [fx_, fy_] = unP(sx, sy);
       if (fx_ >= 0 && fy_ >= 0 && fx_ <= room.w && fy_ <= room.d) hooks.onFloor?.(fx_, fy_);
       return;
     }
     const who = personAt(sx, sy);
-    if (who) { walkUpTo(who); return; }
+    if (who) { if (Math.hypot(who.x - me.x, who.y - me.y) < REACH + 0.9 || (who.stand && Math.hypot(who.stand[0] - me.x, who.stand[1] - me.y) < REACH)) talkWith(who); else say("Walk up to them first (E to talk)"); return; }
     const t = thingAt(sx, sy);
-    talkTo = null;
-    if (t) {
-      if (walkTo(me, t.stand ?? [t.x + t.w / 2, t.y + t.d + 0.6])) goal = t;
-      return;
-    }
+    if (t) { if (near?.kind === "thing" && near.t === t || edgeDist(t) < REACH) useThing(t); else say("Walk over to it first (E to use)"); return; }
     const [x, y] = unP(sx, sy);
-    if (y > room.d + 0.3 && Math.abs(x - room.door[0]) < 1.2) {
-      if (walkTo(me, [room.door[0], room.d - 0.3])) goal = { use: "leave" } as Thing;
-      return;
-    }
     if (x < 0 || y < 0 || x > room.w || y > room.d) return;
-    if (hooks.onFloor?.(x, y)) return;
-    if (walkTo(me, [x, y])) goal = null;
+    hooks.onFloor?.(x, y);   // (placing furniture)
   }
+  function say(text: string): void { bubble = text; bubbleAt = performance.now(); }
   cv.addEventListener("pointerdown", (e) => {
-    drag = { x: e.clientX, cam: camX, moved: false, id: e.pointerId };
+    if (!e.isPrimary || e.button !== 0) return;
+    if (e.pointerType !== "mouse" && !hooks.floorOnly?.()) { press = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; }
+    const r = cv.getBoundingClientRect();
+    tapAt(e.clientX - r.left, e.clientY - r.top);
   });
   cv.addEventListener("pointermove", (e) => {
     const r = cv.getBoundingClientRect();
-    if (drag && drag.id === e.pointerId && narrow) {
-      if (Math.abs(e.clientX - drag.x) > 8) drag.moved = true;
-      if (drag.moved) { follow = false; camX = clampCam(drag.cam + e.clientX - drag.x); }
+    if (press && e.pointerId === press.id) {
+      const dx = e.clientX - press.x, dy = e.clientY - press.y, d = Math.hypot(dx, dy);
+      if (d > 10 || stick) stick = { x: dx / 42, y: dy / 42, run: d > 70, ox: press.x - r.left, oy: press.y - r.top };
       return;
     }
     hover = thingAt(e.clientX - r.left, e.clientY - r.top);
     cv.style.cursor = hover || personAt(e.clientX - r.left, e.clientY - r.top) ? "pointer" : "default";
   });
   cv.addEventListener("pointerup", (e) => {
-    const d = drag;
-    drag = null;
-    if (!d || d.moved || d.id !== e.pointerId) return;
-    const r = cv.getBoundingClientRect();
-    tapAt(e.clientX - r.left, e.clientY - r.top);
+    if (!press || e.pointerId !== press.id) return;
+    if (!stick) { const r = cv.getBoundingClientRect(); tapAt(press.x - r.left, press.y - r.top); }
+    press = stick = null;
   });
-  cv.addEventListener("pointercancel", () => { drag = null; });
+  cv.addEventListener("pointercancel", () => { press = stick = null; });
+  const MOVE_KEYS = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight"];
+  const typing = (e: KeyboardEvent): boolean => { const t = e.target as HTMLElement | null; return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable); };
+  const onKey = (e: KeyboardEvent): void => {
+    if (!alive || e.altKey || e.metaKey || e.ctrlKey || typing(e) || !cv.isConnected || !cv.offsetParent) return;
+    if (MOVE_KEYS.includes(e.code)) { e.preventDefault(); pressed.add(e.code); return; }
+    if (e.code === "KeyE" && !e.repeat) { e.preventDefault(); interact(); }
+  };
+  const onKeyUp = (e: KeyboardEvent): void => { pressed.delete(e.code); };
+  const keysOff = (): void => { pressed.clear(); press = stick = null; };
+  document.addEventListener("keydown", onKey);
+  document.addEventListener("keyup", onKeyUp);
+  window.addEventListener("blur", keysOff);
+  const down = (...codes: string[]): number => (codes.some((c) => pressed.has(c)) ? 1 : 0);
+  // walks the player by the keys (or the stick); true while they are steering
+  function steer(dt: number): boolean {
+    let sx = down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft"), sy = down("KeyS", "ArrowDown") - down("KeyW", "ArrowUp");
+    if (stick) { sx = stick.x; sy = stick.y; }
+    const mag = Math.hypot(sx, sy);
+    me.moving = false;
+    if (mag < 0.15) return false;
+    me.path = []; goal = null; talkTo = null; follow = true;
+    // a step on the 2:1 screen back to the floor: x = (u + 2v) / 2, y = (2v - u) / 2
+    let dx = (sx + 2 * sy) / 2, dy = (2 * sy - sx) / 2;
+    const n = Math.hypot(dx, dy) || 1, run = !!down("ShiftLeft", "ShiftRight") || !!stick?.run;
+    const v = (run ? 4.4 : 2.8) * Math.min(1, mag);
+    dx = dx / n * v * dt; dy = dy / n * v * dt;
+    face(me, dx, dy);
+    const ox = me.x, oy = me.y;
+    for (const a of [0, 0.6, -0.6, 1.1, -1.1, 1.57, -1.57, 1.95, -1.95]) {   // (round a corner or a stool: the step turned a little either way)
+      const c = Math.cos(a), si = Math.sin(a), tx = dx * c - dy * si, ty = dx * si + dy * c, k = a ? 0.85 : 1;
+      if (freeAt(me.x + tx * k, me.y + ty * k)) { me.x += tx * k; me.y += ty * k; break; }
+      if (!a && freeAt(me.x + dx, me.y) && Math.abs(dx) > Math.abs(dy) * 0.5) { me.x += dx; break; }
+      if (!a && freeAt(me.x, me.y + dy) && Math.abs(dy) > Math.abs(dx) * 0.5) { me.y += dy; break; }
+    }
+    me.walked += Math.hypot(me.x - ox, me.y - oy) * (run ? 1.1 : 1);
+    me.moving = me.x !== ox || me.y !== oy;
+    if (me.y > room.d + 0.3) { keysOff(); hooks.onLeave(); }   // walked out of the door
+    return true;
+  }
 
   // turns b toward a step of (dx, dy) on the floor (one of 8 ways on the screen, and the old left or right)
   function face(b: Body, dx: number, dy: number): void {
@@ -481,6 +597,7 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
   }
   function step(dt: number, now: number): void {
     if (me.path.length) follow = true;
+    steer(dt);
     move(me, dt);
     if (!me.path.length && goal) {
       const g = goal;
@@ -626,7 +743,7 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
     const s = b.spr;
     if (!s) return;
     const h = ZH * 1.95, top = sy - h + TH * 0.06;
-    const { img, w: wi } = pose(s, b.path.length > 0, b.row, b.side, b.walked / 0.16, now / 1000 + b.phase, h);
+    const { img, w: wi } = pose(s, b.path.length > 0 || !!b.moving, b.row, b.side, b.walked / 0.16, now / 1000 + b.phase, h);
     const w = h * s.w / s.h;   // (the body's own width, for the badge and the tap box)
     ctx.drawImage(img, sx - wi / 2, top, wi, h);
     b.hit = [sx - w * 0.32, top + h * 0.04, w * 0.64, h * 0.96];
@@ -667,7 +784,7 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
     for (const t of room.things) items.push({ x: t.x, y: t.y, w: t.w, d: t.d, z: t.z ?? 0, draw: () => {
       const p = box(ctx, t); t.paint?.(ctx, room);
       if (t.use) nh.push({ t, p });
-      if (t.use && (hover === t || (!me.path.length && Math.hypot((t.stand?.[0] ?? 0) - me.x, (t.stand?.[1] ?? 0) - me.y) < 0.5))) {
+      if (t.use && (hover === t || (near?.kind === "thing" && near.t === t) || (!me.path.length && Math.hypot((t.stand?.[0] ?? 0) - me.x, (t.stand?.[1] ?? 0) - me.y) < 0.5))) {
         const [lx, ly] = P(t.x + t.w / 2, t.y + t.d / 2, (t.z ?? 0) + t.h);
         labels.push(() => tag(lx, ly - 10, t.label ?? t.use!, "#c9a84a"));
       }
@@ -683,17 +800,31 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
     for (const it of items) it.draw();
     hulls = nh;
     // for tests: where each usable thing and the character are on the screen (as the map's data-places)
-    if (now - hookAt > 400) {
+    if (now - hookAt > 150) {
       hookAt = now;
       host.dataset.things = JSON.stringify(nh.map(({ t }) => {
         const [sx, sy] = P(t.x + t.w / 2, t.y + t.d / 2, (t.z ?? 0) + t.h * 0.6);
-        return { use: t.use, label: t.label ?? t.use, x: Math.round(sx), y: Math.round(sy) };
+        const [gx, gy] = P(...standOf(t));   // (where one stands to use it: tests walk there with the keys)
+        return { use: t.use, label: t.label ?? t.use, x: Math.round(sx), y: Math.round(sy), gx: Math.round(gx), gy: Math.round(gy) };
       }));
-      host.dataset.people = JSON.stringify([...staff, ...visitors].filter((b) => b.hit).map((b) => ({ name: b.who!.name, role: b.who!.role, x: Math.round(b.hit![0] + b.hit![2] / 2), y: Math.round(b.hit![1] + b.hit![3] * 0.45) })));
-      host.dataset.me = JSON.stringify({ x: +me.x.toFixed(2), y: +me.y.toFixed(2), walking: me.path.length > 0 });
+      host.dataset.people = JSON.stringify([...staff, ...visitors].filter((b) => b.hit).map((b) => ({ name: b.who!.name, role: b.who!.role, x: Math.round(b.hit![0] + b.hit![2] / 2), y: Math.round(b.hit![1] + b.hit![3] * 0.45),
+        g: (([gx, gy]) => [Math.round(gx), Math.round(gy)])(P(...(b.stand ?? [Math.min(room.w - 0.5, b.x + 0.7), Math.max(0.6, Math.min(room.d - 0.8, b.y + 0.7))]))) })));
+      const [msx, msy] = P(me.x, me.y);
+      host.dataset.me = JSON.stringify({ x: +me.x.toFixed(2), y: +me.y.toFixed(2), sx: Math.round(msx), sy: Math.round(msy), walking: me.path.length > 0 || !!me.moving, near: near ? (near.kind === "thing" ? near.t.use : near.kind) : null });
     }
     room.over?.(ctx, room, now);
     for (const l of labels) l();
+    near = nearest();
+    const covered = !!host.parentElement?.querySelector(".vi-sheet:not([hidden])");   // (a conversation or a counter's sheet is up: no prompt over it)
+    const ptxt = !near || covered ? "" : near.kind === "door" ? "Leave" : near.kind === "person" ? `Talk to ${near.b.who!.name}` : (near.t.label ?? near.t.use!);
+    if (promptEl.dataset.t !== ptxt) { promptEl.dataset.t = ptxt; promptEl.innerHTML = ptxt ? `<kbd>E</kbd> ${ptxt.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)}` : ""; promptEl.hidden = !ptxt; }
+    if (stick) {
+      const m = Math.max(1, Math.hypot(stick.x, stick.y));
+      ctx.fillStyle = "rgba(7,4,17,.37)"; ctx.strokeStyle = "rgba(255,239,196,.54)"; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(stick.ox, stick.oy, 48, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "rgba(255,241,204,.7)"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(stick.ox + 32 * stick.x / m, stick.oy + 32 * stick.y / m, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
     for (const b of [...staff, ...visitors]) if (b.said && now - (b.saidAt ?? 0) < 4500) { const [sx, sy] = P(b.x, b.y, 2.75); tag(sx, sy, b.said, "#c9a84a"); }
     if (bubble && now - bubbleAt < 4000) {
       const [bx, by] = P(me.x, me.y, 2.75);
@@ -704,7 +835,10 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
   raf = requestAnimationFrame(frame);
 
   return {
-    close(): void { alive = false; cancelAnimationFrame(raf); ro.disconnect(); cv.remove(); },
+    close(): void {
+      alive = false; cancelAnimationFrame(raf); ro.disconnect(); cv.remove(); promptEl.remove(); tip.remove();
+      document.removeEventListener("keydown", onKey); document.removeEventListener("keyup", onKeyUp); window.removeEventListener("blur", keysOff);
+    },
     say(text: string): void { bubble = text; bubbleAt = performance.now(); },
     staffSay(i: number, text: string): void { const b = staff[i]; if (b) { b.said = text; b.saidAt = performance.now(); } },
     sayAs(who: Who, text: string): void {
@@ -715,7 +849,7 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
       const b = who.kind === "visitor" ? visitors[who.index] : undefined;
       if (b) b.waitUntil = performance.now() + 1200;
     },
-    where: () => ({ x: me.x, y: me.y, walking: me.path.length > 0 }),
+    where: () => ({ x: me.x, y: me.y, walking: me.path.length > 0 || !!me.moving }),
     walkTo(t: Thing): void { talkTo = null; if (walkTo(me, t.stand ?? [t.x + t.w / 2, t.y + t.d + 0.6])) goal = t; },
   };
 }

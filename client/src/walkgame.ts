@@ -3,10 +3,10 @@ import { cast, footLight, pool } from "./sceneDepth.js";
 // a street drawn from shapes (no pictures of real places) that is different every trip: the neighbourhood's look, the
 // weather, day or night (the player's own clock), the shops and what happens on the way all come from the trip. The
 // character walks at the trip's real pace (the server's timing: the game neither speeds it nor slows it); the player
-// taps the pavement (or presses ← →) to step between the wall side and the kerb, and taps what comes up: coins,
+// walks with WASD or the arrows (Shift runs; a drag on a touch screen), as in the other modes, and uses what comes up with E: coins,
 // dropped cash, a lost wallet to hand in, a tourist who needs directions, a dog to pet (the server checks each and
 // pays it: POST /api/travel/claim), and dodges puddles and road works. (Bikes and umbrellas wait for their own art.)
-import { P, setView, box, poly, shade, disc, cyl, leaves, line, ft, fy, fx, spritesFor, pathOn, type Thing } from "./interior.js";
+import { P, setView, box, poly, shade, disc, cyl, leaves, line, ft, fy, fx, spritesFor, type Thing } from "./interior.js";
 import { dir8, sideOfRow, pose, type KianLook, type Sprites } from "./kian.js";
 import * as Art from "./streetart.js";
 import { loadObjects, drawObject, objectDef, preloadObjects, pixelsPerMetre, PLAYER_HEIGHT } from "./objects.js";
@@ -123,13 +123,20 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   // ---- the pop-up
   const root = document.createElement("div");
   root.id = "walkgame";
+  // laid out as zombie mode and extraction (owner: "you see how the camera style and movement is for zombie mode,
+  // thats how i want it"): the street fills the screen, the camera on the player, the HUD in glass over it
   root.innerHTML = `<div class="wg-box" role="dialog" aria-label="Walking">
-    <div class="wg-head"><div class="wg-title"><b>${w.mode === "walk" ? "Walking" : "On the way"} to ${esc(w.to)}</b><small id="wg-sub"></small></div>
-      <div class="wg-score" id="wg-score"></div>
-      <button type="button" class="wg-x" id="wg-close" aria-label="Close" title="Close (you keep walking)">×</button></div>
-    <div class="wg-stage" id="wg-stage"><div class="wg-sign" id="wg-sign"></div><div class="wg-toast" id="wg-toast"></div>
+    <div class="wg-stage" id="wg-stage">
+      <header class="wg-head"><div class="wg-title"><b>${w.mode === "walk" ? "Walking" : "On the way"}</b><span>to ${esc(w.to)}</span><small id="wg-sub"></small></div>
+        <div class="wg-clock" id="wg-clock">0:00</div>
+        <button type="button" class="wg-x" id="wg-close" aria-label="Close" title="Close (you keep walking)">×</button></header>
+      <div class="wg-keys"><b>WASD</b> move · <b>Shift</b> sprint · <b>E</b> pick up, talk · scroll zoom · <b>Esc</b> close</div>
+      <div class="wg-touchkeys">Drag to walk (further to run) · tap the prompt to pick up or talk</div>
+      <div class="wg-sign" id="wg-sign"></div>
+      <div class="wg-panel"><b>The walk</b><div class="wg-bar"><i id="wg-bar"></i></div><div class="wg-score" id="wg-score"></div></div>
+      <div class="wg-toast" id="wg-toast"></div>
+      <div class="wg-prompt" id="wg-prompt" hidden></div>
       <div class="wg-zoom"><button type="button" id="wg-zin" aria-label="Zoom in" title="Zoom in">+</button><button type="button" id="wg-zout" aria-label="Zoom out" title="Zoom out">−</button></div></div>
-    <div class="wg-foot"><div class="wg-bar"><i id="wg-bar"></i></div><small>Tap where to walk · tap people and things to go up to them</small></div>
   </div>`;
   document.body.appendChild(root);
   const stage = root.querySelector<HTMLElement>("#wg-stage")!;
@@ -232,8 +239,12 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   // the player walks where they like (the keys, or a tapped spot): on the pavements, and over the road at a crossing
   // as in a shop or the bank (interior.ts): tap where to go and the player walks there round what is in the way;
   // tap a person or a thing and they walk up to it. The same pace as indoors.
-  const me = { x: xOf(0), y: LANE.right, walked: 0, face: 0, row: 0, path: [] as Array<[number, number]>, after: null as Ev | null, talk: null as Ped | null };
-  const WALK = 2.8;   // m/s, as indoors (the server's walk.max_speed is above this)
+  // As in the other modes (extraction, zombies, the casino floor): WASD or the arrows walk, Shift runs, E uses what is
+  // in reach; on a touch screen a drag is the stick (further to run). No tap or click to walk.
+  const me = { x: xOf(0), y: LANE.right, walked: 0, face: 0, row: 0, moving: false, running: false };
+  const WALK = 2.8, RUN = 5.2;   // m/s: walking as indoors, running as in the yard (the server's walk.max_speed is above both)
+  const pressed = new Set<string>();
+  let press: { id: number; x: number; y: number } | null = null, stick: { x: number; y: number; run: boolean; ox: number; oy: number } | null = null;
   let found = 0, items = 0, dodged = 0, bumps = 0, said = "", saidAt = 0, raf = 0, last = performance.now(), dpr = 1, alive = true, arrivedAt = 0;
   const say = (t: string): void => { said = t; saidAt = performance.now(); };
   const toast = (t: string, good = true): void => {
@@ -242,7 +253,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     window.setTimeout(() => { el.className = "wg-toast"; }, 2600);
   };
   const score = (): void => {
-    root.querySelector("#wg-score")!.innerHTML = `<span>Found <b>$${found}</b></span><span>Items <b>${items}</b></span><span>Dodged <b>${dodged}</b></span><span>Bumps <b>${bumps}</b></span>`;
+    root.querySelector("#wg-score")!.innerHTML = `<span>Found</span><b>$${found}</b><span>Items</span><b>${items}</b><span>Dodged</span><b>${dodged}</b><span>Bumps</span><b>${bumps}</b>`;
   };
   score();
   const sub = root.querySelector<HTMLElement>("#wg-sub")!;
@@ -280,7 +291,8 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   // ---- the camera
   // true isometric (30°), as the art is drawn: U screen pixels per metre up; a metre along x is (cos 30°, sin 30°)·U
   let TW = 52, TH = 30, ZH = 30, W = 0, H = 0, OX = 0, OY = 0;
-  let zoom = (() => { try { return Number(localStorage.getItem("ow.walkzoom")) || 1; } catch { return 1; } })();
+  const ZMIN = 1.4, ZMAX = 4.2;   // (as close as zombie mode: the player about 110 px tall at the start)
+  let zoom = (() => { try { return Number(localStorage.getItem("ow.walkzoom2")) || 3; } catch { return 3; } })();
   // draws with a model's own units: 1 of them is k metres (the drawings below were made at that scale)
   function scaled(k: number, fn: () => void, kz = 1): void {
     const keep = [TW, TH, ZH];
@@ -301,8 +313,8 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   }
   // ---- zoom: 0.55 (more of the street) to 1.8 (close up), remembered in this browser
   function setZoom(z: number): void {
-    zoom = Math.max(0.55, Math.min(1.8, z));
-    try { localStorage.setItem("ow.walkzoom", String(zoom)); } catch { /* private mode */ }
+    zoom = Math.max(ZMIN, Math.min(ZMAX, z));
+    try { localStorage.setItem("ow.walkzoom2", String(zoom)); } catch { /* private mode */ }
     fit();
   }
   fit();
@@ -323,29 +335,48 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   const lift = (e: PointerEvent): void => { touches.delete(e.pointerId); if (touches.size < 2) pinch0 = 0; };
   cv.addEventListener("pointerup", lift); cv.addEventListener("pointercancel", lift);
   // the screen point of the character stays a little left of the middle, so more of the way ahead shows
-  const camera = (): void => {
-    const cx = me.x + 3, cy = LANE.right + (me.y - LANE.right) * 0.7;
-    OX = W * 0.5 - (cx - cy) * TW / 2; OY = H * 0.6 - (cx + cy) * TH / 2;
+  // the camera follows the player, centred, easing after them as in zombie mode
+  const cam = { x: NaN, y: NaN };
+  const camera = (dt = 0): void => {
+    if (Number.isNaN(cam.x)) { cam.x = me.x; cam.y = me.y; }
+    const k = dt ? 1 - Math.exp(-dt * 8) : 1;
+    cam.x += (me.x - cam.x) * k; cam.y += (me.y - cam.y) * k;
+    const cx = cam.x, cy = cam.y;
+    OX = W * 0.5 - (cx - cy) * TW / 2; OY = H * 0.56 - (cx + cy) * TH / 2;
     setView(TW, TH, ZH, OX, OY);
   };
 
-  // ---- input: tap a lane, tap a thing; the arrow keys
+  // ---- input: WASD / the arrows / the drag stick to walk, E (or the prompt) to use what is in reach
   const hits: Array<{ e: Ev; x: number; y: number; r: number }> = [];
-  function tapAt(sx: number, sy: number): void {
-    for (const hh of hits) {
-      if (Math.hypot(sx - hh.x, sy - hh.y) < hh.r) { void use(hh.e); return; }
+  const REACH = 1.8;
+  const USABLE = new Set(["coin", "cash", "wallet", "tourist", "dog", "bin", "item", "busker", "pigeons"]);
+  const LABEL: Record<string, string> = { coin: "Pick up the coins", cash: "Pick up the cash", wallet: "Pick up the wallet", tourist: "Give directions",
+    dog: "Pet the dog", bin: "Search the bin", item: "Pick it up", busker: "Listen to the busker", pigeons: "Shoo the pigeons" };
+  type Near = { kind: "ev"; e: Ev; d: number } | { kind: "ped"; q: Ped; d: number };
+  let near: Near | null = null;
+  function nearest(): Near | null {
+    let best: Near | null = null;
+    for (const e of evs) {
+      if (e.done || !USABLE.has(e.kind) || (e.kind === "pigeons" && e.flyAt)) continue;
+      const d = Math.hypot(e.x - me.x, e.y - me.y);
+      if (d <= REACH && (!best || d < best.d)) best = { kind: "ev", e, d };
     }
-    // a passer-by: walk up to them, and they stop for a word
-    const q = pedAt(sx, sy);
-    if (q) {
-      const d = Math.sign(me.x - q.x) || 1;
-      q.stopUntil = performance.now() + 8000;
-      if (walkTo([q.x + d * 0.8, q.y])) { me.talk = q; me.after = null; }
-      return;
+    if (!best) for (const q of peds) {
+      const d = Math.hypot(q.x - me.x, q.y - me.y);
+      if (d <= 1.5 && (!best || d < best.d)) best = { kind: "ped", q, d };
     }
-    // a spot on the ground: walk there (to the nearest place one can stand, if it is the road or a wall)
-    const a = (sx - OX) / (TW / 2), b = (sy - OY) / (TH / 2);
-    if (walkTo([(a + b) / 2, (b - a) / 2])) { me.after = null; me.talk = null; }
+    return best;
+  }
+  function talk(q: Ped): void {
+    turn(q.x - me.x, q.y - me.y);
+    q.dir = q.x > me.x ? -1 : 1;
+    q.said = PED_LINES[Math.floor(Math.random() * PED_LINES.length)]!; q.saidAt = performance.now();
+    q.stopUntil = performance.now() + 3500;
+  }
+  function interact(): void {
+    const n = near ?? nearest();
+    if (!n) return;
+    if (n.kind === "ped") talk(n.q); else { turn(n.e.x - me.x, n.e.y - me.y); void use(n.e); }
   }
   function pedAt(sx: number, sy: number): Ped | null {
     let best: Ped | null = null;
@@ -355,22 +386,49 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     }
     return best;
   }
-  function walkTo(to: [number, number]): boolean {
-    const path = pathOn(free, Math.min(me.x, to[0]) - 12, Y_WALL, Math.max(me.x, to[0]) + 12, Y_FAR, [me.x, me.y], to);
-    if (!path) return false;
-    me.path = path;
-    return true;
+  // a click or tap on something in reach uses it (a shortcut for E); anything further off: walk up to it first
+  function tapAt(x: number, y: number): void {
+    for (const hh of hits) if (Math.hypot(x - hh.x, y - hh.y) < hh.r) { if (Math.hypot(hh.e.x - me.x, hh.e.y - me.y) <= REACH) void use(hh.e); else toast("Walk up to it first (E to use)", false); return; }
+    const q = pedAt(x, y);
+    if (q && Math.hypot(q.x - me.x, q.y - me.y) <= 1.5) talk(q);
   }
+  const promptEl = root.querySelector<HTMLElement>("#wg-prompt")!;
+  promptEl.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); interact(); });
   cv.addEventListener("pointermove", (e) => {
+    if (press && e.pointerId === press.id && e.pointerType !== "mouse") {
+      const dx = e.clientX - press.x, dy = e.clientY - press.y, d = Math.hypot(dx, dy);
+      if (d > 10 || stick) stick = { x: dx / 42, y: dy / 42, run: d > 70, ox: press.x - cv.getBoundingClientRect().left, oy: press.y - cv.getBoundingClientRect().top };
+      return;
+    }
     const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     cv.style.cursor = hits.some((hh) => Math.hypot(x - hh.x, y - hh.y) < hh.r) || pedAt(x, y) ? "pointer" : "default";
   });
   cv.addEventListener("pointerdown", (e) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    if (e.pointerType !== "mouse") { press = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; }
     const r = cv.getBoundingClientRect();
     tapAt(e.clientX - r.left, e.clientY - r.top);
   });
-  const keys = (e: KeyboardEvent): void => { if (e.key === "Escape") close(); };
+  const release = (e: PointerEvent): void => {
+    if (!press || e.pointerId !== press.id) return;
+    if (!stick) { const r = cv.getBoundingClientRect(); tapAt(press.x - r.left, press.y - r.top); }
+    press = stick = null;
+  };
+  cv.addEventListener("pointerup", release); cv.addEventListener("pointercancel", () => { press = stick = null; });
+  const MOVE_KEYS = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight"];
+  const keys = (e: KeyboardEvent): void => {
+    if (e.altKey || e.metaKey || e.ctrlKey) return;
+    if (e.key === "Escape") { close(); return; }
+    const t = e.target as HTMLElement | null;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+    if (MOVE_KEYS.includes(e.code)) { e.preventDefault(); pressed.add(e.code); return; }
+    if (e.code === "KeyE" && !e.repeat) { e.preventDefault(); interact(); }
+  };
+  const keyUp = (e: KeyboardEvent): void => { pressed.delete(e.code); };
+  const keysOff = (): void => { pressed.clear(); press = stick = null; };
   document.addEventListener("keydown", keys);
+  document.addEventListener("keyup", keyUp);
+  window.addEventListener("blur", keysOff);
 
   // ---- using what comes up: the server says yes (and pays) or no
   const PAYS = new Set(["coin", "cash", "wallet", "tourist", "dog", "bin", "item"]);
@@ -381,10 +439,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       else if (e.kind === "pigeons") { e.flyAt = performance.now(); say("Shoo!"); }
       return;
     }
-    if (!arrived && Math.hypot(e.x - me.x, e.y - me.y) > 1.8) {   // walk over to it first, then use it
-      if (walkTo([e.x - (e.x > me.x ? 0.7 : -0.7), e.y])) { me.after = e; me.talk = null; }
-      return;
-    }
+    if (!arrived && Math.hypot(e.x - me.x, e.y - me.y) > REACH + 0.4) return;   // (walk up to it first)
     try {
       if (e.kind === "bin") say("Let's have a look…");
       const r = await h.post<{ line: string; cash: number; item?: string | null }>("/api/travel/claim", { trip: w.trip, i: e.i });
@@ -855,32 +910,37 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     const r = dir8(dx - dy, (dx + dy) / 2);   // the step on the screen (2:1)
     if (r !== null) { me.row = r; me.face = sideOfRow(r, me.face); }
   }
+  const down = (...codes: string[]): number => (codes.some((c) => pressed.has(c)) ? 1 : 0);
   function move(dt: number): void {
-    // along the path, as indoors (interior.ts move)
-    let left = WALK * dt;
-    while (left > 0 && me.path.length) {
-      const [tx, ty] = me.path[0]!;
-      const dx = tx - me.x, dy = ty - me.y, d = Math.hypot(dx, dy);
-      if (d > 0.01) turn(dx, dy);   // one of 8 ways on the screen
-      if (d <= left) { me.x = tx; me.y = ty; me.path.shift(); left -= d; } else { me.x += dx / d * left; me.y += dy / d * left; left = 0; }
-      me.walked += WALK * dt;
+    // the screen direction (as the other modes): right/left and up/down on the screen, turned into the street's metres
+    let sx = down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft"), sy = down("KeyS", "ArrowDown") - down("KeyW", "ArrowUp");
+    if (stick) { sx = stick.x; sy = stick.y; }
+    const mag = Math.hypot(sx, sy);
+    me.moving = mag > 0.15;
+    me.running = me.moving && (!!down("ShiftLeft", "ShiftRight") || !!stick?.run);
+    if (!me.moving) return;
+    // a step on the 2:1 screen (u = x - y, v = (x + y) / 2) back to the ground: x = (u + 2v) / 2, y = (2v - u) / 2
+    let dx = (sx + 2 * sy) / 2, dy = (2 * sy - sx) / 2;
+    const n = Math.hypot(dx, dy) || 1;
+    const speed = (me.running ? RUN : WALK) * Math.min(1, mag);
+    dx = dx / n * speed * dt; dy = dy / n * speed * dt;
+    turn(dx, dy);
+    // slide along what is in the way (each axis on its own), as in the yard
+    const ox = me.x, oy = me.y;
+    // (and round a thin post or a bench: the step turned a little either way, so one slips past instead of sticking)
+    for (const a of [0, 0.6, -0.6, 1.1, -1.1, 1.57, -1.57, 1.95, -1.95]) {
+      const c = Math.cos(a), si = Math.sin(a), tx = dx * c - dy * si, ty = dx * si + dy * c, k = a ? 0.85 : 1;
+      if (free(me.x + tx * k, me.y + ty * k)) { me.x += tx * k; me.y += ty * k; break; }
+      if (!a && free(me.x + dx, me.y) && Math.abs(dx) > Math.abs(dy) * 0.5) { me.x += dx; break; }
+      if (!a && free(me.x, me.y + dy) && Math.abs(dy) > Math.abs(dx) * 0.5) { me.y += dy; break; }
     }
-    if (me.path.length) return;
-    // arrived: use what was tapped, or talk to who was
-    // (from as near as one could get: something in the way, a phone booth, may keep the player a step further off)
-    if (me.after) { const e = me.after; me.after = null; if (Math.hypot(e.x - me.x, e.y - me.y) <= 3) void use(e, true); }
-    if (me.talk) {
-      const q = me.talk; me.talk = null;
-      turn(q.x - me.x, q.y - me.y);
-      q.dir = q.x > me.x ? -1 : 1;
-      q.said = PED_LINES[Math.floor(Math.random() * PED_LINES.length)]!; q.saidAt = performance.now();
-      q.stopUntil = performance.now() + 3500;
-    }
+    me.walked += Math.hypot(me.x - ox, me.y - oy) * (me.running ? 1.15 : 1);
+    if (me.x === ox && me.y === oy) me.moving = false;
   }
 
   function frame(now: number): void {
     if (!alive) return;
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const dt = Math.min(0.1, (now - last) / 1000);   // (a slow frame still moves the player the right distance)
     last = now;
     const p = progress();
     move(dt);
@@ -916,9 +976,9 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     }
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    camera();
+    camera(dt);
     sky();
-    const x0 = me.x - 24 / Math.min(1, zoom), x1 = me.x + 34 / Math.min(1, zoom);   // (more of the street when zoomed out)
+    const span = Math.max(14, (W + H * 2) / TW + 6), x0 = me.x - span, x1 = me.x + span;   // (more of the street when zoomed out)
     ground(x0, x1);
     // puddles first (on the ground), then everything standing, back to front
     hits.length = 0;
@@ -988,25 +1048,40 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       const [mx, my] = sx(me.x, me.y);
       ctx.strokeStyle = "rgba(232,207,122,.9)"; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.ellipse(mx, my, TW * 0.3, TH * 0.3, 0, 0, Math.PI * 2); ctx.stroke();
-      person(me.x, me.y, mySpr, me.path.length > 0, me.face, me.walked, now, 1, me.row);
+      person(me.x, me.y, mySpr, me.moving, me.face, me.walked, now, 1, me.row);
       const [tx, ty] = sx(me.x, me.y, 2.05 + Math.sin(now / 300) * 0.05);
       ctx.fillStyle = "#e8cf7a"; ctx.beginPath(); ctx.moveTo(tx - 6, ty - 8); ctx.lineTo(tx + 6, ty - 8); ctx.lineTo(tx, ty); ctx.closePath(); ctx.fill();
     });
     for (const it of depthOrder(items)) it.d();
     weather(now);
     if (said && now - saidAt < 2200) { const [bx, by] = sx(me.x, me.y, 2.4); bubble(bx, by, said); }
+    // what is in reach: the E prompt (tap it on a touch screen)
+    near = nearest();
+    const ptxt = near ? (near.kind === "ped" ? "Talk" : LABEL[near.e.kind] ?? "Use") : "";
+    if (promptEl.dataset.t !== ptxt) { promptEl.dataset.t = ptxt; promptEl.innerHTML = ptxt ? `<kbd>E</kbd> ${esc(ptxt)}` : ""; promptEl.hidden = !ptxt; }
+    if (stick) {   // the drag stick
+      const m = Math.max(1, Math.hypot(stick.x, stick.y));
+      ctx.fillStyle = "rgba(7,4,17,.37)"; ctx.strokeStyle = "rgba(255,239,196,.54)"; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(stick.ox, stick.oy, 48, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "rgba(255,241,204,.7)"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(stick.ox + 32 * stick.x / m, stick.oy + 32 * stick.y / m, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
     // the street sign and the bar
     const st = w.streets.length ? w.streets[Math.min(w.streets.length - 1, Math.floor(p * w.streets.length))]! : "";
     const sign = root.querySelector<HTMLElement>("#wg-sign")!;
     if (sign.textContent !== st) { sign.textContent = st; sign.hidden = !st; }
     root.querySelector<HTMLElement>("#wg-bar")!.style.width = (p * 100).toFixed(1) + "%";
     const left = Math.max(0, (arrive - now) / 1000);
+    const clk = left > 0 ? `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}` : "Here";
+    const clockEl = root.querySelector<HTMLElement>("#wg-clock")!;
+    if (clockEl.textContent !== clk) clockEl.textContent = clk;
     const line2 = left > 0 ? `${left >= 60 ? Math.ceil(left / 60) + " min" : Math.ceil(left) + " s"} to go` : "You're here!";
-    if (!sub.dataset.left || sub.dataset.left !== line2) { sub.dataset.left = line2; sub.textContent = `${line2} · ${style.name} · ${night ? "night" : dusk ? "dusk" : "day"}${w.weather !== "clear" ? " · " + w.weather : ""}`; }
+    if (!sub.dataset.left || sub.dataset.left !== line2) { sub.dataset.left = line2; sub.textContent = `${style.name} · ${night ? "night" : dusk ? "dusk" : "day"}${w.weather !== "clear" ? " · " + w.weather : ""}`; }
     // stage hooks for tests
-    if (Math.floor(now / 400) !== Math.floor((now - dt * 1000) / 400)) {
+    if (Math.floor(now / 150) !== Math.floor((now - dt * 1000) / 150)) {
       stage.dataset.events = JSON.stringify(hits.map((hh) => ({ i: hh.e.i, kind: hh.e.kind, x: Math.round(hh.x), y: Math.round(hh.y) })));
-      stage.dataset.me = JSON.stringify({ x: +me.x.toFixed(2), y: +me.y.toFixed(2), p: +p.toFixed(3), walking: me.path.length > 0 });
+      const [msx, msy] = sx(me.x, me.y);
+      stage.dataset.me = JSON.stringify({ x: +me.x.toFixed(2), y: +me.y.toFixed(2), sx: Math.round(msx), sy: Math.round(msy), p: +p.toFixed(3), walking: me.moving, near: near ? (near.kind === "ev" ? near.e.kind : "person") : null });
       // (for tests: where on the screen a spot 8 m further along the pavement is)
       const [ax, ay] = sx(me.x + 8, LANE.right);
       stage.dataset.ahead = JSON.stringify({ x: Math.round(ax), y: Math.round(ay) });
@@ -1025,11 +1100,12 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     cancelAnimationFrame(raf);
     ro.disconnect();
     document.removeEventListener("keydown", keys);
+    document.removeEventListener("keyup", keyUp);
+    window.removeEventListener("blur", keysOff);
     root.remove();
     open = null;
   }
   root.querySelector("#wg-close")!.addEventListener("click", close);
-  root.addEventListener("pointerdown", (e) => { if (e.target === root) close(); });
   open = { close, trip: w.trip };
 }
 
@@ -1039,41 +1115,59 @@ function injectStyles(): void {
   styled = true;
   const st = document.createElement("style");
   st.textContent = `
-#walkgame { position: fixed; inset: 0; z-index: 28; display: grid; place-items: center; background: rgba(6, 8, 12, 0.45); animation: wgIn .2s ease-out; }
+#walkgame { position: fixed; inset: 0; z-index: 60; background: #07090c; color: #f4f7fb; font: 14px/1.35 "Inter", "Segoe UI", system-ui, sans-serif;
+  user-select: none; -webkit-user-select: none; overflow: hidden; touch-action: none; animation: wgIn .2s ease-out; }
 @keyframes wgIn { from { opacity: 0; } }
-#walkgame .wg-box { width: min(1100px, 96vw); height: min(680px, 82vh); display: flex; flex-direction: column; background: #0f1217;
-  border: 1px solid rgba(201,168,74,.55); border-radius: 18px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,.55); }
-#walkgame .wg-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; background: linear-gradient(#171b22, #12151b);
-  border-bottom: 1px solid rgba(255,255,255,.07); }
-#walkgame .wg-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-#walkgame .wg-title b { color: #f2ead8; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#walkgame .wg-title small { color: #9a958a; font-size: 12px; }
-#walkgame .wg-score { display: flex; gap: 6px; font-size: 12px; color: #b9b2a2; }
-#walkgame .wg-score span { padding: 4px 9px; border-radius: 999px; background: rgba(255,255,255,.06); white-space: nowrap; }
-#walkgame .wg-score b { color: #e8cf7a; }
-#walkgame .wg-x { width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.06);
-  color: #eee; font-size: 20px; line-height: 1; cursor: pointer; padding: 0; }
-#walkgame .wg-stage { position: relative; flex: 1; min-height: 0; touch-action: none; }
-#walkgame .wg-stage canvas { display: block; cursor: pointer; }
-#walkgame .wg-zoom { position: absolute; right: 12px; bottom: 12px; z-index: 2; display: flex; flex-direction: column; border-radius: 10px; overflow: hidden;
-  border: 1px solid rgba(255,255,255,.18); background: rgba(14,16,20,.82); }
-#walkgame .wg-zoom button { width: 40px; height: 38px; border: 0; background: none; color: #f2ead8; font: 600 20px/1 system-ui, sans-serif; cursor: pointer; }
-#walkgame .wg-zoom button + button { border-top: 1px solid rgba(255,255,255,.14); }
-#walkgame .wg-zoom button:hover { background: rgba(255,255,255,.1); }
-#walkgame .wg-sign { position: absolute; top: 12px; left: 12px; padding: 6px 12px; border-radius: 6px; background: #1f5f3a; color: #fff;
+#walkgame .wg-box, #walkgame .wg-stage { position: absolute; inset: 0; }
+#walkgame .wg-stage canvas { position: absolute; inset: 0; display: block; }
+#walkgame .wg-head { position: absolute; left: 0; right: 0; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; padding: 10px 14px;
+  padding-top: calc(10px + env(safe-area-inset-top)); background: linear-gradient(rgba(8,10,14,.85), rgba(8,10,14,0)); }
+#walkgame .wg-title { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#walkgame .wg-title b { font-size: 16px; margin-right: 8px; } #walkgame .wg-title span { color: #dfe6ee; font-size: 13px; margin-right: 8px; }
+#walkgame .wg-title small { color: #b9b2a2; font-size: 12px; }
+#walkgame .wg-clock { flex: none; font: 800 22px ui-monospace, Menlo, monospace; padding: 3px 16px; }
+#walkgame .wg-head::after { content: ""; flex: 1 1 0; }
+#walkgame .wg-x { position: absolute; right: 14px; top: calc(10px + env(safe-area-inset-top)); width: 36px; height: 36px; border: 0; border-radius: 50%;
+  background: rgba(255,255,255,.12); color: inherit; font-size: 20px; line-height: 1; cursor: pointer; padding: 0; }
+#walkgame .wg-keys, #walkgame .wg-touchkeys { position: absolute; left: 50%; top: calc(58px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 2; white-space: nowrap;
+  font-size: 12px; color: #c9d1da; padding: 5px 12px; border-radius: 999px; }
+#walkgame .wg-keys b { color: #fff; }
+#walkgame .wg-touchkeys { display: none; }
+#walkgame .wg-panel { position: absolute; right: 14px; top: calc(62px + env(safe-area-inset-top)); z-index: 2; width: 200px; padding: 10px 12px; border-radius: 16px; }
+#walkgame .wg-panel > b { display: block; font-size: 14px; color: #9fe7e0; margin-bottom: 6px; }
+#walkgame .wg-score { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; margin-top: 8px; font-size: 12px; color: #c9d1da; }
+#walkgame .wg-score b { color: #5dff9a; text-align: right; }
+#walkgame .wg-bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; }
+#walkgame .wg-bar i { display: block; height: 100%; background: linear-gradient(90deg, #4fd1c5, #5dff9a); }
+#walkgame .wg-sign { position: absolute; top: calc(62px + env(safe-area-inset-top)); left: 14px; z-index: 2; padding: 6px 12px; border-radius: 6px; background: #1f5f3a; color: #fff;
   font: 700 13px system-ui, sans-serif; border: 2px solid #e8efe8; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
 #walkgame .wg-sign[hidden] { display: none; }
-#walkgame .wg-toast { position: absolute; left: 50%; bottom: 14px; transform: translate(-50%, 20px); opacity: 0; padding: 9px 16px;
+#walkgame .wg-zoom { position: absolute; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 2; display: flex; flex-direction: column; border-radius: 14px; overflow: hidden; }
+#walkgame .wg-zoom button { width: 42px; height: 40px; border: 0; background: none; color: #f4f7fb; font: 600 20px/1 system-ui, sans-serif; cursor: pointer; }
+#walkgame .wg-zoom button + button { border-top: 1px solid rgba(255,255,255,.14); }
+#walkgame .wg-zoom button:hover { background: rgba(255,255,255,.1); }
+#walkgame .wg-prompt { position: absolute; left: 50%; bottom: calc(40px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 3; padding: 8px 18px;
+  border-radius: 999px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+#walkgame .wg-prompt[hidden] { display: none; }
+#walkgame kbd { display: inline-block; min-width: 18px; padding: 0 5px; margin-right: 6px; border-radius: 5px; background: #ffd27a; color: #17130a; font: 800 11px system-ui; text-align: center; }
+#walkgame .wg-toast { position: absolute; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); opacity: 0; z-index: 3; padding: 9px 16px;
   border-radius: 999px; background: rgba(20,23,29,.95); border: 1px solid #7fd39a; color: #c8f0d4; font-size: 14px; transition: .25s; pointer-events: none; }
 #walkgame .wg-toast.show { opacity: 1; transform: translate(-50%, 0); }
 #walkgame .wg-toast.bad { border-color: #ef8a7a; color: #f6c4ba; }
-#walkgame .wg-foot { padding: 8px 14px 10px; display: flex; flex-direction: column; gap: 6px; border-top: 1px solid rgba(255,255,255,.07); }
-#walkgame .wg-foot small { color: #8a857a; font-size: 12px; }
-#walkgame .wg-bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; }
-#walkgame .wg-bar i { display: block; height: 100%; background: linear-gradient(90deg, #c9a84a, #e8cf7a); }
+/* glass, as zombie mode's HUD */
+#walkgame .wg-clock, #walkgame .wg-keys, #walkgame .wg-touchkeys, #walkgame .wg-panel, #walkgame .wg-zoom, #walkgame .wg-prompt {
+  background: rgba(24, 30, 40, 0.55); border: 1px solid rgba(255, 255, 255, 0.16); -webkit-backdrop-filter: blur(18px) saturate(1.35); backdrop-filter: blur(18px) saturate(1.35);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12); }
+#walkgame .wg-clock { border-radius: 999px; }
+@media (hover: none) and (pointer: coarse) {
+  #walkgame .wg-keys { display: none; } #walkgame .wg-touchkeys { display: block; }
+  #walkgame .wg-prompt kbd { display: none; } #walkgame .wg-prompt::before { content: "👆 "; }
+}
 @media (max-width: 640px) {
-  #walkgame .wg-box { width: 98vw; height: 86vh; }
-  #walkgame .wg-score { display: none; }
+  #walkgame .wg-head { padding: 6px 10px; gap: 8px; } #walkgame .wg-title span, #walkgame .wg-title small { display: none; } #walkgame .wg-title b { font-size: 14px; }
+  #walkgame .wg-clock { font-size: 15px; padding: 2px 10px; }
+  #walkgame .wg-panel { width: 140px; padding: 8px 10px; } #walkgame .wg-panel > b { font-size: 12px; }
+  #walkgame .wg-touchkeys { top: auto; bottom: calc(90px + env(safe-area-inset-bottom)); font-size: 11px; }
 }`;
   document.head.appendChild(st);
 }
