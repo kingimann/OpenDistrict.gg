@@ -1,0 +1,81 @@
+/* The loading screens' shared look (owner, 2026-12-17: "improve the loading screens with the new models").
+   A lit isometric plinth (pure CSS, so it is there on the first paint), a canvas over it where loadstage.ts walks the
+   game's own characters (the Depth sheets in art/people), soft shadows under their feet, and the mode's light. The
+   plinth and the light never wait for a picture; the characters fade in when their sheet has arrived.
+   Also the mode pages' loading card (#bd-loading: battle, extraction, zombies) and the casino's (#cs-loading). */
+
+.ls-stage { position: relative; width: clamp(220px, min(92vw, (100vh - 330px) * 1.43), 520px); aspect-ratio: 10 / 7; margin: 0 auto; pointer-events: none;
+  --floor-a: #3a404c; --floor-b: #323743; --side-l: #1c2029; --side-r: #151820; --rim: rgba(255, 228, 170, .35); --light: rgba(255, 222, 150, .30); }
+.ls-stage .ls-glow { position: absolute; left: 50%; top: 4%; width: 74%; height: 96%; transform: translateX(-50%);
+  background: radial-gradient(50% 46% at 50% 62%, var(--light), transparent 72%); }
+.ls-stage .ls-beam { position: absolute; left: 50%; top: -12%; width: 46%; height: 84%; transform: translateX(-50%);
+  background: linear-gradient(180deg, rgba(255,255,255,0), var(--light) 70%, rgba(255,255,255,0));
+  clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%); opacity: .45; filter: blur(6px); }
+/* the plinth: a square tile turned 45 degrees and laid down (2:1, the game's own view); its sides are stacked shadows */
+.ls-stage .ls-floor { position: absolute; left: 50%; top: 67.9%; width: 60.1%; aspect-ratio: 1; transform: translate(-50%, -50%) rotateX(60deg) rotateZ(45deg);
+  border-radius: 3px; background:
+    radial-gradient(closest-side, rgba(255, 238, 200, .34), transparent),
+    repeating-conic-gradient(var(--floor-a) 0 25%, var(--floor-b) 0 50%) 0 0 / 25% 25%;
+  box-shadow: inset 0 0 0 2px var(--rim), inset 0 0 26px rgba(0,0,0,.45),
+    1px 1px 0 var(--side-l), 2px 2px 0 var(--side-l), 3px 3px 0 var(--side-l), 4px 4px 0 var(--side-l), 5px 5px 0 var(--side-l),
+    6px 6px 0 var(--side-l), 7px 7px 0 var(--side-l), 8px 8px 0 var(--side-r), 9px 9px 0 var(--side-r), 10px 10px 0 var(--side-r),
+    11px 11px 0 var(--side-r), 12px 12px 0 var(--side-r), 22px 22px 30px rgba(0,0,0,.55); }
+.ls-stage .ls-floor::after { content: ""; position: absolute; inset: 0; border-radius: inherit;
+  background: linear-gradient(135deg, rgba(255,255,255,.10), transparent 45%, rgba(0,0,0,.25)); }
+.ls-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .5s ease; }
+.ls-stage.live canvas { opacity: 1; }
+/* waiting for the characters: a soft pulse on the plinth, so it never looks stuck */
+.ls-stage:not(.live) .ls-glow { animation: ls-breathe 1.6s ease-in-out infinite alternate; }
+@keyframes ls-breathe { from { opacity: .55; } to { opacity: 1; } }
+
+/* the themes: the floor, its sides and the light */
+.ls-stage[data-theme="city"] { --floor-a: #4a4f5a; --floor-b: #40454f; --side-l: #262a33; --side-r: #1b1e25; --rim: rgba(242, 198, 107, .45); --light: rgba(255, 214, 140, .30); }
+.ls-stage[data-theme="yard"] { --floor-a: #5b5a52; --floor-b: #514f48; --side-l: #2b2a25; --side-r: #1f1e1a; --rim: rgba(242, 190, 60, .7); --light: rgba(255, 226, 160, .28); }
+.ls-stage[data-theme="yard"] .ls-floor { box-shadow: inset 0 0 0 5px transparent, inset 0 0 0 2px var(--rim), inset 0 0 26px rgba(0,0,0,.45),
+    1px 1px 0 #c9a12c, 2px 2px 0 #c9a12c, 3px 3px 0 #1d1c19, 4px 4px 0 #c9a12c, 5px 5px 0 #c9a12c, 6px 6px 0 #1d1c19,
+    7px 7px 0 var(--side-l), 8px 8px 0 var(--side-r), 9px 9px 0 var(--side-r), 10px 10px 0 var(--side-r), 11px 11px 0 var(--side-r), 12px 12px 0 var(--side-r), 22px 22px 30px rgba(0,0,0,.55); }
+.ls-stage[data-theme="zombie"] { --floor-a: #3d4a3a; --floor-b: #354133; --side-l: #1f2a1e; --side-r: #161e15; --rim: rgba(150, 230, 120, .4); --light: rgba(170, 255, 150, .22); }
+.ls-stage[data-theme="zombie"]::after { content: ""; position: absolute; left: 6%; right: 6%; bottom: 8%; height: 34%; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(160, 220, 140, .20), transparent); filter: blur(8px); animation: ls-fog 5s ease-in-out infinite alternate; }
+@keyframes ls-fog { to { transform: translateX(6%) scaleX(1.1); opacity: .6; } }
+.ls-stage[data-theme="fight"] { --floor-a: #5a3a30; --floor-b: #4e322a; --side-l: #2a1812; --side-r: #1d100c; --rim: rgba(255, 140, 120, .45); --light: rgba(255, 170, 120, .30); }
+.ls-stage[data-theme="casino"] { --floor-a: #1d5a43; --floor-b: #1a503c; --side-l: #3a2a12; --side-r: #2a1d0b; --rim: rgba(232, 196, 110, .85); --light: rgba(255, 226, 160, .32); }
+@media (prefers-reduced-motion: reduce) { .ls-stage *, .ls-stage::after { animation: none !important; } }
+
+/* ---- the mode pages' loading card (battle.html, extraction.html, zombies.html): the logo, the stage, the bar ---- */
+#bd-loading { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; overflow: hidden; color: #f2ead8;
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; background: radial-gradient(ellipse at 50% 38%, #2a2230, #0d0f13 72%); transition: opacity .5s; }
+#bd-loading[data-mode="zombies"] { background: radial-gradient(ellipse at 50% 38%, #1c2a1d, #090c0a 72%); }
+#bd-loading[data-mode="extraction"] { background: radial-gradient(ellipse at 50% 38%, #2a2618, #0d0f13 72%); }
+#bd-loading[data-mode="battle"] { background: radial-gradient(ellipse at 50% 38%, #2e1b19, #0d0f13 72%); }
+#bd-loading.gone { opacity: 0; pointer-events: none; }
+#bd-loading .bl-card { position: relative; width: min(92vw, 520px); text-align: center; }
+#bd-loading .bl-logo { font: 700 clamp(24px, 5.6vw, 38px) Georgia, serif; letter-spacing: .14em; text-shadow: 0 4px 24px rgba(0,0,0,.6); }
+#bd-loading .bl-logo b { color: #d4a843; }
+#bd-loading .bl-fight { margin: 4px 0 2px; font-size: 12px; letter-spacing: .32em; text-transform: uppercase; color: #ff8a7e; }
+#bd-loading[data-mode="zombies"] .bl-fight { color: #9fe08a; }
+#bd-loading[data-mode="extraction"] .bl-fight { color: #f2c14e; }
+#bd-loading .ls-stage { margin: 2px auto 10px; }
+#bd-loading .bl-box { max-width: 440px; margin: 0 auto; background: rgba(14,16,21,.82); border: 1px solid rgba(212,168,67,.32); border-radius: 14px; padding: 14px 16px; backdrop-filter: blur(4px); }
+#bd-loading .bl-row { display: flex; justify-content: space-between; font-size: 13px; color: #d8d0bf; }
+#bd-loading .bl-row b { color: #e8cf7a; font-variant-numeric: tabular-nums; }
+#bd-loading .bl-bar { height: 6px; border-radius: 4px; background: rgba(255,255,255,.08); margin: 8px 0 10px; overflow: hidden; }
+#bd-loading .bl-bar span { display: block; height: 100%; width: 4%; border-radius: 4px; background: linear-gradient(90deg, #c99a2e, #ecc865);
+  box-shadow: 0 0 10px rgba(236, 200, 101, .55); transition: width .4s; position: relative; overflow: hidden; }
+#bd-loading .bl-bar span::after, .ls-shine::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.45), transparent); animation: ls-shine 1.4s linear infinite; }
+@keyframes ls-shine { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+#bd-loading .bl-tip { font-size: 12.5px; color: #c9c1b0; text-align: left; min-height: 3em; transition: opacity .35s; }
+#bd-loading .bl-tip b { color: #ff9a90; letter-spacing: .1em; font-size: 10px; margin-right: 6px; }
+#bd-loading[data-mode="zombies"] .bl-tip b { color: #9fe08a; }
+#bd-loading[data-mode="extraction"] .bl-tip b { color: #f2c14e; }
+
+/* ---- the casino's (casino.html #cs-loading, and the floor's own .cf-boot) ---- */
+.ls-casino { width: min(92vw, 520px); text-align: center; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: normal; color: #f2ead8; }
+.ls-casino .ls-title { font: 700 clamp(26px, 6vw, 40px) Georgia, serif; letter-spacing: .16em; color: #d4a843; text-shadow: 0 4px 24px rgba(0,0,0,.6); }
+.ls-casino .ls-sub { margin-top: 4px; color: #c7b98f; letter-spacing: .26em; text-transform: uppercase; font-size: 11.5px; }
+.ls-casino .ls-stage { margin: 4px auto 8px; }
+.ls-casino .ls-line { height: 4px; width: min(260px, 70vw); margin: 0 auto 12px; border-radius: 3px; background: rgba(255,255,255,.08); position: relative; overflow: hidden; }
+.ls-casino .ls-line i { position: absolute; top: 0; bottom: 0; width: 38%; border-radius: 3px; background: linear-gradient(90deg, transparent, #e8c46e, transparent); animation: ls-sweep 1.3s ease-in-out infinite; }
+@keyframes ls-sweep { from { left: -40%; } to { left: 102%; } }
+.ls-casino .ls-tip { font-size: 13px; color: #d9d0bc; min-height: 2.8em; transition: opacity .35s; }
+#bd-loading #bl-tip { transition: opacity .35s; }

@@ -7,6 +7,7 @@ import * as Api from "../api.js";
 import type { InvView, Player, TrainingStatus } from "../generated/messages.js";
 import { openBattle, type BattleView, type Obstacle, type Outcome } from "./view.js";
 import { setupInventory } from "../inventory.js";
+import { rememberBody } from "../loadstage.js";
 import { STAT_KEYS, STAT_LABEL, derive, type CombatData, type FighterSpec, type StatKey } from "./sim.js";
 
 interface Opponent { name: string; look: { body: number }; style?: string; stats: Record<StatKey, number>; equipped: string[]; carried: Array<{ code: string; qty: number }> }
@@ -91,6 +92,7 @@ async function loadReal(): Promise<Kit | null> {
     stats: { strength: lv("strength"), defense: lv("defense"), agility: Math.round((lv("speed") + lv("dexterity")) / 2), endurance: lv("endurance"), stamina: lv("stamina") },
     equipped: [], carried: [], effects: [], healthShare: 1, real: true,
   };
+  if (look.status === "fulfilled") rememberBody(k.look.body);   // (the loading screen shows your body next time)
   if (inv.status === "fulfilled") {
     const v = inv.value;
     for (const it of v.me.items) {
