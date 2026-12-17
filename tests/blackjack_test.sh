@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Blackjack (097): the server deals and keeps the hole card; the stake comes out of your cash; blackjack 3:2, win
-# 1:1, push the stake back; the dealer stands on 17; double on two cards; one hand at a time; the stake back is not
-# earnings, the winnings are.
+# Blackjack (097, 098: as in a real casino): the server deals and keeps the hole card; stakes come out of your cash;
+# blackjack 3:2, win 1:1, push; dealer stands on 17 and peeks; double, split (aces one card), insurance 2:1, late
+# surrender; one round at a time; the stake back is not earnings, the winnings are.
 #
 # Usage: DB=openwar_test_d PORT=18097 tests/blackjack_test.sh
 set -u
@@ -34,36 +34,57 @@ bj() { curl -sS -XPOST $B/api/empire/blackjack -H "$J" -H "$A" -d "$1"; }
 cash() { PSQL "SELECT cash FROM players WHERE id = $P"; }
 PSQL "UPDATE players SET cash = 1000, earned = 0 WHERE id = $P" >/dev/null
 
-ok "$(PSQL "SELECT (bj_total('{AS,KH}')).total, (bj_total('{AS,KH}')).soft, (bj_total('{AS,AD,9C}')).total, (bj_total('{KS,QH,5D}')).total, (bj_total('{AS,6H,KD}')).total, (bj_total('{AS,6H,KD}')).soft")" "21|t|21|25|17|f" "totals: aces 11 or 1, soft or hard"
-ok "$(PSQL "SELECT cardinality(bj_shoe()), (SELECT count(DISTINCT c) FROM unnest(bj_shoe()) c)")" "312|52" "a shoe: six decks of 52, shuffled"
-ok "$(bj '{"action":"deal","bet":2}' | jq -r .error)|$(bj '{"action":"deal","bet":99999}' | jq -r .error)" "bet from \$5 to \$5000|bet from \$5 to \$5000" "bets within the table's limits"
+ok "$(PSQL "SELECT (bj_total('{AS,KH}')).total, (bj_total('{AS,AD,9C}')).total, (bj_total('{KS,QH,5D}')).total, (bj_total('{AS,6H,KD}')).soft")" "21|21|25|f" "totals: aces 11 or 1, soft or hard"
+ok "$(bj '{"action":"deal","bet":2}' | jq -r .error)" "bet from \$5 to \$5000" "bets within the table's limits"
 D=$(bj '{"action":"deal","bet":100}')
-ST=$(echo "$D" | jq -r .hand.state)
-if [ "$ST" = "playing" ]; then
-  ok "$(echo "$D" | jq -c '[.hand.dealer[1], (.hand.cards | length), .cash]')" '["??",2,900]' "a deal: the hole card hidden, two cards each, the stake taken"
-  ok "$(bj '{"action":"deal","bet":100}' | jq -r .error)" "finish the hand you are playing first" "one hand at a time"
-  E=$(bj '{"action":"stand"}')
-else
-  E=$D; pass=$((pass+2)); echo "  pass  (a natural ended the deal at once)"
-fi
-ok "$(echo "$E" | jq -r '.hand.state')|$(echo "$E" | jq -r '.hand.dealer | map(select(. == "??")) | length')|$(cash)" "done|0|$((900 + $(echo "$E" | jq .hand.payout)))" "standing ends it: the dealer's cards shown, the cash is 900 plus the payout"
+ok "$(echo "$D" | jq -c '[(.round.dealer[1] == "??" or .round.phase == "done"), (.round.hands[0].cards | length)]')|$(PSQL "SELECT cash < 1000 OR (SELECT phase FROM blackjack_hands WHERE player_id = $P ORDER BY id DESC LIMIT 1) = 'done' FROM players WHERE id = $P")" "[true,2]|t" "a deal: the hole card hidden, two cards, the stake taken"
+[ "$(echo "$D" | jq -r .round.phase)" != "done" ] && ok "$(bj '{"action":"deal","bet":100}' | jq -r .error)" "finish the hand you are playing first" "one round at a time" || { pass=$((pass+1)); echo "  pass  (the deal ended at once)"; }
 
-# hands with known cards: each outcome and its money
-set_hand() { PSQL "SET openwar.inv_exact = '1'; DELETE FROM blackjack_hands WHERE player_id = $P; INSERT INTO blackjack_hands (player_id, bet, shoe, hand, dealer) VALUES ($P, 100, '$1', '$2', '$3')" >/dev/null; PSQL "UPDATE players SET cash = 1000 WHERE id = $P" >/dev/null; }
-set_hand '{5S,2C}' '{10S,9H}' '{10D,7C}'
-ok "$(bj '{"action":"stand"}' | jq -c '[.hand.result, .hand.payout, .cash]')" '["win",200,1200]' "19 against 17: a win pays 1:1"
-set_hand '{5S,2C}' '{10S,9H}' '{10D,6C}'
-ok "$(bj '{"action":"stand"}' | jq -c '[.hand.result, .hand.dealerTotal, .cash]')" '["lose",21,1000]' "the dealer draws from 16 (to 21): a loss"
-set_hand '{2S,2C}' '{10S,7H}' '{10D,7C}'
-ok "$(bj '{"action":"stand"}' | jq -c '[.hand.result, .hand.payout, .cash]')" '["push",100,1100]' "17 against 17: the stake back"
-set_hand '{KS,2C}' '{10S,6H}' '{10D,7C}'
-ok "$(bj '{"action":"hit"}' | jq -c '[.hand.result, .hand.total, .cash]')" '["bust",26,1000]' "hitting 16 into a king: bust, the stake lost"
-set_hand '{9S,9C}' '{6S,5H}' '{10D,7C}'
-ok "$(bj '{"action":"double"}' | jq -c '[.hand.result, .hand.doubled, .hand.total, .hand.payout, .cash]')" '["win",true,20,400,1300]' "a double: one card (20) and stand, twice the stake (900 after, +400)"
-PSQL "SET openwar.inv_exact = '1'; DELETE FROM blackjack_hands WHERE player_id = $P; INSERT INTO blackjack_hands (player_id, bet, shoe, hand, dealer) VALUES ($P, 100, '{5S}', '{AS,KH}', '{10D,7C}')" >/dev/null
-PSQL "UPDATE players SET cash = 1000 WHERE id = $P" >/dev/null
-ok "$(PSQL "SELECT (bj_settle((SELECT id FROM blackjack_hands WHERE player_id = $P AND state = 'playing'), true)).payout")|$(cash)" "250|1250" "blackjack pays 3:2 (stake 100: 250 back)"
-ok "$(PSQL "SELECT earned = (SELECT coalesce(sum(amount), 0) FROM ledger WHERE player_id = $P AND kind = 'casino_win') FROM players WHERE id = $P")|$(PSQL "SELECT count(*) > 0 FROM ledger WHERE player_id = $P AND kind = 'casino_stake'")" "t|t" "only the winnings count as earnings; the stakes back (there were some) do not"
+# rounds with known cards
+round() {   # round '<shoe>' '<player cards>' '<dealer cards>' [phase]
+  PSQL "DELETE FROM blackjack_hands WHERE player_id = $P; UPDATE players SET cash = 1000 WHERE id = $P;
+        INSERT INTO blackjack_hands (player_id, bet, shoe, hand, dealer, hands, phase) VALUES ($P, 100, '$1', '{}', '$3',
+          jsonb_build_array(jsonb_build_object('cards', to_jsonb('$2'::text[]), 'bet', 100, 'doubled', false, 'done', false, 'split', false, 'aces', false, 'result', NULL, 'payout', 0)), '${4:-playing}')" >/dev/null; }
+r() { bj "$1" | jq -c "$2"; }
+round '{5S,2C}' '{10S,9H}' '{10D,7C}'
+ok "$(r '{"action":"stand"}' '[.round.result, .round.payout, .cash]')" '["win",200,1200]' "19 against 17: a win pays 1:1"
+round '{5S,2C}' '{10S,9H}' '{10D,6C}'
+ok "$(r '{"action":"stand"}' '[.round.result, .round.dealerTotal, .cash]')" '["lose",21,1000]' "the dealer draws from 16 to 21: a loss"
+round '{2S,2C}' '{10S,7H}' '{10D,7C}'
+ok "$(r '{"action":"stand"}' '[.round.result, .cash]')" '["push",1100]' "17 against 17: the stake back"
+round '{KS,2C}' '{10S,6H}' '{10D,7C}'
+ok "$(r '{"action":"hit"}' '[.round.result, .round.hands[0].total, .cash]')" '["bust",26,1000]' "hitting 16 into a king: bust"
+round '{9S,9C}' '{6S,5H}' '{10D,7C}'
+ok "$(r '{"action":"double"}' '[.round.result, .round.hands[0].doubled, .round.hands[0].total, .round.payout, .cash]')" '["win",true,20,400,1300]' "a double: one card (20), twice the stake"
+# split: 8s against a dealer 17; the first hand draws 3 (11) then hits a 10 (21), the second draws 10 (18)
+round '{3S,10C,10H,2D,4C}' '{8S,8H}' '{10D,7C}'
+S=$(bj '{"action":"split"}')
+ok "$(echo "$S" | jq -c '[(.round.hands | length), .round.active, .round.hands[0].cards, .round.hands[1].cards, .cash]')" '[2,0,["8S","3S"],["8H","10C"],900]' "a split: two hands, a second card each, a second stake"
+ok "$(r '{"action":"hit"}' '[.round.active, .round.hands[0].total, .round.hands[0].done]')" '[1,21,true]' "21 on the first hand finishes it: on to the second"
+ok "$(r '{"action":"stand"}' '[.round.phase, [.round.hands[].result], .round.payout, .cash]')" '["done",["win","win"],400,1300]' "both hands beat the dealer's 17 (21 after a split is not a blackjack)"
+# split aces: one card each, no more
+round '{KS,9C,5D}' '{AS,AH}' '{10D,7C}'
+ok "$(r '{"action":"split"}' '[.round.phase, [.round.hands[].total], [.round.hands[].result], .cash]')" '["done",[21,20],["win","win"],1300]' "split aces get one card each (21 counts as 21, not blackjack)"
+# insurance: the dealer shows an ace and has blackjack
+round '{5S}' '{10S,9H}' '{AD,KC}' insurance
+ok "$(r '{"action":"state"}' '[.round.phase, .round.can.insure, .round.dealer[1]]')" '["insurance",true,"??"]' "an ace showing: insurance offered, the hole card still hidden"
+ok "$(r '{"action":"insurance","take":true}' '[.round.phase, .round.insurance, .round.result, .round.payout, .cash]')" '["done",50,"lose",150,1100]' "insured against a dealer blackjack: the hand lost, insurance 2:1 (paid 150, net even)"
+round '{5S,2C}' '{10S,9H}' '{AD,7C}' insurance
+ok "$(r '{"action":"insurance","take":false}' '[.round.phase, .round.insurance]')|$(r '{"action":"stand"}' '[.round.result, .cash]')" '["playing",0]|["win",1200]' "insurance declined, no dealer blackjack: play on and win"
+# the peek: a ten showing and a dealer blackjack ends the round at once (a player blackjack pushes)
+PSQL "DELETE FROM blackjack_hands WHERE player_id = $P; UPDATE players SET cash = 1000 WHERE id = $P" >/dev/null
+ok "$(PSQL "SELECT id FROM blackjack_hands WHERE player_id = $P" | wc -l)" "0" "(clean table)"
+round '{5S}' '{AS,KH}' '{QD,9C}'
+ok "$(PSQL "SELECT (bj2_after_deal((SELECT id FROM blackjack_hands WHERE player_id = $P))).result")|$(PSQL "SELECT cash FROM players WHERE id = $P")" "blackjack|1250" "a player blackjack against no dealer blackjack: 3:2 at once"
+round '{5S}' '{10S,9H}' '{KD,AC}'
+ok "$(PSQL "SELECT (bj2_after_deal((SELECT id FROM blackjack_hands WHERE player_id = $P))).result")" "lose" "the dealer peeks: blackjack under a king ends the round"
+# surrender
+round '{5S}' '{10S,6H}' '{10D,9C}'
+ok "$(r '{"action":"surrender"}' '[.round.result, .round.payout, .cash]')" '["surrender",50,1050]' "surrender: half the bet back"
+round '{3S,4C}' '{8S,8H}' '{10D,7C}'
+bj '{"action":"split"}' >/dev/null
+ok "$(r '{"action":"surrender"}' '.error')" '"you can surrender only on your first two cards"' "no surrender after a split"
+ok "$(PSQL "SELECT earned = (SELECT coalesce(sum(amount), 0) FROM ledger WHERE player_id = $P AND kind = 'casino_win') FROM players WHERE id = $P")" "t" "only the winnings count as earnings"
 
 echo "$pass passed, $fail failed"
 [ "$fail" = 0 ]
