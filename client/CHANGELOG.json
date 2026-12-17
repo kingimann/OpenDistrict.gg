@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.55",
+    "date": "2026-12-17",
+    "title": "Go prone and crawl",
+    "notes": [
+      "Press X to lie down on your front, and move to crawl slowly in any direction. Press X again to stand up, or Z to come up into a crouch.",
+      "Press X during a dive to stay down when you land.",
+      "While you are lying down you cannot shoot, punch, reload, sprint or use things. Get up first.",
+      "Weapon swap is now G by default, so X is free for prone. You can change both in the pause menu under Controls.",
+      "On phones there is a Prone button next to Crouch and Dive. The buttons have moved up beside the movement stick, so the hotbar no longer covers them.",
+      "In co-op and duels, other players see you lying down and crawling.",
+      "Crouching and diving look better: the knees bend properly and the legs keep the ground."
+    ]
+  },
+  {
     "version": "0.54",
     "date": "2026-12-17",
     "title": "A foldable menu sidebar",

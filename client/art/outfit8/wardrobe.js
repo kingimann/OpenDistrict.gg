@@ -1283,5 +1283,5 @@ function sheet(o){
  for(let i=0;i<8;i++)g.drawImage(draw(temp,o,i),0,i*252,168,252)
  return out
 }
-return {ready,draw,animate,motions,motionSheet,canRun:true,colors,clean,sheet,order,limits,catalog,equip,remove,restore,basics}
+return {skeleton,bone,ready,draw,animate,motions,motionSheet,canRun:true,colors,clean,sheet,order,limits,catalog,equip,remove,restore,basics}
 })()

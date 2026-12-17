@@ -1,132 +1,85 @@
-import { drawClip, type Sprites } from "../kian.js";
-import { drawLayers, selectLayers, type Motion } from "./layers.js";
+import { drawClip, type Sprites } from "../kian.js"
+import { drawLayers, selectLayers, type Motion } from "./layers.js"
+import { lowRoot, lowJoints, paintBentLeg, type LegArt } from "./crouch.js"
+import { drawStockDive } from "./stockDive.js"
 
-// Work in the stock sheets' 294px cells. drawClip applies the player's wear
-// and handles sheets with different frame counts before the joints are posed.
-const cellH = 626 * 215.2 / 586;
-let scratch: CanvasRenderingContext2D | undefined;
-function cell(s: Sprites, name: string, row: number, frame: number): HTMLCanvasElement {
-  const c = scratch ??= Object.assign(document.createElement("canvas"), { width:294, height:294 }).getContext("2d")!;
-  c.clearRect(0,0,294,294);
-  drawClip(c,s,name,row,frame,147,236.9-604*cellH/626,cellH);
-  return c.canvas;
+const artHeight=626*215.2/586
+type LowMotion=Motion & {poseCycle?:number}
+type LegSet={legs:HTMLCanvasElement;parts:[LegArt,LegArt]}
+const cache=new WeakMap<Sprites,{tag:string; source:unknown; views:Map<number,LegSet>}>()
+function sheet(){
+  return Object.assign(document.createElement('canvas'),{width:336,height:504})
+}
+function trousers(s:Sprites,row:number){
+  const tag=JSON.stringify(s.wear||null)
+  let item=cache.get(s)
+  if(!item||item.tag!==tag||item.source!==s.clips?.layerfeet){
+    item={tag,source:s.clips?.layerfeet,views:new Map()}
+    cache.set(s,item)
+  }
+  const hit=item.views.get(row)
+  if(hit)return hit
+  const base=sheet(),g=base.getContext('2d')!
+  drawClip(g,s,'layerfeet',row,0,168,474-604*2*artHeight/626,artHeight*2)
+  const profile=row===2,diag=row===1||row===3
+  function leg(side:number):LegArt{
+    const layer=sheet(),q=layer.getContext('2d')!
+    if(!profile){
+      const edge=side<0?0:336
+      q.beginPath();q.moveTo(edge,272);q.lineTo(168,272);q.lineTo(168,311)
+      q.lineTo(diag?170:168,367);q.lineTo(diag?170:168,424)
+      q.lineTo(diag?173:168,442);q.lineTo(diag?178:168,477);q.lineTo(edge,488)
+      q.closePath();q.clip()
+    }
+    q.drawImage(base,0,0)
+    return {layer,ax:profile?168:168+side*(diag?19:23),
+      knee:profile?172:diag?170+side*22:168+side*27,footX:profile?169:diag?170+side*22:168+side*31}
+  }
+  const result:LegSet={legs:base,parts:[leg(-1),leg(1)]}
+  item.views.set(row,result)
+  return result
 }
 
-export function drawLowPose(ctx:CanvasRenderingContext2D,s:Sprites,m:Motion,x:number,top:number,h:number,crouch:number,dive:number):boolean {
-  const diving = dive >= 0 && dive <= 1;
-  if ((!diving || dive===0 || dive===1) && crouch <= 0) return drawLayers(ctx,s,m,x,top,h);
-  const ease = (lo:number, hi:number) => {
-    const t=Math.max(0, Math.min(1, (dive-lo)/(hi-lo)));
-    return t*t*(3-2*t);
-  };
-  const p=selectLayers(m);
-  const reach=diving && dive>.055 && dive<.94;
-  const guard=!m.armed && !m.moving && p.upper==="layerrest" && crouch>0;
-  const upper=guard ? "layerjab" : p.upper;
-  const lower=reach ? "layerfeet" : p.lower;
-  const required=reach ? [lower,"layerrest","layerready","layerjab"] : [lower,upper];
-  if (!required.every(n=>s.clips?.[n]?.naturalWidth && (!s.wear || s.masks?.[n]?.naturalWidth))) return false;
-
-  const row=reach ? m.facing : p.face, a=row*Math.PI/4, u=Math.sin(a), v=Math.cos(a);
-  const fold = ease(.065,.305)*(1-ease(.66,.91));
-  const extend = ease(.14,.345)*(1-ease(.66,.875));
-  const spring = ease(0,.11)*(1-ease(.11,.225)) + ease(.675,.88)*(1-ease(.88,1));
-  const bend = diving ? spring+crouch*(1-ease(0,.11)+ease(.88,1)) : crouch;
-  const lift = 63*(dive<.30 ? ease(.14,.30) : 1-ease(.30,.52));
-  const land = ease(.43,.52)*(1-ease(.52,.63));
-  const hipX = -12*u*bend, hipY=32*bend+(row===0?11:56-Math.abs(v)*11)*extend-lift+5*land;
-  const dx=reach?0:p.x*cellH, dy=reach?0:p.y*cellH;
-  ctx.save();
-  ctx.translate(x,top+604*h/626-89.9*h/cellH);
-  ctx.scale(h/cellH,h/cellH);
-  ctx.translate(hipX,hipY);
-
-  // Fold the thigh and shin in opposite directions around the moving knee.
-  // The sole keeps the original position and walk-cycle phase throughout.
-  const legs=cell(s,lower,reach?row:p.row,reach?0:p.leg);
-  ctx.save();
-  const pitch = extend*(1.49+.15*land);
-  const lx=-u*Math.sin(pitch), ly=Math.cos(pitch)-(row===0?.72:.48)*v*Math.sin(pitch);
-  const angle=Math.abs(u)>.01?Math.atan2(-lx,ly):0;
-  ctx.transform(Math.cos(angle),Math.sin(angle),lx,ly,0,0);
-  let sy=114, tx=0, ty=sy-147;
-  function strip(end:number, toX:number, toY:number) {
-    ctx.save();
-    ctx.transform(1,0,(toX-tx)/(end-sy),(toY-ty)/(end-sy),tx,ty);
-    const pad=sy>=154 && sy<218 ? 3.5*Math.abs(u)*bend : 0;
-    if (pad) ctx.drawImage(legs,0,sy,294,end-sy+1,-147-pad,0,294,end-sy+1);
-    ctx.drawImage(legs,0,sy,294,end-sy+1,-147+pad,0,294,end-sy+1);
-    ctx.restore();
-    sy=end; tx=toX; ty=toY;
+export function drawLowPose(g:CanvasRenderingContext2D,s:Sprites,m:LowMotion,x:number,top:number,h:number,crouch:number,dive:number):boolean {
+  if(dive>=0&&dive<=1&&!(dive===0&&crouch>0))return drawStockDive(g,s,m,x,top,h,crouch,dive)
+  if(crouch<=0)return drawLayers(g,s,m,x,top,h)
+  const d=Math.min(1,crouch),p=selectLayers(m),face=p.face
+  const row=face>4?8-face:face,flip=face>4?-1:1
+  const travel=flip<0?(8-m.gait.travel)%8:m.gait.travel
+  const gait=m.moving?(m.poseCycle??m.gait.cycles):(m.now*.5)%1
+  const guarding=!m.armed&&(p.upper==='layerrest'||p.upper==='layerstride'||p.upper==='layerdash')
+  const upper=guarding?'layerjab':p.upper
+  if(!['layerfeet',upper].every(k=>s.clips?.[k]?.naturalWidth&&(!s.wear||s.masks?.[k]?.naturalWidth)))return false
+  const R=trousers(s,row),b=lowRoot(row,gait,m.moving,d)
+  const unit=h/(2*artHeight)
+  g.save();g.translate(x,top+604*h/626);g.scale(flip*unit,unit);g.translate(-168,-474)
+  g.save();g.translate(b.x,b.y);g.beginPath();g.ellipse(168,304,row===2?33:48,25,0,0,Math.PI*2);g.clip()
+  g.drawImage(R.legs,0,0);g.restore()
+  function leg(sign:number){
+    const q=R.parts[sign<0?0:1],joint=lowJoints(q,sign,row,travel,gait,m.moving,d,b.x,b.y)
+    const roll=joint.lift*.007*Math.sin(travel*Math.PI/4)
+    paintBentLeg(g,q,joint.hip,joint.knee,joint.ankle,roll,row===2,row>=3,sign!==(row===3?1:-1),d)
   }
-  strip(154,0,7);
-  strip(174,23*u*bend,27-11*bend);
-  strip(182,27*u*bend,35-15*bend);
-  strip(189,27*u*bend,42-18*bend);
-  strip(197,24*u*bend,50-22*bend);
-  strip(218,-hipX,71-32*bend);
-  strip(264,-hipX,117-32*bend);
-  ctx.restore();
+  const near=row>=3?1:-1
+  leg(-near);leg(near)
+  // Join the hip seams under the hem. The upper art keeps its own aim row.
+  g.save();g.translate(b.x,b.y);g.beginPath();g.ellipse(168,300,row===2?31:44,17,0,0,Math.PI*2);g.clip()
+  g.drawImage(R.legs,0,0);g.restore()
+  const fwd=Math.sin(row*Math.PI/4)*d
+  g.translate(168+b.x+7*fwd,294+b.y);g.rotate((m.armed?.18:.25)*fwd);g.translate(-168,-294)
+  drawClip(g,s,upper,row,guarding?Math.round(d*2):p.arm,168,474-604*2*artHeight/626,artHeight*2)
+  g.restore()
+  return true
+}
 
-  ctx.translate(dx,dy);
-  if (!reach) {
-    ctx.rotate(.30*u*bend);
-    ctx.drawImage(cell(s,upper,row,guard?Math.floor(3.9*crouch):p.arm),-147,-147);
-  } else {
-    // Foreshorten along travel on the front and back rows. The head and
-    // reaching arm are rigid pieces so the face and weapon stay readable.
-    const tilt=fold*(1.35+.16*land)+.30*bend;
-    const fx=u*Math.sin(tilt), fy=-Math.cos(tilt)+.46*v*Math.sin(tilt);
-    const roll=Math.abs(u)>.01?Math.atan2(fx,-fy):0;
-    const axial = row===0 || row===4;
-    ctx.save();
-    if (axial) {
-      ctx.translate(0,row===0 ? 39*fold : 0);
-      ctx.scale(1.4,1-.14*fold);
-    } else {
-      ctx.transform(Math.cos(roll),Math.sin(roll),-fx,-fy,0,0);
-    }
-    ctx.beginPath();
-    ctx.roundRect(-17,-50,34,59,8);
-    ctx.clip();
-    ctx.drawImage(cell(s,"layerready",row,0),131,130,32,21,-17,-52,34,59);
-    ctx.restore();
-
-    const drawHead=()=>{
-      ctx.save();
-      ctx.translate(fx*63,axial ? -77+(row===0?120:13)*fold : fy*52-25+8*v*fold);
-      ctx.rotate(u*(.44*fold+.24*bend+.18*land));
-      ctx.scale(1,1-.14*Math.abs(v)*fold);
-      ctx.drawImage(cell(s,"layerrest",row,0),76,0,142,99,-71,-61,142,99);
-      ctx.restore();
-    };
-    if (!axial) drawHead();
-    // Use the side view of the outstretched forearm. Its sleeve supplies
-    // the shoulder seam. Project it twice only when both hands are visible.
-    for (const side of axial ? [-1,1] : [Math.sign(u)]) {
-      const gun=m.armed && (!axial || side===-v);
-      const arm=cell(s,gun?"layerready":"layerjab",2,gun?0:4);
-      ctx.save();
-      if (axial) {
-        ctx.translate(side*(15+12*fold),-32+(row===0?52:6)*fold);
-        ctx.scale(side,1);
-        ctx.rotate(row===0 ? 1.18+.03*fold : 1.18-2.48*fold);
-        ctx.scale(.60+.23*fold,1);
-      } else {
-        ctx.translate(fx*27,fy*30+fold*13);
-        ctx.scale(side*(1+.11*fold)*(.42+.58*Math.abs(u)),1);
-        const swing=ease(.055,.17)*(1-ease(.81,.94));
-        ctx.rotate(.51*v*fold+(m.armed ? 0 : 1.49*(1-swing)));
-      }
-      ctx.beginPath();
-      ctx.roundRect(0,gun ? -9 : -7,105,22,11);
-      ctx.rect(gun ? 50 : 53,-21,55,43);
-      ctx.clip();
-      ctx.drawImage(arm,147,98,103,46,0,-19,103,46);
-      ctx.restore();
-    }
-    if (axial) drawHead();
-  }
-  ctx.restore();
-  return true;
+// Enter prone through a controlled knee drop. The reverse movement pushes up
+// to the same low stance or to standing, without translating the actor.
+export function drawProne(g:CanvasRenderingContext2D,s:Sprites,m:LowMotion,x:number,top:number,h:number,mode:string,phase:number,entryCrouch=0):boolean {
+  const p=Math.max(0,Math.min(1,phase)),low=Math.max(0,Math.min(1,entryCrouch))
+  if(mode==='crawl'||mode==='prone')return drawStockDive(g,s,m,x,top,h,0,.615,mode==='crawl'?p:null,mode==='crawl'?0:Math.sin(p*Math.PI*2))
+  const k=mode==='getup'?1-p:p
+  if(k<=.00001)return drawLowPose(g,s,{...m,moving:false},x,top,h,low,-1)
+  const start=1-.12*low
+  const eased=k*k*(3-2*k)
+  return drawStockDive(g,s,{...m,moving:false},x,top,h,0,start+(.615-start)*eased)
 }
