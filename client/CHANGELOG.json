@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.36",
+    "date": "2026-12-17",
+    "title": "The police come for you",
+    "notes": [
+      "Police in raided neighbourhoods and police stations now carry pistols. They spot you from further away, shout, and open fire when they have a clear shot. They hit harder in more dangerous areas.",
+      "Get too close and they try to cuff you. Run or fight to break free, or you're arrested and lose what you found.",
+      "Raid zones on the map stand still now."
+    ]
+  },
+  {
     "version": "0.35",
     "date": "2026-12-17",
     "title": "See what each level unlocks",
