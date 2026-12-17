@@ -910,7 +910,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   let face = 0;   // the row the punch faces
   const kb = { x: 0, y: 0, t: 0 };   // being shoved: a push that fades over kb.t seconds
   interface Zed extends Injury { id: number; x: number; y: number; hp: number; row: number; walked: number; state: "wander" | "chase" | "windup" | "stunned" | "dead";
-    t: number; cd: number; dir: [number, number]; kb: { x: number; y: number; t: number }; hitT: number; stuckT: number; lx: number; ly: number; body?: Stash; max?: number; tgt?: Build | null; paid?: boolean; shoveT?: number; tx?: number; ty?: number; guard?: boolean }
+    t: number; cd: number; dir: [number, number]; kb: { x: number; y: number; t: number }; hitT: number; stuckT: number; lx: number; ly: number; body?: Stash; max?: number; tgt?: Build | null; paid?: boolean; shoveT?: number; tx?: number; ty?: number; guard?: boolean;
+    shotCd?: number; shotT?: number; aim?: boolean; cuff?: number; warnT?: number }   // (police: their gun and the cuffs)
   const zs: Zed[] = [];
   let zid = 0, respawnT = 0;
   const zr = rng(Math.floor(Math.random() * 2 ** 31));
@@ -1304,6 +1305,62 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     else inZone = null;
   }
 
+  // ---- the police (owner: "i want police to try to arrest me, give them guns too"): on a district's streets and in a
+  // police station. Seen, they shout and chase; with a clear line from COP.near to COP.far tiles they stop, aim and
+  // fire their pistols (better close up, harder in a more dangerous district); right next to you they cuff you, and if
+  // you stay that long you are arrested (the raid ends as caught). Get away or hit them to break free.
+  const COP = { near: 2.2, far: 7, aimS: 0.55, every: [1.3, 0.7] as [number, number], hit: [0.62, 0.045] as [number, number],
+    damage: 6 + 2 * (MAP === "district" ? DISTRICT.danger : 1), see: 7, lose: 11, cuffAt: 1.05, breakAt: 1.6, cuffS: 1.8, shout: 6 };
+  let arrested = false;
+  const isCop = (z: Zed): boolean => !!z.guard && ((MAP === "district" && z.x < N + 4) || (MAP === "place" && PLACE.kind === "police"));
+  // nothing tall between two points (the same walls and shelves that stop your own shots)
+  function clearShot(x0: number, y0: number, x1: number, y1: number): boolean {
+    const L = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(L / 0.2);
+    for (let i = 1; i < n; i++) {
+      const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n;
+      if (solids.some((o) => (HEIGHT[o.kind] ?? 1) > 0.8 && o.kind !== "lamp" && o.kind !== "bollard" && o.kind !== "fence" && x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.d)
+          || builds.some((b) => b.solid && x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.d)) return false;
+    }
+    return roomAt(x0, y0) === roomAt(x1, y1);
+  }
+  // One officer's moment while after you; true when it took the moment (no walking this step).
+  function copStep(z: Zed, dt: number, d: number, dx: number, dy: number, via: boolean): boolean {
+    if (z.state !== "chase") return false;
+    const now = performance.now() / 1000;
+    if (now - (z.warnT ?? -99) > COP.shout) { z.warnT = now; floats.push({ x: z.x, y: z.y - 0.3, text: d < 2.5 ? "STOP! You're under arrest!" : "POLICE! STOP!", col: "#8fb4ff", t: now }); }
+    const face = (): void => { const r = dir8(dx - dy, (dx + dy) / 2); if (r !== null) z.row = r; };
+    // the cuffs: right next to you
+    if (!via && d < COP.cuffAt + (z.cuff ? COP.breakAt - COP.cuffAt : 0)) {
+      z.aim = false; face();
+      if (!z.cuff) { z.cuff = 0.001; flash("The police are cuffing you: get away or fight!"); play("no"); }
+      z.cuff += dt;
+      if (z.cuff >= COP.cuffS && !arrested && hp > 0 && !over) {
+        arrested = true; flash("Arrested!"); play("no");
+        setTimeout(() => { if (!over) finish(false, false); }, 1100);
+      }
+      return true;
+    }
+    z.cuff = 0;
+    // the gun: a clear line, not too near, not too far
+    z.shotCd = Math.max(0, (z.shotCd ?? COP.aimS) - dt);
+    if (!via && d >= COP.near && d <= COP.far && clearShot(z.x, z.y, me.x, me.y)) {
+      face();
+      if (!z.aim) { z.aim = true; z.shotCd = Math.max(z.shotCd, COP.aimS); }
+      if (z.shotCd <= 0 && hp > 0 && !over) {
+        z.shotCd = COP.every[0] + Math.random() * COP.every[1]; z.shotT = now;
+        const hit = Math.random() < Math.max(0.12, COP.hit[0] - COP.hit[1] * d) * (me.sprinting && me.walking ? 0.7 : 1);
+        const ang = Math.atan2(dy, dx) + (hit ? 0 : (Math.random() < 0.5 ? -1 : 1) * (0.12 + Math.random() * 0.15));
+        const reach = hit ? d : d + 2.5;
+        tracers.push({ x0: z.x, y0: z.y, row: z.row, x1: z.x + Math.cos(ang) * reach, y1: z.y + Math.sin(ang) * reach, t: now, zid: z.id });
+        play("shot");
+        if (hit) { hurtMe(dx / d * 0.35, dy / d * 0.35, COP.damage); if (hp <= 0) arrested = true; }
+      }
+      return true;
+    }
+    z.aim = false;
+    return false;
+  }
+
   // ---- the zombies: wander; see you near and chase (slower than you walk); up close, wind up and shove
   function stepZeds(dt: number): void {
     // what you wear can change on a raid (the inventory): look again now and then
@@ -1341,8 +1398,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         }
         continue;
       }
-      if (T.alive && (d < ZZ.see || (z.state === "chase" && d < ZZ.lose))) z.state = "chase";
+      const cop = isCop(z), see = cop ? COP.see : ZZ.see, lose = cop ? COP.lose : ZZ.lose;   // (police watch the street: they spot you further off)
+      if (T.alive && (d < see || (z.state === "chase" && d < lose))) z.state = "chase";
       else if (z.state === "chase") { z.state = "wander"; z.t = 0; }
+      if (cop && T.id === myId && copStep(z, dt, d, dx, dy, via)) continue;
+      else if (cop) { z.aim = false; z.cuff = 0; }
       let vx = 0, vy = 0, sp = 0;
       if (z.state === "chase") {
         if (!via && d < ZZ.reach && z.cd <= 0) { z.state = "windup"; z.t = ZZ.windup; continue; }
@@ -1431,7 +1491,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const v = aimVec(), side = v ? v[0] - v[1] : 1;
     return row === 0 ? (side >= 0 ? 1 : 7) : (side >= 0 ? 3 : 5);
   }
-  const tracers: Array<{ x0: number; y0: number; row: number; x1: number; y1: number; t: number; pid?: string }> = [];
+  const tracers: Array<{ x0: number; y0: number; row: number; x1: number; y1: number; t: number; pid?: string; zid?: number }> = [];
   // the way you face, on the ground
   const facingVec = (): [number, number] => { const a = me.row * Math.PI / 4, sx = Math.sin(a), sy = Math.cos(a); const gx = sx / 2 + sy, gy = -sx / 2 + sy, m = Math.hypot(gx, gy); return [gx / m, gy / m]; };
   function hitZed(z: Zed, dmg: number, shove: number, stun: number, col: string, kbT = 0.2, from: [number, number] = [me.x, me.y], by = myId, part = 0): void {
@@ -1443,7 +1503,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     z.hp -= dmg;
     z.kb = { x: dx / d * shove, y: dy / d * shove, t: kbT };
     if (z.hp <= 0) { z.state = "dead"; z.t = 0; if (by === myId) killed(z); else if (!z.paid) { z.paid = true; if (waves) waveLeft = Math.max(0, waveLeft - 1); room?.send("kill", { id: z.id, by }); } }
-    else { z.state = "stunned"; z.t = stun; }
+    else { z.state = "stunned"; z.t = stun; if (z.cuff) { z.cuff = 0; flash("You broke free!"); } }
   }
   function reload(): void {
     const now = performance.now() / 1000;
@@ -2466,9 +2526,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     for (let i = tracers.length - 1; i >= 0; i--) {
       const tr = tracers[i]!, age = now / 1000 - tr.t;
       if (age > 0.12) { tracers.splice(i, 1); continue; }
-      const hh = TW * 0.56 * 1.95, k = hh / FIG_PX, [g0x, g0y] = GUN_AT[tr.row]!, who = tr.pid ? peers.get(tr.pid) ?? { x: tr.x0, y: tr.y0 } : me, [fx0, fy0] = P(who.x, who.y);   // (on the gun as they move)
+      const hh = TW * 0.56 * 1.95, k = hh / FIG_PX, [g0x, g0y] = GUN_AT[tr.row]!, who = tr.pid ? peers.get(tr.pid) ?? { x: tr.x0, y: tr.y0 } : tr.zid ? zs.find((q) => q.id === tr.zid) ?? { x: tr.x0, y: tr.y0 } : me, [fx0, fy0] = P(who.x, who.y);   // (on the gun as they move)
       const ra = tr.row * Math.PI / 4, ux = Math.sin(ra), uy = Math.cos(ra) * 0.5;   // (along the barrel, on the screen)
-      const offset = tr.pid ? { x: 0, y: 0 } : selectLayers(motion(now / 1000));   // (my own shots: where my upper body is drawn)
+      const offset = tr.pid || tr.zid ? { x: 0, y: 0 } : selectLayers(motion(now / 1000));   // (my own shots: where my upper body is drawn)
       const ax = fx0 + (g0x + ux * BARREL_PX) * k + hh*offset.x, ay = fy0 - g0y * k + uy * BARREL_PX * k + hh*offset.y;
       // the streak: thin, from the barrel to where the shot ended, at the gun's height
       const [ex0, ey0] = P(tr.x1, tr.y1), ex = ex0, ey = ey0 - g0y * k, L = Math.hypot(ex - ax, ey - ay);
@@ -2975,13 +3035,20 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const gl = lookOf(`g${z.id}`, role, (MAP === "district" ? districtSeed() : placeSeed()) ^ (z.id * 7919));
       const since = t - z.hitT, shove = t - (z.shoveT ?? -9);
       const [key, ph] = z.state === "dead" ? ["death", Math.min(1, z.t / 1.1)] : z.state === "windup" ? ["punch", Math.min(0.45, (ZZ.windup - z.t) / ZZ.windup * 0.45)]
-        : shove < 0.4 ? ["punch", 0.45 + shove / 0.4 * 0.55] : since >= 0 && since < 0.5 ? ["hurt", since / 0.5] : moving ? [z.state === "chase" ? "run" : "walk", (z.walked / (z.state === "chase" ? 2.6 : 1.3)) % 1] : ["idle", (t / 2.6) % 1];
+        : shove < 0.4 ? ["punch", 0.45 + shove / 0.4 * 0.55] : since >= 0 && since < 0.5 ? ["hurt", since / 0.5]
+        : z.cuff ? ["pushlight", (t / 0.9) % 1] : t - (z.shotT ?? -9) < 0.3 ? ["pistolfire", (t - z.shotT!) / 0.3] : z.aim ? ["pistolhold", (t / 2) % 1]
+        : moving ? [z.state === "chase" ? "run" : "walk", (z.walked / (z.state === "chase" ? 2.6 : 1.3)) % 1] : ["idle", (t / 2.6) % 1];
       if (!gl || !drawPerson(ctx, gl, key as string, z.row, ph as number, px, py, h))
         figure(sp, px, py, h, z.row, moving, z.walked, now, z.state === "windup" ? (ZZ.windup - z.t) * 0.6 : t - (z.shoveT ?? -9) < 0.4 ? t - z.shoveT! : -1, z.state === "dead" ? z.t : -1, t - z.hitT, false, -1, "rgba(20,40,130,.55)");   // (a uniform: a dark blue tint)
       if (z.state !== "dead") {
         ctx.font = `800 ${Math.max(9, TW * 0.13)}px system-ui`; ctx.textAlign = "center"; ctx.fillStyle = "rgba(255,120,110,.95)"; ctx.fillText(MAP === "district" && z.x < N + 4 ? "POLICE" : "GUARD", px, py - h - 4);
         if (z.state === "chase" || z.state === "windup") { ctx.fillStyle = "#ff5a4e"; ctx.font = `900 ${Math.max(14, TW * 0.26)}px system-ui`; ctx.fillText("!", px, py - h - 18); }
         if (z.hp < ZZ.hp) { const w = TW * 0.5; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(px - w / 2, py - h - 2, w, 4); ctx.fillStyle = "#e0584c"; ctx.fillRect(px - w / 2, py - h - 2, w * z.hp / ZZ.hp, 4); }
+        if (z.cuff) {   // being cuffed: a bar over your head that fills until you are arrested
+          const [mx, my] = P(me.x, me.y), w = TW * 0.9, f = Math.min(1, z.cuff / COP.cuffS);
+          ctx.fillStyle = "rgba(0,0,0,.65)"; ctx.fillRect(mx - w / 2, my - h - 24, w, 7); ctx.fillStyle = "#8fb4ff"; ctx.fillRect(mx - w / 2, my - h - 24, w * f, 7);
+          ctx.font = `800 ${Math.max(9, TW * 0.13)}px system-ui`; ctx.fillStyle = "#cfe0ff"; ctx.fillText("ARRESTING", mx, my - h - 28);
+        }
       }
       ctx.restore();
       return;
@@ -3189,7 +3256,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     play(r.state === "out" ? "coin" : "no");
     gainXp(r);
     hooks.onDone?.({ extracted: r.state === "out", loot: [] });
-    if (r.state !== "out") { box("lost", `<h2>${r.state === "dead" ? (timedOut ? "Out of time" : "You died") : "Missing in action"}</h2><p>${timedOut && r.state === "dead" ? "Time ran out before you found the way out. " : ""}${r.line}</p>${xpLine()}${endBtns()}`); return; }
+    if (r.state !== "out") { box("lost", `<h2>${arrested ? "Arrested" : r.state === "dead" ? (timedOut ? "Out of time" : "You died") : "Missing in action"}</h2>${arrested ? "<p>The police took you in. What you found here was taken as evidence.</p>" : ""}<p>${timedOut && r.state === "dead" ? "Time ran out before you found the way out. " : ""}${r.line}</p>${xpLine()}${endBtns()}`); return; }
     finds = r.finds; selling.clear();
     drawCashout(r.line);
   }
