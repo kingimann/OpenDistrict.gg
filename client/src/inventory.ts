@@ -241,23 +241,26 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     }
   }
 
-  function cell(inv: Inventory, slot: number, label = "", extra = ""): string {
+  // A worn place (head, body, ... secondary): one icon in the worn row, its name under it.
+  function cell(inv: Inventory, slot: number, label = ""): string {
     const it = inv.items.find((i) => i.slot === slot);
     const k = shownKind(it ? kinds.get(it.kind) : undefined, it);
     const money = !!it && isMoney(it.kind);
     const tip = k ? (money ? `${k.label}: $${it!.qty.toLocaleString("en-US")}` : `${k.label}${it!.qty > 1 ? ` × ${it!.qty}` : ""} · ${kg(k.weightG * it!.qty)}${it!.price != null ? ` · $${it!.price}` : ""}`) : label;
-    return `<div class="slot${slot < 0 ? " eq" : ""}${extra}" data-inv="${inv.kind === "player" ? "me" : inv.id}" data-slot="${slot}" title="${esc(tip)}">
+    return `<div class="slot${slot < 0 ? " eq" : ""}${it ? " full" : ""}" data-inv="${inv.kind === "player" ? "me" : inv.id}" data-slot="${slot}" data-label="${esc(label)}" title="${esc(tip)}">
       ${it && k ? `<div class="thing${money ? " money" : ""}" data-tier="${tierOf(k)}" data-kind="${it.kind}" data-inv="${inv.kind === "player" ? "me" : inv.id}" data-slot="${slot}" data-w="${it.w}" data-h="${it.h}" data-rot="${it.rot ? 1 : 0}" title="${esc(k.label + condText(k, it))}">${icon(k.icon)}${money ? `<b>${amount(it.qty)}</b>` : it.qty > 1 ? `<b>${it.qty}</b>` : ""}${it.price != null ? `<i>$${it.price}</i>` : ""}${condBar(k, it)}</div>`
-        : label && !extra ? `<span>${label}</span>` : ""}${extra ? `<u>${slot + 1}</u>` : ""}</div>`;
+        : `<span>${esc(label)}</span>`}</div>`;
   }
 
   // A section as a grid: its cells, and on top of them the things, each spanning its size.
-  function gridHtml(inv: Inventory, sec: InvSection, hotbar = false): string {
+  // (mark: the pockets in the open inventory, their first row numbered as the hotbar it is)
+  function gridHtml(inv: Inventory, sec: InvSection, hotbar = false, mark = false): string {
     const key = inv.kind === "player" ? "me" : String(inv.id);
     let html = "";
     for (let i = 0; i < cellsOf(sec); i++) {
       const c = i % sec.cols, r = Math.floor(i / sec.cols), slot = sec.offset + i;
-      html += `<div class="slot${hotbar ? ` hb${i === picked ? " picked" : ""}` : ""}" data-inv="${key}" data-slot="${slot}" style="grid-column:${c + 1};grid-row:${r + 1}">${hotbar ? `<u>${i + 1}</u>` : ""}</div>`;
+      const hb = hotbar || (mark && r === 0);
+      html += `<div class="slot${hb ? ` hb${hotbar && i === picked ? " picked" : ""}` : ""}" data-inv="${key}" data-slot="${slot}" style="grid-column:${c + 1};grid-row:${r + 1}">${hb ? `<u>${i + 1}</u>` : ""}</div>`;
     }
     for (const it of inv.items) {
       if (it.slot < sec.offset || it.slot >= sec.offset + cellsOf(sec)) continue;
@@ -393,22 +396,42 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     const me = view.me, other = view.other;
     const w = me.weightG, c = me.carryG ?? 1, speed = me.speed ?? 1;
     const pct = Math.min(100, Math.round((w / c) * 100));
-    let html = `<div class="inv-head"><h2>Inventory</h2>
+    const who = deps.who?.(), worn = me.items.filter((i) => i.slot < 0).length;
+    const pockets = me.sections.find((q) => !q.equip) ?? pocketsOf(me), bags = me.sections.filter((q) => q !== pockets);
+    // the worn thing a section belongs to (its card shows its picture)
+    const wornFor = (q: InvSection): Shown | undefined => {
+      const at = EQUIP.filter(([, e]) => e === q.equip).map(([s]) => s), it = me.items.find((i) => at.includes(i.slot));
+      return shownKind(it ? kinds.get(it.kind) : undefined, it);
+    };
+    const cells = bags.reduce((n, q) => n + cellsOf(q), 0);
+    const tip = matchMedia("(pointer: coarse)").matches ? "Hold, then drag to move · hold still for more (turn, split, drop)" : "Drag to move · <kbd>Shift</kbd>-click to send it across · hover and press <kbd>1</kbd>-<kbd>9</kbd> for the hotbar, <kbd>Q</kbd> to drop · <kbd>R</kbd> while dragging turns it · right-click for more";
+    // (owner: "mix 3/4" of four layouts: the compact one's round portrait and row of worn things, the loot-style one's
+    // split, you on the left and each container you wear as its own card on the right)
+    let html = `<div class="inv-head">
+        <figure class="inv-portrait${styling ? " away" : ""}" title="Your character">${styling ? "" : '<div id="inv-doll"></div>'}</figure>
+        <div class="inv-who"><h2>Inventory</h2><p id="inv-doll-name">${who ? `<b>${esc(who.name)}</b><small>Level ${who.level} · ${worn}/7 worn</small>` : ""}</p></div>
+        <button type="button" class="ghost small${styling ? " on" : ""}" id="inv-style" aria-pressed="${styling}" title="Change how your character looks">${styling ? "Done" : "Style"}</button>
         <div class="inv-weight" title="What you carry and the most you can"><div class="bar"><i style="width:${pct}%" class="${pct > 50 ? "slow" : ""}"></i></div>
           <span>${kg(w)} / ${kg(c)} · ${speed >= 0.995 ? "full speed" : `walking at ${Math.round(speed * 100)}%`}</span></div>
         <button type="button" class="ghost small${half ? " on" : ""}" id="inv-half" aria-pressed="${half}" title="Move half a stack">Half</button>
         <button type="button" class="ghost icon small" id="inv-close" aria-label="Close" title="Close">×</button></div>
-      <div class="inv-body${other ? " two" : ""}">
-        <section class="inv-me"><div class="doll-wrap">
-            <div class="eqs">${EQUIP.slice(0, 3).map(([s, , l]) => cell(me, s, l)).join("")}</div>
-            <figure class="doll${styling ? " styling" : ""}"><div id="inv-doll"></div><figcaption id="inv-doll-name"></figcaption>
-              <button type="button" class="ghost small doll-style-btn" id="inv-style" aria-pressed="${styling}">${styling ? "Done" : "Style"}</button>
-              ${styling ? styleHtml() : ""}</figure>
-            <div class="eqs">${EQUIP.slice(3).map(([s, , l]) => cell(me, s, l)).join("")}</div></div>
-          <div class="inv-bag"><div class="inv-secs">${me.sections.map((q) => `<div class="inv-sec${q.equip ? "" : " pockets"}"><h5>${esc(q.label)}<small>${q.cols}×${q.rows}</small></h5>${gridHtml(me, q)}</div>`).join("")}</div>
-          <p class="inv-tip">${matchMedia("(pointer: coarse)").matches ? "Hold, then drag to move · hold still for more (turn, split, drop)" : "Drag to move · <kbd>Shift</kbd>-click to send it across · hover and press <kbd>1</kbd>-<kbd>9</kbd> for the hotbar, <kbd>Q</kbd> to drop · <kbd>R</kbd> while dragging turns it · right-click for more"}</p>
+      <div class="inv-body${other ? " two" : ""}${styling ? " styling" : ""}">
+        <section class="inv-me"><h4 class="inv-colhead">You <small>${worn}/7 worn</small></h4>
+          <div class="inv-worn">${EQUIP.map(([s, , l]) => cell(me, s, l)).join("")}</div>
+          <div class="inv-sec pockets"><h5>${esc(pockets.label)}<small>${pockets.cols}×${pockets.rows}</small><em>top row is your hotbar</em></h5>${gridHtml(me, pockets, false, true)}</div></section>`;
+    if (styling) {
+      html += `<section class="inv-look"><h4 class="inv-colhead">Your look <small>saved as you change it</small></h4>
+          <figure class="doll styling"><div id="inv-doll"></div></figure>${styleHtml()}</section>`;
+    } else {
+      html += `<section class="inv-bag"><h4 class="inv-colhead">Containers you wear <small>${bags.length ? `${bags.length} · ${cells} slots` : "none"}</small></h4>
+          ${bags.length ? `<div class="inv-secs">${bags.map((q) => {
+            const k = wornFor(q);
+            return `<div class="inv-sec card"><h5>${k ? icon(k.icon) : ""}<span>${esc(q.label)}</span><small>${q.cols}×${q.rows}</small></h5>${gridHtml(me, q)}</div>`;
+          }).join("")}</div>` : '<p class="inv-none">Wear a hoodie, jeans or a backpack for more room: each adds a container here.</p>'}</section>`;
+    }
+    const foot = `<div class="inv-foot"><p class="inv-tip">${tip}</p>
           <div class="inv-drop" data-drop="ground">Drop here to leave it on the ground</div>
-          <p class="inv-line" id="inv-line">${esc(view.line ?? "")}</p></div></section>`;
+          <p class="inv-line" id="inv-line">${esc(view.line ?? "")}</p></div>`;
     if (other) {
       const st = other.store;
       const lvl = st ? Math.round((st.priceLevel - 1) * 100) : 0;
@@ -419,6 +442,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
           ${other.sections.map((q) => gridHtml(other, q)).join("")}
           ${other.kind !== "shop" ? '<button type="button" class="gold small" id="inv-takeall">Take all</button>' : ""}</section>`;
     }
+    html += foot;
     if (!other && nearby.length) {
       html += `<section class="inv-near"><h3>Nearby</h3>${nearby.map((c) => `<button type="button" class="ghost small" data-open="${c.id}">${esc(c.label)}</button>`).join("")}</section>`;
     }
@@ -443,8 +467,6 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
       const look = wardrobeOutfit(pieces, lk.body ?? 0, lk.skin ?? 0);
       if (look) {
         drawWardrobeDoll(box, look);
-        const cap0 = document.getElementById("inv-doll-name");
-        if (cap0) cap0.innerHTML = `<b>${esc(who.name)}</b><small>Level ${who.level} · ${me.items.filter((i) => i.slot < 0).length}/7 worn</small>`;
         return;
       }
     }
@@ -457,8 +479,6 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
       box.classList.add("kian");
       animate();
     }
-    const cap = document.getElementById("inv-doll-name");
-    if (cap) cap.innerHTML = `<b>${esc(who.name)}</b><small>Level ${who.level} · ${me.items.filter((i) => i.slot < 0).length}/7 worn</small>`;
   }
 
   // The wardrobe preview: one canvas, idle and facing you, redrawn while it is on the page.
@@ -466,7 +486,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
   function drawWardrobeDoll(box: HTMLElement, look: Parameters<typeof drawPerson>[1]): void {
     if (!wdCanvas) { wdCanvas = document.createElement("canvas"); wdCanvas.className = "kian-canvas wd-doll"; wdCanvas.setAttribute("role", "img"); wdCanvas.setAttribute("aria-label", "Your character"); }
     if (wdCanvas.parentElement !== box) box.replaceChildren(wdCanvas);
-    box.classList.add("kian");
+    box.classList.add("kian", "wd");   // (".wd": framed a little differently in the round portrait)
     wdLook = look;
     const tick = (t: number): void => {
       wdRaf = 0;
