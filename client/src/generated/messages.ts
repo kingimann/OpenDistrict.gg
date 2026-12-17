@@ -429,6 +429,9 @@ export interface InvItem {
   h: number;
   rot: boolean;
   cond: number;
+  look: string | null;
+  name: string | null;
+  rarity: number | null;
 }
 export interface InvSection {
   offset: number;

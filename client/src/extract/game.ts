@@ -19,7 +19,7 @@ import { dir8, pose, drawClip, CLIP_INFO, ensureClips, zombieSprites, setWear, t
 import { wearFromCondition, type Wear } from "../wear.js";
 import { loadCars, pickCar, drawCar } from "../carsprites.js";
 import { loadObjects, drawObject } from "../objects.js";
-import { loadWardrobe, npcLook, drawPerson, wardrobe, type NpcRole } from "../npclooks.js";
+import { loadWardrobe, npcLook, drawPerson, wardrobe, outfitOf, hasMotion, type NpcRole } from "../npclooks.js";
 import { play } from "../sound.js";
 import type { Room as LiveRoom } from "../room.js";
 
@@ -707,6 +707,7 @@ export interface RaidServer {
   body(raid: number, zombie: number): Promise<{ inv: number; count: number }>;   // a fallen zombie's pockets (087)
   icon(code: string): string;              // an inventory icon (svg)
   worn?(): { shirt?: number | undefined; pants?: number | undefined; shoes?: number | undefined } | null;   // what you wear: each thing's condition
+  outfit?(): string[];                     // the found clothes you wear (091): their wardrobe pieces
   // a zombie run (088): real cash for kills, the truck's real goods, ammo out of your pockets, healing from your hotbar
   mode?: "raid" | "waves";
   money?(): number | null; holding?(): string | null; second?(): string | null; ammoHeld?(): number; onHeal?(f: (k: { health: number; restore: number; code: string }) => void): void;
@@ -2881,7 +2882,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const h = TW * 0.56 * 1.95;
     const tn2 = now / 1000;
     if (meAct && tn2 - meAct.t0 >= meAct.frames / meAct.fps) meAct = null;
-    if (hp > 0 && spr) {
+    const fit = myOutfit();
+    if (fit && drawOutfit(fit, tn2, px, py, h)) { /* drawn in the clothes they found (091) */ }
+    else if (hp > 0 && spr) {
       const split = !meAct || meAct.clip === "pistolfire" || meAct.clip === "pistolreload";
       if (split && !striking(tn2) && tn2-kickT >= .75 &&
           drawLayers(ctx,spr,motion(tn2),px,py-h+TW*.03,h)) return;
@@ -2895,6 +2898,31 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     } else figure(spr, px, py, h, me.row, me.walking, me.walked, now, (tn2 - punchT), hp <= 0 ? tn2 - deadT : -1, tn2 - hurtT, false, tn2 - kickT);
     // weighed down: a sweat drop over the head
     if (me.walking && (srv ? srv.speed() < 0.75 : loadFactor(bagKg()).label === "Overloaded")) { ctx.fillStyle = "#9fd0ff"; ctx.beginPath(); ctx.arc(px + TW * 0.14, py - h - 4 - (now / 60) % 6, 3, 0, Math.PI * 2); ctx.fill(); }
+  }
+  // Found clothes (091): when you wear any, you are drawn with the wardrobe (client/art/outfit8) in all of them, each
+  // action its own motion; until it is ready, or wearing none, as before. What you wear is checked once a second.
+  let fitIds: string[] = [], fitAt = -1e9;
+  function myOutfit(): WardrobeLook | null {
+    const t = performance.now();
+    if (t - fitAt > 1000) { fitAt = t; fitIds = srv?.outfit?.() ?? []; if (fitIds.length) void loadWardrobe(); }
+    const lk = hooks.look as { body?: number; skin?: number };
+    return outfitOf(fitIds, lk.body ?? 0, lk.skin ?? 0);
+  }
+  function drawOutfit(look: WardrobeLook, t: number, px: number, py: number, h: number): boolean {
+    let key = "idle", ph = (t / 2.6) % 1, row = me.row;
+    const sk = strike ? strike.clip.replace(/[0-9]+$/, "") : "";
+    if (hp <= 0) { key = "death"; ph = Math.min(1, (t - deadT) / 1.1); }
+    else if (meAct && hasMotion(meAct.clip)) { key = meAct.clip; ph = (t - meAct.t0) * meAct.fps / Math.max(1, meAct.frames); row = meAct.row; }
+    else if (strike && striking(t) && hasMotion(sk)) { key = sk; ph = Math.min(1, Math.max(0, (t - strike.t0) * STRIKE_RATE[strike.gait] / 16)); row = strike.row; }
+    else if (t - kickT < 0.75) { key = "kick"; ph = (t - kickT) / 0.75; row = kickRow; }
+    else if (t - punchT < 0.5) { key = "punch"; ph = (t - punchT) / 0.5; row = face; }
+    else if (t - hurtT < 0.5) { key = "hurt"; ph = (t - hurtT) / 0.5; }
+    else if (me.walking) {
+      key = gunOut ? (me.sprinting ? "pistolrun" : "pistolwalk") : me.sprinting ? "run" : "walk";
+      ph = (me.walked / (me.sprinting ? 0.42 : 0.16) / 8) % 1;
+      if (gunOut) row = gunRow(me.row);
+    } else if (gunOut) { key = "pistolhold"; row = gunRow(me.row); }
+    return drawPerson(ctx, look, key, row, ph, px, py, h);
   }
   // a figure: the punch (its clip, or a lunge), the fall, a red flash when hurt; zombies tinted green and slumped
   const scratch = document.createElement("canvas"), sctx = scratch.getContext("2d")!;
