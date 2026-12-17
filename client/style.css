@@ -855,3 +855,9 @@ html body #game.errand { background: rgba(10, 14, 20, 0.8); -webkit-backdrop-fil
   background-repeat: no-repeat; background-size: 800% 4500%; pointer-events: none; filter: drop-shadow(0 1px 1px rgba(0,0,0,.5)); }
 #inv .thing.big .wd-thumb { width: auto; height: 86%; }
 #hotbar .thing .wd-thumb { width: 70%; height: 70%; }
+
+/* a thing drawn from the owner's item pack (094): its picture, kept square, over the tier colour */
+.it-img { position: relative; z-index: 1; width: 74%; height: 74%; max-width: 72px; max-height: 72px; object-fit: contain; pointer-events: none; user-select: none;
+  filter: drop-shadow(0 2px 2px rgba(0,0,0,.45)); }
+#inv .thing.big .it-img { width: 82%; height: 82%; max-width: 120px; max-height: 120px; }
+#hotbar .thing .it-img { width: 68%; height: 68%; }

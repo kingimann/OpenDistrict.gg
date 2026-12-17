@@ -3451,6 +3451,7 @@ function injectStyles(): void {
 .xr-finds { display: grid; gap: 6px; max-height: 46vh; overflow: auto; margin: 10px 0; text-align: left; }
 .xr-find { display: grid; grid-template-columns: 40px 1fr auto; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 10px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); }
 .xr-find.sell { border-color: rgba(212,168,67,.6); background: rgba(212,168,67,.1); }
+.xr-fic .it-img { width: 34px; height: 34px; object-fit: contain; }
 .xr-fic svg { width: 30px; height: 30px; fill: none; stroke: #e8dcc0; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .xr-find b { font-size: 13px; } .xr-find b small { display: block; font-weight: 400; color: #9a968d; font-size: 11px; }
 .xr-seg { display: flex; border-radius: 8px; overflow: hidden; border: 1px solid rgba(255,255,255,.15); }

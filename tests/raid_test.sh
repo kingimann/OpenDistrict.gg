@@ -91,5 +91,12 @@ D=$(raid "{\"action\":\"end\",\"raid\":$R4ID,\"died\":true}")
 ok "$(echo "$D" | jq -r .state)|$(PSQL "SELECT count(*) FROM inv_items i JOIN inventories v ON v.id = i.inventory_id WHERE v.player_id = $P AND i.kind NOT LIKE 'phone\_%' AND i.kind NOT IN ('debit_card', 'credit_card')")" "dead|0" "dying loses everything carried and worn"
 ok "$(PSQL "SELECT relrowsecurity FROM pg_class WHERE relname = 'raids'")" "t" "row level security on raids"
 
+# (094) the item pack: car parts, computer parts, medicine and contraband, with their pictures, in the stashes
+ok "$(PSQL "SELECT count(*) FROM item_kinds WHERE icon LIKE 'img:%'")|$(PSQL "SELECT count(DISTINCT kind) FROM raid_loot WHERE kind LIKE 'car\_%' OR kind LIKE 'computer\_%' OR kind LIKE 'drugs\_%'")" "48|47" "(094) 48 things drawn from the pack (46 new, the battery and plugs too), all found in stashes (47: car_battery too)"
+ok "$(PSQL "SELECT string_agg(DISTINCT split_part(kind, '_', 1), ',' ORDER BY split_part(kind, '_', 1)) FROM raid_loot WHERE stash = 'desk' AND kind LIKE 'computer\_%'")|$(PSQL "SELECT count(*) FROM raid_loot WHERE stash IN ('crate', 'shelf', 'toolbox', 'car') AND kind LIKE 'car\_%'") " "computer|$(PSQL "SELECT count(*) FROM raid_loot WHERE stash IN ('crate', 'shelf', 'toolbox', 'car') AND kind LIKE 'car\_%'") " "(094) computer parts in desks, car parts in crates, shelves, toolboxes and cars"
+PSQL "UPDATE players SET health = 50 WHERE id = $P; DELETE FROM inv_items WHERE inventory_id = inv_player($P) AND slot >= 0; INSERT INTO inv_items (inventory_id, slot, kind, qty) VALUES (inv_player($P), 0, 'drugs_painkillers', 2)" >/dev/null
+U=$(curl -sS -XPOST $B/api/inv/use -H "$J" -H "$A" -d '{"slot":0}')
+ok "$(PSQL "SELECT round(health) FROM players WHERE id = $P")|$(PSQL "SELECT qty FROM inv_items WHERE inventory_id = inv_player($P) AND kind = 'drugs_painkillers'")" "60|1" "(094) painkillers heal (+10) and one is used"
+
 echo "$pass passed, $fail failed"
 [ "$fail" = 0 ]
