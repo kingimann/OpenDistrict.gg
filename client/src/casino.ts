@@ -1,7 +1,8 @@
 // The casino (client/casino.html; owner, 2026-12-17: "make a casino section with blackjack for now. they can bet
 // money"), with the owner's casino art (client/art/casino: the overhead emerald table, a 52-card deck, chips) and their
 // animation pack (art/casino/anim, drawn by casinoStage.ts: the dealer, the player, the guests and the chips in motion).
-// Every casino game is here, chosen in the lobby. Blackjack, two ways:
+// You walk in on the casino floor (casinoFloor.ts, the owner's walkable-casino pack: walk round, see the others, sit
+// down at a table, get up again). Every casino game is here. Blackjack, two ways:
 // * alone (migrations 097, 098: POST /api/empire/blackjack): your own dealer, at once;
 // * at a shared table (099, POST /api/empire/bjtable; owner: "make blackjack multiplayer so players share a table"):
 //   up to five players against one dealer, one round for all, the turns in seat order. The page asks the table
@@ -15,6 +16,8 @@ import { play } from "./sound.js";
 import { Stage, chipsOf, BET, type Pos } from "./casinoStage.js";
 import { mountRoulette } from "./roulette.js";
 import { mountPrizeWheel } from "./prizewheel.js";
+import { mountFloor, type Floor } from "./casinoFloor.js";
+import { Room, loadRoomConfig, roomsAvailable, guestId } from "./room.js";
 
 type Result = "blackjack" | "win" | "push" | "lose" | "bust" | "surrender" | null;
 interface Hand { cards: string[]; bet: number; doubled: boolean; done: boolean; split: boolean; aces: boolean; result: Result; payout: number; total: number; soft: boolean }
@@ -189,30 +192,48 @@ async function main(): Promise<void> {
   await Promise.all(warm.map((p) => new Promise<void>((ok) => { const im = new Image(); im.onload = im.onerror = () => ok(); im.src = art(p); })));
 
   // ---- the page's frame: the header, then the room ----
-  let mode: "lobby" | "solo" | "table" | "roulette" | "wheel" = "lobby";
+  let mode: "floor" | "lobby" | "solo" | "table" | "roulette" | "wheel" = "floor";
   let leave: (() => void) | null = null;   // ends the current room (its loops and keys)
   const $ = (id: string): HTMLElement => document.getElementById(id)!;
   function frame(title: string, sub: string, withLeave: boolean): void {
     root.innerHTML = `<header class="cs-top"><button class="cs-back" id="cs-back" aria-label="Back">←</button>
         <h1>${esc(title)}<small>${esc(sub)}</small></h1>${withLeave ? `<button class="cs-leave" id="cs-leave">Leave table</button>` : ""}
         <div class="cs-cash"><small>Cash on you</small><b id="cs-cash">…</b></div></header>`;
-    $("cs-back").addEventListener("click", () => { if (mode === "lobby") toMap(); else { if (mode === "table") void Api.post("/api/empire/bjtable", { action: "leave" }).catch(() => {}); void lobby(); } });
+    $("cs-back").addEventListener("click", () => { if (mode === "table") void Api.post("/api/empire/bjtable", { action: "leave" }).catch(() => {}); home(); });
   }
-  addEventListener("keydown", (e) => { if (e.key === "Escape") { if (mode === "lobby") toMap(); else void lobby(); } });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && mode !== "floor") { if (mode === "table") void Api.post("/api/empire/bjtable", { action: "leave" }).catch(() => {}); home(); } });
+
+  // ---- the floor: where you walk in, and where every game puts you back (where you stood) ----
+  const meP = await Api.get<{ id: number; username: string; cash: number }>("/api/me").catch(() => null);
+  await loadRoomConfig();
+  const floorRoom = roomsAvailable() ? new Room("casino-floor", { id: meP ? `p${meP.id}` : guestId(), name: meP?.username ?? "Player" }) : null;
+  const refreshCash = (): void => { void Api.get<{ cash: number }>("/api/empire/overview").then((o) => floor.setCash(o.cash)).catch(() => {}); };
+  const floor: Floor = mountFloor({
+    name: meP?.username ?? "Player", room: floorRoom,
+    table: (id) => { if (id === "roulette") void roulette(); else void lobby("blackjack"); },
+    wheel: () => void prizeWheel(), map: toMap,
+  });
+  // a room opens over the floor (which waits, hidden), and closes back onto it
+  function enter(): void { floor.hide(); root.hidden = false; }
+  function home(): void {
+    leave?.(); leave = null; mode = "floor"; root.hidden = true; root.innerHTML = ""; root.className = "";
+    history.replaceState(null, "", location.pathname + location.search);
+    floor.show(); refreshCash();
+  }
 
   // ---- the lobby: alone, or one of the shared tables ----
-  async function lobby(): Promise<void> {
-    leave?.(); leave = null; mode = "lobby"; history.replaceState(null, "", location.pathname + location.search);
-    frame("CASINO", "OPENDISTRICT", false);
+  async function lobby(only: "" | "blackjack" = ""): Promise<void> {
+    leave?.(); leave = null; mode = "lobby"; enter(); history.replaceState(null, "", "#tables");
+    frame(only ? "BLACKJACK" : "CASINO", only ? "CHOOSE A TABLE" : "OPENDISTRICT", false);
     root.insertAdjacentHTML("beforeend", `<main class="cs-lobby" id="cs-lobby"><h2>Wheels</h2><h2>Blackjack</h2></main><footer class="cs-bar"><div class="cs-note" id="cs-lnote"></div></footer>`);
     let alive = true, first = true;
     leave = () => { alive = false; };
     const draw = (l: Lobby | null, err = ""): void => {
       $("cs-cash").textContent = l ? money(l.cash) : "…";
       const tables = l?.tables ?? [];
-      $("cs-lobby").innerHTML = `<h2>Wheels</h2>
+      $("cs-lobby").innerHTML = (only ? "" : `<h2>Wheels</h2>
         <button class="cs-pick game roulette" data-game="roulette"><b>Roulette</b><span>European single zero · $5 to $10,000 a spin</span><span>Straight up pays 35 to 1</span></button>
-        <button class="cs-pick game wheel" data-game="wheel"><b>Prize wheel</b><span>A free spin every day</span><span>Cash, XP, crates and a jackpot</span></button>
+        <button class="cs-pick game wheel" data-game="wheel"><b>Prize wheel</b><span>A free spin every day</span><span>Cash, XP, crates and a jackpot</span></button>`) + `
         <h2>Blackjack</h2>
         <button class="cs-pick solo" data-solo="1"><b>Play alone</b><span>Your own dealer · $5 to $5,000</span><span>Deal whenever you like</span></button>`
         + tables.map((t) => `<button class="cs-pick" data-table="${t.id}"${t.players.length >= t.seats ? " disabled" : ""}><b>${esc(t.name)}</b><span>${money(t.min)} to ${money(t.max)} · shared table</span>
@@ -352,7 +373,7 @@ async function main(): Promise<void> {
 
   // ---- alone at the table ----
   async function solo(): Promise<void> {
-    leave?.(); leave = null; mode = "solo"; history.replaceState(null, "", "#solo");
+    leave?.(); leave = null; mode = "solo"; enter(); history.replaceState(null, "", "#solo");
     frame("BLACKJACK", "PLAYING ALONE", false);
     const f = felt(false);
     f.stage.seat([null, null, null, null, null], true);
@@ -459,7 +480,7 @@ async function main(): Promise<void> {
 
   // ---- roulette ----
   async function roulette(): Promise<void> {
-    leave?.(); leave = null; mode = "roulette"; history.replaceState(null, "", "#roulette");
+    leave?.(); leave = null; mode = "roulette"; enter(); history.replaceState(null, "", "#roulette");
     frame("ROULETTE", "EUROPEAN · SINGLE ZERO", false);
     root.classList.add("rl");
     let stop: (() => void) | null = null, gone = false;
@@ -470,7 +491,7 @@ async function main(): Promise<void> {
 
   // ---- the daily prize wheel ----
   async function prizeWheel(): Promise<void> {
-    leave?.(); leave = null; mode = "wheel"; history.replaceState(null, "", "#wheel");
+    leave?.(); leave = null; mode = "wheel"; enter(); history.replaceState(null, "", "#wheel");
     frame("PRIZE WHEEL", "ONE FREE SPIN A DAY", false);
     let stop: (() => void) | null = null, gone = false;
     leave = () => { gone = true; stop?.(); };
@@ -482,16 +503,16 @@ async function main(): Promise<void> {
 
   // ---- a shared table ----
   async function table(id: number): Promise<void> {
-    leave?.(); leave = null; mode = "table";
+    leave?.(); leave = null; mode = "table"; enter();
     let st: TAnswer;
     try { st = await Api.post<TAnswer>("/api/empire/bjtable", { action: "join", table: id }); }
-    catch (e) { await lobby(); const n = document.getElementById("cs-lnote"); if (n) n.textContent = e instanceof Error ? e.message : String(e); return; }
+    catch (e) { await lobby("blackjack"); const n = document.getElementById("cs-lnote"); if (n) n.textContent = e instanceof Error ? e.message : String(e); return; }
     history.replaceState(null, "", `#table=${id}`);
     frame("BLACKJACK", st.table.name.toUpperCase(), true);
     const f = felt(true);
     let alive = true, busy = false, bet = 0, lastBet = 0, deadline = 0, shownRound = 0, settled = 0, tossing = 0;
     const placed = new Map<number, number>();   // what the stage shows at each seat number this round
-    $("cs-leave").addEventListener("click", () => { void Api.post("/api/empire/bjtable", { action: "leave" }).catch(() => {}); void lobby(); });
+    $("cs-leave").addEventListener("click", () => { void Api.post("/api/empire/bjtable", { action: "leave" }).catch(() => {}); home(); });
     // the seats as seen from your chair: you in the middle, the others around you in seat order
     const posOf = (seat: number): Pos => ((((2 + seat - (st.seat ?? 3)) % 5) + 5) % 5) as Pos;
     const betOf = (p: TSeat): number => (p.hands.length ? staked(p.hands) : p.bet);
@@ -627,7 +648,7 @@ async function main(): Promise<void> {
       if (busy) continue;
       busy = true;
       try { const a = await Api.post<TAnswer>("/api/empire/bjtable", { action: "state", table: id }); if (alive) await apply(a, false); }
-      catch (e) { if ((e as { status?: number }).status === 409 && alive) { busy = false; void lobby(); return; } }
+      catch (e) { if ((e as { status?: number }).status === 409 && alive) { busy = false; home(); return; } }
       finally { busy = false; drawBar(); }
     }
   }
@@ -637,7 +658,12 @@ async function main(): Promise<void> {
   else if (h === "#roulette") await roulette();
   else if (h === "#wheel") await prizeWheel();
   else if (h.startsWith("#table=")) await table(Number(h.slice(7)));
-  else void lobby();
+  else if (h === "#tables") void lobby();
+  else {
+    home();
+    // still sitting at a shared table (a reload): straight back to it
+    void Api.post<Lobby>("/api/empire/bjtable", { action: "tables" }).then((l) => { if (l.seat && mode === "floor") void table(l.seat.table); }).catch(() => {});
+  }
   done();
 }
 void main();
