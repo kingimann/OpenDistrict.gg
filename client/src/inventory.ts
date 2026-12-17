@@ -467,9 +467,10 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     const tick = (t: number): void => {
       wdRaf = 0;
       if (!wdCanvas || !wdCanvas.isConnected || root.hidden || !wdLook) return;
-      const dpr = Math.min(2, window.devicePixelRatio || 1), r = box.getBoundingClientRect();
-      const cw = Math.max(160, Math.round(r.width || 300)), ch = Math.max(220, Math.round(r.height || 420));
-      if (wdCanvas.width !== cw * dpr || wdCanvas.height !== ch * dpr) { wdCanvas.width = cw * dpr; wdCanvas.height = ch * dpr; wdCanvas.style.width = `${cw}px`; wdCanvas.style.height = `${ch}px`; }
+      // (the size is the stylesheet's, like the other preview: small, so the whole bag fits; owner: "make the character preview smaller")
+      const dpr = Math.min(2, window.devicePixelRatio || 1), r = wdCanvas.getBoundingClientRect();
+      const cw = Math.max(60, Math.round(r.width || 125)), ch = Math.max(120, Math.round(r.height || 250));
+      if (wdCanvas.width !== cw * dpr || wdCanvas.height !== ch * dpr) { wdCanvas.width = cw * dpr; wdCanvas.height = ch * dpr; }
       const ctx = wdCanvas.getContext("2d")!;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, cw, ch);
       ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.beginPath(); ctx.ellipse(cw / 2, ch * 0.93, cw * 0.17, ch * 0.025, 0, 0, Math.PI * 2); ctx.fill();
