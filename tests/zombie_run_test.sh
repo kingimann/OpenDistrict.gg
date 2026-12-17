@@ -39,7 +39,7 @@ has() { PSQL "SELECT coalesce(sum(i.qty), 0) FROM inv_items i JOIN inventories v
 
 R=$(raid '{"action":"start","mode":"waves"}')
 RID=$(echo "$R" | jq .raid)
-ok "$(echo "$R" | jq -c '[.mode, .state, (.stashes | length), (.shop | length > 5), .builds.wood]')" '["waves","on",44,true,90]' "a zombie run: 44 stashes, the truck's goods and the build prices"
+ok "$(echo "$R" | jq -c '[.mode, .state, (.stashes | length), (.shop | length > 5), .builds.wood]')" '["waves","on",84,true,90]' "a zombie run: 84 stashes, the truck's goods and the build prices"
 ok "$(PSQL "SELECT mode, round(extract(epoch FROM ends_at - started_at) / 60) FROM raids WHERE id = $RID" | tr '|' ' ')" "waves 180" "a run's limit is zombie.run_minutes"
 ok "$(raid '{"action":"start","mode":"waves"}' | jq .raid)" "$RID" "starting again answers the same run"
 K=$(raid "{\"action\":\"kill\",\"raid\":$RID,\"wave\":1}")

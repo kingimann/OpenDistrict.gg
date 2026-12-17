@@ -168,7 +168,8 @@ export async function mockRaidServer(name: string, opts: { practice?: boolean; m
     give: (n) => { cash += n; },
     start: async (): Promise<RaidStart> => {
       const kindsBySpot = ["crate", "locker", "bag", "safe", "crate", "bag", "locker", "toolbox", "toolbox", "crate", "crate", "locker", "bag", "toolbox", "safe", "crate", "bag", "locker",
-        "car", "car", "car", "car", "car", "car", "shelf", "shelf", "crate", "locker", "toolbox", "toolbox", "locker", "car", "desk", "desk", "cabinet", "safe", "desk", "locker", "crate", "bag", "crate", "crate", "shelf", "crate"];
+        "car", "car", "car", "car", "car", "car", "shelf", "shelf", "crate", "locker", "toolbox", "toolbox", "locker", "car", "desk", "desk", "cabinet", "safe", "desk", "locker", "crate", "bag", "crate", "crate", "shelf", "crate",
+        "shelf", "crate", "safe", "locker", "bag", "desk", "shelf", "crate", "cabinet", "shelf", "crate", "safe", "locker", "bag", "desk", "shelf", "crate", "safe", "shelf", "crate", "locker", "bag", "desk", "car", "shelf", "crate", "safe", "cabinet", "shelf", "crate", "locker", "bag", "desk", "safe", "shelf", "crate", "safe", "crate", "crate", "crate"];
       const stashes = kindsBySpot.map((kind, i) => {
         const id = nextId++, b: Box = { id, label: kind[0]!.toUpperCase() + kind.slice(1), kind: "raid", items: roll(kind, 2 + Math.floor(Math.random() * 3)), cols: 6, rows: 2 };
         boxes.set(id, b);

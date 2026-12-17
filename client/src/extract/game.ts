@@ -354,7 +354,9 @@ interface Door { x: number; y: number; to: [number, number]; label: string }
 // a place's stash spots in the server's order: its own where the blueprint puts them (the hidden one too), every
 // other one far away (never reached, never drawn)
 const SPOT_KIND: string[] = ["crate", "locker", "bag", "safe", "crate", "bag", "locker", "toolbox", "toolbox", "crate", "crate", "locker", "bag", "toolbox", "safe", "crate", "bag", "locker",
-  "car", "car", "car", "car", "car", "car", "shelf", "shelf", "crate", "locker", "toolbox", "toolbox", "locker", "car", "desk", "desk", "cabinet", "safe", "desk", "locker", "crate", "bag", "crate", "crate", "shelf", "crate"];
+  "car", "car", "car", "car", "car", "car", "shelf", "shelf", "crate", "locker", "toolbox", "toolbox", "locker", "car", "desk", "desk", "cabinet", "safe", "desk", "locker", "crate", "bag", "crate", "crate", "shelf", "crate",
+  // (093: 45 to 84, so every building of a raided neighbourhood has its own things to search)
+  "shelf", "crate", "safe", "locker", "bag", "desk", "shelf", "crate", "cabinet", "shelf", "crate", "safe", "locker", "bag", "desk", "shelf", "crate", "safe", "shelf", "crate", "locker", "bag", "desk", "car", "shelf", "crate", "safe", "cabinet", "shelf", "crate", "locker", "bag", "desk", "safe", "shelf", "crate", "safe", "crate", "crate", "crate"];
 function placeSpots(): Array<[number, number, StashKind, string, { x: number; y: number; w: number; d: number }?]> {
   const b = blueprintOf(PLACE.kind), at = new Map<number, [number, number]>();
   for (const [n, x, y] of b.spots) at.set(n, [PX0 + x, PY0 + y]);
@@ -529,9 +531,10 @@ function buildPlace(objs: Obj[], add: (x: number, y: number, w: number, d: numbe
 // the camera, the far blocks) or "n" (the near blocks, seen from behind), the blueprint inside or ""]
 const D_BUILD: Array<[string, number, number, number, number, number, "s" | "n", string]> = [
   ["city.diner", 6, 4, 6, 5.5, 15.6, "s", "food"], ["city.bank", 8, 5, 8, 13.6, 15.1, "s", "bank"],
-  ["city.pawn_shop", 5, 4, 6, 29.6, 15.6, "s", ""], ["city.clinic", 6, 5, 8, 36.6, 15.1, "s", "hospital"],
-  ["district.shop-rear", 6, 4, 6, 5.5, 28.4, "n", ""], ["district.supermarket-rear", 10, 6, 8, 13.2, 29.4, "n", ""],
-  ["district.garage-rear", 5, 4, 5, 29.4, 28.4, "n", "garage"], ["district.apartment-rear", 7, 5, 10, 37, 28.9, "n", ""],
+  ["city.pawn_shop", 5, 4, 6, 29.6, 15.6, "s", "pawn"], ["city.clinic", 6, 5, 8, 36.6, 15.1, "s", "hospital"],
+  // (the near block: sharp front-facing pictures, their doors on the side you see; owner: "make sure nothing is blurry")
+  ["city.house", 6, 5, 6, 4.9, 28.9, "s", "black"], ["city.supermarket", 10, 6, 8, 13.2, 29.4, "s", "shop"],
+  ["city.laundromat", 5, 4, 5, 29.4, 28.4, "s", "shop"], ["city.brick_flats", 7, 5, 10, 37, 28.9, "s", "office"],
 ];
 function buildDistrict(objs: Obj[], add: (x: number, y: number, w: number, d: number, kind: Kind, extra?: Partial<Obj>) => void, seed: number): { objs: Obj[]; stashes: Stash[]; zones: Zone[]; spawn: [number, number]; decor: Decor[]; doors: Door[] } {
   const r0 = rng(districtSeed()), doors: Door[] = [];
@@ -552,12 +555,13 @@ function buildDistrict(objs: Obj[], add: (x: number, y: number, w: number, d: nu
   // buildings; the four you can walk into get a door on the street side and an inside off to the east
   SCENE.rooms = []; SCENE.guards = [];
   let ri = 0;
-  // (fewer buildings to walk into in a common zone: which ones, by the zone)
-  const enter = D_BUILD.filter((q) => q[7]).map((q) => q[0]).sort((a, b) => ((districtSeed() ^ a.length * 2654435761) >>> 0) % 7 - ((districtSeed() ^ b.length * 2654435761) >>> 0) % 7).slice(0, dTier().inside);
+  // (every building can be walked into and searched: owner, "in the raids majority of the buildings i cant loot")
+  const enter = D_BUILD.filter((q) => q[7]).map((q) => q[0]);
   for (const [id, w, d, h, cx, cy, front, inside] of D_BUILD) {
     put(id, cx, cy, w, d, h, { fade: true });
     if (!inside || !enter.includes(id)) continue;
-    const bp = blueprintOf(inside), rx = 62, ry = 2 + ri * 14, outside: [number, number] = [cx, front === "s" ? cy + d / 2 + 0.55 : cy - d / 2 - 0.55];
+    const bp = blueprintOf(inside), rx = 62 + (ri % 2) * 20, ry = 2 + Math.floor(ri / 2) * 14,   // (the insides: two columns, off to the east)
+      outside: [number, number] = [cx, front === "s" ? cy + d / 2 + 0.55 : cy - d / 2 - 0.55];
     const rm: Room = { name: id.replace(/^city\.|^district\.|-rear$/g, "").replace(/_/g, " "), x: rx, y: ry, w: bp.w, d: bp.d, floor: bp.floor, wall: "#5b6472", outside,
       inside: [bp.door, bp.d - 1.2], exit: [bp.door, bp.d - 0.4], lights: [[bp.w / 2, bp.d / 2]], things: [], spots: [] };
     SCENE.rooms.push(rm);
@@ -2314,10 +2318,14 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   };
 
   // back to front: a is behind b when its footprint ends before b's starts along x or along y (ties by the middle)
-  interface Drawn { x0: number; y0: number; x1: number; y1: number; draw: () => void; tall?: boolean; h?: number }
+  interface Drawn { x0: number; y0: number; x1: number; y1: number; draw: () => void; tall?: boolean; h?: number; key?: object }
   // how tall each kind stands (tiles): what can hide you
   const HEIGHT: Partial<Record<Kind, number>> = { kiosk: 1.8, iwall: 2.6, rack: 2.2, bench: 0.9, desk: 0.8, cabinet: 1.4, plant: 1.2, warehouse: 3.2, office: 4.6, container: 1.3, tank: 2.8, boxcar: 1.9, shed: 2.3, wall: 1.6, fence: 2, forklift: 1.7, lamp: 3.4, car: 1.1, crates: 1.2, skip: 0.9, dock: 0.9, generator: 1, drums: 0.9, tyres: 0.9, barrel: 0.9, pallet: 0.75 };
   // whether a thing's picture (its footprint raised to its height) covers a screen rectangle
+  // fading what is in front of you: how far round you to keep clear (tiles across, in front), how faint, how quick
+  const SEE = { side: 1.3, front: 0.9, alpha: 0.22, speed: 7 };
+  const seeFade = new Map<object, number>();
+  let seeAt = 0;
   function overlapsScreen(i: Drawn, sx0: number, sy0: number, sx1: number, sy1: number): boolean {
     const h = i.h ?? 0;
     const pts = [P(i.x0, i.y0, 0), P(i.x1, i.y0, 0), P(i.x0, i.y1, 0), P(i.x1, i.y1, 0), P(i.x0, i.y0, h), P(i.x1, i.y0, h), P(i.x0, i.y1, h), P(i.x1, i.y1, h)];
@@ -2493,7 +2501,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     for (const o of objs) if (o.w > 0.01 && o.d > 0.01 && near(o.x + o.w / 2, o.y + o.d / 2, Math.max(o.w, o.d))) {
       if (o.col === "water") continue;
     const h = o.prop ? o.ph ?? RS[o.prop]![2] : (HEIGHT[o.kind] ?? 1) * (o.tall ? 2 : 1);
-      items.push({ x0: o.x, y0: o.y, x1: o.x + o.w, y1: o.y + o.d, draw: () => drawObj(o, now), tall: h >= 1.25 && o.kind !== "lamp" && !o.fade, h });
+      items.push({ x0: o.x, y0: o.y, x1: o.x + o.w, y1: o.y + o.d, draw: () => drawObj(o, now), tall: h >= 1.25 && o.kind !== "lamp" && !(o.fade && (o.ph ?? 0) <= 3), h, key: o });
     }
     for (const s of stashes) if (near(s.x, s.y) && s.kind !== "car" && !(s.secret && !s.found)) { const b = stashBox(s), art = stashArt(s.kind, s.id), sh = art ? artSize(art)[2] : 0.6; items.push({ x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.d, draw: () => drawStash(s, now), tall: sh >= 1.25, h: sh }); }
     for (const bd of builds) if (near(bd.x, bd.y)) items.push({ x0: bd.x, y0: bd.y, x1: bd.x + bd.w, y1: bd.y + bd.d, draw: () => drawBuild(bd, now), tall: bd.solid, h: bd.solid ? 1.1 : 0.2 });
@@ -2503,7 +2511,23 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     for (const pr of peers.values()) if (near(pr.x, pr.y)) items.push({ x0: pr.x - 0.2, y0: pr.y - 0.2, x1: pr.x + 0.2, y1: pr.y + 0.2, draw: () => drawPeer(pr, now) });
     if (npc && npc.state >= 0) items.push({ x0: npc.x - 0.2, y0: npc.y - 0.2, x1: npc.x + 0.2, y1: npc.y + 0.2, draw: () => drawNpc(now) });
     const sorted = order(items);
-    for (const i of sorted) i.draw();
+    // what stands in front of you fades (owner: "improve the layering and what the character can see, hide building and
+    // stuff so player can navigate map better"): anything tall drawn after you whose picture covers the space around
+    // you (your figure and a margin each side and in front) eases down to SEE.alpha, and back up when you move on
+    const [vpx, vpy] = P(me.x, me.y), vh = TW * 0.56 * 1.95, meAt = sorted.indexOf(meItem);
+    const win: [number, number, number, number] = [vpx - TW * SEE.side, vpy - vh * 1.15, vpx + TW * SEE.side, vpy + TW * SEE.front];
+    const seeStep = Math.min(1, (now - (seeAt || now)) / 1000 * SEE.speed); seeAt = now;
+    sorted.forEach((i, n) => {
+      if (!i.key) return;
+      const hides = n > meAt && !!i.tall && overlapsScreen(i, win[0], win[1], win[2], win[3]);
+      const a0 = seeFade.get(i.key) ?? 1, a = a0 + ((hides ? SEE.alpha : 1) - a0) * seeStep;
+      if (Math.abs(a - 1) < 0.01) seeFade.delete(i.key); else seeFade.set(i.key, a);
+    });
+    for (const i of sorted) {
+      const a = i.key ? seeFade.get(i.key) : undefined;
+      if (a === undefined) { i.draw(); continue; }
+      ctx.save(); ctx.globalAlpha *= a; i.draw(); ctx.restore();
+    }
     // hidden behind something tall drawn after you: your outline shows through
     const after = sorted.slice(sorted.indexOf(meItem) + 1);
     const [mpx, mpy] = P(me.x, me.y), mh = TW * 0.56 * 1.95;
@@ -2594,7 +2618,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       // a roof you walk under (the canopy) fades while you, or anyone near you, are under or behind it
       // (a building fades the same way when you are behind it: further, the taller it is)
       const reach = (o.ph ?? 0) > 3 ? (o.ph ?? 0) * 0.75 : 1.2;
-      const under = o.fade && [me, ...peers.values()].some((q) => q.x > o.x - reach && q.x < x1 + 0.3 && q.y > o.y - reach * 1.3 && q.y < y1 + 0.3);
+      const under = o.fade && (o.ph ?? 0) <= 3 && [me, ...peers.values()].some((q) => q.x > o.x - reach && q.x < x1 + 0.3 && q.y > o.y - reach * 1.3 && q.y < y1 + 0.3);
       if (!drawObject(ctx, o.prop.includes(".") ? o.prop : `props.rs_${o.prop}`, o.x + o.w / 2, o.y + o.d / 2, { TW, TH: TW / 2, ZH: TW * 0.56 }, under ? { alpha: 0.32 } : {})) T("#6d7378", Math.min(1, o.ph ?? RS[o.prop]![2]));
       return;
     }
