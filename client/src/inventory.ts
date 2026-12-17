@@ -218,6 +218,9 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     return el;
   };
   const bar = made("hotbar", "Hotbar: 1-9 to pick, again to use");
+  // health, food, water and energy: their own panel on the left (owner: "seperate health, hunger, thirst and energy UI
+  // from inventory hot bar, put it on the left hand side")
+  const vitals = made("vitals", "Health, food, water and energy");
   const root = made("inv", "Inventory", "dialog");
   let picked = 0;
   try {
@@ -278,7 +281,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
   let nameTimer = 0;
   function renderBar(): void {
     if (!view) {
-      bar.hidden = true;
+      bar.hidden = true; vitals.hidden = true;
       return;
     }
     const me = view.me, n = barSize(), energy = Math.max(0, Math.min(100, view.energy ?? 100));
@@ -287,11 +290,12 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     const vit = (view as unknown as { vitals?: { health: number; hunger: number; thirst: number; healing?: boolean } }).vitals;
     const meter = (k: string, label: string, v: number, note: string): string => `<div class="hb-vital ${k}${v < 25 ? " low" : ""}" title="${label} ${v} of 100${note}">
         ${VITAL_ICON[k]}<span class="bar"><i style="width:${Math.max(0, Math.min(100, v))}%"></i></span><b>${Math.round(v)}</b></div>`;
-    bar.innerHTML = `<div class="hb-name" id="hb-name"></div>
-      <div class="hb-vitals">${vit ? meter("health", "Health", vit.health, vit.health < 100 ? (vit.healing ? ": healing" : ": eat and drink to heal") : "")
+    vitals.innerHTML = `${vit ? meter("health", "Health", vit.health, vit.health < 100 ? (vit.healing ? ": healing" : ": eat and drink to heal") : "")
         + meter("hunger", "Food", vit.hunger, vit.hunger < 25 ? ": hungry, eat something" : "")
         + meter("thirst", "Water", vit.thirst, vit.thirst < 25 ? ": thirsty, drink something" : "") : ""}
-        ${meter("energy", "Energy", energy, slow ? `: tired, walking at ${Math.round((view.energySpeed ?? 1) * 100)}%` : "")}</div>
+        ${meter("energy", "Energy", energy, slow ? `: tired, walking at ${Math.round((view.energySpeed ?? 1) * 100)}%` : "")}`;
+    vitals.hidden = false;
+    bar.innerHTML = `<div class="hb-name" id="hb-name"></div>
       <div class="hb-slots">${gridHtml(me, barOf(me), true)}</div>`;
     bar.dataset.energy = String(energy);
     bar.hidden = false;
@@ -402,7 +406,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
               ${styling ? styleHtml() : ""}</figure>
             <div class="eqs">${EQUIP.slice(3).map(([s, , l]) => cell(me, s, l)).join("")}</div></div>
           <div class="inv-bag"><div class="inv-secs">${me.sections.map((q) => `<div class="inv-sec${q.equip ? "" : " pockets"}"><h5>${esc(q.label)}<small>${q.cols}×${q.rows}</small></h5>${gridHtml(me, q)}</div>`).join("")}</div>
-          <p class="inv-tip">${matchMedia("(pointer: coarse)").matches ? "Hold, then drag to move · hold still for more (turn, split, drop)" : "Drag to move · <kbd>R</kbd> while dragging turns it · right-click for more"}</p>
+          <p class="inv-tip">${matchMedia("(pointer: coarse)").matches ? "Hold, then drag to move · hold still for more (turn, split, drop)" : "Drag to move · <kbd>Shift</kbd>-click to send it across · hover and press <kbd>1</kbd>-<kbd>9</kbd> for the hotbar, <kbd>Q</kbd> to drop · <kbd>R</kbd> while dragging turns it · right-click for more"}</p>
           <div class="inv-drop" data-drop="ground">Drop here to leave it on the ground</div>
           <p class="inv-line" id="inv-line">${esc(view.line ?? "")}</p></div></section>`;
     if (other) {
@@ -511,6 +515,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
       render();
       if (r.line) deps.toast(r.line, "good");
     } catch (err) {
+      if (path === "/api/inv/move") await resync();   // (it was shown moved already)
       const line = document.getElementById("inv-line");
       if (line) line.textContent = deps.message(err);
     }
@@ -524,11 +529,33 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     if (!src) return;
     // off a store's shelf one at a time (each is paid for); otherwise the whole stack, or half of it
     const qty = n ?? (invOf(fromInv)?.kind === "shop" ? 1 : !all && half && src.qty > 1 ? Math.ceil(src.qty / 2) : src.qty);
+    optimistic(fromInv, fromSlot, toInv, toSlot, qty, rot);
     void send("/api/inv/move", { from: { inv: fromInv === "me" ? "me" : Number(fromInv), slot: fromSlot },
       to: { inv: toInv === "me" ? "me" : Number(toInv), slot: toSlot }, qty, ...(rot === undefined || rot === src.rot ? {} : { rot }) });
   }
 
-  // Double-click: across to the other side (or on/off when it can be worn)
+  // The move shown at once, before the server answers (its answer then replaces the view; a refusal puts it back):
+  // between your own cells, to a worn place and to and from a container, never off a store's shelf (that is a buy)
+  function optimistic(fromInv: string, fromSlot: number, toInv: string, toSlot: number, qty: number, rot?: boolean): void {
+    if (!view) return;
+    const from = invOf(fromInv), to = invOf(toInv);
+    if (!from || !to || from.kind === "shop" || to.kind === "shop") return;
+    const src = from.items.find((i) => i.slot === fromSlot);
+    if (!src || qty <= 0) return;
+    const there = to.items.find((i) => i.slot === toSlot && !(to === from && i.slot === fromSlot));
+    if (there && (there.kind !== src.kind)) return;   // (a swap or a refusal: let the server say)
+    const moved = { ...src, slot: toSlot, qty, ...(rot === undefined ? {} : { rot }) };
+    if (rot !== undefined && rot !== src.rot) { moved.w = src.h; moved.h = src.w; }
+    if (qty >= src.qty) from.items = from.items.filter((i) => i !== src); else src.qty -= qty;
+    if (there) there.qty += qty; else to.items = [...to.items, moved];
+    render();
+  }
+  // a refused move: back to what the server has
+  async function resync(): Promise<void> {
+    try { view = await deps.post<InvView>(view?.other ? "/api/inv/open" : "/api/inv/me", view?.other ? { inv: view.other.id } : {}); render(); } catch { /* the next answer fixes it */ }
+  }
+
+  // Double-click or Shift-click: across to the other side (or on/off when it can be worn)
   function quick(fromInv: string, fromSlot: number): void {
     if (!view) return;
     const src = invOf(fromInv)?.items.find((i) => i.slot === fromSlot);
@@ -593,6 +620,8 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     }
     const key = `${thing.dataset.inv}/${thing.dataset.slot}`;
     const now = performance.now();
+    // Shift-click (as in Minecraft): straight across, onto you, or into the other side, without dragging
+    if (e.shiftKey && host === root) { quick(thing.dataset.inv!, Number(thing.dataset.slot)); return; }
     if (host === root && now - lastTap.at < 350 && lastTap.key === key) {
       lastTap = { at: 0, key: "" };
       quick(thing.dataset.inv!, Number(thing.dataset.slot));
@@ -607,12 +636,12 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     drag = { inv: thing.dataset.inv!, slot: Number(thing.dataset.slot), el: thing, ghost: null, x: e.clientX, y: e.clientY, id: e.pointerId, timer: 0,
       armed: e.pointerType === "mouse", w, h, rot: thing.dataset.rot === "1", gx, gy, target: null, sx: e.clientX, sy: e.clientY, touch: e.pointerType !== "mouse" };
     // touch: hold a moment before it lifts (so a quick swipe is not a drag); held still longer, the menu opens
-    if (!drag.armed) drag.timer = window.setTimeout(() => { if (drag) { drag.armed = true; barTap = null; lift(drag.x, drag.y); } }, 180);
+    if (!drag.armed) drag.timer = window.setTimeout(() => { if (drag) { drag.armed = true; barTap = null; lift(drag.x, drag.y); } }, 130);
     host.setPointerCapture(e.pointerId);
   };
   root.addEventListener("pointerdown", down(root));
   bar.addEventListener("pointerdown", down(bar));
-  const CELL = 52;
+  let CELL = 52;   // (the ghost's cell: the grid's own, measured when it lifts)
   function sizeGhost(): void {
     if (!drag?.ghost) return;
     drag.ghost.style.width = `${drag.w * CELL}px`;
@@ -624,6 +653,8 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     const g = drag.el.cloneNode(true) as HTMLElement;
     g.className = "ghost-thing" + (drag.el.classList.contains("money") ? " money" : "");
     g.removeAttribute("style");
+    const cell = root.querySelector<HTMLElement>(".grid.g[data-inv='me'] .slot");
+    if (cell) CELL = cell.getBoundingClientRect().width || CELL;
     document.body.appendChild(g);
     drag.ghost = g;
     drag.el.classList.add("lifted");
@@ -667,25 +698,29 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     const ok = c0 >= 0 && r0 >= 0 && fitsAt(to, top, drag.w, drag.h, whole && toKey === drag.inv ? drag.slot : null);
     return { target: { inv: toKey, slot: top, ok }, foot: { grid, c, r, w: Math.min(drag.w, cols - c), h: Math.min(drag.h, rows - r) }, over: null };
   }
-  function place(x: number, y: number): void {
+  // The ghost follows the pointer by transform, once a frame; where it would land is worked out again only when the
+  // pointer is over a different cell (the old way rebuilt the footprint on every mouse event, which stuttered)
+  let dragRaf = 0, lastAim = "", footEl: HTMLElement | null = null, overEl: HTMLElement | null = null;
+  function place(x: number, y: number, force = false): void {
     if (!drag?.ghost) return;
-    drag.ghost.style.left = `${x - (drag.gx + 0.5) * CELL}px`;
-    drag.ghost.style.top = `${y - (drag.gy + 0.5) * CELL}px`;
-    document.querySelectorAll(".over").forEach((n) => n.classList.remove("over"));
-    document.querySelectorAll(".foot").forEach((n) => n.remove());
+    drag.ghost.style.transform = `translate3d(${x - (drag.gx + 0.5) * CELL}px, ${y - (drag.gy + 0.5) * CELL}px, 0) scale(1.06)`;
     drag.ghost.hidden = true;
-    const a = aim(x, y);
+    const under = document.elementFromPoint(x, y) as HTMLElement | null;
     drag.ghost.hidden = false;
+    const cellKey = `${Math.floor(x / (CELL / 2))},${Math.floor(y / (CELL / 2))},${drag.w}x${drag.h},${under?.closest(".slot, .thing, .inv-drop")?.getAttribute("data-slot") ?? "-"}`;
+    if (!force && cellKey === lastAim) return;
+    lastAim = cellKey;
+    const a = aim(x, y);
     drag.target = a.target;
-    a.over?.classList.add("over");
+    if (overEl !== a.over) { overEl?.classList.remove("over"); overEl = a.over; overEl?.classList.add("over"); }
     if (a.foot) {
       // the cells it would cover, over what is there: green if it fits, red if not
-      const f = document.createElement("div");
-      f.className = `foot ${a.target?.ok ? "fit" : "nofit"}`;
-      f.style.gridColumn = `${a.foot.c + 1} / span ${a.foot.w}`;
-      f.style.gridRow = `${a.foot.r + 1} / span ${a.foot.h}`;
-      a.foot.grid.appendChild(f);
-    }
+      if (!footEl) footEl = document.createElement("div");
+      footEl.className = `foot ${a.target?.ok ? "fit" : "nofit"}`;
+      footEl.style.gridColumn = `${a.foot.c + 1} / span ${a.foot.w}`;
+      footEl.style.gridRow = `${a.foot.r + 1} / span ${a.foot.h}`;
+      if (footEl.parentElement !== a.foot.grid) a.foot.grid.appendChild(footEl);
+    } else footEl?.remove();
   }
   const moveTo = (e: PointerEvent): void => {
     if (!drag || e.pointerId !== drag.id) return;
@@ -702,15 +737,17 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     }
     drag.x = e.clientX;
     drag.y = e.clientY;
-    place(e.clientX, e.clientY);
+    if (!dragRaf) dragRaf = requestAnimationFrame(() => { dragRaf = 0; if (drag) place(drag.x, drag.y); });
   };
   root.addEventListener("pointermove", moveTo);
   bar.addEventListener("pointermove", moveTo);
   function end(): void {
     if (!drag) return;
     window.clearTimeout(drag.timer);
+    if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
     drag.ghost?.remove();
     drag.el.classList.remove("lifted");
+    overEl?.classList.remove("over"); overEl = null; footEl?.remove(); lastAim = "";
     document.querySelectorAll(".over").forEach((n) => n.classList.remove("over"));
     document.querySelectorAll(".foot").forEach((n) => n.remove());
     drag = null;
@@ -722,7 +759,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     [drag.gx, drag.gy] = [Math.min(drag.gy, drag.w - 1), Math.min(drag.gx, drag.h - 1)];
     drag.rot = !drag.rot;
     sizeGhost();
-    place(drag.x, drag.y);
+    place(drag.x, drag.y, true);
   }
 
   // ---- the right-click menu: split a stack, turn, use or wear, drop
@@ -885,8 +922,38 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     const s = (e.target as HTMLElement).closest<HTMLSelectElement>("select[data-look]");
     if (s) setLook({ ...current(), [s.dataset.look!]: Number(s.value) });
   });
+  // what the pointer is over in the open inventory (for the keys below)
+  let hovered: HTMLElement | null = null;
+  root.addEventListener("pointerover", (e) => { hovered = (e.target as HTMLElement).closest<HTMLElement>(".thing[data-inv]"); });
+  root.addEventListener("pointerleave", () => { hovered = null; });
+  // Quick grabs over a thing, as in Minecraft: 1-9 put it in that hotbar cell (the pockets' first row), Q drops one,
+  // Ctrl+Q the whole stack
+  function hoverKey(e: KeyboardEvent): boolean {
+    if (root.hidden || !view || !hovered?.isConnected || drag?.ghost || e.metaKey || e.altKey) return false;
+    const inv = hovered.dataset.inv!, slot = Number(hovered.dataset.slot), it = invOf(inv)?.items.find((i) => i.slot === slot);
+    if (!it) return false;
+    if (/^[1-9]$/.test(e.key) && !e.ctrlKey) {
+      const i = Number(e.key) - 1, row = barOf(view.me);
+      if (i >= row.cols) return false;
+      const at = row.offset + i;
+      if (inv === "me" && slot === at) return true;
+      if (!fitsAt(view.me, at, it.w, it.h, inv === "me" ? slot : null)) {
+        const same = view.me.items.find((x) => x.slot === at && x.kind === it.kind);
+        if (!same) { const line = document.getElementById("inv-line"); if (line) line.textContent = `Hotbar ${i + 1} is taken.`; return true; }
+      }
+      if (invOf(inv)?.kind === "shop") void send("/api/inv/move", { from: { inv: Number(inv), slot }, to: { inv: "me", slot: at }, qty: 1 });
+      else move(inv, slot, "me", at, true);
+      return true;
+    }
+    if ((e.key === "q" || e.key === "Q") && inv === "me") {
+      void send("/api/inv/drop", { slot, qty: e.ctrlKey ? it.qty : 1 });
+      return true;
+    }
+    return false;
+  }
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && menu) { menuClose(); return; }
+    if (!(e.target as HTMLElement | null)?.closest?.("input, textarea, select") && hoverKey(e)) { e.preventDefault(); e.stopPropagation(); return; }
     if (e.key === "Escape" && !root.hidden) close();
     if ((e.key === "r" || e.key === "R") && drag?.ghost) {
       e.preventDefault();
@@ -944,7 +1011,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
   }, 60000);
   function hide(): void {
     view = null;
-    bar.hidden = true;
+    bar.hidden = true; vitals.hidden = true;
     close();
   }
   return { open, close, peek, hide, shown: () => !root.hidden };

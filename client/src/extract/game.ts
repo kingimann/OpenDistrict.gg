@@ -3842,7 +3842,7 @@ function injectStyles(): void {
   .xr-kick { right: 94px; bottom: 100px; width: 48px; height: 48px; font-size: 20px; }
   .xr-swap { right: 88px; bottom: 166px; width: 40px; height: 40px; font-size: 18px; }
   body:has(.xr) #hotbar { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
-  body:has(.xr) #hotbar .hb-vitals { display: none; }
+  body:has(.xr) #vitals { display: none; }
   body:has(.xr) #hotbar .slot { width: 40px; height: 40px; }
 }
 .xr-over { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(4,6,9,.6); z-index: 4; }

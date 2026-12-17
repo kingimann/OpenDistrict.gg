@@ -241,7 +241,7 @@ function injectStyles(): void {
 #gm[hidden] { display: none; }
 body:has(#gm:not([hidden])) #hotbar { z-index: 31; }   /* the bar stays usable over the menu: drag between it and the inventory */
 #gm .gm-shade { position: absolute; inset: 0; background: rgba(6, 7, 9, 0.66); animation: gmFade .16s ease-out; }
-#gm .gm-win { position: absolute; left: 50%; top: 72px; bottom: 104px; transform: translateX(-50%); width: min(1240px, calc(100vw - 48px));
+#gm .gm-win { position: absolute; left: 50%; top: 56px; bottom: 96px; transform: translateX(-50%); width: min(1400px, calc(100vw - 32px));
   display: grid; grid-template-columns: 232px minmax(0, 1fr); border-radius: var(--r3); overflow: hidden;
   background: linear-gradient(180deg, rgba(24, 26, 32, .985), rgba(16, 18, 22, .985)); border: 1px solid #3a3226;
   box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 30px 80px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.04); animation: gmIn .18s ease-out; }
@@ -288,11 +288,12 @@ body:has(#gm:not([hidden])) #hotbar { z-index: 31; }   /* the bar stays usable o
 #gm #inv #inv-close { display: none; }   /* the menu has its own close */
 /* in the menu the character and the bag sit side by side, so both fit on a laptop screen without scrolling */
 @media (min-width: 1000px) {
-  #gm #inv .inv-body:not(.two) .inv-me { display: grid; grid-template-columns: minmax(380px, 1.15fr) minmax(260px, 1fr); gap: 22px; align-items: start; }
+  #gm #inv .inv-body:not(.two) .inv-me { display: grid; grid-template-columns: auto minmax(260px, 1fr); gap: 22px; align-items: start; }
+  #gm #inv .inv-body:not(.two) .doll-wrap { grid-template-columns: 76px 190px 76px; }
   #gm #inv .inv-body:not(.two) .inv-me .doll-wrap { margin-bottom: 0; }
   #gm #inv .inv-body:not(.two) .inv-me .grid { align-content: start; }
-  #gm #inv .kian-canvas { height: min(250px, 30vh); }   /* (owner: "make the character preview smaller") */
-  #gm #inv .inv-body.two .kian-canvas { height: min(200px, 26vh); min-height: 140px; }
+  #gm #inv .kian-canvas { height: min(190px, 24vh); }   /* (owner: "make the character preview smaller") */
+  #gm #inv .inv-body.two .kian-canvas { height: min(160px, 22vh); min-height: 120px; }
 }
 #gm #training .tr-head { padding: 14px 26px; }
 #gm #training .tr-head [data-close] { display: none; }
@@ -339,7 +340,7 @@ body:has(#gm:not([hidden]):not([data-section=inventory])) #hotbar { display: non
   body:has(#gm:not([hidden])[data-section=inventory]) #hotbar { display: none; }
   #gm[data-section=inventory] .gm-content { padding-bottom: 16px; }
   /* a smaller figure, so the pockets and what you wear show without scrolling */
-  #gm #inv .kian-canvas { height: min(240px, 30vh); }
+  #gm #inv .kian-canvas { height: min(190px, 24vh); }
   #gm #inv .doll { min-height: 0; padding-top: 6px; }
   #gm #inv .doll-wrap .eqs .slot { min-height: 0; }
 }

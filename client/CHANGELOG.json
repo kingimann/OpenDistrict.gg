@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.52",
+    "date": "2026-12-17",
+    "title": "A bigger, smoother inventory",
+    "notes": [
+      "The inventory window is bigger with bigger cells, and the character preview is smaller and narrower.",
+      "Dragging is smoother: what you drag follows the mouse every frame and lands at once, without waiting for the server.",
+      "Quick grabs: Shift-click sends a thing across (into a container, or onto you); hover over a thing and press 1-9 to put it in that hotbar cell; Q drops one, Ctrl+Q the whole stack.",
+      "Health, food, water and energy now have their own panel on the left of the screen instead of sitting on the hotbar.",
+      "You can open your inventory in the casino (I or the bag button)."
+    ]
+  },
+  {
     "version": "0.51",
     "date": "2026-12-17",
     "title": "A small character preview in every inventory",
