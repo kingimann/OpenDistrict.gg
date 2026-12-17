@@ -861,3 +861,14 @@ html body #game.errand { background: rgba(10, 14, 20, 0.8); -webkit-backdrop-fil
   filter: drop-shadow(0 2px 2px rgba(0,0,0,.45)); }
 #inv .thing.big .it-img { width: 82%; height: 82%; max-width: 120px; max-height: 120px; }
 #hotbar .thing .it-img { width: 68%; height: 68%; }
+
+/* the loading cover over a long jump on the map (app.ts coverMap) */
+#mapcover { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: radial-gradient(120% 90% at 50% 40%, #121a24, #07090c 75%);
+  transition: opacity .45s ease; }
+#mapcover.gone { opacity: 0; pointer-events: none; }
+#mapcover[hidden] { display: none; }
+#mapcover .mc-box { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 360px; padding: 0 20px; text-align: center; }
+#mapcover .mc-spin { width: 46px; height: 46px; border-radius: 50%; border: 3px solid rgba(79, 209, 197, .18); border-top-color: #4fd1c5; animation: mc-spin .9s linear infinite; }
+#mapcover .mc-text { font-size: 17px; color: #eef3f8; letter-spacing: .02em; }
+#mapcover .mc-tip { font-size: 13px; color: #9fb0c2; line-height: 1.5; min-height: 2.6em; }
+@keyframes mc-spin { to { transform: rotate(360deg); } }
