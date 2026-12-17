@@ -9,6 +9,7 @@ import { TILE, boundsOf, inRing, latToY, lonToX, project, tileBox, xToLon, yToLa
 import { STREET_Z, Street, drawPerson, isVehicle, type Person, type TileInfo } from "./street.js";
 import { drawCluster, drawPlace } from "./places.js";
 import { RasterCache } from "./rastercache.js";
+import { PLAY_AREA, inPlay } from "./playarea.js";
 import { dir8, sideOfRow, pose, type Sprites } from "./kian.js";
 
 // A place on the map (server migration 029), in world units.
@@ -67,7 +68,7 @@ interface QueuedTile {
   detail: number;
 }
 
-const MAX_IN_FLIGHT = 4;
+const MAX_IN_FLIGHT = 8;   // (blocks come from a slow-ish database call each: more at once fills the view sooner)
 // ?routes=1: draw everyone's planned route over the street (to watch how they move)
 const ROUTES = typeof location !== "undefined" && new URLSearchParams(location.search).get("routes") === "1";
 // building kinds that bring people out (street life)
@@ -715,7 +716,15 @@ export class GameMap {
     }
     if (mine.length === 0) return;
     try {
-      const block = await getBlock<MapBlock>(layer, z, bx, by, detail, performance.now() < this.freshUntil);
+      // (a block kept in the browser shows at once; a newer copy, when it comes, is drawn over it)
+      const block = await getBlock<MapBlock>(layer, z, bx, by, detail, performance.now() < this.freshUntil, (fresh) => {
+        for (const bt of fresh.tiles) {
+          const t = this.tiles.get(`${layer}/${bt.t}`);
+          if (t && t.state === "ready") this.fill(t, bt.d, bt.box as [number, number, number, number]);
+        }
+        this.buildingsVersion++;
+        this.dirty = true;
+      });
       for (const bt of block.tiles) {
         const t = this.tiles.get(`${layer}/${bt.t}`);
         if (!t || t.state !== "loading" || !mine.includes(t)) continue;
@@ -906,11 +915,47 @@ export class GameMap {
       ctx.stroke();
     }
     this.drawLoading();
+    this.drawLocked();
     this.drawRaidZones();
     this.drawPlaces();
     this.drawJourney();
     this.moveLabelsOffMarker();
     if (more) this.dirty = true;   // bitmaps still to draw (a new zoom, new data): a few more each frame
+  }
+
+  // Outside the open area (playarea.ts: Ontario) the map is greyed out, behind a glowing border; looking at a locked
+  // place says so (owner: "make canada the only playable country and focus on ontario. lock everywhere else").
+  private playPts: Float64Array | null = null;
+  private drawLocked(): void {
+    const ctx = this.ctx;
+    if (!this.playPts) {
+      const r = PLAY_AREA.ring, a = new Float64Array(r.length * 2);
+      r.forEach(([lon, lat], i) => { a[i * 2] = lonToX(lon); a[i * 2 + 1] = latToY(lat); });
+      this.playPts = a;
+    }
+    const p = this.playPts;
+    const ring = (): void => {
+      for (let i = 0; i < p.length; i += 2) { const x = this.sx(p[i]!), y = this.sy(p[i + 1]!); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+      ctx.closePath();
+    };
+    ctx.save();
+    ctx.beginPath(); ctx.rect(-20, -20, this.width + 40, this.height + 40); ring();
+    ctx.fillStyle = "rgba(5, 7, 11, 0.72)"; ctx.fill("evenodd");
+    ctx.beginPath(); ring();
+    if (this.zoom < 12) { ctx.fillStyle = "rgba(79, 209, 197, 0.1)"; ctx.fill(); }   // (far out: the open province lit up)
+    ctx.strokeStyle = "rgba(79, 209, 197, 0.9)"; ctx.lineWidth = 2; ctx.shadowColor = "rgba(79, 209, 197, 0.7)"; ctx.shadowBlur = 12; ctx.stroke();
+    ctx.restore();
+    const [lon, lat] = this.centre;
+    if (!inPlay(lon, lat)) {
+      const text = "🔒  Locked · only Ontario is open for now";
+      ctx.save();
+      ctx.font = "700 14px Inter, 'Segoe UI', system-ui, sans-serif";
+      const w = ctx.measureText(text).width + 32, x = this.width / 2 - w / 2, y = 86;
+      ctx.fillStyle = "rgba(20, 26, 36, 0.86)"; ctx.strokeStyle = "rgba(79, 209, 197, 0.6)"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect(x, y, w, 36, 18); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#e8f3f2"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(text, this.width / 2, y + 18);
+      ctx.restore();
+    }
   }
 
   // The player's marker (a 20 px halo) never sits on a road name: the name moves along its street, or waits until the

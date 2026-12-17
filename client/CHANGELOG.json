@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.38",
+    "date": "2026-12-17",
+    "title": "Ontario only, and a smoother map",
+    "notes": [
+      "OpenDistrict is now set in Ontario, Canada. The rest of the world is greyed out and locked for now; Ontario is outlined on the map.",
+      "Places you've seen load straight away next time, and the map fetches twice as much at once."
+    ]
+  },
+  {
     "version": "0.37",
     "date": "2026-12-17",
     "title": "Every building to loot, and a clearer view",

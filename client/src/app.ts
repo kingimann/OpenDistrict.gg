@@ -20,6 +20,7 @@ import { initSound, soundButtons, play as playSound } from "./sound.js";
 import { openWalk, walkOpen, closeWalk, type WalkHooks } from "./walkgame.js";
 import { show as showFigure, whoOf } from "./figures.js";
 import { previewPerson } from "./npclooks.js";
+import { inPlay, LOCKED_LINE } from "./playarea.js";
 import { showLevelUp, showRoadmap, unlockedBetween, type Unlock } from "./levelup.js";
 import type { MapPlace } from "./map.js";
 import { findRoute, estimate, durationText, distanceText, metersBetween } from "./travel.js";
@@ -1238,6 +1239,7 @@ function chooseMode(mode: string): void {
 
 async function startTravel(b: HTMLButtonElement): Promise<void> {
   if (!sheet) return;
+  if (!inPlay(sheet.dest.lon, sheet.dest.lat)) { toast(LOCKED_LINE); return; }
   b.disabled = true;
   const s = sheet;
   try {
@@ -1290,6 +1292,7 @@ async function inspect(b: HTMLButtonElement): Promise<void> {
 
 map.onStreet(async (lon, lat) => {
   if (!me || !travel) return;
+  if (!inPlay(lon, lat)) { toast(LOCKED_LINE); return; }   // (095: only Ontario is open)
   if (!travel.loc) {
     if (map.currentZoom < 15) {
       toast("Zoom in until the streets show, then tap one.");
@@ -2072,7 +2075,7 @@ async function openStart(): Promise<void> {
   if (dlg.open) return;
   hideSplash();
   try {
-    cities = await Api.get<StartCity[]>("/api/travel/cities");
+    cities = (await Api.get<StartCity[]>("/api/travel/cities")).filter((c) => inPlay(c.lon, c.lat));   // (only Ontario is open)
   } catch {
     cities = [];
   }
@@ -2087,7 +2090,7 @@ async function openStart(): Promise<void> {
     const q = $<HTMLInputElement>("start-filter").value.trim().toLowerCase();
     const list = cities!.filter((c) => !q || `${c.name} ${c.admin1 ?? ""} ${c.country}`.toLowerCase().includes(q));
     $("start-list").innerHTML = list.length ? list.slice(0, 80).map(cityRow).join("")
-      : `<li class="muted">Not on the map yet. More cities are coming.</li>`;
+      : `<li class="muted">Only Ontario is open for now. More of the world is coming.</li>`;
   };
   $<HTMLInputElement>("start-filter").oninput = fill;
   fill();
@@ -2322,7 +2325,7 @@ async function searchWorld(): Promise<void> {
     const res = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&q=${encodeURIComponent(q)}`);
     const list = (await res.json()) as NominatimPlace[];
     box.innerHTML = list.length === 0 ? `<li class="muted">No place found</li>` : list.map((p) =>
-      `<li data-kind="world" data-id="0" data-lon="${esc(p.lon)}" data-lat="${esc(p.lat)}"><small>world</small> ${esc(p.display_name)}</li>`).join("");
+      `<li data-kind="world" data-id="0" data-lon="${esc(p.lon)}" data-lat="${esc(p.lat)}"><small>world</small> ${esc(p.display_name)}${inPlay(Number(p.lon), Number(p.lat)) ? "" : ' <small class="locked">🔒 locked</small>'}</li>`).join("");
   } catch {
     box.innerHTML = `<li class="muted">World search is not reachable</li>`;
   }
@@ -2340,7 +2343,7 @@ async function runSearch(): Promise<void> {
     const list = await Api.get<SearchHit[]>(`/api/search?q=${encodeURIComponent(q)}`);
     if (seq !== searchSeq) return;
     box.innerHTML = list.length === 0 ? `<li class="muted">No matches: press Enter to search every place in the world</li>` : list.map((r) =>
-      `<li data-kind="${esc(r.kind)}" data-id="${r.id}" data-lon="${r.lon}" data-lat="${r.lat}"><small>${esc(r.kind)}</small> ${esc(r.label)}</li>`).join("");
+      `<li data-kind="${esc(r.kind)}" data-id="${r.id}" data-lon="${r.lon}" data-lat="${r.lat}"><small>${esc(r.kind)}</small> ${esc(r.label)}${inPlay(r.lon, r.lat) ? "" : ' <small class="locked">🔒 locked</small>'}</li>`).join("");
     box.hidden = false;
   } catch (e) {
     toast(message(e), true);
