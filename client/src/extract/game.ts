@@ -834,7 +834,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     objs.push({ x: kx, y: ky, w: 2.6, d: 1.4, kind: "kiosk", seed: 999, solid: true }); spawn[0] = sx; spawn[1] = sy;
   }
   const builds: Build[] = [];
-  const localMovement = !duel && !room && (!hooks.server || (waves && !!hooks.sandbox));   // (the motion pack: crouch and dive here)
+  const localMovement = true;   // (the motion pack's crouch and dive, in every mode: raids, zombie runs, co-op and duels; owner: "all modes")
   const K = (a: Action): string => keyLabel(keyOf(a));   // (the player's own keys, controls.ts)
   const HELP = (localMovement ? `${K("crouch")} crouch · ${K("dive")} dive · ` : "") + (hooks.mode === "duel" ? "WASD move · Shift sprint · left click punch · right click kick · knock the others out" : waves ? "WASD move · Shift sprint · left click punch / shoot · right click kick · E search, shop, doors · 1-5 hotbar · R reload · I inventory"
     : "WASD or arrows to move · Shift to sprint · E to search · left click to punch · right click to kick · find the way out before the clock runs out")   // what you have built: barricades (solid, zombies break them) and spike strips
@@ -2256,6 +2256,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     id: string; name: string; body: number; party: number; x: number; y: number; tx: number; ty: number; row: number;
     walking: boolean; sprinting: boolean; walked: number; gun: boolean; hp: number; dead: boolean; seen: number;
     act: { clip: string; t0: number; fps: number; frames: number; row: number } | null; hurtT: number; deadT: number; mineT?: number; down?: boolean; ko?: number; downs?: number;
+    crouch?: number; diveT0?: number | undefined; gait?: Gait;   // (crouched 0-1; when their dive began, by my clock)
   }
   const peers = new Map<string, Peer>();
   const myId = room?.me.id ?? "me", myParty = hooks.party ?? 0, myBody = (hooks.look as { body?: number }).body ?? 0;
@@ -2303,7 +2304,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   }
   // what the others see of me
   const stateMsg = (): Record<string, unknown> => ({ x: +me.x.toFixed(2), y: +me.y.toFixed(2), r: gunRow(me.row), w: me.walking ? 1 : 0, sp: me.sprinting ? 1 : 0,
-    g: gunOut ? 1 : 0, hp: Math.round(hp), d: (hp <= 0 && !downedUntil) || over ? 1 : 0, dn: downedUntil ? 1 : 0, ...(duel ? { k: knockouts, dw: downs } : {}), n: room?.me.name ?? hooks.name, b: myBody, p: myParty });
+    g: gunOut ? 1 : 0, ...(low || crouch > 0 ? { c: +crouch.toFixed(1) } : {}), ...(dive ? { dv: +dive.t.toFixed(2) } : {}), hp: Math.round(hp), d: (hp <= 0 && !downedUntil) || over ? 1 : 0, dn: downedUntil ? 1 : 0, ...(duel ? { k: knockouts, dw: downs } : {}), n: room?.me.name ?? hooks.name, b: myBody, p: myParty });
   function peerOf(id: string, p: Record<string, unknown>): Peer {
     let pr = peers.get(id);
     if (!pr) {
@@ -2338,6 +2339,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const down = !!p.dn; if (down && !pr.down) { pr.deadT = t; if (friendly(pr)) flash(`${pr.name} is down! Get to them and press E`); } pr.down = down;
       const dead = !!p.d; if (dead && !pr.dead) { pr.deadT = t; if (!waves && t - (pr.mineT ?? -9) < 3) { knockouts++; flash(`You knocked out ${pr.name}`); play("ok"); } } pr.dead = dead;
       pr.ko = Number(p.k ?? 0); pr.downs = Number(p.dw ?? 0);
+      pr.crouch = Number(p.c ?? 0);
+      if (p.dv !== undefined) { if (pr.diveT0 === undefined) pr.diveT0 = t - Number(p.dv) * diveDuration; } else if (pr.diveT0 !== undefined && t - pr.diveT0 > diveDuration) pr.diveT0 = undefined;
       if (Math.hypot(pr.tx - pr.x, pr.ty - pr.y) > 4) { pr.x = pr.tx; pr.y = pr.ty; }   // (too far to glide: they went through a door)
     });
     room.on("a", (p, from) => {
@@ -2451,8 +2454,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }
     // my state: often while it changes, now and then while it does not
     netT += dt;
-    const moving = me.walking || !!strike;
-    if (netT >= (moving ? 0.2 : 1.2)) {
+    const moving = me.walking || !!strike || !!dive;
+    if (netT >= (dive ? 0.1 : moving ? 0.2 : 1.2)) {
       const m = stateMsg(), key = JSON.stringify(m);
       if (key !== lastSent || netT >= 1.2) { room.send("s", m); lastSent = key; netT = 0; }
     }
@@ -2478,6 +2481,12 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.22, TW * 0.11, 0, 0, Math.PI * 2); ctx.fill();
     const h = TW * 0.56 * 1.95, top = py - h + TW * 0.03, sp = pr.body === myBody ? spr : peerSpr.get(pr.body) ?? null;
     const a = pr.act;
+    const pdive = pr.diveT0 !== undefined ? (t - pr.diveT0) / diveDuration : -1;
+    if (sp && !pr.dead && !pr.down && (pr.crouch || (pdive >= 0 && pdive <= 1))) {
+      const g = pr.gait ??= new Gait(); g.travel = pr.row;
+      if (drawLowPose(ctx, sp, { gait: g, facing: pr.row, moving: pr.walking, running: false, armed: pr.gun, now: t, action: undefined, frame: 0, jab: 9, jabRow: pr.row },
+        px, top, h, pr.crouch ?? 0, pdive >= 0 && pdive <= 1 ? pdive : -1)) { nameTag(); return; }
+    }
     if (pr.dead || pr.down || !sp) figure(sp, px, py, h, pr.row, pr.walking && !pr.dead && !pr.down, pr.walked, now, -1, pr.dead || pr.down ? t - pr.deadT : -1, t - pr.hurtT, false);
     else if (a && t >= a.t0 && sp.clips?.[a.clip] && drawClip(ctx, sp, a.clip, a.row, (t - a.t0) * a.fps, px, top, h)) { /* drawn */ }
     else if (pr.walking && pr.gun && sp.clips?.[pr.sprinting ? "pistolrun" : "pistolwalk"]) drawClip(ctx, sp, pr.sprinting ? "pistolrun" : "pistolwalk", pr.row, (pr.walked / (pr.sprinting ? 0.42 : 0.16)) % 8, px, top, h);
@@ -2485,7 +2494,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     else if (pr.walking && sp.clips?.walkx) drawClip(ctx, sp, "walkx", pr.row, (pr.walked / 0.16) % 8, px, top, h);
     else if (pr.gun && sp.clips?.pistolhold) drawClip(ctx, sp, "pistolhold", pr.row, (t * 6) % 8, px, top, h);
     else figure(sp, px, py, h, pr.row, false, pr.walked, now, -1, -1, t - pr.hurtT, false);
+    nameTag();
     // the name: green for a friend, red for anyone who can hurt you; their health when it is down
+    function nameTag(): void {
     const fr = friendly(pr);
     ctx.font = `800 ${Math.max(10, TW * 0.15)}px system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     const label2 = pr.dead ? `${pr.name} (out)` : pr.down ? `${pr.name}: down, press E` : pr.name, w = ctx.measureText(label2).width + 10;
@@ -2493,6 +2504,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     ctx.fillStyle = pr.dead ? "#9a968d" : pr.down && fr ? "#ffd27a" : fr ? "#9fe0b4" : "#ff8a7e"; ctx.fillText(label2, px, top - 10.5);
     if (pr.down && reviving?.id === pr.id) { const f = Math.min(1, reviving.t / REVIVE_S); ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.5)"; ctx.beginPath(); ctx.arc(px, top + h * 0.45, 13, 0, Math.PI * 2); ctx.stroke(); ctx.strokeStyle = "#7fe39a"; ctx.beginPath(); ctx.arc(px, top + h * 0.45, 13, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); ctx.stroke(); }
     if (!pr.dead && pr.hp < ME_HP) { const bw = TW * 0.5; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(px - bw / 2, top - 1, bw, 3); ctx.fillStyle = fr ? "#5fd08a" : "#e0584c"; ctx.fillRect(px - bw / 2, top - 1, bw * Math.max(0, pr.hp) / ME_HP, 3); }
+    }
   }
   function punch(dirX?: number, dirY?: number, kind: "punch" | "kick" = "punch"): void {
     if (strike || performance.now()/1000 < rootUntil) return;
@@ -3262,7 +3274,14 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const tn2 = now / 1000;
     if (meAct && tn2 - meAct.t0 >= meAct.frames / meAct.fps) meAct = null;
     const fit = myOutfit();
-    if (fit && drawOutfit(fit, tn2, px, py, h)) { /* drawn in the clothes they found (091) */ }
+    if (fit && hp > 0 && (crouch > 0 || dive)) {
+      // in found clothes (they have no low sheets): the figure squats for a crouch and is thrown flat for a dive
+      const k = dive ? Math.sin(Math.min(1, dive.t) * Math.PI) : 0, side = (dive?.dx ?? 0) >= 0 ? 1 : -1;
+      ctx.save(); ctx.translate(px, py - k * h * 0.12);
+      ctx.rotate(side * k * 1.25); ctx.scale(1, 1 - 0.3 * crouch * (1 - k)); ctx.translate(-px, -py);
+      drawOutfit(fit, tn2, px, py, h); ctx.restore();
+    }
+    else if (fit && drawOutfit(fit, tn2, px, py, h)) { /* drawn in the clothes they found (091) */ }
     else if (hp > 0 && spr) {
       const drawTop = py - h + TW * .03;
       if (strike && striking(tn2) && drawMovingKick(ctx, spr, { ...motion(tn2), facing: strike.row }, px, drawTop, h, (tn2 - strike.t0) * STRIKE_RATE[strike.gait] / 16, strike.lead)) return;
