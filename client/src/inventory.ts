@@ -275,7 +275,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
       const tip = money ? `${k.label}: $${it.qty.toLocaleString("en-US")}` : `${k.label}${it.qty > 1 ? ` × ${it.qty}` : ""} · ${kg(k.weightG * it.qty)} · ${it.w}×${it.h}${it.price != null ? ` · $${it.price}` : ""}${condText(k, it)}`;
       const pick = hotbar && picked >= i && picked < i + w ? " picked" : "";
       html += `<div class="thing${money ? " money" : ""}${w > 1 || h > 1 ? " big" : ""}${it.rot && w !== h ? " rot" : ""}${pick}" data-kind="${it.kind}" data-inv="${key}" data-slot="${it.slot}" data-tier="${tierOf(k)}"
-        data-w="${it.w}" data-h="${it.h}" data-rot="${it.rot ? 1 : 0}" title="${esc(tip)}" style="grid-column:${c + 1} / span ${w};grid-row:${r + 1} / span ${h}">${hotbar || (w * h === 1 && k.label.length > 9) ? "" : `<em class="nm">${esc(k.label)}</em>`}${icon(k.icon)}${money ? `<b>${amount(it.qty)}</b>` : it.qty > 1 ? `<b>${it.qty}</b>` : ""}${it.price != null ? `<i>$${it.price}</i>` : ""}${condBar(k, it)}</div>`;
+        data-w="${it.w}" data-h="${it.h}" data-rot="${it.rot ? 1 : 0}" title="${esc(tip)}" style="grid-column:${c + 1} / span ${w};grid-row:${r + 1} / span ${h}">${hotbar || (w * h === 1 && k.label.length > 12) ? "" : `<em class="nm">${esc(k.label)}</em>`}${icon(k.icon)}${money ? `<b>${amount(it.qty)}</b>` : it.qty > 1 ? `<b>${it.qty}</b>` : ""}${it.price != null ? `<i>$${it.price}</i>` : ""}${condBar(k, it)}</div>`;
     }
     return `<div class="grid g" data-inv="${key}" data-off="${sec.offset}" data-cols="${sec.cols}" data-rows="${sec.rows}" style="--cols:${sec.cols}">${html}</div>`;
   }
@@ -397,7 +397,9 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
   // vicinity list. Drag a thing onto it to drop it, drag or Shift-click one off it to pick it up. With a container or
   // shop open on a narrow screen (and on a phone) it folds to a small "Ground (n)" tab; a tap opens it.
   let ground: Inventory | null = null, groundWant: boolean | null = null;
-  const groundMin = (): boolean => (groundWant !== null ? !groundWant : phone.matches || window.innerWidth < 1360 || (!!view?.other && window.innerWidth < 1600));
+  // (in the game menu, whose side list takes room, an empty ground folds under 1600 px too: the bigger cells get it)
+  const groundMin = (): boolean => (groundWant !== null ? !groundWant : phone.matches || window.innerWidth < 1360 || (!!view?.other && window.innerWidth < 1600)
+    || (!!root.closest("#gm") && window.innerWidth < 1600 && !ground?.items.length));
   async function loadGround(): Promise<void> {
     try {
       const r = await deps.post<{ containers: Array<{ id: number; label: string; kind?: string }> }>("/api/inv/near", {});
@@ -698,11 +700,15 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
   root.addEventListener("pointerdown", down(root));
   bar.addEventListener("pointerdown", down(bar));
   gp.addEventListener("pointerdown", down(gp));
-  let CELL = 52;   // (the ghost's cell: the grid's own, measured when it lifts)
+  // the ghost's cell and the gap between cells: the grid's own (the cells grow with the screen, style.css --cellmax),
+  // measured when it lifts from the grid it leaves (or the pockets, for a worn thing or the hotbar)
+  let CELL = 64, GAP = 4;
+  const PITCH = (): number => CELL + GAP;
   function sizeGhost(): void {
     if (!drag?.ghost) return;
-    drag.ghost.style.width = `${drag.w * CELL}px`;
-    drag.ghost.style.height = `${drag.h * CELL}px`;
+    drag.ghost.style.width = `${drag.w * CELL + (drag.w - 1) * GAP}px`;
+    drag.ghost.style.height = `${drag.h * CELL + (drag.h - 1) * GAP}px`;
+    drag.ghost.style.setProperty("--cell", `${CELL}px`);
     drag.ghost.classList.toggle("rot", drag.rot && drag.w !== drag.h);
   }
   function lift(x: number, y: number): void {
@@ -710,8 +716,12 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     const g = drag.el.cloneNode(true) as HTMLElement;
     g.className = "ghost-thing" + (drag.el.classList.contains("money") ? " money" : "");
     g.removeAttribute("style");
-    const cell = root.querySelector<HTMLElement>(".grid.g[data-inv='me'] .slot");
-    if (cell) CELL = cell.getBoundingClientRect().width || CELL;
+    const grid = drag.el.closest<HTMLElement>(".grid.g:not(#hotbar *)") ?? root.querySelector<HTMLElement>(".grid.g[data-inv='me']");
+    const cell = grid?.querySelector<HTMLElement>(":scope > .slot");
+    if (grid && cell) {
+      CELL = cell.getBoundingClientRect().width || CELL;
+      GAP = parseFloat(getComputedStyle(grid).columnGap) || 0;
+    }
     document.body.appendChild(g);
     drag.ghost = g;
     drag.el.classList.add("lifted");
@@ -760,7 +770,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
   let dragRaf = 0, lastAim = "", footEl: HTMLElement | null = null, overEl: HTMLElement | null = null;
   function place(x: number, y: number, force = false): void {
     if (!drag?.ghost) return;
-    drag.ghost.style.transform = `translate3d(${x - (drag.gx + 0.5) * CELL}px, ${y - (drag.gy + 0.5) * CELL}px, 0) scale(1.06)`;
+    drag.ghost.style.transform = `translate3d(${x - drag.gx * PITCH() - CELL / 2}px, ${y - drag.gy * PITCH() - CELL / 2}px, 0) scale(1.06)`;
     drag.ghost.hidden = true;
     const under = document.elementFromPoint(x, y) as HTMLElement | null;
     drag.ghost.hidden = false;

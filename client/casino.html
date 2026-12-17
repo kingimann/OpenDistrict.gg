@@ -7,17 +7,19 @@
 <title>OpenDistrict · casino</title>
 <link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="loading.css">
 <style>
 html, body { margin: 0; height: 100%; background: #07090c; color: #eef3f8; font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif; }
 #cs-loading { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: radial-gradient(120% 90% at 50% 40%, #13241b, #07090c 75%); transition: opacity .45s; }
 #cs-loading.gone { opacity: 0; pointer-events: none; }
-#cs-loading b { font: 700 clamp(26px, 6vw, 40px) Georgia, serif; letter-spacing: .14em; color: #d4a843; }
-#cs-loading small { display: block; margin-top: 10px; color: #9fb0c2; letter-spacing: .2em; text-transform: uppercase; font-size: 12px; text-align: center; }
 </style>
 </head>
 <body>
-<div id="cs-loading"><div><b>CASINO</b><small>Shuffling the shoe…</small></div></div>
+<div id="cs-loading" role="status" aria-live="polite"><div class="ls-casino"><div class="ls-title">CASINO</div><div class="ls-sub">Shuffling the shoe…</div>
+  <div class="ls-stage" data-theme="casino" data-cast="casino" aria-hidden="true"><div class="ls-glow"></div><div class="ls-beam"></div><div class="ls-floor"></div></div>
+  <div class="ls-line"><i></i></div><div class="ls-tip">Blackjack pays 3:2. The dealer stands on 17.</div></div></div>
 <div id="casino"></div>
+<script type="module" async src="dist/loadscreen.js"></script>
 <script type="module" src="dist/casino.js"></script>
 </body>
 </html>

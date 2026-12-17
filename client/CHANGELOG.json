@@ -1,5 +1,35 @@
 [
   {
+    "version": "0.61",
+    "date": "2026-12-17",
+    "title": "A much bigger inventory",
+    "notes": [
+      "The inventory is much bigger in every mode (the main game, zombie mode, extraction and the casino floor): bigger slots, bigger item pictures and names, a wider window. It grows with your screen, up to 100 px slots on a large monitor.",
+      "The ground panel beside it is bigger to match. Your character picture stays compact.",
+      "Dragging is fixed in zombie mode and extraction: the item you drag now shows on top, the right size."
+    ]
+  },
+  {
+    "version": "0.60",
+    "date": "2026-12-17",
+    "title": "Loading screens with the new characters",
+    "notes": [
+      "Every loading screen now shows the new characters on a lit stage: your own character strolls while the game loads, with a friend watching on the main screen.",
+      "Zombie mode shows you being chased by two zombies, extraction has a zombie on your heels, the fight screen has two sparring partners trading jabs, and the casino has the dealer at the table.",
+      "Each mode's loading screen has its own rotating tips. Loading itself is no slower."
+    ]
+  },
+  {
+    "version": "0.59",
+    "date": "2026-12-17",
+    "title": "A new warehouse inside the yard",
+    "notes": [
+      "The walk-in warehouse in extraction and zombie mode has a new look: a detailed, lit room with shelving, box racking, forklifts, pallets and barrels, drawn at night for the night shift.",
+      "You, other players and zombies go behind the racks and forklifts properly. When you are hidden, a faint outline and a ring at your feet show where you are.",
+      "Everything in the room is solid, and its four stashes are on the shelves, the racking, a boxed pallet and the fuse cabinets by the door."
+    ]
+  },
+  {
     "version": "0.58",
     "date": "2026-12-17",
     "title": "New lit, deeper art across the game",

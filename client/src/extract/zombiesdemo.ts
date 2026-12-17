@@ -5,6 +5,7 @@
 // test zone) plays with the run's own cash and kit. The best wave is kept on this device.
 import * as Api from "../api.js";
 import { reloadIfStale } from "../updater.js";
+import { rememberBody } from "../loadstage.js";
 import { openExtraction } from "./game.js";
 import { raidServer } from "./raidserver.js";
 import { joinRoom, roomConfigFrom } from "./joinroom.js";
@@ -27,6 +28,7 @@ async function main(): Promise<void> {
   if (Api.signedIn()) {
     const [l, me] = await Promise.allSettled([Api.get<{ look: { body?: number } }>("/api/empire/look"), Api.get<{ id?: number; username: string; level?: number }>("/api/me")]);
     if (l.status === "fulfilled" && l.value.look?.body === 1) look = { body: 1 };
+    if (l.status === "fulfilled") rememberBody(look.body);   // (the loading screen shows your body next time)
     if (me.status === "fulfilled") { name = me.value.username; level = me.value.level ?? 1; myId = me.value.id ?? null; }
   }
   // the lobby (zombielobby.ts): the map, the mode and who you play with, unless the address already says (a shared
