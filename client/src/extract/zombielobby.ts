@@ -9,7 +9,7 @@
 // (alone, your party, the open yard with whoever is there, or a private match), its ways out and clock in place of a
 // best wave; extraction.html and joinroom.ts read the same address (map, solo, party, open, room).
 export type LobbyKind = "zombies" | "extract";
-export interface LobbyChoice { map: "yard" | "farm"; practice: boolean; play: "solo" | "party" | "room" | "open"; room: string }
+export interface LobbyChoice { map: "yard" | "farm" | "arena"; practice: boolean; play: "solo" | "party" | "room" | "open"; room: string }
 export interface LobbyPlayer { name: string; level: number; body: number; signedIn: boolean; party: Array<{ name: string }> }
 
 const MAPS: Array<{ id: LobbyChoice["map"]; name: string; tag: string; about: string; intel: string[]; raid: string[]; exits: string; pic: string }> = [
@@ -19,9 +19,11 @@ const MAPS: Array<{ id: LobbyChoice["map"]; name: string; tag: string; about: st
   { id: "farm", name: "The Countryside", tag: "Rural · Dusk", about: "A farm at dusk. A barn and farmhouse, a forest, a lake, and a river with two bridges to choke.",
     intel: ["Supply truck in the meadow", "Two bridges: the only ways across the river", "Walk-in barn, garage, farmhouse"],
     raid: ["Ways out: the jetty, the north track, the east track", "Walk-in barn, garage, farmhouse, shed, containers", "Two bridges over the river"], exits: "3 ways out", pic: "art/maps/farm.webp" },
+  { id: "arena", name: "The Arena", tag: "Open ground · Floodlit", about: "Flat concrete inside a low wall, floodlit, with the supply truck in the middle. Nowhere to hide: they come from every side.",
+    intel: ["Supply truck in the middle", "Nothing to hide behind", "Zombies from every side"], raid: [], exits: "zombie mode only", pic: "art/maps/arena.webp" },
 ];
 const keyOf = (kind: LobbyKind): string => (kind === "extract" ? "openwar.extract.lobby" : "openwar.zombies.lobby");
-const bestOn = (map: string): number => { try { return Number(localStorage.getItem(map === "farm" ? "openwar.zombies.best.farm" : "openwar.zombies.best") ?? 0) || 0; } catch { return 0; } };
+const bestOn = (map: string): number => { try { return Number(localStorage.getItem(map === "farm" ? "openwar.zombies.best.farm" : map === "arena" ? "openwar.zombies.best.arena" : "openwar.zombies.best") ?? 0) || 0; } catch { return 0; } };
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const newCode = (): string => Math.random().toString(36).slice(2, 8);
 
@@ -38,7 +40,7 @@ export function showLobby(me: LobbyPlayer, kind: LobbyKind = "zombies"): Promise
   let saved: Partial<LobbyChoice> = {};
   try { saved = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<LobbyChoice>; } catch { /* none */ }
   const party = me.party.length;
-  const c: LobbyChoice = { map: saved.map === "farm" ? "farm" : "yard", practice: !!saved.practice, play: saved.play === "room" ? "room" : saved.play === "open" && X ? "open" : party ? "party" : "solo", room: newCode() };
+  const c: LobbyChoice = { map: saved.map === "farm" ? "farm" : saved.map === "arena" && kind !== "extract" ? "arena" : "yard", practice: !!saved.practice, play: saved.play === "room" ? "room" : saved.play === "open" && X ? "open" : party ? "party" : "solo", room: newCode() };
   const el = document.createElement("div");
   el.className = "zl";
   document.body.append(el);
@@ -62,7 +64,7 @@ export function showLobby(me: LobbyPlayer, kind: LobbyKind = "zombies"): Promise
         </header>
         <section class="zl-menu">
           <h2>Map</h2>
-          ${MAPS.map((x) => row(`data-map="${x.id}"`, c.map === x.id, x.name, X ? `${x.tag} · ${x.exits}` : `${x.tag} · Best wave ${bestOn(x.id)}`)).join("")}
+          ${MAPS.filter((x) => !X || x.id !== "arena").map((x) => row(`data-map="${x.id}"`, c.map === x.id, x.name, X ? `${x.tag} · ${x.exits}` : `${x.tag} · Best wave ${bestOn(x.id)}`)).join("")}
           ${X ? "" : `<h2>Mode</h2>
           ${row('data-practice="0"', !c.practice, "Survival", me.signedIn ? "Your own inventory · kills pay real cash" : "Earn as you go · sign in to keep it")}
           ${row('data-practice="1"', c.practice, "Practice", "Everything unlocked · zombies on demand · nothing kept")}`}
@@ -106,7 +108,7 @@ export function showLobby(me: LobbyPlayer, kind: LobbyKind = "zombies"): Promise
     el.addEventListener("click", (e) => {
       const t = e.target as HTMLElement;
       const m = t.closest<HTMLElement>("[data-map]")?.dataset.map, pr = t.closest<HTMLElement>("[data-practice]")?.dataset.practice, pl = t.closest<HTMLElement>("[data-play]")?.dataset.play;
-      if (m) c.map = m === "farm" ? "farm" : "yard";
+      if (m) c.map = m === "farm" ? "farm" : m === "arena" && !X ? "arena" : "yard";
       if (pr) c.practice = pr === "1";
       if (pl && !(pl === "party" && !party)) c.play = pl as LobbyChoice["play"];
       if (t.closest("[data-copy]")) { void navigator.clipboard?.writeText(link()).catch(() => undefined); const b = t.closest("button")!; b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 1500); return; }

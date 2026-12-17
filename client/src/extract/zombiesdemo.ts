@@ -49,7 +49,7 @@ async function main(): Promise<void> {
   // co-op: your party's room (joinroom.ts)
   const mp = await joinRoom("zombies", { id: myId, name: name === "You" ? "Survivor" : name }, sandbox);
   const lobby = (): void => { location.href = new URL("zombies.html", document.baseURI).href; };
-  const x = openExtraction(document.body, { look, name, onClose: back, onLobby: lobby, mode: "waves", sandbox, server, room: mp.room, roomSeed: mp.seed, party: mp.party, map: new URLSearchParams(location.search).get("map") === "farm" ? "farm" : "yard" });
+  const x = openExtraction(document.body, { look, name, onClose: back, onLobby: lobby, mode: "waves", sandbox, server, room: mp.room, roomSeed: mp.seed, party: mp.party, map: (["farm", "arena"] as const).find((m) => m === new URLSearchParams(location.search).get("map")) ?? "yard" });
   await x.ready;
   step("Here they come", 100);
   const el = document.getElementById("bd-loading");

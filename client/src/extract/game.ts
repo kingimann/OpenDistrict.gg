@@ -149,6 +149,7 @@ function groundPic(id: string): HTMLImageElement | null {
 // the surface at a tile (as groundAt's colours: the street, the roads, gravel, the car park, concrete, the rooms' floors)
 function surfaceAt(x: number, y: number): string | null {
   if (MAP === "farm") return farmSurface(x, y);
+  if (MAP === "arena") return inArena(x, y) ? ((Math.floor(x / 2) * 7 + Math.floor(y / 2) * 13) % 11 === 0 ? "cracked_asphalt" : "concrete") : null;
   if (MAP === "district") {
     if (x >= N + 4) { const rm = SCENE.rooms.find((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.d); return rm ? rm.floor : null; }
     if (x < -3 || y < -3 || x >= N + 3 || y >= N + 3) return null;
@@ -170,7 +171,7 @@ function surfaceAt(x: number, y: number): string | null {
 // ---- Maps (owner: "so what do you need to create different types of maps"): the yard, and the countryside built from
 // the District kit (client/art/district). Every map has the server's stash spots in the same order and kinds (086, 087:
 // 18 spots, 6 cars, the 7 rooms' insides): only where they stand differs, so a new map needs no server change.
-export type MapId = "yard" | "farm" | "place" | "district";
+export type MapId = "yard" | "farm" | "arena" | "place" | "district";
 let MAP: MapId = "yard";
 // ---- Exploring a place on the city map (owner: "making the map clickable ... user click places explore it, find
 // stuff"; chose: walk inside; loot, hidden secrets, danger, jobs and people). A place's inside is laid out from its
@@ -266,7 +267,7 @@ const ROAD_A = 20, ROAD_B = 24;   // the roads: x and y from 20 to 24 (a crossin
 const inRoad = (x: number, y: number): boolean => (x >= ROAD_A && x < ROAD_B) || (y >= ROAD_A && y < ROAD_B);
 const inWalk = (x: number, y: number): boolean => !inRoad(x, y) && ((x >= ROAD_A - 2 && x < ROAD_B + 2) || (y >= ROAD_A - 2 && y < ROAD_B + 2));
 export const MAP_NAMES: Record<MapId, { raid: string; waves: string }> = {
-  yard: { raid: "Night shift · the yard", waves: "Hold the yard" }, farm: { raid: "Dusk · the countryside", waves: "Hold the farm" }, place: { raid: "Exploring", waves: "Hold the place" }, district: { raid: "Raiding", waves: "Hold the streets" },
+  yard: { raid: "Night shift · the yard", waves: "Hold the yard" }, farm: { raid: "Dusk · the countryside", waves: "Hold the farm" }, arena: { raid: "The arena", waves: "Hold the arena" }, place: { raid: "Exploring", waves: "Hold the place" }, district: { raid: "Raiding", waves: "Hold the streets" },
 };
 // the District and City Kit pictures the farm uses: footprint (metres, x along, y across) and real height
 const DP: Record<string, [number, number, number]> = {
@@ -377,6 +378,7 @@ function placeSpots(): Array<[number, number, StashKind, string, { x: number; y:
 function allSpots(): Array<[number, number, StashKind, string, { x: number; y: number; w: number; d: number }?]> {
   const out: Array<[number, number, StashKind, string, { x: number; y: number; w: number; d: number }?]> = SPOTS.map((q, i) => (MAP === "farm" ? [FARM_SPOTS[i]![0], FARM_SPOTS[i]![1], q[2], q[3]] : [...q]));
   if (MAP === "place") return placeSpots();
+  if (MAP === "arena") return SPOT_KIND.map((k, i) => [-300 - i * 3, -300, k as StashKind, k]);
   if (MAP === "district") return SCENE.spots;
   if (MAP === "farm") for (const [x, y] of FARM_CARS) out.push([x + 0.9, y + 1.7, "car", "Car", { x, y, w: 1.8, d: 3.4 }]);
   else for (const [y, k] of CAR_SPOTS) { const x = 2.3 + k! * 2.9; out.push([x + 0.9, y! + 1.7, "car", "Car", { x, y: y!, w: 1.8, d: 3.4 }]); }
@@ -393,6 +395,7 @@ const inLot = (x: number, y: number): boolean => x <= 17.2 && y >= 21;         /
 const shadeCol = (hex: string): string => { const n = parseInt(hex.slice(1), 16); const f = (v: number): string => Math.min(255, Math.round(v * 0.82 + 20)).toString(16).padStart(2, "0"); return `#${f(n >> 16)}${f((n >> 8) & 255)}${f(n & 255)}`; };
 function groundAt(x: number, y: number): string | null {
   if (MAP === "farm" && x < N + 4) return farmGround(x, y);
+  if (MAP === "arena") return inArena(x, y) ? ((x + y) % 2 ? "#3c3f44" : "#404348") : null;
   if (MAP === "place" || MAP === "district") return surfaceAt(x, y) ? ((x + y) % 2 ? "#3b3f46" : "#3f434a") : null;
   const v = (x * 7 + y * 13) % 5 === 0, alt = (x + y) % 2 === 1;
   if (x >= N + 4) {
@@ -412,6 +415,7 @@ function buildYard(seed: number): { objs: Obj[]; stashes: Stash[]; zones: Zone[]
   const add = (x: number, y: number, w: number, d: number, kind: Kind, extra: Partial<Obj> = {}): void => { objs.push({ x, y, w, d, kind, seed: s++, solid: true, ...extra }); };
   if (MAP === "place") return buildPlace(objs, add, seed);
   if (MAP === "district") return buildDistrict(objs, add, seed);
+  if (MAP === "arena") return buildArena(objs, add);
   const farm = MAP === "farm" ? layFarm(add) : null;
   // the edge: a chain-link fence north and west, a wall south and east; gaps where the ways out are
   if (!farm) for (let i = 0; i < N; i++) {
@@ -500,6 +504,18 @@ function buildYard(seed: number): { objs: Obj[]; stashes: Stash[]; zones: Zone[]
 
 // A place's inside (MAP "place"): its walls (tall at the back, low at the front so you see in, a gap for the front
 // door and between the rooms), its furniture, its stashes; the way out is the front door.
+// The arena (owner, 2026-12-17: "make an arena thats just a flat ground. with a shop in the middle"): zombie mode on an
+// open square of concrete inside a low wall, a floodlight in each corner; the supply truck stands in the middle and the
+// zombies come in over every side. Nothing to hide behind.
+const ARENA = { x0: 8, y0: 8, x1: 36, y1: 36 };
+const inArena = (x: number, y: number): boolean => x >= ARENA.x0 && x < ARENA.x1 && y >= ARENA.y0 && y < ARENA.y1;
+function buildArena(objs: Obj[], add: (x: number, y: number, w: number, d: number, kind: Kind, extra?: Partial<Obj>) => void): { objs: Obj[]; stashes: Stash[]; zones: Zone[]; spawn: [number, number]; decor: Decor[]; doors: Door[] } {
+  const { x0, y0, x1, y1 } = ARENA;
+  for (let i = x0; i < x1; i++) { add(i, y0 - 0.3, 1, 0.3, "wall"); add(i, y1, 1, 0.3, "wall"); }
+  for (let i = y0; i < y1; i++) { add(x0 - 0.3, i, 0.3, 1, "wall"); add(x1, i, 0.3, 1, "wall"); }
+  for (const [x, y] of [[x0 + 1.2, y0 + 1.2], [x1 - 1.2, y0 + 1.2], [x0 + 1.2, y1 - 1.2], [x1 - 1.2, y1 - 1.2]] as Array<[number, number]>) add(x - 0.12, y - 0.12, 0.24, 0.24, "lamp", { round: true });
+  return { objs, stashes: [], zones: [], spawn: [22, 23.8], decor: [], doors: [] };
+}
 function buildPlace(objs: Obj[], add: (x: number, y: number, w: number, d: number, kind: Kind, extra?: Partial<Obj>) => void, seed: number): { objs: Obj[]; stashes: Stash[]; zones: Zone[]; spawn: [number, number]; decor: Decor[]; doors: Door[] } {
   const b = blueprintOf(PLACE.kind), x0 = PX0, y0 = PY0, x1 = x0 + b.w, y1 = y0 + b.d, wall = "#5b6472";
   add(x0, y0 - 0.2, b.w, 0.2, "iwall", { col: wall }); add(x0 - 0.2, y0 - 0.2, 0.2, b.d + 0.2, "iwall", { col: wall });
@@ -785,7 +801,7 @@ const BODY_S = 90;             // a fallen zombie lies this long (search its poc
 export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(): void; ready: Promise<void> } {
   injectStyles();
   // in a room, everyone builds the same yard (the room's seed); alone, a new one each time
-  MAP = hooks.district ? "district" : hooks.place ? "place" : hooks.map === "farm" ? "farm" : "yard";
+  MAP = hooks.district ? "district" : hooks.place ? "place" : hooks.map === "farm" ? "farm" : hooks.map === "arena" && hooks.mode === "waves" ? "arena" : "yard";
   if (hooks.place) PLACE = hooks.place;
   if (hooks.district) DISTRICT = hooks.district;
   // people in a place or a neighbourhood wear their own clothes (npclooks.ts): the wardrobe loads with the scene
@@ -814,7 +830,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   if (duel) { zones.length = 0; stashes.length = 0; }
   if (waves) {
     zones.length = 0;
-    const [kx, ky, sx, sy] = MAP === "farm" ? [14.5, 21.8, 16, 21.0] : [13.6, 14.6, 14.9, 17.2];
+    const [kx, ky, sx, sy] = MAP === "farm" ? [14.5, 21.8, 16, 21.0] : MAP === "arena" ? [20.7, 21.3, 22, 23.8] : [13.6, 14.6, 14.9, 17.2];
     objs.push({ x: kx, y: ky, w: 2.6, d: 1.4, kind: "kiosk", seed: 999, solid: true }); spawn[0] = sx; spawn[1] = sy;
   }
   const builds: Build[] = [];
@@ -861,7 +877,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   root.className = "xr";
   root.dataset.mode = hooks.mode ?? "raid";
   root.innerHTML = `<canvas></canvas>
-    <header class="xr-top"><div class="xr-title"><b>${hooks.mode === "waves" ? "Zombie mode" : hooks.mode === "duel" ? "Duel" : "Extraction"}</b><span>${hooks.mode === "waves" ? MAP_NAMES[hooks.map === "farm" ? "farm" : "yard"].waves : hooks.mode === "duel" ? "Fists only · first to knock the others out" : (hooks.district ? `Raiding · ${hooks.district.name.replace(/[<>&"]/g, "")} ${"★".repeat(hooks.district.danger)}` : hooks.place ? `Exploring · ${hooks.place.name.replace(/[<>&"]/g, "")}` : MAP_NAMES[hooks.map === "farm" ? "farm" : "yard"].raid)}</span><em class="xr-mp" id="xr-mp" hidden></em></div>
+    <header class="xr-top"><div class="xr-title"><b>${hooks.mode === "waves" ? "Zombie mode" : hooks.mode === "duel" ? "Duel" : "Extraction"}</b><span>${hooks.mode === "waves" ? MAP_NAMES[hooks.map === "farm" ? "farm" : hooks.map === "arena" ? "arena" : "yard"].waves : hooks.mode === "duel" ? "Fists only · first to knock the others out" : (hooks.district ? `Raiding · ${hooks.district.name.replace(/[<>&"]/g, "")} ${"★".repeat(hooks.district.danger)}` : hooks.place ? `Exploring · ${hooks.place.name.replace(/[<>&"]/g, "")}` : MAP_NAMES[hooks.map === "farm" ? "farm" : "yard"].raid)}</span><em class="xr-mp" id="xr-mp" hidden></em></div>
       <div class="xr-clock" id="xr-clock">6:00</div><div class="xr-talk" id="xr-talk" hidden></div>
       <button type="button" class="xr-x xr-pausebtn" id="xr-pause" aria-label="Pause">❚❚</button><button type="button" class="xr-x" id="xr-close" aria-label="Leave">×</button></header>
     <div class="xr-bag" id="xr-bag"${hooks.mode === "waves" || hooks.mode === "duel" ? " hidden" : ""}></div><div class="xr-wave" id="xr-wave"${hooks.mode === "waves" || hooks.mode === "duel" ? "" : " hidden"}></div><div class="xr-shop" id="xr-shop" hidden></div><div class="xr-zbar" id="xr-zbar"${hooks.mode === "waves" ? "" : " hidden"}></div><div class="xr-zinv" id="xr-zinv" hidden></div><div class="xr-banner" id="xr-banner" hidden></div><div class="xr-break" id="xr-break" hidden></div><div class="xr-test" id="xr-test"${hooks.sandbox ? "" : " hidden"}></div>
@@ -926,7 +942,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const act = (clip: string, fps: number, frames = 9): void => { meAct = { clip, t0: performance.now() / 1000, fps, frames, row: gunRow(me.row) }; room?.send("a", { c: clip, f: fps, n: frames, r: gunRow(me.row) }); };
   let face = 0;   // the row the punch faces
   const kb = { x: 0, y: 0, t: 0 };   // being shoved: a push that fades over kb.t seconds
-  interface Zed extends Injury { near?: number | undefined; nearT?: number; id: number; x: number; y: number; hp: number; row: number; walked: number; state: "wander" | "chase" | "windup" | "stunned" | "dead";
+  interface Zed extends Injury { kind?: "runner" | "brute"; near?: number | undefined; nearT?: number; id: number; x: number; y: number; hp: number; row: number; walked: number; state: "wander" | "chase" | "windup" | "stunned" | "dead";
     t: number; cd: number; dir: [number, number]; kb: { x: number; y: number; t: number }; hitT: number; stuckT: number; lx: number; ly: number; body?: Stash; max?: number; tgt?: Build | null; paid?: boolean; shoveT?: number; tx?: number; ty?: number; guard?: boolean;
     shotCd?: number; shotT?: number; aim?: boolean; cuff?: number; warnT?: number }   // (police: their gun and the cuffs)
   const zs: Zed[] = [];
@@ -1588,7 +1604,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
 
   // ---- the zombies: wander; see you near and chase (slower than you walk); up close, wind up and shove
   function stepZeds(dt: number): void {
-    if (waves || MAP === "farm" || MAP === "yard") navUpdate();
+    if (waves || MAP === "farm" || MAP === "yard" || MAP === "arena") navUpdate();
     // what you wear can change on a raid (the inventory): look again now and then
     if (!waves && srv?.worn && (wearAt += dt) > 2) { wearAt = 0; dressMe(); }
     const now = performance.now() / 1000;
@@ -1620,7 +1636,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
           z.state = "chase"; z.cd = ZZ.cooldown * (1 + 0.35 * Number(!!((z.missing??0)&1)) + 0.35 * Number(!!((z.missing??0)&2))); z.shoveT = performance.now() / 1000;
           if (roomAt(z.x, z.y) !== roomAt(T.x, T.y)) { /* (they went through a door) */ }
           else if (z.tgt) { const bd = z.tgt; z.tgt = null; if (bd.hp > 0 && rectDist(bd, z.x, z.y) < ZZ.reach + 0.3) hitBuild(bd, ZZ.damage * 2); }
-          else if (d < ZZ.reach + 0.35 && T.alive) strikeAt(T, dx / Math.max(d, 1e-3), dy / Math.max(d, 1e-3));
+          else if (d < ZZ.reach + 0.35 && T.alive) strikeAt(T, dx / Math.max(d, 1e-3), dy / Math.max(d, 1e-3), Math.round(ZZ.damage * (z.kind ? TOUGH[z.kind].damage : 1)));
         }
         continue;
       }
@@ -1632,7 +1648,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       let vx = 0, vy = 0, sp = 0;
       if (z.state === "chase") {
         if (!via && d < ZZ.reach && z.cd <= 0) { z.state = "windup"; z.t = ZZ.windup; continue; }
-        if (d > ZZ.reach * 0.7) { vx = dx / d; vy = dy / d; sp = ZZ.chase; }
+        if (d > ZZ.reach * 0.7) { vx = dx / d; vy = dy / d; sp = ZZ.chase * (z.kind ? TOUGH[z.kind].speed : 1); }
         const plain = d < NAV.clearAt && clearShot(z.x, z.y, T.x, T.y);
         const nd = !via && T.id === myId && !plain && z.x < N + 2 ? navDir(z.x, z.y) : null;
         // stuck on something: sidestep for a moment (even on the path: a corner it shaves)
@@ -1858,10 +1874,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const owned = new Set<string>(["fists"]);
   const kit: Record<string, number> = { bandage: 0, medkit: 0, drink: 0 };
   let placing: { good: Good; rot: boolean } | null = null, mouseW: [number, number] | null = null;
-  const BEST_KEY = MAP === "farm" ? "openwar.zombies.best.farm" : "openwar.zombies.best";   // (the best wave, per map)
+  const BEST_KEY = MAP === "farm" ? "openwar.zombies.best.farm" : MAP === "arena" ? "openwar.zombies.best.arena" : "openwar.zombies.best";   // (the best wave, per map)
   const best = (): number => { try { return Number(localStorage.getItem(BEST_KEY) ?? 0) || 0; } catch { return 0; } };
   // where zombies come from: the gaps in the fence and wall, and along the edges
-  const EDGE: Array<[number, number]> = MAP === "farm" ? [[21, 0.8], [N - 0.8, 35], [0.8, 20], [30, 0.8], [N - 0.8, 10], [0.8, 40], [30, N - 0.8], [10, N - 0.8], [N - 0.8, 20], [0.8, 30]] : [[21.5, 0.8], [0.8, 31], [N - 0.8, RAIL_Y], [8, 0.8], [36, 0.8], [0.8, 8], [0.8, 40], [N - 0.8, 30], [12, N - 0.8], [32, N - 0.8]];
+  const EDGE: Array<[number, number]> = MAP === "arena" ? [[12, 9], [22, 9], [32, 9], [35, 14], [35, 22], [35, 30], [30, 35], [22, 35], [14, 35], [9, 30], [9, 22], [9, 14]] : MAP === "farm" ? [[21, 0.8], [N - 0.8, 35], [0.8, 20], [30, 0.8], [N - 0.8, 10], [0.8, 40], [30, N - 0.8], [10, N - 0.8], [N - 0.8, 20], [0.8, 30]] : [[21.5, 0.8], [0.8, 31], [N - 0.8, RAIL_Y], [8, 0.8], [36, 0.8], [0.8, 8], [0.8, 40], [N - 0.8, 30], [12, N - 0.8], [32, N - 0.8]];
   function zroll(n: number): Item[] {
     const out: Item[] = [], tot = ZLOOT_W.reduce((a, b) => a + b, 0);
     for (let k = 0; k < n; k++) { let r = zr() * tot, i = 0; while (r > ZLOOT_W[i]!) { r -= ZLOOT_W[i]!; i++; } out.push({ ...ZLOOT[i]!, id: 300000 + Math.floor(zr() * 1e9) }); }
@@ -1884,15 +1900,31 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (got.length) { flash(`Found: ${got.join(" · ")}`); play("coin"); floats.push({ x: st.x, y: st.y, text: got.length > 1 ? `+${got.length} things` : got[0]!, col: "#7fe39a", t: performance.now() / 1000 }); }
     else { flash("Nothing here"); play("click"); }
   }
+  const TOUGH = { hpPerWave: 0.25, speedPerWave: 0.08, speedMax: 3.5, damagePerWave: 1, damageMax: 34,
+    runnerFrom: 4, runnerShare: [0.06, 0.04, 0.4] as [number, number, number], bruteFrom: 6, bruteShare: [0.04, 0.03, 0.25] as [number, number, number],
+    runner: { hp: 0.6, speed: 1.45, damage: 0.8, size: 0.92 }, brute: { hp: 2.8, speed: 0.72, damage: 1.9, size: 1.28 } };
+  function toughen(w: number): void {
+    ZZ.hp = Math.round(Z.hp * (1 + TOUGH.hpPerWave * (w - 1)));
+    ZZ.chase = Math.min(TOUGH.speedMax, Z.chase + TOUGH.speedPerWave * w);
+    ZZ.damage = Math.min(TOUGH.damageMax, Z.damage + TOUGH.damagePerWave * (w - 1));
+  }
+  // a new zombie of this wave: now and then a runner or a brute
+  function waveZed(x: number, y: number): Zed {
+    const share = (f: number, [a, b, max]: [number, number, number]): number => (wave >= f ? Math.min(max, a + b * (wave - f)) : 0);
+    const roll = zr(), kind: Zed["kind"] = roll < share(TOUGH.bruteFrom, TOUGH.bruteShare) ? "brute" : roll < share(TOUGH.bruteFrom, TOUGH.bruteShare) + share(TOUGH.runnerFrom, TOUGH.runnerShare) ? "runner" : undefined;
+    const k = kind ? TOUGH[kind] : null, hp = Math.round(ZZ.hp * (k?.hp ?? 1));
+    return { id: ++zid, x, y, hp, max: hp, row: 0, walked: 0, state: "chase", t: 0, cd: 0, dir: [0, 0], kb: { x: 0, y: 0, t: 0 }, hitT: -9, stuckT: 0, lx: x, ly: y, ...(kind ? { kind } : {}) };
+  }
   function startWave(): void {
     wave++;
     if (wave > 1) restock(RESTOCK);
-    ZZ.hp = Math.round(Z.hp * (1 + 0.15 * (wave - 1))); ZZ.chase = Math.min(3.1, Z.chase + 0.06 * wave); ZZ.damage = Z.damage + Math.floor(wave / 2);
+    toughen(wave);
     ZZ.see = 999; ZZ.lose = 999;
     waveLeft = 4 + wave * 2;
     spawnQ = waveLeft; spawnT = 0;
     flash(`Wave ${wave}: ${waveLeft} zombies`); play("no");
-    banner(`Wave ${wave}`, `${waveLeft} zombies are coming`, "start");
+    const news = wave === TOUGH.runnerFrom ? " · runners are coming: fast and fragile" : wave === TOUGH.bruteFrom ? " · brutes are coming: slow, huge, they hit hard" : wave > 1 ? " · they're tougher now" : "";
+    banner(`Wave ${wave}`, `${waveLeft} zombies are coming${news}`, "start");
     runWear.dirt = Math.min(100, runWear.dirt + 6); dressMe();
   }
   let spawnQ = 0, spawnT = 0, groupLeft = 0;
@@ -1977,7 +2009,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         if (groupLeft <= 0) { groupLeft = SPAWN.group[0] + Math.floor(zr() * (SPAWN.group[1] - SPAWN.group[0] + 1)); spawnT = SPAWN.pauseS[0] + zr() * (SPAWN.pauseS[1] - SPAWN.pauseS[0]); }
         else spawnT = SPAWN.inGroupS + zr() * 0.6;
         const [ex, ey] = EDGE[Math.floor(zr() * EDGE.length)]!, [x, y] = resolve(ex + (zr() - 0.5) * 2, ey + (zr() - 0.5) * 2, ZZ.r);
-        zs.push({ id: ++zid, x, y, hp: ZZ.hp, max: ZZ.hp, row: 0, walked: 0, state: "chase", t: 0, cd: 0, dir: [0, 0], kb: { x: 0, y: 0, t: 0 }, hitT: -9, stuckT: 0, lx: x, ly: y });
+        zs.push(waveZed(x, y));
         spawnQ--;
       }
     }
@@ -2248,10 +2280,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }
     return best;
   }
-  function strikeAt(t: { id: string }, nx: number, ny: number): void {
-    if (t.id === myId) { hurtMe(nx, ny); return; }
+  function strikeAt(t: { id: string }, nx: number, ny: number, dmg = ZZ.damage): void {
+    if (t.id === myId) { hurtMe(nx, ny, dmg); return; }
     const pr = peers.get(t.id); if (pr) pr.hurtT = performance.now() / 1000;
-    room?.send("hurt", { to: t.id, nx: +nx.toFixed(3), ny: +ny.toFixed(3), dmg: ZZ.damage });
+    room?.send("hurt", { to: t.id, nx: +nx.toFixed(3), ny: +ny.toFixed(3), dmg });
   }
   // another player hit by you (extraction): they take it on their side
   function hurtPeer(pr: Peer, dmg: number, nx: number, ny: number, shove: number): void {
@@ -2377,7 +2409,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         const w = Number(p.w) || 0, b = Number(p.b) || 0;
         if (w > wave) {
           wave = w;
-          ZZ.hp = Math.round(Z.hp * (1 + 0.15 * (wave - 1))); ZZ.chase = Math.min(3.1, Z.chase + 0.06 * wave); ZZ.damage = Z.damage + Math.floor(wave / 2);
+          toughen(wave);
           flash(`Wave ${wave}`); play("no"); banner(`Wave ${wave}`, `${Number(p.l) || 0} zombies are coming`, "start");
         }
         if (breakT <= 0 && b > 0 && wave > 0) { flash(`Wave ${wave} cleared! Shop and loot before the next one`); play("ok"); banner(`Wave ${wave} cleared!`, "shop and loot before the next wave", "clear"); }
@@ -3352,7 +3384,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     // the wind-up: a shake and a warning over the head
     const shake = z.state === "windup" ? Math.sin(t * 60) * 2 : 0;
     if (heads.naturalWidth) {
-      ctx.save(); ctx.translate(px, py); ctx.scale(h/200,h/200);
+      const big = z.kind ? TOUGH[z.kind].size : 1;
+      ctx.save(); ctx.translate(px, py); ctx.scale(h * big / 200, h * big / 200);
+      if (z.kind === "brute") ctx.filter = "saturate(1.5) hue-rotate(-35deg) brightness(.8)"; else if (z.kind === "runner") ctx.filter = "saturate(.6) brightness(1.18)";
       rig(ctx,heads,z,t); ctx.restore();
     } else if (zArt && zspr) {
       const top = py - h + TW * 0.03, since = t - z.hitT;
@@ -3373,7 +3407,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }
     if (z.state === "windup") { ctx.fillStyle = "#ff5a4e"; ctx.font = `900 ${Math.max(14, TW * 0.26)}px system-ui`; ctx.textAlign = "center"; ctx.fillText("!", px, py - h - 6); }
     else if (z.state === "chase") { ctx.fillStyle = "rgba(255,90,78,.8)"; ctx.beginPath(); ctx.arc(px, py - h - 8, 3, 0, Math.PI * 2); ctx.fill(); }
-    if (z.state !== "dead" && z.hp < ZZ.hp) { const w = TW * 0.5; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(px - w / 2, py - h - 2, w, 4); ctx.fillStyle = "#e0584c"; ctx.fillRect(px - w / 2, py - h - 2, w * z.hp / ZZ.hp, 4); }
+    if (z.state !== "dead" && z.hp < (z.max ?? ZZ.hp)) { const w = TW * 0.5 * (z.kind === "brute" ? 1.3 : 1); ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(px - w / 2, py - h - 2, w, 4); ctx.fillStyle = z.kind === "brute" ? "#b53a2e" : "#e0584c"; ctx.fillRect(px - w / 2, py - h - 2, w * z.hp / (z.max ?? ZZ.hp), 4); }
     ctx.restore();
   }
   function label(x: number, y: number, text: string, col: string): void {
