@@ -291,8 +291,8 @@ body:has(#gm:not([hidden])) #hotbar { z-index: 31; }   /* the bar stays usable o
   #gm #inv .inv-body:not(.two) .inv-me { display: grid; grid-template-columns: minmax(380px, 1.15fr) minmax(260px, 1fr); gap: 22px; align-items: start; }
   #gm #inv .inv-body:not(.two) .inv-me .doll-wrap { margin-bottom: 0; }
   #gm #inv .inv-body:not(.two) .inv-me .grid { align-content: start; }
-  #gm #inv .kian-canvas { height: min(470px, calc(100vh - 360px)); }
-  #gm #inv .inv-body.two .kian-canvas { height: min(230px, calc(100vh - 560px)); min-height: 150px; }
+  #gm #inv .kian-canvas { height: min(250px, 30vh); }   /* (owner: "make the character preview smaller") */
+  #gm #inv .inv-body.two .kian-canvas { height: min(200px, 26vh); min-height: 140px; }
 }
 #gm #training .tr-head { padding: 14px 26px; }
 #gm #training .tr-head [data-close] { display: none; }

@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.49",
+    "date": "2026-12-17",
+    "title": "A smaller character in the inventory, again",
+    "notes": [
+      "The character preview in the inventory is small again, so the whole bag fits on screen. The game window and the clothes preview had made it big again."
+    ]
+  },
+  {
     "version": "0.48",
     "date": "2026-12-17",
     "title": "Crouch and dive everywhere",
