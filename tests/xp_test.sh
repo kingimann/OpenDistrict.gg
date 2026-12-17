@@ -62,6 +62,9 @@ inv take "{\"inv\":$(echo "$R" | jq '.stashes[3].inv')}" >/dev/null
 E=$(raid "{\"action\":\"end\",\"raid\":$RID,\"out\":true}")
 N=$(echo "$E" | jq '.finds | length')
 ok "$(echo "$E" | jq -c '[.xp, .level, .levelUp, (.levelTitle | length > 0)]')|$(xp)" "[$((120 + 15 * N)),2,true,true]|$((X0 + 120 + 15 * N))" "out: 120 XP and 15 a find; level 2, levelUp, its title"
+ok "$(echo "$E" | jq -c '[.unlocked[] | .level] | unique')|$(echo "$E" | jq -r '[.unlocked[] | .name] | index("Basic flats") != null')" "[2]|true" "(092) a level up says what it unlocked: level 2's things (Basic flats)"
+L=$(curl -sS $B/api/empire/levels -H "$A")
+ok "$(echo "$L" | jq -c '[(.unlocks | length > 30), ([.unlocks[] | select(.name == "Casino")][0] | [.level, .kind])]')" "[true,[12,\"property\"]]" "(092) the levels list has every level's unlocks (the casino at 12)"
 raid "{\"action\":\"cash\",\"raid\":$RID,\"sell\":[]}" >/dev/null
 X0=$(xp)
 R=$(raid '{"action":"start"}'); RID=$(echo "$R" | jq .raid)
@@ -75,7 +78,7 @@ X0=$(xp)
 R=$(raid '{"action":"start","mode":"waves"}'); RID=$(echo "$R" | jq .raid)
 K=$(raid "{\"action\":\"kill\",\"raid\":$RID,\"wave\":1}")
 ok "$(echo "$K" | jq -c '[.pay, .wave, .xp]')|$(xp)" "[13,1,5]|$((X0 + 5))" "a kill on wave 1: \$13 and 5 XP"
-ok "$(raid "{\"action\":\"kill\",\"raid\":$RID,\"wave\":3}" | jq -c '[.wave, .xp]')" "[3,7]" "wave 3: 7 XP a kill"
+ok "$(raid "{\"action\":\"kill\",\"raid\":$RID,\"wave\":3}" | jq -c '[.wave, .xp, has("unlocked")]')" "[3,7,false]" "wave 3: 7 XP a kill (no level up: no unlocked list)"
 X0=$(xp)
 ok "$(raid "{\"action\":\"end\",\"raid\":$RID,\"out\":false}" | jq '.xp // 0')|$(xp)" "0|$X0" "ending a zombie run pays no more (its kills did)"
 

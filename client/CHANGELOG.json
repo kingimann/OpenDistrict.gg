@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.35",
+    "date": "2026-12-17",
+    "title": "See what each level unlocks",
+    "notes": [
+      "Level up and a card shows everything you just unlocked (property, flats, jobs, vehicles, courses, licences, ranks and more) and what the next level brings.",
+      "Tap your level at the top to see every level's unlocks: what you have, where you are and what's ahead.",
+      "Level up in a raid or zombie run and the end screen lists your new unlocks."
+    ]
+  },
+  {
     "version": "0.34",
     "date": "2026-12-17",
     "title": "New people and clothes to find",
