@@ -546,6 +546,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     faceDive(row);
   }
   let W = 0, H = 0, dpr = 1, TW = 64;
+  // (label sizes follow the zoom; rounded to half a pixel, so a zoom back and forth reuses the fonts the canvas already
+  // has rather than laying out a new size of the glyphs every frame of it)
+  const fpx = (v: number): number => Math.round(v * 2) / 2;
 
   // ---- input
   function posture(action: "z" | "x" | "b" | "j"): void {
@@ -2388,7 +2391,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     function nameTag(lift = 0): void {
     ctx.save(); ctx.translate(0, -lift);
     const fr = friendly(pr);
-    ctx.font = `800 ${Math.max(10, TW * 0.15)}px system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.font = `800 ${fpx(Math.max(10, TW * 0.15))}px system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     const label2 = pr.dead ? `${pr.name} (out)` : pr.down ? `${pr.name}: down, press E` : pr.name, w = ctx.measureText(label2).width + 10;
     ctx.fillStyle = "rgba(8,10,14,.75)"; ctx.beginPath(); ctx.roundRect(px - w / 2, top - 18, w, 15, 7); ctx.fill();
     ctx.fillStyle = pr.dead ? "#9a968d" : pr.down && fr ? "#ffd27a" : fr ? "#9fe0b4" : "#ff8a7e"; ctx.fillText(label2, px, top - 10.5);
@@ -2566,8 +2569,13 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     c.restore();
   }
 
+  // The scene's size, kept by a ResizeObserver instead of read every frame: a layout read in the frame, after the HUD's
+  // text changed, made the browser lay the page out again in the middle of every frame.
+  let rootBox: { width: number; height: number } | null = null;
+  const sizeWatch = typeof ResizeObserver === "function" ? new ResizeObserver(() => { const b = root.getBoundingClientRect(); rootBox = { width: b.width, height: b.height }; }) : null;
+  sizeWatch?.observe(root);
   function fit(): void {
-    const r = root.getBoundingClientRect();
+    const r = rootBox ?? root.getBoundingClientRect();
     dpr = Math.min(2, window.devicePixelRatio || 1);
     W = r.width; H = r.height;
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
@@ -3073,7 +3081,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const f = floats[i]!, age = tn - f.t;
       if (age > 0.9) { floats.splice(i, 1); continue; }
       const [fx2, fy2] = P(f.x, f.y, 2.1 + age * 1.2);
-      ctx.globalAlpha = 1 - age / 0.9; ctx.font = `900 ${Math.max(13, TW * 0.22)}px system-ui`; ctx.textAlign = "center"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(0,0,0,.7)";
+      ctx.globalAlpha = 1 - age / 0.9; ctx.font = `900 ${fpx(Math.max(13, TW * 0.22))}px system-ui`; ctx.textAlign = "center"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(0,0,0,.7)";
       ctx.strokeText(f.text, fx2, fy2); ctx.fillStyle = f.col; ctx.fillText(f.text, fx2, fy2); ctx.globalAlpha = 1;
     }
     for (const z of zones) if (Math.hypot(z.x - me.x, z.y - me.y) < FIND_R + 2) { const [lx, ly] = P(z.x, z.y, 1.9); label(lx, ly, inZone?.z === z ? `Extracting… ${Math.ceil(EXTRACT_S - inZone.t)}` : `EXTRACT · ${z.name}`, "#5dff9a"); }
@@ -3997,7 +4005,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const nl = houseDressed() ? houseLook(`npc:${MAP}:${(MAP === "district" ? districtSeed() : placeSeed())}`, "civilian", (MAP === "district" ? districtSeed() : placeSeed()) ^ 0x5bd1e995) : null;
     if (!nl || !drawPerson(ctx, nl, "idle", npc.row, (now / 2600) % 1, px, py, h, false, undefined, npc)) figure(npcSpr.s, px, py, h, npc.row, false, 0, now, -1, -1, -1, false);
     const mark = npc.state === 0 ? "!" : npc.state === 2 ? "?" : npc.state === 1 ? "…" : "";
-    if (mark) { ctx.font = `900 ${Math.max(14, TW * 0.26)}px system-ui`; ctx.textAlign = "center"; ctx.fillStyle = "#4fd1c5"; ctx.fillText(mark, px, py - h - 6 + Math.sin(now / 300) * 2); }
+    if (mark) { ctx.font = `900 ${fpx(Math.max(14, TW * 0.26))}px system-ui`; ctx.textAlign = "center"; ctx.fillStyle = "#4fd1c5"; ctx.fillText(mark, px, py - h - 6 + Math.sin(now / 300) * 2); }
     label(px, py - h - (mark ? 26 : 10), npc.who, "#e8fbf8");
   }
   // A guard's gear clip (a body sheet) in uniform: the sheet's shirt and trousers recoloured navy (one row of the sheet
@@ -4060,13 +4068,13 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       else if (gear && sp?.clips?.[gear[0]]) gearClip(sp, gear[0], z.row, gear[1], px, py, h, z.id % 2);
       else figure(sp, px, py, h, z.row, moving, z.walked, now, z.state === "windup" ? (ZZ.windup - z.t) * 0.6 : t - (z.shoveT ?? -9) < 0.4 ? t - z.shoveT! : -1, z.state === "dead" ? z.t : -1, t - z.hitT, false, -1, "rgba(20,40,130,.55)");   // (a uniform: a dark blue tint)
       if (z.state !== "dead") {
-        ctx.font = `800 ${Math.max(9, TW * 0.13)}px system-ui`; ctx.textAlign = "center"; ctx.fillStyle = "rgba(255,120,110,.95)"; ctx.fillText(MAP === "district" && z.x < N + 4 ? "POLICE" : "GUARD", px, py - h - 4);
-        if (z.state === "chase" || z.state === "windup") { ctx.fillStyle = "#ff5a4e"; ctx.font = `900 ${Math.max(14, TW * 0.26)}px system-ui`; ctx.fillText("!", px, py - h - 18); }
+        ctx.font = `800 ${fpx(Math.max(9, TW * 0.13))}px system-ui`; ctx.textAlign = "center"; ctx.fillStyle = "rgba(255,120,110,.95)"; ctx.fillText(MAP === "district" && z.x < N + 4 ? "POLICE" : "GUARD", px, py - h - 4);
+        if (z.state === "chase" || z.state === "windup") { ctx.fillStyle = "#ff5a4e"; ctx.font = `900 ${fpx(Math.max(14, TW * 0.26))}px system-ui`; ctx.fillText("!", px, py - h - 18); }
         if (z.hp < ZZ.hp) { const w = TW * 0.5; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(px - w / 2, py - h - 2, w, 4); ctx.fillStyle = "#e0584c"; ctx.fillRect(px - w / 2, py - h - 2, w * z.hp / ZZ.hp, 4); }
         if (z.cuff) {   // being cuffed: a bar over your head that fills until you are arrested
           const [mx, my] = P(me.x, me.y), w = TW * 0.9, f = Math.min(1, z.cuff / COP.cuffS);
           ctx.fillStyle = "rgba(0,0,0,.65)"; ctx.fillRect(mx - w / 2, my - h - 24, w, 7); ctx.fillStyle = "#8fb4ff"; ctx.fillRect(mx - w / 2, my - h - 24, w * f, 7);
-          ctx.font = `800 ${Math.max(9, TW * 0.13)}px system-ui`; ctx.fillStyle = "#cfe0ff"; ctx.fillText("ARRESTING", mx, my - h - 28);
+          ctx.font = `800 ${fpx(Math.max(9, TW * 0.13))}px system-ui`; ctx.fillStyle = "#cfe0ff"; ctx.fillText("ARRESTING", mx, my - h - 28);
         }
       }
       ctx.restore();
@@ -4101,13 +4109,13 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const [gx, gy] = P(z.x, z.y, 0.7), gl = 0.5 + 0.5 * Math.sin(now / 250 + z.id);
       ctx.fillStyle = `rgba(255,230,140,${0.3 + 0.4 * gl})`; ctx.beginPath(); ctx.arc(gx, gy, 2.5 + gl * 1.5, 0, Math.PI * 2); ctx.fill();
     }
-    if (z.state === "windup") { ctx.fillStyle = "#ff5a4e"; ctx.font = `900 ${Math.max(14, TW * 0.26)}px system-ui`; ctx.textAlign = "center"; ctx.fillText("!", px, py - h - 6); }
+    if (z.state === "windup") { ctx.fillStyle = "#ff5a4e"; ctx.font = `900 ${fpx(Math.max(14, TW * 0.26))}px system-ui`; ctx.textAlign = "center"; ctx.fillText("!", px, py - h - 6); }
     else if (z.state === "chase") { ctx.fillStyle = "rgba(255,90,78,.8)"; ctx.beginPath(); ctx.arc(px, py - h - 8, 3, 0, Math.PI * 2); ctx.fill(); }
     if (z.state !== "dead" && z.hp < (z.max ?? ZZ.hp)) { const w = TW * 0.5 * (spec.size); ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(px - w / 2, py - h - 2, w, 4); ctx.fillStyle = (mask & 16) ? "#f4ad3e" : z.typeId === "brute" ? "#b53a2e" : "#e0584c"; ctx.fillRect(px - w / 2, py - h - 2, w * z.hp / (z.max ?? ZZ.hp), 4); }
     ctx.restore();
   }
   function label(x: number, y: number, text: string, col: string): void {
-    ctx.font = `800 ${Math.max(11, TW * 0.17)}px system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.font = `800 ${fpx(Math.max(11, TW * 0.17))}px system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     const w = ctx.measureText(text).width + 16;
     ctx.fillStyle = "rgba(8,10,14,.8)"; ctx.beginPath(); ctx.roundRect(x - w / 2, y - 11, w, 22, 11); ctx.fill();
     ctx.fillStyle = col; ctx.fillText(text, x, y + 0.5);
@@ -4128,7 +4136,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // flag) and the supply truck in zombie mode; what is off the radar sits on its rim with an arrow. It pulls out a
   // little while you sprint.
   const mini = $("xr-mini") as HTMLCanvasElement, mctx = mini.getContext("2d")!;
-  let miniBase: HTMLCanvasElement | null = null, miniR = 10.5;
+  let miniBase: HTMLCanvasElement | null = null, miniR = 10.5, miniSize = -1;   // (its CSS size: read when it resizes, not every frame)
+  if (typeof ResizeObserver === "function") new ResizeObserver(() => { miniSize = mini.clientWidth; }).observe(mini);
   const MB = 10;   // base bitmap pixels per tile
   function drawMini(): void {
     if (!miniBase) {
@@ -4158,7 +4167,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       }
     }
     // the canvas at the screen's pixel density
-    const dpr = Math.min(2, window.devicePixelRatio || 1), size = mini.clientWidth || 150, px = Math.round(size * dpr);
+    const dpr = Math.min(2, window.devicePixelRatio || 1), size = (miniSize >= 0 ? miniSize : mini.clientWidth) || 150, px = Math.round(size * dpr);
     if (mini.width !== px) { mini.width = px; mini.height = px; }
     const c = size / 2, rim = c - 2;
     miniR += ((me.sprinting ? 15 : 10.5) - miniR) * 0.06;   // (a subtle pull out while sprinting)
@@ -4485,7 +4494,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   function close(): void {
     voices.close();
     room?.close();
-    alive = false; cancelAnimationFrame(raf); srv?.close();
+    alive = false; cancelAnimationFrame(raf); srv?.close(); sizeWatch?.disconnect();
     window.removeEventListener("opendistrict:throw", throwItem);
     hands.reset(heldWeapon());
     window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); window.removeEventListener("keydown", zoomKeys); window.removeEventListener("blur", blur);
@@ -4736,7 +4745,7 @@ function injectStyles(): void {
 /* the HUD over the moving scene without a live blur (a backdrop blur is redone every frame over a canvas that changes
    every frame: costly on many graphics chips; owner: "the game lags"); frosted-looking solid glass instead. Menus that
    are opened over the paused or still scene keep the real blur. */
-.xr :is(.xr-clock, .xr-wave, .xr-test, .xr-zoom, .xr-radar, .xr-swap, .xr-hud, .xr-top),
+.xr :is(.xr-clock, .xr-wave, .xr-test, .xr-zoom, .xr-radar, .xr-swap, .xr-hud, .xr-top, .xr-bag, .xr-break, .xr-prompt, .xr-goal, .xr-hint, .xr-mp, .xr-x),
 body:has(.xr) :is(#vitals, #hotbar .hb-slots, #hotbar .hb-hands) {
   -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
   background: linear-gradient(160deg, rgba(40, 50, 64, .82), rgba(18, 24, 33, .86)) !important; }

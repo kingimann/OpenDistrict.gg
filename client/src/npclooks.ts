@@ -99,6 +99,25 @@ function sheetOf(w: WardrobeRuntime, look: WardrobeLook, lazy = false): HTMLCanv
 // canvas already scaled to the screen, so it rasterises a 70 px figure, not its 428 px frame, then that is drawn once.
 // The stand-in keeps the frame's own coordinates (588 x 588, feet at (294, 474); a jump 588 x 752, feet at (294, 638);
 // walk and idle unscaled 336 x 504, feet at (168, 474)), so the muzzle and the hand socket it reports are in them.
+// The wardrobe builds a look's rig (its cut-out torso, legs, arms, head: wardrobe.js skeleton) once for each of its
+// five mirrored directions, the first time it is drawn facing that way: 30-40 ms, a visible hitch the first time the
+// player turns (or turns to the mouse while the camera zooms). So the look the player is first drawn in has its other
+// directions built ahead, one per idle moment, while the scene settles in. Only that first look: a later change (a
+// scuff on the shirt from a hit) is built as it is drawn, as before, so the idle work never competes with play.
+let warmedLook = "";
+function warmRig(w: WardrobeRuntime, look: WardrobeLook): void {
+  if (warmedLook) return;
+  warmedLook = JSON.stringify(look);
+  const queue = ([0, 1, 2, 3, 4] as const).map((j) => j);
+  const idle = (cb: () => void): void => { if (typeof requestIdleCallback === "function") requestIdleCallback(cb, { timeout: 1500 }); else setTimeout(cb, 50); };
+  const next = (): void => {
+    const j = queue.shift();
+    if (j === undefined) return;
+    try { w.skeleton(w.clean(look), j); } catch { /* built when first shown instead */ }
+    if (queue.length) idle(next);
+  };
+  idle(next);
+}
 export type RigFrame = { width: number; height: number; wardrobeMuzzle: [number, number] | null; actionSocket: [number, number, number] | null; feetX: number; feetY: number };
 const scratchRing: HTMLCanvasElement[] = [];
 let scratchAt = 0;
@@ -120,6 +139,7 @@ export function rigDraw(ctx: CanvasRenderingContext2D, look: WardrobeLook, dir: 
   g.setTransform(sc, 0, 0, sc, 0, 0);
   g.imageSmoothingQuality = "medium";
   const frame: RigFrame & { getContext: () => CanvasRenderingContext2D } = { width: 0, height: 0, wardrobeMuzzle: null, actionSocket: null, feetX, feetY, getContext: () => g };
+  if (!into) warmRig(w, look);
   w.animate(frame as unknown as HTMLCanvasElement, look, ((Math.round(dir) % 8 + 8) % 8) as WardrobeDirection, key, phase, raw, expression, movement ?? null);
   ctx.drawImage(cv, 0, 0, cw, ch, px - feetX * k, py - feetY * k, cw / sc * k, ch / sc * k);
   kept?.(cw, ch, sc, feetX, feetY);

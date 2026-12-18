@@ -6,6 +6,7 @@ import { spritesOf as castSprites } from "./casinoCast.js";
 import { drawClip } from "./kian.js";
 import { paintWing } from "./casinoWing.js";
 import { paintTable } from "./casinoFurniture.js";
+import { drawCell } from "./sheetcache.js";
 import { paintCasinoProp } from "./casinoProps.js";
 import { CASINO_TIPS, rotateTips, stageHTML, startStage } from "./loadstage.js";
 import { pool } from "./sceneDepth.js";
@@ -1611,7 +1612,9 @@ export function mountFloor(hooks: FloorHooks): Floor {
           paintTable(g,k,I,reduce?0:clock);
         }else if(k==="lamp"||k==="palm"){
           if(k==="lamp")halo(0,-p.h+24,108,"#ffbd464d");
-          if(I[k])g.drawImage(I[k]!,-p.w/2,-p.h,p.w,p.h);
+          // (from a copy at the size it is shown, sheetcache.ts: the lamp's picture is over twice that size, and drawn
+          // straight from it every frame it was resampled through a mipmap each time, ~3 ms a lamp in software)
+          const im=I[k];if(im?.naturalWidth)drawCell(g,im,0,0,im.naturalWidth,im.naturalHeight,-p.w/2,-p.h,p.w,p.h);
         }else{
           if(k==="sofa")g.scale(p.w/224,p.w/224);
           if(k==="brass"&&p.y<low(1159))paintCasinoProp(g,"rope",I,clock,100);
