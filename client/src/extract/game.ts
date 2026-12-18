@@ -1027,12 +1027,20 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // keeps its own, a little worse with every shove and dirtier wave by wave
   const runWear = { shirt: 0, pants: 0, shoes: 0, dirt: 0 };
   let wearAt = 0;
-  function dressMe(): void {
+  // (re-wearing the clothes recolours whole sheets and drops every cached cell: wear shows in steps, and a run of
+  // shoves is put on once, a moment later; owner: "the game lags")
+  const WEAR_STEP = 20, WEAR_WAIT = 1500;
+  const stepW = (v: number): number => Math.round(v / WEAR_STEP) * WEAR_STEP;
+  let dressTimer = 0, dressing = false, dressAgain = false;
+  function dressMe(now = false): void {
     if (!spr) return;
+    if (!now) { if (!dressTimer) dressTimer = window.setTimeout(() => { dressTimer = 0; dressMe(true); }, WEAR_WAIT); return; }
+    if (dressing) { dressAgain = true; return; }
     let w: Wear | null = null;
-    if (waves) w = { dirt: runWear.dirt, shirt: { damage: runWear.shirt }, pants: { damage: runWear.pants }, shoes: { damage: runWear.shoes } };
-    else { const c = srv?.worn?.(); if (c) w = wearFromCondition(c); }
-    void setWear(spr, w).catch(() => undefined);
+    if (waves) w = { dirt: stepW(runWear.dirt), shirt: { damage: stepW(runWear.shirt) }, pants: { damage: stepW(runWear.pants) }, shoes: { damage: stepW(runWear.shoes) } };
+    else { const c = srv?.worn?.(); if (c) { w = wearFromCondition(c); for (const k of ["shirt", "pants", "shoes"] as const) { const p = w?.[k]; if (p?.damage !== undefined) p.damage = stepW(p.damage); } } }
+    dressing = true;
+    void setWear(spr, w).catch(() => undefined).finally(() => { dressing = false; if (dressAgain) { dressAgain = false; dressMe(true); } });
   }
   // A prone player keeps the existing pistol, ammo, range, hit and cooldown logic.
   // During the dive and either posture transition no weapon action can begin.
@@ -1054,7 +1062,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   function loadItemClips(): Promise<void> {
     const s = spr;
     if (!s) return Promise.resolve();
-    return itemSheets ??= ensureClips(s, ITEM_SHEETS).then(() => { s.wearK = undefined; if (spr === s) dressMe(); }).catch(() => undefined);   // (and their wear masks)
+    return itemSheets ??= ensureClips(s, ITEM_SHEETS).then(() => { s.wearK = undefined; if (spr === s) dressMe(true); }).catch(() => undefined);   // (and their wear masks)
   }
   function useClip(code: string, use: string | null): string {
     const it = ITEM_CLIPS[code];
@@ -1166,7 +1174,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     await ensureClips(s, [...layers, "run", "search", "shoved", "batswing", "pipeswing", "bandage", "drink", "eat", "walkx", "walkkick1", "walkkick5", "runkick1", "runkick5", "pistolwalk", "pistolrun", ...(hooks.mode === "waves" ? ["pistolhold", "pistolfire", "pistolreload", "pistolbash"] : [])]).catch(() => undefined);
     spr = s;
     warmBaseJump(s);
-    dressMe();
+    dressMe(true);
     warmHands(s, heldWeapon());
     warmHands(s, weapon.id);
     if (waves) warmHands(s, "pistol");
@@ -2843,7 +2851,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     let b = blends.get(who);
     if (!b) { b = new Blend(); blends.set(who, b); }
     const [px, py] = P(x, y), keep = ctx;
-    b.draw(keep, px, py, TW * 0.56 * 1.95, (c) => { ctx = c; try { draw(); } finally { ctx = keep; } return state; });
+    b.drawKnown(keep, px, py, TW * 0.56 * 1.95, state, (c) => { ctx = c; try { draw(); } finally { ctx = keep; } });
   }
   function peerState(pr: Peer, now: number): string {
     const t = now / 1000, a = pr.act && t >= pr.act.t0 && t - pr.act.t0 < pr.act.frames / pr.act.fps ? pr.act.clip : "";
@@ -4943,6 +4951,13 @@ function injectStyles(): void {
 .xr-bind button { min-width: 58px; padding: 5px 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.07); color: #fff; font: 700 12px system-ui, sans-serif; cursor: pointer; }
 .xr-bind button.wait { background: #ffd27a; color: #2a1e00; border-color: transparent; }
 .xr-reset { width: 100%; margin-top: 10px; padding: 8px; border-radius: 10px; font: 700 12px system-ui, sans-serif; cursor: pointer; }
+/* the HUD over the moving scene without a live blur (a backdrop blur is redone every frame over a canvas that changes
+   every frame: costly on many graphics chips; owner: "the game lags"); frosted-looking solid glass instead. Menus that
+   are opened over the paused or still scene keep the real blur. */
+.xr :is(.xr-clock, .xr-wave, .xr-test, .xr-zoom, .xr-radar, .xr-swap, .xr-hud, .xr-top),
+body:has(.xr) :is(#vitals, #hotbar .hb-slots, #hotbar .hb-hands) {
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  background: linear-gradient(160deg, rgba(40, 50, 64, .82), rgba(18, 24, 33, .86)) !important; }
 /* the pause menu in glass (owner: "upgrade the pause menu to be glass"): the game shows through, blurred, behind a
    frosted panel with a light edge and a sheen; its rows, toggles and keys are glass too */
 .xr-pause { background: radial-gradient(120% 90% at 50% 40%, rgba(10, 14, 22, .18), rgba(4, 6, 10, .5));
