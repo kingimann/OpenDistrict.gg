@@ -43,6 +43,7 @@ import { drawLowPose, drawProne, lowPoseKey } from "./lowPose.js";
 import { drawMovingKick } from "./kickPose.js";
 import { ACTIONS, keyLabel, keyName, keyOf, reserved, resetKeys, setKey, translate, type Action } from "../controls.js";
 import type { Room as LiveRoom } from "../room.js";
+import { Track, netBadge } from "../net.js";
 
 const N = 44;                 // the yard: N x N tiles
 const RAID_S = 6 * 60;        // the raid clock
@@ -1102,7 +1103,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     headless?: number; woundBy?: string;
     near?: number | undefined; nearT?: number; id: number; x: number; y: number; hp: number; row: number; walked: number; state: "wander" | "chase" | "windup" | "stunned" | "dead";
     t: number; cd: number; dir: [number, number]; kb: { x: number; y: number; t: number }; hitT: number; stuckT: number; lx: number; ly: number; body?: Stash; max?: number; tgt?: Build | null; paid?: boolean; shoveT?: number; tx?: number; ty?: number; guard?: boolean;
-    shotCd?: number; shotT?: number; aim?: boolean; cuff?: number; warnT?: number; tase?: boolean }   // (police: their gun and the cuffs; tase: the taser out, close up)
+    shotCd?: number; shotT?: number; aim?: boolean; cuff?: number; warnT?: number; tase?: boolean; ip?: Track }   // (police: their gun and the cuffs; tase: the taser out, close up)
   const zs: Zed[] = [];
   let zid = 0, respawnT = 0;
   const zr = rng(Math.floor(Math.random() * 2 ** 31));
@@ -1308,9 +1309,13 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     for (const key of ["z", "x", "b", "j"] as const) {
       const button = document.createElement("button"); button.type = "button";
       button.textContent = key === "z" ? "Crouch" : key === "x" ? "Prone" : key === "j" ? "Jump" : "Dive";
-      button.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); posture(key); });
+      button.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); posture(key); controls.classList.remove("open"); });
       controls.append(button);
     }
+    // (on a phone the four fold into one button, owner: "majority of that screen is ui")
+    const more = document.createElement("button"); more.type = "button"; more.className = "xr-pmore"; more.textContent = "Moves"; more.setAttribute("aria-label", "Crouch, prone, dive, jump");
+    more.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); controls.classList.toggle("open"); });
+    controls.prepend(more);
     root.append(controls);
   }
   const onKey = (e: KeyboardEvent, down: boolean): void => {
@@ -1329,7 +1334,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       else if (k === "4" && jump < 0 && !srv) { gunOut = false; play("click"); }
       else if (k === "5" && jump < 0 && hasGun && !srv) { gunOut = true; play("click"); }
       else if ((k === "i" || k === "tab") && !srv) { e.preventDefault(); const el = $("xr-zinv"); if (el.hidden) drawZinv(); else el.hidden = true; }
-      else if (k === "n" && breakT > 0 && !sandbox) { if (guest()) room!.send("cmd", { t: "ready" }); else breakT = 0.01; }
+      else if (k === "n" && breakT > 0 && !sandbox) { if (guest()) room!.sendReliable("cmd", { t: "ready" }, hostId()); else breakT = 0.01; }
       else if (k === "t" && placing) placing.rot = !placing.rot;
       else if (k === "r") reload();
       else if (k === "g" && !e.ctrlKey && !e.altKey && !e.metaKey) toggleWeapon();
@@ -1342,6 +1347,27 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (down && k === "escape" && open) closeLoot();
     if (down && !e.repeat && k === "f" && open) takeAll();   // (attacks are the mouse buttons only, owner: one job per key)
   };
+  // ---- touch control icons (owner: "improve the ui"): drawn line icons, one style for every button
+  const ICO: Record<string, string> = {
+    gun: '<circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>',
+    fist: '<path d="M7.5 11V8a1.6 1.6 0 0 1 3.2 0v2.5M10.7 9.5V7.2a1.6 1.6 0 0 1 3.2 0v3M13.9 9.6V8.3a1.6 1.6 0 0 1 3.2 0V14a6.5 6.5 0 0 1-6.5 6.5h-.7a6 6 0 0 1-5-2.7l-1.7-2.6a1.6 1.6 0 0 1 2.6-1.8l1.4 1.8V11"/>',
+    melee: '<path d="M14.5 3.5l6 6-9.5 9.5-6-6z"/><path d="M8 16l-4.5 4.5"/>',
+    kick: '<path d="M8 3v8.5L4.5 15v3.5h11l4-1.6v-2.4l-7-2.2V3z"/><path d="M4.5 18.5h15"/>',
+    bash: '<path d="M12 3l1.8 5.2L19 7l-3.2 4.3L20 15l-5.3-.4L13 20l-1.8-5.1L6 16.5l2.6-4.6L4 9l5.4-.3z"/>',
+    reload: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4v4.5H15"/>',
+    use: '<path d="M9 11.5V5.2a1.6 1.6 0 0 1 3.2 0V10m0-.8a1.6 1.6 0 0 1 3.2 0v1.6m0-.8a1.6 1.6 0 0 1 3.2 0V15a6 6 0 0 1-6 6h-1.2a5 5 0 0 1-4-2.1l-2.8-4a1.6 1.6 0 0 1 2.5-2l1.9 2.1"/>',
+    throw: '<path d="M4 19c2.5-8 8.5-12.5 15.5-12.5"/><path d="M15.5 3l4 3.5-4 3.5"/><circle cx="5" cy="19" r="1.6" fill="currentColor"/>',
+    swap: '<path d="M6 8h12.5l-3.5-3.5M18 16H5.5L9 19.5"/>',
+    moves: '<circle cx="12" cy="4.5" r="2"/><path d="M12 7.5v6l-3.5 7M12 13.5l3.5 7M7.5 10.5h9"/>',
+  };
+  const ico = (k: string): string => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICO[k] ?? ""}</svg>`;
+  $("xr-use").innerHTML = ico("use") + "<b>E</b>";
+  $("xr-use").dataset["l"] = "Use"; $("xr-throw").dataset["l"] = "Throw"; $("xr-swap").dataset["l"] = "Swap"; $("xr-kick").dataset["l"] = "Kick";
+  $("xr-throw").innerHTML = ico("throw");
+  $("xr-swap").innerHTML = ico("swap");
+  $("xr-kick").innerHTML = ico("kick");
+  $("xr-fist").innerHTML = ico("fist") + '<em class="xr-ammo"></em>';
+  root.querySelector<HTMLElement>(".xr-pmore")?.insertAdjacentHTML("afterbegin", ico("moves"));
   // ---- zoom (owner: "allow user to zoom in and out too", "while playing zombie mode and the other modes"): the wheel,
   // + and - (or = and _), a pinch, or the buttons; ZOOM.min to ZOOM.max, kept for next time
   const ZOOM = { min: 0.55, max: 1.8, key: "ow.xr.zoom" };
@@ -1393,7 +1419,53 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // (pointerdown, as the other touch buttons: a tap's click can be swallowed on a phone)
   $("xr-use").addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); use(); });
   $("xr-prompt").addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); use(); });   // (the prompt itself: tap it)
-  $("xr-fist").addEventListener("pointerdown", (e) => { e.preventDefault(); punch(); });
+  // The fire button is an aim stick (owner: "improve the ui so it's easier to play"): a tap fires at the nearest zombie,
+  // guard or rival in range (else the way you face); a drag aims, shown as a line from you, and letting go fires.
+  let aimTouch: { id: number; x0: number; y0: number; moved: boolean } | null = null;
+  const fistEl = $("xr-fist");
+  const AIM_K = 3.2, AIM_DEAD = 14;
+  function nearestTarget(): [number, number] | null {
+    const reach = gunOut ? GUN.range : Math.max(weapon.reach, KICK.reach) + 0.6;
+    let best: [number, number] | null = null, bd = Infinity;
+    for (const z of zs) {
+      if (z.state === "dead") continue;
+      const d = Math.hypot(z.x - me.x, z.y - me.y);
+      if (d < bd && d <= reach) { bd = d; best = [z.x, z.y]; }
+    }
+    for (const pr of foes()) {
+      const d = Math.hypot(pr.x - me.x, pr.y - me.y);
+      if (d < bd && d <= reach) { bd = d; best = [pr.x, pr.y]; }
+    }
+    return best;
+  }
+  function fireAt(screen: [number, number] | null): void {
+    const keep = mouseS;
+    mouseS = screen;
+    try { punch(); } finally { mouseS = keep && aimTouch ? keep : null; pointerRow = undefined; }
+  }
+  fistEl.addEventListener("pointerdown", (e) => {
+    e.preventDefault(); e.stopPropagation();
+    fistEl.setPointerCapture(e.pointerId);
+    aimTouch = { id: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false };
+  });
+  fistEl.addEventListener("pointermove", (e) => {
+    if (!aimTouch || e.pointerId !== aimTouch.id) return;
+    const dx = e.clientX - aimTouch.x0, dy = e.clientY - aimTouch.y0;
+    if (Math.hypot(dx, dy) < AIM_DEAD) return;
+    aimTouch.moved = true;
+    const r = cv.getBoundingClientRect(), [px, py] = P(me.x, me.y);
+    mouseS = [px - r.left * 0 + dx * AIM_K, py - TW * 0.55 + dy * AIM_K];   // (the aim, from your chest)
+    fistEl.style.transform = `translate(${Math.max(-26, Math.min(26, dx * .35))}px, ${Math.max(-26, Math.min(26, dy * .35))}px)`;
+  });
+  const fistUp = (e: PointerEvent): void => {
+    if (!aimTouch || e.pointerId !== aimTouch.id) return;
+    const t = aimTouch; aimTouch = null; fistEl.style.transform = "";
+    if (t.moved && mouseS) { fireAt(mouseS); mouseS = null; return; }
+    const tgt = nearestTarget();
+    if (tgt) { const [sx, sy] = P(tgt[0], tgt[1]); fireAt([sx, sy - TW * 0.55]); } else fireAt(null);
+  };
+  fistEl.addEventListener("pointerup", fistUp);
+  fistEl.addEventListener("pointercancel", (e) => { if (aimTouch && e.pointerId === aimTouch.id) { aimTouch = null; fistEl.style.transform = ""; mouseS = null; } });
   // touch: the kick (with the pistol out, the gun butt) and the swap between the two weapons (G on a keyboard)
   $("xr-kick").addEventListener("pointerdown", (e) => {
     e.preventDefault();
@@ -1708,7 +1780,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (reviving) {
       const q = peers.get(reviving.id);
       if (!q || !q.down || me.walking || hp <= 0 || Math.hypot(q.x - me.x, q.y - me.y) > 1.6) reviving = null;
-      else if ((reviving.t += dt) >= REVIVE_S) { room?.send("revive", { to: q.id }); flash(`You picked up ${q.name}`); play("ok"); reviving = null; }
+      else if ((reviving.t += dt) >= REVIVE_S) { room?.sendReliable("revive", { to: q.id }, q.id); flash(`You picked up ${q.name}`); play("ok"); reviving = null; }
     }
     if (downedUntil && performance.now() / 1000 >= downedUntil) { downedUntil = 0; if (!over) finish(false, true); }
     if (guest()) followZeds(dt); else stepZeds(dt);
@@ -2091,7 +2163,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     else if (!z.paid) {
       z.paid = true;
       if (waves) waveLeft = Math.max(0, waveLeft - 1);
-      room?.send("kill", { id: z.id, by });
+      room?.sendReliable("kill", { id: z.id, by }, by);
     }
   }
   function confirmHead(z: Zed, survived: boolean): void {
@@ -2108,7 +2180,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (by === myId) markHit(part === 16 ? "head" : dmg >= z.hp ? "kill" : "hit");   // (the crosshair's hit marker)
     if (guest()) {
       if (part !== 16) floats.push({ x: z.x, y: z.y, text: `-${dmg}`, col, t: z.hitT });
-      room!.send("hit", { id: z.id, part, dmg, sh: shove, st: stun, kt: kbT, ax: +from[0].toFixed(2), ay: +from[1].toFixed(2) });
+      room!.sendReliable("hit", { id: z.id, part, dmg, sh: shove, st: stun, kt: kbT, ax: +from[0].toFixed(2), ay: +from[1].toFixed(2) }, hostId());
       return;
     }
     if (detach(z, part, z.hitT) && part === 16) {
@@ -2119,7 +2191,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         stun = Math.min(.32, stun);
       }
       if (by === myId) confirmHead(z, remaining > 0);
-      else room?.send("zh", { id: z.id, by, alive: remaining > 0 });
+      else room?.sendReliable("zh", { id: z.id, by, alive: remaining > 0 }, by);
     } else if (by === myId) floats.push({ x: z.x, y: z.y, text: `-${dmg}`, col, t: z.hitT });
     z.hp -= dmg;
     z.tgt = null; z.charge = 0;
@@ -2333,7 +2405,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const t = (e.target as HTMLElement).closest<HTMLElement>("[data-t]")?.dataset.t;
     if (!t) return;
     if (sandbox && (t === "overthrow" || t === "toss")) { tryFlight(t); return; }
-    if (guest() && (t === "one" || t === "five" || t === "wave")) { room!.send("cmd", { t }); return; }
+    if (guest() && (t === "one" || t === "five" || t === "wave")) { room!.sendReliable("cmd", { t }, hostId()); return; }
     if (t === "one") spawnNear(1);
     else if (t === "five") spawnNear(5);
     else if (t === "wave") startWave();
@@ -2522,12 +2594,12 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (!placeOk(b)) { play("no"); flash("Can't build there: clear ground, near you"); return; }
     if (cash < placing.good.price) { placing = null; return; }
     if (live()) {
-      const kind = placing.good.id; b.id = newBuildId(); builds.push(b); room?.send("bd", { b });
+      const kind = placing.good.id; b.id = newBuildId(); builds.push(b); room?.sendReliable("bd", { b });
       void srv!.build!(raidId, kind).then((r) => { cash = r.cash; play("coin"); }).catch((e2: unknown) => { builds.splice(builds.indexOf(b), 1); flash(e2 instanceof Error ? e2.message : String(e2)); play("no"); });
       if (cash - placing.good.price < placing.good.price) placing = null;
       return;
     }
-    cash -= placing.good.price; b.id = newBuildId(); builds.push(b); room?.send("bd", { b }); play("coin");
+    cash -= placing.good.price; b.id = newBuildId(); builds.push(b); room?.sendReliable("bd", { b }); play("coin");
     if (cash < placing.good.price) placing = null;   // (keep placing while you can pay)
   }
   // ---- zombie mode's hotbar (bottom middle): your health, your weapons and items, tap or 1-5; and the inventory (I)
@@ -2583,11 +2655,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (aux.getAttribute("aria-label") !== auxLabel) {
       aux.setAttribute("aria-label", auxLabel);
       aux.title = auxLabel;
-      aux.textContent = reloadKey ? "↻" : gunOut ? "💥" : "🦶";
+      aux.innerHTML = ico(reloadKey ? "reload" : gunOut ? "bash" : "kick"); aux.dataset["l"] = reloadKey ? "Reload" : gunOut ? "Bash" : "Kick";
     }
     if (html !== waveHtml) {
       waveHtml = html; $("xr-wave").innerHTML = html;
-      $("xr-fist").textContent = gunOut ? "🔫" : weapon.id === "fists" ? "👊" : weapon.icon;
+      $("xr-fist").innerHTML = ico(gunOut ? "gun" : weapon.id === "fists" ? "fist" : "melee") + `<em class="xr-ammo">${gunOut ? `${mag}<i>/${ammo}</i>` : ""}</em>`;
       ($("xr-swap") as HTMLElement).hidden = !(live() ? (srv!.holding?.() || srv!.second?.()) : hasGun);
     }
   }
@@ -2636,7 +2708,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const url = location.href;
     void navigator.clipboard?.writeText(url).then(() => flash("Invite link copied: send it to a friend"), () => flash(url));
   });
-  $("xr-break").addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-ready]") && breakT > 0) { if (guest()) room!.send("cmd", { t: "ready" }); else breakT = 0.01; play("click"); } });
+  $("xr-break").addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-ready]") && breakT > 0) { if (guest()) room!.sendReliable("cmd", { t: "ready" }, hostId()); else breakT = 0.01; play("click"); } });
   function gameOver(): void {
     over = true; closeShop(); placing = null;
     const b = best(), isBest = wave > b;
@@ -2661,6 +2733,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     act: { clip: string; t0: number; fps: number; frames: number; row: number } | null; hurtT: number; deadT: number; mineT?: number; down?: boolean; ko?: number; downs?: number;
     jump?: { serial: number; at: number; travel: number; gait: number } | undefined;   // (their jump: began at, by my clock)
     crouch?: number; diveT0?: number | undefined; gait?: Gait;   // (crouched 0-1; when their dive began, by my clock)
+    ip: Track;   // (where they were, from their snapshots: drawn a little in the past, net.ts)
+    hs?: number | undefined;   // (they are the co-op host, for this many seconds: hostId)
     diveHold?: boolean; prone?: { stage: "lowdown" | "prone" | "getup"; t0: number; entry: number } | undefined;   // (staying down after the dive; lying down, by my clock)
   }
   const GROUND_STAGES = ["lowdown", "prone", "getup"] as const;
@@ -2668,15 +2742,29 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const peers = new Map<string, Peer>();
   const myId = room?.me.id ?? "me", myParty = hooks.party ?? 0, myBody = (hooks.look as { body?: number }).body ?? 0;
   const PEER_GONE_S = 6;
-  const fresh = (pr: Peer): boolean => performance.now() / 1000 - pr.seen < PEER_GONE_S;
+  // (while my own connection is coming back, nobody is heard: they are kept longer, the room says when they left)
+  const fresh = (pr: Peer): boolean => performance.now() / 1000 - pr.seen < (room && room.state !== "live" && room.members.has(pr.id) ? PEER_GONE_S + 12 : PEER_GONE_S);
   const friendly = (pr: Peer): boolean => waves || (!duel && myParty > 0 && pr.party === myParty);
   const foes = (): Peer[] => (waves ? [] : [...peers.values()].filter((pr) => !pr.dead && fresh(pr) && !friendly(pr)));
+  // The co-op host (it runs the zombies, the wave, the damage; the others follow its word). Sticky: whoever is host
+  // stays host while they are here and up, so a player who joins late never takes over a world they do not have: whoever
+  // has run the world for 5 s or more (alone or not) beats a newcomer; among equals the lowest id wins (two players
+  // starting together agree within a message or two, and the one who gives way stops claiming).
+  // With no claim (the host left or went down), the lowest stable id among the players who are up. Older clients do
+  // not claim (no "hs"): they are ranked by id, as before.
+  let hostTenure = 0;
   function hostId(): string {
-    let h = over || hp <= 0 ? "" : myId;
-    for (const pr of peers.values()) if (!pr.dead && fresh(pr) && (!h || pr.id < h)) h = pr.id;
-    return h || myId;
+    const cands: Array<{ id: string; claim: number }> = [];
+    if (!(over || hp <= 0)) cands.push({ id: myId, claim: hostTenure });
+    for (const pr of peers.values()) if (!pr.dead && fresh(pr)) cands.push({ id: pr.id, claim: pr.hs ?? 0 });
+    if (!cands.length) return myId;
+    const tier = (c: { claim: number }): number => c.claim >= 5 ? 2 : 1;
+    const top = Math.max(...cands.map(tier));
+    let h = "";
+    for (const c of cands) if (tier(c) === top && (!h || c.id < h)) h = c.id;
+    return h;
   }
-  const guest = (): boolean => !!room && room.connected && peers.size > 0 && hostId() !== myId;
+  const guest = (): boolean => !!room && room.state !== "closed" && peers.size > 0 && hostId() !== myId;
   const newBuildId = (): number => 1 + Math.floor(Math.random() * 1e9);
   // the nearest player a zombie can go for (you, or another here who is up)
   function targetOf(z: Zed): { x: number; y: number; id: string; alive: boolean } {
@@ -2691,14 +2779,14 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   function strikeAt(t: { id: string }, nx: number, ny: number, dmg = ZZ.damage): void {
     if (t.id === myId) { hurtMe(nx, ny, dmg); return; }
     const pr = peers.get(t.id); if (pr) pr.hurtT = performance.now() / 1000;
-    room?.send("hurt", { to: t.id, nx: +nx.toFixed(3), ny: +ny.toFixed(3), dmg });
+    room?.sendReliable("hurt", { to: t.id, nx: +nx.toFixed(3), ny: +ny.toFixed(3), dmg }, t.id);
   }
   // another player hit by you (extraction): they take it on their side
   function hurtPeer(pr: Peer, dmg: number, nx: number, ny: number, shove: number): void {
     const t = performance.now() / 1000;
     pr.hurtT = t; pr.mineT = t; floats.push({ x: pr.x, y: pr.y, text: `-${dmg}`, col: "#ff9f43", t });
     if (dmg > 0) markHit(pr.hp <= dmg ? "kill" : "hit");
-    room?.send("pvp", { to: pr.id, dmg, nx: +(nx * shove / Math.max(0.01, ZZ.shove)).toFixed(3), ny: +(ny * shove / Math.max(0.01, ZZ.shove)).toFixed(3) });
+    room?.sendReliable("pvp", { to: pr.id, dmg, nx: +(nx * shove / Math.max(0.01, ZZ.shove)).toFixed(3), ny: +(ny * shove / Math.max(0.01, ZZ.shove)).toFixed(3) }, pr.id);
   }
   function hitPlayers(gx: number, gy: number, reach: number, arc: number, dmg: number, shove: number): boolean {
     let any = false;
@@ -2711,7 +2799,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     return any;
   }
   // what the others see of me
-  const stateMsg = (): Record<string, unknown> => ({ x: +me.x.toFixed(2), y: +me.y.toFixed(2), r: gunRow(me.row), w: me.walking ? 1 : 0, sp: me.sprinting ? 1 : 0,
+  const stateMsg = (): Record<string, unknown> => ({ ...(hostTenure > 0 ? { hs: Math.floor(hostTenure) } : {}), x: +me.x.toFixed(2), y: +me.y.toFixed(2), r: gunRow(me.row), w: me.walking ? 1 : 0, sp: me.sprinting ? 1 : 0,
     ...(jump >= 0 ? { jp: +jump.toFixed(3), ji: jumpId, jt: gaitState.travel, jg: +gaitState.cycles.toFixed(3),
       ...(!gunOut && weapon.id !== "fists" ? { held: weapon.id } : {}) } : {}),   // (the jump: older clients ignore these)
     g: gunOut ? 1 : 0, ...(low || crouch > 0 ? { c: +crouch.toFixed(1) } : {}), ...(dive ? { dv: +dive.t.toFixed(2), ...(holdLanding ? { dh: 1 } : {}) } : {}),
@@ -2721,7 +2809,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (!pr) {
       const x = Number(p.x ?? me.x), y = Number(p.y ?? me.y);
       pr = { id, name: String(p.n ?? room?.members.get(id)?.name ?? "Player"), body: Number(p.b ?? 0), party: Number(p.p ?? 0), x, y, tx: x, ty: y, row: 0,
-        walking: false, sprinting: false, walked: 0, gun: false, hp: ME_HP, dead: false, seen: performance.now() / 1000, act: null, hurtT: -9, deadT: 0 };
+        walking: false, sprinting: false, walked: 0, gun: false, hp: ME_HP, dead: false, seen: performance.now() / 1000, act: null, hurtT: -9, deadT: 0, ip: new Track(0.12, 0.25, 4, 12) };
+      pr.ip.reset(x, y, room ? room.remoteNow(id) : performance.now() / 1000);
       peers.set(id, pr);
       loadPeerSprites(pr.body);
       if (!pr.dead) flash(`${pr.name} is here${friendly(pr) ? "" : waves ? "" : myParty ? " (not in your party: watch out)" : " (watch out)"}`);
@@ -2741,12 +2830,18 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }).catch(() => undefined);
   }
   if (room) {
+    // the connection to the live room (net.ts): signal bars, "Reconnecting…" while it is away
+    netBadge(room, $("xr-mp").parentElement!, "margin-left:8px;font-style:normal");
     room.track({ body: myBody, party: myParty });
     room.onJoin(() => room.send("s", stateMsg()));
+    // someone (re)joined and asks for everyone's state: mine, and the host's world in full
+    room.onHello(() => { room.send("s", stateMsg()); zT = 1; fullT = 3; });
+    room.onState((st) => { if (st === "live") { lastSent = ""; netT = 9; zT = 1; fullT = 3; } });
     room.onLeave((id) => { const pr = peers.get(id); if (pr) { peers.delete(id); flash(`${pr.name} left`); } });
     room.on("s", (p, from) => {
       const pr = peerOf(from, p), t = performance.now() / 1000;
-      pr.seen = t; pr.tx = Number(p.x); pr.ty = Number(p.y); pr.row = Number(p.r) || 0; pr.walking = !!p.w; pr.sprinting = !!p.sp; pr.gun = !!p.g; pr.held = WEAPONS.find(w => w.id === p.held)?.id ?? "fists";
+      pr.seen = t; pr.tx = Number(p.x); pr.ty = Number(p.y); pr.ip.push(room.stamp(from, p), pr.tx, pr.ty);
+      const hs = Number(p.hs); pr.hs = p.hs !== undefined && Number.isFinite(hs) && hs >= 0 ? hs : undefined; pr.row = Number(p.r) || 0; pr.walking = !!p.w; pr.sprinting = !!p.sp; pr.gun = !!p.g; pr.held = WEAPONS.find(w => w.id === p.held)?.id ?? "fists";
       pr.name = String(p.n ?? pr.name); pr.party = Number(p.p ?? 0);
       const hpNow = Number(p.hp ?? ME_HP); if (hpNow < pr.hp) pr.hurtT = t; pr.hp = hpNow;
       const down = !!p.dn; if (down && !pr.down) { pr.deadT = t; if (friendly(pr)) flash(`${pr.name} is down! Get to them and press E`); } pr.down = down;
@@ -2769,8 +2864,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         if (pr.prone?.stage !== stage) pr.prone = { stage, t0: t - Number(p.pt ?? 0) * groundS(stage), entry: Number(p.pe ?? 0) };
         pr.diveT0 = undefined; pr.diveHold = false;
       }
-      if (Math.hypot(pr.tx - pr.x, pr.ty - pr.y) > 4) { pr.x = pr.tx; pr.y = pr.ty; }   // (too far to glide: they went through a door)
-    });
+      // (too far to glide, they went through a door: the track snaps, net.ts)
+    }, { latest: true });
     room.on("a", (p, from) => {
       const pr = peers.get(from); if (!pr) return;
       pr.row = Number.isInteger(Number(p.r)) ? Number(p.r) & 7 : pr.row; pr.seen = performance.now() / 1000;
@@ -2824,7 +2919,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     // the host's world: zombies, the wave, the barricades
     room.on("z", (p, from) => {
       if (from !== hostId()) return;
-      const t = performance.now() / 1000, seen = new Set<number>();
+      const t = performance.now() / 1000, seen = new Set<number>(), sent = room.stamp(from, p);
       for (const row of (p.z as number[][] | undefined) ?? []) {
         const [id, x100, y100, h, sc, r, mx] = row as [number, number, number, number, number, number, number];
         const X = x100 / 100, Y = y100 / 100, st = ZSTATE[sc] ?? "chase";
@@ -2859,6 +2954,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
           z.woundBy = typeof credit === "string" ? credit : from;
         } else { delete z.headless; delete z.woundBy; }
         z.hp = h; z.max = mx; z.row = r; z.tx = X; z.ty = Y;
+        if (!z.ip) { z.ip = new Track(0.16, 0.3, 3, 8); z.ip.reset(z.x, z.y, sent - 0.25); }
+        z.ip.push(sent, X, Y);
         zid = Math.max(zid, id);
         seen.add(id);
       }
@@ -2881,13 +2978,18 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         if (h < b.hp) b.hitT = t;
         b.hp = h;
       }
-    });
+    }, { latest: true });
   }
   const ZSTATE: Zed["state"][] = ["wander", "chase", "windup", "stunned", "dead"];
   // a guest's zombies: where the host last said, glided to; the wind-up and the fall play out here
   function followZeds(dt: number): void {
+    const rn = room ? room.remoteNow(hostId()) : performance.now() / 1000;   // (the host's clock: its snapshots' times)
     for (const z of zs) {
-      if (z.tx !== undefined && z.ty !== undefined) {
+      if (z.ip && !z.ip.empty) {
+        const ox = z.x, oy = z.y, at = z.ip.at(rn);
+        z.x = at.x; z.y = at.y;
+        z.walked += Math.hypot(z.x - ox, z.y - oy);
+      } else if (z.tx !== undefined && z.ty !== undefined) {
         const k = Math.min(1, dt * 9), ox = z.x, oy = z.y;
         z.x += (z.tx - z.x) * k; z.y += (z.ty - z.y) * k;
         z.walked += Math.hypot(z.x - ox, z.y - oy);
@@ -2900,21 +3002,34 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       else if (z.state === "dead") z.t += dt;
     }
   }
-  let netT = 0, zT = 0, fullT = 0, lastSent = "", mpShown = -1;
+  let netT = 0, zT = 0, fullT = 0, lastSent = "", mpShown = -1, lastHost = "";
   function netTick(dt: number): void {
     if (!room) return;
     const t = performance.now() / 1000;
     for (const pr of [...peers.values()]) {
       if (!fresh(pr)) { peers.delete(pr.id); continue; }
-      const k = Math.min(1, dt * 12), ox = pr.x, oy = pr.y;
-      pr.x += (pr.tx - pr.x) * k; pr.y += (pr.ty - pr.y) * k;
+      const ox = pr.x, oy = pr.y, at = pr.ip.at(room.remoteNow(pr.id));
+      pr.x = at.x; pr.y = at.y;
       pr.walked += Math.hypot(pr.x - ox, pr.y - oy);
       if (pr.act && t - pr.act.t0 > pr.act.frames / pr.act.fps) pr.act = null;
     }
-    // my state: often while it changes, now and then while it does not
+    // the host changed (the old one left, or went down): a new host carries on from the zombies as last heard (their
+    // places, health, the wave), sending the whole world at once; the others follow the new host's word
+    const h = peers.size ? hostId() : myId;
+    if (h !== lastHost) {
+      if (h === myId && lastHost && lastHost !== myId) {
+        for (const z of zs) { if (z.ip) { const at = z.ip.at(room.remoteNow(lastHost)); z.x = at.x; z.y = at.y; } delete z.tx; delete z.ty; delete z.ip; z.lx = z.x; z.ly = z.y; z.stuckT = 0; }
+        zT = 1; fullT = 3;
+        if (waves && peers.size) flash("You are the host now");
+      } else if (h !== myId) for (const z of zs) delete z.ip;   // (a new host's clock: its own snapshots)
+      lastHost = h;
+      lastSent = ""; netT = 9;   // (the claim goes out at once)
+    }
+    hostTenure = h === myId ? hostTenure + dt : 0;
+    // my state: often while it changes, now and then while it does not (alone in the room: only now and then)
     netT += dt;
     const moving = me.walking || !!strike || !!dive || !!ground;
-    if (netT >= (jump >= 0 || dive || (ground && ground.stage !== "prone") ? 0.1 : moving ? 0.2 : 1.2)) {
+    if (netT >= (room.alone ? 2.5 : jump >= 0 || dive || (ground && ground.stage !== "prone") ? 0.1 : moving ? 0.2 : 1.2)) {
       const m = stateMsg(), key = JSON.stringify(m);
       if (key !== lastSent || netT >= 1.2) { room.send("s", m); lastSent = key; netT = 0; }
     }
@@ -4328,6 +4443,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   function warmThrow(): void {   // (the picked thing's picture, ready before the key is pressed)
     const sel = srv?.selected?.();
     if (sel?.src && sel.src !== lastSel) { lastSel = sel.src; throwPic(sel.src); }
+    root.classList.toggle("xr-canthrow", !!sel && throwable(sel));   // (the Throw button shows only for something you can throw)
   }
   function throwHeld(): void {
     const server = srv;
@@ -5362,6 +5478,86 @@ function injectStyles(): void {
 body:has(.xr) :is(#vitals, #hotbar .hb-slots, #hotbar .hb-hands) {
   -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
   background: linear-gradient(160deg, rgba(40, 50, 64, .82), rgba(18, 24, 33, .86)) !important; }
+/* ---- phones (owner: "clear up the ui on mobile"): every control its own place, nothing over anything else.
+   Left: the stick, the posture buttons in a 2 x 2 block above it. Right: fire in the corner, kick, E, throw and swap in
+   an arc round it. Vitals at the top right under the wave card. Zoom by pinching (no buttons). Hotbar cells smaller. */
+@media (pointer: coarse) and (max-width: 600px) {
+  .xr .xr-zoom { display: none !important; }
+  .xr .xr-stick { left: 14px; bottom: 74px; width: 104px; height: 104px; }
+  .xr .xr-posture { left: 12px; bottom: 186px; display: grid; grid-template-columns: repeat(2, 54px); gap: 5px; flex-direction: unset; }
+  .xr .xr-posture button { min-height: 30px; min-width: 0; width: 54px; padding: 0 4px; font-size: 11px; border-radius: 10px; }
+  .xr .xr-fist { right: 14px; bottom: 74px; width: 64px; height: 64px; }
+  .xr .xr-kick { right: 88px; bottom: 70px; width: 46px; height: 46px; font-size: 19px; }
+  .xr .xr-use { right: 18px; bottom: 148px; width: 54px; height: 54px; font-size: 18px; }
+  .xr .xr-throw { right: 82px; bottom: 128px; width: 46px; height: 46px; font-size: 11px; }
+  .xr .xr-swap { right: 142px; bottom: 76px; width: 38px; height: 38px; font-size: 17px; }
+  body:has(.xr) #vitals { left: auto !important; right: 10px !important; top: 150px !important; bottom: auto !important; width: 112px !important; padding: 6px 8px !important; gap: 3px !important; }
+  body:has(.xr) #vitals .hb-vital { gap: 5px; }
+  body:has(.xr) #vitals .hb-vital b { display: none; }
+  body:has(.xr) #hotbar .grid.g { grid-template-columns: repeat(var(--cols), 36px) !important; grid-auto-rows: 36px !important; gap: 3px !important; }
+  body:has(.xr) #hotbar .hb-hands .hb-hand { width: 38px !important; height: 38px !important; }
+}
+/* minimal phone HUD: the scene first */
+.xr-pmore { display: none; }
+@media (pointer: coarse) and (max-width: 600px) {
+  .xr .xr-pmore { display: block; grid-column: 1 / -1; }
+  .xr .xr-posture:not(.open) button:not(.xr-pmore) { display: none; }
+  .xr .xr-posture { bottom: 186px; }
+  .xr .xr-posture.open .xr-pmore { opacity: .75; }
+  .xr:not(.xr-canthrow) .xr-throw { display: none !important; }
+  .xr:has(#xr-prompt[hidden]) .xr-use { display: none !important; }
+  .xr .xr-top { padding-top: 6px; padding-bottom: 6px; }
+  .xr .xr-title b { display: none; }
+  .xr .xr-mini { width: 70px; height: 70px; top: 66px; opacity: .8; }
+  .xr .xr-wave { max-width: 132px; padding: 4px 8px; background: rgba(14, 16, 21, .6) !important; }
+  .xr .xr-wave small, .xr .xr-wave .xr-cash + small { display: none; }
+  .xr .xr-wave b { font-size: 12px; } .xr .xr-wave span { font-size: 10px; } .xr .xr-wave .xr-cash { font-size: 13px; }
+  body:has(.xr) #vitals { right: auto !important; left: 12px !important; top: 142px !important; width: 70px !important; padding: 3px 5px !important; gap: 2px !important;
+    background: rgba(14, 16, 21, .45) !important; border-color: transparent !important; }
+  body:has(.xr) #vitals .hb-vital svg, body:has(.xr) #vitals .hb-vital > :first-child:not(.bar) { width: 8px !important; height: 8px !important; }
+  body:has(.xr) #vitals .bar { height: 3px !important; }
+  body:has(.xr) #hotbar { background: rgba(13, 15, 18, .55) !important; }
+  .xr .xr-test { top: 196px !important; }
+}
+/* touch controls, the look (owner: "improve the ui"): see-through glass rounds with a fine light ring and line icons;
+   the fire button bigger, with its ammo; a slim stick; the hotbar slots floating over the scene */
+@media (pointer: coarse) {
+  .xr :is(.xr-use, .xr-fist, .xr-kick, .xr-swap, .xr-throw, .xr-pmore) {
+    display: grid; place-items: center; padding: 0; color: #fff; border: 1.5px solid rgba(255, 255, 255, .3);
+    background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, .16), rgba(12, 16, 24, .42) 70%);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, .32), inset 0 1px 0 rgba(255, 255, 255, .28);
+    transition: transform .08s ease, background .08s ease; -webkit-tap-highlight-color: transparent; }
+  .xr :is(.xr-use, .xr-fist, .xr-kick, .xr-swap, .xr-throw):active, .xr .xr-pmore:active { transform: scale(.92); background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, .3), rgba(12, 16, 24, .5) 70%); }
+  .xr :is(.xr-use, .xr-fist, .xr-kick, .xr-swap, .xr-throw) svg { width: 46%; height: 46%; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .5)); }
+  .xr .xr-fist { border: 2px solid rgba(255, 112, 96, .95); background: radial-gradient(circle at 50% 35%, rgba(255, 120, 100, .38), rgba(120, 20, 14, .45) 72%); }
+  .xr .xr-fist svg { width: 50%; height: 50%; }
+  .xr .xr-ammo { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); font: 800 11px/1 Inter, system-ui, sans-serif; font-style: normal; color: #fff;
+    background: rgba(10, 12, 16, .78); border: 1px solid rgba(255, 255, 255, .2); border-radius: 999px; padding: 3px 7px; white-space: nowrap; }
+  .xr .xr-ammo:empty { display: none; }
+  .xr .xr-ammo i { font-style: normal; opacity: .55; font-weight: 700; }
+  .xr .xr-use { border-color: rgba(255, 214, 122, .95); background: radial-gradient(circle at 50% 35%, rgba(255, 214, 122, .4), rgba(90, 60, 10, .45) 72%); position: absolute; }
+  .xr .xr-use b { position: absolute; right: 4px; top: 3px; font: 800 10px/1 Inter, system-ui, sans-serif; color: #ffe2a0; }
+  .xr .xr-throw { border-color: rgba(120, 190, 255, .85); }
+  .xr :is(.xr-use, .xr-kick, .xr-swap, .xr-throw)[data-l]::after { content: attr(data-l); position: absolute; top: calc(100% + 3px); left: 50%; transform: translateX(-50%);
+    font: 700 9.5px/1 Inter, system-ui, sans-serif; letter-spacing: .02em; color: rgba(255, 255, 255, .85); text-shadow: 0 1px 3px #000; white-space: nowrap; pointer-events: none; }
+  .xr :is(.xr-use, .xr-kick, .xr-swap, .xr-throw) { overflow: visible; }
+  .xr .xr-pmore { justify-self: start; display: inline-flex !important; gap: 6px; align-items: center; width: auto !important; min-height: 34px; padding: 0 12px 0 9px !important; border-radius: 999px !important;
+    font: 700 12px Inter, system-ui, sans-serif !important; }
+  .xr .xr-pmore svg { width: 16px; height: 16px; }
+  .xr .xr-posture button:not(.xr-pmore) { border: 1.5px solid rgba(255, 255, 255, .26); background: rgba(12, 16, 24, .5); border-radius: 12px; font-weight: 700; }
+  .xr .xr-stick { background: radial-gradient(circle, rgba(255, 255, 255, .05) 55%, rgba(255, 255, 255, .12) 70%, transparent 71%); border: 1.5px solid rgba(255, 255, 255, .22); box-shadow: inset 0 0 18px rgba(0, 0, 0, .25); }
+  .xr .xr-stick i { background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, .55), rgba(255, 255, 255, .22)); border: 1.5px solid rgba(255, 255, 255, .5); box-shadow: 0 4px 12px rgba(0, 0, 0, .35); }
+  body:has(.xr) #hotbar { background: transparent !important; border-color: transparent !important; box-shadow: none !important; }
+  body:has(.xr) #hotbar .grid.g .slot, body:has(.xr) #hotbar .hb-hand { background: rgba(12, 16, 24, .42) !important; border: 1px solid rgba(255, 255, 255, .16) !important; border-radius: 10px !important; }
+  body:has(.xr) #hotbar .thing b { text-shadow: 0 1px 3px #000; }
+  .xr .xr-hp div { height: 6px; border-radius: 99px; background: rgba(0, 0, 0, .45); overflow: hidden; } .xr .xr-hp i { border-radius: 99px; }
+  .xr .xr-wave { border-radius: 14px; border: 1px solid rgba(255, 255, 255, .14); box-shadow: 0 6px 18px rgba(0, 0, 0, .3); }
+}
+@media (pointer: coarse) and (max-width: 380px) {
+  body:has(.xr) #hotbar .grid.g { grid-template-columns: repeat(var(--cols), 31px) !important; grid-auto-rows: 31px !important; gap: 2px !important; }
+  body:has(.xr) #hotbar .hb-hands .hb-hand { width: 33px !important; height: 33px !important; }
+  body:has(.xr) #hotbar { padding: 4px !important; }
+}
 /* the pause menu in glass (owner: "upgrade the pause menu to be glass"): the game shows through, blurred, behind a
    frosted panel with a light edge and a sheen; its rows, toggles and keys are glass too */
 .xr-pause { background: radial-gradient(120% 90% at 50% 40%, rgba(10, 14, 22, .18), rgba(4, 6, 10, .5));

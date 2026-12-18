@@ -1,6 +1,6 @@
 [
   {
-    "version": "1.01",
+    "version": "1.06",
     "date": "2026-12-18",
     "title": "Drivers and cyclists on the new characters, and new vehicles everywhere",
     "notes": [
@@ -10,6 +10,62 @@
       "Every car, van, truck, bus and tractor uses the new vehicle pictures, in the walk, the yards, zombie mode and garages. Traffic going the other way now shows the right side of the vehicle instead of a drawn stand-in, and parked cars come in more models.",
       "Wrecked cars at the kerb have new damage and soot, and burnt-out cars still smoke.",
       "If the rider cannot load, your vehicle is shown empty with your character beside it. The old pictures of people in vehicles are gone."
+    ]
+  },
+  {
+    "version": "1.05",
+    "date": "2026-12-18",
+    "title": "Easier phone controls",
+    "notes": [
+      "The fire button aims for you: tap it to hit the nearest zombie or enemy in range, or drag it to aim and let go to fire.",
+      "New drawn icons and see-through glass buttons, with your ammo shown on the fire button.",
+      "Small labels under Use, Throw, Swap and Kick.",
+      "A sleeker joystick, and a hotbar that floats over the game."
+    ]
+  },
+  {
+    "version": "1.04",
+    "date": "2026-12-18",
+    "title": "A minimal phone HUD",
+    "notes": [
+      "On phones the game takes up most of the screen again.",
+      "Crouch, Prone, Dive and Jump fold into one Moves button.",
+      "E only appears when there is something to use, and Throw only when the picked item can be thrown.",
+      "The vitals are four thin bars under the radar, the wave card is smaller, the radar is smaller, and the top bar is slimmer."
+    ]
+  },
+  {
+    "version": "1.03",
+    "date": "2026-12-18",
+    "title": "A clearer phone layout in zombies and extraction",
+    "notes": [
+      "On phones nothing covers anything else any more. The stick is at the bottom left with Crouch, Prone, Dive and Jump in a small block above it. Fire, kick, E, throw and swap sit in an arc at the bottom right.",
+      "Health, hunger, thirst and energy moved to the top right, under the wave card.",
+      "The zoom buttons are gone on phones; pinch to zoom.",
+      "The hotbar and weapon slots fit on small phones too."
+    ]
+  },
+  {
+    "version": "1.02",
+    "date": "2026-12-18",
+    "title": "Smoother, steadier multiplayer",
+    "notes": [
+      "Other players and zombies now move smoothly even on a slow or patchy connection, instead of jumping from spot to spot.",
+      "If your connection drops for a moment, a small indicator says \"Reconnecting…\" and the game reconnects by itself. Other players stay on screen through a short drop. The indicator shows your signal the rest of the time.",
+      "When you join a room or come back to one, you see everyone straight away.",
+      "Hits, kills, revives and base building in co-op now arrive even when the network loses messages, and are never counted twice.",
+      "In zombie co-op, a player who joins late no longer takes over the wave. If the host leaves, another player carries on with the same zombies and wave.",
+      "Casino: other players walk to their stool, turn and sit down, and get up again, instead of popping into the seat.",
+      "Casino: you now sit on the same seat on the floor as at the table, for you and for everyone watching.",
+      "Casino: when someone gets up, a different person no longer appears in their seat for a moment."
+    ]
+  },
+  {
+    "version": "1.01",
+    "date": "2026-12-18",
+    "title": "New inventory icons for clothes",
+    "notes": [
+      "Every clothing piece, all 1,168 of them, now has its own sharp icon in the inventory, on the hotbar and on the ground, showing that exact item and colour. Hair has a separate icon for each body."
     ]
   },
   {
