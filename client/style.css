@@ -1096,3 +1096,10 @@ body:has(canvas.cf-room) #vitals { -webkit-backdrop-filter: none !important; bac
 /* The health, food, water and energy bars step aside while the inventory is open (owner, 2026-12-18: "hide the
    health, hunger, thirst UI when inventory is open"), in every scene: the map, extraction, zombies, the casino. */
 body:has(#inv:not([hidden])) :is(#vitals, #xr-hp) { display: none !important; }   /* (and the raid's health bar) */
+
+/* A cleaner top bar (owner, 2026-12-18: "get rid of the search bar its not needed really from the map", then "get rid
+   the other two except the level UI"): no map search, and of the three boxes only Level stays. Cash is still in the
+   game menu's header and the inventory; the map follows the character, so there is nothing to search for. */
+#hud #search { display: none !important; }
+#stats > .stat:is(#chip-cash, :has(#stat-income)) { display: none !important; }
+#stats > .stat:has(#stat-level) { flex: 0 0 auto !important; min-width: 0; }   /* (alone now: its own width, not the whole row) */
