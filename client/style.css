@@ -407,23 +407,13 @@ dialog.start input { display: block; width: 100%; margin: var(--s3) 0 var(--s2);
 #inv .inv-style select { width: 100%; padding: 7px 8px; border-radius: var(--r1); border: 1px solid var(--line); background: var(--surface-2);
   color: var(--text); font: inherit; font-size: 13px; }
 #inv .inv-style select:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
-/* the pack's looks (outfitPresets.ts): a collection, then its looks; a preview only you see */
-#inv .inv-looks { display: grid; gap: 8px; margin-top: 12px; }
-#inv .inv-looks h5 { margin: 0; font-size: 13px; color: var(--text); font-weight: 600; }
-#inv .inv-looks h5 small { display: block; font-size: 11px; color: var(--muted); font-weight: 400; }
-#inv .inv-looks-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; max-height: 240px; overflow: auto; }
-#inv .inv-looks-grid button { display: grid; gap: 4px; justify-items: center; padding: 6px; text-align: center; }
-#inv .inv-looks-grid button.on { border-color: var(--gold); color: var(--gold); }
-#inv .inv-looks-grid .pcs { display: flex; gap: 2px; height: 30px; }
-#inv .inv-looks-grid .pcs .wd-thumb { width: 30px; height: 30px; max-width: 30px; max-height: 30px; }
-#inv .inv-looks-grid b { font-size: 12px; font-weight: 600; }
 /* what you carry: the pockets, then the containers you wear, each a card with its picture and size */
 #inv .inv-bag .inv-secs { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
 #inv .inv-sec.card { flex: 1 1 auto; padding: 0 12px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08); }
 #inv .inv-sec.card h5 { align-items: center; gap: 8px; margin: 0 -12px 10px; padding: 7px 12px; background: rgba(255, 255, 255, 0.04);
   border-bottom: 1px solid rgba(255, 255, 255, 0.06); border-radius: 14px 14px 0 0; font-size: 12px; color: var(--text); }
 #inv .inv-sec.card h5 > svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--gold); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-#inv .inv-sec.card h5 > .it-img, #inv .inv-sec.card h5 > .wd-thumb { flex: none; width: 20px; height: 20px; max-width: 20px; max-height: 20px; }
+#inv .inv-sec.card h5 > .it-img { flex: none; width: 20px; height: 20px; max-width: 20px; max-height: 20px; }
 #inv .inv-sec.card h5 small { margin-left: auto; }
 #inv .inv-sec.pockets h5 em { font-style: normal; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--muted); }
 #inv .inv-sec.pockets h5 em::before { content: "· "; }
@@ -722,12 +712,11 @@ body:has(#travelbar:not([hidden])) #toasts { bottom: 116px; }
   body:has(#hotbar:not([hidden])) #stop { bottom: calc(136px + env(safe-area-inset-bottom, 0px)); }
 }
 
-/* the people as figures (figures.ts): on the person card and the police stop, and small in the hover tooltip */
+/* the people as the 3D character (person3d.ts): on the person card and the police stop, and small in the hover tooltip */
 .figbox { flex: none; width: 58px; height: 113px; border-radius: 10px; background: #e4e1da; overflow: hidden; display: flex; justify-content: center; align-items: flex-end; }
-.figbox svg { width: 58px; height: 113px; display: block; }
+.figbox canvas { display: block; }
 #ptip .figbox { float: left; width: 26px; height: 50px; border-radius: 6px; margin: 0 8px 0 0; }
-#ptip .figbox svg { width: 26px; height: 50px; }
-@media (max-width: 640px) { .figbox { width: 46px; height: 90px; } .figbox svg { width: 46px; height: 90px; } }
+@media (max-width: 640px) { .figbox { width: 46px; height: 90px; } }
 
 /* money (migration 040): green notes, dirty cash in red; the amount in place of a count */
 :is(#inv, #inv-ground) .thing[data-kind="cash"] svg, #hotbar .thing[data-kind="cash"] svg { stroke: #7fc58a; }
@@ -926,12 +915,6 @@ html body #game.errand { background: rgba(10, 14, 20, 0.8); -webkit-backdrop-fil
 #stat-level .lvl-bar { position: absolute; left: 0; right: 0; bottom: -5px; height: 3px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
 #stat-level .lvl-bar u { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--gold), var(--gold-hi)); }
 
-/* a found piece of clothing (091): its own picture from the wardrobe's thumbnails (128 px tiles, 8 a row, 45 rows) */
-.wd-thumb { display: block; position: relative; z-index: 1; width: 78%; height: 78%; max-width: 64px; max-height: 64px; aspect-ratio: 1;
-  background-repeat: no-repeat; background-size: 800% 4500%; pointer-events: none; filter: drop-shadow(0 1px 1px rgba(0,0,0,.5)); }
-:is(#inv, #inv-ground) .thing.big .wd-thumb { width: auto; height: 86%; }
-#hotbar .thing .wd-thumb { width: 70%; height: 70%; }
-
 /* a thing drawn from the owner's item pack (094): its picture, kept square, over the tier colour */
 .it-img { position: relative; z-index: 1; width: 74%; height: 74%; max-width: 72px; max-height: 72px; object-fit: contain; pointer-events: none; user-select: none;
   filter: drop-shadow(0 2px 2px rgba(0,0,0,.45)); }
@@ -970,7 +953,6 @@ body:has(#inv .inv-body.two) { --iw: min(1760px, 92vw, calc(100vw - 32px - var(-
 #inv .eqs .slot { width: var(--eqcell); height: var(--eqcell); }
 .ghost-thing { z-index: 100; }   /* (over the window wherever it sits: zombies, extraction and the demo fight raise it to 70-75) */
 :is(#inv, #inv-ground, .ghost-thing) .it-img { max-width: 140px; max-height: 140px; }
-:is(#inv, #inv-ground, .ghost-thing) .wd-thumb { max-width: 120px; max-height: 120px; }
 :is(#inv, #inv-ground) .thing.big .it-img { max-width: 260px; max-height: 260px; }
 :is(#inv, #inv-ground) .grid.g .thing .nm, .ghost-thing .nm { font-size: clamp(9px, calc(var(--cell, 56px) * 0.125), 12.5px); }
 :is(#inv, #inv-ground) .grid.g .thing b, .ghost-thing b { font-size: clamp(11px, calc(var(--cell, 56px) * 0.16), 15px); right: 5px; bottom: 3px; }
@@ -987,7 +969,7 @@ body:has(#inv .inv-body.two) { --iw: min(1760px, 92vw, calc(100vw - 32px - var(-
   #inv .inv-sec h5 { font-size: 13px; }
   #inv .inv-sec.card h5 { font-size: 14px; padding: 9px 12px; gap: 10px; }
   #inv .inv-sec.card h5 > svg { width: 22px; height: 22px; }
-  #inv .inv-sec.card h5 > .it-img, #inv .inv-sec.card h5 > .wd-thumb { width: 24px; height: 24px; max-width: 24px; max-height: 24px; }
+  #inv .inv-sec.card h5 > .it-img { width: 24px; height: 24px; max-width: 24px; max-height: 24px; }
   #inv .inv-bag .inv-secs { gap: 14px; }
   #inv .eqs .slot > span { font-size: 10px; }
   #inv .doll figcaption b { font-size: 16px; }

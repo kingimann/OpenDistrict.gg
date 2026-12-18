@@ -177,7 +177,7 @@ export function selectLayers(m: Motion) {
 // runreload). Anything else (diagonals, a punch, another action) is left to the layers: one owner per pose.
 export type Side = "" | "left" | "right" | "back";
 // gap: the travel row less the facing row (0..7). Two rows round is a strafe: travel = facing + 2 is the body's own
-// left (as the wardrobe's "left" motions); three to five rows is backward.
+// left (as the "left" sheets, e.g. crouchwalkleft); three to five rows is backward.
 export function sideOf(gap: number): Side {
   const g = wrap(Math.round(gap));
   return g === 2 ? "left" : g === 6 ? "right" : g >= 3 && g <= 5 ? "back" : "";

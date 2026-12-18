@@ -7,7 +7,6 @@ import type { InvView, Inventory, InvItem, ItemKind } from "../generated/message
 import { setupInventory, iconSvg } from "../inventory.js";
 import type { RaidServer, RaidStart, RaidEnd, ShopGood } from "./game.js";
 import { toast } from "./raidserver.js";
-import { loadCatalog, rollPiece } from "../npclooks.js";
 
 interface Kind extends ItemKind { w: number; h: number }
 interface Box { id: number; label: string; kind: "player" | "raid"; items: InvItem[]; cols: number; rows: number }
@@ -26,6 +25,21 @@ const LOOT: Record<string, string[]> = {
   zombie: ["wallet", "watch", "ammo_9mm", "bandage", "work_gloves"],
 };
 
+// A piece of clothing as the server rolls one (091's wardrobe_items and wardrobe_rarity, for a page that plays without
+// it: a guest's run): a hat, top, trousers or shoes, weighted common 60 / uncommon 25 / rare 10 / very rare 3. Found
+// clothes are items only: everyone is drawn as the plain 3D model, whatever they wear.
+const ROLL_SLOTS = ["hat", "top", "legs", "shoes"] as const, ROLL_WEIGHT = [60, 25, 10, 3];
+const ROLL_STYLES: Record<(typeof ROLL_SLOTS)[number], string[]> = {
+  hat: ["Beanie", "Bucket", "Cap", "Visor"], top: ["Bomber", "Denim", "Fleece", "Varsity"],
+  legs: ["Cargo", "Chino", "Denim", "Track"], shoes: ["Canvas", "Court", "Runner", "Work"],
+};
+function rollPiece(): { id: string; slot: string; name: string; rarity: number } {
+  const slot = ROLL_SLOTS[Math.floor(Math.random() * ROLL_SLOTS.length)]!, styles = ROLL_STYLES[slot];
+  const style = styles[Math.floor(Math.random() * styles.length)]!;
+  let r = Math.random() * ROLL_WEIGHT.reduce((a, b) => a + b, 0), rarity = 0;
+  while (rarity < ROLL_WEIGHT.length - 1 && (r -= ROLL_WEIGHT[rarity]!) > 0) rarity++;
+  return { id: `guest-${slot}-${style.toLowerCase()}`, slot, name: style, rarity };
+}
 // opts.practice (the test zone, the default): everything unlocked, $99,999. Otherwise a guest's run (owner: "make the
 // inventory the same everywhere"): the same inventory as signed in, starting dressed with a backpack, a little first
 // aid and no cash; mode "raid" for extraction (a clock, nothing kept at the end), "waves" for zombie mode.
@@ -33,7 +47,6 @@ export async function mockRaidServer(name: string, opts: { practice?: boolean; m
   const practice = opts.practice ?? true, mode = opts.mode ?? "waves";
   const kinds: Kind[] = await (await fetch(new URL("data/item-kinds.json", document.baseURI).href)).json() as Kind[];
   const K = new Map(kinds.map((k) => [k.code, k]));
-  await loadCatalog();
   let nextId = 10, cash = practice ? 99999 : 0, shown: number | null = null, view: InvView | null = null, ending = false;
   const me: Box = { id: 1, label: "You", kind: "player", items: [], cols: 6, rows: 5 };
   const boxes = new Map<number, Box>([[1, me]]);
@@ -198,7 +211,6 @@ export async function mockRaidServer(name: string, opts: { practice?: boolean; m
     },
     icon: iconSvg,
     worn: () => null,
-    outfit: () => me.items.filter((i) => i.slot <= -1 && i.slot >= -4 && i.look).map((i) => i.look!),
     money: () => cash,
     holding: () => me.items.find((i) => i.slot === -6)?.kind ?? null,
     second: () => me.items.find((i) => i.slot === -7)?.kind ?? null,

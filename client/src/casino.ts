@@ -21,9 +21,7 @@ import { mountPrizeWheel } from "./prizewheel.js";
 import { mountFloor, type Floor, type TableDef, type Listing } from "./casinoFloor.js";
 import { npcSpritesFor, spritesFor } from "./interior.js";
 import { pose, sideOfRow, cleanLook, type KianLook, type NpcBody, type Sprites } from "./kian.js";
-import { loadWardrobe, outfitOf, drawPerson, npcLook, wardrobe } from "./npclooks.js";
 import { setupInventory } from "./inventory.js";
-import { previewLookOf } from "./outfitPresets.js";
 import { Room, loadRoomConfig, roomsAvailable, guestId } from "./room.js";
 
 type Result = "blackjack" | "win" | "push" | "lose" | "bust" | "surrender" | null;
@@ -264,20 +262,19 @@ async function main(): Promise<void> {
   // health, hunger, thirst and energy, bottom left, as everywhere (kept up to date)
   void inv.peek(); window.setInterval(() => { if (!document.hidden) void inv.peek(); }, 30000);
   // ---- the people on the floor: your own character (owner: "the character should match the players character"), and
-  // each other player's, from what they tell the live room (their look, and the clothes they found and wear)
-  interface Looks { lk: KianLook; o: string[] }
+  // each other player's, from what they tell the live room (their look). Everyone is the plain 3D model: found clothes
+  // are items only and do not change how anyone looks.
+  interface Looks { lk: KianLook }
   let mine: Looks | null = null;
   const sprites = new Map<string, Sprites | null>();
   const playerReady=(async () => {
-    const [l, v] = await Promise.allSettled([Api.get<{ look: unknown }>("/api/empire/look"), Api.post<{ me: { items: Array<{ slot: number; look?: string | null }> } }>("/api/inv/me", {})]);
-    const lk = cleanLook(l.status === "fulfilled" ? l.value.look : {});
-    const o = v.status === "fulfilled" ? v.value.me.items.filter((i) => i.slot <= -1 && i.slot >= -4 && i.look).map((i) => i.look!) : [];
-    mine = { lk, o };
-    floorRoom?.track({ lk, o });
+    const l = await Api.get<{ look: unknown }>("/api/empire/look").then((v) => v.look, () => ({}));
+    const lk = cleanLook(l);
+    mine = { lk };
+    floorRoom?.track({ lk });
     // Start the avatar in parallel with the room textures. Avoid showing a
-    // different body while the first walks and the wardrobe are decoding.
-    const [sp]=await Promise.all([spritesFor(lk),o.length?loadWardrobe():null]);
-    sprites.set(JSON.stringify(lk),sp);
+    // different body while the first walks are decoding.
+    sprites.set(JSON.stringify(lk), await spritesFor(lk));
   })().catch(()=>{});
   const npcSp = new Map<NpcBody, Sprites | null>();
   function npcOf(name: NpcBody): Sprites | null {
@@ -290,16 +287,13 @@ async function main(): Promise<void> {
     return sprites.get(key) ?? null;
   }
   function looksOf(id: string | null): Looks | null {
-    if (id === null) return mine ?? { lk: cleanLook({}), o: [] };   // (your look not loaded yet: the game's default character)
-    const m = floorRoom?.members.get(id) as { lk?: unknown; o?: unknown } | undefined;
+    if (id === null) return mine ?? { lk: cleanLook({}) };   // (your look not loaded yet: the game's default character)
+    const m = floorRoom?.members.get(id) as { lk?: unknown } | undefined;
     // (a player whose look has not come through yet, or an older copy of the game that sends none: the game's own default
     // character, never the floor pack's stand-in, so nobody shows up as "the old character")
-    if (!m?.lk) return { lk: cleanLook({}), o: [] };
-    const o = Array.isArray(m.o) ? (m.o as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 4) : [];
-    if (o.length) void loadWardrobe();
-    return { lk: cleanLook(m.lk), o };
+    if (!m?.lk) return { lk: cleanLook({}) };
+    return { lk: cleanLook(m.lk) };
   }
-  const npcLooks = new Map<string, ReturnType<typeof npcLook>>();
   // each person on the floor (you and the others) blends from one action or direction to the next (blend.ts)
   const blends = new Map<string, Blend>();
   function paintPerson(g: CanvasRenderingContext2D, id: string | null, x: number, y: number, dir: number, moving: boolean, phase: number, h: number): boolean {
@@ -311,13 +305,6 @@ async function main(): Promise<void> {
   function paintRaw(g: CanvasRenderingContext2D, id: string | null, x: number, y: number, dir: number, moving: boolean, phase: number, h: number): boolean {
     const who = looksOf(id);
     if (!who) return false;
-    // you, in a look previewed from the inventory's Style panel (outfitPresets.ts): only on your own screen
-    const pv = id === null ? previewLookOf(who.lk.body ?? 0, (who.lk as { skin?: number }).skin ?? 0) : null;
-    if (pv && drawPerson(g, pv, moving ? "walk" : "idle", dir, moving ? phase % 1 : (performance.now() / 2600) % 1, x, y, h)) return true;
-    if (who.o.length) {
-      const wl = outfitOf(who.o, who.lk.body ?? 0, (who.lk as { skin?: number }).skin ?? 0);
-      if (wl && drawPerson(g, wl, moving ? "walk" : "idle", dir, moving ? phase % 1 : (performance.now() / 2600) % 1, x, y, h)) return true;
-    }
     const sp = spritesOf(who.lk);
     if (!sp) return false;
     const t=performance.now()/1000;
@@ -365,7 +352,7 @@ async function main(): Promise<void> {
       g.drawImage(img, x - w / 2, y - h, w, h);
       return true;
     },
-    heroReady: () => { const who = looksOf(null); return !!wardrobe() && !!spritesOf({ ...cleanLook({}), body: 0 } as KianLook) && !!spritesOf({ ...cleanLook({}), body: 1 } as KianLook) && !!mine && !!who && (who.o.length ? !!outfitOf(who.o, who.lk.body ?? 0, (who.lk as { skin?: number }).skin ?? 0) || !!spritesOf(who.lk) : !!spritesOf(who.lk)); },
+    heroReady: () => { const who = looksOf(null); return !!spritesOf({ ...cleanLook({}), body: 0 } as KianLook) && !!spritesOf({ ...cleanLook({}), body: 1 } as KianLook) && !!mine && !!who && !!spritesOf(who.lk); },
     inventory: () => { if (inv.shown()) inv.close(); else void inv.open(); },
     busy: () => inv.shown(),
     table: async (t:TableDef,watch=false)=>{
