@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.05",
+    "date": "2026-12-18",
+    "title": "Easier phone controls",
+    "notes": [
+      "The fire button aims for you: tap it to hit the nearest zombie or enemy in range, or drag it to aim and let go to fire.",
+      "New drawn icons and see-through glass buttons, with your ammo shown on the fire button.",
+      "Small labels under Use, Throw, Swap and Kick.",
+      "A sleeker joystick, and a hotbar that floats over the game."
+    ]
+  },
+  {
     "version": "1.04",
     "date": "2026-12-18",
     "title": "A minimal phone HUD",
