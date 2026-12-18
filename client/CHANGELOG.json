@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.80",
+    "date": "2026-12-18",
+    "title": "Keys do only what you bind them to",
+    "notes": [
+      "Space no longer attacks or shoots in zombies and extraction. Only your Punch / shoot key and the left mouse button do.",
+      "A key you move to another action stops doing its old job everywhere.",
+      "The street walk and building interiors now follow your bindings for moving, sprinting and using, like the zombie, extraction and casino modes.",
+      "The Punch key is now called Punch / shoot in the controls menu, because it fires the gun when the gun is out."
+    ]
+  },
+  {
     "version": "0.79",
     "date": "2026-12-18",
     "title": "Item tooltips in the inventory",
