@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.92",
+    "date": "2026-12-18",
+    "title": "Getting up stays your character",
+    "notes": [
+      "Standing up from lying down no longer swaps your character for a slightly different-looking figure for half a second. It now plays in your own character.",
+      "Crouch-walking uses your own character too. The stock animations that used a different-looking figure are removed."
+    ]
+  },
+  {
     "version": "0.91",
     "date": "2026-12-18",
     "title": "Everyone is the updated 3D character",
