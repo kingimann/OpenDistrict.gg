@@ -49,7 +49,7 @@
 @media (max-width: 640px) { #splash .front { top: 5%; } }
 #splash .ls-stage { margin: -4px auto -2px; }
 @media (max-height: 700px) { #splash .front { top: 3%; gap: 10px; } }
-@media (prefers-reduced-motion: reduce) { #splash *, #splash *::after { animation: none !important; }  }
+@media (prefers-reduced-motion: reduce) { #splash *:not(.ls-sprites, .ls-sprites *), #splash *::after { animation: none !important; } }
 </style>
 </head>
 <body>

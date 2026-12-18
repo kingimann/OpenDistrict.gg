@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.84",
+    "date": "2026-12-18",
+    "title": "Loading screen characters stay on the stage",
+    "notes": [
+      "On computers with animation effects turned off, the loading screen character floated above the logo instead of standing on the stage. It now stands and walks on the stage.",
+      "The loading screen characters walk whatever your animation setting, like the characters in the game."
+    ]
+  },
+  {
     "version": "0.83",
     "date": "2026-12-18",
     "title": "One job per key; punch and kick on the mouse only",

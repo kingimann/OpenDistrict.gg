@@ -688,7 +688,7 @@ body:has(#panel:not([hidden])) #zoom-hint { display: none; }
   body:has(#panel:not([hidden])) #toasts { bottom: calc(64vh + 8px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  *:not(.ls-sprites, .ls-sprites *), *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }   /* (the loading characters walk anyway, as the game's own do) */
 }
 body:has(#travelbar:not([hidden])) #zoom-hint { display: none; }
 body:has(#travelbar:not([hidden])) #toasts { bottom: 116px; }
