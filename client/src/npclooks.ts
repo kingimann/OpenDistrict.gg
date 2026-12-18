@@ -19,7 +19,7 @@ export function loadWardrobe(): Promise<WardrobeRuntime | null> {
 }
 export const wardrobe = (): WardrobeRuntime | null => W;
 
-export type NpcRole = "guard" | "police" | "civilian";
+export type NpcRole = "guard" | "police" | "civilian" | "staff";
 const hash = (n: number, k: number): number => { let h = (n ^ (k * 2654435761)) >>> 0; h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; return (h ^ (h >>> 13)) >>> 0; };
 // a style's items in a slot; the darkest-named variant when asked (a uniform), else one picked by the seed
 function pick(w: WardrobeRuntime, slot: WardrobeSlot, style: string, seed: number, dark = false): WardrobeItem | null {
@@ -31,21 +31,27 @@ function pick(w: WardrobeRuntime, slot: WardrobeSlot, style: string, seed: numbe
 const styles = (w: WardrobeRuntime, slot: WardrobeSlot): string[] => [...new Set(w.catalog.filter((i) => i.slot === slot).map((i) => i.style))];
 
 // A person's outfit: by their role and a seed (the same seed, the same person).
-export function npcLook(w: WardrobeRuntime, role: NpcRole, seed: number): WardrobeLook {
-  const body = (hash(seed, 1) % 2) as 0 | 1;
+export function npcLook(w: WardrobeRuntime, role: NpcRole, seed: number, bodyOf?: 0 | 1): WardrobeLook {
+  const body = bodyOf ?? (hash(seed, 1) % 2) as 0 | 1;
   let look = w.basics(body);
   const put = (it: WardrobeItem | null): void => { if (it) look = w.equip(look, it.id); };
   if (role === "guard") {
     put(pick(w, "hat", "Field helmet", 0, true)); put(pick(w, "top", "Tactical vest", 0, true)); put(pick(w, "legs", "Field trousers", 0, true));
     put(pick(w, "shoes", "Field boots", 0, true)); put(pick(w, "gloves", "Work gloves", 0, true));
+  } else if (role === "staff") {
+    // a house uniform (the casino's dealers, cashier and bartender): the same dark jacket, trousers and shoes on everyone
+    put(pick(w, "top", "Work jacket", 0, true)); put(pick(w, "legs", "Utility pants", 0, true)); put(pick(w, "shoes", "Court shoes", 0, true));
+    put(pick(w, "head", styles(w, "head")[hash(seed, 2) % styles(w, "head").length]!, hash(seed, 3)));
   } else if (role === "police") {
     put(pick(w, "hat", "Cap", 0, true)); put(pick(w, "top", "Work jacket", 0, true)); put(pick(w, "legs", "Utility pants", 0, true)); put(pick(w, "shoes", "Work boots", 0, true));
   } else {
     // everyday clothes: no uniforms
-    const top = styles(w, "top").filter((s) => s !== "Tactical vest"), hat = styles(w, "hat").filter((s) => s !== "Field helmet");
+    // (no uniforms: not the field kit, nor the firefighter, paramedic, police or ring fighter outfits)
+    const uniform = /tactical|field|firefighter|paramedic|police|ring fighter/i;
+    const top = styles(w, "top").filter((s) => !uniform.test(s)), hat = styles(w, "hat").filter((s) => !uniform.test(s)), legs = styles(w, "legs").filter((s) => !uniform.test(s));
     put(pick(w, "head", styles(w, "head")[hash(seed, 2) % styles(w, "head").length]!, hash(seed, 3)));
     put(pick(w, "top", top[hash(seed, 4) % top.length]!, hash(seed, 5)));
-    put(pick(w, "legs", styles(w, "legs")[hash(seed, 6) % styles(w, "legs").length]!, hash(seed, 7)));
+    put(pick(w, "legs", legs[hash(seed, 6) % legs.length]!, hash(seed, 7)));
     put(pick(w, "shoes", styles(w, "shoes")[hash(seed, 8) % styles(w, "shoes").length]!, hash(seed, 9)));
     if (hash(seed, 10) % 2) put(pick(w, "hat", hat[hash(seed, 11) % hat.length]!, hash(seed, 12)));
     if (hash(seed, 13) % 5 === 0) put(pick(w, "glasses", styles(w, "glasses")[hash(seed, 14) % styles(w, "glasses").length]!, 0));

@@ -6,6 +6,8 @@ import { Blend } from "../blend.js";
 import { flashOffset } from "./muzzle.js";
 import { cast, pool, actorShadow, hazard, panes, packingCrate } from "./sceneDepth.js";
 import { PLATE, PLATE_W, PLATE_D, PLATE_SPOTS, plateColliders, plateProject, preloadPlate, plateReady, drawPlate, occluded, type PlateView } from "./warehousePlate.js";
+import { Handling, preloadHandling, drawCart, drawLift, drawPallet, rowOf, type Haul } from "./warehouseHandling.js";
+import { needSheet } from "./poseSheets.js";
 import { rig, detach, type Injury } from "./zedRig.js";
 import { showLevelUp, type Unlock } from "../levelup.js";
 import { Gait, VisualGait, drawLayers, layers, playerAim, selectLayers } from "./layers.js";
@@ -1067,7 +1069,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const kb = { x: 0, y: 0, t: 0 };   // being shoved: a push that fades over kb.t seconds
   interface Zed extends Injury { kind?: "runner" | "brute"; near?: number | undefined; nearT?: number; id: number; x: number; y: number; hp: number; row: number; walked: number; state: "wander" | "chase" | "windup" | "stunned" | "dead";
     t: number; cd: number; dir: [number, number]; kb: { x: number; y: number; t: number }; hitT: number; stuckT: number; lx: number; ly: number; body?: Stash; max?: number; tgt?: Build | null; paid?: boolean; shoveT?: number; tx?: number; ty?: number; guard?: boolean;
-    shotCd?: number; shotT?: number; aim?: boolean; cuff?: number; warnT?: number }   // (police: their gun and the cuffs)
+    shotCd?: number; shotT?: number; aim?: boolean; cuff?: number; warnT?: number; tase?: boolean }   // (police: their gun and the cuffs; tase: the taser out, close up)
   const zs: Zed[] = [];
   let zid = 0, respawnT = 0;
   const zr = rng(Math.floor(Math.random() * 2 ** 31));
@@ -1095,7 +1097,15 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const npcSpr: { s: Sprites | null } = { s: null };
   if (npc) void spritesFor({ body: (MAP === "district" ? districtSeed() : placeSeed()) % 2 } as KianLook).then((s2) => { npcSpr.s = s2; }).catch(() => undefined);
   const guardSpr: Array<Sprites | null> = [null, null];
-  if (MAP === "place" || MAP === "district") for (const b2 of [0, 1]) void spritesFor({ body: b2 } as KianLook).then((s2) => { guardSpr[b2] = s2; }).catch(() => undefined);
+  // (their gear, the owner's body sheets: a baton swing for a strike, the taser up close, the cuffs while arresting you)
+  // (their clothes recoloured to a uniform through the sheets' wear masks, which say which pixels are shirt or trousers)
+  const guardGear: Array<Record<string, { im: HTMLImageElement; mask: HTMLImageElement; cv?: HTMLCanvasElement; rows: Set<number> }>> = [{}, {}];
+  if (MAP === "place" || MAP === "district") for (const b2 of [0, 1]) void spritesFor({ body: b2 } as KianLook).then(async (s2) => {
+    guardSpr[b2] = s2;
+    const gear = ["baton", "taser", "cuffs"], tmp: Sprites = { ...s2, clips: {} };
+    await ensureClips(tmp, [...gear, ...gear.map((g) => g + "-wear")]);
+    for (const g of gear) { const im = tmp.clips?.[g], mask = tmp.clips?.[g + "-wear"]; if (im) (s2.clips ??= {})[g] = im; if (im && mask) guardGear[b2]![g] = { im, mask, rows: new Set() }; }
+  }).catch(() => undefined);
   const nearNpc = (): boolean => !!npc && npc.state >= 0 && Math.hypot(npc.x - me.x, npc.y - me.y) < 1.4;
   function talk(): void {
     if (!npc) return;
@@ -1415,6 +1425,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const nearDowned = (): Peer | null => [...peers.values()].find((q) => q.down && !q.dead && friendly(q) && fresh(q) && Math.hypot(q.x - me.x, q.y - me.y) < 1.3) ?? null;
   function use(): void {
     if (over || hp <= 0 || dive || ground) return;
+    if (haulUse()) return;   // (a warehouse cart or forklift: take hold, let go)
     if (nearNpc() && !searching && !srv?.isOpen()) { talk(); return; }
     const dn = nearDowned();
     if (dn) { reviving = { id: dn.id, t: 0 }; act("search", 8); play("open"); return; }
@@ -1583,6 +1594,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (guest()) followZeds(dt); else stepZeds(dt);
     netTick(dt);
     if (over) return;
+    if (haulStep(dt, sx, sy)) { sx = 0; sy = 0; }   // (holding a cart or driving a forklift: the keys are its)
     const m = Math.hypot(sx, sy);
     me.walking = m > 0.15;
     if (me.walking) {
@@ -1638,7 +1650,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // fire their pistols (better close up, harder in a more dangerous district); right next to you they cuff you, and if
   // you stay that long you are arrested (the raid ends as caught). Get away or hit them to break free.
   const COP = { near: 2.2, far: 7, aimS: 0.55, every: [1.3, 0.7] as [number, number], hit: [0.62, 0.045] as [number, number],
-    damage: 6 + 2 * (MAP === "district" ? DISTRICT.danger : 1), see: 7, lose: 11, cuffAt: 1.05, breakAt: 1.6, cuffS: 1.8, shout: 6 };
+    damage: 6 + 2 * (MAP === "district" ? DISTRICT.danger : 1), see: 7, lose: 11, cuffAt: 1.05, breakAt: 1.6, cuffS: 1.8, shout: 6, taseAt: 3.6 };
   let arrested = false;
   const isCop = (z: Zed): boolean => !!z.guard && ((MAP === "district" && z.x < N + 4) || (MAP === "place" && PLACE.kind === "police"));
   // nothing tall between two points (the same walls and shelves that stop your own shots)
@@ -1673,13 +1685,14 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     z.shotCd = Math.max(0, (z.shotCd ?? COP.aimS) - dt);
     if (!via && d >= COP.near && d <= COP.far && clearShot(z.x, z.y, me.x, me.y)) {
       face();
+      z.tase = d < COP.taseAt;   // (close up the gun they draw is the taser: how it looks, the same shot)
       if (!z.aim) { z.aim = true; z.shotCd = Math.max(z.shotCd, COP.aimS); }
       if (z.shotCd <= 0 && hp > 0 && !over) {
         z.shotCd = COP.every[0] + Math.random() * COP.every[1]; z.shotT = now;
         const hit = Math.random() < Math.max(0.12, COP.hit[0] - COP.hit[1] * d) * (me.sprinting && me.walking ? 0.7 : 1);
         const ang = Math.atan2(dy, dx) + (hit ? 0 : (Math.random() < 0.5 ? -1 : 1) * (0.12 + Math.random() * 0.15));
         const reach = hit ? d : d + 2.5;
-        tracers.push({ x0: z.x, y0: z.y, row: z.row, x1: z.x + Math.cos(ang) * reach, y1: z.y + Math.sin(ang) * reach, t: now, zid: z.id });
+        tracers.push({ x0: z.x, y0: z.y, row: z.row, x1: z.x + Math.cos(ang) * reach, y1: z.y + Math.sin(ang) * reach, t: now, zid: z.id, ...(z.tase ? { zap: true } : {}) });
         play("shot");
         if (hit) { hurtMe(dx / d * 0.35, dy / d * 0.35, COP.damage); if (hp <= 0) arrested = true; }
       }
@@ -1895,7 +1908,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   let hasGun = false, gunOut = false, mag = 0, ammo = 0, reloadUntil = 0, lastShot = -9;
   // All eight view rows carry a weapon. Quantizing the visual row does not change the shot vector.
   function gunRow(row: number): number { return row; }
-  const tracers: Array<{ x0: number; y0: number; row: number; x1: number; y1: number; t: number; pid?: string; zid?: number }> = [];
+  const tracers: Array<{ x0: number; y0: number; row: number; x1: number; y1: number; t: number; pid?: string; zid?: number; zap?: boolean }> = [];
   // the way you face, on the ground
   const facingVec = (): [number, number] => { const a = me.row * Math.PI / 4, sx = Math.sin(a), sy = Math.cos(a); const gx = sx / 2 + sy, gy = -sx / 2 + sy, m = Math.hypot(gx, gy); return [gx / m, gy / m]; };
   function hitZed(z: Zed, dmg: number, shove: number, stun: number, col: string, kbT = 0.2, from: [number, number] = [me.x, me.y], by = myId, part = 0): void {
@@ -2971,6 +2984,97 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }
   }
 
+  // ---- the warehouse's carts and forklifts (warehouseHandling.ts; owner's Prone-and-Handling pack): the clear plate is
+  // the empty bay, so they are drawn here and handled on this client only. E at a cart's handle takes hold of it (WASD
+  // pushes it, the body sheet's cartpush plays), E at a forklift's cab climbs in (W / S drive on and back, A / D turn);
+  // E again lets go. Each one is a row of round colliders in the game's list, moved with it.
+  const haulRoom = MAP === "yard" || MAP === "farm" ? ROOMS.find((r) => r.plate) ?? null : null;
+  const haul = haulRoom ? new Handling() : null;
+  const haulSolids = new Map<Haul, Obj[]>();
+  if (haul && haulRoom) {
+    preloadHandling();
+    for (const o of haul.objects) {
+      const cs = haul.circles(o).map((): Obj => ({ x: -999, y: -999, w: 0.5, d: 0.5, kind: (o.kind === "lift" ? "forklift" : "bench") as Kind, seed: 0, solid: true, round: true, plate: true }));
+      haulSolids.set(o, cs); solids.push(...cs);
+    }
+  }
+  const haulTile = (u: number): number => u / PLATE.unit;
+  // a vehicle or pallet behind the plate's racks: tested as a figure standing at its lowest point on the screen (the
+  // plate's rule is for an upright figure; at its centre the front of a long thing would be cut off below its "feet")
+  const behindLow = (x: number, y: number, r: number, draw: () => void, ghost = 0): void => behindPlate(x + r * 0.7, y + r * 0.7, draw, ghost);
+  function syncHaul(): void {
+    if (!haul || !haulRoom) return;
+    for (const o of haul.objects) haul.circles(o).forEach(([x, y, r], i) => {
+      const q = haulSolids.get(o)![i]!, park = haul.active === o && o.kind === "lift";   // (the one you sit in: not in your way)
+      q.w = q.d = 2 * haulTile(r); q.x = park ? -999 : haulRoom.x + haulTile(x - r); q.y = park ? -999 : haulRoom.y + haulTile(y - r);
+    });
+  }
+  syncHaul();
+  // you stand by (or hold) a cart or forklift: what E does there
+  function haulTarget(): Haul | null {
+    if (!haul || !haulRoom || over || hp <= 0 || roomAt(me.x, me.y) !== haulRoom) return null;
+    if (!haul.active) { haul.actor.x = (me.x - haulRoom.x) * PLATE.unit; haul.actor.y = (me.y - haulRoom.y) * PLATE.unit; }
+    return haul.target();
+  }
+  function haulUse(): boolean {
+    if (!haul || dive || ground || (!haul.active && !haulTarget())) return false;
+    const was = haul.active, msg = haul.interact();
+    if (msg) { flash(msg); play("no"); return true; }
+    if (was && !haul.active) { me.x = haulRoom!.x + haulTile(haul.actor.x); me.y = haulRoom!.y + haulTile(haul.actor.y); }
+    if (haul.active && spr) needSheet(spr, "cartpush");
+    play(haul.active ? "open" : "click"); syncHaul();
+    return true;
+  }
+  // one step holding it: the keys move the vehicle and you with it (true: the step's walking is taken)
+  function haulStep(dt: number, sx: number, sy: number): boolean {
+    if (!haul?.active || !haulRoom) return false;
+    if (over || hp <= 0 || roomAt(me.x, me.y) !== haulRoom) { haul.active.v = 0; haul.active = null; syncHaul(); return false; }
+    const o = haul.active;
+    if (o.kind === "cart") {
+      const m = Math.hypot(sx, sy);
+      let tx = 0, ty = 0;
+      if (m > 0.15) { const nx = sx / Math.max(1, m), ny = sy / Math.max(1, m); tx = nx + ny * 2; ty = -nx + ny * 2; const tm = Math.hypot(tx, ty); tx /= tm; ty /= tm; }
+      haul.update(dt, tx, ty);
+    } else haul.update(dt, Math.abs(sx) > 0.3 ? Math.sign(sx) : 0, Math.abs(sy) > 0.3 ? Math.sign(sy) : 0);
+    me.x = haulRoom.x + haulTile(haul.actor.x); me.y = haulRoom.y + haulTile(haul.actor.y); me.row = rowOf(o.d);
+    me.walking = false; me.sprinting = false;
+    syncHaul();
+    return true;
+  }
+  // what the draw list gets: each vehicle and pallet (behind the plate's racks where they stand behind them); the one
+  // you hold is drawn with you (the pusher, or the driver in the seat), so you are never drawn apart from it
+  function haulItems(items: Drawn[], now: number): void {
+    if (!haul || !haulRoom || !near(haulRoom.x + haulRoom.w / 2, haulRoom.y + haulRoom.d / 2, Math.max(haulRoom.w, haulRoom.d))) return;
+    const pv = plateView(haulRoom), T = (u: number, v: number): [number, number] => [haulRoom.x + haulTile(u), haulRoom.y + haulTile(v)];
+    for (const [kind, u, v] of [["pallet", 858, 485], ["pallet", 960, 864], ["empty", 813, 870]] as Array<["pallet" | "empty", number, number]>) {
+      const [x, y] = T(u, v);
+      items.push({ x0: x - 0.4, y0: y - 0.4, x1: x + 0.4, y1: y + 0.4, draw: () => behindLow(x, y, haulTile(29), () => drawPallet(ctx, pv, kind, u, v)), h: 0.75 });
+    }
+    for (const o of haul.objects) {
+      if (o === haul.active) continue;
+      const [x, y] = T(o.x, o.y), r = haulTile(o.kind === "lift" ? 60 : 30);
+      items.push({ x0: x - r, y0: y - r, x1: x + r, y1: y + r, draw: () => behindLow(x, y, haulTile(o.kind === "lift" ? 110 : 34), () => o.kind === "lift" ? drawLift(ctx, pv, o, null) : drawCart(ctx, pv, o)), tall: o.kind === "lift", h: o.kind === "lift" ? 1.7 : 0.9, key: o });
+    }
+    void now;
+  }
+  // you with what you hold (null: not holding anything); the pusher is the body sheet's cartpush (8 frames a stride of
+  // 56 units), in front of the cart when you face away and behind its basket when you face the camera
+  function haulMe(now: number): (() => void) | null {
+    const o = haul?.active;
+    if (!o || !haulRoom) return null;
+    const pv = plateView(haulRoom), r = rowOf(o.d);
+    if (o.kind === "lift") { const body = ((hooks.look as { body?: number }).body ?? 0) ? "lady" : "player"; return () => drawLift(ctx, pv, o, body); }
+    const [px, py] = P(me.x, me.y), h = TW * 0.56 * 1.95;
+    const body = (): void => {
+      if (spr && needSheet(spr, "cartpush")) {
+        ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.22, TW * 0.11, 0, 0, Math.PI * 2); ctx.fill();
+        drawClip(ctx, spr, "cartpush", r, haul!.actor.moving || haul!.actor.distance % 56 > 1 ? (haul!.actor.distance / 56 * 8) % 8 : 0, px, py - h + TW * 0.03, h);
+      } else drawMe(now);
+    };
+    const front = r === 0 || r === 1 || r === 7;   // (facing the camera: the cart is in front of you)
+    return () => { if (front) { body(); drawCart(ctx, pv, o); } else { drawCart(ctx, pv, o); body(); } };
+  }
+
   function frame(now: number): void {
     if (!alive) return;
     raf = requestAnimationFrame(frame);
@@ -3137,8 +3241,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }
     for (const s of stashes) if (near(s.x, s.y) && s.kind !== "car" && !(s.secret && !s.found)) { const b = stashBox(s), art = stashArt(s.kind, s.id), sh = art ? artSize(art)[2] : 0.6; items.push({ x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.d, draw: () => drawStash(s, now), tall: sh >= 1.25 && !plateStash(s), h: sh }); }
     for (const bd of builds) if (near(bd.x, bd.y)) items.push({ x0: bd.x, y0: bd.y, x1: bd.x + bd.w, y1: bd.y + bd.d, draw: () => drawBuild(bd, now), tall: bd.solid, h: bd.solid ? 1.1 : 0.2 });
-    const meItem: Drawn = { x0: me.x - 0.2, y0: me.y - 0.2, x1: me.x + 0.2, y1: me.y + 0.2, draw: () => behindPlate(me.x, me.y, () => drawMe(now), 0.38) };
+    const held = haulMe(now), hc = haul?.active && haulRoom ? [haulRoom.x + haulTile(haul.active.x), haulRoom.y + haulTile(haul.active.y)] : null, hr = hc ? haulTile(haul!.active!.kind === "lift" ? 60 : 30) : 0;
+    const meItem: Drawn = hc ? { x0: Math.min(me.x - 0.2, hc[0]! - hr), y0: Math.min(me.y - 0.2, hc[1]! - hr), x1: Math.max(me.x + 0.2, hc[0]! + hr), y1: Math.max(me.y + 0.2, hc[1]! + hr), draw: () => behindLow(hc[0]!, hc[1]!, Math.max(hr * 1.4, Math.hypot(me.x - hc[0]!, me.y - hc[1]!)), held!, 0.38) }
+      : { x0: me.x - 0.2, y0: me.y - 0.2, x1: me.x + 0.2, y1: me.y + 0.2, draw: () => behindPlate(me.x, me.y, () => drawMe(now), 0.38) };
     items.push(meItem);
+    haulItems(items, now);
     for (const z of zs) if (near(z.x, z.y)) items.push({ x0: z.x - 0.2, y0: z.y - 0.2, x1: z.x + 0.2, y1: z.y + 0.2, draw: () => behindPlate(z.x, z.y, () => (z.guard ? drawZed(z, now) : blended(z, z.x, z.y, zedState(z, now), () => drawZed(z, now)))) });
     for (const pr of peers.values()) if (near(pr.x, pr.y)) items.push({ x0: pr.x - 0.2, y0: pr.y - 0.2, x1: pr.x + 0.2, y1: pr.y + 0.2, draw: () => behindPlate(pr.x, pr.y, () => blended(pr, pr.x, pr.y, peerState(pr, now), () => drawPeer(pr, now)), 0.2) });
     if (npc && npc.state >= 0) items.push({ x0: npc.x - 0.2, y0: npc.y - 0.2, x1: npc.x + 0.2, y1: npc.y + 0.2, draw: () => drawNpc(now) });
@@ -3165,7 +3272,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const [mpx, mpy] = P(me.x, me.y), mh = TW * 0.56 * 1.95;
     const covered=after.some((i) => i.tall && overlapsScreen(i, mpx - TW * 0.2, mpy - mh, mpx + TW * 0.2, mpy));
     outlineWeight+=(Number(covered)-outlineWeight)*(1-Math.exp(-18*dt));
-    if (outlineWeight>.012) {
+    if (outlineWeight>.012 && !held) {
       ctx.save(); ctx.globalAlpha = 0.38*outlineWeight; drawMe(now); ctx.restore();
       ctx.save(); ctx.globalAlpha=outlineWeight; ctx.strokeStyle = "rgba(255,210,122,.7)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(mpx, mpy, TW * 0.26, TW * 0.13, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
     }
@@ -3218,6 +3325,15 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const ra = tr.row * Math.PI / 4, ux = Math.sin(ra), uy = Math.cos(ra) * .5;
       // the streak: thin, from the barrel to where the shot ended, at the gun's height
       const [ex0, ey0] = P(tr.x1, tr.y1), ex = ex0, ey = ey0 - g0y * k, L = Math.hypot(ex - ax, ey - ay);
+      if (tr.zap && L > 4) {   // a taser's darts: a crackling blue-white line out to where they landed
+        ctx.strokeStyle = `rgba(170,215,255,${0.95 * (1 - age / 0.12)})`; ctx.lineWidth = 1.6; ctx.lineCap = "round"; ctx.lineJoin = "round";
+        const nx = -(ey - ay) / L, ny = (ex - ax) / L, seg = Math.max(3, Math.round(L / 9));
+        ctx.beginPath(); ctx.moveTo(ax, ay);
+        for (let q = 1; q < seg; q++) { const j = (Math.random() - 0.5) * TW * 0.12; ctx.lineTo(ax + (ex - ax) * q / seg + nx * j, ay + (ey - ay) * q / seg + ny * j); }
+        ctx.lineTo(ex, ey); ctx.stroke();
+        if (age < 0.08) { const g = ctx.createRadialGradient(ex, ey, 0, ex, ey, TW * 0.22); g.addColorStop(0, "rgba(220,240,255,.9)"); g.addColorStop(1, "rgba(90,150,255,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ex, ey, TW * 0.22, 0, Math.PI * 2); ctx.fill(); }
+        continue;
+      }
       if (L > 4) {
         const head = Math.min(1, age / 0.025), tail = Math.min(head, (age / 0.12) ** 0.7);   // (out from the barrel at once, then drawn in toward the hit)
         ctx.strokeStyle = `rgba(255,226,150,${0.7 * (1 - age / 0.12)})`; ctx.lineWidth = 1.2; ctx.lineCap = "round";
@@ -3983,6 +4099,41 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (mark) { ctx.font = `900 ${Math.max(14, TW * 0.26)}px system-ui`; ctx.textAlign = "center"; ctx.fillStyle = "#4fd1c5"; ctx.fillText(mark, px, py - h - 6 + Math.sin(now / 300) * 2); }
     label(px, py - h - (mark ? 26 : 10), npc.who, "#e8fbf8");
   }
+  // A guard's gear clip (a body sheet) in uniform: the sheet's shirt and trousers recoloured navy (one row of the sheet
+  // made the first time it is drawn); without its mask, tinted the way figure() tints the fallback guard
+  function gearSheet(body: number, clip: string, row: number): Sprites | null {
+    const q = guardGear[body]?.[clip];
+    if (!q) return null;
+    if (!q.cv) { q.cv = document.createElement("canvas"); q.cv.width = q.im.naturalWidth; q.cv.height = q.im.naturalHeight; Object.assign(q.cv, { naturalWidth: q.cv.width }); }
+    if (!q.rows.has(row)) {
+      q.rows.add(row);
+      const W3 = q.cv.width, H3 = 294, y = row * H3, g = q.cv.getContext("2d", { willReadFrequently: true })!;
+      const m = document.createElement("canvas"); m.width = W3; m.height = H3;
+      const mg = m.getContext("2d", { willReadFrequently: true })!; mg.imageSmoothingEnabled = false; mg.drawImage(q.mask, 0, y, W3, H3, 0, 0, W3, H3);
+      g.drawImage(q.im, 0, y, W3, H3, 0, y, W3, H3);
+      const px = g.getImageData(0, y, W3, H3), d = px.data, md = mg.getImageData(0, 0, W3, H3).data;
+      for (let i = 0; i < d.length; i += 4) {
+        const id = Math.round(md[i]! / 85);
+        if (!d[i + 3] || (id !== 1 && id !== 2)) continue;
+        const l = (d[i]! * 0.26 + d[i + 1]! * 0.57 + d[i + 2]! * 0.17) / 255;
+        const [r, gg, b] = id === 1 ? [62, 92, 168] : [34, 40, 64];
+        d[i] = r * l * 1.6; d[i + 1] = gg * l * 1.6; d[i + 2] = b * l * 1.6;
+      }
+      g.putImageData(px, 0, y);
+    }
+    return { walk: [], idle: [], still: [], h: 0, w: 0, idleFps: 0, clips: { [clip]: q.cv as unknown as HTMLImageElement } };
+  }
+  function gearClip(sp: Sprites, clip: string, row: number, frame: number, px: number, py: number, h: number, body = 0): void {
+    const uni = gearSheet(body, clip, ((row % 8) + 8) % 8);
+    if (uni && drawClip(ctx, uni, clip, row, frame, px, py - h + TW * 0.03, h)) return;
+    const top = py - h + TW * 0.03, W2 = Math.ceil(h * 1.4), H2 = Math.ceil(h * 1.25), oy = H2 - h - h * 0.12;
+    if (scratch.width < W2 || scratch.height < H2) { scratch.width = W2; scratch.height = H2; }
+    sctx.setTransform(1, 0, 0, 1, 0, 0); sctx.globalCompositeOperation = "source-over"; sctx.clearRect(0, 0, scratch.width, scratch.height);
+    drawClip(sctx, sp, clip, row, frame, W2 / 2, oy, h);
+    sctx.globalCompositeOperation = "source-atop"; sctx.fillStyle = "rgba(20,40,130,.55)"; sctx.fillRect(0, 0, scratch.width, scratch.height);
+    sctx.globalCompositeOperation = "source-over";
+    ctx.drawImage(scratch, 0, 0, W2, H2, px - W2 / 2, top - oy, W2, H2);
+  }
   function drawZed(z: Zed, now: number): void {
     const [px, py] = P(z.x, z.y), t = now / 1000;
     if (z.guard) {   // a guard: a person (no zombie rig); "!" when they have seen you
@@ -3996,7 +4147,14 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         : shove < 0.4 ? ["punch", 0.45 + shove / 0.4 * 0.55] : since >= 0 && since < 0.5 ? ["hurt", since / 0.5]
         : z.cuff ? ["pushlight", (t / 0.9) % 1] : t - (z.shotT ?? -9) < 0.3 ? ["pistolfire", (t - z.shotT!) / 0.3] : z.aim ? ["pistolhold", (t / 2) % 1]
         : moving ? [z.state === "chase" ? "run" : "walk", (z.walked / (z.state === "chase" ? 2.6 : 1.3)) % 1] : ["idle", (t / 2.6) % 1];
-      if (!gl || !drawPerson(ctx, gl, key as string, z.row, ph as number, px, py, h))
+      // their gear (the wardrobe has no such motions: the body sheets, in the uniform's blue): a strike is a baton swing
+      // (wound back through the wind-up, the blow as it lands), the taser held up close, the cuffs while arresting you
+      const cop = isCop(z);
+      const gear: [string, number] | null = z.state === "dead" ? null : z.state === "windup" ? ["baton", (ZZ.windup - z.t) / ZZ.windup * 3.5]
+        : shove < 0.4 ? ["baton", 3.5 + shove / 0.4 * 5.4] : since >= 0 && since < 0.5 ? null
+        : cop && z.cuff ? ["cuffs", Math.min(1, z.cuff / COP.cuffS) * 8.99] : cop && z.tase && (z.aim || t - (z.shotT ?? -9) < 0.3) ? ["taser", t - (z.shotT ?? -9) < 0.3 ? 4 + (t - z.shotT!) / 0.3 * 4.9 : (t * 3) % 4] : null;
+      if (gear && sp?.clips?.[gear[0]]) gearClip(sp, gear[0], z.row, gear[1], px, py, h, z.id % 2);
+      else if (!gl || !drawPerson(ctx, gl, key as string, z.row, ph as number, px, py, h))
         figure(sp, px, py, h, z.row, moving, z.walked, now, z.state === "windup" ? (ZZ.windup - z.t) * 0.6 : t - (z.shoveT ?? -9) < 0.4 ? t - z.shoveT! : -1, z.state === "dead" ? z.t : -1, t - z.hitT, false, -1, "rgba(20,40,130,.55)");   // (a uniform: a dark blue tint)
       if (z.state !== "dead") {
         ctx.font = `800 ${Math.max(9, TW * 0.13)}px system-ui`; ctx.textAlign = "center"; ctx.fillStyle = "rgba(255,120,110,.95)"; ctx.fillText(MAP === "district" && z.x < N + 4 ? "POLICE" : "GUARD", px, py - h - 4);
@@ -4150,6 +4308,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     else if (downedUntil) { pr.hidden = false; pr.textContent = `You're down: your party can pick you up · ${Math.max(0, Math.ceil(downedUntil - performance.now() / 1000))} s`; }
     else if (reviving) { pr.hidden = false; pr.textContent = `Picking up ${peers.get(reviving.id)?.name ?? "them"}…`; }
     else if (dn) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> Pick up ${dn.name}`; }
+    else if (haul?.active) { pr.hidden = false; pr.innerHTML = haul.active.kind === "lift" ? `<kbd>W</kbd><kbd>S</kbd> drive · <kbd>A</kbd><kbd>D</kbd> turn · <kbd>E</kbd> Climb out` : `<kbd>WASD</kbd> push · <kbd>E</kbd> Let go of the cart`; }
+    else if (haulTarget() && !searching && !srv?.isOpen()) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> ${haulTarget()!.kind === "lift" ? "Drive the forklift" : "Push the cart"}`; }
     else if (nearNpc() && !searching && !srv?.isOpen()) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> Talk to ${npc!.who}`; }
     else if (dr && !srv?.isOpen() && !searching && (!st2 || Math.hypot(dr.x - me.x, dr.y - me.y) <= rectDist(stashBox(st2), me.x, me.y) + 0.35)) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> ${dr.label}`; }
     else if (body && !st2 && !srv?.isOpen() && !searching) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> Search the body`; }
@@ -4470,7 +4630,7 @@ function injectStyles(): void {
   .xr-kick { right: 94px; bottom: 100px; width: 48px; height: 48px; font-size: 20px; }
   .xr-swap { right: 88px; bottom: 166px; width: 40px; height: 40px; font-size: 18px; }
   body:has(.xr) #hotbar { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
-  body:has(.xr) #vitals { display: none; }
+  body:has(.xr) #vitals { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }   /* (above the hotbar, clear of the touch buttons on the right) */
   body:has(.xr) #hotbar .slot { width: 40px; height: 40px; }
 }
 .xr-over { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(4,6,9,.6); z-index: 4; }
