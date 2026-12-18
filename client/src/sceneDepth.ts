@@ -9,12 +9,24 @@ export function pool(c: C, x: number, y: number, rx: number, ry: number, rgb: st
   c.translate(x, y);
   if (angle) c.rotate(angle);
   c.scale(rx, ry);
-  const g = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+  c.drawImage(poolSprite(rgb, power), -1, -1, 2, 2);
+  c.restore();
+}
+// each colour and strength painted once as a small picture and reused (a fresh gradient per light per frame was costly)
+const pools = new Map<string, HTMLCanvasElement>();
+function poolSprite(rgb: string, power: number): HTMLCanvasElement {
+  const key = rgb + '|' + Math.round(power * 100);
+  let cv = pools.get(key);
+  if (cv) return cv;
+  cv = document.createElement('canvas'); cv.width = cv.height = 96;
+  const c = cv.getContext('2d')!, g = c.createRadialGradient(48, 48, 0, 48, 48, 48);
   g.addColorStop(0, 'rgba(' + rgb + ',' + power + ')');
   g.addColorStop(0.47, 'rgba(' + rgb + ',' + power * 0.52 + ')');
   g.addColorStop(1, 'rgba(' + rgb + ',0)');
-  c.fillStyle = g; c.fillRect(-1, -1, 2, 2);
-  c.restore();
+  c.fillStyle = g; c.fillRect(0, 0, 96, 96);
+  if (pools.size > 400) pools.clear();
+  pools.set(key, cv);
+  return cv;
 }
 
 export function footLight(c: C, x: number, y: number, radius: number, intensity = 1): void {

@@ -1087,3 +1087,8 @@ body:has(#inv:not([hidden])) #vitals, body:has(.cf-veil:not([hidden])) #vitals, 
 .inv-tip-card .bad { color: var(--red-text); }
 .inv-tip-card .hint { margin: 7px 0 0; padding-top: 6px; border-top: 1px solid var(--line-soft); color: var(--faint); font-size: 10.5px; }
 @media (prefers-reduced-motion: reduce) { .inv-tip-card { animation: none; } }
+
+/* the casino floor moves every frame too: the vitals over it without a live blur (owner: "i lag a lot in it"), as in the
+   other scenes */
+body:has(canvas.cf-room) #vitals { -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  background: linear-gradient(160deg, rgba(40, 50, 64, .82), rgba(18, 24, 33, .86)) !important; }

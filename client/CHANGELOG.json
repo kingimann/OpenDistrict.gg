@@ -1,6 +1,6 @@
 [
   {
-    "version": "0.99",
+    "version": "1.00",
     "date": "2026-12-18",
     "title": "Everyone on the new animated characters, and clothes that dress you",
     "notes": [
@@ -11,6 +11,16 @@
       "Dive in any of eight directions: hold a movement key (or two for a diagonal) and press B. The direction is set when you take off, and diving out of a walk or a sprint carries straight on from your stride.",
       "Lying down, crawling and getting up keep your hair, clothes and weapon the whole way through.",
       "The loading screens show the new characters too."
+    ]
+  },
+  {
+    "version": "0.99",
+    "date": "2026-12-18",
+    "title": "Fewer casino NPCs, less lag",
+    "notes": [
+      "The casino floor has fewer house NPCs: the two people standing by the walls are gone, and one guest walks his rounds instead of three. Dealers and staff stay.",
+      "People off the screen are no longer drawn, and shadows and glows are reused instead of rebuilt every frame.",
+      "The vitals panel no longer blurs the moving casino floor behind it."
     ]
   },
   {
