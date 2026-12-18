@@ -716,7 +716,25 @@ export function mountFloor(hooks: FloorHooks): Floor {
   }
   // (their snapshots are stamped with their own clock: Room.stamp; drawn by it, Room.remoteNow)
   const remoteNow = (id: string): number => hooks.room ? hooks.room.remoteNow(id) : nowS();
+  // the server has the final word on who sits where: a seated player whose stool disagrees with the table's own seat
+  // list (their pose missed, or late) moves to the server's seat (checked once a second)
+  let seatCheck = 0;
+  function serverSeats(): void {
+    if (clock - seatCheck < 1) return;
+    seatCheck = clock;
+    for (const t of TABLES) {
+      const o = hooks.occupancy(t);
+      if (!o?.seats) continue;
+      for (const r of guests.values()) {
+        const P = r.perch, at = o.seats.find((a) => a.name === r.name);
+        if (!at || !P || P.key !== t.key || P.phase !== "sit" || P.k < 1) continue;
+        const i = stoolOfSeat(t, at.seat);
+        if (i >= 0 && i !== P.idx && ![...guests.values()].some((q) => q !== r && q.perch?.key === t.key && q.perch.idx === i && q.perch.phase !== "away")) { const next = perchAt(t.key, i, 1, "sit"); if (next) { r.perch = next; [r.x, r.y] = next.spot; } }
+      }
+    }
+  }
   function animateGuests(dt: number): void {
+    serverSeats();
     for (const [id, r] of guests) {
       const t = remoteNow(id);
       // (no word for a while: gone; the live room keeps them through a short drop of the connection)

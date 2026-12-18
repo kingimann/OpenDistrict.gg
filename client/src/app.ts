@@ -29,6 +29,7 @@ import { initPhone } from "./phone.js";
 import { initSocial, partyIds } from "./social.js";
 import { initMapLive } from "./maplive.js";
 import { setRoomConfig } from "./room.js";
+import { setSafe, watchUpdates } from "./netupdate.js";
 import { initGuard, guardSignedIn, setAdmin, showSuspended } from "./guard.js";
 import { initTraining } from "./training.js";
 import { initEmpire } from "./empire.js";
@@ -2513,6 +2514,9 @@ const updater = new Updater(() => {
   $("update").hidden = false;
 });
 $("update-reload").addEventListener("click", () => updater.reload());
+// (and on its own, at a calm moment: nobody keeps playing an old build next to new ones, netupdate.ts)
+setSafe(() => !document.querySelector("input:focus, textarea:focus, dialog[open]"));
+watchUpdates();
 $("update-notes").addEventListener("click", async () => {
   const list = await changelog();
   openPanel(`<h2>What's new</h2>` + (list ? changelogHtml(list, esc, updater.currentVersion) : `<p class="muted">The update notes could not be loaded.</p>`));

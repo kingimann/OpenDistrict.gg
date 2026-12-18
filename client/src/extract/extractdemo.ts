@@ -3,6 +3,7 @@
 // inventory (inventory.ts: the same grid, hotbar and drag and drop as on the map); a guest gets the local scene.
 import * as Api from "../api.js";
 import { reloadIfStale } from "../updater.js";
+import { watchUpdates } from "../netupdate.js";
 import { rememberBody } from "../loadstage.js";
 import { openExtraction } from "./game.js";
 import { raidServer } from "./raidserver.js";
@@ -18,6 +19,7 @@ async function main(): Promise<void> {
   };
   step("Getting ready…", 15);
   if (await reloadIfStale()) return;   // (an old copy of the page: get the new one)
+  watchUpdates();   // (a newer build while here: in the lobby at once, in the raid when it is safe: game.ts)
   try {
     const r = await fetch("config.json");
     if (r.ok) { const cfg = await r.json() as { api?: string; rpc?: { url: string; key: string }; supabase?: { url: string; key: string }; realtime?: { url: string; key: string } }; roomConfigFrom(cfg); if (cfg.api) Api.setBase(cfg.api); if (cfg.supabase) Api.setSupabase(cfg.supabase.url, cfg.supabase.key); if (cfg.rpc) Api.setRpc(cfg.rpc); }

@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.07",
+    "date": "2026-12-18",
+    "title": "Everyone in a game is always on the same version",
+    "notes": [
+      "When a new version of the game is out, a small \"Update ready\" bar appears and the page reloads by itself at a safe moment: straight away on the map, in menus and lobbies and on the casino floor, and between waves in zombie mode.",
+      "The game checks for a new version every two minutes and whenever you come back to the tab.",
+      "A player on an older version can still play along but never runs the zombies for the group, and their game is asked to update.",
+      "Hits, kills, revives and seat changes are now resent until they arrive, even through long connection drops, and they still count only once.",
+      "In zombie co-op, the host's full game state is shared every few seconds. A player who missed something (for example after a dropped connection) is corrected to match, including kill rewards they were owed.",
+      "Casino: who sits where always follows the table's own seat list from the server."
+    ]
+  },
+  {
     "version": "1.06",
     "date": "2026-12-18",
     "title": "Drivers and cyclists on the new characters, and new vehicles everywhere",

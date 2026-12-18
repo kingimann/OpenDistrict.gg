@@ -44,6 +44,7 @@ import { drawMovingKick } from "./kickPose.js";
 import { ACTIONS, keyLabel, keyName, keyOf, reserved, resetKeys, setKey, translate, type Action } from "../controls.js";
 import type { Room as LiveRoom } from "../room.js";
 import { Track, netBadge } from "../net.js";
+import { setSafe, watchUpdates, updateWanted } from "../netupdate.js";
 
 const N = 44;                 // the yard: N x N tiles
 const RAID_S = 6 * 60;        // the raid clock
@@ -2164,6 +2165,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       z.paid = true;
       if (waves) waveLeft = Math.max(0, waveLeft - 1);
       room?.sendReliable("kill", { id: z.id, by }, by);
+      const l = credited.get(by) ?? []; l.push(z.id); if (l.length > 80) l.shift(); credited.set(by, l);
     }
   }
   function confirmHead(z: Zed, survived: boolean): void {
@@ -2489,9 +2491,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     drawWaveHud();
     drawBreak();
   }
+  // (the zombies whose kill was credited to me: a kill the host repeats, or its snapshot lists, is never paid twice)
+  const paidIds = new Set<number>();
   function killed(z: Zed): void {
-    if (!waves || z.paid) return;
-    z.paid = true; kills++; waveLeft = Math.max(0, waveLeft - 1);
+    if (!waves || z.paid || paidIds.has(z.id)) return;
+    z.paid = true; paidIds.add(z.id); kills++; waveLeft = Math.max(0, waveLeft - 1);
     if (live()) {
       void srv!.kill!(raidId, Math.max(1, wave)).then((r) => {
         cash = r.cash; floats.push({ x: z.x, y: z.y, text: `+$${r.pay}`, col: "#7fe39a", t: performance.now() / 1000 });
@@ -2756,7 +2760,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   function hostId(): string {
     const cands: Array<{ id: string; claim: number }> = [];
     if (!(over || hp <= 0)) cands.push({ id: myId, claim: hostTenure });
-    for (const pr of peers.values()) if (!pr.dead && fresh(pr)) cands.push({ id: pr.id, claim: pr.hs ?? 0 });
+    // (a player on an older protocol is a guest only, until they have updated: netupdate.ts)
+    for (const pr of peers.values()) if (!pr.dead && fresh(pr) && !room?.stale(pr.id)) cands.push({ id: pr.id, claim: pr.hs ?? 0 });
     if (!cands.length) return myId;
     const tier = (c: { claim: number }): number => c.claim >= 5 ? 2 : 1;
     const top = Math.max(...cands.map(tier));
@@ -2829,14 +2834,19 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       warmBaseJump(sp);
     }).catch(() => undefined);
   }
+  // a newer build (version.json, or players here on a newer protocol): the page reloads itself when it is safe, never
+  // mid-wave in zombie mode (between waves, or once the run is over) nor mid-raid (netupdate.ts)
+  watchUpdates(room);
+  setSafe(() => over || (waves ? wave === 0 || breakT > 0 : raidId === 0 && hp > 0 && !open));
   if (room) {
     // the connection to the live room (net.ts): signal bars, "Reconnecting…" while it is away
     netBadge(room, $("xr-mp").parentElement!, "margin-left:8px;font-style:normal");
     room.track({ body: myBody, party: myParty });
     room.onJoin(() => room.send("s", stateMsg()));
     // someone (re)joined and asks for everyone's state: mine, and the host's world in full
-    room.onHello(() => { room.send("s", stateMsg()); zT = 1; fullT = 3; });
-    room.onState((st) => { if (st === "live") { lastSent = ""; netT = 9; zT = 1; fullT = 3; } });
+    room.onHello(() => { room.send("s", stateMsg()); zT = 1; fullT = 9; });
+    room.onJoin(() => { zT = 1; fullT = 9; });
+    room.onState((st) => { if (st === "live") { lastSent = ""; netT = 9; zT = 1; fullT = 9; } });
     room.onLeave((id) => { const pr = peers.get(id); if (pr) { peers.delete(id); flash(`${pr.name} left`); } });
     room.on("s", (p, from) => {
       const pr = peerOf(from, p), t = performance.now() / 1000;
@@ -2970,6 +2980,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         if (breakT <= 0 && b > 0 && wave > 0) { flash(`Wave ${wave} cleared! Shop and loot before the next one`); play("ok"); banner(`Wave ${wave} cleared!`, "shop and loot before the next wave", "clear"); }
         breakT = b; waveLeft = Number(p.l) || 0; spawnQ = Number(p.q) || 0;
       }
+      // the kills the host credited to me: any whose word I missed are paid now (once: paidIds)
+      const mine = (p.kc as Record<string, unknown> | undefined)?.[myId];
+      if (Array.isArray(mine)) for (const id of mine) if (typeof id === "number" && !paidIds.has(id)) killed(zs.find((q) => q.id === id) ?? ({ id, x: me.x, y: me.y } as Zed));
       for (const b of (p.B as Build[] | undefined) ?? []) if (!builds.some((q) => q.id === b.id)) builds.push({ ...b, hitT: -9 });
       const bh = new Map(((p.bh as number[][] | undefined) ?? []).map(([id, h]) => [id!, h!]));
       for (let i = builds.length - 1; i >= 0; i--) {
@@ -3003,6 +3016,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }
   }
   let netT = 0, zT = 0, fullT = 0, lastSent = "", mpShown = -1, lastHost = "";
+  const credited = new Map<string, number[]>();   // (the host: the zombies whose kill it credited to each player)
   function netTick(dt: number): void {
     if (!room) return;
     const t = performance.now() / 1000;
@@ -3038,7 +3052,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       zT += dt; fullT += dt;
       if (zT >= 0.25) {
         zT = 0;
-        const full = fullT >= 3; if (full) fullT = 0;
+        // (the full world every 2.5 s, and at once for anyone who joins or comes back: it corrects whatever a guest
+        // missed, the kills credited to each player included)
+        const full = fullT >= 2.5; if (full) fullT = 0;
         room.send("z", {
           z: zs.map((z) => [
             z.id, Math.round(z.x * 100), Math.round(z.y * 100), Math.ceil(Math.max(0, z.hp)),
@@ -3050,6 +3066,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
             ...(z.state === "windup" ? [Math.round(z.dir[0] * 100), Math.round(z.dir[1] * 100)] : [])
           ]),
           credits: Object.fromEntries(zs.filter(z => z.woundBy).map(z => [z.id, z.woundBy])),
+          ...(full && credited.size ? { kc: Object.fromEntries(credited) } : {}),
           w: wave, l: waveLeft, b: +breakT.toFixed(1), q: spawnQ, bh: builds.map((b) => [b.id, Math.round(b.hp)]),
           ...(full ? { B: builds.map((b) => ({ ...b, hitT: 0 })) } : {}),
         });
@@ -5187,7 +5204,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   drawBag();
   window.addEventListener("opendistrict:throw", throwItem);
   raf = requestAnimationFrame(frame);
-(root as HTMLElement & { state?: () => unknown }).state = () => ({ jump: jump >= 0 ? jump : null, crouch, prone: groundPose(), crawl: groundPose()?.mode === "crawl", crawlCycle, holdLanding, sprinting: me.sprinting, gunOut, dive: dive?.t ?? -1, kicking: !!strike, x: me.x, y: me.y, row: me.row, moveRow: gaitState.travel, legs: selectLayers(motion(performance.now() / 1000)).row, upper: selectLayers(motion(performance.now() / 1000)).upper, phase: gaitState.phase, aim: aimVec(), clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, raid: raidId, hp, zombies: zs.map((z) => ({ x: +z.x.toFixed(2), y: +z.y.toFixed(2), hp: z.hp, state: z.state, type: z.typeId, strike: z.strike, missing: z.missing ?? 0, headless: z.headless ?? 0 })), searching: !!searching, invOpen: !!srv?.isOpen(), speed: srv?.speed() ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0, act: meAct?.clip ?? null, kickT, shots: tracers.map((t) => +Math.hypot(t.x1 - t.x0, t.y1 - t.y0).toFixed(2)), peers: [...peers.values()].map((p) => ({ name: p.name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, dead: p.dead, jump: peerJump(p, performance.now() / 1000) })), host: !guest(), wave, kills, cash, waveLeft, downed: downedUntil > 0, knockouts, downs, roomName: room?.name ?? null, thrown: thrown.length, loose: loose.map((l) => ({ kind: l.kind, x: +l.x.toFixed(2), y: +l.y.toFixed(2) })), useSecond, weapon: weapon.id, mag });
+(root as HTMLElement & { state?: () => unknown }).state = () => ({ jump: jump >= 0 ? jump : null, crouch, prone: groundPose(), crawl: groundPose()?.mode === "crawl", crawlCycle, holdLanding, sprinting: me.sprinting, gunOut, dive: dive?.t ?? -1, kicking: !!strike, x: me.x, y: me.y, row: me.row, moveRow: gaitState.travel, legs: selectLayers(motion(performance.now() / 1000)).row, upper: selectLayers(motion(performance.now() / 1000)).upper, phase: gaitState.phase, aim: aimVec(), clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, raid: raidId, hp, zombies: zs.map((z) => ({ x: +z.x.toFixed(2), y: +z.y.toFixed(2), hp: z.hp, state: z.state, type: z.typeId, strike: z.strike, missing: z.missing ?? 0, headless: z.headless ?? 0 })), searching: !!searching, invOpen: !!srv?.isOpen(), speed: srv?.speed() ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0, act: meAct?.clip ?? null, kickT, shots: tracers.map((t) => +Math.hypot(t.x1 - t.x0, t.y1 - t.y0).toFixed(2)), hostId: hostId(), myId, unacked: room?.unacked ?? 0, update: updateWanted(), zids: zs.filter((z) => z.state !== "dead").map((z) => [z.id, Math.ceil(z.hp), z.missing ?? 0]), credited: paidIds.size, peers: [...peers.values()].map((p) => ({ name: p.name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, dead: p.dead, jump: peerJump(p, performance.now() / 1000) })), host: !guest(), wave, kills, cash, waveLeft, downed: downedUntil > 0, knockouts, downs, roomName: room?.name ?? null, thrown: thrown.length, loose: loose.map((l) => ({ kind: l.kind, x: +l.x.toFixed(2), y: +l.y.toFixed(2) })), useSecond, weapon: weapon.id, mag });
   (root as HTMLElement & { hurt?: (n: number) => void }).hurt = (n) => { hurtMe(0, 0, n); };   // (tests)
   (root as HTMLElement & { headshot?: () => void }).headshot = () => { const z = zs.find((q) => q.state !== "dead"); if (z) headshot(z); };   // (tests)
   (root as HTMLElement & { teleport?: (x: number, y: number) => void }).teleport = (x, y) => { [me.x, me.y] = resolve(x, y); };   // (tests)

@@ -20,11 +20,15 @@ interface VersionFile {
 const SEEN = "openwar.seenVersion";
 const CHECK_MS = 5 * 60 * 1000;
 
+// The page's own build: the map's <meta>, else the v/<commit>/ folder this code was served from (every page's code is
+// there on the deployed site); "dev" in a checkout.
 export function ownBuild(): string {
-  return document.querySelector<HTMLMetaElement>('meta[name="openwar-build"]')?.content || "dev";
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="openwar-build"]')?.content;
+  if (meta && meta !== "dev") return meta;
+  return /\/v\/([0-9a-f]+)\//.exec(import.meta.url)?.[1] ?? meta ?? "dev";
 }
 
-async function readJson<T>(path: string): Promise<T | null> {
+export async function readJson<T>(path: string): Promise<T | null> {
   try {
     const res = await fetch(`${path}?t=${Date.now()}`, { cache: "no-store" });
     return res.ok ? ((await res.json()) as T) : null;
