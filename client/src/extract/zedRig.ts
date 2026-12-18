@@ -164,7 +164,9 @@ export function rig(c:CanvasRenderingContext2D|null,heads:CanvasImageSource,z:Po
   const mask=z.missing??0, a=z.row*Math.PI/4, u=Math.sin(a),v=Math.cos(a)
   const crawl=(mask&12)===12, limp=!crawl&&!!(mask&12), dead=z.state==='dead'
   const phase=z.walked*(limp?9:5), step=Math.sin(phase), bob=dead?0:Math.sin(t*4)*2
-  const fall=dead?Math.min(1,z.t*2.1)**2:0
+  // a death: the knees go first (a quick sink), then the body tips over, eased, with a small bounce as it lands
+  const td=dead?z.t:0, buckle=dead?Math.min(1,td/0.22):0, tip=dead?Math.min(1,Math.max(0,(td-0.12)/0.5)):0
+  const fall=dead?(1-(1-tip)**3)-Math.max(0,Math.sin(Math.min(1,Math.max(0,(td-0.62)/0.22))*Math.PI))*0.06:0
   const strike=dead?0:z.state==='windup'?-0.35:Math.max(0,1-(t-(z.shoveT??-5))*3)
   const recoil=dead?0:Math.max(0,1-(t-z.hitT)*4)
   const hip=crawl?16:limp?57+14*step:73+3*Math.cos(2*phase)
@@ -172,7 +174,7 @@ export function rig(c:CanvasRenderingContext2D|null,heads:CanvasImageSource,z:Po
   const p=(x:number,f:number,h:number):Pt=>[x*v+f*u,-h+.28*(f*v-x*u)]
   let hit=-1
   c?.save()
-  if(c&&dead){c.translate(0,-20*fall);c.rotate((u<0?-1:1)*fall*1.54);c.scale(.79+.21*(1-fall),1-.29*fall)}
+  if(c&&dead){c.translate(0,-14*fall);c.translate(0,-22);c.rotate((u<0?-1:1)*fall*1.5);c.translate(0,22);c.scale(.8+.2*(1-fall),(1-.16*buckle)*(1-.22*fall))}
   function segment(A:Pt,B:Pt,w:number,kind:Cut,part:number){
     const [x,y]=A, dx=B[0]-x,dy=B[1]-y
     if(!c){
