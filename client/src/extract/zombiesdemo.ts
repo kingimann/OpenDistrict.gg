@@ -12,6 +12,7 @@ import { raidServer } from "./raidserver.js";
 import { joinRoom, roomConfigFrom } from "./joinroom.js";
 import { mockRaidServer } from "./mockserver.js";
 import { ServerNet, gameServerUrl } from "./servernet.js";
+import { matchmakerUrl } from "./matchmaking.js";
 import { chosenInAddress, showLobby } from "./zombielobby.js";
 
 async function main(): Promise<void> {
@@ -43,7 +44,7 @@ async function main(): Promise<void> {
     if (Api.signedIn()) { try { mates = ((await Api.get<{ party: { members: Array<{ id: number; name: string }> } | null }>("/api/party/status")).party?.members ?? []).filter((m) => m.id !== myId); } catch { /* none */ } }
     const load = document.getElementById("bd-loading");
     if (load) load.hidden = true;
-    await showLobby({ name: name === "You" ? "Survivor" : name, level, body: look.body, signedIn: Api.signedIn(), party: mates });
+    await showLobby({ name: name === "You" ? "Survivor" : name, level, body: look.body, signedIn: Api.signedIn(), party: mates }, "zombies", { matchmaker: matchmakerUrl(gsUrl), token: Api.getToken() ?? "" });
     if (load) load.hidden = false;
   }
   step("Boarding up the yard…", 70);

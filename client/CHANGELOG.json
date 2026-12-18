@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.10",
+    "date": "2026-12-18",
+    "title": "Find match for zombies and extraction",
+    "notes": [
+      "New in the zombie and extraction lobbies: Find match. Pick a map and the game finds other players for you (up to 4 for zombies, 6 for extraction).",
+      "You see how many players have been found and how long you've waited, and you can cancel any time.",
+      "Once a match is found, everyone gets a short lobby to ready up. When all are ready, the match starts in 3 seconds.",
+      "Not enough players? After 30 seconds the game starts with whoever is waiting, or you can start right away, even alone.",
+      "Your party always stays together, and nobody joins your match halfway through.",
+      "Find match shows how many players are searching and playing right now."
+    ]
+  },
+  {
     "version": "1.09",
     "date": "2026-12-18",
     "title": "Zombie mode runs on the game server",
