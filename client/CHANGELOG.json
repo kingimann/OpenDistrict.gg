@@ -1,5 +1,64 @@
 [
   {
+    "version": "0.77",
+    "date": "2026-12-18",
+    "title": "Eat and drink each thing for real",
+    "notes": [
+      "Food and drink each have their own animation in extraction and zombie mode: you sip a soda or coffee, slurp a slushie, bite a hot dog or donut, crunch chips, unwrap a candy bar or energy bar, and chew jerky. This works in your own clothes and in found clothes.",
+      "Extraction now shows you eating and drinking too, not only zombie mode. Nothing about what items do has changed."
+    ]
+  },
+  {
+    "version": "0.76",
+    "date": "2026-12-18",
+    "title": "Health, hunger, thirst and energy in every mode",
+    "notes": [
+      "Your health, hunger, thirst and energy now show at the bottom left in every mode: on the map, on walks, inside places, in the casino, in extraction and in zombie mode. They hide while your inventory or a dialog is open."
+    ]
+  },
+  {
+    "version": "0.75",
+    "date": "2026-12-18",
+    "title": "Walk to the casino's elevator",
+    "notes": [
+      "To change floors in the casino, walk to the elevator and press E at its doors. The elevator and directory buttons, and the L and M shortcuts, have been removed. The floor name at the top is just a label now.",
+      "At the cashier you can still look up a table. For a table on another floor, a gold route leads you to the elevator."
+    ]
+  },
+  {
+    "version": "0.74",
+    "date": "2026-12-18",
+    "title": "Police gear, and carts and forklifts in the warehouse",
+    "notes": [
+      "Guards swing a baton when they hit you. Police draw a taser up close and fire it with a crackle of blue light. While police arrest you, they play a real handcuffing animation.",
+      "In the yard's warehouse you can push the carts: press E at the handle, then WASD. You can also climb into a forklift with E and drive it with W and S, turning with A and D. Press E again to climb out.",
+      "Carts and forklifts are solid, so you, zombies and the walls all block them."
+    ]
+  },
+  {
+    "version": "0.73",
+    "date": "2026-12-18",
+    "title": "Dressed casino crowd, your key bindings, a tidier casino",
+    "notes": [
+      "The casino's people now wear real outfits: the dealers, the cashier and the bartender share a house uniform, and every guest has their own clothes. The crowd no longer looks like copies of you.",
+      "Everyday people elsewhere no longer turn up in firefighter, paramedic or police uniforms by chance.",
+      "The casino uses your own key bindings (Settings > Controls) for moving, sprinting, using, the inventory and zooming.",
+      "Zoom with the mouse wheel, your zoom keys or a pinch. How far you can zoom in is limited, and the Z key no longer changes the view in the casino.",
+      "The zoom and bag buttons are gone from the casino's top bar. Open your inventory with your inventory key."
+    ]
+  },
+  {
+    "version": "0.72",
+    "date": "2026-12-18",
+    "title": "The casino plays like the other modes",
+    "notes": [
+      "The casino opens close on your character, with the camera following you, as in zombie mode and extraction. Press Z for the whole floor.",
+      "Zoom in and out freely with the mouse wheel, the + and - keys, the zoom buttons or a two-finger pinch.",
+      "No more click or tap to walk: move with WASD or the arrow keys (drag on a phone). A tap still opens the elevator, or sits you down at a table you are standing beside.",
+      "The casino's guests, dealers, cashier and bartender are now the same characters as you, at your size. Walk up to a guest or the bartender and press E to talk."
+    ]
+  },
+  {
     "version": "0.71",
     "date": "2026-12-18",
     "title": "The casino in 3D",

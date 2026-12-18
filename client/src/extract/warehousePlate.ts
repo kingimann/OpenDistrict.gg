@@ -1,6 +1,7 @@
 // The warehouse you walk into, drawn from pre-rendered "depth" plates (owner, 2026-12-17: the game is moving to a
-// pre-rendered isometric look; this room is the reference). client/art/warehouse holds the staged set's isometric
-// view (vehicles and cargo baked in): a day and a night picture (3200 x 2280, logical 1600 x 1140) and a height map
+// pre-rendered isometric look; this room is the reference). client/art/warehouse holds the clear set's isometric
+// view (the empty bay: no vehicles or cargo baked in; the carts, forklifts and pallets are drawn and driven by
+// warehouseHandling.ts from the owner's Prone-and-Handling pack, art/warehouse/handling): a day and a night picture (3200 x 2280, logical 1600 x 1140) and a height map
 // (one grey level per world unit of height above the floor). warehouse.json there is its manifest; the obstacle
 // records below mirror it.
 //
@@ -24,7 +25,8 @@ export function plateProject(x: number, y: number, z = 0): [number, number] {
 }
 
 // the walk bounds (manifest "obstacles"): key, centre x, centre y, width (along its yaw), length, yaw in degrees.
-// Fixed ones always; the movable ones because the staged pictures have the forklifts, carts and pallets baked in.
+// Fixed ones always; of the movable ones only the pallets (drawn as props, the boxed one is a stash spot): the carts and
+// forklifts move (warehouseHandling.ts keeps their colliders).
 type Ob = [string, number, number, number, number, number];
 const FIXED: Ob[] = [
   ["grocery", 148, 124, 210, 54, 0], ["grocery", 371, 124, 210, 54, 0], ["rack", 682, 128, 210, 54, 0], ["rack", 906, 128, 210, 54, 0],
@@ -34,9 +36,10 @@ const FIXED: Ob[] = [
 ];
 const MOVABLE: Ob[] = [
   ["pallet", 858, 485, 58, 58, 0], ["pallet", 960, 864, 58, 58, 0], ["empty", 813, 870, 58, 58, 0],
-  ["cart", 318, 485, 69, 39, 0], ["cart", 180, 723, 69, 39, 45],
-  ["forklift", 756, 485, 136, 72, 0], ["forklift", 640, 846, 136, 72, -45], ["tines", 709, 777, 64, 44, -45],
 ];
+// the fixed walk bounds and pallets in plate world units (centre x, centre y, width along x, length along y), for the
+// handling module's own collision (its carts and forklifts against the room)
+export const PLATE_BLOCKS: Array<{ key: string; x: number; y: number; w: number; h: number }> = [...FIXED, ...MOVABLE].map(([key, x, y, w, h]) => ({ key, x, y, w, h }));
 // what each stands for in the game (its height there: what blocks a shot, what a zombie can see over)
 const KIND: Record<string, string> = { grocery: "rack", rack: "rack", cone: "pallet", drums: "drums", barrier: "pallet", post: "barrel", pallet: "crates", empty: "pallet", cart: "bench", forklift: "forklift", tines: "pallet" };
 
