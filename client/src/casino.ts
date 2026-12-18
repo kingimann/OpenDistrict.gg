@@ -216,6 +216,9 @@ async function main(): Promise<void> {
     closing=true;visit++;
     root.inert=true;
     if(mode==="table"&&!observing)void Api.post("/api/empire/bjtable",{action:"leave"}).catch(()=>{});
+    // (your own seat is free now: off the floor's roster at once, never a stand-in on the stool you leave)
+    for(const [k,o] of occ){const i=o.names.indexOf(myName());if(i>=0)occ.set(k,{names:o.names.filter(n=>n!==myName()),max:o.max,...(o.seats?{seats:o.seats.filter(a=>a.name!==myName())}:{})});}
+    pollSerial++;
     leave?.();leave=null;
     try{
       if(roomView){
@@ -227,6 +230,7 @@ async function main(): Promise<void> {
       root.getAnimations().forEach(a=>a.cancel());
       root.inert=false;closing=false;
       home();
+      window.setTimeout(()=>{void pollTables();},700);   // (who sits where now, once your leave has reached the server)
     }
   }
   function view(key:string,take?:()=>void){
@@ -319,13 +323,27 @@ async function main(): Promise<void> {
     return true;
   }
   // who sits at each table, from the servers (the signs over the tables, and full tables turning you away)
-  const occ = new Map<string, { names: string[]; max: number }>();
+  // (seats: who sits in which seat, when a table's own state said so; the listing has names in seat order only, so the
+  // seat numbers are kept while the names stay the same)
+  type Occ = { names: string[]; max: number; seats?: Array<{ seat: number; name: string }> };
+  const occ = new Map<string, Occ>();
+  const myName = (): string => meP?.username ?? "Player";
+  function setOcc(key: string, names: string[], max: number): void {
+    const old = occ.get(key);
+    // (someone left: the others keep their seat numbers; someone new: unknown until the table's state says)
+    const known = new Map((old?.seats ?? []).map((a) => [a.name, a.seat]));
+    const all = names.every((n) => known.has(n));
+    occ.set(key, { names, max, ...(all && old?.seats ? { seats: names.map((name) => ({ seat: known.get(name)!, name })) } : {}) });
+  }
+  let pollSerial = 0;
   async function pollTables(): Promise<void> {
+    const serial = ++pollSerial;
     const [b, r] = await Promise.allSettled([
       Api.post<{ tables: Listing[] }>("/api/empire/bjtable", { action: "tables" }),
       Api.post<{ tables: Listing[] }>("/api/empire/rltable", { action: "tables" })]);
-    if (b.status === "fulfilled") for (const t of b.value.tables) occ.set(`bj:${t.id}`, { names: t.players, max: t.seats });
-    if (r.status === "fulfilled") for (const t of r.value.tables) occ.set(`rl:${t.id}`, { names: t.players, max: t.seats });
+    if (serial !== pollSerial) return;   // (a newer poll went out: its answer is the one to keep)
+    if (b.status === "fulfilled") for (const t of b.value.tables) setOcc(`bj:${t.id}`, t.players, t.seats);
+    if (r.status === "fulfilled") for (const t of r.value.tables) setOcc(`rl:${t.id}`, t.players, t.seats);
     floor.directoryData(b.status==="fulfilled" ? b.value.tables : undefined, r.status==="fulfilled" ? r.value.tables : undefined);
   }
   void pollTables(); window.setInterval(() => { if (mode === "floor" && !document.hidden) void pollTables(); }, 3000);
@@ -366,6 +384,16 @@ async function main(): Promise<void> {
       if(t.kind==="roulette")void roulette(t.id,watch);else void table(t.id,watch);
     },
     occupancy: (t) => occ.get(t.key) ?? null,
+    // who sits in which seat of one table: its state (099 bjt_json / 101 rlt_json 'seats'), which anyone may read
+    seats: async (t) => {
+      try {
+        const a = await Api.post<{ table: { id: number; seats: number }; seats: Array<{ seat: number; name: string }> }>(t.kind === "roulette" ? "/api/empire/rltable" : "/api/empire/bjtable", { action: "state", table: t.id });
+        if (a.table?.id !== t.id || !Array.isArray(a.seats)) return null;   // (the answer is about your own table, not this one)
+        const seats = a.seats.map((s) => ({ seat: Number(s.seat), name: String(s.name) }));
+        occ.set(t.key, { names: seats.map((s) => s.name), max: occ.get(t.key)?.max ?? a.table.seats, seats });
+        return seats;
+      } catch { return null; }
+    },
     paint: paintPerson, playerReady,
     // a player's look, for the 3D figures at the tables (casinoCast.ts)
     lookOf: (id) => { const w = looksOf(id); return w ? { lk: w.lk, dressed: false } : null; },

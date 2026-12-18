@@ -41,6 +41,7 @@ import { drawLowPose, drawProne, lowPoseKey } from "./lowPose.js";
 import { drawMovingKick } from "./kickPose.js";
 import { ACTIONS, keyLabel, keyName, keyOf, reserved, resetKeys, setKey, translate, type Action } from "../controls.js";
 import type { Room as LiveRoom } from "../room.js";
+import { Track, netBadge } from "../net.js";
 
 const N = 44;                 // the yard: N x N tiles
 const RAID_S = 6 * 60;        // the raid clock
@@ -1087,7 +1088,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     headless?: number; woundBy?: string;
     near?: number | undefined; nearT?: number; id: number; x: number; y: number; hp: number; row: number; walked: number; state: "wander" | "chase" | "windup" | "stunned" | "dead";
     t: number; cd: number; dir: [number, number]; kb: { x: number; y: number; t: number }; hitT: number; stuckT: number; lx: number; ly: number; body?: Stash; max?: number; tgt?: Build | null; paid?: boolean; shoveT?: number; tx?: number; ty?: number; guard?: boolean;
-    shotCd?: number; shotT?: number; aim?: boolean; cuff?: number; warnT?: number; tase?: boolean }   // (police: their gun and the cuffs; tase: the taser out, close up)
+    shotCd?: number; shotT?: number; aim?: boolean; cuff?: number; warnT?: number; tase?: boolean; ip?: Track }   // (police: their gun and the cuffs; tase: the taser out, close up)
   const zs: Zed[] = [];
   let zid = 0, respawnT = 0;
   const zr = rng(Math.floor(Math.random() * 2 ** 31));
@@ -1257,7 +1258,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       else if (k === "4" && jump < 0 && !srv) { gunOut = false; play("click"); }
       else if (k === "5" && jump < 0 && hasGun && !srv) { gunOut = true; play("click"); }
       else if ((k === "i" || k === "tab") && !srv) { e.preventDefault(); const el = $("xr-zinv"); if (el.hidden) drawZinv(); else el.hidden = true; }
-      else if (k === "n" && breakT > 0 && !sandbox) { if (guest()) room!.send("cmd", { t: "ready" }); else breakT = 0.01; }
+      else if (k === "n" && breakT > 0 && !sandbox) { if (guest()) room!.sendReliable("cmd", { t: "ready" }, hostId()); else breakT = 0.01; }
       else if (k === "t" && placing) placing.rot = !placing.rot;
       else if (k === "r") reload();
       else if (k === "g" && !e.ctrlKey && !e.altKey && !e.metaKey) toggleWeapon();
@@ -1629,7 +1630,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (reviving) {
       const q = peers.get(reviving.id);
       if (!q || !q.down || me.walking || hp <= 0 || Math.hypot(q.x - me.x, q.y - me.y) > 1.6) reviving = null;
-      else if ((reviving.t += dt) >= REVIVE_S) { room?.send("revive", { to: q.id }); flash(`You picked up ${q.name}`); play("ok"); reviving = null; }
+      else if ((reviving.t += dt) >= REVIVE_S) { room?.sendReliable("revive", { to: q.id }, q.id); flash(`You picked up ${q.name}`); play("ok"); reviving = null; }
     }
     if (downedUntil && performance.now() / 1000 >= downedUntil) { downedUntil = 0; if (!over) finish(false, true); }
     if (guest()) followZeds(dt); else stepZeds(dt);
@@ -2012,7 +2013,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     else if (!z.paid) {
       z.paid = true;
       if (waves) waveLeft = Math.max(0, waveLeft - 1);
-      room?.send("kill", { id: z.id, by });
+      room?.sendReliable("kill", { id: z.id, by }, by);
     }
   }
   function confirmHead(z: Zed, survived: boolean): void {
@@ -2029,7 +2030,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (by === myId) markHit(part === 16 ? "head" : dmg >= z.hp ? "kill" : "hit");   // (the crosshair's hit marker)
     if (guest()) {
       if (part !== 16) floats.push({ x: z.x, y: z.y, text: `-${dmg}`, col, t: z.hitT });
-      room!.send("hit", { id: z.id, part, dmg, sh: shove, st: stun, kt: kbT, ax: +from[0].toFixed(2), ay: +from[1].toFixed(2) });
+      room!.sendReliable("hit", { id: z.id, part, dmg, sh: shove, st: stun, kt: kbT, ax: +from[0].toFixed(2), ay: +from[1].toFixed(2) }, hostId());
       return;
     }
     if (detach(z, part, z.hitT) && part === 16) {
@@ -2040,7 +2041,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         stun = Math.min(.32, stun);
       }
       if (by === myId) confirmHead(z, remaining > 0);
-      else room?.send("zh", { id: z.id, by, alive: remaining > 0 });
+      else room?.sendReliable("zh", { id: z.id, by, alive: remaining > 0 }, by);
     } else if (by === myId) floats.push({ x: z.x, y: z.y, text: `-${dmg}`, col, t: z.hitT });
     z.hp -= dmg;
     z.tgt = null; z.charge = 0;
@@ -2254,7 +2255,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const t = (e.target as HTMLElement).closest<HTMLElement>("[data-t]")?.dataset.t;
     if (!t) return;
     if (sandbox && (t === "overthrow" || t === "toss")) { tryFlight(t); return; }
-    if (guest() && (t === "one" || t === "five" || t === "wave")) { room!.send("cmd", { t }); return; }
+    if (guest() && (t === "one" || t === "five" || t === "wave")) { room!.sendReliable("cmd", { t }, hostId()); return; }
     if (t === "one") spawnNear(1);
     else if (t === "five") spawnNear(5);
     else if (t === "wave") startWave();
@@ -2443,12 +2444,12 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (!placeOk(b)) { play("no"); flash("Can't build there: clear ground, near you"); return; }
     if (cash < placing.good.price) { placing = null; return; }
     if (live()) {
-      const kind = placing.good.id; b.id = newBuildId(); builds.push(b); room?.send("bd", { b });
+      const kind = placing.good.id; b.id = newBuildId(); builds.push(b); room?.sendReliable("bd", { b });
       void srv!.build!(raidId, kind).then((r) => { cash = r.cash; play("coin"); }).catch((e2: unknown) => { builds.splice(builds.indexOf(b), 1); flash(e2 instanceof Error ? e2.message : String(e2)); play("no"); });
       if (cash - placing.good.price < placing.good.price) placing = null;
       return;
     }
-    cash -= placing.good.price; b.id = newBuildId(); builds.push(b); room?.send("bd", { b }); play("coin");
+    cash -= placing.good.price; b.id = newBuildId(); builds.push(b); room?.sendReliable("bd", { b }); play("coin");
     if (cash < placing.good.price) placing = null;   // (keep placing while you can pay)
   }
   // ---- zombie mode's hotbar (bottom middle): your health, your weapons and items, tap or 1-5; and the inventory (I)
@@ -2557,7 +2558,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const url = location.href;
     void navigator.clipboard?.writeText(url).then(() => flash("Invite link copied: send it to a friend"), () => flash(url));
   });
-  $("xr-break").addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-ready]") && breakT > 0) { if (guest()) room!.send("cmd", { t: "ready" }); else breakT = 0.01; play("click"); } });
+  $("xr-break").addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-ready]") && breakT > 0) { if (guest()) room!.sendReliable("cmd", { t: "ready" }, hostId()); else breakT = 0.01; play("click"); } });
   function gameOver(): void {
     over = true; closeShop(); placing = null;
     const b = best(), isBest = wave > b;
@@ -2582,6 +2583,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     act: { clip: string; t0: number; fps: number; frames: number; row: number } | null; hurtT: number; deadT: number; mineT?: number; down?: boolean; ko?: number; downs?: number;
     jump?: { serial: number; at: number; travel: number; gait: number } | undefined;   // (their jump: began at, by my clock)
     crouch?: number; diveT0?: number | undefined; gait?: Gait;   // (crouched 0-1; when their dive began, by my clock)
+    ip: Track;   // (where they were, from their snapshots: drawn a little in the past, net.ts)
+    hs?: number | undefined;   // (they are the co-op host, for this many seconds: hostId)
     diveHold?: boolean; prone?: { stage: "lowdown" | "prone" | "getup"; t0: number; entry: number } | undefined;   // (staying down after the dive; lying down, by my clock)
   }
   const GROUND_STAGES = ["lowdown", "prone", "getup"] as const;
@@ -2589,15 +2592,29 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const peers = new Map<string, Peer>();
   const myId = room?.me.id ?? "me", myParty = hooks.party ?? 0, myBody = (hooks.look as { body?: number }).body ?? 0;
   const PEER_GONE_S = 6;
-  const fresh = (pr: Peer): boolean => performance.now() / 1000 - pr.seen < PEER_GONE_S;
+  // (while my own connection is coming back, nobody is heard: they are kept longer, the room says when they left)
+  const fresh = (pr: Peer): boolean => performance.now() / 1000 - pr.seen < (room && room.state !== "live" && room.members.has(pr.id) ? PEER_GONE_S + 12 : PEER_GONE_S);
   const friendly = (pr: Peer): boolean => waves || (!duel && myParty > 0 && pr.party === myParty);
   const foes = (): Peer[] => (waves ? [] : [...peers.values()].filter((pr) => !pr.dead && fresh(pr) && !friendly(pr)));
+  // The co-op host (it runs the zombies, the wave, the damage; the others follow its word). Sticky: whoever is host
+  // stays host while they are here and up, so a player who joins late never takes over a world they do not have: whoever
+  // has run the world for 5 s or more (alone or not) beats a newcomer; among equals the lowest id wins (two players
+  // starting together agree within a message or two, and the one who gives way stops claiming).
+  // With no claim (the host left or went down), the lowest stable id among the players who are up. Older clients do
+  // not claim (no "hs"): they are ranked by id, as before.
+  let hostTenure = 0;
   function hostId(): string {
-    let h = over || hp <= 0 ? "" : myId;
-    for (const pr of peers.values()) if (!pr.dead && fresh(pr) && (!h || pr.id < h)) h = pr.id;
-    return h || myId;
+    const cands: Array<{ id: string; claim: number }> = [];
+    if (!(over || hp <= 0)) cands.push({ id: myId, claim: hostTenure });
+    for (const pr of peers.values()) if (!pr.dead && fresh(pr)) cands.push({ id: pr.id, claim: pr.hs ?? 0 });
+    if (!cands.length) return myId;
+    const tier = (c: { claim: number }): number => c.claim >= 5 ? 2 : 1;
+    const top = Math.max(...cands.map(tier));
+    let h = "";
+    for (const c of cands) if (tier(c) === top && (!h || c.id < h)) h = c.id;
+    return h;
   }
-  const guest = (): boolean => !!room && room.connected && peers.size > 0 && hostId() !== myId;
+  const guest = (): boolean => !!room && room.state !== "closed" && peers.size > 0 && hostId() !== myId;
   const newBuildId = (): number => 1 + Math.floor(Math.random() * 1e9);
   // the nearest player a zombie can go for (you, or another here who is up)
   function targetOf(z: Zed): { x: number; y: number; id: string; alive: boolean } {
@@ -2612,14 +2629,14 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   function strikeAt(t: { id: string }, nx: number, ny: number, dmg = ZZ.damage): void {
     if (t.id === myId) { hurtMe(nx, ny, dmg); return; }
     const pr = peers.get(t.id); if (pr) pr.hurtT = performance.now() / 1000;
-    room?.send("hurt", { to: t.id, nx: +nx.toFixed(3), ny: +ny.toFixed(3), dmg });
+    room?.sendReliable("hurt", { to: t.id, nx: +nx.toFixed(3), ny: +ny.toFixed(3), dmg }, t.id);
   }
   // another player hit by you (extraction): they take it on their side
   function hurtPeer(pr: Peer, dmg: number, nx: number, ny: number, shove: number): void {
     const t = performance.now() / 1000;
     pr.hurtT = t; pr.mineT = t; floats.push({ x: pr.x, y: pr.y, text: `-${dmg}`, col: "#ff9f43", t });
     if (dmg > 0) markHit(pr.hp <= dmg ? "kill" : "hit");
-    room?.send("pvp", { to: pr.id, dmg, nx: +(nx * shove / Math.max(0.01, ZZ.shove)).toFixed(3), ny: +(ny * shove / Math.max(0.01, ZZ.shove)).toFixed(3) });
+    room?.sendReliable("pvp", { to: pr.id, dmg, nx: +(nx * shove / Math.max(0.01, ZZ.shove)).toFixed(3), ny: +(ny * shove / Math.max(0.01, ZZ.shove)).toFixed(3) }, pr.id);
   }
   function hitPlayers(gx: number, gy: number, reach: number, arc: number, dmg: number, shove: number): boolean {
     let any = false;
@@ -2632,7 +2649,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     return any;
   }
   // what the others see of me
-  const stateMsg = (): Record<string, unknown> => ({ x: +me.x.toFixed(2), y: +me.y.toFixed(2), r: gunRow(me.row), w: me.walking ? 1 : 0, sp: me.sprinting ? 1 : 0,
+  const stateMsg = (): Record<string, unknown> => ({ ...(hostTenure > 0 ? { hs: Math.floor(hostTenure) } : {}), x: +me.x.toFixed(2), y: +me.y.toFixed(2), r: gunRow(me.row), w: me.walking ? 1 : 0, sp: me.sprinting ? 1 : 0,
     ...(jump >= 0 ? { jp: +jump.toFixed(3), ji: jumpId, jt: gaitState.travel, jg: +gaitState.cycles.toFixed(3),
       ...(!gunOut && weapon.id !== "fists" ? { held: weapon.id } : {}) } : {}),   // (the jump: older clients ignore these)
     g: gunOut ? 1 : 0, ...(low || crouch > 0 ? { c: +crouch.toFixed(1) } : {}), ...(dive ? { dv: +dive.t.toFixed(2), ...(holdLanding ? { dh: 1 } : {}) } : {}),
@@ -2642,7 +2659,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (!pr) {
       const x = Number(p.x ?? me.x), y = Number(p.y ?? me.y);
       pr = { id, name: String(p.n ?? room?.members.get(id)?.name ?? "Player"), body: Number(p.b ?? 0), party: Number(p.p ?? 0), x, y, tx: x, ty: y, row: 0,
-        walking: false, sprinting: false, walked: 0, gun: false, hp: ME_HP, dead: false, seen: performance.now() / 1000, act: null, hurtT: -9, deadT: 0 };
+        walking: false, sprinting: false, walked: 0, gun: false, hp: ME_HP, dead: false, seen: performance.now() / 1000, act: null, hurtT: -9, deadT: 0, ip: new Track(0.12, 0.25, 4, 12) };
+      pr.ip.reset(x, y, room ? room.remoteNow(id) : performance.now() / 1000);
       peers.set(id, pr);
       loadPeerSprites(pr.body);
       if (!pr.dead) flash(`${pr.name} is here${friendly(pr) ? "" : waves ? "" : myParty ? " (not in your party: watch out)" : " (watch out)"}`);
@@ -2662,12 +2680,18 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }).catch(() => undefined);
   }
   if (room) {
+    // the connection to the live room (net.ts): signal bars, "Reconnecting…" while it is away
+    netBadge(room, $("xr-mp").parentElement!, "margin-left:8px;font-style:normal");
     room.track({ body: myBody, party: myParty });
     room.onJoin(() => room.send("s", stateMsg()));
+    // someone (re)joined and asks for everyone's state: mine, and the host's world in full
+    room.onHello(() => { room.send("s", stateMsg()); zT = 1; fullT = 3; });
+    room.onState((st) => { if (st === "live") { lastSent = ""; netT = 9; zT = 1; fullT = 3; } });
     room.onLeave((id) => { const pr = peers.get(id); if (pr) { peers.delete(id); flash(`${pr.name} left`); } });
     room.on("s", (p, from) => {
       const pr = peerOf(from, p), t = performance.now() / 1000;
-      pr.seen = t; pr.tx = Number(p.x); pr.ty = Number(p.y); pr.row = Number(p.r) || 0; pr.walking = !!p.w; pr.sprinting = !!p.sp; pr.gun = !!p.g; pr.held = WEAPONS.find(w => w.id === p.held)?.id ?? "fists";
+      pr.seen = t; pr.tx = Number(p.x); pr.ty = Number(p.y); pr.ip.push(room.stamp(from, p), pr.tx, pr.ty);
+      const hs = Number(p.hs); pr.hs = p.hs !== undefined && Number.isFinite(hs) && hs >= 0 ? hs : undefined; pr.row = Number(p.r) || 0; pr.walking = !!p.w; pr.sprinting = !!p.sp; pr.gun = !!p.g; pr.held = WEAPONS.find(w => w.id === p.held)?.id ?? "fists";
       pr.name = String(p.n ?? pr.name); pr.party = Number(p.p ?? 0);
       const hpNow = Number(p.hp ?? ME_HP); if (hpNow < pr.hp) pr.hurtT = t; pr.hp = hpNow;
       const down = !!p.dn; if (down && !pr.down) { pr.deadT = t; if (friendly(pr)) flash(`${pr.name} is down! Get to them and press E`); } pr.down = down;
@@ -2690,8 +2714,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         if (pr.prone?.stage !== stage) pr.prone = { stage, t0: t - Number(p.pt ?? 0) * groundS(stage), entry: Number(p.pe ?? 0) };
         pr.diveT0 = undefined; pr.diveHold = false;
       }
-      if (Math.hypot(pr.tx - pr.x, pr.ty - pr.y) > 4) { pr.x = pr.tx; pr.y = pr.ty; }   // (too far to glide: they went through a door)
-    });
+      // (too far to glide, they went through a door: the track snaps, net.ts)
+    }, { latest: true });
     room.on("a", (p, from) => {
       const pr = peers.get(from); if (!pr) return;
       pr.row = Number.isInteger(Number(p.r)) ? Number(p.r) & 7 : pr.row; pr.seen = performance.now() / 1000;
@@ -2745,7 +2769,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     // the host's world: zombies, the wave, the barricades
     room.on("z", (p, from) => {
       if (from !== hostId()) return;
-      const t = performance.now() / 1000, seen = new Set<number>();
+      const t = performance.now() / 1000, seen = new Set<number>(), sent = room.stamp(from, p);
       for (const row of (p.z as number[][] | undefined) ?? []) {
         const [id, x100, y100, h, sc, r, mx] = row as [number, number, number, number, number, number, number];
         const X = x100 / 100, Y = y100 / 100, st = ZSTATE[sc] ?? "chase";
@@ -2780,6 +2804,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
           z.woundBy = typeof credit === "string" ? credit : from;
         } else { delete z.headless; delete z.woundBy; }
         z.hp = h; z.max = mx; z.row = r; z.tx = X; z.ty = Y;
+        if (!z.ip) { z.ip = new Track(0.16, 0.3, 3, 8); z.ip.reset(z.x, z.y, sent - 0.25); }
+        z.ip.push(sent, X, Y);
         zid = Math.max(zid, id);
         seen.add(id);
       }
@@ -2802,13 +2828,18 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         if (h < b.hp) b.hitT = t;
         b.hp = h;
       }
-    });
+    }, { latest: true });
   }
   const ZSTATE: Zed["state"][] = ["wander", "chase", "windup", "stunned", "dead"];
   // a guest's zombies: where the host last said, glided to; the wind-up and the fall play out here
   function followZeds(dt: number): void {
+    const rn = room ? room.remoteNow(hostId()) : performance.now() / 1000;   // (the host's clock: its snapshots' times)
     for (const z of zs) {
-      if (z.tx !== undefined && z.ty !== undefined) {
+      if (z.ip && !z.ip.empty) {
+        const ox = z.x, oy = z.y, at = z.ip.at(rn);
+        z.x = at.x; z.y = at.y;
+        z.walked += Math.hypot(z.x - ox, z.y - oy);
+      } else if (z.tx !== undefined && z.ty !== undefined) {
         const k = Math.min(1, dt * 9), ox = z.x, oy = z.y;
         z.x += (z.tx - z.x) * k; z.y += (z.ty - z.y) * k;
         z.walked += Math.hypot(z.x - ox, z.y - oy);
@@ -2821,21 +2852,34 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       else if (z.state === "dead") z.t += dt;
     }
   }
-  let netT = 0, zT = 0, fullT = 0, lastSent = "", mpShown = -1;
+  let netT = 0, zT = 0, fullT = 0, lastSent = "", mpShown = -1, lastHost = "";
   function netTick(dt: number): void {
     if (!room) return;
     const t = performance.now() / 1000;
     for (const pr of [...peers.values()]) {
       if (!fresh(pr)) { peers.delete(pr.id); continue; }
-      const k = Math.min(1, dt * 12), ox = pr.x, oy = pr.y;
-      pr.x += (pr.tx - pr.x) * k; pr.y += (pr.ty - pr.y) * k;
+      const ox = pr.x, oy = pr.y, at = pr.ip.at(room.remoteNow(pr.id));
+      pr.x = at.x; pr.y = at.y;
       pr.walked += Math.hypot(pr.x - ox, pr.y - oy);
       if (pr.act && t - pr.act.t0 > pr.act.frames / pr.act.fps) pr.act = null;
     }
-    // my state: often while it changes, now and then while it does not
+    // the host changed (the old one left, or went down): a new host carries on from the zombies as last heard (their
+    // places, health, the wave), sending the whole world at once; the others follow the new host's word
+    const h = peers.size ? hostId() : myId;
+    if (h !== lastHost) {
+      if (h === myId && lastHost && lastHost !== myId) {
+        for (const z of zs) { if (z.ip) { const at = z.ip.at(room.remoteNow(lastHost)); z.x = at.x; z.y = at.y; } delete z.tx; delete z.ty; delete z.ip; z.lx = z.x; z.ly = z.y; z.stuckT = 0; }
+        zT = 1; fullT = 3;
+        if (waves && peers.size) flash("You are the host now");
+      } else if (h !== myId) for (const z of zs) delete z.ip;   // (a new host's clock: its own snapshots)
+      lastHost = h;
+      lastSent = ""; netT = 9;   // (the claim goes out at once)
+    }
+    hostTenure = h === myId ? hostTenure + dt : 0;
+    // my state: often while it changes, now and then while it does not (alone in the room: only now and then)
     netT += dt;
     const moving = me.walking || !!strike || !!dive || !!ground;
-    if (netT >= (jump >= 0 || dive || (ground && ground.stage !== "prone") ? 0.1 : moving ? 0.2 : 1.2)) {
+    if (netT >= (room.alone ? 2.5 : jump >= 0 || dive || (ground && ground.stage !== "prone") ? 0.1 : moving ? 0.2 : 1.2)) {
       const m = stateMsg(), key = JSON.stringify(m);
       if (key !== lastSent || netT >= 1.2) { room.send("s", m); lastSent = key; netT = 0; }
     }

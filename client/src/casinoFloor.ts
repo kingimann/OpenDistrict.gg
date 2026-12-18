@@ -14,6 +14,7 @@ export type { TableDef, Listing } from "./casinoLevels.js";
 // Each level has its own geometry, navigation graph and guest list. The host keeps
 // handling games and payments. Walking uses the original keyboard and touch controls.
 import type { Room } from "./room.js";
+import { Track, netBadge } from "./net.js";
 import type { KianLook } from "./kian.js";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -23,14 +24,17 @@ interface Person { skin: string; x: number; y: number; dir: number; pose: string
 interface Area { id: string; title: string; action: string; tx: number; ty: number; fronts: number[][]; hit: number[][]; dir: number }
 interface Walker { x: number; y: number; dir: number; phase: number; moving?: boolean; skin: string }
 interface Patrol extends Walker { waypoints: Pt[]; step: number; wait: number; path: Pt[]; blocked?: number }
-interface Guest extends Walker { tx: number; ty: number; rest: boolean; remote: true; name: string; table: string; seen: number; sit?: boolean; watching?:string; perch?: Perch | null }
+interface Guest extends Walker { tx: number; ty: number; rest: boolean; remote: true; name: string; table: string; seen: number; sit?: boolean; watching?:string; perch?: Perch | null; track: Track; sent: number; catchUp?: boolean }
 // Taking a stool at a table on the floor (casinoSit.ts): the last steps to the spot just past the stool, a turn to face
 // the table, then lowering onto it (k 0 to 1); getting up is k back to 0, then the steps back to where they came from.
 interface Perch { key: string; idx: number; stool: Pt; spot: Pt; k: number; phase: "walk" | "turn" | "sit" | "up" | "away"; since: number; back?: Pt | undefined; route?: Pt[]; fig: SitFigure; cv: HTMLCanvasElement }
 export interface FloorHooks {
   playerReady?:Promise<void>;
   table(t: TableDef, watch?:boolean): void;                   // sit down at a table: its game opens (the floor hides itself first)
-  occupancy(t: TableDef): { names: string[]; max: number } | null;   // who sits there, from the server (for the sign over it)
+  occupancy(t: TableDef): { names: string[]; max: number; seats?: Array<{ seat: number; name: string }> } | null;   // who sits there, from the server (for the sign over it; seats: by seat number, when known)
+  // who sits at which seat of a table, asked of the server now (the floor's stool for you is the seat the server will
+  // give you: the lowest free one); null when it could not say
+  seats?(t: TableDef): Promise<Array<{ seat: number; name: string }> | null>;
   // draws a person in the game's own look (the player's character, or another player's from the live room); false:
   // not ready yet (the pack's figure is drawn meanwhile). id null: you.
   paint(g: CanvasRenderingContext2D, id: string | null, x: number, y: number, dir: number, moving: boolean, phase: number, h: number): boolean;
@@ -328,6 +332,8 @@ export function mountFloor(hooks: FloorHooks): Floor {
   document.body.append(host);
   const q = <T extends HTMLElement>(s: string): T => host.querySelector<T>(s)!;
   startStage(q(".cf-boot .ls-stage")); rotateTips(q(".cf-boot .ls-tip"), CASINO_TIPS);   // (the boot screen: loadstage.ts)
+  // the connection to the live room (net.ts): signal bars, "Reconnecting…" while it is away
+  netBadge(hooks.room, host, "position:absolute;left:18px;top:calc(env(safe-area-inset-top) + 70px);z-index:3");
   const canvas = q<HTMLCanvasElement>("canvas.cf-room"), g = canvas.getContext("2d", { alpha: false })!;
   const notice = q(".cf-notice"), prompt = q<HTMLButtonElement>(".cf-prompt"), line = q(".cf-line"), tip = q(".cf-tip"), veil = q(".cf-veil");
   const listings = new Map<string, Listing>();
@@ -651,7 +657,17 @@ export function mountFloor(hooks: FloorHooks): Floor {
   let pendingTable = "";
 
   // ---- the other players, from the live room ----
+  // (net.ts Track: each one drawn a little in the past, between the poses they sent, so uneven packets do not stutter;
+  // sitting down and getting up always play out here, walking to the stool at walking pace, unless they were already
+  // seated when you first saw them)
   const guests = new Map<string, Guest>();
+  const nowS = (): number => performance.now() / 1000;
+  // players who just got up (name -> until when, clock): the occupancy roster still lists them for a poll or two, and
+  // must not put a stand-in on the stool they left (owner: "for a split second there is still someone sitting there")
+  const stoodUp = new Map<string, number>();
+  let drawnStandIns: string[] = [];   // (the roster's stand-ins drawn last frame, "table#stool:name": for the tests)
+  // the stool of a seat number (seat 1 is stool 0): the same everywhere, the floor and the table view (casinoRoom.ts)
+  const stoolOfSeat = (t: TableDef, seat: number): number => Number.isInteger(seat) && seat >= 1 && seat <= t.seats.length ? seat - 1 : -1;
   function setGuest(id: string, p: Record<string, unknown>): void {
     if ((p.level ?? LEVELS[0]!.id) !== level.id) { guests.delete(id); return; }
     let x = Number(p.x), y = Number(p.y);
@@ -662,52 +678,71 @@ export function mountFloor(hooks: FloorHooks): Floor {
     const tbl = TABLES.find((t) => t.key === table), st = Number(p.st);
     let watching=typeof p.watch==="string"&&TABLES.some(t=>t.key===p.watch)?p.watch:"";
     if (table && !tbl) { guests.delete(id); return; }
-    // the stool they sit on: the one they walked up to (sf, "key#index"), else their seat at the table (st)
+    const name = String(p.n ?? guests.get(id)?.name ?? "").slice(0, 24);
+    // the same account on another tab or device (an older copy of the game may join under another id): not a second you
+    if (name && name === hooks.name) { guests.delete(id); return; }
+    // the stool they sit on: their seat at the table once the server gave one (st), the one they walked up to (sf,
+    // "key#index") before that
     const [sfKey, sfIdx] = typeof p.sf === "string" ? p.sf.split("#") : [];
     const sfTbl = TABLES.find((t) => t.key === sfKey), sfAt = Number(sfIdx);
-    const on = sfTbl && Number.isInteger(sfAt) && sfTbl.seats[sfAt] ? { t: sfTbl, i: sfAt }
-      : tbl ? { t: tbl, i: Math.max(0, Math.min(tbl.seats.length - 1, (Number.isInteger(st) && st > 0 ? st : 1) - 1)) } : null;
+    const seatAt = tbl ? stoolOfSeat(tbl, st) : -1;
+    const on = tbl && seatAt >= 0 ? { t: tbl, i: seatAt }
+      : sfTbl && Number.isInteger(sfAt) && sfTbl.seats[sfAt] ? { t: sfTbl, i: sfAt } : null;
     if (seat) { x = 1274; y = low(946); }
     else if (!on && !nav.allowed(x, y)) return;
     let r = guests.get(id);
     const fresh = !r;
     if (fresh) warm(id);
-    if (!r) { r = { x, y, phase: 0, remote: true, tx: x, ty: y, rest: false, dir, skin: s, name: "", table: "", seen: clock }; (r as Guest & { id: string }).id = id; guests.set(id, r); }
+    if (!r) { r = { x, y, phase: 0, remote: true, tx: x, ty: y, rest: false, dir, skin: s, name, table: "", seen: clock, track: new Track(.13, .25, 260, 320), sent: dir }; (r as Guest & { id: string }).id = id; guests.set(id, r); r.track.reset(x, y, remoteNow(id)); }
     const P = r.perch;
     if (on) {   // sitting at a table: walk to the stool and sit down (already seated when they were there before you came)
       const stool = on.t.seats[on.i]!;
-      if (!P || P.stool !== stool || P.phase === "away") r.perch = perchAt(on.t.key, on.i, fresh ? 1 : 0, fresh ? "sit" : "walk");
-      else if (P.phase === "up") P.phase = "sit";
-      if (fresh) [r.x, r.y] = r.perch!.spot;
-      [x, y] = r.perch!.spot; watching = ""; dir = r.perch!.phase === "walk" ? dir : 3;
+      if (!P || P.stool !== stool || P.phase === "away") {
+        r.perch = perchAt(on.t.key, on.i, fresh ? 1 : 0, fresh ? "sit" : "walk");
+        if (fresh && r.perch) [r.x, r.y] = r.perch.spot;
+      } else if (P.phase === "up") P.phase = "sit";
+      stoodUp.delete(name);
+      watching = ""; dir = 3;
     } else if (P && P.phase !== "away") {   // got up: rise from the stool, then walk back to where they are
-      if (P.phase !== "up") P.phase = "up";
-      P.back = [x, y]; [x, y] = P.spot; dir = 3;
+      if (P.phase === "walk") r.perch = null;   // (changed their mind on the way: just walk on)
+      else { if (P.phase !== "up") { P.phase = "up"; P.since = clock; } stoodUp.set(name, clock + 8); }
     }
-    if (!r.perch && (seat || r.rest || Math.hypot(x - r.x, y - r.y) > 260)) { r.x = x; r.y = y; }
-    Object.assign(r, { skin: s, rest: seat, tx: x, ty: y, dir, table: on ? on.t.key : table, watching, sit: !!r.perch && r.perch.phase !== "away", seen: clock, name: String(p.n ?? r.name).slice(0, 24) });
-    // the same account on another tab or device (an older copy of the game may join under another id): not a second you
-    if (r.name && r.name === hooks.name) guests.delete(id);
+    if (!seat) r.track.push(hooks.room ? hooks.room.stamp(id, p) : nowS(), x, y);
+    if (seat || (fresh && !r.perch)) { r.x = x; r.y = y; r.track.reset(x, y, remoteNow(id)); }
+    Object.assign(r, { skin: s, rest: seat, tx: x, ty: y, sent: dir, table: on ? on.t.key : table, watching, sit: !!r.perch && r.perch.phase !== "away", seen: clock, name });
   }
+  // (their snapshots are stamped with their own clock: Room.stamp; drawn by it, Room.remoteNow)
+  const remoteNow = (id: string): number => hooks.room ? hooks.room.remoteNow(id) : nowS();
   function animateGuests(dt: number): void {
     for (const [id, r] of guests) {
-      if (clock - r.seen > 12) { guests.delete(id); continue; }   // (no word for a while: gone)
+      const t = remoteNow(id);
+      // (no word for a while: gone; the live room keeps them through a short drop of the connection)
+      if (clock - r.seen > (hooks.room?.members.has(id) ? 20 : 12)) { guests.delete(id); continue; }
       const P = r.perch;
       if (P && (P.phase === "turn" || P.phase === "sit" || P.phase === "up")) {   // (on the stool: only the sitting moves)
         [r.x, r.y] = P.spot; r.moving = false; r.dir = 3; stepPerch(P, dt);
         const gone = (P.phase as Perch["phase"]) === "away";   // (stepPerch moves it on)
-        if (gone) [r.tx, r.ty] = P.back ?? P.spot;
+        if (gone) { r.perch = null; r.catchUp = true; }   // (then they walk on to where they really are by now)
         r.sit = !gone;
         continue;
       }
-      const f = 1 - Math.exp(-21 * dt), dx = (r.tx - r.x) * f, dy = (r.ty - r.y) * f;
-      if (r.table || P || nav.clear(r.x, r.y, r.x + dx, r.y + dy)) { r.x += dx; r.y += dy; } else { r.x = r.tx; r.y = r.ty; }
-      const d = Math.hypot(dx, dy); r.moving = !r.rest && d > 0.12; r.phase += d / 72;
-      if (r.moving) r.dir = face(dx, dy, r.dir);
-      if (P && Math.hypot(r.tx - r.x, r.ty - r.y) < 3) {
-        if (P.phase === "walk") { P.phase = "turn"; P.since = clock; r.dir = 3; }
-        else { r.perch = null; r.sit = false; }   // (back where they were going)
+      if (P && P.phase === "walk") {   // the last steps to the stool, at walking pace (as you walk them: perchHero)
+        const to = P.spot, dx = to[0] - r.x, dy = to[1] - r.y, d = Math.hypot(dx, dy), step = 156 * dt;
+        if (d > 420) { [r.x, r.y] = to; }
+        if (d <= step + .01 || d > 420) { [r.x, r.y] = to; r.moving = false; P.phase = "turn"; P.since = clock; r.dir = 3; }
+        else { r.x += dx / d * step; r.y += dy / d * step; r.moving = true; r.dir = face(dx, dy, r.dir); r.phase += step / 72; }
+        continue;
       }
+      if (P) r.perch = null;
+      const ox = r.x, oy = r.y, at = r.track.at(t);
+      if (r.catchUp) {   // (off the stool, behind where they are: walk there a little quicker than they walk)
+        const dx = at.x - r.x, dy = at.y - r.y, d = Math.hypot(dx, dy), step = 230 * dt;
+        if (d <= step || d > 420) { r.x = at.x; r.y = at.y; r.catchUp = false; } else { r.x += dx / d * step; r.y += dy / d * step; }
+      } else { r.x = at.x; r.y = at.y; }
+      const d = Math.hypot(r.x - ox, r.y - oy), speed = Math.hypot(r.track.vx, r.track.vy);
+      r.moving = !r.rest && (speed > 12 || !!r.catchUp) && d > 0.05; r.phase += d / 72;
+      // (facing: where they walk while they walk, the way they said they face when they stop)
+      r.dir = r.catchUp && d > 0.05 ? face(r.x - ox, r.y - oy, r.dir) : r.moving ? face(r.track.vx, r.track.vy, r.dir) : r.sent;
     }
   }
   // ---- sitting down at a table and getting up (casinoSit.ts), for you and the others ----
@@ -733,12 +768,44 @@ export function mountFloor(hooks: FloorHooks): Floor {
   // (the 3D figures and their crouch load ahead, so the sitting is there the first time: casinoCast.ts)
   const warm = (id: string | null): void => { const look = hooks.lookOf?.(id); if (look) castSprites({ id, ...look }); };
   const onStool = (P: Perch | null | undefined): boolean => !!P && (P.phase === "sit" || P.phase === "up");
-  // the stool nearest you that nobody else on the floor sits on
+  // the stool the server will give you: the lowest free seat (099/101 'join'), by what is known of who sits where
+  function takenStools(t: TableDef): Set<number> {
+    const taken = new Set<number>();
+    for (const r of guests.values()) if (r.perch && r.perch.key === t.key && r.perch.phase !== "away" && r.perch.phase !== "up") taken.add(r.perch.idx);
+    const o = hooks.occupancy(t), live = liveNames();
+    if (o?.seats) { for (const a of o.seats) if (a.name !== hooks.name && !stoodUp.has(a.name)) { const i = stoolOfSeat(t, a.seat); if (i >= 0) taken.add(i); } }
+    else if (o) {
+      let j = 0;
+      for (const n of o.names) {
+        if (n === hooks.name || stoodUp.has(n) || live.has(n)) continue;
+        while (taken.has(j)) j++;
+        taken.add(j++);
+      }
+    }
+    return taken;
+  }
   function freeStool(t: TableDef): number {
-    const taken = new Set([...guests.values()].filter((r) => r.perch && r.perch.key === t.key && r.perch.phase !== "away").map((r) => r.perch!.idx));
-    let best = -1, bd = Infinity;
-    t.seats.forEach(([x, y], i) => { const d = Math.hypot(x - hero.x, y - hero.y); if (!taken.has(i) && d < bd) { bd = d; best = i; } });
-    return best;
+    const taken = takenStools(t);
+    for (let i = 0; i < t.seats.length; i++) if (!taken.has(i)) return i;
+    return -1;
+  }
+  // the names of the players in the live room (theirs is their own figure, never a roster stand-in)
+  function liveNames(): Set<string> {
+    const out = new Set<string>([hooks.name]);
+    for (const r of guests.values()) if (r.name) out.add(r.name);
+    for (const m of hooks.room?.members.values() ?? []) if (m.name) out.add(String(m.name));
+    return out;
+  }
+  // your stool moved to `i` (the server's seat, or a better guess): on the way, walk there; seated, be there
+  function retarget(i: number): void {
+    const P = heroPerch;
+    if (!P || P.idx === i) return;
+    const next = perchAt(P.key, i, P.k, P.phase === "away" ? "walk" : P.phase);
+    if (!next) return;
+    next.back = P.back; next.since = P.since;
+    if (P.phase === "walk") { next.phase = "walk"; next.k = 0; if (hero.y > next.stool[1]) next.route = gap(next, hero.x, true); }
+    else [hero.x, hero.y] = next.spot;
+    heroPerch = next; lastSent = ""; netT = 1;
   }
   // the way between the stools (through the gap on the side of `x`), from the front of the row to behind it or back
   function gap(P: Perch, x: number, inward: boolean): Pt[] {
@@ -771,19 +838,29 @@ export function mountFloor(hooks: FloorHooks): Floor {
     if (pendingSit && P.phase === "sit" && P.k >= .45) { const q = pendingSit; pendingSit = null; hooks.table(q.tbl, q.watch); }
   }
   const room = hooks.room;
-  let netT = 0, lastSent = "", atTable = "", mySeat: number | null = null;
+  let netT = 0, lastSent = "", atTable = "", mySeat: number | null = null, lastPhase = "", lastAnnounce = 0;
   if (room) {
-    room.on("pose", (p, from) => setGuest(from, p));
+    room.on("pose", (p, from) => setGuest(from, p), { latest: true });
     room.onLeave((id) => guests.delete(id));
-    room.onJoin(() => { lastSent = ""; });
+    // someone came (or came back): everyone's pose at once, so they see who is here
+    room.onJoin(() => { lastSent = ""; netT = 1; });
+    room.onHello(() => { lastSent = ""; netT = 1; });
+    room.onState((st) => { if (st === "live") { lastSent = ""; netT = 1; } });
+    // (a tab in the background runs no frames: the others still hear from you, about once a second)
+    window.setInterval(() => { if (performance.now() - lastAnnounce > 1500) announce(1); }, 1000);
   }
   function announce(dt: number): void {
     if (!room) return;
     netT += dt;
+    const phase = heroPerch ? heroPerch.phase : "";
     const m = { level: level.id, x: Math.round(hero.x), y: Math.round(hero.y), d: hero.dir, s: hero.skin, seat: chair ? 1 : 0, t: mySeat==null?"":atTable, watch:mySeat==null?atTable:"", st: mySeat ?? 0, n: hooks.name,
       sf: heroPerch && (heroPerch.phase === "turn" || heroPerch.phase === "sit") ? heroPerch.key + "#" + heroPerch.idx : "" };
     const key = JSON.stringify(m);
-    if ((key !== lastSent && netT >= 0.15) || netT >= 3) { room.send("pose", m); lastSent = key; netT = 0; }
+    // a change of the sitting (down, seated, up) goes at once; movement at most every 0.15 s; nothing new, every 3 s
+    const now = phase !== lastPhase && key !== lastSent;
+    if (now || (key !== lastSent && netT >= 0.15) || netT >= 3) {
+      if (!room.alone || netT >= 3 || now) { room.send("pose", m); lastSent = key; netT = 0; lastPhase = phase; lastAnnounce = performance.now(); }
+    }
   }
 
   function face(dx:number,dy:number,previous:number):number {
@@ -868,12 +945,15 @@ export function mountFloor(hooks: FloorHooks): Floor {
     n.dir = row(a); hero.dir = row(b);
   }
   let npcClose: any = null;
+  const seatsAsked = new Map<string, number>();
   function status(): void {
     near = chair || heroPerch ? null : nearest();
     npcClose = !near && !chair ? npcNear() : null;
     const show = !panelOpen && !heroPerch && !!(chair || near || npcClose) && !target && !path.length;
     prompt.hidden = !show || clock < noticeUntil;
     const table=TABLES.find(t=>t.key===near?.id);
+    // (standing at a table: who sits in which seat, now and then, so its stand-ins sit where they really are)
+    if(table&&hooks.seats&&shown&&clock-(seatsAsked.get(table.key)??-9)>4){seatsAsked.set(table.key,clock);void hooks.seats(table);}
     const occ=table?hooks.occupancy(table):null;
     const full=!!occ && occ.names.length>=occ.max;
     watchBtn.hidden=prompt.hidden||!table||full;
@@ -1025,6 +1105,8 @@ export function mountFloor(hooks: FloorHooks): Floor {
       heroPerch = i < 0 ? null : perchAt(id, i, 0, "walk");
       if (heroPerch && hero.y > heroPerch.stool[1]) heroPerch.route = gap(heroPerch, hero.x, true);   // (from the front)
       if (heroPerch) pendingSit = { tbl, watch }; else hooks.table(tbl,watch);
+      // who sits where, from the server now: the stool of the lowest free seat, which the server will give you
+      if (heroPerch) void hooks.seats?.(tbl).then(() => { if (heroPerch?.key === id && (heroPerch.phase === "walk" || heroPerch.phase === "turn")) { const j = freeStool(tbl); if (j >= 0) retarget(j); } });
     }
     else if (id === "bar") panel("House drinks", "A drink on the house for your walk.", ([["Cherry fizz", "#f34754"], ["Citrus cooler", "#ffb931"], ["Mint spritz", "#6bf4cd"]] as Array<[string, string]>).map(([name, color]) => [name, "Order", () => { sfx("glass"); serving = { name, color, end: clock + 16 }; toast(`${name} served`); }]));
     else if (id === "cashier") { sfx("cashier"); directory("cashier"); }
@@ -1411,14 +1493,20 @@ export function mountFloor(hooks: FloorHooks): Floor {
     };
     if(heroPerch&&heroPerch.phase!=="walk")seatActor(...heroPerch.stool,hooks.name,null,heroPerch);
     for(const n of guests.values())if(n.perch&&n.perch.phase!=="walk")seatActor(...n.perch.stool,n.name,(n as Guest&{id:string}).id,n.perch);
+    // the seated players the server lists who are not in the live room: one of the house's figures in their seat (at
+    // their seat number when known). Never for you, for a player in the live room (their own figure shows them), or
+    // for one who just got up (the roster lags a poll behind)
+    const live=liveNames();drawnStandIns=[];
+    for(const k of [...stoodUp.keys()])if(stoodUp.get(k)!<clock)stoodUp.delete(k);
     for(const t of TABLES){
-      const names=hooks.occupancy(t)?.names??[];
-      const online=new Set(actors.filter(n=>n.sit&&n.table===t.key||n.perch?.key===t.key).map(n=>n.name));
+      const o=hooks.occupancy(t);if(!o)continue;
+      const list=o.seats??o.names.map(name=>({seat:0,name}));
       let j=0;
-      for(const name of names){
-        if(online.has(name)||name===hooks.name)continue;
-        while(t.seats[j]&&occupied.has(stoolKey(...t.seats[j]!)))j++;
-        const spot=t.seats[j++];if(spot)seatActor(...spot,name);
+      for(const {seat,name} of list){
+        if(live.has(name)||stoodUp.has(name))continue;
+        let i=stoolOfSeat(t,seat);
+        if(i<0||occupied.has(stoolKey(...t.seats[i]!))){while(t.seats[j]&&occupied.has(stoolKey(...t.seats[j]!)))j++;i=j++;}
+        const spot=t.seats[i];if(spot){seatActor(...spot,name);drawnStandIns.push(t.key+"#"+i+":"+name);}
       }
     }
     // (people off the screen are not drawn: their feet more than a figure's height outside the view)
@@ -1525,6 +1613,12 @@ export function mountFloor(hooks: FloorHooks): Floor {
     canvas.focus({ preventScroll: true });
   });
   requestAnimationFrame(tick);
+  // what the floor shows of the others and of you, for the browser tests (tests/browser/netsync.js)
+  (host as HTMLElement & { netState?: () => unknown }).netState = () => ({
+    me: { x: Math.round(hero.x), y: Math.round(hero.y), seat: mySeat, table: atTable, perch: heroPerch ? { key: heroPerch.key, idx: heroPerch.idx, phase: heroPerch.phase, k: +heroPerch.k.toFixed(2) } : null },
+    guests: [...guests.entries()].map(([id, r]) => ({ id, name: r.name, x: Math.round(r.x), y: Math.round(r.y), moving: !!r.moving, dir: r.dir, perch: r.perch ? { key: r.perch.key, idx: r.perch.idx, phase: r.perch.phase, k: +r.perch.k.toFixed(2) } : null })),
+    standIns: drawnStandIns, level: level.id, room: hooks.room ? { state: hooks.room.state, rtt: Math.round(hooks.room.rtt), members: hooks.room.members.size, ...hooks.room.stats } : null,
+  });
 
   return {
     directoryData,focus,scene, locate(key: string): void {pendingTable=key; locate(key);},
@@ -1546,6 +1640,14 @@ export function mountFloor(hooks: FloorHooks): Floor {
     hide(): void { if(heroPerch&&heroPerch.phase!=="up"&&heroPerch.phase!=="away"){heroPerch.k=1;heroPerch.phase="sit";[hero.x,hero.y]=heroPerch.spot;} finishBlend(); shown = false; host.hidden = true; keysOff(); cancel(); Object.values(sounds).forEach((a) => a.pause()); },
     setCash(n: number): void { const el = host.querySelector("[data-cf-cash]"); if (el) el.textContent = `$${Math.round(n).toLocaleString("en-US")}`; },
     visible: () => shown,
-    seat(n:number|null):void{mySeat=n;lastSent="";announce(1)},
+    // the server's seat at the table you sat at: your stool on the floor is that seat's (owner: "he doesnt sit at the
+    // right chair as in game vs if your not at the table"); watching: no stool
+    seat(n:number|null):void{
+      mySeat=n;
+      const t=TABLES.find(t=>t.key===atTable);
+      if(t&&n!=null){const i=stoolOfSeat(t,n);if(i>=0){if(heroPerch&&heroPerch.key===t.key)retarget(i);else if(!reduce){heroPerch=perchAt(t.key,i,1,"sit");if(heroPerch)[hero.x,hero.y]=heroPerch.spot;}}}
+      else if(t&&n==null&&heroPerch&&heroPerch.key===t.key&&heroPerch.phase!=="up"&&heroPerch.phase!=="away"){heroPerch=null;const a=dest[t.key];if(a)Object.assign(hero,{x:a.tx,y:a.ty,dir:a.dir});}
+      lastSent="";announce(1);
+    },
   };
 }
