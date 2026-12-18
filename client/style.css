@@ -1092,3 +1092,7 @@ body:has(#inv:not([hidden])) #vitals, body:has(.cf-veil:not([hidden])) #vitals, 
    other scenes */
 body:has(canvas.cf-room) #vitals { -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
   background: linear-gradient(160deg, rgba(40, 50, 64, .82), rgba(18, 24, 33, .86)) !important; }
+
+/* The health, food, water and energy bars step aside while the inventory is open (owner, 2026-12-18: "hide the
+   health, hunger, thirst UI when inventory is open"), in every scene: the map, extraction, zombies, the casino. */
+body:has(#inv:not([hidden])) :is(#vitals, #xr-hp) { display: none !important; }   /* (and the raid's health bar) */

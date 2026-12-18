@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.16",
+    "date": "2026-12-18",
+    "title": "A clearer inventory",
+    "notes": [
+      "The health, food, water and energy bars now step aside while your inventory is open, so nothing covers it. In raids the health bar does too. They come back when you close it."
+    ]
+  },
+  {
     "version": "1.15",
     "date": "2026-12-18",
     "title": "Moderators and admins",
