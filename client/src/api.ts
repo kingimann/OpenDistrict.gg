@@ -66,6 +66,12 @@ export function onTokenChange(f: (t: string) => void): void {
   tokenListeners.push(f);
 }
 
+// Called with the old token when the server refuses a session (401, or a ban's 403): staff.ts asks whether a ban did it.
+const refusedListeners: Array<(oldToken: string) => void> = [];
+export function onSessionRefused(f: (oldToken: string) => void): void {
+  refusedListeners.push(f);
+}
+
 export function setToken(t: string): void {
   token = t;
   try {
@@ -147,7 +153,14 @@ async function sendOnce(method: string, path: string, body: unknown, auth: boole
 async function call<T>(method: string, path: string, body?: unknown, auth = true, bearer = "", via: Rpc | null = rpc): Promise<T> {
   const { status, data } = await send(method, path, body, auth, bearer, via);
   if (status < 200 || status >= 300) {
-    if (status === 401 && token && path !== "/api/login" && path !== "/api/auth/link") setToken("");
+    const msg = (data as ErrorReply | null)?.error ?? "";
+    if ((status === 401 || (status === 403 && /^You are banned/.test(msg))) && token && path !== "/api/login" && path !== "/api/auth/link") {
+      // signed out by the server: a ban (server migration 104) signs a player out everywhere, so the page asks why
+      // with the token it held (staff.ts checkBanned) before forgetting it
+      const was = token;
+      setToken("");
+      for (const f of refusedListeners) f(was);
+    }
     const message = (data as ErrorReply | null)?.error ?? `request failed (${status})`;
     throw new ApiError(message, status);
   }

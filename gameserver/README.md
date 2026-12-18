@@ -27,6 +27,11 @@ farm run on it (mode `waves` and mode `raid`).
   Migration `server/migrations/103_raid_authority.sql`; with `raid.server_authoritative = 1` a yard or farm raid can
   only be looted, ended as out or as a death, or have its bodies searched through the game server.
 
+* **Staff kicks and bans** (`server/migrations/104_staff_roles.sql`). Every `GAMESERVER_DROP_POLL_MS` (default 5000)
+  the lobby asks the API (`POST /api/ac/staff/gs_drops` with `GAMESERVER_SECRET`) which players in its matches a
+  moderator kicked or banned, drops them with the reason (`{t:"err", code:"kick"|"ban"}`) and refuses them at the door
+  until the kick ends. A joining player is checked once too. If the API cannot answer, nobody is dropped.
+
 ## Run it locally
 
 ```sh
