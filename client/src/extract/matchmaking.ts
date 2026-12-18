@@ -9,7 +9,7 @@ const MM_V = 1;
 export function matchmakerUrl(gs: string | null): string | null { return gs ? gs.replace(/\/ws$/, "").replace(/\/+$/, "") + "/mm" : null; }
 const httpOf = (mm: string): string => mm.replace(/^ws/, "http").replace(/\/mm$/, "");
 
-export interface MmCounts { waves: { playing: number; searching: number; lobby: number }; extract: { searching: number; lobby: number } }
+export interface MmCounts { waves: { playing: number; searching: number; lobby: number }; extract: { playing?: number; searching: number; lobby: number } }
 export async function matchCounts(mm: string): Promise<MmCounts | null> {
   try { const r = await fetch(httpOf(mm) + "/mm/stats", { cache: "no-store" }); return r.ok ? await r.json() as MmCounts : null; } catch { return null; }
 }

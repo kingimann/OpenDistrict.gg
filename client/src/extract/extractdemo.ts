@@ -1,6 +1,12 @@
 // The extraction page (client/extraction.html): the real-time raid scene (extract/game.ts) with the player's own look
 // when signed in (GET /api/empire/look). Signed in, the raid is the server's (086) and you loot with the game's own
 // inventory (inventory.ts: the same grid, hotbar and drag and drop as on the map); a guest gets the local scene.
+// With a game server in the page's config ("gameserver"; ?gs= in tests), a signed-in raid of the yard or the farm is
+// played through it (servernet.ts, mode "raid"): it runs the raid and has the final word on where you are, what you can
+// search and open, the blows between raiders, deaths and getting out (gameserver/src/match.ts; the database refuses the
+// page's own word on those once raid.server_authoritative is on: 103). Without one (or when it cannot be reached) the
+// raid is played as before, in the page, with the other raiders over Realtime. Neighbourhoods, places and duels stay
+// in the page.
 import * as Api from "../api.js";
 import { reloadIfStale } from "../updater.js";
 import { watchUpdates } from "../netupdate.js";
@@ -12,7 +18,7 @@ import { joinRoom, roomConfigFrom } from "./joinroom.js";
 import { Room, roomsAvailable, guestId } from "../room.js";
 import { chosenInAddress, showLobby } from "./zombielobby.js";
 import { matchmakerUrl } from "./matchmaking.js";
-import { gameServerUrl } from "./servernet.js";
+import { ServerNet, gameServerUrl } from "./servernet.js";
 
 async function main(): Promise<void> {
   const step = (t: string, pct: number): void => {
@@ -51,13 +57,25 @@ async function main(): Promise<void> {
     await showLobby({ name: name === "You" ? "Runner" : name, level, body: look.body, signedIn: Api.signedIn(), party: mates }, "extract", { matchmaker: matchmakerUrl(gsUrl), token: Api.getToken() ?? "" });
     if (load) load.hidden = false;
   }
-  const server = duel ? null : Api.signedIn() ? raidServer(name, level) : await mockRaidServer(name, { practice: false, mode: "raid" }).catch(() => null);   // (a guest: the same inventory, kept for the raid only)
+  const map = q.get("map") === "farm" ? "farm" : "yard";
+  const kind = district ? "district" : place ? "place" : map;   // (103: what the raid is of)
+  const server = duel ? null : Api.signedIn() ? raidServer(name, level, "raid", undefined, kind) : await mockRaidServer(name, { practice: false, mode: "raid" }).catch(() => null);   // (a guest: the same inventory, kept for the raid only)
   step("Scouting the yard…", 70);
   const back = (): void => { location.href = new URL("./", document.baseURI).href; };
-  // the shared yard (joinroom.ts): other raiders are here too
-  const mp = district ? await joinRoom("district", { id: myId, name: name === "You" ? "Runner" : name }) : place ? { room: null, seed: "", party: 0 } : await joinRoom(duel ? "duel" : "yard", { id: myId, name: name === "You" ? (duel ? "Fighter" : "Runner") : name });
-  const lobby = (): void => { location.href = new URL("extraction.html", document.baseURI).href; };
-  const x = openExtraction(document.body, { look, name, onClose: back, ...(duel || place || district ? {} : { onLobby: lobby }), server, room: mp.room, roomSeed: mp.seed, party: mp.party, map: new URLSearchParams(location.search).get("map") === "farm" ? "farm" : "yard", ...(place ? { place } : {}), ...(district ? { district } : {}), ...(duel ? { mode: "duel" as const } : {}) });
+  // the game server: a yard or farm raid, signed in (the room is the lobby's: a matchmaking room or a shared link; your
+  // party's yard; alone, a yard of your own; else the open yard, filled to eight by the server)
+  let gs: ServerNet | null = null, party = 0;
+  if (gsUrl && Api.signedIn() && !duel && !place && !district) {
+    step("Joining the raid…", 60);
+    try { party = (await Api.get<{ party: { id: number } | null }>("/api/party/status")).party?.id ?? 0; } catch { party = 0; }
+    const room = q.get("room")?.replace(/[^a-z0-9_-]/gi, "").slice(0, 24) || (q.has("solo") ? `solo-${myId ?? Math.random().toString(36).slice(2, 8)}` : "");
+    gs = new ServerNet(gsUrl, { token: Api.getToken(), name: name === "You" ? "Runner" : name, body: look.body, mode: "raid", map, party: q.has("party") ? party : 0, ...(room ? { room } : {}) });
+    try { await gs.start(); } catch (e) { console.warn("game server:", e); gs.close(); gs = null; }
+  }
+  // the shared yard (joinroom.ts): other raiders are here too (on the game server the match is the yard)
+  const mp = gs ? { room: null, seed: "", party } : district ? await joinRoom("district", { id: myId, name: name === "You" ? "Runner" : name }) : place ? { room: null, seed: "", party: 0 } : await joinRoom(duel ? "duel" : "yard", { id: myId, name: name === "You" ? (duel ? "Fighter" : "Runner") : name });
+  const lobby = (): void => { gs?.close(); location.href = new URL("extraction.html", document.baseURI).href; };
+  const x = openExtraction(document.body, { look, name, onClose: () => { gs?.close(); back(); }, ...(duel || place || district ? {} : { onLobby: lobby }), server, room: mp.room, roomSeed: mp.seed, party: mp.party, map, gameserver: gs, ...(place ? { place } : {}), ...(district ? { district } : {}), ...(duel ? { mode: "duel" as const } : {}) });
   await x.ready;
   // counted in the zone on the city map (raidzones.ts: "N inside"), whether solo or with a party
   if (district && roomsAvailable()) new Room(`zc-${district.id}`, { id: myId ? `p${myId}` : guestId(), name });

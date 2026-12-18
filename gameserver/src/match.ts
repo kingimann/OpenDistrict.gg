@@ -4,16 +4,28 @@
 // loaded, barricades and repairs, bodies searched, the run's end). Players only say what they pressed.
 //
 // The simulation is the page's own (client/src/sim): the same yard, collision, zombie AI, hits and waves.
-import { buildYard, setScene, Z, R, N, ME_HP, PUNCH, KICK, rectDist, type MapId, type Stash, type Obj } from "../../client/src/sim/world.ts";
-import { WEAPONS, GOODS, GUN, SPAWN, WAVE_BREAK_S, FIRST_BREAK_S, KILL_CASH, BODY_S, toughen, spawnEdges, wavesSetup, type Build } from "../../client/src/sim/rules.ts";
-import { resolveIn, shotReach, type Scene } from "../../client/src/sim/collide.ts";
+//
+// An extraction raid (mode "raid": the yard or the farm, up to RAID_CAP raiders; owner, 2026-12-18: "the server to
+// have final say on everything") is the same match without waves: the yard's wandering zombies, its stashes, rooms and
+// ways out, and the other raiders, who can hurt you unless they are in your party. Each raider has their own raid in
+// the database (started by the page with the API, then named to the server: the "raid" action); the server reads it
+// (gs_raid: its seed, which way out is open, its clock, its stashes) and from then on decides what that raider can
+// reach: a search is timed here, standing still by the stash, and only then does the server unlock that one stash for
+// that raid (gs_open; the database refuses every other inventory move: 103_raid_authority.sql), and locks it again
+// when you walk away (gs_close). A body is searched the same way, and only a zombie this server saw fall has one. You
+// are out when you have stood EXTRACT_S in your raid's way out here; the clock is the server's; blows between raiders
+// are decided here (reach, arc, cooldowns, lag compensated like the zombies'), and a death here is the only death the
+// database takes (gs_end {died}). The page draws, predicts and asks.
+import { buildYard, setScene, Z, R, N, ME_HP, PUNCH, KICK, REACH, EXTRACT_S, RAID_S, rectDist, type MapId, type Stash, type Obj, type Zone, type Door } from "../../client/src/sim/world.ts";
+import { WEAPONS, GOODS, GUN, SPAWN, WAVE_BREAK_S, FIRST_BREAK_S, KILL_CASH, BODY_S, SEARCH_S, toughen, spawnEdges, wavesSetup, type Build } from "../../client/src/sim/rules.ts";
+import { resolveIn, shotReach, stashBox, type Box, type Scene } from "../../client/src/sim/collide.ts";
 import { NavField } from "../../client/src/sim/nav.ts";
 import { stepZeds, newZombie, dir8, ZSTATE, type SimZed, type Target, type ZedTuning } from "../../client/src/sim/zeds.ts";
 import { applyHit, meleeAssist, meleeHits, shotPick } from "../../client/src/sim/combat.ts";
 import { groundDir, stepDistance, walkFrom, rowVector, divePath, DIVE } from "../../client/src/sim/player.ts";
 import { chooseZed, TYPES, PROFILE } from "../../client/src/sim/zedTypes.ts";
-import { PROTOCOL, TICK_HZ, SNAP_HZ, MATCH_CAP, MAX_INPUT_DT, RECONNECT_GRACE_S, F, type Input, type Action, type PlayerRow, type YouState } from "../../client/src/sim/protocol.ts";
-import type { Api } from "./api.ts";
+import { PROTOCOL, TICK_HZ, SNAP_HZ, MATCH_CAP, RAID_CAP, MAX_INPUT_DT, RECONNECT_GRACE_S, F, type Input, type Action, type PlayerRow, type YouState } from "../../client/src/sim/protocol.ts";
+import type { Api, SettleAct } from "./api.ts";
 
 export const seedOf = (t: string): number => { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return Math.abs(h) % 2 ** 31; };
 /** The seed every server-run yard is built from (the page builds the same one: extract/game.ts). */
@@ -31,6 +43,17 @@ interface InvItem { slot: number; kind: string; qty: number }
 const HELD: Record<string, string> = { brass_knuckles: "knuckles", baseball_bat: "bat", pipe: "pipe" };
 const DOWN_S = 25, REVIVE_S = 2.5, REVIVE_HP = 40, BANK_MAX = 0.3, HISTORY_S = 1, REWIND_MAX_S = 0.35, ROOT = 0.75;
 const r2 = (v: number): number => Math.round(v * 100) / 100;
+/**
+ * What a raid holds a raider to, beyond the page's own numbers (sim/world.ts REACH and EXTRACT_S, sim/rules.ts
+ * SEARCH_S): reachSlack, how much further than the page's REACH a search may start (where the page drew you lags where
+ * the server has you by a frame or two); leaveSlack, how far past that you may step before the open stash is locked
+ * again; bodyReach and doorReach, the same for a body and a door; invEveryS, how often the server reads a raider's
+ * inventory again by itself (what you carry sets your speed; the page also says when it changes); calmS, how long
+ * since you were last hurt for a dropped connection to count as leaving rather than dying.
+ */
+export const RAID = { reachSlack: 0.45, leaveSlack: 1.0, bodyReach: 1.6, doorReach: 1.45, invEveryS: 8, calmS: 10 };
+/** A raider's raid, as the database told the server (gs_raid): what it may unlock, and where and when it ends. */
+export interface RaidInfo { seed: number; endsAt: number; exit: Zone | null; inv: Map<number, number>; unlocked: Set<number>; kind: string }
 
 export class Player {
   sock: Sock | null = null;
@@ -51,13 +74,22 @@ export class Player {
   nav = new NavField(Z.r);
   queue: Promise<unknown> = Promise.resolve();   // settlement calls, one at a time, in order
   inputs = 0; rejected = { speed: 0, fire: 0, reach: 0 };
+  // a raid (mode "raid"): the party (no harm between its members), the raid as the database has it, the search under
+  // way (a stash spot n, or a body z), the stash the database holds open for this raider (where it stands), how long
+  // they have stood in the way out, the bodies whose pockets are theirs, the last inventory read
+  party = 0;
+  rinfo: RaidInfo | null = null; rinfoAsked = false;
+  search: { n: number; z: number; t: number; box: Box } | null = null;
+  opened: Box | null = null;
+  exT = 0; invAt = 0;
+  readonly bodies = new Set<number>();
   constructor(readonly id: string, readonly name: string, readonly body: number, readonly token: string, public raid: number) {}
   get alive(): boolean { return !this.dead && this.hp > 0 && !this.downUntil && !this.over; }
   get connected(): boolean { return !!this.sock; }
   weapon() { const h = this.useSecond ? this.second : this.primary; return WEAPONS.find((w) => w.id === (h ? HELD[h] : undefined)) ?? WEAPONS[0]!; }
 }
 
-export interface MatchOptions { mode: "waves"; map: MapId; key: string; api: Api | null; now?: () => number; log?: (m: string) => void; dev?: boolean }
+export interface MatchOptions { mode: "waves" | "raid"; map: MapId; key: string; api: Api | null; now?: () => number; log?: (m: string) => void; dev?: boolean }
 
 export class Match {
   readonly id: string;
@@ -71,11 +103,15 @@ export class Match {
   readonly ZZ: ZedTuning = { ...Z };
   readonly edges: Array<[number, number]>;
   readonly kiosk: Obj | undefined;
+  readonly zones: Zone[];
+  readonly doors: Door[];
+  readonly isRaid: boolean;
+  private respawnT = 0;
   tick = 0; wave = 0; waveLeft = 0; breakT = FIRST_BREAK_S; spawnQ = 0; spawnT = 0; groupLeft = 0;
   snapN = 0; ended = false; createdAt: number; emptySince = 0;
   private zid = 0; private buildId = 0;
   private readonly zr: () => number;
-  private readonly hist: Array<{ tick: number; pos: Map<number, [number, number]> }> = [];
+  private readonly hist: Array<{ tick: number; pos: Map<number, [number, number]>; pl: Map<string, [number, number]> }> = [];
   private readonly pending: Pending[] = [];
   readonly tickMs: number[] = [];
   private fullBAt = 0;
@@ -87,7 +123,10 @@ export class Match {
     this.createdAt = this.now();
     setScene(opt.map);   // (buildYard reads the map; yard, farm and arena keep nothing else global)
     const y = buildYard(seedOf(YARD_SEED));
+    this.isRaid = opt.mode === "raid";
     if (opt.mode === "waves") { y.zones.length = 0; wavesSetup(opt.map, y.objs, y.spawn); }
+    this.zones = y.zones;
+    this.doors = y.doors;
     this.solids = y.objs.filter((o) => o.solid && o.w > 0.01 && o.d > 0.01);
     this.stashes = y.stashes;
     this.spawn = y.spawn;
@@ -95,9 +134,11 @@ export class Match {
     this.scene = { solids: this.solids, stashes: this.stashes, builds: this.builds };
     this.edges = spawnEdges(opt.map);
     this.zr = rng(seedOf(this.id) ^ Math.floor(Math.random() * 2 ** 30));
-    this.ZZ.see = 999; this.ZZ.lose = 999;
+    if (this.isRaid) { for (let k = 0; k < this.ZZ.count; k++) this.spawnFar([this.spawn]); }   // (the yard's wanderers, as the page's own raid has: ZZ.count, far from the start)
+    else { this.ZZ.see = 999; this.ZZ.lose = 999; }   // (a zombie run: everyone is seen)
   }
-  get full(): boolean { return this.players.size >= MATCH_CAP; }
+  get cap(): number { return this.isRaid ? RAID_CAP : MATCH_CAP; }
+  get full(): boolean { return this.players.size >= this.cap; }
   private log(m: string): void { this.opt.log?.(`[${this.id}] ${m}`); }
 
   // ---- players
@@ -110,6 +151,7 @@ export class Match {
       if (p.raid && !old.raid) old.raid = p.raid;
       this.welcome(old);
       void this.readInventory(old);
+      if (this.isRaid) void this.loadRaid(old);
       this.log(`${old.name} is back`);
       return;
     }
@@ -121,6 +163,7 @@ export class Match {
     this.broadcast("msg", { text: `${p.name} joined` }, p.id);
     this.log(`${p.name} joined (${this.players.size})`);
     void this.readInventory(p);
+    if (this.isRaid) void this.loadRaid(p);
   }
   leave(p: Player, forGood: boolean): void {
     p.sock = null; p.goneAt = this.now();
@@ -133,7 +176,8 @@ export class Match {
   private you(p: Player): YouState {
     return { x: r2(p.x), y: r2(p.y), hp: Math.max(0, Math.round(p.hp)), down: p.downUntil ? Math.max(0, +(p.downUntil - this.now()).toFixed(1)) : 0, dead: p.dead ? 1 : 0,
       mag: p.mag, ammo: p.ammo, cash: p.cash, kills: p.kills, boost: Math.max(0, +(p.boostUntil - p.pt).toFixed(1)), gun: p.gunOut ? 1 : 0,
-      held: p.weapon().id, second: p.useSecond ? 1 : 0, ...(p.kb.t > 0 ? { kb: [r2(p.kb.x), r2(p.kb.y), r2(p.kb.t)] as [number, number, number] } : {}) };
+      held: p.weapon().id, second: p.useSecond ? 1 : 0, ...(p.kb.t > 0 ? { kb: [r2(p.kb.x), r2(p.kb.y), r2(p.kb.t)] as [number, number, number] } : {}),
+      ...(p.rinfo ? { left: Math.max(0, +(p.rinfo.endsAt - this.now()).toFixed(1)), ex: +p.exT.toFixed(2) } : {}) };
   }
   /** A reliable event for one player (resent with each snapshot until they say they have it). */
   event(p: Player, kind: string, payload: Record<string, unknown> = {}): void {
@@ -145,8 +189,8 @@ export class Match {
   // ---- the inventory (what is in the hands, the rounds, the weight) and settlement
   private async readInventory(p: Player): Promise<void> {
     const api = this.opt.api;
-    if (!api?.configured) {   // (no API: a dev match, a pistol and a bat)
-      p.primary = "pistol"; p.second = "baseball_bat"; p.mag = GUN.mag; p.ammo = 48; p.gunOut = !p.useSecond; return;
+    if (!api?.configured) {   // (no API: a dev match, a pistol and a bat; a raid, the bat)
+      p.primary = this.isRaid ? "baseball_bat" : "pistol"; p.second = "baseball_bat"; p.mag = GUN.mag; p.ammo = 48; p.gunOut = !this.isRaid && !p.useSecond; return;
     }
     try {
       const v = await api.call<{ cash?: number; me: { items: InvItem[]; speed?: number } }>("POST", "/api/inv/me", {}, p.token);
@@ -155,11 +199,12 @@ export class Match {
       p.ammo = v.me.items.filter((i) => i.kind === "ammo_9mm" && i.slot >= 0).reduce((t, i) => t + i.qty, 0);
       p.speedF = Math.min(1, Math.max(0.2, v.me.speed ?? 1));
       if (typeof v.cash === "number") p.cash = v.cash;
-      p.gunOut = (p.useSecond ? p.second : p.primary) === "pistol";
+      p.gunOut = !this.isRaid && (p.useSecond ? p.second : p.primary) === "pistol";   // (raids are fought hand to hand: the page has no pistol there)
+      p.invAt = this.now();
     } catch (e) { this.log(`inventory of ${p.name}: ${(e as Error).message}`); }
   }
   /** A settlement call as the game server, queued per player (in order, one at a time). */
-  private settle<T>(p: Player, act: "kill" | "ammo" | "build" | "repair" | "body" | "end", body: Record<string, unknown>): Promise<T> {
+  private settle<T>(p: Player, act: SettleAct, body: Record<string, unknown>): Promise<T> {
     const api = this.opt.api!;
     const run = p.queue.then(() => api.settle<T>(p.token, act, { raid: p.raid, ...body }));
     p.queue = run.catch(() => undefined);
@@ -204,17 +249,26 @@ export class Match {
   }
   private action(p: Player, a: Action): void {
     if (!a || typeof a !== "object") return;
+    // a raid: no pistol, no truck, no barricades, nothing eaten through the server (as on the page's raid); a body is
+    // searched like a stash (timed here)
+    if (this.isRaid) switch (a.k) {
+      case "fire": case "bash": case "use": case "build": case "repair": case "ready": p.rejected.fire++; return;
+      case "body": return this.startSearch(p, { z: Number(a.z) });
+      case "search": return this.startSearch(p, a);
+      case "leave": if (!p.over) this.endRun(p, false, false); return;
+      case "raid": if (!p.raid && Number.isSafeInteger(a.id) && a.id > 0) { p.raid = a.id; void this.readInventory(p); void this.loadRaid(p); } return;
+    }
     switch (a.k) {
       case "fire": return this.fire(p, a);
       case "punch": case "kick": return this.melee(p, a.k, this.aim(a, p));
       case "bash": return this.bash(p, this.aim(a, p));
       case "reload": return this.reload(p);
-      case "swap": if (p.alive) { p.useSecond = !p.useSecond; p.gunOut = (p.useSecond ? p.second : p.primary) === "pistol"; } return;
+      case "swap": if (p.alive) { p.useSecond = !p.useSecond; p.gunOut = !this.isRaid && (p.useSecond ? p.second : p.primary) === "pistol"; } return;
       case "gun": if (!this.opt.api?.configured) p.gunOut = !!a.out; return;
       case "jump": if (p.alive && !p.dive && !p.prone) p.jumpT = p.pt; return;
       case "dive": if (p.alive && !p.dive && !p.prone && p.pt >= p.rootUntil) { const [dx, dy] = rowVector(Number(a.row) & 7); p.row = Number(a.row) & 7; p.dive = { t: 0, dx, dy, path: 0, dist: DIVE.distance * p.speedF }; } return;
       case "use": return void this.use(p, String(a.code), Number(a.slot));
-      case "revive": { const q = this.players.get(String(a.id)); if (q && q.downUntil && !q.dead && p.alive && Math.hypot(q.x - p.x, q.y - p.y) < 1.6) p.reviving = { id: q.id, t: 0 }; return; }
+      case "revive": { const q = this.players.get(String(a.id)); if (q && q.downUntil && !q.dead && p.alive && this.friends(p, q) && Math.hypot(q.x - p.x, q.y - p.y) < 1.6) p.reviving = { id: q.id, t: 0 }; return; }
       case "build": return void this.build(p, a);
       case "repair": return void this.repair(p, Number(a.id));
       case "body": return void this.body(p, Number(a.z));
@@ -222,7 +276,130 @@ export class Match {
       case "raid": if (!p.raid && Number.isSafeInteger(a.id) && a.id > 0) { p.raid = a.id; void this.readInventory(p); } return;
       case "ready": if (this.breakT > 0 && p.alive) this.breakT = 0.01; return;
       case "act": if (typeof a.c === "string" && a.c.length < 24) p.act = { c: a.c, f: Math.min(40, Number(a.f) || 12), n: Math.min(24, Number(a.n) || 9), at: this.now() }; return;
+      case "door": return this.door(p, Number(a.i));
     }
+  }
+  /** Through a door (into a building or a container, or back out): only from where it is. */
+  private door(p: Player, i: number): void {
+    const d = Number.isInteger(i) ? this.doors[i] : undefined;
+    if (!d || !p.alive || p.dive || Math.hypot(d.x - p.x, d.y - p.y) > RAID.doorReach) { p.rejected.reach++; return; }
+    [p.x, p.y] = resolveIn(this.scene, d.to[0], d.to[1]);
+    if (p.search) { p.search = null; this.event(p, "search", { cancel: 1 }); }
+    this.closeStash(p);
+  }
+
+  // ---- a raid: the raid in the database, searching, the open stash, the way out
+  /** Reads the raider's raid (gs_raid, with their own token: only their own raid answers) and holds them to it. */
+  private async loadRaid(p: Player): Promise<void> {
+    if (!p.raid || p.rinfo || p.rinfoAsked) return;
+    p.rinfoAsked = true;
+    const exitOf = (seed: number): Zone | null => this.zones.length ? this.zones[Math.abs(seed) % this.zones.length]! : null;   // (the page's pickExit)
+    if (!this.opt.api?.configured) {   // (a dev match: a raid of the page's length, every stash its own number)
+      p.rinfo = { seed: p.raid, endsAt: this.now() + RAID_S, exit: exitOf(p.raid), inv: new Map(this.stashes.map((_, i) => [i + 1, i + 1])), unlocked: new Set(), kind: this.opt.map };
+      this.event(p, "raid", { left: RAID_S, exit: p.rinfo.exit?.name ?? "" });
+      return;
+    }
+    try {
+      const r = await this.settle<{ mode: string; kind: string; state: string; seed: number; leftS: number; stashes: Array<{ n: number; inv: number; unlocked?: boolean }>; bodies?: number[] }>(p, "raid", {});
+      if (r.mode !== "raid" || r.state !== "on") throw new Error("that raid is over");
+      if (r.kind !== this.opt.map) throw new Error(`that raid is on the ${r.kind}, not here`);
+      p.rinfo = { seed: r.seed, endsAt: this.now() + Math.max(0, Number(r.leftS) || 0), exit: exitOf(r.seed), inv: new Map(r.stashes.map((q) => [q.n, q.inv])),
+        unlocked: new Set(r.stashes.filter((q) => q.unlocked).map((q) => q.n)), kind: r.kind };
+      for (const z of r.bodies ?? []) p.bodies.add(z);
+      this.event(p, "raid", { left: Math.round(Number(r.leftS) || 0), exit: p.rinfo.exit?.name ?? "" });
+      this.log(`${p.name}: raid ${p.raid} (${r.kind}, ${Math.round(r.leftS)} s left)`);
+    } catch (e) {
+      p.rinfoAsked = false; p.raid = 0;   // (they may name another)
+      this.event(p, "msg", { text: (e as Error).message });
+    }
+  }
+  /** A search begins: a stash spot in reach (n, 1-based: the database's order) or a body this server saw fall (z). */
+  private startSearch(p: Player, a: { n?: unknown; z?: unknown }): void {
+    if (!p.alive || p.over || p.search) return;
+    if (!p.rinfo) { this.event(p, "msg", { text: "The raid has not started yet" }); return; }
+    if (a.z !== undefined && a.z !== null) {
+      const z = this.zs.find((q) => q.id === Number(a.z));
+      if (!z || z.state !== "dead" || Math.hypot(z.x - p.x, z.y - p.y) > RAID.bodyReach) { p.rejected.reach++; return; }
+      const box = { x: z.x - 0.3, y: z.y - 0.3, w: 0.6, d: 0.6 };
+      if (p.bodies.has(z.id)) { this.openBody(p, z.id, box); return; }   // (searched before: it opens again at once)
+      p.search = { n: 0, z: z.id, t: 0, box };
+      return;
+    }
+    const n = Number(a.n), st = Number.isInteger(n) ? this.stashes[n - 1] : undefined;
+    if (!st || !p.rinfo.inv.has(n) || (st.secret && !st.found)) { p.rejected.reach++; return; }
+    const box = stashBox(st);
+    if (rectDist(box, p.x, p.y) + 0.35 >= REACH + RAID.reachSlack) { p.rejected.reach++; return; }
+    if (p.rinfo.unlocked.has(n)) { this.unlock(p, n, box); return; }
+    p.search = { n, z: 0, t: 0, box };
+  }
+  /** A searched stash opens for this raider (gs_open: unlocked for their raid, and the one held open). */
+  private unlock(p: Player, n: number, box: Box): void {
+    const ri = p.rinfo!;
+    p.opened = box;
+    if (!this.live(p)) { ri.unlocked.add(n); this.event(p, "unlock", { n, inv: ri.inv.get(n) ?? 0, count: 0 }); return; }
+    this.settle<{ inv: number; count: number }>(p, "open", { spot: n })
+      .then((r) => { ri.unlocked.add(n); this.event(p, "unlock", { n, inv: r.inv, count: r.count }); })
+      .catch((e) => { p.opened = null; this.event(p, "msg", { text: (e as Error).message }); });
+  }
+  private openBody(p: Player, z: number, box: Box): void {
+    p.opened = box;
+    if (!this.live(p)) { p.bodies.add(z); this.event(p, "body", { z, inv: 0, count: 0 }); return; }
+    this.settle<{ inv: number; count: number }>(p, "body", { zombie: z })
+      .then((r) => { p.bodies.add(z); this.event(p, "body", { z, inv: r.inv, count: r.count }); })
+      .catch((e) => { p.opened = null; this.event(p, "msg", { text: (e as Error).message }); });
+  }
+  /** The open stash is locked again (walked away, through a door, out of the raid). */
+  private closeStash(p: Player): void {
+    if (!p.opened) return;
+    p.opened = null;
+    if (this.live(p) && p.rinfo && !p.over) this.settle(p, "close", {}).catch(() => undefined);
+  }
+  /** A raider's moment: the search under way, the open stash, the way out, the clock. */
+  private stepRaider(p: Player, dt: number, now: number): void {
+    const ri = p.rinfo;
+    if (!ri || p.over) return;
+    if (p.search) {
+      const s = p.search, far = s.z ? RAID.bodyReach : REACH + RAID.reachSlack;
+      if (!p.alive || p.walking || p.dive || rectDist(s.box, p.x, p.y) + (s.z ? 0 : 0.35) >= far) { p.search = null; this.event(p, "search", { cancel: 1 }); }
+      else if ((s.t += dt) >= SEARCH_S) { p.search = null; if (s.z) this.openBody(p, s.z, s.box); else this.unlock(p, s.n, s.box); }
+    }
+    if (p.opened && rectDist(p.opened, p.x, p.y) > REACH + RAID.leaveSlack) this.closeStash(p);
+    if (this.live(p) && now - p.invAt > RAID.invEveryS) { p.invAt = now; void this.readInventory(p); }
+    if (now >= ri.endsAt) {   // (the clock: out of time is dead, as the page's raid has it)
+      if (!p.dead) { p.dead = true; p.downUntil = 0; p.hp = 0; this.broadcast("dead", { id: p.id, name: p.name }); }
+      this.endRun(p, false, true);
+      return;
+    }
+    const z = ri.exit;
+    if (z && p.alive && Math.hypot(z.x - p.x, z.y - p.y) < z.r) { p.exT += dt; if (p.exT >= EXTRACT_S) this.endRun(p, true); }
+    else p.exT = 0;
+  }
+  /** Raiders who cannot hurt each other: the same party (zombie runs: everyone). */
+  friends(p: Player, q: Player): boolean { return !this.isRaid || (p.party > 0 && p.party === q.party); }
+  /** Where the other players were when this one saw them (drawn a little in the past): lag compensation, as for zombies. */
+  private rewoundPlayers(p: Player): (q: Player) => [number, number] {
+    const h = this.hist.find((e) => e.tick === p.rt);
+    return (q) => h?.pl.get(q.id) ?? [q.x, q.y];
+  }
+  /** A raid's wanderer, far from everyone (the page's spawnZed): somewhere clear, at least 12 tiles from each player. */
+  private spawnFar(from: Array<[number, number]>): void {
+    for (let tries = 0; tries < 60; tries++) {
+      const x = 2 + this.zr() * (N - 4), y = 2 + this.zr() * (N - 4);
+      if (from.some(([fx, fy]) => Math.hypot(x - fx, y - fy) < 12)) continue;
+      const [rx, ry] = resolveIn(this.scene, x, y, this.ZZ.r);
+      if (Math.hypot(rx - x, ry - y) > 0.01) continue;
+      this.addZombie(chooseZed(this.zr()), x, y, true);
+      return;
+    }
+  }
+  /** A raid's zombies: the dead lie a while; a new one turns up now and then, far from everyone, while there are few. */
+  private stepRaidZeds(dt: number): void {
+    const alive = this.zs.filter((z) => z.state !== "dead").length;
+    const raiders = [...this.players.values()].filter((p) => !p.over).length;   // (those still raiding: the page's own count of the others here)
+    if (alive >= this.ZZ.count + Math.min(4, Math.max(0, raiders - 1) * 2)) return;
+    if ((this.respawnT += dt) < this.ZZ.respawnS) return;
+    this.respawnT = 0;
+    this.spawnFar([...this.players.values()].filter((p) => !p.over).map((p) => [p.x, p.y] as [number, number]));
   }
   /** Zombie positions as the player saw them (they draw zombies a little in the past): lag compensation. */
   private rewound(p: Player): (z: SimZed) => [number, number] {
@@ -276,6 +453,17 @@ export class Match {
       if (!p.alive) return;
       const hits = this.withRewind(p, () => meleeHits(this.zs.filter((z) => z.state !== "dead"), p.x, p.y, aim, A.reach, A.arc, this.ZZ.r));
       for (const z of hits) this.hit(p, z, A.damage, A.shove, kind === "kick" ? 0.9 : 0.55, kind === "kick" ? 0.32 : 0.25, 0);
+      // a raid: the other raiders in reach and in the arc, where this player saw them (the page's hitPlayers, decided here)
+      if (this.isRaid) {
+        const at = this.rewoundPlayers(p);
+        for (const q of this.players.values()) {
+          if (q === p || !q.alive || this.friends(p, q)) continue;
+          const [qx, qy] = at(q), dx = qx - p.x, dy = qy - p.y, d = Math.hypot(dx, dy);
+          if (d > A.reach + R || d < 1e-4) continue;
+          if (Math.acos(Math.max(-1, Math.min(1, (dx * aim[0] + dy * aim[1]) / d))) > A.arc / 2 + 0.25) continue;
+          this.hurt(q, dx / d, dy / d, A.damage, { by: p, shove: A.shove });
+        }
+      }
     });
   }
   private bash(p: Player, aim: [number, number]): void {
@@ -302,6 +490,7 @@ export class Match {
     if (!p) return;
     p.kills++;
     const wave = Math.max(1, this.wave), at = { x: r2(z.x), y: r2(z.y) };
+    if (this.isRaid) { this.event(p, "kill", { z: z.id, ...at }); return; }   // (a raid pays nothing for a zombie: its body can be searched)
     if (this.live(p)) {
       this.settle<{ pay: number; cash: number; xp?: number; level?: number; levelUp?: boolean; levelTitle?: string }>(p, "kill", { wave })
         .then((r) => { p.cash = r.cash; this.event(p, "kill", { z: z.id, ...at, pay: r.pay, cash: r.cash, ...(r.xp ? { xp: r.xp, level: r.level, levelUp: r.levelUp, levelTitle: r.levelTitle } : {}) }); })
@@ -377,13 +566,16 @@ export class Match {
   private later(s: number, run: () => void): void { this.pending.push({ at: this.now() + s, run }); }
 
   // ---- the run's end for a player
-  private endRun(p: Player, out: boolean): void {
+  // (a raid: out, died (everything carried is lost), or neither: left, or dropped while calm (the finds are lost))
+  private endRun(p: Player, out: boolean, died = !out): void {
     if (p.over) return;
+    if (this.isRaid) { if (p.search) { p.search = null; this.event(p, "search", { cancel: 1 }); } this.closeStash(p); }
     p.over = true;
+    const state = out ? "out" : died ? "dead" : "lost";
     const done = (r: Record<string, unknown>): void => { this.event(p, "over", { ...r, kills: p.kills, wave: this.wave }); };
-    if (this.live(p)) this.settle<Record<string, unknown>>(p, "end", { out, died: !out }).then(done).catch((e) => done({ line: (e as Error).message, state: out ? "out" : "dead", finds: [] }));
-    else done({ state: out ? "out" : "dead", finds: [], line: out ? "You left the run." : "You were overrun." });
-    this.log(`${p.name}: run over (${out ? "out" : "dead"}, ${p.kills} kills, wave ${this.wave})`);
+    if (this.live(p) && (!this.isRaid || p.rinfo)) this.settle<Record<string, unknown>>(p, "end", { out, died }).then(done).catch((e) => done({ line: (e as Error).message, state, finds: [] }));
+    else done({ state, finds: [], line: out ? (this.isRaid ? "You got out." : "You left the run.") : died ? (this.isRaid ? "You died in the raid." : "You were overrun.") : "You left the raid." });
+    this.log(`${p.name}: ${this.isRaid ? "raid" : "run"} over (${state}, ${p.kills} kills${this.isRaid ? "" : `, wave ${this.wave}`})`);
   }
 
   // ---- the step
@@ -392,11 +584,12 @@ export class Match {
     this.tick++;
     for (let i = this.pending.length - 1; i >= 0; i--) if (this.pending[i]!.at <= now) { const q = this.pending.splice(i, 1)[0]!; q.run(); }
     for (const p of this.players.values()) this.stepPlayer(p, dt, now);
-    this.stepWaves(dt);
+    if (this.isRaid) { for (const p of this.players.values()) this.stepRaider(p, dt, now); this.stepRaidZeds(dt); }
+    else this.stepWaves(dt);
     const up = [...this.players.values()].filter((p) => p.alive);
     if (this.zs.some((z) => z.state !== "dead")) for (const p of up) p.nav.update(this.scene, p.x, p.y, now);
     stepZeds(this.scene, this.ZZ, this.zs, dt, {
-      now, rand: this.zr, waves: true, selfId: "", doors: [],
+      now, rand: this.zr, waves: !this.isRaid, selfId: "", doors: this.isRaid ? this.doors : [],
       target: (z) => this.targetOf(z),
       strike: (T, nx, ny, dmg) => { const p = this.players.get(T.id); if (p) this.hurt(p, nx, ny, dmg); },
       hitBuild: (bd, dmg) => { bd.hp = Math.max(0, bd.hp - dmg); bd.hitT = now; if (bd.hp <= 0) { this.builds.splice(this.builds.indexOf(bd), 1); this.fullBAt = 0; } },
@@ -408,7 +601,8 @@ export class Match {
     });
     for (let i = this.zs.length - 1; i >= 0; i--) if (this.zs[i]!.state === "dead" && this.zs[i]!.t > BODY_S) this.zs.splice(i, 1);
     const pos = new Map<number, [number, number]>(); for (const z of this.zs) pos.set(z.id, [z.x, z.y]);
-    this.hist.push({ tick: this.tick, pos }); while (this.hist.length > HISTORY_S * TICK_HZ) this.hist.shift();
+    const pl = new Map<string, [number, number]>(); if (this.isRaid) for (const p of this.players.values()) pl.set(p.id, [p.x, p.y]);
+    this.hist.push({ tick: this.tick, pos, pl }); while (this.hist.length > HISTORY_S * TICK_HZ) this.hist.shift();
     if (Math.floor(this.tick * SNAP_HZ / TICK_HZ) !== Math.floor((this.tick - 1) * SNAP_HZ / TICK_HZ)) this.snapshot(now);
     this.tickMs.push(performance.now() - t0); if (this.tickMs.length > 600) this.tickMs.shift();
   }
@@ -421,24 +615,30 @@ export class Match {
     }
     return best;
   }
-  private hurt(p: Player, nx: number, ny: number, dmg: number): void {
+  // (from: another raider's blow, decided in melee(): it shoves by the blow's own force, the hitter sees it land, and
+  // a knockout by a raider is death, no going down)
+  private hurt(p: Player, nx: number, ny: number, dmg: number, from?: { by: Player; shove: number }): void {
     if (!p.alive) return;
     p.hp = Math.max(0, p.hp - dmg);
-    p.kb = { x: nx * this.ZZ.shove, y: ny * this.ZZ.shove, t: 0.25 };
+    const sh = from ? from.shove : this.ZZ.shove;
+    p.kb = { x: nx * sh, y: ny * sh, t: 0.25 };
     p.hurtT = this.now(); p.jumpT = -9; p.reviving = null;
-    this.event(p, "hurt", { dmg, nx: r2(nx), ny: r2(ny), hp: p.hp });
+    if (p.search) { p.search = null; this.event(p, "search", { cancel: 1 }); }
+    this.event(p, "hurt", { dmg, nx: r2(nx), ny: r2(ny), hp: p.hp, ...(from ? { by: from.by.name } : {}) });
+    if (from) this.event(from.by, "phit", { id: p.id, dmg, ...(p.hp <= 0 ? { kill: 1 } : {}) });
     if (p.hp <= 0) {
-      const friend = [...this.players.values()].some((q) => q !== p && q.alive && q.connected);
+      const friend = !from && [...this.players.values()].some((q) => q !== p && q.alive && q.connected && this.friends(p, q));
       if (friend) { p.downUntil = this.now() + DOWN_S; this.broadcast("down", { id: p.id, name: p.name, s: DOWN_S }); }
-      else this.die(p);
+      else this.die(p, from?.by.name);
     }
   }
-  private die(p: Player): void {
+  private die(p: Player, by?: string): void {
+    if (p.dead && p.over) return;
     p.dead = true; p.downUntil = 0; p.hp = 0;
-    this.broadcast("dead", { id: p.id, name: p.name });
+    this.broadcast("dead", { id: p.id, name: p.name, ...(by ? { by } : {}) });
     this.endRun(p, false);
     // the others who are down with nobody left to pick them up go too
-    if (![...this.players.values()].some((q) => q.alive)) for (const q of this.players.values()) if (q.downUntil && !q.dead) this.die(q);
+    for (const q of this.players.values()) if (q.downUntil && !q.dead && ![...this.players.values()].some((f) => f !== q && f.alive && this.friends(q, f))) this.die(q);
   }
   private stepPlayer(p: Player, dt: number, now: number): void {
     if (p.kb.t > 0) {
@@ -460,7 +660,9 @@ export class Match {
     }
     // gone for longer than the grace: the run ends (alive and not just hit: it keeps what was found)
     if (!p.sock && p.goneAt && now - p.goneAt >= RECONNECT_GRACE_S && !p.over) {
-      if (p.alive && now - p.hurtT > 10) this.endRun(p, true); else { p.dead = true; this.endRun(p, false); }
+      // (a raid: dropping out is never a way out; calm, the finds are lost; just hit, it is death, so leaving a fight
+      // by pulling the cable costs what a death costs)
+      if (p.alive && now - p.hurtT > (this.isRaid ? RAID.calmS : 10)) this.endRun(p, !this.isRaid, false); else { p.dead = true; this.endRun(p, false); }
     }
   }
   private stepWaves(dt: number): void {
@@ -489,8 +691,8 @@ export class Match {
     }
     if (this.breakT > 0) { this.breakT -= dt; if (this.breakT <= 0) { this.breakT = 0; this.startWave(); } }
   }
-  addZombie(type: (typeof TYPES)[number], x: number, y: number): SimZed {
-    const z = newZombie(this.ZZ, ++this.zid, type, x, y, this.zr);
+  addZombie(type: (typeof TYPES)[number], x: number, y: number, wander = false): SimZed {
+    const z = newZombie(this.ZZ, ++this.zid, type, x, y, this.zr, wander);
     this.zs.push(z);
     return z;
   }
@@ -516,7 +718,7 @@ export class Match {
   private prow(q: Player, now: number): PlayerRow {
     const flags = (q.walking ? F.walking : 0) | (q.sprinting ? F.sprinting : 0) | (q.gunOut ? F.gun : 0) | (q.downUntil ? F.down : 0) | (q.dead || q.over ? F.dead : 0) | (q.prone ? F.prone : 0);
     return [q.id, Math.round(q.x * 100), Math.round(q.y * 100), q.row, flags, Math.round(q.hp), q.name, q.body, q.weapon().id, Math.round(q.crouch * 10),
-      q.dive ? Math.round(q.dive.t * 100) : -1, q.pt - q.jumpT < 0.8 ? Math.round((q.pt - q.jumpT) / 0.8 * 100) : -1];
+      q.dive ? Math.round(q.dive.t * 100) : -1, q.pt - q.jumpT < 0.8 ? Math.round((q.pt - q.jumpT) / 0.8 * 100) : -1, q.party];
     void now;
   }
   private snapshot(now: number): void {
@@ -524,7 +726,7 @@ export class Match {
     const rows = new Map<number, string>(), list: Array<[number, number[]]> = [];
     for (const z of this.zs) { const r = this.zrow(z, now); rows.set(z.id, JSON.stringify(r)); list.push([z.id, r]); }
     const full = now - this.fullBAt > 3; if (full) this.fullBAt = now;
-    const w = [this.wave, this.waveLeft, +this.breakT.toFixed(1), this.spawnQ];
+    const w = this.isRaid ? [0, 0, 0, 0] : [this.wave, this.waveLeft, +this.breakT.toFixed(1), this.spawnQ];
     const bh = this.builds.map((b) => [b.id, Math.round(b.hp)]);
     const B = full ? this.builds.map((b) => ({ ...b, hitT: 0 })) : undefined;
     for (const p of this.players.values()) {
@@ -555,7 +757,8 @@ export class Match {
   }
   stats(): Record<string, unknown> {
     const ms = [...this.tickMs].sort((a, b) => a - b), pct = (q: number): number => ms.length ? +ms[Math.min(ms.length - 1, Math.floor(ms.length * q))]!.toFixed(3) : 0;
-    return { id: this.id, map: this.opt.map, mode: this.opt.mode, key: this.opt.key, players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, connected: p.connected, hp: p.hp, alive: p.alive, kills: p.kills, inputs: p.inputs, rejected: p.rejected, raid: p.raid, gun: p.gunOut, held: [p.primary, p.second], mag: p.mag, ammo: p.ammo, x: r2(p.x), y: r2(p.y) })),
+    return { id: this.id, map: this.opt.map, mode: this.opt.mode, key: this.opt.key, players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, connected: p.connected, hp: p.hp, alive: p.alive, kills: p.kills, inputs: p.inputs, rejected: p.rejected, raid: p.raid, speed: p.speedF, kb: p.kb.t > 0, rooted: p.pt < p.rootUntil, pt: +p.pt.toFixed(2), gun: p.gunOut, held: [p.primary, p.second], mag: p.mag, ammo: p.ammo, x: r2(p.x), y: r2(p.y) })),
+      raids: this.isRaid ? [...this.players.values()].map((p) => ({ id: p.id, raid: p.raid, loaded: !!p.rinfo, exit: p.rinfo?.exit ?? null, left: p.rinfo ? Math.round(p.rinfo.endsAt - this.now()) : null, exT: p.exT, unlocked: p.rinfo ? [...p.rinfo.unlocked] : [], party: p.party, over: p.over })) : undefined,
       wave: this.wave, zombies: this.zs.filter((z) => z.state !== "dead").length, tick: this.tick, tickMs: { p50: pct(0.5), p95: pct(0.95), p99: pct(0.99), max: pct(1) } };
   }
   get dead(): boolean { return this.ended; }

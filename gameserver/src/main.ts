@@ -32,10 +32,11 @@ Deno.serve({ port: Number(env("PORT", "8080")), hostname: env("HOST", "0.0.0.0")
   if (url.pathname === "/health") return new Response("ok", { headers: cors });
   if (url.pathname === "/lobby") return Response.json(lobby.list(), { headers: cors });
   if (url.pathname === "/stats" && (dev || url.searchParams.get("key") === env("GAMESERVER_SECRET"))) return Response.json(lobby.stats(), { headers: cors });
-  // the lobbies' live counts: players in zombie matches here, and who is searching or in a matchmaking lobby
+  // the lobbies' live counts: players in zombie matches and raiders in raid matches here, and who is searching or in a
+  // matchmaking lobby
   if (url.pathname === "/mm/stats") {
-    let playing = 0; for (const m of lobby.matches.values()) playing += m.players.size;
-    return Response.json({ waves: { playing, ...mm.stats().waves }, extract: mm.stats().extract }, { headers: cors });
+    let playing = 0, raiding = 0; for (const m of lobby.matches.values()) { if (m.isRaid) raiding += m.players.size; else playing += m.players.size; }
+    return Response.json({ waves: { playing, ...mm.stats().waves }, extract: { playing: raiding, ...mm.stats().extract } }, { headers: cors });
   }
   if (url.pathname === "/ws" || url.pathname === "/mm") {
     if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") return new Response("a WebSocket", { status: 426 });
