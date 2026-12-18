@@ -1348,6 +1348,27 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (down && k === "escape" && open) closeLoot();
     if (down && !e.repeat && k === "f" && open) takeAll();   // (attacks are the mouse buttons only, owner: one job per key)
   };
+  // ---- touch control icons (owner: "improve the ui"): drawn line icons, one style for every button
+  const ICO: Record<string, string> = {
+    gun: '<circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>',
+    fist: '<path d="M7.5 11V8a1.6 1.6 0 0 1 3.2 0v2.5M10.7 9.5V7.2a1.6 1.6 0 0 1 3.2 0v3M13.9 9.6V8.3a1.6 1.6 0 0 1 3.2 0V14a6.5 6.5 0 0 1-6.5 6.5h-.7a6 6 0 0 1-5-2.7l-1.7-2.6a1.6 1.6 0 0 1 2.6-1.8l1.4 1.8V11"/>',
+    melee: '<path d="M14.5 3.5l6 6-9.5 9.5-6-6z"/><path d="M8 16l-4.5 4.5"/>',
+    kick: '<path d="M8 3v8.5L4.5 15v3.5h11l4-1.6v-2.4l-7-2.2V3z"/><path d="M4.5 18.5h15"/>',
+    bash: '<path d="M12 3l1.8 5.2L19 7l-3.2 4.3L20 15l-5.3-.4L13 20l-1.8-5.1L6 16.5l2.6-4.6L4 9l5.4-.3z"/>',
+    reload: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4v4.5H15"/>',
+    use: '<path d="M9 11.5V5.2a1.6 1.6 0 0 1 3.2 0V10m0-.8a1.6 1.6 0 0 1 3.2 0v1.6m0-.8a1.6 1.6 0 0 1 3.2 0V15a6 6 0 0 1-6 6h-1.2a5 5 0 0 1-4-2.1l-2.8-4a1.6 1.6 0 0 1 2.5-2l1.9 2.1"/>',
+    throw: '<path d="M4 19c2.5-8 8.5-12.5 15.5-12.5"/><path d="M15.5 3l4 3.5-4 3.5"/><circle cx="5" cy="19" r="1.6" fill="currentColor"/>',
+    swap: '<path d="M6 8h12.5l-3.5-3.5M18 16H5.5L9 19.5"/>',
+    moves: '<circle cx="12" cy="4.5" r="2"/><path d="M12 7.5v6l-3.5 7M12 13.5l3.5 7M7.5 10.5h9"/>',
+  };
+  const ico = (k: string): string => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICO[k] ?? ""}</svg>`;
+  $("xr-use").innerHTML = ico("use") + "<b>E</b>";
+  $("xr-use").dataset["l"] = "Use"; $("xr-throw").dataset["l"] = "Throw"; $("xr-swap").dataset["l"] = "Swap"; $("xr-kick").dataset["l"] = "Kick";
+  $("xr-throw").innerHTML = ico("throw");
+  $("xr-swap").innerHTML = ico("swap");
+  $("xr-kick").innerHTML = ico("kick");
+  $("xr-fist").innerHTML = ico("fist") + '<em class="xr-ammo"></em>';
+  root.querySelector<HTMLElement>(".xr-pmore")?.insertAdjacentHTML("afterbegin", ico("moves"));
   // ---- zoom (owner: "allow user to zoom in and out too", "while playing zombie mode and the other modes"): the wheel,
   // + and - (or = and _), a pinch, or the buttons; ZOOM.min to ZOOM.max, kept for next time
   const ZOOM = { min: 0.55, max: 1.8, key: "ow.xr.zoom" };
@@ -1399,7 +1420,53 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // (pointerdown, as the other touch buttons: a tap's click can be swallowed on a phone)
   $("xr-use").addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); use(); });
   $("xr-prompt").addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); use(); });   // (the prompt itself: tap it)
-  $("xr-fist").addEventListener("pointerdown", (e) => { e.preventDefault(); punch(); });
+  // The fire button is an aim stick (owner: "improve the ui so it's easier to play"): a tap fires at the nearest zombie,
+  // guard or rival in range (else the way you face); a drag aims, shown as a line from you, and letting go fires.
+  let aimTouch: { id: number; x0: number; y0: number; moved: boolean } | null = null;
+  const fistEl = $("xr-fist");
+  const AIM_K = 3.2, AIM_DEAD = 14;
+  function nearestTarget(): [number, number] | null {
+    const reach = gunOut ? GUN.range : Math.max(weapon.reach, KICK.reach) + 0.6;
+    let best: [number, number] | null = null, bd = Infinity;
+    for (const z of zs) {
+      if (z.state === "dead") continue;
+      const d = Math.hypot(z.x - me.x, z.y - me.y);
+      if (d < bd && d <= reach) { bd = d; best = [z.x, z.y]; }
+    }
+    for (const pr of foes()) {
+      const d = Math.hypot(pr.x - me.x, pr.y - me.y);
+      if (d < bd && d <= reach) { bd = d; best = [pr.x, pr.y]; }
+    }
+    return best;
+  }
+  function fireAt(screen: [number, number] | null): void {
+    const keep = mouseS;
+    mouseS = screen;
+    try { punch(); } finally { mouseS = keep && aimTouch ? keep : null; pointerRow = undefined; }
+  }
+  fistEl.addEventListener("pointerdown", (e) => {
+    e.preventDefault(); e.stopPropagation();
+    fistEl.setPointerCapture(e.pointerId);
+    aimTouch = { id: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false };
+  });
+  fistEl.addEventListener("pointermove", (e) => {
+    if (!aimTouch || e.pointerId !== aimTouch.id) return;
+    const dx = e.clientX - aimTouch.x0, dy = e.clientY - aimTouch.y0;
+    if (Math.hypot(dx, dy) < AIM_DEAD) return;
+    aimTouch.moved = true;
+    const r = cv.getBoundingClientRect(), [px, py] = P(me.x, me.y);
+    mouseS = [px - r.left * 0 + dx * AIM_K, py - TW * 0.55 + dy * AIM_K];   // (the aim, from your chest)
+    fistEl.style.transform = `translate(${Math.max(-26, Math.min(26, dx * .35))}px, ${Math.max(-26, Math.min(26, dy * .35))}px)`;
+  });
+  const fistUp = (e: PointerEvent): void => {
+    if (!aimTouch || e.pointerId !== aimTouch.id) return;
+    const t = aimTouch; aimTouch = null; fistEl.style.transform = "";
+    if (t.moved && mouseS) { fireAt(mouseS); mouseS = null; return; }
+    const tgt = nearestTarget();
+    if (tgt) { const [sx, sy] = P(tgt[0], tgt[1]); fireAt([sx, sy - TW * 0.55]); } else fireAt(null);
+  };
+  fistEl.addEventListener("pointerup", fistUp);
+  fistEl.addEventListener("pointercancel", (e) => { if (aimTouch && e.pointerId === aimTouch.id) { aimTouch = null; fistEl.style.transform = ""; mouseS = null; } });
   // touch: the kick (with the pistol out, the gun butt) and the swap between the two weapons (G on a keyboard)
   $("xr-kick").addEventListener("pointerdown", (e) => {
     e.preventDefault();
@@ -2592,11 +2659,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (aux.getAttribute("aria-label") !== auxLabel) {
       aux.setAttribute("aria-label", auxLabel);
       aux.title = auxLabel;
-      aux.textContent = reloadKey ? "↻" : gunOut ? "💥" : "🦶";
+      aux.innerHTML = ico(reloadKey ? "reload" : gunOut ? "bash" : "kick"); aux.dataset["l"] = reloadKey ? "Reload" : gunOut ? "Bash" : "Kick";
     }
     if (html !== waveHtml) {
       waveHtml = html; $("xr-wave").innerHTML = html;
-      $("xr-fist").textContent = gunOut ? "🔫" : weapon.id === "fists" ? "👊" : weapon.icon;
+      $("xr-fist").innerHTML = ico(gunOut ? "gun" : weapon.id === "fists" ? "fist" : "melee") + `<em class="xr-ammo">${gunOut ? `${mag}<i>/${ammo}</i>` : ""}</em>`;
       ($("xr-swap") as HTMLElement).hidden = !(live() ? (srv!.holding?.() || srv!.second?.()) : hasGun);
     }
   }
@@ -5468,6 +5535,40 @@ body:has(.xr) :is(#vitals, #hotbar .hb-slots, #hotbar .hb-hands) {
   body:has(.xr) #vitals .bar { height: 3px !important; }
   body:has(.xr) #hotbar { background: rgba(13, 15, 18, .55) !important; }
   .xr .xr-test { top: 196px !important; }
+}
+/* touch controls, the look (owner: "improve the ui"): see-through glass rounds with a fine light ring and line icons;
+   the fire button bigger, with its ammo; a slim stick; the hotbar slots floating over the scene */
+@media (pointer: coarse) {
+  .xr :is(.xr-use, .xr-fist, .xr-kick, .xr-swap, .xr-throw, .xr-pmore) {
+    display: grid; place-items: center; padding: 0; color: #fff; border: 1.5px solid rgba(255, 255, 255, .3);
+    background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, .16), rgba(12, 16, 24, .42) 70%);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, .32), inset 0 1px 0 rgba(255, 255, 255, .28);
+    transition: transform .08s ease, background .08s ease; -webkit-tap-highlight-color: transparent; }
+  .xr :is(.xr-use, .xr-fist, .xr-kick, .xr-swap, .xr-throw):active, .xr .xr-pmore:active { transform: scale(.92); background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, .3), rgba(12, 16, 24, .5) 70%); }
+  .xr :is(.xr-use, .xr-fist, .xr-kick, .xr-swap, .xr-throw) svg { width: 46%; height: 46%; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .5)); }
+  .xr .xr-fist { border: 2px solid rgba(255, 112, 96, .95); background: radial-gradient(circle at 50% 35%, rgba(255, 120, 100, .38), rgba(120, 20, 14, .45) 72%); }
+  .xr .xr-fist svg { width: 50%; height: 50%; }
+  .xr .xr-ammo { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); font: 800 11px/1 Inter, system-ui, sans-serif; font-style: normal; color: #fff;
+    background: rgba(10, 12, 16, .78); border: 1px solid rgba(255, 255, 255, .2); border-radius: 999px; padding: 3px 7px; white-space: nowrap; }
+  .xr .xr-ammo:empty { display: none; }
+  .xr .xr-ammo i { font-style: normal; opacity: .55; font-weight: 700; }
+  .xr .xr-use { border-color: rgba(255, 214, 122, .95); background: radial-gradient(circle at 50% 35%, rgba(255, 214, 122, .4), rgba(90, 60, 10, .45) 72%); position: absolute; }
+  .xr .xr-use b { position: absolute; right: 4px; top: 3px; font: 800 10px/1 Inter, system-ui, sans-serif; color: #ffe2a0; }
+  .xr .xr-throw { border-color: rgba(120, 190, 255, .85); }
+  .xr :is(.xr-use, .xr-kick, .xr-swap, .xr-throw)[data-l]::after { content: attr(data-l); position: absolute; top: calc(100% + 3px); left: 50%; transform: translateX(-50%);
+    font: 700 9.5px/1 Inter, system-ui, sans-serif; letter-spacing: .02em; color: rgba(255, 255, 255, .85); text-shadow: 0 1px 3px #000; white-space: nowrap; pointer-events: none; }
+  .xr :is(.xr-use, .xr-kick, .xr-swap, .xr-throw) { overflow: visible; }
+  .xr .xr-pmore { justify-self: start; display: inline-flex !important; gap: 6px; align-items: center; width: auto !important; min-height: 34px; padding: 0 12px 0 9px !important; border-radius: 999px !important;
+    font: 700 12px Inter, system-ui, sans-serif !important; }
+  .xr .xr-pmore svg { width: 16px; height: 16px; }
+  .xr .xr-posture button:not(.xr-pmore) { border: 1.5px solid rgba(255, 255, 255, .26); background: rgba(12, 16, 24, .5); border-radius: 12px; font-weight: 700; }
+  .xr .xr-stick { background: radial-gradient(circle, rgba(255, 255, 255, .05) 55%, rgba(255, 255, 255, .12) 70%, transparent 71%); border: 1.5px solid rgba(255, 255, 255, .22); box-shadow: inset 0 0 18px rgba(0, 0, 0, .25); }
+  .xr .xr-stick i { background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, .55), rgba(255, 255, 255, .22)); border: 1.5px solid rgba(255, 255, 255, .5); box-shadow: 0 4px 12px rgba(0, 0, 0, .35); }
+  body:has(.xr) #hotbar { background: transparent !important; border-color: transparent !important; box-shadow: none !important; }
+  body:has(.xr) #hotbar .grid.g .slot, body:has(.xr) #hotbar .hb-hand { background: rgba(12, 16, 24, .42) !important; border: 1px solid rgba(255, 255, 255, .16) !important; border-radius: 10px !important; }
+  body:has(.xr) #hotbar .thing b { text-shadow: 0 1px 3px #000; }
+  .xr .xr-hp div { height: 6px; border-radius: 99px; background: rgba(0, 0, 0, .45); overflow: hidden; } .xr .xr-hp i { border-radius: 99px; }
+  .xr .xr-wave { border-radius: 14px; border: 1px solid rgba(255, 255, 255, .14); box-shadow: 0 6px 18px rgba(0, 0, 0, .3); }
 }
 @media (pointer: coarse) and (max-width: 380px) {
   body:has(.xr) #hotbar .grid.g { grid-template-columns: repeat(var(--cols), 31px) !important; grid-auto-rows: 31px !important; gap: 2px !important; }
