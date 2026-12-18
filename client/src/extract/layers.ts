@@ -6,10 +6,19 @@ export const layers = ["feet","side","rush","legs","fastlegs","rest","stride","d
 export const wrap = (phase: number): number => (phase % 8 + 8) % 8;
 
 // Rows live in screen space. Combat uses an unquantized unit vector on the isometric ground.
-export function pointer(dx: number, dy: number) {
+// fit() locks the player to this screen point. It is invariant to the
+// simulation step, even if the camera matrix still belongs to the last frame.
+export function playerAim(mx:number,my:number,w:number,h:number,tile:number,z:number,previous?:number) {
+  return pointer(mx-w/2,my-h*.56+z*tile*.56,previous);
+}
+export function pointer(dx: number, dy: number, previous?:number) {
   if (Math.hypot(dx,dy) < 4) return null;
   const x = dx + 2*dy, y = -dx + 2*dy, length = Math.hypot(x,y);
-  return { row: dir8(dx,dy)!, vector: [x/length,y/length] as [number,number] };
+  // A four-degree buffer on either side of a sector boundary applies only
+  // to sprite choice. Projectiles still use the precise unit ground vector.
+  const angle=Math.atan2(dx,dy)*4/Math.PI;
+  const keep=previous!==undefined && Math.abs(wrap(angle-previous+4)-4)<.5+4/45;
+  return { row: keep ? previous! : dir8(dx,dy)!, vector: [x/length,y/length] as [number,number] };
 }
 
 export class Gait {
