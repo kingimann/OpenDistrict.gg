@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.19",
+    "date": "2026-12-18",
+    "title": "Square raid zones and a map that follows you",
+    "notes": [
+      "Raid zones are now squares, and in Port Calder only the hand-placed zones show, so there are fewer of them.",
+      "The map follows your character. Zoom with the mouse wheel (or pinch on a phone). Drag the map to look around, and press Locate to jump back.",
+      "The other buttons down the right of the map are gone. Inventory, training, your phone and the rest are in the game menu, the hotbar and on their keys."
+    ]
+  },
+  {
     "version": "1.18",
     "date": "2026-12-18",
     "title": "The frame-rate setting now works on the live site",

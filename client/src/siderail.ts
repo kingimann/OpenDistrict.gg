@@ -17,6 +17,9 @@ const CSS = `
 @media (min-width: 641px) and (pointer: fine) {
   body:has(#panel:not([hidden])) #siderail { right: calc(var(--s4) + min(400px, calc(100vw - 32px)) + 16px); }
 }
+/* only Locate stays (owner, 2026-12-18: "only keep locate in case player decides to move"): the map follows the
+   character and the wheel or a pinch zooms; empire, training, phone and the bag are in the game menu, hotbar and keys */
+#siderail :is(#btn-empire, #btn-train, #btn-phone, #btn-inv, #zoombtns, #btn-home, #btn-legend) { display: none !important; }
 @media (max-width: 640px), (pointer: coarse) { #siderail { right: 10px; bottom: 60px; } }
 body.tabbed #siderail { bottom: 44px; }
 `;

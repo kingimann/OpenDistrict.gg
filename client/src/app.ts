@@ -1981,10 +1981,7 @@ function playMug(ch: StreetChallenge): Promise<{ moves: Array<{ d: string; t: nu
 
 $("btn-zoomin").addEventListener("click", () => map.zoomBy(1));
 $("btn-zoomout").addEventListener("click", () => map.zoomBy(-1));
-$("btn-findme").addEventListener("click", () => {
-  const at = map.characterAt();
-  if (at) map.flyTo(at[0], at[1], Math.max(map.currentZoom, 17));
-});
+$("btn-findme").addEventListener("click", () => map.findMe(Math.max(map.currentZoom, 17)));   // (and follow again)
 $("travel-cancel").addEventListener("click", async () => {
   try {
     applyTravel(await Api.post<TravelState>("/api/travel/cancel"));
@@ -2737,7 +2734,9 @@ window.setInterval(() => {
   const key = `${Math.round(at[0] * 200)},${Math.round(at[1] * 200)},${Math.floor(Date.now() / 86400000)}`;
   if (key === zonesKey) return;
   zonesKey = key;
-  const zs = [...zonesNear(at[0], at[1]), ...cityRaidZones()];
+  // (in the made-up city only the zones placed in the editor; the daily random ones are for the real-world map. Owner,
+  // 2026-12-18: "places fewer raids also allow me to place raids")
+  const zs = isCity() ? cityRaidZones() : [...zonesNear(at[0], at[1]), ...cityRaidZones()];
   map.setRaidZones(zs);
   // count who is raiding the four nearest (each a presence room the raid tracks itself in: zc-<zone>, watched here)
   const near = zs.map((z) => ({ z, d: metresTo(at, [z.lon, z.lat]) })).sort((a, b) => a.d - b.d).slice(0, 4).map((q) => q.z);
@@ -2753,7 +2752,10 @@ window.setInterval(() => {
 function zoneActs(): void {
   const z = zoneOpen;
   if (!z) return;
-  const at = map.characterAt(), d = at ? metresTo(at, [z.lon, z.lat]) : null, inside = d !== null && d <= z.radius;
+  // (square zones: inside when within `radius` metres of the centre on both axes; the distance is to the nearest side)
+  const at = map.characterAt();
+  const ex = at ? metresTo([at[0], z.lat], [z.lon, z.lat]) : 0, ey = at ? metresTo([z.lon, at[1]], [z.lon, z.lat]) : 0;
+  const d = at ? Math.max(ex, ey) : null, inside = d !== null && d <= z.radius;
   const hrs = Math.max(1, Math.round((z.ends - Date.now()) / 3600000));
   $("pc-hours").textContent = `${RARITY[z.rarity].label} raid · danger ${"★".repeat(z.danger)}${"☆".repeat(3 - z.danger)} · gone in ${hrs} h`;
   $("pc-hours").className = "";

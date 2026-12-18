@@ -599,7 +599,7 @@ export class CityEditor {
       parts.push(`<h4>New place</h4><label>Kind <select id="ce-placekind">${this.options(opts, this.placeKind, label)}</select></label>
         <label>Name <input id="ce-name" maxlength="60" placeholder="${this.placeKind === "raid" ? "needed" : "(made up for you)"}"></label>
         ${this.placeKind === "raid" ? `<label>Rarity <select id="ce-rarity">${this.options(["common", "uncommon", "rare", "legendary"], "common")}</select></label>
-        <label>Size (m) <input id="ce-radius" type="number" min="120" max="600" value="260"></label><label>Danger <input id="ce-danger" type="number" min="1" max="3" value="1"></label>` : ""}
+        <label>Half-width (m) <input id="ce-radius" type="number" min="120" max="600" value="260"></label><label>Danger <input id="ce-danger" type="number" min="1" max="3" value="1"></label>` : ""}
         <p class="ce-hint">${this.placeKind === "raid" || this.placeKind === "spawn" ? "Tap where it goes." : "Tap the building it goes in."}</p>`);
     } else if (this.tool === "district") {
       parts.push(`<h4>Districts</h4><p class="ce-hint">Tap a district to rename or remove it, or give a name and tap the corners of a new one.</p>
