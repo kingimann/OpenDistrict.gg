@@ -12,6 +12,7 @@ import { raidServer } from "./raidserver.js";
 import { joinRoom, roomConfigFrom } from "./joinroom.js";
 import { mockRaidServer } from "./mockserver.js";
 import { ServerNet, gameServerUrl } from "./servernet.js";
+import { chatServerUrl, mountChat } from "../chat.js";
 import { matchmakerUrl } from "./matchmaking.js";
 import { chosenInAddress, showLobby } from "./zombielobby.js";
 
@@ -73,6 +74,9 @@ async function main(): Promise<void> {
   const lobby = (): void => { location.href = new URL("zombies.html", document.baseURI).href; };
   const x = openExtraction(document.body, { look, name, onClose: () => { gs?.close(); back(); }, onLobby: () => { gs?.close(); lobby(); }, mode: "waves", sandbox, server, room: mp.room, roomSeed: mp.seed, party: mp.party, map, gameserver: gs });
   await x.ready;
+  // chat (client/src/chat.ts): the match's own channel when the game server runs it (only its players hear it), and
+  // Party, Global and DMs; Enter opens it, and no key typed in it reaches the game
+  if (gsUrl && Api.signedIn()) mountChat({ place: "match", primary: gs?.welcome ? { ch: `match:${gs.welcome.match}`, label: "Match" } : null, server: chatServerUrl({ gameserver: gsUrl }), enterKey: true });
   step("Here they come", 100);
   const el = document.getElementById("bd-loading");
   if (el) { el.classList.add("gone"); setTimeout(() => el.remove(), 600); }

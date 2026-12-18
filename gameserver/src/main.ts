@@ -1,7 +1,8 @@
 // OpenDistrict's game server: live matches where the server has the final word (owner, 2026-12-18). Deno, no
 // dependencies. HTTP: GET /health (the platform's check), GET /lobby (the matches running), GET /ws (the WebSocket
-// players play through; protocol: client/src/sim/protocol.ts), GET /mm (matchmaking: queue.ts) and GET /mm/stats
-// (the lobbies' counts). Run: deno task start (gameserver/deno.json).
+// players play through; protocol: client/src/sim/protocol.ts), GET /mm (matchmaking: queue.ts), GET /mm/stats
+// (the lobbies' counts) and GET /chat (live chat, judged by the database: chat.ts). Run: deno task start
+// (gameserver/deno.json).
 //
 // Environment:
 //   PORT                 listen port (default 8080)
@@ -17,6 +18,7 @@ import { Api } from "./api.ts";
 import { Lobby } from "./lobby.ts";
 import { Matchmaker } from "./queue.ts";
 import { settleFight } from "./fight.ts";
+import { ApiChat, Chat, DevChat } from "./chat.ts";
 
 const env = (k: string, d = ""): string => Deno.env.get(k) ?? d;
 const dev = env("GAMESERVER_DEV") === "1";
@@ -28,6 +30,11 @@ const lobby = new Lobby({ api: dev ? null : api, dev, log: (m) => console.log(ne
 lobby.start();
 const mm = new Matchmaker({ api: dev ? null : api, dev, log: (m) => console.log(new Date().toISOString(), m) });
 mm.start();
+// live chat: its own sockets; it only reads the lobby, to know who is in a match
+const chat = new Chat({ backend: dev ? new DevChat() : new ApiChat(api), log: (m) => console.log(new Date().toISOString(), m),
+  matchHas: (id, pid) => { const m = lobby.matches.get(id); return !!m && !m.ended && m.players.has(pid); } });
+chat.start();
+setInterval(() => chat.prune((id) => lobby.matches.has(id)), 60000);
 
 const cors = { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" };
 Deno.serve({ port: Number(env("PORT", "8080")), hostname: env("HOST", "0.0.0.0"), onListen: ({ hostname, port }) => console.log(`game server on ${hostname}:${port}${dev ? " (dev: no API)" : ""}`) }, (req) => {
@@ -50,12 +57,13 @@ Deno.serve({ port: Number(env("PORT", "8080")), hostname: env("HOST", "0.0.0.0")
     let playing = 0, raiding = 0; for (const m of lobby.matches.values()) { if (m.isRaid) raiding += m.players.size; else playing += m.players.size; }
     return Response.json({ waves: { playing, ...mm.stats().waves }, extract: { playing: raiding, ...mm.stats().extract } }, { headers: cors });
   }
-  if (url.pathname === "/ws" || url.pathname === "/mm") {
+  if (url.pathname === "/chat/stats") return Response.json(chat.stats(), { headers: cors });
+  if (url.pathname === "/ws" || url.pathname === "/mm" || url.pathname === "/chat") {
     if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") return new Response("a WebSocket", { status: 426 });
     const origin = req.headers.get("origin") ?? "";
     if (origins.length && !origins.includes(origin)) return new Response("not from here", { status: 403 });
     const { socket, response } = Deno.upgradeWebSocket(req, { idleTimeout: 20 });
-    if (url.pathname === "/mm") mm.connect(socket); else lobby.connect(socket);
+    if (url.pathname === "/mm") mm.connect(socket); else if (url.pathname === "/chat") chat.connect(socket); else lobby.connect(socket);
     return response;
   }
   return new Response("OpenDistrict game server", { headers: cors });

@@ -3,7 +3,7 @@
 // messages generated from the OkayScript server.
 import { stageHTML, startStage } from "./loadstage.js";
 import { Room, roomsAvailable, guestId } from "./room.js";
-import { zonesNear, metresTo, RARITY, type RaidZone } from "./raidzones.js";
+import { zonesNear, metresTo, insideZone, RARITY, type RaidZone } from "./raidzones.js";
 import * as Api from "./api.js";
 import * as Email from "./emailauth.js";
 import { GameMap } from "./map.js";
@@ -21,13 +21,16 @@ import { initSound, soundButtons, play as playSound } from "./sound.js";
 import { openWalk, walkOpen, closeWalk, SCENE_MODES, type WalkHooks } from "./walkgame.js";
 import { previewPerson } from "./person3d.js";
 import { inPlay, LOCKED_LINE } from "./playarea.js";
+import { loadWorld, isCity, currentWorld, cityRaidZones, showHit, editorFlag, staffPerms } from "./cityworld.js";
+import { CityEditor } from "./cityeditor.js";
 import { showLevelUp, showRoadmap, unlockedBetween, type Unlock } from "./levelup.js";
 import type { MapPlace } from "./map.js";
 import { findRoute, estimate, durationText, distanceText, metersBetween } from "./travel.js";
 import { errandText, runErrand } from "./errands.js";
 import { initPhone } from "./phone.js";
 import { initSocial, partyIds } from "./social.js";
-import { initMapLive } from "./maplive.js";
+import { EMOTES, emote, initMapLive, showSaid } from "./maplive.js";
+import { chatServerUrl, mountChat, setChatVisible } from "./chat.js";
 import { setRoomConfig } from "./room.js";
 import { setSafe, watchUpdates } from "./netupdate.js";
 import { initGuard, guardSignedIn, setAdmin, showSuspended } from "./guard.js";
@@ -37,7 +40,7 @@ import { initTraining } from "./training.js";
 import { initEmpire } from "./empire.js";
 import { initSideRail } from "./siderail.js";
 import { initTabBar } from "./tabbar.js";
-import { hostRoot, onPick, select as selectMenu } from "./gamemenu.js";
+import { hostRoot, onPick, select as selectMenu, closeMenu } from "./gamemenu.js";
 import { myWardrobeLook } from "./npclooks.js";
 import type {
   ActionReply, Credentials, GameEvent, Inspection, PlaceOffer, PropertyBills, StartCity, TravelMode, TravelState, TileLoaded, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
@@ -110,8 +113,10 @@ function hideSplash(): void {
   window.setTimeout(hideSplash, 15000);   // never in the way for long
 }
 const map = new GameMap($<HTMLCanvasElement>("map"));
+// the owner's map editor (cityeditor.ts, server migration 107): its button shows only to staff who may edit the city
+const cityEditor = new CityEditor(map);
 // ?routes=1 (watching how people move): the map is reachable from the browser's console and the browser tests
-if (new URLSearchParams(location.search).get("routes") === "1") (window as unknown as { openwarMap: GameMap }).openwarMap = map;
+if (["routes", "maptest"].some((k) => new URLSearchParams(location.search).get(k) === "1")) (window as unknown as { openwarMap: GameMap }).openwarMap = map;   // (browser tests)
 // Live events: Supabase Realtime when the page is configured for it (config.json, written when OpenWar is deployed on
 // Supabase), else the native server's SSE stream.
 let live: LiveEvents | RealtimeEvents = new LiveEvents();
@@ -238,11 +243,17 @@ function showPlayer(p: Player | null): void {
   if (p) void inventory.peek();
   else inventory.hide();
   setAdmin(!!p && p.isAdmin);   // the anti-cheat review page (071)
+  // the map editor: /api/me's staff.perms (the roles system), and the server's own answer for this player
+  const mePerms = p ? (p as unknown as { staff?: { perms?: string[] } }).staff?.perms ?? [] : [];
+  cityEditor.allowFromMe(mePerms);
+  if (p && isCity()) void staffPerms().then((perms) => cityEditor.allowFromMe([...mePerms, ...perms]));   // (the editor is for the city only)
+  if (p && isCity()) void editorFlag().then((ok) => cityEditor.allowFromWorld(ok)); else cityEditor.allowFromWorld(false);
   if (p) guardSignedIn(p.id);
   // staff roles (104): the player's own role, mute and warnings; the badge list for everyone
   if (p && p.id !== staffFor) { staffFor = p.id; void refreshMyStatus(toast); }
   else if (!p) { staffFor = 0; void refreshMyStatus(); }
   $("stats").hidden = !p;
+  setChatVisible(!!p);   // (chat.ts: in the game, not on the sign-in screen)
   $("btn-inv").hidden = !p;
   $("btn-signin").hidden = !!p;
   $("btn-save").hidden = !p || !p.guest;
@@ -774,23 +785,28 @@ function since(iso: string | null): string {
   return isNaN(d.getTime()) ? "" : d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
-// The building's outline as a small drawing (from the map's own data; empty when its tile is not loaded).
-function outlineSvg(id: number): string {
+// The building's outline as a small drawing (from the map's own data; empty when its tile is not loaded): the footprint
+// filled in its kind's colour (CATEGORY_COLOUR), a plot dashed, with the number of floors in a corner.
+function outlineSvg(id: number, category = "", floors = 0): string {
+  const col = CATEGORY_COLOUR[category] ?? "#d4a843";
+  const tag = floors > 1 ? `<text x="66" y="68" text-anchor="end">${floors > 99 ? "99+" : floors}F</text>` : "";
   const rings = map.footprint(id);
-  if (!rings || rings.length === 0) return `<svg class="outline none" viewBox="0 0 72 72"><path d="M22 52V24l14-6 14 6v28Z"/></svg>`;
+  if (!rings || rings.length === 0) return `<svg class="outline none" viewBox="0 0 72 72" data-cat="${esc(category)}" data-floors="${floors}"><path d="M22 52V24l14-6 14 6v28Z"/></svg>`;
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const r of rings) for (let i = 0; i + 1 < r.length; i += 2) {
     minX = Math.min(minX, r[i]!); maxX = Math.max(maxX, r[i]!);
     minY = Math.min(minY, r[i + 1]!); maxY = Math.max(maxY, r[i + 1]!);
   }
-  const size = Math.max(maxX - minX, maxY - minY) || 1, k = 52 / size;
-  const ox = 36 - ((minX + maxX) / 2) * k, oy = 36 - ((minY + maxY) / 2) * k;
+  const size = Math.max(maxX - minX, maxY - minY) || 1, k = 48 / size;
+  const ox = 36 - ((minX + maxX) / 2) * k, oy = 34 - ((minY + maxY) / 2) * k;
   const d = rings.map((r) => {
     let out = "";
     for (let i = 0; i + 1 < r.length; i += 2) out += (i === 0 ? "M" : "L") + (r[i]! * k + ox).toFixed(1) + " " + (r[i + 1]! * k + oy).toFixed(1);
     return out + "Z";
   }).join("");
-  return `<svg class="outline" viewBox="0 0 72 72"><path fill-rule="evenodd" d="${d}"/></svg>`;
+  const land = category === "land";
+  return `<svg class="outline${land ? " land" : ""}" viewBox="0 0 72 72" style="--cat:${col}">
+    ${land ? "" : `<path class="shade" fill-rule="evenodd" transform="translate(2.5 3)" d="${d}"/>`}<path class="shape" fill-rule="evenodd" d="${d}"/>${tag}</svg>`;
 }
 
 function meter(label: string, value: string, fraction: number, tone = ""): string {
@@ -798,80 +814,144 @@ function meter(label: string, value: string, fraction: number, tone = ""): strin
   return `<div class="meter"><span>${esc(label)}</span><b>${value}</b><div class="bar"><i class="${tone}" style="width:${pct.toFixed(0)}%"></i></div></div>`;
 }
 
+// The property card (owner, 2026-12-18: "can you improve the UI for when you click on properties"). A compact top:
+// the drawing, the name, address and kind, a status chip, the price (or the rent) with the net per hour, ONE main
+// button whose words say what can really be done ("Buy $X", "Rent $Y/h", "Reach level 4 to buy", "Create an account
+// to buy") with the reason under it when it cannot, and the small secondary buttons side by side (view inside, walk
+// here, inspect). The rest in three tabs, the last one chosen remembered: Overview (what is here for you, a look up
+// close), Money (earnings, payback, an owner's bills) and Building (kind, floors, size, upgrades, condition...).
 // Real building and business names are not shown (owner, 2026-12-12): the title is the address or the kind of building.
+type PropTab = "overview" | "money" | "building";
+let propTab: PropTab = (["overview", "money", "building"] as const).find((t) => t === localStorage.getItem("ow.prop.tab")) ?? "overview";
+
+// The colour of a kind of building on the card's drawing (fictional: the footprint, filled; never a photo).
+const CATEGORY_COLOUR: Record<string, string> = {
+  house: "#d4a843", apartment: "#e2b960", retail: "#4fb3a9", restaurant: "#e07a5f", office: "#6c9be0", hotel: "#9b7fd1",
+  nightclub: "#c75fa8", casino: "#e05a5a", complex: "#5fa8e0", warehouse: "#8a8f99", factory: "#b08458", vacant: "#8f9a62", land: "#e0c070",
+};
+
 function propertyHtml(p: Property): string {
   const addr = address(p);
   // a business's name is made up (or chosen by its owner), never the real one (migration 023); homes go by address
   const title = p.name || addr || p.categoryLabel;
-  const sub = [p.categoryLabel, p.name ? addr : "", p.code].filter(Boolean).join(" · ");
-  const nameable = p.mine && p.category !== "house" && p.category !== "vacant";
-  const badge = p.mine ? `<span class="badge mine">${icon("check")}Yours</span>`
-    : p.owner ? `<span class="badge taken">Owned by ${esc(p.owner.username)}</span>`
-    : `<span class="badge free">For sale</span>`;
+  const sub = [title === p.categoryLabel ? "" : p.categoryLabel, p.name ? addr : "", p.code].filter(Boolean).join(" · ");
+  const land = p.category === "land";
+  const nameable = p.mine && p.category !== "house" && p.category !== "vacant" && !land;
+  // what is on the market (server migration 110): for sale at its price, for rent only, or not available
+  const mk = shownMarket && shownMarket.id === p.id ? shownMarket : null;
+  const market = p.owner ? null : mk?.market ?? "sale";
+  const price = mk?.price ?? p.value;
+  const rent = mk?.rent ?? null;
   const net = p.incomePerHour - p.expensesPerHour;
-  let actions = "";
-  if (!me) {
-    actions = `<div class="actions"><button class="gold big" data-act="signin">Play to buy this</button></div>`;
+  const chip = p.mine ? `<span class="badge mine">${icon("check")}Yours</span>`
+    : p.owner ? `<span class="badge taken">Owned by ${esc(p.owner.username)}</span>`
+    : market === "rent" ? `<span class="badge rent">For rent</span>`
+    : market === "none" ? `<span class="badge none">Not available</span>`
+    : `<span class="badge free">${land ? "Land for sale" : "For sale"}</span>`;
+  // the big figure: what it costs a player now (the price, or the rent), else what it is worth
+  const fig = market === "sale" ? ["Price", money(price)] : market === "rent" && rent ? ["Rent", `${money(rent.perHour)}<small>/h</small>`] : ["Value", money(p.value)];
+
+  // the one main action, and why it cannot be done yet
+  let main = "", why = "";
+  const btn = (act: string, label: string, off = false): string => `<button class="gold big" data-act="${act}"${off ? " disabled" : ""}>${label}</button>`;
+  if (p.mine && land) {
+    why = `${icon("building")}Empty land: build on it by opening a business here from your Empire (a salvage yard, a chop shop or a still).`;
   } else if (p.mine) {
-    actions = `<div class="actions">` + (p.upgradeCost != null
-      ? `<button class="gold" data-act="upgrade" ${spendable(me) < p.upgradeCost ? "disabled" : ""}>Upgrade · ${money(p.upgradeCost)}</button>` : "")
-      + `<button class="gold" data-act="home">${icon("eye")}Go inside</button>`
-      + (nameable ? `<button class="ghost" data-act="rename">${icon("edit")}Name it</button>` : "")
-      + `<button class="danger" data-act="sell">Sell</button></div>`;
-  } else if (!p.owner && me.guest) {
-    actions = `<div class="actions"><button class="gold big" data-act="claim">Create an account to buy</button></div>
-      <p class="lock">${icon("lock")}Guests can look around but not buy. Your progress is kept.</p>`;
-  } else if (!p.owner) {
-    const locked = me.level < p.minLevel;
-    const poor = spendable(me) < p.value;
-    actions = `<div class="actions"><button class="gold big" data-act="buy" ${locked || poor ? "disabled" : ""}>Buy · ${money(p.value)}</button></div>`
-      + (locked ? `<p class="lock">${icon("lock")}Unlocks at level ${p.minLevel}. You are level ${me.level}.</p>`
-        : poor ? `<p class="lock">${icon("lock")}You need ${money(p.value - spendable(me))} more.</p>` : "");
+    main = btn("home", `${icon("eye")}Go inside`);
+  } else if (p.owner) {
+    // someone else's: nothing to buy
+  } else if (market === "none") {
+    why = `${icon("lock")}Not available: it is not for sale or for rent.`;
+  } else if (market === "rent") {
+    const lvl = rent?.minLevel ?? 0;
+    if (!rent) why = `${icon("lock")}For rent only, but there is no flat free here.`;
+    else if (!me) main = btn("signin", `Play to rent · ${money(rent.perHour)}/h`);
+    else if (me.level < lvl) { main = btn("rent", `Reach level ${lvl} to rent`, true); why = `${icon("lock")}A ${esc(rent.label.toLowerCase())} flat unlocks at level ${lvl}. You are level ${me.level}.`; }
+    else { main = btn("rent", `Rent · ${money(rent.perHour)}/h`); why = `${icon("home")}For rent only: it cannot be bought.`; }
+  } else if (!me) {
+    main = btn("signin", "Play to buy this");
+  } else if (me.guest) {
+    main = btn("claim", "Create an account to buy");
+    why = `${icon("lock")}Guests can look around but not buy. Your progress is kept.`;
+  } else if (me.level < p.minLevel) {
+    main = btn("buy", `Reach level ${p.minLevel} to buy`, true);
+    why = `${icon("lock")}${esc(p.categoryLabel)}s unlock at level ${p.minLevel}. You are level ${me.level}.`;
+  } else if (spendable(me) < price) {
+    main = btn("buy", `Buy · ${money(price)}`, true);
+    why = `${icon("lock")}You need ${money(price - spendable(me))} more.`;
+  } else {
+    main = btn("buy", `Buy · ${money(price)}`);
   }
-  // a look inside (server 080): a viewing before buying, or someone's home as they keep it
-  if (me && !p.mine) actions += `<div class="actions"><button class="ghost" data-act="home">${icon("eye")}${p.owner ? "Look inside" : "View inside"}</button></div>`;
+
+  // the small buttons: a look inside (server 080: a viewing, or someone's home as they keep it), walking, inspecting;
+  // an owner's management (upgrade, name, sell)
+  const small: string[] = [];
+  if (me && !p.mine && !land) small.push(`<button class="ghost" data-act="home">${icon("eye")}${p.owner ? "Look inside" : "View inside"}</button>`);
+  const tr = travelBits(p);
+  small.push(...tr.buttons);
+  const manage: string[] = [];
+  if (p.mine) {
+    if (p.upgradeCost != null && !land) manage.push(`<button class="gold" data-act="upgrade" ${spendable(me!) < p.upgradeCost ? "disabled" : ""}>Upgrade · ${money(p.upgradeCost)}</button>`);
+    if (nameable) manage.push(`<button class="ghost" data-act="rename">${icon("edit")}Name it</button>`);
+    manage.push(`<button class="danger" data-act="sell">Sell</button>`);
+  }
   const owner = p.owner
     ? row("Owner", esc(p.owner.username) + (p.acquiredAt ? `<br><small class="muted">since ${esc(since(p.acquiredAt))}</small>` : ""))
     : "";
   const floors = p.levels || 1;
-  return `<div class="prop-head">${outlineSvg(p.id)}<div>
+  const tab = (t: PropTab, label: string): string => `<button type="button" role="tab" data-act="tab" data-tab="${t}" aria-selected="${propTab === t}" class="${propTab === t ? "on" : ""}">${label}</button>`;
+  const pane = (t: PropTab, html: string): string => `<div class="pc-pane" role="tabpanel" data-pane="${t}"${propTab === t ? "" : " hidden"}>${html}</div>`;
+  return `<div class="prop-head">${outlineSvg(p.id, p.category, land ? 0 : floors)}<div>
       <h2>${esc(title)}</h2>
       <p class="sub">${esc(sub)}</p>
-      ${badge}</div></div>
+      <div class="chips">${chip}${!p.owner && market === "sale" && !me?.guest && me && me.level < p.minLevel ? `<span class="badge lvl">${icon("lock")}Level ${p.minLevel}</span>` : ""}</div></div></div>
     <div class="price">
-      <div><small>Value</small><b>${money(p.value)}</b></div>
-      <div class="net"><small>Net / hour</small><b class="${net >= 0 ? "pos" : "neg"}">${money(net)}</b></div>
+      <div><small>${fig[0]}</small><b>${fig[1]}</b></div>
+      ${market === "rent" && rent ? `<div class="net"><small>Flat</small><b>${esc(rent.label)}</b></div>`
+        : land && !p.mine ? `<div class="net"><small>Land</small><b>${num(p.areaM2)} m²</b></div>`
+        : `<div class="net"><small>Net / hour</small><b class="${net >= 0 ? "pos" : "neg"}">${money(net)}</b></div>`}
     </div>
-    ${actions}
-    ${travelSection(p)}
-    <div id="offers"></div>
-    <div id="bills"></div>
-    <div id="inspection"></div>
-    <h3>Earnings</h3>
-    <dl class="kv">
+    ${main ? `<div class="actions pc-main">${main}</div>` : ""}
+    ${why ? `<p class="lock">${why}</p>` : ""}
+    ${manage.length ? `<div class="actions pc-small">${manage.join("")}</div>` : ""}
+    ${tr.line}
+    ${small.length ? `<div class="actions pc-small">${small.join("")}</div>` : ""}
+    <div class="pc-tabs" role="tablist">${tab("overview", "Overview")}${tab("money", "Money")}${tab("building", "Building")}</div>
+    ${pane("overview", `<div id="offers"><p class="muted pc-empty">Nothing here for you right now.</p></div><div id="inspection"></div>`)}
+    ${pane("money", `<dl class="kv">
       ${row("Income / hour", `<span class="pos">${money(p.incomePerHour)}</span>`)}
       ${row("Expenses / hour", `<span class="neg">${money(p.expensesPerHour)}</span>`)}
-      ${row("Pays for itself in", hoursText(net > 0 ? p.value / net : 0))}
+      ${row("Net / hour", `<b class="${net >= 0 ? "pos" : "neg"}">${money(net)}</b>`)}
+      ${row("Pays for itself in", hoursText(net > 0 ? price / net : 0))}
+      ${row("Worth", money(p.value))}
       ${p.lastPrice != null ? row("Last sold for", money(p.lastPrice)) : ""}
       ${owner}
-    </dl>
-    <h3>Building</h3>
-    <dl class="kv">
+    </dl><div id="bills"></div>`)}
+    ${pane("building", `<dl class="kv">
       ${row("Type", esc(p.categoryLabel))}
-      ${row("Floors", floors)}
-      ${row("Footprint", num(p.areaM2) + " m²")}
-      ${row("Floor area", num(p.areaM2 * floors) + " m²")}
+      ${land ? row("Land", num(p.areaM2) + " m²") : row("Floors", floors) + row("Footprint", num(p.areaM2) + " m²") + row("Floor area", num(p.areaM2 * floors) + " m²")}
       ${addr ? row("Address", esc(addr)) : ""}
+      ${row("Required level", p.minLevel)}
     </dl>
-    <h3>Upgrades and upkeep</h3>
-    ${meter("Upgrade level", `${p.upgradeLevel} / ${p.maxUpgrade}`, p.maxUpgrade ? p.upgradeLevel / p.maxUpgrade : 0)}
-    ${meter("Condition", `${p.condition}%`, p.condition / 100, p.condition >= 70 ? "good" : p.condition < 35 ? "bad" : "")}
+    ${land ? "" : meter("Upgrade level", `${p.upgradeLevel} / ${p.maxUpgrade}`, p.maxUpgrade ? p.upgradeLevel / p.maxUpgrade : 0)}
+    ${land ? "" : meter("Condition", `${p.condition}%`, p.condition / 100, p.condition >= 70 ? "good" : p.condition < 35 ? "bad" : "")}
     <dl class="kv">
       ${row("Security", p.security)}
       ${row("Storage", num(Number(p.storage)))}
-      ${row("Required level", p.minLevel)}
-    </dl>
-    <p class="src">Building shape and address: © OpenStreetMap contributors, ODbL</p>`;
+    </dl>`)}
+    ${isCity() ? "" : `<p class="src">Building shape and address: © OpenStreetMap contributors, ODbL</p>`}`;
+}
+
+// A tab of the property card: shown, and remembered for the next card.
+function showPropTab(t: PropTab): void {
+  propTab = t;
+  localStorage.setItem("ow.prop.tab", t);
+  for (const b of $("panel-body").querySelectorAll<HTMLElement>(".pc-tabs [data-tab]")) {
+    const on = b.dataset.tab === t;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-selected", String(on));
+  }
+  for (const el of $("panel-body").querySelectorAll<HTMLElement>(".pc-pane")) el.hidden = el.dataset.pane !== t;
 }
 
 // The outline needs the building's map tile; when the panel opened first (from search), draw it once the tile is in.
@@ -879,7 +959,8 @@ function fillOutlineLater(id: number, tries = 0): void {
   const box = $("panel-body").querySelector(".outline.none");
   if (!box || openProperty !== id || tries > 20) return;
   if (map.footprint(id)) {
-    box.outerHTML = outlineSvg(id);
+    const el = box as SVGElement;
+    box.outerHTML = outlineSvg(id, el.dataset.cat ?? "", Number(el.dataset.floors) || 0);
     return;
   }
   window.setTimeout(() => fillOutlineLater(id, tries + 1), 500);
@@ -898,9 +979,10 @@ async function showProperty(id: number): Promise<void> {
   map.select(id);
   if (!already) openPanel(skeleton);
   try {
-    const p = await Api.get<Property>(`/api/properties/${id}`);
+    const [p, mk] = await Promise.all([Api.get<Property>(`/api/properties/${id}`), getMarket(id)]);
     if (openProperty !== id) return;
     shownProperty = p;
+    shownMarket = mk;
     openPanel(propertyHtml(p));
     void loadOffers(id);
     if (p.mine) void loadBills(id);
@@ -918,6 +1000,10 @@ $("panel-body").addEventListener("click", async (e) => {
     const act = b.dataset.act;
     if (act === "signin") {
       openAuth(false);
+      return;
+    }
+    if (act === "tab") {
+      showPropTab((b.dataset.tab as PropTab) ?? "overview");
       return;
     }
     if (act === "walk") {
@@ -1020,6 +1106,13 @@ map.onSelect((id) => {
 let travel: TravelState | null = null;
 let myWhere: { loc: [number, number] | null; route: number[] | null; depart: number; arrive: number } = { loc: null, route: null, depart: 0, arrive: 0 };
 let shownProperty: Property | null = null;
+// The shown property's market (server migration 110, GET /api/places/city/market/<id>): for sale (at its price), for
+// rent only (a flat in it, by the hour) or not available; a land plot. An older server has no answer: the card is as
+// before (for sale at its value).
+interface Market { id: number; market: "sale" | "rent" | "none"; land: boolean; free: boolean; price: number | null;
+  rent: { tier: string; label: string; perHour: number; minLevel?: number } | null }
+let shownMarket: Market | null = null;
+const getMarket = (id: number): Promise<Market | null> => Api.get<Market>(`/api/places/city/market/${id}`).catch(() => null);
 let modes: TravelMode[] | null = null;
 let arrivalTimer = 0;
 let sheet: { dest: { lon: number; lat: number; property?: number; label: string }; points: number[]; meters: number;
@@ -1144,22 +1237,21 @@ function tickTravel(): void {
 }
 window.setInterval(tickTravel, 250);
 
-// The travel part of the property card: where you are relative to it.
-function travelSection(p: Property): string {
-  if (!me || !travel) return "";
-  if (!travel.loc) return `<p class="lock">${icon("map")}Choose where you start: tap any street on the map.</p>`;
-  if (travel.trip) return `<p class="lock">${icon("walk")}You are on your way to ${esc(travel.trip.toLabel)}.</p>`;
+// The travel part of the property card: where you are relative to it (a line), and the small buttons it gives.
+function travelBits(p: Property): { line: string; buttons: string[] } {
+  if (!me || !travel) return { line: "", buttons: [] };
+  if (!travel.loc) return { line: `<p class="lock">${icon("map")}Choose where you start: tap any street on the map.</p>`, buttons: [] };
+  if (travel.trip) return { line: `<p class="lock">${icon("walk")}You are on your way to ${esc(travel.trip.toLabel)}.</p>`, buttons: [] };
   // The server decides who is there (distance to the building's outline); this is only a guess from its centre.
   const d = metersBetween([travel.loc[0]!, travel.loc[1]!], [p.lon, p.lat]);
   const close = d <= PRESENCE_M + Math.sqrt(p.areaM2) / 2;
   // inside it (or at its walls): where a walk to it ends (server 068)
   const at = map.walkInPoint(travel.loc[0]!, travel.loc[1]!, p.id, 10);
   if (d <= 25 || (at && at[0] === travel.loc[0] && at[1] === travel.loc[1])) {
-    return `<p class="here">${icon("check")}You are here.</p>
-      <div class="actions"><button class="ghost" data-act="inspect">${icon("eye")} Inspect in person</button></div>`;
+    return { line: `<p class="here">${icon("check")}You are here.</p>`, buttons: [`<button class="ghost" data-act="inspect">${icon("eye")}Inspect</button>`] };
   }
-  return `<div class="actions"><button class="ghost" data-act="walk">${icon("walk")} Walk here · ${distanceText(d)}</button>
-    ${close ? `<button class="ghost" data-act="inspect">${icon("eye")} Inspect</button>` : ""}</div>`;
+  return { line: "", buttons: [`<button class="ghost" data-act="walk">${icon("walk")}Walk · ${distanceText(d)}</button>`,
+    ...(close ? [`<button class="ghost" data-act="inspect">${icon("eye")}Inspect</button>`] : [])] };
 }
 
 async function getModes(): Promise<TravelMode[]> {
@@ -1299,7 +1391,8 @@ async function inspect(b: HTMLButtonElement): Promise<void> {
     const box = document.getElementById("inspection");
     if (box) box.innerHTML = `<h3>Up close</h3><ul class="notes">${i.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>
       <dl class="kv">${row("Upkeep / hour", money(i.upkeepPerHour))}${row("Security", i.security)}${row("Storage", num(i.storage))}</dl>`;
-    b.closest(".actions")?.remove();
+    b.remove();
+    showPropTab("overview");   // (what was seen is in the Overview tab)
   } catch (err) {
     toast(message(err), true);
     b.disabled = false;
@@ -1972,10 +2065,7 @@ function playMug(ch: StreetChallenge): Promise<{ moves: Array<{ d: string; t: nu
 
 $("btn-zoomin").addEventListener("click", () => map.zoomBy(1));
 $("btn-zoomout").addEventListener("click", () => map.zoomBy(-1));
-$("btn-findme").addEventListener("click", () => {
-  const at = map.characterAt();
-  if (at) map.flyTo(at[0], at[1], Math.max(map.currentZoom, 17));
-});
+$("btn-findme").addEventListener("click", () => map.findMe(Math.max(map.currentZoom, 17)));   // (and follow again)
 $("travel-cancel").addEventListener("click", async () => {
   try {
     applyTravel(await Api.post<TravelState>("/api/travel/cancel"));
@@ -2101,6 +2191,9 @@ async function openStart(): Promise<void> {
     $("startpick").hidden = false;   // no city loaded: the older "tap a street" start
     return;
   }
+  // the made-up city (or a single city): no choice to make, start there at once (owner, 2026-12-18: "remove what city
+  // they want. since its a custom map now")
+  if (isCity() || cities.length === 1) { await startIn(cities[0]!.id); return; }
   const best = guessCity(cities);
   $("start-suggest").innerHTML = best ? `<div class="sugg">${icon("map")}<div><b>${esc(best.name)}</b><small>Suggested: it looks like you are near here</small></div>
     <button class="gold small" data-city="${best.id}">Start here</button></div>` : "";
@@ -2167,7 +2260,7 @@ async function loadOffers(id: number): Promise<void> {
       html += `<div class="offer">${icon("work")}<div><b>${esc(j.label)}</b><small>${money(j.pay)} · ${j.seconds} s · +${j.xp} XP</small></div>
         ${j.blocked ? `<small>${esc(j.blocked)}</small>` : `<button class="gold small" data-act="job">Work</button>`}</div>`;
     }
-    box.innerHTML = html ? `<h3>Here for you</h3>${html}` : "";
+    box.innerHTML = html ? `<h3>Here for you</h3>${html}` : `<p class="muted pc-empty">Nothing here for you right now.</p>`;
   } catch {
     // the card works without offers
   }
@@ -2218,9 +2311,18 @@ $("menu-fullscreen").hidden = !fullscreenSupported();
 document.addEventListener("fullscreenchange", () => {
   $("menu-fullscreen").querySelector("span")!.textContent = document.fullscreenElement ? "Exit full screen" : "Full screen";
 });
+// ☰ opens the game menu (owner, 2026-12-18: "i want this menu removed too", the old dropdown). Its items (profile,
+// transactions, leaderboard, what's new, full screen, sign out) moved to the game menu's Settings, which asks for them
+// with an "od-menu" event; the dropdown stays in the page, hidden, so its handlers below do the work.
 $("btn-menu").addEventListener("click", (e) => {
   e.stopPropagation();
-  $("menu").hidden = !$("menu").hidden;
+  selectMenu("overview");
+});
+window.addEventListener("od-menu", (e) => {
+  const view = (e as CustomEvent<string>).detail;
+  closeMenu();
+  if (view === "legend") { $("btn-legend").click(); return; }   // (the map key: its button left the map with the side rail)
+  document.querySelector<HTMLButtonElement>(`#menu button[data-view="${view}"]`)?.click();
 });
 document.addEventListener("click", (e) => {
   if (!$("menu").contains(e.target as Node)) $("menu").hidden = true;
@@ -2334,6 +2436,7 @@ interface NominatimPlace {
 }
 async function searchWorld(): Promise<void> {
   const q = searchInput.value.trim();
+  if (isCity()) return;   // (the made-up city has nothing out in the real world to find)
   if (q.length < 2 || performance.now() - lastWorldSearch < 1100) return;
   lastWorldSearch = performance.now();
   const box = $("search-results");
@@ -2358,9 +2461,9 @@ async function runSearch(): Promise<void> {
   }
   const seq = ++searchSeq;
   try {
-    const list = await Api.get<SearchHit[]>(`/api/search?q=${encodeURIComponent(q)}`);
+    const list = (await Api.get<SearchHit[]>(`/api/search?q=${encodeURIComponent(q)}`)).filter((r) => showHit(r.lon, r.lat));
     if (seq !== searchSeq) return;
-    box.innerHTML = list.length === 0 ? `<li class="muted">No matches: press Enter to search every place in the world</li>` : list.map((r) =>
+    box.innerHTML = list.length === 0 ? (isCity() ? `<li class="muted">Nothing by that name here</li>` : `<li class="muted">No matches: press Enter to search every place in the world</li>`) : list.map((r) =>
       `<li data-kind="${esc(r.kind)}" data-id="${r.id}" data-lon="${r.lon}" data-lat="${r.lat}"><small>${esc(r.kind)}</small> ${esc(r.label)}${inPlay(r.lon, r.lat) ? "" : ' <small class="locked">🔒 locked</small>'}</li>`).join("");
     box.hidden = false;
   } catch (e) {
@@ -2444,6 +2547,7 @@ let mapLoader = "";
 let loaderCalls = 0;   // calls in flight from this page (at most 2)
 let loaderGap = 0;
 async function pokeLoader(): Promise<void> {
+  if (isCity()) return;   // (the made-up city is all there already: nothing to load, migration 106)
   if (!mapLoader || loaderCalls >= Math.min(2, map.waitingTiles()) || document.hidden || performance.now() < loaderGap) return;
   loaderCalls++;
   try {
@@ -2487,7 +2591,7 @@ map.onView((v) => {
     streamingSince = 0;
     window.clearTimeout(streamingTimer);
     hint.classList.remove("loading");
-    hint.textContent = v.zoom < 11 ? "Search a city, or zoom in anywhere" : "Zoom in to see buildings";
+    hint.textContent = v.zoom < 11 && !isCity() ? "Search a city, or zoom in anywhere" : "Zoom in to see buildings";
     hint.hidden = v.buildingsShown;
   }
 });
@@ -2496,6 +2600,8 @@ function onGameEvent(ev: GameEvent): void {
   if (ev.kind === "map.tile") {
     const t = ev.payload as TileLoaded;
     map.worldTileLoaded(t.z, t.x, t.y);
+  } else if (ev.kind === "map.source") {
+    location.reload();   // the map was switched (real world or the made-up city): start again on the other one
   } else if (ev.kind === "property.owner") {
     const change = ev.payload as OwnerChange;
     map.setOwner(change.id, change.owner);
@@ -2542,13 +2648,16 @@ interface PageConfig {
   supabase?: { url: string; key: string }; // the project (map blocks, email sign-in) when the API is the Edge Function
   mapLoader?: string;        // the map loader (Edge Function openwar-map): called while parts of the map are still coming
   realtime?: RealtimeConfig; // Supabase Realtime; absent: the native server's SSE stream
+  gameserver?: string;       // the game server (wss://...): matches, matchmaking and live chat
 }
 
 async function start(): Promise<void> {
+  let gameCfg: PageConfig = {};
   try {
     const res = await fetch("config.json");
     if (res.ok) {
       const cfg = (await res.json()) as PageConfig;
+      gameCfg = cfg;
       if (cfg.api) Api.setBase(cfg.api);
       if (cfg.mapLoader) mapLoader = cfg.mapLoader;
       if (cfg.supabase) {
@@ -2569,10 +2678,18 @@ async function start(): Promise<void> {
   } catch {
     // no config: everything from this site
   }
+  // chat (client/src/chat.ts, over the game server's /chat; every line judged by the server): Local (players near you on
+  // the map, with a bubble over them), Party, Global and your friends' DMs; Enter opens it, the map's emotes are in it
+  mountChat({ place: "map", primary: { ch: "local", label: "Local" }, server: chatServerUrl(gameCfg), enterKey: true, toast,
+    emotes: { list: EMOTES, send: emote }, onLine: (l) => { if (l.ch === "local" && l.from) showSaid(l.from.id, l.body, !!l.mine); } });
   void loadPlaceKinds();
   map.start();
   splash(45, "Finding your city…");
-  try {
+  await loadWorld(map);
+  const city = currentWorld().city;
+  if (isCity() && city) {
+    map.fitBox(...city.bbox);
+  } else try {
     const regions = await Api.get<Region[]>("/api/regions");
     const home = regions.find((r) => r.properties > 0) ?? regions[0];
     if (home) {
@@ -2720,7 +2837,9 @@ window.setInterval(() => {
   const key = `${Math.round(at[0] * 200)},${Math.round(at[1] * 200)},${Math.floor(Date.now() / 86400000)}`;
   if (key === zonesKey) return;
   zonesKey = key;
-  const zs = zonesNear(at[0], at[1]);
+  // (in the made-up city only the zones placed in the editor; the daily random ones are for the real-world map. Owner,
+  // 2026-12-18: "places fewer raids also allow me to place raids")
+  const zs = isCity() ? cityRaidZones() : [...zonesNear(at[0], at[1]), ...cityRaidZones()];
   map.setRaidZones(zs);
   // count who is raiding the four nearest (each a presence room the raid tracks itself in: zc-<zone>, watched here)
   const near = zs.map((z) => ({ z, d: metresTo(at, [z.lon, z.lat]) })).sort((a, b) => a.d - b.d).slice(0, 4).map((q) => q.z);
@@ -2736,7 +2855,10 @@ window.setInterval(() => {
 function zoneActs(): void {
   const z = zoneOpen;
   if (!z) return;
-  const at = map.characterAt(), d = at ? metresTo(at, [z.lon, z.lat]) : null, inside = d !== null && d <= z.radius;
+  // (square zones: inside when within `radius` metres of the centre on both axes; the distance is to the nearest side)
+  const at = map.characterAt();
+  const ex = at ? metresTo([at[0], z.lat], [z.lon, z.lat]) : 0, ey = at ? metresTo([z.lon, at[1]], [z.lon, z.lat]) : 0;
+  const d = at ? Math.max(ex, ey) : null, inside = !!at && insideZone(z, at);   // (a city zone: its block exactly)
   const hrs = Math.max(1, Math.round((z.ends - Date.now()) / 3600000));
   $("pc-hours").textContent = `${RARITY[z.rarity].label} raid · danger ${"★".repeat(z.danger)}${"☆".repeat(3 - z.danger)} · gone in ${hrs} h`;
   $("pc-hours").className = "";

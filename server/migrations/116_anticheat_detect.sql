@@ -685,14 +685,14 @@ $$;
 
 -- ---- staff: freezing earnings -------------------------------------------------------------------------------------
 
-ALTER FUNCTION staff_act(bigint, jsonb) RENAME TO staff_act_104;
+ALTER FUNCTION staff_act(bigint, jsonb) RENAME TO staff_act_pre116;
 CREATE FUNCTION staff_act(player bigint, args jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 DECLARE act text := lower(coalesce(args->>'action', '')); pl players; why text; mins double precision; sid bigint;
         until_ timestamptz; n integer; line text;
 BEGIN
     IF act NOT IN ('freeze', 'unfreeze') THEN
-        RETURN staff_act_104(player, args);
+        RETURN staff_act_pre116(player, args);
     END IF;
     IF player = 0 THEN
         PERFORM api_fail(401, 'sign in first');
@@ -852,8 +852,9 @@ BEGIN
     RETURN r;
 END $$;
 
--- 104's /api/ac/* router, with what the page and the game server send, and live-room identity (108).
-ALTER FUNCTION ac_request(bigint, text, text, jsonb) RENAME TO ac_request_104;
+-- The /api/ac/* router as 109 left it (104's, with /api/ac/chat/*), with what the page and the game server send, and
+-- live-room identity (108).
+ALTER FUNCTION ac_request(bigint, text, text, jsonb) RENAME TO ac_request_pre116;
 CREATE FUNCTION ac_request(player bigint, method text, path text, body jsonb) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -868,7 +869,7 @@ BEGIN
             RETURN ac_presence_check(body);
         WHEN '/api/ac/device' THEN RETURN ac_device(coalesce(player, 0), body);
         WHEN '/api/ac/gs_signals' THEN RETURN ac_gs_signals(body);
-        ELSE RETURN ac_request_104(player, method, path, body);
+        ELSE RETURN ac_request_pre116(player, method, path, body);
     END CASE;
 END $$;
 

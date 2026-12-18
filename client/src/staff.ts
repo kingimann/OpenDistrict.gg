@@ -4,8 +4,9 @@
 //     again every `ttl` seconds, for the small Owner / Admin / Mod badges next to names wherever names show. A badge
 //     is drawn from that list only, never from what a player says about themselves: Realtime presence is self-reported,
 //     so a name on the map gets a badge only when its id AND its name match a staff member on the server's list;
-//   * hides chat from muted players on the map (Realtime chat never reaches the server, so it cannot be stopped there:
-//     every page hides it, and a muted page does not send it);
+//   * knows who is muted now (isMuted). The map's chat used to go over Realtime, where only the pages could hide a
+//     muted player; it now goes through the game server and the database's judge (chat.ts, migration 109), which
+//     refuses a muted player's line before anyone gets it;
 //   * reads the signed-in player's own status (/api/ac/staff/status): their role, a mute in force ("You are muted for
 //     N minutes"), warnings they have not seen yet;
 //   * shows a banned player why they were signed out: "You are banned until ... Reason: ...". A ban signs the player
