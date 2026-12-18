@@ -228,6 +228,27 @@ button.icon { padding: 8px; width: 40px; height: 40px; display: inline-flex; ali
 #hotbar .thing svg { width: 60%; height: 60%; fill: none; stroke: var(--text); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 #hotbar .thing b { position: absolute; right: 4px; bottom: 2px; font-size: 11px; color: var(--gold-hi); }
 #hotbar .thing.lifted { opacity: 0.3; }
+/* the weapon slots beside the hotbar (inventory.ts handsHtml): Primary and Secondary, the one in hand lit; on a narrow
+   screen they wrap above the slots at the right, clear of the vitals at the bottom left */
+#hotbar .hb-row { display: flex; flex-wrap: wrap-reverse; justify-content: center; align-items: flex-end; gap: 6px 8px;
+  max-width: calc(100vw - 2 * (14px + 168px + 14px)); }
+#hotbar .hb-hands { position: relative; display: flex; gap: 4px; margin-left: auto; padding-left: 12px; border-left: 1px solid var(--line); }
+#hotbar .hb-hands:empty { display: none; }
+#hotbar .hb-hand { position: relative; width: 66px; height: 48px; padding: 0; border-radius: var(--r1, 6px); border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06); color: var(--text); cursor: pointer; display: grid; place-items: center; overflow: hidden; font: inherit; }
+#hotbar .hb-hand:hover { border-color: rgba(255, 255, 255, 0.3); }
+#hotbar .hb-hand.on { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold) inset; background: rgba(79, 209, 197, 0.14); }
+#hotbar .hb-hand .hi { display: grid; place-items: center; width: 100%; height: 34px; margin-top: -8px; pointer-events: none; }
+#hotbar .hb-hand .hi img { max-width: 52px; max-height: 32px; object-fit: contain; }
+#hotbar .hb-hand .hi svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; opacity: 0.7; }
+#hotbar .hb-hand em { position: absolute; left: 3px; right: 3px; bottom: 2px; font: 600 9.5px/1.1 var(--sans, system-ui); font-style: normal; text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); pointer-events: none; }
+#hotbar .hb-hand.empty em { color: var(--muted); }
+#hotbar .hb-hand u { position: absolute; left: 5px; top: 2px; font-size: 9px; text-decoration: none; color: var(--faint); pointer-events: none; }
+#hotbar .hb-hand .am { position: absolute; right: 3px; top: 1px; font: 700 9px var(--mono, monospace); font-style: normal; color: var(--gold-hi); pointer-events: none; }
+#hotbar .hb-hand em s { text-decoration: none; color: var(--gold-hi); }
+#hotbar .hb-key { position: absolute; left: -2px; top: 50%; transform: translateY(-50%); min-width: 16px; padding: 1px 3px; border-radius: 4px;
+  background: #ffd27a; color: #17130a; font: 800 10px system-ui; text-align: center; pointer-events: none; }
 /* health, food, water and energy: a panel of their own at the bottom left, apart from the hotbar */
 #vitals { position: fixed; left: 14px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 75;   /* (owner: "bottom left", in every mode: above the full-screen scenes) */
   display: flex; flex-direction: column; gap: 8px; width: 168px;
@@ -706,6 +727,13 @@ body:has(#travelbar:not([hidden])) #toasts { bottom: 116px; }
   #vitals .hb-vital { font-size: 11px; } #vitals .hb-vital b { display: none; }
   #hotbar .slot { width: 42px; height: 42px; }
   #hotbar .grid.g { grid-template-columns: repeat(var(--cols), 42px); grid-auto-rows: 42px; }
+  #hotbar .hb-row { max-width: none; width: 100%; }
+  #hotbar .hb-hands { padding: 4px; border-radius: var(--r2); background: rgba(13, 15, 18, 0.88); border: 1px solid var(--line); }
+  #hotbar .hb-hand { width: 44px; height: 42px; }
+  #hotbar .hb-hand em { display: none; }
+  #hotbar .hb-hand .hi { margin-top: 0; height: 100%; } #hotbar .hb-hand .hi img { max-width: 38px; max-height: 30px; }
+  #hotbar .hb-hand .am { top: auto; bottom: 1px; right: 2px; font-size: 8px; }
+  #hotbar .hb-key { left: 50%; top: -7px; transform: translateX(-50%); z-index: 1; }
   body:has(#hotbar:not([hidden])) #toasts { bottom: calc(140px + env(safe-area-inset-bottom, 0px)); right: 62px; }   /* clear of the buttons */
   body:has(#hotbar:not([hidden])) #travelbar, body:has(#hotbar:not([hidden])) #zoom-hint { bottom: calc(140px + env(safe-area-inset-bottom, 0px)); }
   body:has(#hotbar:not([hidden])) #talk, body:has(#hotbar:not([hidden])) #placecard,

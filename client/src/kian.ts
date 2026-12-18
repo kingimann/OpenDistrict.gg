@@ -262,7 +262,7 @@ export async function setWear(s: Sprites, w: Wear | null): Promise<void> {
   const k = wearKey(w!);
   if (k === s.wearK) return;
   const body = s.body ?? "male";
-  const names = [...Object.keys(s.clips ?? {}), "walk", "stand"].filter((n) => !(s.masks && n in s.masks));
+  const names = [...Object.keys(s.clips ?? {}), "walk", "stand"].filter((n) => !(s.masks && n in s.masks) && !n.endsWith("mask"));   // (a mask sheet has no wear of its own)
   const got = await Promise.all(names.map((n) => picture(`${body}-${n}-wear`).catch(() => null)));
   s.masks ??= {};
   names.forEach((n, i) => { if (got[i]) s.masks![n] = got[i]!; });
