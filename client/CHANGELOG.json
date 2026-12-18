@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.04",
+    "date": "2026-12-18",
+    "title": "A minimal phone HUD",
+    "notes": [
+      "On phones the game takes up most of the screen again.",
+      "Crouch, Prone, Dive and Jump fold into one Moves button.",
+      "E only appears when there is something to use, and Throw only when the picked item can be thrown.",
+      "The vitals are four thin bars under the radar, the wave card is smaller, the radar is smaller, and the top bar is slimmer."
+    ]
+  },
+  {
     "version": "1.03",
     "date": "2026-12-18",
     "title": "A clearer phone layout in zombies and extraction",
