@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.93",
+    "date": "2026-12-18",
+    "title": "Smoother animations",
+    "notes": [
+      "Animations now blend between their drawings, so walking, running, aiming and every other move look smoother on any screen.",
+      "After a throw, or after putting a weapon away or taking it out, your character eases back into holding the weapon instead of snapping."
+    ]
+  },
+  {
     "version": "0.92",
     "date": "2026-12-18",
     "title": "Getting up stays your character",
