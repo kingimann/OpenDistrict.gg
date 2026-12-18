@@ -44,6 +44,8 @@ import { drawMovingKick } from "./kickPose.js";
 import { ACTIONS, keyLabel, keyName, keyOf, reserved, resetKeys, setKey, translate, type Action } from "../controls.js";
 import type { Room as LiveRoom } from "../room.js";
 import { Track, netBadge } from "../net.js";
+import type { ServerNet, Snapshot } from "./servernet.js";
+import { F as PF, type PlayerRow } from "../sim/protocol.js";
 import { N, RAID_S, EXTRACT_S, REVEAL_S, BAG_SLOTS, CARRY_KG, MAX_KG, WALK, R, REACH, Z, ME_HP, PUNCH, KICK, STASH_KINDS, RARITY, POOL, kgText, loadFactor, rng, RS, CITY, artId, artSize, stashArt, surfaceAt, BLUEPRINTS, blueprintOf, PX0, placeSeed, hasSecret, D_TIER, dTier, districtSeed, SCENE, roomsNow, ROAD_A, inRoad, inWalk, MAP_NAMES, DP, FARM_SPOTS, FARM_CARS, FARM_OUT, waterCell, FARM_DRY, farmWater, farmTrack, farmSurface, farmGround, SPOTS, CAR_SPOTS, ROOMS, rectDist, roomAt, SPOT_KIND, placeSpots, allSpots, ROAD_EW, inYard, inLot, shadeCol, groundAt, buildYard, ARENA, inArena, buildArena, buildPlace, D_BUILD, buildDistrict, layFarm, SPRINT, PY0, ROAD_B, ROAD_NS, RAIL_Y, MAP, PLACE, DISTRICT, setScene, setCarPicker } from "../sim/world.js";
 import type { Blueprint, Decor, DistrictRef, Door, Item, Kind, MapId, Obj, PlaceRef, Rarity, Room, Spot, Stash, StashKind, Zone } from "../sim/world.js";
 export { loadFactor, MAP_NAMES } from "../sim/world.js";
@@ -88,6 +90,7 @@ export interface RaidStart { raid: number; seed: number; left: number; stashes: 
 export interface XpGain { xp?: number; xpTotal?: number; level?: number; levelTitle?: string; levelUp?: boolean; xpFloor?: number; xpNext?: number; unlocked?: Unlock[] }
 export interface RaidEnd extends XpGain { state: string; finds: RaidFind[]; line: string }
 export interface RaidServer {
+  refresh?(): void;   // read the inventory again (after the game server used something up)
   start(): Promise<RaidStart>;
   open(inv?: number): Promise<void>;       // a stash beside your inventory; nothing: your inventory alone
   close(): void;
@@ -119,6 +122,9 @@ export interface RaidServer {
 export interface ExtractHooks { look: KianLook; name: string; onClose(): void; onDone?(result: { extracted: boolean; loot: Item[] }): void; server?: RaidServer | null; mode?: "raid" | "waves" | "duel"; sandbox?: boolean;
   // multiplayer (owner: "improve the multiplayer"): the live room this scene shares (room.ts), the yard's shared seed, your party
   room?: LiveRoom | null; roomSeed?: string; party?: number;
+  // the game server (servernet.ts): when set, it runs the match and has the final word (movement, zombies, hits, kills,
+  // waves, cash); this page predicts its own player, draws what the server says and sends only inputs
+  gameserver?: ServerNet | null;
   map?: MapId;   // which map (the yard unless "farm")
   place?: PlaceRef;   // exploring a place on the city map (its inside: MAP "place")
   district?: DistrictRef;   // raiding a neighbourhood (a raid zone on the city map: MAP "district")
@@ -142,7 +148,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // in a room, everyone builds the same yard (the room's seed); alone, a new one each time
   setScene(hooks.district ? "district" : hooks.place ? "place" : hooks.map === "farm" ? "farm" : hooks.map === "arena" && hooks.mode === "waves" ? "arena" : "yard", hooks.place, hooks.district);
   const seedOf = (t: string): number => { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return Math.abs(h) % 2 ** 31; };
-  const { objs, stashes, zones, spawn, decor, doors } = buildYard(hooks.room ? seedOf(hooks.roomSeed ?? "yard") : Math.floor(Math.random() * 2 ** 31));
+  const { objs, stashes, zones, spawn, decor, doors } = buildYard(hooks.gameserver ? seedOf("gameserver") : hooks.room ? seedOf(hooks.roomSeed ?? "yard") : Math.floor(Math.random() * 2 ** 31));
   // ---- zombie mode (owner, 2026-12-16: "do a zombie mode, where its endless zombie waves, where you can go to shop to buy
   // weapons, items, and build a base. and you earn money by killing zombies"): the same yard, no stashes, rooms or
   // ways out; waves that keep coming, harder each time; cash for each kill (this mode's own, for this game) spent at
@@ -152,6 +158,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // everyone is fair game, a knockout puts you back in after a moment, and the room keeps score
   const duel = hooks.mode === "duel";
   const room = hooks.room ?? null;
+  const gsNet = hooks.gameserver ?? null;   // (the game server runs this match: see "the game server" below)
   const ZZ = { ...Z };
   if (MAP === "place" || MAP === "district") Object.assign(ZZ, { see: 3.5, lose: 7, chase: 2.0, damage: 12 });   // (guards: they notice you close by, and give up sooner)
   if (duel) { zones.length = 0; stashes.length = 0; }
@@ -361,7 +368,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     return generic;
   }
   const act = (clip: string, fps: number, frames = 9): void => {
-    if (jump >= 0 || dive || (ground && !(lowGunReady() && (clip === "pistolfire" || clip === "pistolreload")))) return; meAct = { clip, t0: performance.now() / 1000, fps, frames, row: gunRow(me.row) }; room?.send("a", { c: clip, f: fps, n: frames, r: gunRow(me.row) }); };
+    if (jump >= 0 || dive || (ground && !(lowGunReady() && (clip === "pistolfire" || clip === "pistolreload")))) return; meAct = { clip, t0: performance.now() / 1000, fps, frames, row: gunRow(me.row) }; sendAct({ c: clip, f: fps, n: frames, r: gunRow(me.row) }); };
+  // an animation the others see (the co-op room, or the game server: cosmetic only)
+  function sendAct(p: { c: string; f: number; n: number; r: number }): void { room?.send("a", p); gsNet?.act({ k: "act", c: p.c, f: p.f, n: p.n }); }
   let face = 0;   // the row the punch faces
   const kb = { x: 0, y: 0, t: 0 };   // being shoved: a push that fades over kb.t seconds
   interface Zed extends SimZed { body?: Stash; ip?: Track }   // (sim/zeds.ts; the page adds the body you search and the snapshots it glides along)
@@ -432,6 +441,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       return;
     }
     raidId = r.raid; clock = r.left; pickExit(r.seed);
+    gsNet?.act({ k: "raid", id: r.raid });   // (the run the game server settles into)
     if (r.mode === "waves") { shopGoods = r.shop ?? []; buildPrice = r.builds ?? {}; if (r.cash !== undefined) cash = r.cash; }
     stashes.forEach((st, i) => {
       const q = r.stashes.find((x) => x.n === i + 1);
@@ -541,6 +551,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
           now < reloadUntil || now - lastShot < .3 || now - hurtT < .5 || !$("xr-talk").hidden ||
           (hands.pose && hands.pose.mode !== "carry")) return;
       jump = 0;
+      gsNet?.act({ k: "jump" });
       jumpId++;
       netT = 1.2;
       return;
@@ -559,6 +570,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const factor = srv ? srv.speed() : loadFactor(bagKg()).f;
     dive = { t: 0, ...diveVector(row), path: 0, distance: 2.35 * factor, directed: intent !== null, entry: diveEntry(row) };
     faceDive(row); me.walking = false; me.sprinting = false; low = false;
+    gsNet?.act({ k: "dive", row });
   }
   if (localMovement) {
     const controls = document.createElement("div");
@@ -591,7 +603,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       else if (k === "4" && jump < 0 && !srv) { gunOut = false; play("click"); }
       else if (k === "5" && jump < 0 && hasGun && !srv) { gunOut = true; play("click"); }
       else if ((k === "i" || k === "tab") && !srv) { e.preventDefault(); const el = $("xr-zinv"); if (el.hidden) drawZinv(); else el.hidden = true; }
-      else if (k === "n" && breakT > 0 && !sandbox) { if (guest()) room!.sendReliable("cmd", { t: "ready" }, hostId()); else breakT = 0.01; }
+      else if (k === "n" && breakT > 0 && !sandbox) { if (gsNet) gsNet.act({ k: "ready" }); else if (guest()) room!.sendReliable("cmd", { t: "ready" }, hostId()); else breakT = 0.01; }
       else if (k === "t" && placing) placing.rot = !placing.rot;
       else if (k === "r") reload();
       else if (k === "g" && !e.ctrlKey && !e.altKey && !e.metaKey) toggleWeapon();
@@ -734,7 +746,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // stops (zombies, guards, your figure); a raid on the server keeps its clock (the server's), and says so. With
   // others in the scene it is a menu only: the game goes on.
   let menuOpen = false, paused = false;
-  const solo = (): boolean => !duel && [...peers.values()].filter((q) => fresh(q)).length === 0;
+  const solo = (): boolean => !gsNet && !duel && [...peers.values()].filter((q) => fresh(q)).length === 0;
   const pauseStopsClock = (): boolean => !(srv && raidId && !waves && !(srv as { give?: unknown }).give);
   function drawMenu(): void {
     const snd = soundState(), alone = solo();
@@ -867,7 +879,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (pickLoose()) return;   // (a thrown thing that missed, lying here)
     if (nearNpc() && !searching && !srv?.isOpen()) { talk(); return; }
     const dn = nearDowned();
-    if (dn) { reviving = { id: dn.id, t: 0 }; act("search", 8); play("open"); return; }
+    if (dn) { reviving = { id: dn.id, t: 0 }; act("search", 8); play("open"); gsNet?.act({ k: "revive", id: dn.id }); return; }
     if (waves) {
       if (shopOpen()) { closeShop(); return; }
       if (nearKiosk()) { drawShop(); play("open"); return; }
@@ -875,6 +887,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       if (bd) {
         const need = Math.ceil((bd.max - bd.hp) / 4), pay = Math.min(need, cash);
         if (pay <= 0) { play("no"); flash("No cash to repair it"); return; }
+        if (gsNet) { gsNet.act({ k: "repair", id: bd.id }); play("click"); return; }
         if (live()) { void srv!.repair!(raidId, pay).then((r) => { cash = r.cash; bd.hp = Math.min(bd.max, bd.hp + r.cost * 4); room?.send("bhp", { id: bd.id, hp: bd.hp }); play("coin"); }).catch((e2: unknown) => flash(e2 instanceof Error ? e2.message : String(e2))); return; }
         cash -= pay; bd.hp = Math.min(bd.max, bd.hp + pay * 4); play("coin"); return;
       }
@@ -1039,7 +1052,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       if (!q || !q.down || me.walking || hp <= 0 || Math.hypot(q.x - me.x, q.y - me.y) > 1.6) reviving = null;
       else if ((reviving.t += dt) >= REVIVE_S) { room?.sendReliable("revive", { to: q.id }, q.id); flash(`You picked up ${q.name}`); play("ok"); reviving = null; }
     }
-    if (downedUntil && performance.now() / 1000 >= downedUntil) { downedUntil = 0; if (!over) finish(false, true); }
+    if (downedUntil && !gsNet && performance.now() / 1000 >= downedUntil) { downedUntil = 0; if (!over) finish(false, true); }
     if (guest()) followZeds(dt); else stepZedsHere(dt);
     netTick(dt);
     if (over) return;
@@ -1065,6 +1078,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const r = ground ? (lowGunReady() ? aimRow() : null) ?? (me.walking ? gaitState.travel : me.row) : strike?.row ?? aimRow() ?? dir8(sx, sy); if (r !== null) me.row = r;
       if (ground) crawlCycle = (crawlCycle + Math.hypot((dx - dy) * .5, (dx + dy) * .5) * 454 / (.56 * 1.95) / 128) % 1;
     } else { me.sprinting = false; const ar = dive?.row ?? (ground && !lowGunReady() ? me.row : strike?.row ?? aimRow()); if (ar !== null && performance.now() / 1000 >= rootUntil) me.row = ar; }
+    if (gsNet) gsFrame(dt, sx, sy);
     if (searching) {
       searching.t += dt;
       if (searching.t >= SEARCH_S && waves && !live()) { const st = searching.st; searching = null; zloot(st); }
@@ -1072,7 +1086,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         const st = searching.st; searching = null; searched.add(st); play("click");
         if (npc && st === npc.keysIn && npc.state === 1) { npc.state = 2; flash(`You found ${npc.who}'s keys! Take them back.`); play("ok"); }
         const zb = zs.find((z) => z.body === st);
-        if (zb && srv && !srvStash.has(st)) {
+        if (zb && gsNet && !srvStash.has(st)) gsNet.act({ k: "body", z: zb.id });   // (the game server checks it fell, and that you are by it)
+        else if (zb && srv && !srvStash.has(st)) {
           // a body: the server rolls what was in its pockets, then it opens like any stash
           void srv.body(raidId, zb.id).then((r) => { srvStash.set(st, { inv: r.inv, count: r.count }); if (r.count) void srv?.open(r.inv); else flash("Nothing on this one."); })
             .catch((e: unknown) => flash(e instanceof Error ? e.message : String(e)));
@@ -1180,7 +1195,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const DOWN_S = 25, REVIVE_S = 2.5, REVIVE_HP = 40;
   function hurtMe(nx: number, ny: number, dmg = ZZ.damage, by = ""): void {
     if (hp <= 0 || over) return;
-    if (!god) hp = Math.max(0, hp - dmg);
+    if (!god && !gsNet) hp = Math.max(0, hp - dmg);   // (on a server match the health is the server's: its snapshot)
     kb.x = nx * ZZ.shove; kb.y = ny * ZZ.shove; kb.t = 0.25;
     stopJump();   // (a blow ends the jump)
     hurtT = performance.now() / 1000;
@@ -1191,6 +1206,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (searching) searching = null;
     if (srv?.isOpen()) srv.close();
     if (open) closeLoot();
+    if (gsNet) return;   // (down, dead: the server says)
     if (hp <= 0) {
       deadT = hurtT; killedBy = by;
       // co-op (owner: "keep going"): with a friend up, you go down instead; they can pick you up before the time runs out
@@ -1241,6 +1257,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       room!.sendReliable("hit", { id: z.id, part, dmg, sh: shove, st: stun, kt: kbT, ax: +from[0].toFixed(2), ay: +from[1].toFixed(2) }, hostId());
       return;
     }
+    if (gsNet) return;   // (the game server decides hits: its "hit" events mark them)
     const res = applyHit(z, dmg, shove, stun, kbT, from, by, part, z.hitT, zr);   // (sim/combat.ts)
     if (!res) return;
     if (res.head) {
@@ -1255,6 +1272,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (!pistolAllowed() || now < reloadUntil || mag >= GUN.mag) return;
     if (ammo <= 0) { flash("Out of ammo: buy more at the supply truck"); play("no"); return; }
     reloadUntil = now + GUN.reloadS; act("pistolreload", 9 / GUN.reloadS); play("click"); voices.reload(now);
+    if (gsNet) { gsNet.act({ k: "reload" }); return; }   // (the rounds come from the server: "mag")
     if (live()) {
       const want = Math.min(GUN.mag - mag, ammo);
       void srv!.load!(raidId, want).then((r) => { setTimeout(() => { mag += r.used; ammo = r.ammo; play("click"); }, Math.max(0, reloadUntil * 1000 - performance.now())); }).catch(() => { reloadUntil = 0; });
@@ -1270,6 +1288,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const target = aimVec();
     const [gx, gy] = target ?? facingVec();
     lastShot = now; act("pistolbash", 12); play("click"); rootUntil = now + ROOT.bash; me.walking = false;
+    if (gsNet) { gsNet.act({ k: "bash", gx, gy }); return; }
     const close = zs.filter((z) => z.state !== "dead" && Math.hypot(z.x - me.x, z.y - me.y) < GUN.bashReach + ZZ.r && ((z.x - me.x) * gx + (z.y - me.y) * gy) > 0.2)
       .sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0];
     setTimeout(() => {
@@ -1310,6 +1329,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }
     if (mag <= 0) { reload(); return; }
     mag--; lastShot = now; play("shot");
+    // the game server decides the shot: the aim, and the zombie (and part) the pointer is on as a hint it checks
+    { const on = picked ?? onBody; if (gsNet) gsLastFire = now; gsNet?.act({ k: "fire", gx: +gx.toFixed(4), gy: +gy.toFixed(4), ...(on ? { z: on.id } : {}), ...(on && on === picked && part ? { part } : {}) }); }
     act("pistolfire", 16);
     // the first zombie in line (within the aim help), unless something solid is in the way first
     let { z: best, t: bt } = shotPick(zs, me.x, me.y, [gx, gy], GUN.range, GUN.help, ZZ.r, !!target, [picked ?? null, onBody]);   // (sim/combat.ts)
@@ -1439,7 +1460,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const t = (e.target as HTMLElement).closest<HTMLElement>("[data-t]")?.dataset.t;
     if (!t) return;
     if (sandbox && (t === "overthrow" || t === "toss")) { tryFlight(t); return; }
-    if (guest() && (t === "one" || t === "five" || t === "wave")) { room!.sendReliable("cmd", { t }, hostId()); return; }
+    if (guest() && room && (t === "one" || t === "five" || t === "wave")) { room.sendReliable("cmd", { t }, hostId()); return; }
     if (t === "one") spawnNear(1);
     else if (t === "five") spawnNear(5);
     else if (t === "wave") startWave();
@@ -1490,7 +1511,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (!live() && !(srv?.holding && !waves)) return;
     const p = srv!.holding?.() ?? null, q = srv!.second?.() ?? null;
     if (!p && !q) { flash("Nothing in your hands: put weapons in Primary and Secondary (inventory)"); return; }
-    useSecond = !useSecond; syncHeld(); play("click");
+    useSecond = !useSecond; syncHeld(); play("click"); gsNet?.act({ k: "swap" });
     flash(`${useSecond ? "Secondary" : "Primary"}: ${heldNames[useSecond ? 1 : 0]}${gunOut ? ` (${mag}/${GUN.mag}, ${ammo} spare)` : ""}`);
   }
   srv?.onHeal?.((k) => { if (!waves || hp <= 0) return; const add = k.code === "first_aid" ? ME_HP : Math.max(10, (k.health || 0) * 2 + (k.restore || 0)); hp = Math.min(ME_HP, hp + add); hpShown = -1; if (!srv?.onConsume) act(useClip(k.code, null), 7); floats.push({ x: me.x, y: me.y, text: `+${Math.min(add, ME_HP)}`, col: "#7fe39a", t: performance.now() / 1000 }); });
@@ -1627,6 +1648,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (!b || !placing) return;
     if (!placeOk(b)) { play("no"); flash("Can't build there: clear ground, near you"); return; }
     if (cash < placing.good.price) { placing = null; return; }
+    if (gsNet) {   // (the game server checks the place and settles the price)
+      gsNet.act({ k: "build", kind: placing.good.id as "wood" | "metal" | "spikes", x: +(b.x + b.w / 2).toFixed(2), y: +(b.y + b.d / 2).toFixed(2), rot: placing.rot ? 1 : 0 });
+      if (cash - placing.good.price < placing.good.price) placing = null;
+      return;
+    }
     if (live()) {
       const kind = placing.good.id; b.id = newBuildId(); builds.push(b); room?.sendReliable("bd", { b });
       void srv!.build!(raidId, kind).then((r) => { cash = r.cash; play("coin"); }).catch((e2: unknown) => { builds.splice(builds.indexOf(b), 1); flash(e2 instanceof Error ? e2.message : String(e2)); play("no"); });
@@ -1742,7 +1768,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const url = location.href;
     void navigator.clipboard?.writeText(url).then(() => flash("Invite link copied: send it to a friend"), () => flash(url));
   });
-  $("xr-break").addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-ready]") && breakT > 0) { if (guest()) room!.sendReliable("cmd", { t: "ready" }, hostId()); else breakT = 0.01; play("click"); } });
+  $("xr-break").addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-ready]") && breakT > 0) { if (gsNet) gsNet.act({ k: "ready" }); else if (guest()) room!.sendReliable("cmd", { t: "ready" }, hostId()); else breakT = 0.01; play("click"); } });
   function gameOver(): void {
     over = true; closeShop(); placing = null;
     const b = best(), isBest = wave > b;
@@ -1774,7 +1800,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const GROUND_STAGES = ["lowdown", "prone", "getup"] as const;
   const groundS = (stage: "lowdown" | "prone" | "getup"): number => stage === "lowdown" ? .52 : stage === "getup" ? .56 : 2;   // (how long each stage takes; prone: one breath)
   const peers = new Map<string, Peer>();
-  const myId = room?.me.id ?? "me", myParty = hooks.party ?? 0, myBody = (hooks.look as { body?: number }).body ?? 0;
+  const myId = gsNet?.id || (room?.me.id ?? "me"), myParty = hooks.party ?? 0, myBody = (hooks.look as { body?: number }).body ?? 0;
   const PEER_GONE_S = 6;
   // (while my own connection is coming back, nobody is heard: they are kept longer, the room says when they left)
   const fresh = (pr: Peer): boolean => performance.now() / 1000 - pr.seen < (room && room.state !== "live" && room.members.has(pr.id) ? PEER_GONE_S + 12 : PEER_GONE_S);
@@ -1798,7 +1824,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     for (const c of cands) if (tier(c) === top && (!h || c.id < h)) h = c.id;
     return h;
   }
-  const guest = (): boolean => !!room && room.state !== "closed" && peers.size > 0 && hostId() !== myId;
+  const guest = (): boolean => !!gsNet || !!room && room.state !== "closed" && peers.size > 0 && hostId() !== myId;
   const newBuildId = (): number => 1 + Math.floor(Math.random() * 1e9);
   // the nearest player a zombie can go for (you, or another here who is up)
   function targetOf(z: Zed): { x: number; y: number; id: string; alive: boolean } {
@@ -1954,65 +1980,70 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     room.on("z", (p, from) => {
       if (from !== hostId()) return;
       const t = performance.now() / 1000, seen = new Set<number>(), sent = room.stamp(from, p);
-      for (const row of (p.z as number[][] | undefined) ?? []) {
-        const [id, x100, y100, h, sc, r, mx] = row as [number, number, number, number, number, number, number];
-        const X = x100 / 100, Y = y100 / 100, st = ZSTATE[sc] ?? "chase";
-        let z = zs.find((q) => q.id === id);
-        if (!z) { z = { id, x: X, y: Y, hp: h, max: mx, row: r, walked: 0, state: st, t: st === "dead" ? 1 : 0, cd: 0, dir: [0, 0], kb: { x: 0, y: 0, t: 0 }, hitT: -9, stuckT: 0, lx: X, ly: Y }; zs.push(z); }
-        // The first eight fields keep their old layout for legacy readers.
-        // Relative durations avoid depending on synchronized browser clocks.
-        const mask = (row[7] ?? 0) & 31;
-        const typeId = TYPES[row[8] ?? 0] ?? "walker", spec = PROFILE[typeId];
-        const guard = row[8] === -1 || MAP === "place" || MAP === "district";
-        const first = z.tx === undefined;
-        z.guard = guard; z.typeId = typeId; z.strike = spec.attack;
-        if (st === "windup") {
-          const windup = guard ? ZZ.windup : spec.windup;
-          z.t = row[9] === undefined ? (z.state === st ? z.t : windup) : Math.min(windup, Math.max(0, row[9] / 1000));
-          z.charge = 1 - z.t / windup;
-          if (row[12] !== undefined && row[13] !== undefined) z.dir = [row[12] / 100, row[13] / 100];
-        } else if (st === "dead" && z.state !== st) z.t = 0;
-        else if (st === "stunned") z.t = Math.max(0, (row[9] ?? 0) / 1000);
-        if (row[11] !== undefined && row[11] >= 0) z.shoveT = t - row[11] / 1000;
-        else if (row[11] === undefined && z.state === "windup" && st === "chase") z.shoveT = t;
-        z.state = st;
-        if (h < z.hp && st !== "dead") z.hitT = t;
-        if (first || guard) z.missing = guard ? 0 : mask;
-        else {
-          z.missing = (z.missing ?? 0) & mask;
-          for (const b of [1,2,4,8,16]) if (mask & b) detach(z, b, t);
-        }
-        if (!guard && (mask & 16) && st !== "dead") {
-          z.headless = Math.min(HEADLESS_SECONDS, Math.max(0, (row[10] ?? 0) / 1000));
-          const credit = (p.credits as Record<string, unknown> | undefined)?.[id];
-          z.woundBy = typeof credit === "string" ? credit : from;
-        } else { delete z.headless; delete z.woundBy; }
-        z.hp = h; z.max = mx; z.row = r; z.tx = X; z.ty = Y;
-        if (!z.ip) { z.ip = new Track(0.16, 0.3, 3, 8); z.ip.reset(z.x, z.y, sent - 0.25); }
-        z.ip.push(sent, X, Y);
-        zid = Math.max(zid, id);
-        seen.add(id);
-      }
+      for (const row of (p.z as number[][] | undefined) ?? []) { applyZRow(row, t, sent, p.credits as Record<string, unknown> | undefined, from); seen.add(row[0]!); }
       for (let i = zs.length - 1; i >= 0; i--) if (!seen.has(zs[i]!.id)) zs.splice(i, 1);
-      if (waves) {
-        const w = Number(p.w) || 0, b = Number(p.b) || 0;
+      if (waves) applyWave(Number(p.w) || 0, Number(p.l) || 0, Number(p.b) || 0, Number(p.q) || 0);
+      applyBuilds(p.B as Build[] | undefined, p.bh as number[][] | undefined, t);
+    }, { latest: true });
+  }
+  // a zombie row from whoever runs the zombies (the co-op host's "z", or the game server's snapshot): its place on the
+  // track at `sent` (this page's clock), its state, health, wounds and the strike in progress
+  function applyZRow(row: number[], t: number, sent: number, credits: Record<string, unknown> | undefined, from: string): void {
+      const [id, x100, y100, h, sc, r, mx] = row as [number, number, number, number, number, number, number];
+      const X = x100 / 100, Y = y100 / 100, st = ZSTATE[sc] ?? "chase";
+      let z = zs.find((q) => q.id === id);
+      if (!z) { z = { id, x: X, y: Y, hp: h, max: mx, row: r, walked: 0, state: st, t: st === "dead" ? 1 : 0, cd: 0, dir: [0, 0], kb: { x: 0, y: 0, t: 0 }, hitT: -9, stuckT: 0, lx: X, ly: Y }; zs.push(z); }
+      // The first eight fields keep their old layout for legacy readers.
+      // Relative durations avoid depending on synchronized browser clocks.
+      const mask = (row[7] ?? 0) & 31;
+      const typeId = TYPES[row[8] ?? 0] ?? "walker", spec = PROFILE[typeId];
+      const guard = row[8] === -1 || MAP === "place" || MAP === "district";
+      const first = z.tx === undefined;
+      z.guard = guard; z.typeId = typeId; z.strike = spec.attack;
+      if (st === "windup") {
+        const windup = guard ? ZZ.windup : spec.windup;
+        z.t = row[9] === undefined ? (z.state === st ? z.t : windup) : Math.min(windup, Math.max(0, row[9] / 1000));
+        z.charge = 1 - z.t / windup;
+        if (row[12] !== undefined && row[13] !== undefined) z.dir = [row[12] / 100, row[13] / 100];
+      } else if (st === "dead" && z.state !== st) z.t = 0;
+      else if (st === "stunned") z.t = Math.max(0, (row[9] ?? 0) / 1000);
+      if (row[11] !== undefined && row[11] >= 0) z.shoveT = t - row[11] / 1000;
+      else if (row[11] === undefined && z.state === "windup" && st === "chase") z.shoveT = t;
+      z.state = st;
+      if (h < z.hp && st !== "dead") z.hitT = t;
+      if (first || guard) z.missing = guard ? 0 : mask;
+      else {
+        z.missing = (z.missing ?? 0) & mask;
+        for (const b of [1,2,4,8,16]) if (mask & b) detach(z, b, t);
+      }
+      if (!guard && (mask & 16) && st !== "dead") {
+        z.headless = Math.min(HEADLESS_SECONDS, Math.max(0, (row[10] ?? 0) / 1000));
+        const credit = credits?.[id];
+        z.woundBy = typeof credit === "string" ? credit : from;
+      } else { delete z.headless; delete z.woundBy; }
+      z.hp = h; z.max = mx; z.row = r; z.tx = X; z.ty = Y;
+      if (!z.ip) { z.ip = new Track(0.16, 0.3, 3, 8); z.ip.reset(z.x, z.y, sent - 0.25); }
+      z.ip.push(sent, X, Y);
+      zid = Math.max(zid, id);
+  }
+  function applyWave(w: number, l: number, b: number, q: number): void {
         if (w > wave) {
           wave = w;
           toughenZZ(wave);
-          flash(`Wave ${wave}`); play("no"); banner(`Wave ${wave}`, `${Number(p.l) || 0} zombies are coming`, "start");
+          flash(`Wave ${wave}`); play("no"); banner(`Wave ${wave}`, `${l} zombies are coming`, "start");
         }
         if (breakT <= 0 && b > 0 && wave > 0) { flash(`Wave ${wave} cleared! Shop and loot before the next one`); play("ok"); banner(`Wave ${wave} cleared!`, "shop and loot before the next wave", "clear"); }
-        breakT = b; waveLeft = Number(p.l) || 0; spawnQ = Number(p.q) || 0;
-      }
-      for (const b of (p.B as Build[] | undefined) ?? []) if (!builds.some((q) => q.id === b.id)) builds.push({ ...b, hitT: -9 });
-      const bh = new Map(((p.bh as number[][] | undefined) ?? []).map(([id, h]) => [id!, h!]));
+        breakT = b; waveLeft = l; spawnQ = q;
+  }
+  function applyBuilds(B: Build[] | undefined, bhs: number[][] | undefined, t: number): void {
+      for (const b of B ?? []) if (!builds.some((q) => q.id === b.id)) builds.push({ ...b, hitT: -9 });
+      const bh = new Map((bhs ?? []).map(([id, h]) => [id!, h!]));
       for (let i = builds.length - 1; i >= 0; i--) {
         const b = builds[i]!, h = bh.get(b.id);
-        if (h === undefined) { if (p.B) builds.splice(i, 1); continue; }
+        if (h === undefined) { if (B) builds.splice(i, 1); continue; }
         if (h < b.hp) b.hitT = t;
         b.hp = h;
       }
-    }, { latest: true });
   }
   const ZSTATE: Zed["state"][] = ["wander", "chase", "windup", "stunned", "dead"];
   // a guest's zombies: where the host last said, glided to; the wind-up and the fall play out here
@@ -2037,7 +2068,116 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }
   }
   let netT = 0, zT = 0, fullT = 0, lastSent = "", mpShown = -1, lastHost = "";
+  // ---- the game server (servernet.ts; owner: "I want server to have final say not player"). It runs the match: this
+  // page sends what the player presses (gsFrame, the actions above), predicts its own movement with the same rules
+  // (sim/player.ts) and corrects toward the server's word: the server's place at the newest input it took, with what
+  // this page moved since replayed on top (the difference is folded in over a few frames, or at once when large).
+  // Health, rounds, cash, kills, zombies, waves and barricades are the server's snapshot; hits, kills, wounds and the
+  // run's end are its events.
+  let gsBoostUntil = 0, gsLastFire = -9, gsResolveOver: ((r: RaidEnd) => void) | null = null;
+  const gsOver = new Promise<RaidEnd>((res) => { gsResolveOver = res; });
+  const boostNet = (): boolean => !!gsNet && performance.now() / 1000 < gsBoostUntil;
+  const gsHist: Array<{ s: number; x: number; y: number }> = [];
+  const gsCorr: [number, number] = [0, 0];
+  const gsShift = (dx: number, dy: number): void => { [me.x, me.y] = resolve(me.x + dx, me.y + dy); for (const h of gsHist) { h.x += dx; h.y += dy; } };
+  function gsFrame(dt: number, sx: number, sy: number): void {
+    const sprint = keys.has("shift") || (stick.on && Math.hypot(stick.x, stick.y) > 0.9);
+    const k = Math.min(1, dt * 10), cx = gsCorr[0] * k, cy = gsCorr[1] * k;
+    if (Math.abs(cx) + Math.abs(cy) > 1e-5) { gsShift(cx, cy); gsCorr[0] -= cx; gsCorr[1] -= cy; }
+    const s = gsNet!.input(dt, sx, sy, { ...(sprint ? { sp: 1 as const } : {}), ...(crouch > 0 ? { c: +crouch.toFixed(2) } : {}), ...(ground ? { pr: 1 as const } : {}), r: me.row & 7 });
+    gsHist.push({ s, x: me.x, y: me.y });
+    if (gsHist.length > 300) gsHist.shift();
+  }
+  function gsSnap(s: Snapshot): void {
+    const t = performance.now() / 1000, sent = gsNet!.stamp(s.tk), you = s.you;
+    while (gsHist.length && gsHist[0]!.s < s.ack) gsHist.shift();
+    const rec = gsHist[0]?.s === s.ack ? gsHist[0]! : null;
+    const ex = you.x - (rec ? rec.x + gsCorr[0] : me.x + gsCorr[0]), ey = you.y - (rec ? rec.y + gsCorr[1] : me.y + gsCorr[1]), e = Math.hypot(ex, ey);
+    if (e > 2.5 || (!rec && s.ack === 0)) { gsShift(ex + gsCorr[0], ey + gsCorr[1]); gsCorr[0] = gsCorr[1] = 0; }
+    else if (e > 0.04 && (rec || !gsHist.length)) { gsCorr[0] += ex; gsCorr[1] += ey; }
+    if (you.hp !== Math.round(hp)) { if (you.hp > hp) hpShown = -1; hp = you.hp; hpShown = -1; }
+    downedUntil = you.down > 0 ? t + you.down : 0;
+    if (t - gsLastFire > 0.6 && t >= reloadUntil) mag = you.mag;
+    ammo = you.ammo; if (you.cash !== null) cash = you.cash; kills = you.kills;
+    gsBoostUntil = you.boost > 0 ? t + you.boost : 0;
+    if (!!you.second !== useSecond && live()) { useSecond = !!you.second; syncHeld(); }
+    const listed = new Set<number>();
+    for (const row of s.z) { applyZRow(row, t, sent, undefined, "server"); listed.add(row[0]!); }
+    for (const id of s.gone ?? []) { const i = zs.findIndex((q) => q.id === id); if (i >= 0) zs.splice(i, 1); }
+    if (!s.base) for (let i = zs.length - 1; i >= 0; i--) if (!listed.has(zs[i]!.id)) zs.splice(i, 1);
+    applyWave(s.w[0] ?? 0, s.w[1] ?? 0, s.w[2] ?? 0, s.w[3] ?? 0);
+    applyBuilds(s.B as Build[] | undefined, s.bh, t);
+    const seen = new Set<string>();
+    for (const row of s.p) { gsPeer(row, t, sent); seen.add(row[0]); }
+    for (const id of [...peers.keys()]) if (!seen.has(id)) { const pr = peers.get(id)!; peers.delete(id); flash(`${pr.name} left`); }
+    for (const [id, c, f, n] of s.acts ?? []) { const pr = peers.get(id); if (pr && (!pr.act || pr.act.clip !== c || t - pr.act.t0 > 0.6)) pr.act = { clip: c, t0: t, fps: f, frames: n, row: pr.row }; }
+  }
+  function gsPeer(row: PlayerRow, t: number, sent: number): void {
+    const [id, x100, y100, r, flags, php, name, body, held, c10, dv, jp] = row;
+    const x = x100 / 100, y = y100 / 100, pr = peerOf(id, { x, y, n: name, b: body, p: myParty });
+    pr.seen = t; pr.tx = x; pr.ty = y; pr.ip.push(sent, x, y);
+    pr.row = r & 7; pr.walking = !!(flags & PF.walking); pr.sprinting = !!(flags & PF.sprinting); pr.gun = !!(flags & PF.gun);
+    pr.held = WEAPONS.find((w) => w.id === held)?.id ?? "fists"; pr.name = name;
+    if (php < pr.hp) pr.hurtT = t; pr.hp = php;
+    const down = !!(flags & PF.down); if (down && !pr.down) pr.deadT = t; pr.down = down;
+    const dead = !!(flags & PF.dead); if (dead && !pr.dead) pr.deadT = t; pr.dead = dead;
+    pr.crouch = c10 / 10;
+    if (dv >= 0) { if (pr.diveT0 === undefined) pr.diveT0 = t - dv / 100 * diveDuration; } else if (pr.diveT0 !== undefined && t - pr.diveT0 > diveDuration) pr.diveT0 = undefined;
+    if (jp >= 0 && !down && !dead) { if (!pr.jump || t - pr.jump.at > jumpDuration) pr.jump = { serial: (pr.jump?.serial ?? 0) + 1, at: t - jp / 100 * jumpDuration, gait: 0, travel: pr.row }; }
+    else pr.jump = undefined;
+    pr.prone = flags & PF.prone ? (pr.prone?.stage === "prone" ? pr.prone : { stage: "prone", t0: t, entry: 0 }) : undefined;
+  }
+  function gsNetTick(): void {
+    const t = performance.now() / 1000;
+    for (const pr of [...peers.values()]) {
+      const ox = pr.x, oy = pr.y, at = pr.ip.at(t);
+      pr.x = at.x; pr.y = at.y; pr.walked += Math.hypot(pr.x - ox, pr.y - oy);
+      if (pr.act && t - pr.act.t0 > pr.act.frames / pr.act.fps) pr.act = null;
+    }
+    const n = peers.size;
+    if (n !== mpShown) { mpShown = n; const el = $("xr-mp"); el.hidden = n === 0; el.textContent = `👥 ${n + 1} here`; }
+  }
+  function gsEvent(kind: string, p: Record<string, unknown>): void {
+    const t = performance.now() / 1000, zOf = (): Zed | undefined => zs.find((q) => q.id === Number(p.z));
+    switch (kind) {
+      case "hit": { const z = zOf(); markHit(p.kill ? "kill" : "hit"); if (z) { z.hitT = t; floats.push({ x: z.x, y: z.y, text: `-${Number(p.dmg) || 0}`, col: "#ff9f43", t }); } play(p.kill ? "kill" : "hit"); break; }
+      case "head": { const z = zOf(); markHit("head"); if (z) confirmHead(z, p.alive === true); break; }
+      case "kill": {
+        const x = Number(p.x), y = Number(p.y);
+        if (typeof p.cash === "number") cash = p.cash;
+        if (Number(p.pay) > 0) floats.push({ x, y, text: `+$${Number(p.pay)}`, col: "#7fe39a", t });
+        if (Number(p.xp) > 0) { gainXp(p as XpGain); floats.push({ x: x + 0.35, y: y - 0.35, text: `+${Number(p.xp)} XP`, col: "#9fe7e0", t: t + 0.12 }); }
+        if (p.levelUp) banner("Level up!", `Level ${Number(p.level)}${p.levelTitle ? `: ${String(p.levelTitle)}` : ""}`, "clear");
+        break;
+      }
+      case "hurt": hurtMe(Number(p.nx) || 0, Number(p.ny) || 0, Number(p.dmg) || 0); break;
+      case "down": if (p.id === myId) { flash(`You're down! A teammate can pick you up (${Number(p.s) || 25} s)`); play("no"); deadT = t; } else flash(`${String(p.name)} is down! Get to them and press E`); break;
+      case "up": if (p.id === myId) { flash(`${String(p.by)} picked you up`); play("ok"); deadT = 0; hpShown = -1; } else if (reviving?.id === p.id) { flash(`You picked up ${peers.get(String(p.id))?.name ?? "them"}`); play("ok"); reviving = null; } break;
+      case "dead": if (p.id === myId) { deadT = deadT || t; } else flash(`${String(p.name)} is out`); break;
+      case "over": {
+        gsResolveOver?.(p as unknown as RaidEnd);
+        const out = p.state === "out";
+        if (!out) { hp = 0; deadT = deadT || t; }
+        if (!over) setTimeout(() => { if (!over) finish(out, !out); }, out ? 0 : 1300);
+        break;
+      }
+      case "msg": flash(String(p.text)); break;
+      case "shot": { const pr = peers.get(String(p.id)); if (pr) { tracers.push({ x0: pr.x, y0: pr.y, row: Number(p.r) || 0, x1: Number(p.x), y1: Number(p.y), t, pid: pr.id }); play("shot"); } break; }
+      case "mag": mag = Number(p.mag) || 0; if (p.ammo !== undefined) { ammo = Number(p.ammo) || 0; play("click"); srv?.refresh?.(); } break;
+      case "heal": { srv?.refresh?.(); const add = Number(p.add) || 0; hp = Number(p.hp) || hp; hpShown = -1; act("bandage", 7); floats.push({ x: me.x, y: me.y, text: `+${add}`, col: "#7fe39a", t }); break; }
+      case "built": case "repaired": if (typeof p.cash === "number") cash = p.cash; play("coin"); break;
+      case "body": { const z = zOf(); if (!z) break; const st = bodyOf(z); srvStash.set(st, { inv: Number(p.inv) || 0, count: Number(p.count) || 0 }); if (Number(p.count) && p.inv) void srv?.open(Number(p.inv)); else flash("Nothing on this one."); break; }
+    }
+  }
+  if (gsNet) {
+    netBadge(gsNet as unknown as LiveRoom, $("xr-mp").parentElement!, "margin-left:8px;font-style:normal");
+    gsNet.onEvent(gsEvent);
+    gsNet.onSnapshot(gsSnap);
+    gsNet.onState((st) => { if (st === "live") { gsHist.length = 0; } });
+    if (gsNet.welcome) { me.x = gsNet.welcome.you.x; me.y = gsNet.welcome.you.y; }
+  }
   function netTick(dt: number): void {
+    if (gsNet) { gsNetTick(); return; }
     if (!room) return;
     const t = performance.now() / 1000;
     for (const pr of [...peers.values()]) {
@@ -2223,6 +2363,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (best && !target) { const dx = best.x - me.x, dy = best.y - me.y; am = Math.hypot(dx, dy); aim = [dx / am, dy / am]; }
     const r = target ? aimRow() : dir8(aim[0] - aim[1], (aim[0] + aim[1]) / 2); if (r !== null) me.row = r;
     face = me.row;
+    if (gsNet) gsNet.act({ k: kind, gx: +aim[0].toFixed(4), gy: +aim[1].toFixed(4) });   // (the server swings it and decides what it hits)
     const swing = kind === "punch" && weapon.id !== "fists" && weapon.id !== "knuckles" && spr?.clips?.[weapon.id === "pipe" ? "pipeswing" : "batswing"] ? (weapon.id === "pipe" ? "pipeswing" : "batswing") : null;
     const gait: "walk" | "run" = me.sprinting ? "run" : "walk";
     if (kind === "kick") {
@@ -2233,12 +2374,12 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       wasMovingKick = moving;
       if (moving) {
         strike = { t0: now, gait, row: me.row, lead };
-        room?.send("a", { c: gait + "kick" + lead, f: STRIKE_RATE[gait], n: 16, r: me.row });
-      } else room?.send("a", { c: "kick", f: CLIP_INFO.kick.fps, n: CLIP_INFO.kick.frames, r: me.row });
+        sendAct({ c: gait + "kick" + lead, f: STRIKE_RATE[gait], n: 16, r: me.row });
+      } else sendAct({ c: "kick", f: CLIP_INFO.kick.fps, n: CLIP_INFO.kick.frames, r: me.row });
     }
     if (kind === "kick") { /* (above) */ }
     else if (swing) { act(swing, 12); punchT = now - 1; rootUntil = now + ROOT.swing; }
-    else { punchT = now; room?.send("a", { c: "punch", f: 18, n: 9, r: me.row }); }
+    else { punchT = now; sendAct({ c: "punch", f: 18, n: 9, r: me.row }); }
     if (swing) { me.walking = false; me.sprinting = false; }
     const impact = swing ? 4 / 12 : kind === "punch" ? 4 / 18 : strike ? 8 / STRIKE_RATE[gait] : A.impact;
     if (searching) searching = null;
@@ -4161,7 +4302,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const box = (cls: string, body: string): void => { $("xr-over").innerHTML = `<div class="xr-overbox ${cls}">${body}</div>`; $("xr-over").hidden = false; };
     box("", "<h2>…</h2><p>Settling up…</p>");
     let r: RaidEnd;
-    try { r = await srv!.end(raidId, extracted, died); } catch (e) { box("lost", `<h2>Something went wrong</h2><p>${e instanceof Error ? e.message : String(e)}</p>${endBtns()}`); return; }
+    try { r = gsNet ? await gsOver : await srv!.end(raidId, extracted, died); } catch (e) { box("lost", `<h2>Something went wrong</h2><p>${e instanceof Error ? e.message : String(e)}</p>${endBtns()}`); return; }
     play(r.state === "out" ? "coin" : "no");
     gainXp(r);
     hooks.onDone?.({ extracted: r.state === "out", loot: [] });

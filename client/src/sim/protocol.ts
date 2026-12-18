@@ -56,7 +56,8 @@ export type Action =
   | { k: "inv" }                                                       // the inventory changed (a buy): read it again
   | { k: "ready" }                                                     // skip the break
   | { k: "act"; c: string; f: number; n: number }                      // an animation for the others to see (cosmetic)
-  | { k: "gun"; out: 0 | 1 };                                          // pistol out or put away (a held weapon is the inventory's)
+  | { k: "gun"; out: 0 | 1 }                                           // pistol out or put away (a held weapon is the inventory's)
+  | { k: "raid"; id: number };                                         // the zombie run (started with the API) the server settles into
 
 export interface YouState { x: number; y: number; hp: number; down: number; dead: 0 | 1; mag: number; ammo: number; cash: number | null; kills: number; boost: number; gun: 0 | 1; held: string; second: 0 | 1; kb?: [number, number, number] }
 /** Another player as the snapshot carries them: [id, x*100, y*100, row, flags, hp, name, body, held, crouch*10, dive t*100 (-1 none), jump t*100 (-1 none)]. flags: 1 walking, 2 sprinting, 4 gun out, 8 down, 16 dead, 32 prone */

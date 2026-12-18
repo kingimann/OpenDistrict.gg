@@ -217,6 +217,7 @@ export class Match {
       case "repair": return void this.repair(p, Number(a.id));
       case "body": return void this.body(p, Number(a.z));
       case "inv": return void this.readInventory(p);
+      case "raid": if (!p.raid && Number.isSafeInteger(a.id) && a.id > 0) { p.raid = a.id; void this.readInventory(p); } return;
       case "ready": if (this.breakT > 0 && p.alive) this.breakT = 0.01; return;
       case "act": if (typeof a.c === "string" && a.c.length < 24) p.act = { c: a.c, f: Math.min(40, Number(a.f) || 12), n: Math.min(24, Number(a.n) || 9), at: this.now() }; return;
     }
