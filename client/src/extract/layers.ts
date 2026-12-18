@@ -171,6 +171,42 @@ export function selectLayers(m: Motion) {
   return { lower, upper, leg, arm, row, face: punching ? m.jabRow : facing, ...offset };
 }
 
+// Whole-body sheets for moving one way while facing (aiming) another. The strafe and retreat sheets are unarmed, so
+// with the pistol out the split layers below keep the aimed gun over the sideways or backward legs; the pistol's own
+// whole-body sheets cover firing and reloading on the move straight ahead (walkshoot, runshoot, walkreload,
+// runreload). Anything else (diagonals, a punch, another action) is left to the layers: one owner per pose.
+export type Side = "" | "left" | "right" | "back";
+// gap: the travel row less the facing row (0..7). Two rows round is a strafe: travel = facing + 2 is the body's own
+// left (as the wardrobe's "left" motions); three to five rows is backward.
+export function sideOf(gap: number): Side {
+  const g = wrap(Math.round(gap));
+  return g === 2 ? "left" : g === 6 ? "right" : g >= 3 && g <= 5 ? "back" : "";
+}
+const STRAFE = ["strafeleft","straferight","walkback","runstrafeleft","runstraferight","runback"];
+const SHOOT = ["walkshoot","runshoot","walkreload","runreload"];
+export function bodySheet(m: Motion): { key: string; row: number; frame: number } | null {
+  if (!m.moving) return null;
+  const side = sideOf(m.gait.travel - m.facing);
+  if (m.armed) {
+    const act = m.action === "pistolfire" ? "shoot" : m.action === "pistolreload" ? "reload" : "";
+    if (side || !act) return null;
+    return { key: (m.running ? "run" : "walk") + act, row: m.facing, frame: Math.max(0, m.frame) };
+  }
+  if (!side || m.action || (m.jab >= 0 && m.jab < .5)) return null;
+  const key = side === "back" ? (m.running ? "runback" : "walkback") : (m.running ? "runstrafe" : "strafe") + side;
+  // the cycle grows with distance whichever way the body faces (a retreat runs its own sheet forward)
+  return { key, row: m.facing, frame: wrap(m.gait.cycles * 8) };
+}
+// Draws bodySheet()'s pick; its blend state, or null (nothing to draw, or the sheet is still loading).
+export function drawBodySheet(ctx: CanvasRenderingContext2D, s: Sprites, m: Motion, x: number, y: number, h: number): string | null {
+  if (!m.moving) return null;
+  // (the family, so the next change is ready; the strafes once the body first faces off its path)
+  if (m.armed || wrap(m.gait.travel - m.facing) !== 0) for (const n of m.armed ? SHOOT : STRAFE) needSheet(s, n);
+  const p = bodySheet(m);
+  if (!p || !needSheet(s, p.key)) return null;
+  return drawClip(ctx, s, p.key, p.row, p.frame, x, y, h) ? `${p.key}:${p.row}` : null;
+}
+
 export function drawLayers(ctx: CanvasRenderingContext2D, s: Sprites, m: Motion, x: number, y: number, h: number): boolean {
   const p = selectLayers(m);
   if (!hasSheet(s, p.upper)) return false;
