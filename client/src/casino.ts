@@ -20,7 +20,7 @@ import { mountPrizeWheel } from "./prizewheel.js";
 import { mountFloor, type Floor, type TableDef, type Listing } from "./casinoFloor.js";
 import { spritesFor } from "./interior.js";
 import { pose, sideOfRow, cleanLook, type KianLook, type Sprites } from "./kian.js";
-import { loadWardrobe, outfitOf, drawPerson } from "./npclooks.js";
+import { loadWardrobe, outfitOf, drawPerson, npcLook, wardrobe } from "./npclooks.js";
 import { setupInventory } from "./inventory.js";
 import { Room, loadRoomConfig, roomsAvailable, guestId } from "./room.js";
 
@@ -259,6 +259,8 @@ async function main(): Promise<void> {
     if (o.length) void loadWardrobe();
     return { lk: cleanLook(m.lk), o };
   }
+  const npcLooks = new Map<string, ReturnType<typeof npcLook>>();
+  void loadWardrobe();   // (the house's people wear wardrobe outfits)
   // each person on the floor (you and the others) blends from one action or direction to the next (blend.ts)
   const blends = new Map<string, Blend>();
   function paintPerson(g: CanvasRenderingContext2D, id: string | null, x: number, y: number, dir: number, moving: boolean, phase: number, h: number): boolean {
@@ -300,7 +302,28 @@ async function main(): Promise<void> {
   void pollTables(); window.setInterval(() => { if (mode === "floor" && !document.hidden) void pollTables(); }, 3000);
   const floor: Floor = mountFloor({
     name: meP?.username ?? "Player", room: floorRoom,
-    heroReady: () => { const who = looksOf(null); return !!mine && !!who && (who.o.length ? !!outfitOf(who.o, who.lk.body ?? 0, (who.lk as { skin?: number }).skin ?? 0) || !!spritesOf(who.lk) : !!spritesOf(who.lk)); },
+    // the house's people, drawn with the game's own characters (the man or the woman, by who they are in the pack)
+    paintNpc: (g, skin, x, y, dir, moving, phase, h) => {
+      const body = ["gold", "violet", "lady", "dealer"].includes(skin) ? 1 : 0;
+      // dressed from the wardrobe (owner: outfits): the house staff in one uniform, each guest in their own clothes
+      const wr = wardrobe();
+      if (wr) {
+        let look = npcLooks.get(skin);
+        if (!look) {
+          const staff = skin === "dealer" || skin === "ruby";
+          let seed = 0; for (const c of skin) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
+          look = npcLook(wr, staff ? "staff" : "civilian", seed, body as 0 | 1);
+          npcLooks.set(skin, look);
+        }
+        if (drawPerson(g, look, moving ? "walk" : "idle", dir, moving ? phase % 1 : (performance.now() / 2600 + x * 0.001) % 1, x, y, h, true)) return true;
+      }
+      const sp = spritesOf({ ...cleanLook({}), body } as KianLook);
+      if (!sp) return false;
+      const { img, w } = pose(sp, moving, dir, sideOfRow(dir, 0), phase * 8, performance.now() / 1000 + x * 0.01, h);
+      g.drawImage(img, x - w / 2, y - h, w, h);
+      return true;
+    },
+    heroReady: () => { const who = looksOf(null); return !!wardrobe() && !!spritesOf({ ...cleanLook({}), body: 0 } as KianLook) && !!spritesOf({ ...cleanLook({}), body: 1 } as KianLook) && !!mine && !!who && (who.o.length ? !!outfitOf(who.o, who.lk.body ?? 0, (who.lk as { skin?: number }).skin ?? 0) || !!spritesOf(who.lk) : !!spritesOf(who.lk)); },
     inventory: () => { if (inv.shown()) inv.close(); else void inv.open(); },
     busy: () => inv.shown(),
     table: (t: TableDef) => { if (t.kind === "roulette") void roulette(t.id); else void table(t.id); },

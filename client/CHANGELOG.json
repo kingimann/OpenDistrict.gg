@@ -1,5 +1,28 @@
 [
   {
+    "version": "0.73",
+    "date": "2026-12-18",
+    "title": "Dressed casino crowd, your key bindings, a tidier casino",
+    "notes": [
+      "The casino's people now wear real outfits: the dealers, the cashier and the bartender share a house uniform, and every guest has their own clothes. The crowd no longer looks like copies of you.",
+      "Everyday people elsewhere no longer turn up in firefighter, paramedic or police uniforms by chance.",
+      "The casino uses your own key bindings (Settings > Controls) for moving, sprinting, using, the inventory and zooming.",
+      "Zoom with the mouse wheel, your zoom keys or a pinch. How far you can zoom in is limited, and the Z key no longer changes the view in the casino.",
+      "The zoom and bag buttons are gone from the casino's top bar. Open your inventory with your inventory key."
+    ]
+  },
+  {
+    "version": "0.72",
+    "date": "2026-12-18",
+    "title": "The casino plays like the other modes",
+    "notes": [
+      "The casino opens close on your character, with the camera following you, as in zombie mode and extraction. Press Z for the whole floor.",
+      "Zoom in and out freely with the mouse wheel, the + and - keys, the zoom buttons or a two-finger pinch.",
+      "No more click or tap to walk: move with WASD or the arrow keys (drag on a phone). A tap still opens the elevator, or sits you down at a table you are standing beside.",
+      "The casino's guests, dealers, cashier and bartender are now the same characters as you, at your size. Walk up to a guest or the bartender and press E to talk."
+    ]
+  },
+  {
     "version": "0.71",
     "date": "2026-12-18",
     "title": "The casino in 3D",
