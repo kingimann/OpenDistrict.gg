@@ -181,12 +181,17 @@ function chairLink(c:ChairPen,a:ChairXY,b:ChairXY,r0:number,r1:number,col:string
 // The portrait is the seated person's 3D figure, upright in a 168×252 cell (feet at 84, 237), facing the dealer
 // (casinoCast.ts castPortrait, or the floor's portraits): drawn from the hips up on the cushion, its own arms and
 // motions included; only the legs under the chair are posed here. No portrait yet: the empty chair.
+// Sitting down and getting up (casinoSit.ts): `move` is the whole standing or crouching figure on its way, feet on the
+// floor `fwd` toward the table and `side` across from the cushion, drawn `q0` (then the seated scale) times the cell;
+// the seated figure fades in over it as `seat` reaches 1.
+export interface ChairMove { im:HTMLCanvasElement; side:number; fwd:number; crouch:number; seat:number; q0?:number|undefined }
 export function paintChair(g:CanvasRenderingContext2D, art:Record<string,HTMLImageElement>, face:number,
                            size:number, guest:string|null, local:boolean, sit:number, time:number, act:number,
-                           portrait?:HTMLCanvasElement):void {
+                           portrait?:HTMLCanvasElement, move?:ChairMove|null):void {
   if(!(size>0))return;
   const angle=Math.min(1,Math.max(-1,face))*Math.PI/2;
-  const chair=seatUnit(angle),s=Math.max(0,Math.min(1,sit)),reach=Math.max(0,Math.min(1,act));
+  const fade=move?Math.max(0,Math.min(1,move.seat)):1;
+  const chair=seatUnit(angle),s=move?1:Math.max(0,Math.min(1,sit)),reach=Math.max(0,Math.min(1,act));
   const u=Math.sin(angle),v=Math.cos(angle),side=Math.abs(u),sign=u>=0?1:-1;
   const scale=size/175;
   g.save();g.scale(scale,scale);g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
@@ -219,11 +224,25 @@ export function paintChair(g:CanvasRenderingContext2D, art:Record<string,HTMLIma
     chairLink(g,hip,knee,12,10.2,cloth.pants,dark);
   };
   const sideFit=side>.72;
-  if(portrait&&!sideFit){legs(-sign,.7);legs(sign,.87);}
+  const keep=g.globalAlpha,seated=keep*Math.min(1,2*fade);
+  g.globalAlpha=seated;
+  if(portrait&&!sideFit&&fade>0){legs(-sign,.7);legs(sign,.87);}
   g.restore();
+  // on the way down or up: the whole figure, standing or crouching on the floor just past the cushion (so the stool
+  // stands in front of its legs), until the seated figure has faded in over it
+  if(move&&fade<1&&move.im.width){
+    const q0=move.q0??.804,q=q0+(.804-q0)*move.crouch;
+    const fx=move.fwd*u+move.side*v,fy=51-move.fwd*v*.48+move.side*u*.43;
+    g.save();g.globalAlpha=keep*Math.min(1,2*(1-fade));
+    seatGlow(g,fx+u*4,fy+2,24,7,'#130816be','#0e041530','#10041100');
+    g.drawImage(move.im,fx-84*q,fy-237*q,168*q,252*q);
+    g.restore();
+  }
+  g.globalAlpha=keep;
   render(chair.base);
+  g.globalAlpha=seated;
   g.save();g.translate(shift*u,-shift*v*.48);
-  if(portrait&&portrait.width&&portrait.height){
+  if(portrait&&portrait.width&&portrait.height&&fade>0){
     if(sideFit){legs(-sign,.71);legs(sign,1);}
     seatGlow(g,-shift*u,1+shift*v*.48,32,15,'#18071ade','#10031472','#19071100');
     seatOval(g,0,hipY-2,18-4*side,10,cloth.pants);
@@ -236,6 +255,6 @@ export function paintChair(g:CanvasRenderingContext2D, art:Record<string,HTMLIma
     g.beginPath();g.rect(-84,-200,168,200+end);g.clip();
     g.drawImage(portrait,-84,-160,168,252);g.restore();
   }
-  g.restore();render(chair.rail);
+  g.restore();g.globalAlpha=keep;render(chair.rail);
   g.restore();
 }

@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.97",
+    "date": "2026-12-18",
+    "title": "Sitting down and getting up in the casino",
+    "notes": [
+      "When you take a seat at a blackjack or roulette table on the casino floor, your character walks the last steps to a free stool, turns to the table and lowers onto it before the table opens. When you come back to the floor, you get up and step back.",
+      "At the table itself you walk up to your chair and sit down as the table comes into view, and pressing back gets you up and walking away before you return to the floor.",
+      "Other players see you sit down and get up too, on the floor and at the table.",
+      "The cocktail lounge sofa works the same way: walk up, sit down, and get up again when you move or press E."
+    ]
+  },
+  {
     "version": "0.96",
     "date": "2026-12-18",
     "title": "Throw things, and your weapons beside the hotbar",
