@@ -71,6 +71,7 @@ jobs:
           sed "${LS[@]}" -e "s#src=\"dist/casino.js\"#src=\"v/$SHA/dist/casino.js\"#" -e "s#href=\"style.css\"#href=\"style.css?v=$SHA\"#" client/casino.html > _site/casino.html
           grep -q "v/$SHA/dist/casino.js" _site/casino.html
           for f in index battle extraction zombies casino; do grep -q "v/$SHA/dist/loadscreen.js" _site/$f.html; grep -q "v/$SHA/dist/framecap.js" _site/$f.html; ! grep -q "src=\"dist/" _site/$f.html; done
+          for f in index extraction zombies casino; do grep -q "ui-theme.css?v=$SHA" _site/$f.html; done
           printf '{"version": "%s", "sha": "%s", "built": "%s", "title": %s}\n' "$VERSION" "$SHA" "$(date -u +%FT%TZ)" "$TITLE" > _site/version.json
           cp deploy/pages-config.json _site/config.json
       - uses: actions/configure-pages@v5
