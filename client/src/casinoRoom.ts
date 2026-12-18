@@ -100,14 +100,8 @@ function patrons(g:Pen,s:TableWorld,key:string,w:number,h:number,time:number){
     if(name)label(g,x,y+10,name,"#ffdf9d",clamp(height*.092,9,13));
   }
   const height=Math.min(h*.18,w*.137);
-  for(const [i,skin] of ["lady","silver","gold"].entries()){
-    const v=(time/(i===1?18:15)+[.24,.20,.73][i]!)%1,sign=i===1?-1:1;
-    const x=w*(.5+(v-.5)*1.23*sign);
-    person(skin,x,h*(.285+.026*i),height*(.79+i*.05),sign>0?2:6,true,time*(1.46+i*.07));
-  }
-  // Unnamed house patrons occupy the side aisles. Labeled passers-by below
-  // are same-floor room peers, positioned from the actual network poses.
-  for(const d of [-1,1])person(d<0?"violet":"ruby",w*.5+d*Math.min(w*.395,h*.72),h*.456,height*1.12,d<0?1:7,false,time*.37+1+d);
+  // (no house NPCs walking or standing behind the table, owner: "remove the npc in the background"; only real players on
+  // the same floor, from their network poses, appear here)
   const [tx,ty]=s.anchor;
   let n=0;
   for(const peer of s.people){
