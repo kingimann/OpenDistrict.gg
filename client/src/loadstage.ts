@@ -17,8 +17,6 @@ const SHEETS = {
   stand: (body: string): Sheet => ({ url: `art/people/${body}-stand.webp`, cw: 168, ch: 252, fx: 84, fy: 236.9, fig: 215, cols: 1 }),
   punch: (body: string): Sheet => ({ url: `art/people/${body}-punch.webp`, cw: 294, ch: 294, fx: 147, fy: 236.9, fig: 215, cols: 9 }),
   shamble: (): Sheet => ({ url: "art/people/zombie-shamble.webp", cw: 294, ch: 294, fx: 147, fy: 236.9, fig: 215, cols: 8 }),
-  // the casino floor's people (casinoFloor.ts): 12 columns (4 idle, then 8 of the walk) by 8 directions
-  floor: (skin: string): Sheet => ({ url: `art/casino/floor/people/${skin}.webp`, cw: 136, ch: 208, fx: 68, fy: 191, fig: 176, cols: 12 }),
 };
 
 // The player's body (0 the man, 1 the woman), remembered on this device by kian.ts when their look loads or changes,

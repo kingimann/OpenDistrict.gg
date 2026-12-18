@@ -178,20 +178,9 @@ function chairLink(c:ChairPen,a:ChairXY,b:ChairXY,r0:number,r1:number,col:string
   if(light!==1){c.fillStyle='rgba(8,3,15,'+(1-light)+')';c.fill();}
   c.restore();
 }
-// Several spectators may only have a name when the room membership arrives
-// after the poll. Use the same floor guest rig for those extra seat styles.
-const chairCameos=new WeakMap<HTMLImageElement,Map<number,HTMLCanvasElement>>();
-function seatCameo(sheet:HTMLImageElement|undefined,row:number){
-  if(!sheet||sheet.naturalWidth<1632)return;
-  const poses=chairCameos.get(sheet)??new Map<number,HTMLCanvasElement>();
-  const old=poses.get(row);if(old)return old;
-  const p=document.createElement("canvas");p.width=168;p.height=252;
-  p.getContext("2d")!.drawImage(sheet,0,row*208,136,208,0,0,168,257);
-  poses.set(row,p);chairCameos.set(sheet,poses);
-  return p;
-}
-// A portrait uses the same upright 168×252 cell as the wardrobe, facing the
-// dealer. Only head and torso pixels are read. Limbs are posed in chair space.
+// The portrait is the seated person's 3D figure, upright in a 168×252 cell (feet at 84, 237), facing the dealer
+// (casinoCast.ts castPortrait, or the floor's portraits): drawn from the hips up on the cushion, its own arms and
+// motions included; only the legs under the chair are posed here. No portrait yet: the empty chair.
 export function paintChair(g:CanvasRenderingContext2D, art:Record<string,HTMLImageElement>, face:number,
                            size:number, guest:string|null, local:boolean, sit:number, time:number, act:number,
                            portrait?:HTMLCanvasElement):void {
@@ -205,18 +194,8 @@ export function paintChair(g:CanvasRenderingContext2D, art:Record<string,HTMLIma
   if(guest===null){render(chair.base);render(chair.rail);g.restore();return;}
   let hash=17;
   for(let i=0;i<guest.length;i++)hash=(hash*31+guest.charCodeAt(i))>>>0;
-  const variant=((hash^(hash>>>4)^(hash>>>9))&1)!==0;
-  if(!portrait&&local)portrait=seatCameo(art.player,Math.round(4-2*face));
-  if(!portrait&&!local&&(side<.2||((hash>>>7)%4===3))){
-    const skin=["player","lady","silver","violet","ruby","gold"][((hash^(hash>>>2))>>>0)%6];
-    const row=Math.round(4-2*face);
-    if(skin)portrait=seatCameo(art[skin],row);
-  }
-  const key=side>.86?(variant?'gold':'red'):(variant?'navy':'plum');
-  const darkSuit=key==='navy'||key==='gold';
-  const skin=key==='gold'?'#a25c30':'#efb77a';
-  const cloth=portrait?chairLook(portrait):{top:local?'#d76120':key==='red'?'#b22c3b':key==='gold'?'#db8827':key==='plum'?'#541630':'#323554',
-    pants:darkSuit||local?'#302b3d':'#4e1b2e',feet:local?'#ece6da':darkSuit?'#271525':'#872639',hand:skin,forearm:skin};
+  // (owner, 2026-12-18: the game's 3D character in every seat, its own arms and motions; no drawn arms, no old sheets)
+  const cloth=portrait?chairLook(portrait):{top:'#30263c',pants:'#30263c',feet:'#271525',hand:'#efb77a',forearm:'#efb77a'};
   const beat=Math.sin(time*2.33+hash%41)*.91;
   // Flex the knees as the pelvis drops onto the cushion. Both shoes remain
   // planted in the same spot for the entire approach and rise.
@@ -240,85 +219,22 @@ export function paintChair(g:CanvasRenderingContext2D, art:Record<string,HTMLIma
     chairLink(g,hip,knee,12,10.2,cloth.pants,dark);
   };
   const sideFit=side>.72;
-  if(!sideFit){legs(-sign,.7);legs(sign,.87);}
+  if(portrait&&!sideFit){legs(-sign,.7);legs(sign,.87);}
   g.restore();
   render(chair.base);
   g.save();g.translate(shift*u,-shift*v*.48);
-  if(sideFit){legs(-sign,.71);legs(sign,1);}
-  seatGlow(g,-shift*u,1+shift*v*.48,32,15,'#18071ade','#10031472','#19071100');
-  seatOval(g,0,hipY-2,18-4*side,10,cloth.pants);
-  const gesture=(dir:number,bg:boolean)=>{
-    // One hand finds the rail first, followed by the hand that moves chips.
-    // Hold the palm on that rail until the hips have settled. The elbow is
-    // solved from upper arm and forearm lengths around the shoulder and palm.
-    const h=dir*22,arm=reach*(dir>0?1:.18);
-    const m=Math.max(0,Math.min(1,(s-(dir>0 ? .12 : .015))/.39));
-    const brace=m*m*(3-2*m);
-    const shoulderX=lean,shoulderY=hipY-47+beat+bow;
-    const handX=(8+lean)*(1-brace)+(42-shift+26*arm)*brace;
-    const handY=(hipY+1+beat)*(1-brace)+(-38-12*arm+beat*.3)*brace;
-    const dx=handX-shoulderX,dy=handY-shoulderY,span=Math.max(.1,Math.hypot(dx,dy));
-    const extent=Math.min(55,span),limbLength=(extent*extent-55)/(2*extent);
-    const bend=Math.sqrt(Math.max(0,729-limbLength*limbLength))*(.12+.88*brace);
-    const pivot=Math.max(.42,Math.min(.5,limbLength/span));
-    const elbowX=shoulderX+dx*pivot-dy*bend/span;
-    const elbowY=shoulderY+dy*pivot+dx*bend/span;
-    const shoulder=limb(h,shoulderX,shoulderY);
-    const elbow=limb(dir*(28+3*v),elbowX,elbowY);
-    const hand=limb(dir*(27+9*v*brace),handX,handY);
-    const dark=bg ? .76 : 1;
-    chairLink(g,elbow,hand,7.4,6,cloth.forearm,dark);
-    const sleeve:ChairXY=[shoulder[0]*.34+elbow[0]*.66,shoulder[1]*.34+elbow[1]*.66];
-    chairLink(g,sleeve,elbow,7.2,7.6,cloth.forearm,dark);
-    const trim:ChairXY=[shoulder[0]*.24+elbow[0]*.76,shoulder[1]*.24+elbow[1]*.76];
-    g.save();g.globalAlpha*=.25;chairLink(g,trim,elbow,7,7.1,'#581323',dark);g.restore();
-    chairLink(g,shoulder,sleeve,9,8.4,cloth.top,dark);
-    const fingertip=limb(dir*(26+9*v*brace),handX+2+4*brace,handY+6-7*brace);
-    chairLink(g,hand,fingertip,7,6.7,cloth.hand,dark);
-    seatOval(g,fingertip[0]+v*3-u*2,fingertip[1]-3,4.5,3.5,cloth.hand);
-    g.lineWidth=.9;
-    for(let i=0;i<3;i++){
-      g.beginPath();g.moveTo(fingertip[0]+u*2+i*.7,fingertip[1]-1.2+i*2.1);
-      g.lineTo(fingertip[0]+u*5+i*.6,fingertip[1]-.7+i*1.9);
-      g.strokeStyle='#53212170';g.stroke();
-    }
-  };
   if(portrait&&portrait.width&&portrait.height){
-    gesture(-sign,true);
-    const b=sideFit?14:20;
-    chairLink(g,[tx,ty-38],[0,hipY-16],b+1,b,cloth.top);
-    if(!sideFit&&side<=.18)gesture(sign,false);
+    if(sideFit){legs(-sign,.71);legs(sign,1);}
+    seatGlow(g,-shift*u,1+shift*v*.48,32,15,'#18071ade','#10031472','#19071100');
+    seatOval(g,0,hipY-2,18-4*side,10,cloth.pants);
+    // The upright figure, cut at the hips onto the cushion: head, body and both arms are the model's own.
     g.save();g.translate(tx*.55,ty+2);
     g.rotate(u*(.038+reach*.096+bend*.117));
     const q=.804;
     g.scale(q,q*(1-.042*bend*v));
-    // Mask the hanging sleeves before putting the seated arms above them.
-    const body=side>.9?15:side>.25?16:22;
-    const end=side>.9?-28:-6;
-    g.beginPath();g.moveTo(-84,-180);g.lineTo(84,-180);g.lineTo(84,-62);
-    g.lineTo(body+6,-59);g.lineTo(body,-44);g.lineTo(body,end);
-    g.lineTo(-body,end);g.lineTo(-body,-44);g.lineTo(-body-6,-59);g.lineTo(-84,-62);g.closePath();g.clip();
+    const end=side>.9?-18:-4;
+    g.beginPath();g.rect(-84,-200,168,200+end);g.clip();
     g.drawImage(portrait,-84,-160,168,252);g.restore();
-    if(sideFit||side>.18)gesture(sign,false);
-  }else if(local&&art.mySeat?.naturalWidth&&side<.35){
-    const f=Math.round(8*reach),src=art.mySeat;
-    g.drawImage(src,(f%6)*240,Math.floor(f/6)*240,240,240,tx-66,ty-141,144,144);
-  }else{
-    const im=art['guest-'+key];
-    if(im?.naturalWidth){
-      const mirror=sign*(key==='gold'||key==='plum'?1:-1);
-      const dx={red:212,gold:102,plum:147,navy:193}[key];
-      g.save();g.translate(tx,ty+5);g.scale(mirror,1);
-      g.rotate(mirror*u*(.015+.12*reach+.09*bend));
-      g.drawImage(im,-dx*.41,-125,131.2,131.2);
-      g.restore();
-    }else{
-      gesture(-sign,true);
-      chairLink(g,[tx,ty-38],[0,hipY-8],22,19,cloth.top);
-      seatOval(g,tx,ty-80,28,31,cloth.hand);
-      seatOval(g,tx-u*5,ty-89,29,29,'#3e251e');
-      gesture(sign,false);
-    }
   }
   g.restore();render(chair.rail);
   g.restore();

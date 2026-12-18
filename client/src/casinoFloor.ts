@@ -11,6 +11,7 @@ export type { TableDef, Listing } from "./casinoLevels.js";
 // Each level has its own geometry, navigation graph and guest list. The host keeps
 // handling games and payments. Walking uses the original keyboard and touch controls.
 import type { Room } from "./room.js";
+import type { KianLook } from "./kian.js";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Pt = [number, number];
@@ -35,6 +36,8 @@ export interface FloorHooks {
   paintNpc?(g: CanvasRenderingContext2D, skin: string, x: number, y: number, dir: number, moving: boolean, phase: number, h: number): boolean;   // the house's people, drawn like you                      // your own character's pictures are loaded (the floor waits for them)
   name: string;
   room: Room | null;
+  // a player's own look (id null: you), for the table's 3D figures (casinoCast.ts); dressed: wearing found clothes
+  lookOf?(id: string | null): { lk: KianLook; dressed: boolean } | null;
 }
 export interface Bystander {
   id:string; name:string; x:number; y:number; moving:boolean; phase:number; dir:number; table:string; watching:string;
@@ -46,6 +49,7 @@ export interface TableWorld {
   // the house's people (dealers, guests, a seated player who is not in the live room), drawn like you: the game's
   // characters in wardrobe outfits (owner: no pack stand-ins); false/undefined while not ready
   npc?:FloorHooks["paintNpc"]; npcPortrait:(key:string,row:number)=>HTMLCanvasElement|undefined;
+  lookOf?:FloorHooks["lookOf"];
 }
 export interface Floor {
   focus(key:string):Promise<void>; scene():TableWorld;
@@ -404,7 +408,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
   function scene():TableWorld {
     const t=TABLES.find(t=>t.key===atTable);
     const people=Array.from(guests,([id,n])=>({id,name:n.name,x:n.x,y:n.y,moving:!!n.moving,phase:n.phase,dir:n.dir,table:n.table,watching:n.watching??""}));
-    return {floor:index,anchor:t?[t.x,t.y]:[hero.x,hero.y],people,art:I,portrait,person:hooks.paint,name:hooks.name,npc:hooks.paintNpc,npcPortrait};
+    return {floor:index,anchor:t?[t.x,t.y]:[hero.x,hero.y],people,art:I,portrait,person:hooks.paint,name:hooks.name,npc:hooks.paintNpc,npcPortrait,lookOf:hooks.lookOf};
   }
 
   function camera(dt: number, reset = false): void {
@@ -530,9 +534,8 @@ export function mountFloor(hooks: FloorHooks): Floor {
     }
     for(const [x,skin,k] of [[275,"dealer","window"],[1325,"ruby","counter"]] as const){
       const [u,v]=project(x,276,28);
-      const staff=I[skin];
-      // (drawn like you, with the game's own character; the pack's figure only if that is not loaded)
-      if(!hooks.paintNpc?.(c,skin,u,v+6,0,false,0,118)&&staff)c.drawImage(staff,0,7*208,136,208,u-36,v-101,72,109);
+      // (drawn like you, with the game's own 3D character; nothing until it is loaded)
+      hooks.paintNpc?.(c,skin,u,v+6,0,false,0,118);
       end(x+205,268,64,32,64,"#4c1d19");
       face(x-205,300,64,410,64,"#341418");
       c.save();c.transform(U,V,0,Z,...project(x-205,300,64));
@@ -1055,14 +1058,10 @@ export function mountFloor(hooks: FloorHooks): Floor {
     const p = g.createRadialGradient(0, 0, 0.12, 0, 0, 1.26); p.addColorStop(0, "#060211b0"); p.addColorStop(0.64, "#07031566"); p.addColorStop(1, "#05031000");
     g.fillStyle = p; g.fillRect(-1.3, -1.3, 2.6, 2.6); g.restore();
   }
-  // walking sheets: 12 columns (0-3 idle, 4-11 a stride) by 8 directions, 136 x 208 cells, feet at (68, 192)
-  const rig = (n: { skin: string; dir: number }, x: number, y: number, s: number, f: number): void => { const im = I[n.skin]; if (im) g.drawImage(im, f * 136, n.dir * 208, 136, 208, x - 34 * s, y - 96 * s, 68 * s, 104 * s); };
   function actor(n: any): void {
     const { x, y, pose } = n, me = n === hero, relax = (me && chair) || n.rest;
     const walking=!relax&&!n.sit&&isWalking(n);
     const dir=drawRow(n,walking);
-    const phase = walking ? 4 + (Math.floor(n.phase * 8) % 8) : Math.floor(clock * 2 + x % 3) % 4;
-    const s = me ? 1.15 : pose === "dealer" ? 1.16 : 1.025;
     if (n.remote && !relax) oval(x, y, 23, 10, "#66f6e71c", "#85e4d6", 1.5);
     // (no glow, ring or marker follows you: owner, "remove the yellow glowing thing following my character")
     g.save();
@@ -1070,11 +1069,10 @@ export function mountFloor(hooks: FloorHooks): Floor {
     const own = me || n.remote;   // (you and the other players: the game's own characters, as on the map and in raids)
     if (own && !relax && hooks.paint(g, me ? null : n.id, x, y, dir, walking, n.phase, n.sit ? 104 : 120)) { /* drawn */ }
     else if (own && relax && hooks.paint(g, me ? null : n.id, x, y - 40, 0, false, 0, 112)) { /* on the sofa */ }
-    else if (pose === "seat" || relax) {
-      const scale = relax ? 1.15 : 0.95, seatY = relax ? y - 65 : y - 44, sprite = I["seat-" + n.skin];
-      if (sprite) g.drawImage(sprite, x - 42 * scale, seatY - 72 * scale, 84 * scale, 108 * scale); else rig(n, x, y - 8, 0.95, phase);
-    } else if (!n.remote && !me && hooks.paintNpc?.(g, String(n.skin), x, pose === "dealer" ? y - 18 : y, dir, walking, n.phase ?? 0, 120)) { /* the game's own character, your size */ }
-    else if (!n.remote && !me) rig({skin:n.skin,dir}, x, pose==="dealer"?y-18:y, s, phase);   // (another player whose picture is still loading, or you: nothing, never the pack's stand-in)
+    // (the house's people on a sofa or a seat: the game's own 3D character, as you sit there; nothing while it loads,
+    // never the old pack's figures, which are gone: owner, 2026-12-18, "delete all old 2d assets")
+    else if (!own && (pose === "seat" || relax)) hooks.paintNpc?.(g, String(n.skin), x, y - 40, 0, false, 0, 112);
+    else if (!own) hooks.paintNpc?.(g, String(n.skin), x, pose === "dealer" ? y - 18 : y, dir, walking, n.phase ?? 0, 120);
     g.restore();
     if (n.said && clock - (n.saidAt ?? -9) < 3.6) {   // what they said to you
       g.font = "600 13px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
@@ -1284,11 +1282,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
         }
         const b=rideCanvas.getContext("2d")!;b.setTransform(dpr,0,0,dpr,0,0);b.imageSmoothingQuality="high";
         paintLift(b,w,h,transition.lift[0],transition.lift[1],a,clock,I,(ctx,x,y,dir,walk,phase,height)=>{
-          if(!hooks.paint(ctx,null,x,y,dir,walk,phase,height)){
-            const img=I[hero.skin];
-            if(img){const f=walk?4+Math.floor(phase*8)%8:0,k=height/175;
-              ctx.drawImage(img,f*136,dir*208,136,208,x-68*k,y-192*k,136*k,208*k);}
-          }
+          hooks.paint(ctx,null,x,y,dir,walk,phase,height);
         });
         g.save();g.globalAlpha=m*m*(3-2*m);g.drawImage(rideCanvas,0,0,w,h);g.restore();
       }else{
@@ -1306,9 +1300,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
   }
   // ---- loading ----
   const images = ["floor", "bets", "counter", "drinks", "lamp", "ls", "palm", "piano", "pn", "slots", "sofa", "window"]
-    .map((k) => [k, `hall/${k}.webp`]).concat([...SKINS.map((k) => [k, `people/${k}.webp`]), ...SEATED.map((k) => [`seat-${k}`, `people/seat-${k}.webp`])]);
-  for(const c of ["red","navy","plum","gold"])images.push(["guest-"+c,"../anim/guests/"+c+".webp"]);
-  images.push(["mySeat","../anim/player.webp"]);
+    .map((k) => [k, `hall/${k}.webp`]);
   images.push(["bjTop","../table.webp"],["rlTop","../roulette/table-base.webp"],["bowl","../roulette/wheel/bowl.webp"],["rotor","../roulette/wheel/rotor.webp"],["spindle","../roulette/wheel/spindle.webp"]);
   for (const k of ["cashier", "chip", "felt", "glass", "lounge", "payout", "step1", "step2"]) { const a = new Audio(art(`audio/${k}.mp3`)); a.preload = k === "lounge" ? "none" : "auto"; sounds[k] = a; }
   const loaded=Promise.all(images.map(([k, url]) => new Promise<void>((ok) => { const im = new Image(); im.onload = im.onerror = () => { if(im.naturalWidth) I[k!] = im; ok(); }; im.src = art(url!); })));

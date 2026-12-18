@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.89",
+    "date": "2026-12-18",
+    "title": "A real dealer at the casino tables",
+    "notes": [
+      "The dealer at blackjack and roulette is now the game's own 3D character instead of a figure with drawn-on arms. She is the same at every table.",
+      "The dealer moves with the game: she reaches out for every card she deals, pushes your winnings across, sweeps in losing chips and takes the house's half when you surrender. At roulette she launches the ball and pays out or collects after the spin.",
+      "Everyone seated at a table, you included, is the same 3D character you walk around in, one person per chair. You reach forward when you bet, put your hands up when you surrender, cheer a win and hang your head at a loss.",
+      "The old flat casino figures are gone from the floor and the tables."
+    ]
+  },
+  {
     "version": "0.88",
     "date": "2026-12-18",
     "title": "Jump",
