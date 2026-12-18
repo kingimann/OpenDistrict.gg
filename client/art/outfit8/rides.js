@@ -249,16 +249,23 @@ const sedanRenderer = (() => {
  ];
  const smooth=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
  const mix=(a,b,f)=>a+(b-a)*f;
- function seat(g,x,y,tilt=0,scale=1){
-   g.save();g.translate(x,y);g.rotate(tilt);g.scale(scale,scale);
-   const back=g.createLinearGradient(-23,-2,23,27);
-   back.addColorStop(0,'#26394a');back.addColorStop(.48,'#1b2937');back.addColorStop(.88,'#121e2a');back.addColorStop(1,'#2c4052');
-   g.fillStyle=back;g.strokeStyle='#40536a';g.lineWidth=.83;
-   g.beginPath();g.moveTo(-24,61);g.quadraticCurveTo(-26,17,-14,14);g.quadraticCurveTo(0,10,14,14);g.quadraticCurveTo(26,17,24,61);g.closePath();g.fill();g.stroke();
-   g.strokeStyle='#34495b';g.beginPath();g.moveTo(-14,59);g.lineTo(-12,23);g.quadraticCurveTo(0,17,12,23);g.lineTo(14,59);g.stroke();
-   g.fillStyle='#6e8493';g.fillRect(-8,6,1.6,10);g.fillRect(6,6,1.6,10);
-   g.fillStyle=back;g.strokeStyle='#405566';
-   g.beginPath();g.roundRect(-15.3,-8,30.6,20,6);g.fill();g.stroke();g.restore();
+ // The visible back, cushion and headrest are rendered from the same
+ // upholstery mesh as both GLBs. Each view pivots at the headrest centre.
+ const upholstery=loadRideImage('seat.webp');
+ function seat(g,d,x,y,k=1,light=.87){
+   const a=k/3;
+   g.save();g.globalAlpha*=light;
+   g.drawImage(upholstery,(d&3)*352,(d>>2)*280,352,280,x-176*a,y-60*a,352*a,280*a);
+   g.restore();
+ }
+ // Match the driver to the window crop. Project the front row spacing of
+ // 80 cm with the same orthographic camera for both headrests.
+ const rowCenter=[[256,187.4],[284,184.5],[263,192],[301,182],[256,221],[208,181],[243,191],[197,183]];
+ function rowSeat(g,d,side){
+    const a=d*Math.PI/4, [x,y]=rowCenter[d],z=side*40*1.00580978;
+    const foreground=(side<0&&d>=2&&d<=4)||(side>0&&(d===4||d===5));
+    const shade=foreground?1:.79-.09*side*Math.sin(a);
+    seat(g,d,x+z*Math.cos(a),y-z*.5*Math.sin(a),1.00580978,shade)
  }
  function wheelPoint(d,a){
    const [,,,x,y,rx,ry,r]=config[d], u=rx*Math.cos(a),v=ry*Math.sin(a);
@@ -342,9 +349,10 @@ const sedanRenderer = (() => {
    const tint=g.createLinearGradient(0,hy-22,0,hy+44);
    tint.addColorStop(0,'#0a141e');tint.addColorStop(.53,'#1a2b3b');tint.addColorStop(1,'#121c2a');
    g.fillStyle=tint;g.fillRect(116,111,280,166);
-   const across=d===0?[216,193]:d===1?[270,204]:d===7?[173,169]:null;
-   if(across)seat(g,...across,0,d===1?1.09:.97);
-   if(d!==4)seat(g,hx+(d===2?-12:d===6?12:d===1?-7:d===7?9:0),hy+5,0,1.08);
+   // Positive local X is the driver. Only the nearer backrest may
+   // obscure the actor, and only on the passenger or rear side.
+   if(d!==2&&d!==3&&d!==4)rowSeat(g,d,-1);
+   if(d!==4&&d!==5)rowSeat(g,d,1);
    g.restore();
    // Cover the baked steering hardware in the secondary front pane.
    if(d===2||d===6){
@@ -377,10 +385,12 @@ const sedanRenderer = (() => {
  function reflections(g,d){
    const [x,y]=config[d],rear=d>=3&&d<=5;
    g.save();g.clip(glass[d]);
-   if(rear){
-     if(d===4){seat(g,293,231,0,1.12);seat(g,x,231,0,1.12)}
-     if(d===3||d===5)seat(g,x+(d===3?-14:14),y+22,0,1.05)
-   }else if(d===2){seat(g,256,209,0,.96)}
+   if(d===2||d===3||d===4)rowSeat(g,d,-1);
+   if(d===4||d===5)rowSeat(g,d,1);
+   if(d===4){
+     g.fillStyle='#101d2a';g.fill(path('M177 249 Q255 243 334 249 L334 275 L177 275Z'));
+     g.strokeStyle='#324457';g.lineWidth=.95;g.stroke(path('M177 249 Q255 243 334 249'));
+   }
    const shade=g.createLinearGradient(x,y-22,x,y+38);
    shade.addColorStop(0,'rgba(9,25,46,.58)');shade.addColorStop(.42,'rgba(64,118,161,.15)');shade.addColorStop(1,'rgba(8,25,43,.31)');
    g.fillStyle=shade;g.fillRect(120,125,280,145);
@@ -419,6 +429,15 @@ const sedanRenderer = (() => {
  }
  // The hinge remains at the A pillar. Perspective changes the apparent door
  // width and the slope of its windows. Both hand and handle share this transform.
+ // Pivot at the front crease. The silver grip in sedan.glb is centred
+ // at [93.3,76,18] centimetres. Project that same point into the SW cell.
+ const carScale=1.00580978,diagonal=carScale*Math.SQRT1_2;
+ const grip=[px+(93.3-18)*diagonal,py+(93.3+18)*diagonal*.5-76*carScale*Math.sqrt(.75)];
+ const hingeX=251,hingeY=253;
+ function handlePosition(open){
+   const [a,b]=hinge(open),r=grip[0]-hingeX;
+   return [hingeX+a*r,grip[1]+b*r];
+ }
  const doorOutline=path('M251 253 L282 182 L312 166 L322 219 L326 231 L326 269 L258 304 L252 301 Z');
  const doorPanel=path('M251 253 L319 219 L326 231 L326 269 L258 304 L252 301Z');
  const doorPane=path('M255 248 L283 183 L310 170 L317 217Z');
@@ -431,20 +450,20 @@ const sedanRenderer = (() => {
  function door(g,im,open){
    const [a,b]=hinge(open);
    g.save();
-   g.translate(251,253);g.transform(a,b,0,1,0,0);g.translate(-251,-253);
+   g.translate(hingeX,hingeY);g.transform(a,b,0,1,0,0);g.translate(-hingeX,-hingeY);
    g.lineJoin='round';
    g.strokeStyle='#343947';g.lineWidth=1+3*open;g.stroke(doorOutline);
    g.save();g.clip(doorPane);g.fillStyle='rgba(38,62,85,.49)';g.fillRect(248,160,91,97);
    g.fillStyle='rgba(168,210,238,.13)';g.fill(path('M245 238 L305 164 L316 170 L256 241Z'));g.restore();
    g.lineWidth=2;g.strokeStyle='#1c202a';g.stroke(doorPane);
    g.save();g.clip(doorPanel);g.drawImage(im,3*W+246,H+213,87,98,246,213,87,98);
-   // Project the painted belt from the existing door and draw the mirror
-   // separately so its shape survives the change of perspective.
-   g.save();g.translate(251,253);g.transform(1,-.5,0,1,0,0);
-   g.drawImage(im,3*W+290,H+232,1,32,0,-1.5,38,32);
-   g.restore();g.restore();
+   // The lip, handle, mounting pocket and door paint travel as one piece.
+   // Rebuild only the paint below the fixed mirror, clear of the grip.
+   g.save();g.translate(hingeX,hingeY);g.transform(1,-.5,0,1,0,0);
+   g.drawImage(im,3*W+290,H+232,1,20,0,-1.5,33,20);
    g.restore();
-   g.save();g.translate(open*2,open*7);
+   g.restore();g.restore();
+   g.save();
    g.clip(path('M255 244 L259 237 L265 236 L276 242 L277 249 L272 253 L267 253 L257 248Z'));
    g.drawImage(im,3*W+250,H+231,31,27,250,231,31,27);g.restore();
  }
@@ -452,20 +471,22 @@ const sedanRenderer = (() => {
    g.save();g.clip(doorOutline);
    const dark=g.createLinearGradient(266,171,310,299);dark.addColorStop(0,'#27384b');dark.addColorStop(.63,'#111a28');dark.addColorStop(1,'#060e1c');
    g.fillStyle=dark;g.fillRect(242,160,90,152);
-   seat(g,300,204);g.fillStyle='#314353';
+   seat(g,7,296,205,1.1,.93);g.fillStyle='#314353';
    g.fill(path('M270 264 Q291 258 317 242 L324 258 L281 277 Z'));
    g.strokeStyle='#657686';g.lineWidth=2.2;g.stroke(path('M255 296 L327 260'));
    g.strokeStyle='#0c1423';g.lineWidth=6;g.stroke(doorOutline);g.restore();
  }
  function entering(g,im,look,f) {
-   const open=smooth((f-1.4)/5.2)*(1-smooth((f-15.6)/7.4)),[a,b]=hinge(open);
+   const open=smooth((f-1.4)/5.2)*(1-smooth((f-15.6)/7.4));
    const [,hx,hy,s,lean,tilt,lx,ly,rx,ry,nx,ny]=knot(f);
    const seated=seatPose(7,0,0),u=smooth((f-7)/6),v=smooth((f-16)/6);
    // Release the handle once the latch moves. The arm folds as the driver
    // steps around the latch, then reaches for the steering column.
-   const release=smooth((f-2.15)/1.72), reach=smooth((f-12.9)/3.4);
-   const palmX=mix(251+64*a,hx-37,release);
-   const palmY=mix(253+64*b-15+18*(1-smooth(f/1.8)),hy-6-u*20,release);
+   const release=smooth((f-4.05)/1.72),reach=smooth((f-12.9)/3.4);
+   const [gripX,gripY]=handlePosition(open);
+   const hold=smooth(f/1.4)*(1-release);
+   const palmX=mix(mix(hx-17,hx-37,release),gripX,hold);
+   const palmY=mix(hy-6-u*20,gripY,hold);
    const hand0=[mix(palmX,seated.hands[0][0],reach),mix(palmY,seated.hands[0][1],reach)];
    const hand1=[mix(nx,seated.hands[1][0],v),mix(ny,seated.hands[1][1],v)];
    // The torso eases down onto the cushion and recovers as the latch seats.
@@ -474,6 +495,7 @@ const sedanRenderer = (() => {
    if(open>0){
      g.save();g.globalAlpha*=smooth(open*7);aperture(g);g.restore();
      g.save();g.fillStyle='rgba(5,12,21,'+(.18*open)+')';g.beginPath();g.ellipse(297,313+open*23,56*open,11,.3,0,Math.PI*2);g.fill();g.restore();
+     if(f<6.35){g.save();g.globalAlpha*=smooth(open*26);door(g,im,open);g.restore();}
    }
    if(f<12){g.save();g.fillStyle='rgba(4,13,24,'+(.25*(1-smooth((f-7)/5)))+')';g.beginPath();g.ellipse((lx+rx)/2,(ly+ry)/2,33,9,0,0,Math.PI*2);g.fill();g.restore();}
    // The roof pillar hides the driver as they duck into the footwell.
@@ -490,7 +512,7 @@ const sedanRenderer = (() => {
    }
    paintRider(g,look,7,pose);
    g.restore();
-   if(open>0){g.save();g.globalAlpha*=smooth(open*7);door(g,im,open);g.restore();}
+   if(open>0&&f>=6.35){g.save();g.globalAlpha*=smooth(open*26);door(g,im,open);g.restore();}
  }
  function render(g,look,d,x,y,k,t,moving,f){
    const im=loadRideImage('sedan.webp');
@@ -509,7 +531,7 @@ const sedanRenderer = (() => {
      }
      if(f!=null&&f>=17&&f<23){
        const open=1-smooth((f-15.6)/7.4);
-       g.save();g.globalAlpha*=smooth(open*7);aperture(g);door(g,im,open);g.restore();
+       g.save();g.globalAlpha*=smooth(open*7);aperture(g);g.restore();g.save();g.globalAlpha*=smooth(open*26);door(g,im,open);g.restore();
        g.save();g.fillStyle='rgba(5,12,21,'+(.18*open)+')';g.beginPath();g.ellipse(297,313+open*23,56*open,11,.3,0,Math.PI*2);g.fill();g.restore();
      }
      dashboard(g,d,angle);reflections(g,d);

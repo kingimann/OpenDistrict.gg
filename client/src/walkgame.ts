@@ -7,17 +7,19 @@ import { cast, footLight, pool } from "./sceneDepth.js";
 // character walks at the trip's real pace (the server's timing: the game neither speeds it nor slows it); the player
 // walks with WASD or the arrows (Shift runs; a drag on a touch screen), as in the other modes, and uses what comes up with E: coins,
 // dropped cash, a lost wallet to hand in, a tourist who needs directions, a dog to pet (the server checks each and
-// pays it: POST /api/travel/claim), and dodges puddles and road works. (Bikes and umbrellas wait for their own art.)
+// pays it: POST /api/travel/claim), and dodges puddles and road works. (Umbrellas wait for their own art.)
 import { P, setView, box, poly, shade, disc, cyl, leaves, line, ft, fy, fx, spritesFor, type Thing } from "./interior.js";
 import { dir8, sideOfRow, pose, npcSprites, type KianLook, type Sprites } from "./kian.js";
 import { drawWalker, houseLook, myWardrobeLook, loadWardrobe } from "./npclooks.js";
 import * as Art from "./streetart.js";
 import { loadObjects, drawObject, objectDef, preloadObjects, pixelsPerMetre, PLAYER_HEIGHT } from "./objects.js";
-import { loadCars, pickCar, drawCar } from "./carsprites.js";
-import { preloadFleet, preloadWrecks, carScale, drawSedan, drawEnter, drawBike, drawWreck, ENTER_FRAMES, ENTER_FPS, type Outfit } from "./fleet.js";
+import { loadCars, pickCar, drawCar, carInfo, drawSheet, sheetScale } from "./carsprites.js";
+import { playerRider, loadRides, ridesNow, keptSprite, sedanBox, bikeBox, carScale, SEDAN_FIT, ENTER_FRAMES, ENTER_FPS, type Rider, type RideLook } from "./rideArt.js";
+import { loadEffects, drawWreck, preloadWrecks } from "./vehicleEffects.js";
 
 // The trips the scene shows: on foot, and (owner: "apply all" of the unused animations) at the wheel of a car or on a
-// bicycle (fleet.ts): the same street and camera, the vehicle steered down the road with the same keys.
+// bicycle (rideArt.ts: the player on the wardrobe's live rig): the same street and camera, the vehicle steered down
+// the road with the same keys.
 export const SCENE_MODES = new Set(["walk", "car", "bicycle"]);
 
 export interface WalkHooks {
@@ -25,6 +27,9 @@ export interface WalkHooks {
   post<T>(path: string, body: unknown): Promise<T>;
   look(): KianLook;
   wardrobeLook?(): WardrobeLook;   // a confirmed full outfit (synchronous); else what the page's inventory says you wear
+  // the player's full confirmed look at the wheel or on the bike (read each frame, so a change of clothes shows at
+  // once); default: the same look as on foot (wardrobeLook, else what the page's inventory says you wear)
+  rideLook?(): Readonly<Record<string, number>> | null | undefined;
   onCash(cash: number): void;
   message(err: unknown): string;
   hour?(): number;   // the time of day to show (default: the player's own clock)
@@ -121,6 +126,14 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   }
   if (!w.trip || document.getElementById("visit")) return;   // (not over a place the player is inside)
   injectStyles();
+  // by car or by bicycle: the player at the wheel or on the bike is drawn by the wardrobe's rig (rideArt.ts), in the
+  // same look as on foot; the renderer is waited for (2.4 s at most) before the scene starts
+  const ride: "car" | "bicycle" | null = w.mode === "car" ? "car" : w.mode === "bicycle" ? "bicycle" : null;
+  const playerLook = (): RideLook => h.rideLook?.() ?? h.wardrobeLook?.() ?? myWardrobeLook(h.look().body ?? 0) ?? h.look();
+  const riderReady = ride ? playerRider(playerLook) : null;
+  let rider: Rider | null = null;
+  void loadRides();   // (the drivers and cyclists in the traffic: drawn once it is in)
+  void loadEffects();   // (the wrecks' damage and smoke)
   // the asset library's pictures (objects.ts): drawn where loaded; the drawn stand-ins until then
   await loadObjects().catch(() => undefined);
   void loadCars();   // the owner's car pictures (both ways along the street); the drawn cars until they load
@@ -129,10 +142,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   const depart = recv + (Date.parse(w.departAt) - Date.parse(w.now)), arrive = recv + (Date.parse(w.arriveAt) - Date.parse(w.now));
   const progress = (): number => Math.max(0, Math.min(1, (performance.now() - depart) / Math.max(1, arrive - depart)));
 
-  // by car or by bicycle: the player rides (no finds to pick up on the way: the server only has them for a walk)
-  const ride: "car" | "bicycle" | null = w.mode === "car" ? "car" : w.mode === "bicycle" ? "bicycle" : null;
-  const outfit: Outfit = h.look().body === 1 ? "bomber" : "varsity";   // (the driver who looks most like the player)
-  if (ride) preloadFleet(ride, outfit);
+  // (riding: no finds to pick up on the way: the server only has them for a walk)
   preloadWrecks();
 
   // ---- the pop-up
@@ -236,7 +246,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     if (crossings.some((c) => Math.abs(c - x) < 7) || R() < 0.55) continue;
     parked.push({ x, col: CAR_COLS[Math.floor(R() * CAR_COLS.length)]!, kind: R() < 0.15 ? "van" : R() < 0.08 ? "taxi" : "car" });
   }
-  // now and then a wreck at the kerb (fleet.ts): burnt out and smoking, or crashed with glass on the road (from a
+  // now and then a wreck at the kerb (vehicleEffects.ts): burnt out and smoking, or crashed with glass on the road (from a
   // stream of its own, so the rest of the street is as it was for the trip)
   {
     const RW = rng(w.seed ^ 0x5eed);
@@ -250,9 +260,12 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   const wreckAt = (): string => JSON.stringify(parked.filter((pc) => pc.wreck).map((pc) => ({ x: +pc.x.toFixed(1), kind: pc.wreck })));
   // a car trip starts at the kerb, in a bay of its own
   if (ride === "car") for (let k = parked.length - 1; k >= 0; k--) if (Math.abs(parked[k]!.x - xOf(0)) < 7) parked.splice(k, 1);
-  // traffic: cars, taxis, vans, buses and bikes on the road
-  interface Car { x: number; dir: 1 | -1; speed: number; col: string; bus: boolean; kind: "car" | "taxi" | "van" | "bus"; spr: number }
+  // traffic: cars, taxis, vans, buses and bikes on the road (a cyclist keeps to the kerb side of its lane; the cars
+  // behind it wait, as for any car ahead)
+  interface Car { x: number; dir: 1 | -1; speed: number; col: string; bus: boolean; kind: "car" | "taxi" | "van" | "bus" | "bike"; spr: number; id: number; pedal: number }
   const cars: Car[] = [];
+  let carIds = 0;
+  const laneY = (c: Car): number => (c.spr % 2 ? Y_LANE2 : Y_LANE1) + (c.kind === "bike" ? (c.spr % 2 ? 0.8 : -0.8) : 0);
   interface Ped { x: number; y: number; dir: 1 | -1; speed: number; spr: Sprites | null; walked: number; umbrella: string | null; sprK: number; dog: string | null;
     stopUntil: number; said: string; saidAt: number; hit: [number, number, number, number] | null; shop?: boolean }
   const peds: Ped[] = [];
@@ -307,10 +320,11 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   // two-way traffic: the near lane drives along +x, the far lane back (the owner's car pictures show both ways)
   function newCar(x: number, lane = Math.floor(Math.random() * 2)): Car {
     const r = Math.random(), dir: 1 | -1 = lane % 2 ? -1 : 1;
-    const kind: Car["kind"] = r < 0.08 ? "bus" : r < 0.2 ? "taxi" : r < 0.32 ? "van" : "car";
-    return { x, dir, speed: kind === "bus" ? 6 + Math.random() * 2 : 7 + Math.random() * 5,   // m/s
+    // (cyclists once the rig that draws them is in)
+    const kind: Car["kind"] = r < 0.08 ? "bus" : r < 0.2 ? "taxi" : r < 0.32 ? "van" : r < 0.38 && ridesNow() ? "bike" : "car";
+    return { x, dir, speed: kind === "bus" ? 6 + Math.random() * 2 : kind === "bike" ? 4.6 + Math.random() * 1.6 : 7 + Math.random() * 5,   // m/s
       col: kind === "taxi" ? "#f2c230" : kind === "bus" ? "#c0392b" : CAR_COLS[Math.floor(Math.random() * CAR_COLS.length)]!,
-      bus: kind === "bus", kind, spr: lane % 2 };
+      bus: kind === "bus", kind, spr: lane % 2, id: carIds++, pedal: Math.random() };
   }
   function newPed(x: number): Ped {
     const dir: 1 | -1 = Math.random() < 0.6 ? -1 : 1;
@@ -608,12 +622,13 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     for (const c of parked) if (c.x > x0 - 7 && c.x < x1 + 6) cast(ctx, P, c.x - 1.94, Y_PARK - 0.81, 3.88, 1.62, 1.38, sun);
     for (const c of cars) if (c.x > x0 - 10 && c.x < x1 + 10) {
       const len = carLen(c.kind, c.spr, c.col);
-      cast(ctx, P, c.x - len * 0.46, (c.spr % 2 ? Y_LANE2 : Y_LANE1) - 0.85, len * 0.92, 1.7, 1.48, sun);
+      if (c.kind === "bike") cast(ctx, P, c.x - len * 0.4, laneY(c) - 0.15, len * 0.8, 0.3, 1.2, sun);
+      else cast(ctx, P, c.x - len * 0.46, laneY(c) - 0.85, len * 0.92, 1.7, 1.48, sun);
     }
     if (night || dusk) for (const pp of props) if (pp.kind === "lamp" && pp.x > x0 - 20 && pp.x < x1 + 20) scaled(FK, () => Art.lampPool(A(performance.now()), pp.x / FK, pp.y / FK, pp.seed ? -0.55 : 0.55));
     // the moving cars' headlight beams on the road ahead of them
     if (night || dusk) for (const c of cars) if (c.x > x0 - 10 && c.x < x1 + 10) {
-      Art.beam(A(performance.now()), c.x + c.dir * carLen(c.kind, c.spr, c.col) / 2, c.spr % 2 ? Y_LANE2 : Y_LANE1, c.dir, 9, 0.8);
+      if (c.kind !== "bike") Art.beam(A(performance.now()), c.x + c.dir * carLen(c.kind, c.spr, c.col) / 2, laneY(c), c.dir, 9, 0.8);
     }
     if (w.weather === "rain") {   // wet: a sheen on the pavement
       ft(ctx, x0 - 20, Y_WALL, x1 + 20, Y_KERB, 0, "rgba(160,190,220,.12)");
@@ -920,25 +935,57 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   const carArt = (kind: string, spr: number, col: string): string =>
     kind === "taxi" ? "vehicles.taxi" : kind === "van" ? "vehicles.van" : kind === "bus" ? (spr ? "vehicles.box_truck" : "vehicles.ambulance")
       : CARS[(col.charCodeAt(2) + spr) % CARS.length]!;
-  // the owner's pictures: cars and taxis (a taxi as a car: its picture faces across the street), 4.6 m by 1.9 m
+  // the street's cars (carsprites.ts, the Garage pack's volume sheets): cars and taxis, either way along the street
   const PIC_L = 4.2, PIC_W = 1.8;   // (a touch under a real sedan: the pictures are chunky cartoon cars)
-  const picFor = (kind: string, col: string, dir: number): string | null =>
-    kind === "car" || kind === "taxi" ? pickCar(dir > 0 ? "lr" : "ul", [...col].reduce((t, c) => t + c.charCodeAt(0), 0)) : null;
+  const BIKE_L = 1.7, BIKE_W = 0.6;
+  // (a car's model by its seed: the same car each frame; a taxi is the taxi)
+  const picFor = (kind: string, seed: number, dir: number): string | null =>
+    kind === "taxi" ? pickCar(dir > 0 ? "lr" : "ul", 0, "taxi") : kind === "car" ? pickCar(dir > 0 ? "lr" : "ul", Math.imul(seed + 1, 2654435761) >>> 7) : null;
   const carLen = (kind: string, spr: number, col: string): number => {
+    if (kind === "bike") return BIKE_L;
     if (kind === "car" || kind === "taxi") return PIC_L;
     const id = carArt(kind, spr, col);
     return sharp(id) ? objectDef(id)!.footprint[0] : (kind === "bus" ? 3.4 : kind === "van" ? 2.1 : 1.75) * VK;
   };
   const vbox = (kind: string, spr: number, col: string): [number, number] => {
     const d = objectDef(carArt(kind, spr, col));
+    if (kind === "bike") return [BIKE_L, BIKE_W];
     if (kind === "car" || kind === "taxi") return [PIC_L, PIC_W];
     return d && sharp(carArt(kind, spr, col)) ? [d.footprint[0], d.footprint[1]] : [carLen(kind, spr, col), 0.95 * VK];
   };
-  function vehicle(x: number, y: number, dir: number, kind: string, col: string, moving: boolean, spr: number, now: number): void {
-    const pic = picFor(kind, col, dir);
-    if (pic && drawCar(ctx, pic, x - PIC_L / 2, y - PIC_W / 2, x + PIC_L / 2, y + PIC_W / 2)) return;
+  // the traffic's drivers and cyclists (rideArt.ts): the wardrobe's rig, each in their own clothes from the catalogue
+  // (the same person for the same car); only the white sedan and the bicycle are fitted with one: the other cars
+  // drive by with nobody seen at the wheel, as traffic does. A driver holds the wheel straight (the traffic keeps to
+  // its lane), so each is a kept picture (rideArt.ts keptSprite). A draw that fails turns the riders off for the trip.
+  let trafficRiders = true, ridersDrawn = 0;
+  const driverLook = (id: number): RideLook | null => houseLook(`walk:${w.seed}:car:${id}`, "civilian", (w.seed ^ Math.imul(id + 1, 2654435761)) >>> 0);
+  function trafficRider(draw: (api: NonNullable<ReturnType<typeof ridesNow>>, look: RideLook) => boolean, id: number): boolean {
+    const api = ridesNow(), look = trafficRiders && api ? driverLook(id) : null;
+    if (!api || !look) return false;
+    ctx.save();
+    try { if (draw(api, look)) { ridersDrawn++; return true; } trafficRiders = false; }
+    catch { trafficRiders = false; }
+    finally { ctx.restore(); }
+    return false;
+  }
+  // a cyclist in the traffic, its ground point at (x, y), as tall as the player on a bike
+  function cyclist(c: Car, x: number, y: number, now: number): void {
+    const [bx, by] = sx(x, y), row = c.dir > 0 ? 1 : 5, kb = ZH * PLAYER_HEIGHT * 1.02 / 235;
+    const step = Math.floor(c.pedal * 12) % 12;   // (12 steps a turn of the pedals)
+    if (trafficRider((api, look) => keptSprite(ctx, `bike:${c.id}:${row}:${step}`, bx, by, kb, bikeBox, (g, gx, gy, k) => api.drawBike(g, look, row, gx, gy, k, step / 12)), c.id)) return;
+    // (until the rig is in, or without it: the bicycle on its own, its rider walking it)
+    drawSheet(ctx, "bicycle", row, bx, by, 1.035 * kb / (sheetScale("bicycle") ?? 1.77));
+    void now;
+  }
+  function vehicle(x: number, y: number, dir: number, kind: string, col: string, moving: boolean, spr: number, now: number, driver?: number, seed = 0): void {
+    const pic = picFor(kind, seed, dir);
+    // (a white sedan on the move: its driver at the wheel, in its own cabin, in the car's place)
+    const fitted = pic && moving && driver !== undefined && carInfo(pic)?.sheet === "sedan";
+    if (pic && drawCar(ctx, pic, x - PIC_L / 2, y - PIC_W / 2, x + PIC_L / 2, y + PIC_W / 2, 0, 1, fitted
+      ? (gx, gy, k, row) => trafficRider((api, look) => keptSprite(ctx, `car:${driver}:${row}`, gx, gy, k / SEDAN_FIT, sedanBox, (g, x2, y2, kk) => api.drawSedan(g, look, row, x2, y2, kk, 0, false)), driver!)
+      : undefined)) return;
     const id = carArt(kind, spr, col), d = objectDef(id);
-    if (d && dir > 0 && sharp(id) && drawObject(ctx, id, x, y, { TW, TH, ZH })) {   // centred on its lane
+    if (d && sharp(id) && drawObject(ctx, id, x, y, { TW, TH, ZH }, { row: dir > 0 ? 1 : 5 })) {   // centred on its lane, either way
       return;
     }
     // drawn, as a model at 1:VK (its y is the lane-side edge of a 0.95-wide car)
@@ -1042,7 +1089,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     if (a0 < -20 || a1 > L + 20 || overKerb(b0, b1) > overKerb(c0, c1) + 1e-6) return false;
     const hit = (cx: number, cy: number, len: number, wd: number): boolean => a1 > cx - len / 2 && a0 < cx + len / 2 && b1 > cy - wd / 2 && b0 < cy + wd / 2;
     for (const pc of parked) if (Math.abs(pc.x - x) < 8 && hit(pc.x, Y_PARK, ...vbox(pc.kind, 0, pc.col))) return false;
-    for (const c of cars) if (Math.abs(c.x - x) < 10 && hit(c.x, c.spr % 2 ? Y_LANE2 : Y_LANE1, ...vbox(c.kind, c.spr, c.col))) return false;
+    for (const c of cars) if (Math.abs(c.x - x) < 10 && hit(c.x, laneY(c), ...vbox(c.kind, c.spr, c.col))) return false;
     return true;
   }
   // (getting in waits for its picture: 4 s at most)
@@ -1086,7 +1133,22 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     if (r !== null) me.row = r;
   }
 
-  // the player's car or bike (fleet.ts), its ground point where the player is: getting in, then at the wheel
+  // Without the rig (it did not load in time, or a draw failed): the vehicle empty, and the player's character beside
+  // it: walking up to the driver's door and gone in as the door would close (and back out on arrival), or walking
+  // the bike. (No baked people: everyone is the rig, or the plain character until it is in.)
+  const emptySedan = (row: number, mx: number, my: number, k: number): boolean => drawSheet(ctx, "sedan", row, mx, my, k * SEDAN_FIT);
+  function besideCar(now: number, f: number): void {
+    // the driver's door is on the car's near side (heading SW, row 7: toward the camera's right): from 2 m out to the
+    // door, facing it, and gone in (faded) over the last quarter of the frames
+    const t = Math.max(0, Math.min(1, f / (ENTER_FRAMES - 1)));
+    const out = 1.2 + 0.9 * (1 - t), ax = Math.cos(veh.head), ay = Math.sin(veh.head);
+    const px = me.x + ay * out + ax * 0.3, py = me.y - ax * out + ay * 0.3;
+    ctx.save();
+    ctx.globalAlpha *= 1 - Math.max(0, (t - 0.75) / 0.25);
+    person(px, py, mySpr, t > 0.02 && t < 0.9, 1, f * 0.25, now, 1, 5, me);
+    ctx.restore();
+  }
+  // the player's car or bike (rideArt.ts), its ground point where the player is: getting in, then at the wheel
   function rideArt(now: number): void {
     const [mx, my] = sx(me.x, me.y);
     // a soft shadow on the road under it, and the gold ring that marks the player
@@ -1100,17 +1162,26 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     let drawn = false;
     if (ride === "car") {
       const k = carScale(TW, VEH.len);
-      if (veh.exitAt) drawn = drawEnter(ctx, outfit, ENTER_FRAMES - 1 - (now - veh.exitAt) / 1000 * ENTER_FPS, mx, my, k);   // getting out: backwards
+      // getting in (the frame), or out (backwards); the empty car and the character at its door without the rig
+      const door = (f: number): boolean => rider?.drawEnter(ctx, f, mx, my, k) || (emptySedan(7, mx, my, k) && (besideCar(now, f), true));
+      if (veh.exitAt) drawn = door(ENTER_FRAMES - 1 - (now - veh.exitAt) / 1000 * ENTER_FPS);
       else if (entering(now)) {
-        if (!veh.enterAt) { if (drawEnter(ctx, outfit, 0, mx, my, k)) { veh.enterAt = now + 450; drawn = true; } }
-        else drawn = drawEnter(ctx, outfit, Math.max(0, (now - veh.enterAt) / 1000 * ENTER_FPS), mx, my, k);
+        if (!veh.enterAt) { if (door(0)) { veh.enterAt = now + 450; drawn = true; } }
+        else drawn = door(Math.max(0, (now - veh.enterAt) / 1000 * ENTER_FPS));
       }
-      if (!drawn) drawn = drawSedan(ctx, outfit, me.row, mx, my, k, now / 1000, me.moving);
+      if (!drawn) drawn = !!rider?.drawSedan(ctx, me.row, mx, my, k, now / 1000, me.moving) || emptySedan(me.row, mx, my, k);
       if (!drawn) vehicle(me.x, me.y, Math.cos(veh.head) >= 0 ? 1 : -1, "car", "#ecf0f1", me.moving, 0, now);   // (until the pictures load)
     } else {
-      // the bike's rider stands about as tall as the people on the pavement (the sheet's 235 px figure)
-      drawn = drawBike(ctx, outfit, me.row, mx, my, ZH * PLAYER_HEIGHT * 1.02 / 235, me.moving ? veh.pedal : 0);
-      if (!drawn) person(me.x, me.y, mySpr, me.moving, me.face, me.walked, now, 1, me.row, me);
+      // the bike's rider stands about as tall as the people on the pavement (the old sheet's 235 px figure); the
+      // pedals turn with the distance ridden (and stay where they are when it stops)
+      const kb = ZH * PLAYER_HEIGHT * 1.02 / 235;
+      drawn = !!rider?.drawBike(ctx, me.row, mx, my, kb, veh.pedal);
+      if (!drawn) {
+        // the bike on its own, and the player walking it beside
+        drawSheet(ctx, "bicycle", me.row, mx, my, 1.035 * kb / (sheetScale("bicycle") ?? 1.77));
+        const sd = (me.row + 2) % 8 < 4 ? 0.55 : -0.55;
+        person(me.x - Math.sin(veh.head) * sd, me.y + Math.cos(veh.head) * sd, mySpr, me.moving, me.face, me.walked, now, 1, me.row, me);
+      }
     }
     const [tx, ty] = sx(me.x, me.y, (ride === "car" ? 2.7 : 2.0) + Math.sin(now / 300) * 0.05);
     ctx.fillStyle = "#e8cf7a"; ctx.beginPath(); ctx.moveTo(tx - 6, ty - 8); ctx.lineTo(tx + 6, ty - 8); ctx.lineTo(tx, ty); ctx.closePath(); ctx.fill();
@@ -1136,7 +1207,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       let v = ahead && gap < need + 4 ? Math.min(c.speed, gap < need ? 0 : ahead.speed) : c.speed;
       // the player's car or bike in its lane, ahead of it: it waits behind (or slows to its pace)
       if (ride) {
-        const [a0, a1, b0, b1] = vehBox(me.x, me.y), ly = c.spr % 2 ? Y_LANE2 : Y_LANE1, wd = vbox(c.kind, c.spr, c.col)[1] / 2;
+        const [a0, a1, b0, b1] = vehBox(me.x, me.y), ly = laneY(c), wd = vbox(c.kind, c.spr, c.col)[1] / 2;
         const d = (c.dir > 0 ? a0 : -a1) - c.dir * c.x - carLen(c.kind, c.spr, c.col) / 2;   // its nose to the vehicle's tail
         if (b1 > ly - wd && b0 < ly + wd && d > -1 && d < 8) v = Math.min(v, d < 2 ? 0 : Math.max(0, veh.v * c.dir));
       }
@@ -1148,6 +1219,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
         if (d > 0 && d < half + 6) v = Math.min(v, Math.max(0, d - half) * 1.5);
       }
       c.x += c.dir * v * dt;
+      if (c.kind === "bike") c.pedal += v * dt / 2.1;   // (a turn of the pedals: about 2 m, as the player's)
     }
     for (const q of peds) {
       if (now <= q.stopUntil) continue;
@@ -1222,13 +1294,13 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       const [len, wd] = vbox(pc.kind, 0, pc.col);
       const pd = (Math.floor(pc.x * 7) % 2) ? 1 : -1;   // parked either way round
       add(pc.x - len / 2, pc.x + len / 2, Y_PARK - wd / 2, Y_PARK + wd / 2, () => {
-        if (pc.wreck && drawWreck(ctx, pc.wreck, pd > 0 ? 1 : 5, ...sx(pc.x, Y_PARK), carScale(TW, PIC_L), now / 1000)) return;
-        vehicle(pc.x, Y_PARK, pd, pc.kind, pc.col, false, 0, now);
+        if (pc.wreck && drawWreck(ctx, pc.wreck, pd > 0 ? 1 : 5, ...sx(pc.x, Y_PARK), carScale(TW, PIC_L) * SEDAN_FIT, now / 1000)) return;
+        vehicle(pc.x, Y_PARK, pd, pc.kind, pc.col, false, 0, now, undefined, Math.floor(pc.x * 13));
       });
     }
     for (const c of cars) {
-      const [len, wd] = vbox(c.kind, c.spr, c.col), y = c.spr % 2 ? Y_LANE2 : Y_LANE1;   // the near lane +x, the far lane -x
-      add(c.x - len / 2, c.x + len / 2, y - wd / 2, y + wd / 2, () => vehicle(c.x, y, c.dir, c.kind, c.col, true, c.spr, now));
+      const [len, wd] = vbox(c.kind, c.spr, c.col), y = laneY(c);   // the near lane +x, the far lane -x
+      add(c.x - len / 2, c.x + len / 2, y - wd / 2, y + wd / 2, () => c.kind === "bike" ? cyclist(c, c.x, y, now) : vehicle(c.x, y, c.dir, c.kind, c.col, true, c.spr, now, c.id, c.id));
     }
     if (ride) {
       const [b0x, b1x, b0y, b1y] = vehBox(me.x, me.y);
@@ -1242,6 +1314,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       const [tx, ty] = sx(me.x, me.y, 2.05 + Math.sin(now / 300) * 0.05);
       ctx.fillStyle = "#e8cf7a"; ctx.beginPath(); ctx.moveTo(tx - 6, ty - 8); ctx.lineTo(tx + 6, ty - 8); ctx.lineTo(tx, ty); ctx.closePath(); ctx.fill();
     });
+    ridersDrawn = 0;
     for (const it of depthOrder(items)) it.d();
     weather(now);
     if (said && now - saidAt < 2200) { const [bx, by] = sx(me.x, me.y, ride === "car" ? 2.2 : 2.4); bubble(bx, by, said); }
@@ -1277,6 +1350,8 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       const [ax, ay] = sx(me.x + 8, LANE.right);
       stage.dataset.ahead = JSON.stringify({ x: Math.round(ax), y: Math.round(ay) });
       if (!stage.dataset.wrecks) stage.dataset.wrecks = wreckAt();
+      // (and the traffic: its kinds, and how many drivers and cyclists the rig drew in this frame)
+      stage.dataset.traffic = JSON.stringify({ kinds: cars.map((c) => c.kind), near: cars.filter((c) => Math.abs(c.x - me.x) < 9).map((c) => c.kind), riders: ridersDrawn, on: trafficRiders });
     }
     if (p >= 1) {
       if (!arrivedAt) {
@@ -1287,7 +1362,22 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     }
     raf = requestAnimationFrame(frame);
   }
-  raf = requestAnimationFrame(frame);
+  if (!riderReady) raf = requestAnimationFrame(frame);
+  else {
+    // (the loading wait counts toward the four seconds getting in may take, and the trip's clock runs on)
+    const loading = document.createElement("div");
+    loading.className = "wg-toast show";
+    loading.textContent = "Loading rider…";
+    stage.append(loading);
+    void riderReady.then((r) => {
+      loading.remove();
+      if (!alive) return;
+      rider = r;
+      stage.dataset.rider = r ? "live" : "empty";
+      last = performance.now();
+      raf = requestAnimationFrame(frame);
+    });
+  }
 
   function close(): void {
     if (!alive) return;

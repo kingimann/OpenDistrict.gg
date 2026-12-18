@@ -28,18 +28,33 @@
    ],
    "faces": "SE",
    "views": [
-    "SE"
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
    ],
-   "flags": [
-    "Single client image. Full directions are available in the separate world sheets."
-   ],
+   "flags": [],
    "source": "OpenDistrict Volume",
    "model": "sedan",
    "angle": 1,
-   "cast": {
-    "file": "cast/sedan-1.webp",
-    "w": 768,
-    "h": 672
+   "sheet": {
+    "file": "../volume/sheets/sedan.webp",
+    "shadow": "../volume/shadows/sedan.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     270.124
+    ],
+    "anchor": [
+     318.23,
+     381.72
+    ]
    }
   },
   "vehicles.suv": {
@@ -67,18 +82,33 @@
    ],
    "faces": "SE",
    "views": [
-    "SE"
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
    ],
-   "flags": [
-    "Single client image. Full directions are available in the separate world sheets."
-   ],
+   "flags": [],
    "source": "OpenDistrict Volume",
    "model": "suv",
    "angle": 1,
-   "cast": {
-    "file": "cast/suv-1.webp",
-    "w": 768,
-    "h": 672
+   "sheet": {
+    "file": "../volume/sheets/suv.webp",
+    "shadow": "../volume/shadows/suv.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     302.52
+    ],
+    "anchor": [
+     317.27,
+     422.7
+    ]
    }
   },
   "vehicles.taxi": {
@@ -106,18 +136,33 @@
    ],
    "faces": "SE",
    "views": [
-    "SE"
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
    ],
-   "flags": [
-    "Single client image. Full directions are available in the separate world sheets."
-   ],
+   "flags": [],
    "source": "OpenDistrict Volume",
    "model": "taxi",
    "angle": 1,
-   "cast": {
-    "file": "cast/taxi-1.webp",
-    "w": 768,
-    "h": 672
+   "sheet": {
+    "file": "../volume/sheets/taxi.webp",
+    "shadow": "../volume/shadows/taxi.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     271.931
+    ],
+    "anchor": [
+     330.56,
+     389.43
+    ]
    }
   },
   "vehicles.van": {
@@ -145,18 +190,33 @@
    ],
    "faces": "SE",
    "views": [
-    "SE"
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
    ],
-   "flags": [
-    "Single client image. Full directions are available in the separate world sheets."
-   ],
+   "flags": [],
    "source": "OpenDistrict Volume",
    "model": "van",
    "angle": 1,
-   "cast": {
-    "file": "cast/van-1.webp",
-    "w": 768,
-    "h": 672
+   "sheet": {
+    "file": "../volume/sheets/van.webp",
+    "shadow": "../volume/shadows/van.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     310.884
+    ],
+    "anchor": [
+     331.97,
+     431.55
+    ]
    }
   },
   "vehicles.box_truck": {
@@ -184,18 +244,33 @@
    ],
    "faces": "SE",
    "views": [
-    "SE"
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
    ],
-   "flags": [
-    "Single client image. Full directions are available in the separate world sheets."
-   ],
+   "flags": [],
    "source": "OpenDistrict Volume",
    "model": "box_truck",
    "angle": 1,
-   "cast": {
-    "file": "cast/box_truck-1.webp",
-    "w": 768,
-    "h": 672
+   "sheet": {
+    "file": "../volume/sheets/box_truck.webp",
+    "shadow": "../volume/shadows/box_truck.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     311.401
+    ],
+    "anchor": [
+     323.84,
+     420.09
+    ]
    }
   },
   "vehicles.pickup": {
@@ -223,18 +298,33 @@
    ],
    "faces": "SE",
    "views": [
-    "SE"
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
    ],
-   "flags": [
-    "Single client image. Full directions are available in the separate world sheets."
-   ],
+   "flags": [],
    "source": "OpenDistrict Volume",
    "model": "pickup",
    "angle": 1,
-   "cast": {
-    "file": "cast/pickup-1.webp",
-    "w": 768,
-    "h": 672
+   "sheet": {
+    "file": "../volume/sheets/pickup.webp",
+    "shadow": "../volume/shadows/pickup.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     286.4
+    ],
+    "anchor": [
+     340.59,
+     403.48
+    ]
    }
   },
   "vehicles.ambulance": {
@@ -262,18 +352,33 @@
    ],
    "faces": "SE",
    "views": [
-    "SE"
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
    ],
-   "flags": [
-    "Single client image. Full directions are available in the separate world sheets."
-   ],
+   "flags": [],
    "source": "OpenDistrict Volume",
    "model": "ambulance",
    "angle": 1,
-   "cast": {
-    "file": "cast/ambulance-1.webp",
-    "w": 768,
-    "h": 672
+   "sheet": {
+    "file": "../volume/sheets/ambulance.webp",
+    "shadow": "../volume/shadows/ambulance.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     310.835
+    ],
+    "anchor": [
+     306.6,
+     422.42
+    ]
    }
   },
   "buildings.bank": {
@@ -4005,18 +4110,33 @@
    ],
    "faces": "SE",
    "views": [
-    "SE"
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
    ],
-   "flags": [
-    "Single client image. Full directions are available in the separate world sheets."
-   ],
+   "flags": [],
    "source": "OpenDistrict Volume",
    "model": "forklift",
    "angle": 1,
-   "cast": {
-    "file": "cast/forklift-1.webp",
-    "w": 768,
-    "h": 672
+   "sheet": {
+    "file": "../volume/sheets/forklift.webp",
+    "shadow": "../volume/shadows/forklift.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     332.064
+    ],
+    "anchor": [
+     334.63,
+     421.12
+    ]
    }
   },
   "city.generator": {
@@ -6387,18 +6507,33 @@
    ],
    "faces": "SE",
    "views": [
-    "SE"
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
    ],
-   "flags": [
-    "Single client image. Full directions are available in the separate world sheets."
-   ],
+   "flags": [],
    "source": "OpenDistrict Volume",
    "model": "police_car",
    "angle": 1,
-   "cast": {
-    "file": "cast/police_car-1.webp",
-    "w": 768,
-    "h": 672
+   "sheet": {
+    "file": "../volume/sheets/police_car.webp",
+    "shadow": "../volume/shadows/police_car.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     285.671
+    ],
+    "anchor": [
+     344.24,
+     393.81
+    ]
    }
   },
   "city.sports_car": {
@@ -6427,18 +6562,33 @@
    ],
    "faces": "SE",
    "views": [
-    "SE"
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
    ],
-   "flags": [
-    "Single client image. Full directions are available in the separate world sheets."
-   ],
+   "flags": [],
    "source": "OpenDistrict Volume",
    "model": "sports_car",
    "angle": 1,
-   "cast": {
-    "file": "cast/sports_car-1.webp",
-    "w": 768,
-    "h": 672
+   "sheet": {
+    "file": "../volume/sheets/sports_car.webp",
+    "shadow": "../volume/shadows/sports_car.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     274.359
+    ],
+    "anchor": [
+     354.02,
+     394.49
+    ]
    }
   },
   "city.bus": {
@@ -6467,18 +6617,33 @@
    ],
    "faces": "SE",
    "views": [
-    "SE"
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
    ],
-   "flags": [
-    "Single client image. Full directions are available in the separate world sheets."
-   ],
+   "flags": [],
    "source": "OpenDistrict Volume",
    "model": "bus",
    "angle": 1,
-   "cast": {
-    "file": "cast/bus-1.webp",
-    "w": 768,
-    "h": 672
+   "sheet": {
+    "file": "../volume/sheets/bus.webp",
+    "shadow": "../volume/shadows/bus.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     287.647
+    ],
+    "anchor": [
+     374.96,
+     389.75
+    ]
    }
   },
   "city.taxi": {
@@ -6507,18 +6672,33 @@
    ],
    "faces": "SE",
    "views": [
-    "SE"
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
    ],
-   "flags": [
-    "Single client image. Full directions are available in the separate world sheets."
-   ],
+   "flags": [],
    "source": "OpenDistrict Volume",
    "model": "taxi",
    "angle": 1,
-   "cast": {
-    "file": "cast/taxi-1.webp",
-    "w": 768,
-    "h": 672
+   "sheet": {
+    "file": "../volume/sheets/taxi.webp",
+    "shadow": "../volume/shadows/taxi.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     271.931
+    ],
+    "anchor": [
+     347.64,
+     383.82
+    ]
    }
   },
   "city.van": {
@@ -6547,18 +6727,33 @@
    ],
    "faces": "SE",
    "views": [
-    "SE"
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
    ],
-   "flags": [
-    "Single client image. Full directions are available in the separate world sheets."
-   ],
+   "flags": [],
    "source": "OpenDistrict Volume",
    "model": "van",
    "angle": 1,
-   "cast": {
-    "file": "cast/van-1.webp",
-    "w": 768,
-    "h": 672
+   "sheet": {
+    "file": "../volume/sheets/van.webp",
+    "shadow": "../volume/shadows/van.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     310.884
+    ],
+    "anchor": [
+     347.22,
+     422.68
+    ]
    }
   },
   "city.pickup_truck": {
@@ -6587,18 +6782,33 @@
    ],
    "faces": "SE",
    "views": [
-    "SE"
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
    ],
-   "flags": [
-    "Single client image. Full directions are available in the separate world sheets."
-   ],
+   "flags": [],
    "source": "OpenDistrict Volume",
    "model": "pickup",
    "angle": 1,
-   "cast": {
-    "file": "cast/pickup-1.webp",
-    "w": 768,
-    "h": 672
+   "sheet": {
+    "file": "../volume/sheets/pickup.webp",
+    "shadow": "../volume/shadows/pickup.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     286.4
+    ],
+    "anchor": [
+     351.55,
+     403.49
+    ]
    }
   },
   "city.motorbike": {
@@ -6627,18 +6837,33 @@
    ],
    "faces": "SE",
    "views": [
-    "SE"
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
    ],
-   "flags": [
-    "Single client image. Full directions are available in the separate world sheets."
-   ],
+   "flags": [],
    "source": "OpenDistrict Volume",
    "model": "motorbike",
    "angle": 1,
-   "cast": {
-    "file": "cast/motorbike-1.webp",
-    "w": 768,
-    "h": 672
+   "sheet": {
+    "file": "../volume/sheets/motorbike.webp",
+    "shadow": "../volume/shadows/motorbike.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     311.761
+    ],
+    "anchor": [
+     339.56,
+     394.69
+    ]
    }
   },
   "city.house": {
@@ -9957,18 +10182,33 @@
    "places": [],
    "faces": "SE",
    "views": [
-    "SE"
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
    ],
-   "flags": [
-    "Single client image. Full directions are available in the separate world sheets."
-   ],
+   "flags": [],
    "source": "OpenDistrict Volume",
    "model": "digger",
    "angle": 1,
-   "cast": {
-    "file": "cast/digger-1.webp",
-    "w": 768,
-    "h": 672
+   "sheet": {
+    "file": "../volume/sheets/digger.webp",
+    "shadow": "../volume/shadows/digger.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     309.031
+    ],
+    "anchor": [
+     323.07,
+     409.64
+    ]
    }
   },
   "district.diner-rear": {
@@ -10142,18 +10382,33 @@
    "places": [],
    "faces": "SE",
    "views": [
-    "SE"
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
    ],
-   "flags": [
-    "Single client image. Full directions are available in the separate world sheets."
-   ],
+   "flags": [],
    "source": "OpenDistrict Volume",
    "model": "fishing_boat",
    "angle": 1,
-   "cast": {
-    "file": "cast/fishing_boat-1.webp",
-    "w": 768,
-    "h": 672
+   "sheet": {
+    "file": "../volume/sheets/fishing_boat.webp",
+    "shadow": "../volume/shadows/fishing_boat.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     322.749
+    ],
+    "anchor": [
+     183.18,
+     405.5
+    ]
    }
   },
   "district.food-court": {
@@ -10475,18 +10730,33 @@
    "places": [],
    "faces": "SE",
    "views": [
-    "SE"
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
    ],
-   "flags": [
-    "Single client image. Full directions are available in the separate world sheets."
-   ],
+   "flags": [],
    "source": "OpenDistrict Volume",
    "model": "jeep",
    "angle": 1,
-   "cast": {
-    "file": "cast/jeep-1.webp",
-    "w": 768,
-    "h": 672
+   "sheet": {
+    "file": "../volume/sheets/jeep.webp",
+    "shadow": "../volume/shadows/jeep.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     297.594
+    ],
+    "anchor": [
+     187.67,
+     400.64
+    ]
    }
   },
   "district.ladder": {
@@ -11067,18 +11337,33 @@
    "places": [],
    "faces": "SE",
    "views": [
-    "SE"
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
    ],
-   "flags": [
-    "Single client image. Full directions are available in the separate world sheets."
-   ],
+   "flags": [],
    "source": "OpenDistrict Volume",
    "model": "rowboat",
    "angle": 1,
-   "cast": {
-    "file": "cast/rowboat-1.webp",
-    "w": 768,
-    "h": 672
+   "sheet": {
+    "file": "../volume/sheets/rowboat.webp",
+    "shadow": "../volume/shadows/rowboat.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     265.76
+    ],
+    "anchor": [
+     179.76,
+     353.4
+    ]
    }
   },
   "district.scaffold": {
@@ -11289,18 +11574,33 @@
    "places": [],
    "faces": "SE",
    "views": [
-    "SE"
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
    ],
-   "flags": [
-    "Single client image. Full directions are available in the separate world sheets."
-   ],
+   "flags": [],
    "source": "OpenDistrict Volume",
    "model": "speedboat",
    "angle": 1,
-   "cast": {
-    "file": "cast/speedboat-1.webp",
-    "w": 768,
-    "h": 672
+   "sheet": {
+    "file": "../volume/sheets/speedboat.webp",
+    "shadow": "../volume/shadows/speedboat.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     266.18
+    ],
+    "anchor": [
+     190.62,
+     342.46
+    ]
    }
   },
   "district.stump": {
@@ -11548,18 +11848,33 @@
    "places": [],
    "faces": "SE",
    "views": [
-    "SE"
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
    ],
-   "flags": [
-    "Single client image. Full directions are available in the separate world sheets."
-   ],
+   "flags": [],
    "source": "OpenDistrict Volume",
    "model": "tractor",
    "angle": 1,
-   "cast": {
-    "file": "cast/tractor-1.webp",
-    "w": 768,
-    "h": 672
+   "sheet": {
+    "file": "../volume/sheets/tractor.webp",
+    "shadow": "../volume/shadows/tractor.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     329.32
+    ],
+    "anchor": [
+     308.15,
+     421.59
+    ]
    }
   },
   "district.waiting-seats": {
@@ -11782,6 +12097,422 @@
     "file": "cast/wood-fence-1.webp",
     "w": 480,
     "h": 480
+   }
+  },
+  "vehicles.armored_van": {
+   "file": "../volume/sheets/armored_van.webp",
+   "w": 512,
+   "h": 448,
+   "anchor": [
+    335.71,
+    422.76
+   ],
+   "fit": "height",
+   "height": 8.7435,
+   "ground": [
+    6.3,
+    2.71
+   ],
+   "footprint": [
+    6.3,
+    2.71
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
+   ],
+   "flags": [],
+   "source": "OpenDistrict Garage",
+   "model": "armored_van",
+   "angle": 1,
+   "sheet": {
+    "file": "../volume/sheets/armored_van.webp",
+    "shadow": "../volume/shadows/armored_van.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     307.35
+    ],
+    "anchor": [
+     335.71,
+     422.76
+    ]
+   }
+  },
+  "vehicles.bicycle": {
+   "file": "../volume/sheets/bicycle.webp",
+   "w": 512,
+   "h": 448,
+   "anchor": [
+    311.71,
+    402.58
+   ],
+   "fit": "height",
+   "height": 3.6589,
+   "ground": [
+    1.76,
+    0.71
+   ],
+   "footprint": [
+    1.76,
+    0.71
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
+   ],
+   "flags": [],
+   "source": "OpenDistrict Garage",
+   "model": "bicycle",
+   "angle": 1,
+   "sheet": {
+    "file": "../volume/sheets/bicycle.webp",
+    "shadow": "../volume/shadows/bicycle.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     326.969
+    ],
+    "anchor": [
+     311.71,
+     402.58
+    ]
+   }
+  },
+  "vehicles.fire_engine": {
+   "file": "../volume/sheets/fire_engine.webp",
+   "w": 512,
+   "h": 448,
+   "anchor": [
+    347.54,
+    420.36
+   ],
+   "fit": "height",
+   "height": 10.0523,
+   "ground": [
+    7.44,
+    2.7
+   ],
+   "footprint": [
+    7.44,
+    2.7
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
+   ],
+   "flags": [],
+   "source": "OpenDistrict Garage",
+   "model": "fire_engine",
+   "angle": 1,
+   "sheet": {
+    "file": "../volume/sheets/fire_engine.webp",
+    "shadow": "../volume/shadows/fire_engine.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     307.381
+    ],
+    "anchor": [
+     347.54,
+     420.36
+    ]
+   }
+  },
+  "vehicles.hatchback": {
+   "file": "../volume/sheets/hatchback.webp",
+   "w": 512,
+   "h": 448,
+   "anchor": [
+    321.98,
+    431.91
+   ],
+   "fit": "height",
+   "height": 5.296,
+   "ground": [
+    3.92,
+    2.12
+   ],
+   "footprint": [
+    3.92,
+    2.12
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
+   ],
+   "flags": [],
+   "source": "OpenDistrict Garage",
+   "model": "hatchback",
+   "angle": 1,
+   "sheet": {
+    "file": "../volume/sheets/hatchback.webp",
+    "shadow": "../volume/shadows/hatchback.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     304.178
+    ],
+    "anchor": [
+     321.98,
+     431.91
+    ]
+   }
+  },
+  "vehicles.scooter": {
+   "file": "../volume/sheets/scooter.webp",
+   "w": 512,
+   "h": 448,
+   "anchor": [
+    309.82,
+    402.39
+   ],
+   "fit": "height",
+   "height": 3.4989,
+   "ground": [
+    1.75,
+    0.78
+   ],
+   "footprint": [
+    1.75,
+    0.78
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
+   ],
+   "flags": [],
+   "source": "OpenDistrict Garage",
+   "model": "scooter",
+   "angle": 1,
+   "sheet": {
+    "file": "../volume/sheets/scooter.webp",
+    "shadow": "../volume/shadows/scooter.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     321.406
+    ],
+    "anchor": [
+     309.82,
+     402.39
+    ]
+   }
+  },
+  "vehicles.sedan_blue": {
+   "file": "../volume/sheets/sedan_blue.webp",
+   "w": 512,
+   "h": 448,
+   "anchor": [
+    333.88,
+    391.38
+   ],
+   "fit": "height",
+   "height": 6.4564,
+   "ground": [
+    4.79,
+    2.2
+   ],
+   "footprint": [
+    4.79,
+    2.2
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
+   ],
+   "flags": [],
+   "source": "OpenDistrict Garage",
+   "model": "sedan_blue",
+   "angle": 1,
+   "sheet": {
+    "file": "../volume/sheets/sedan_blue.webp",
+    "shadow": "../volume/shadows/sedan_blue.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     270.124
+    ],
+    "anchor": [
+     333.88,
+     391.38
+    ]
+   }
+  },
+  "vehicles.semi": {
+   "file": "../volume/sheets/semi.webp",
+   "w": 512,
+   "h": 448,
+   "anchor": [
+    362.03,
+    397.62
+   ],
+   "fit": "height",
+   "height": 15.5439,
+   "ground": [
+    11.45,
+    2.96
+   ],
+   "footprint": [
+    11.45,
+    2.96
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
+   ],
+   "flags": [],
+   "source": "OpenDistrict Garage",
+   "model": "semi",
+   "angle": 1,
+   "sheet": {
+    "file": "../volume/sheets/semi.webp",
+    "shadow": "../volume/shadows/semi.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     293.787
+    ],
+    "anchor": [
+     362.03,
+     397.62
+    ]
+   }
+  },
+  "vehicles.tow_truck": {
+   "file": "../volume/sheets/tow_truck.webp",
+   "w": 512,
+   "h": 448,
+   "anchor": [
+    338.53,
+    400.37
+   ],
+   "fit": "height",
+   "height": 9.7149,
+   "ground": [
+    6.76,
+    2.63
+   ],
+   "footprint": [
+    6.76,
+    2.63
+   ],
+   "solid": true,
+   "interact": null,
+   "places": [],
+   "faces": "SE",
+   "views": [
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N",
+    "NW",
+    "W",
+    "SW"
+   ],
+   "flags": [],
+   "source": "OpenDistrict Garage",
+   "model": "tow_truck",
+   "angle": 1,
+   "sheet": {
+    "file": "../volume/sheets/tow_truck.webp",
+    "shadow": "../volume/shadows/tow_truck.webp",
+    "w": 512,
+    "h": 448,
+    "cols": 4,
+    "pivot": [
+     256,
+     292.115
+    ],
+    "anchor": [
+     338.53,
+     400.37
+    ]
    }
   }
  }
