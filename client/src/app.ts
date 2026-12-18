@@ -2107,6 +2107,9 @@ async function openStart(): Promise<void> {
     $("startpick").hidden = false;   // no city loaded: the older "tap a street" start
     return;
   }
+  // the made-up city (or a single city): no choice to make, start there at once (owner, 2026-12-18: "remove what city
+  // they want. since its a custom map now")
+  if (isCity() || cities.length === 1) { await startIn(cities[0]!.id); return; }
   const best = guessCity(cities);
   $("start-suggest").innerHTML = best ? `<div class="sugg">${icon("map")}<div><b>${esc(best.name)}</b><small>Suggested: it looks like you are near here</small></div>
     <button class="gold small" data-city="${best.id}">Start here</button></div>` : "";
