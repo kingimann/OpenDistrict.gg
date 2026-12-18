@@ -73,13 +73,12 @@ export function startStage(el: HTMLElement): void {
     void picture(s.url).then((im) => { got[k] = im; if (im && k === "me") el.classList.add("live"); });
   }
 
-  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;   // (a single pose, no motion)
   // The characters are DOM sprites moved only by CSS animations made here once (transforms, stepped through the
   // sheet's frames), so the browser's compositor keeps them walking while the game's code is still loading and the
   // page's own thread is busy (owner, 2026-12-18: the canvas loop froze during those long tasks: "the animations dont run").
   const id = `ls${++stageCount}`;
   const layer = document.createElement("div");
-  layer.className = `ls-sprites${still ? " still" : ""}`;
+  layer.className = "ls-sprites";   // (they walk even with reduced motion on, as the game's own characters do: owner, "there frozen")
   el.append(layer);
   const fit = (): void => { const w = el.clientWidth; if (w) layer.style.transform = `scale(${w / W})`; };
   fit();
@@ -89,19 +88,23 @@ export function startStage(el: HTMLElement): void {
   const px = (v: number): string => `${Math.round(v * 100) / 100}px`;
   const pct = (f: number): string => `${Math.round(f * 10000) / 100}%`;
   // one character: its shadow, then its window on the sheet; returns the names to animate
+  const first = new Map<string, string>();   // (each animation's first frame: where a character stands if animations are off)
   const sprite = (sheet: Sheet, h: number, pos: string, rows: string, cols: string, z: string): HTMLElement => {
     const k = h / sheet.fig, a = document.createElement("div"), r = 34 * h / 120;
     a.className = "ls-a";
     a.style.animation = `${pos}${z ? `, ${z}` : ""}`;
+    a.style.cssText += `;${first.get(pos.split(" ")[0]!) ?? ""};${first.get(z.split(" ")[0]!) ?? ""}`;
+    const row0 = first.get(rows.split(" ")[0]!) ?? "";
     a.innerHTML = `<i class="ls-sh" style="left:${px(-r)};top:${px(-r * 0.42)};width:${px(r * 2)};height:${px(r * 0.84)}"></i>`
       + `<div class="ls-w" style="left:${px(-sheet.fx * k)};top:${px(-sheet.fy * k)};width:${px(sheet.cw * k)};height:${px(sheet.ch * k)}">`
-      + `<div class="ls-r" style="animation:${rows}"><img alt="" draggable="false" decoding="async" src="${new URL(sheet.url, document.baseURI).href}"`
+      + `<div class="ls-r" style="animation:${rows};${row0}"><img alt="" draggable="false" decoding="async" src="${new URL(sheet.url, document.baseURI).href}"`
       + ` style="width:${px(sheet.cols * sheet.cw * k)};height:${px(8 * sheet.ch * k)};animation:${cols}"></div></div>`;
     layer.append(a);
     return a;
   };
   const kf = (frames: Array<[number, string]>): string => {
     const name = `${id}-${++n}`;
+    first.set(name, frames[0]![1]);
     css.push(`@keyframes ${name}{${frames.map(([f, v]) => `${pct(f)}{${v}}`).join("")}}`);
     return name;
   };

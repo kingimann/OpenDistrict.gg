@@ -32,7 +32,6 @@
 .ls-sprites img { max-width: none; }
 .ls-sprites .ls-burst { position: absolute; width: 26px; height: 26px; background: rgba(255,240,190,.9); opacity: 0;
   clip-path: polygon(50% 0, 60% 31%, 85% 15%, 69% 40%, 100% 50%, 69% 60%, 85% 85%, 60% 69%, 50% 100%, 40% 69%, 15% 85%, 31% 60%, 0 50%, 31% 40%, 15% 15%, 40% 31%); }
-.ls-sprites.still *, .ls-sprites.still { animation-play-state: paused !important; }
 /* waiting for the characters: a soft pulse on the plinth, so it never looks stuck */
 .ls-stage:not(.live) .ls-glow { animation: ls-breathe 1.6s ease-in-out infinite alternate; }
 @keyframes ls-breathe { from { opacity: .55; } to { opacity: 1; } }
@@ -49,7 +48,7 @@
 @keyframes ls-fog { to { transform: translateX(6%) scaleX(1.1); opacity: .6; } }
 .ls-stage[data-theme="fight"] { --floor-a: #5a3a30; --floor-b: #4e322a; --side-l: #2a1812; --side-r: #1d100c; --rim: rgba(255, 140, 120, .45); --light: rgba(255, 170, 120, .30); }
 .ls-stage[data-theme="casino"] { --floor-a: #1d5a43; --floor-b: #1a503c; --side-l: #3a2a12; --side-r: #2a1d0b; --rim: rgba(232, 196, 110, .85); --light: rgba(255, 226, 160, .32); }
-@media (prefers-reduced-motion: reduce) { .ls-stage *, .ls-stage::after { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .ls-stage *:not(.ls-sprites, .ls-sprites *), .ls-stage::after { animation: none !important; } }
 
 /* ---- the mode pages' loading card (battle.html, extraction.html, zombies.html): the logo, the stage, the bar ---- */
 #bd-loading { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; overflow: hidden; color: #f2ead8;
