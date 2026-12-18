@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.06",
+    "date": "2026-12-18",
+    "title": "Drivers and cyclists on the new characters, and new vehicles everywhere",
+    "notes": [
+      "When you travel by car or bicycle you are now the same animated character you walk as, in the clothes you wear. Change clothes during the trip and it shows straight away.",
+      "By car you open the driver's door, get in, put your belt on and steer; when you arrive you get out the same way. On a bicycle your legs pedal with the distance you ride and stay still when you stop.",
+      "Cyclists are back in the street traffic, and drivers of white sedans can be seen at the wheel, each in their own clothes. Other vehicles drive by as before.",
+      "Every car, van, truck, bus and tractor uses the new vehicle pictures, in the walk, the yards, zombie mode and garages. Traffic going the other way now shows the right side of the vehicle instead of a drawn stand-in, and parked cars come in more models.",
+      "Wrecked cars at the kerb have new damage and soot, and burnt-out cars still smoke.",
+      "If the rider cannot load, your vehicle is shown empty with your character beside it. The old pictures of people in vehicles are gone."
+    ]
+  },
+  {
     "version": "1.05",
     "date": "2026-12-18",
     "title": "Easier phone controls",

@@ -1,0 +1,271 @@
+{
+ "note": "The street's cars: cells of the volume sheets (art/volume/sheets), each framed as its old picture was (w x h at origin in the cell of its face's row: lr SE, ur NE, ul NW, ll SW).",
+ "rows": {
+  "lr": 1,
+  "ul": 5,
+  "ll": 7,
+  "ur": 3
+ },
+ "vehicles": [
+  {
+   "id": "sedan_white_lr",
+   "model": "sedan",
+   "face": "lr",
+   "colour": "white",
+   "sheet": "sedan",
+   "w": 456.0,
+   "h": 290.27,
+   "origin": [
+    28.0,
+    73.73
+   ]
+  },
+  {
+   "id": "sedan_blue_ul",
+   "model": "sedan",
+   "face": "ul",
+   "colour": "blue",
+   "sheet": "sedan_blue",
+   "w": 456.0,
+   "h": 284.25,
+   "origin": [
+    28.0,
+    79.75
+   ]
+  },
+  {
+   "id": "sedan_blue_ur",
+   "model": "sedan",
+   "face": "ur",
+   "colour": "blue",
+   "sheet": "sedan_blue",
+   "w": 456.0,
+   "h": 284.25,
+   "origin": [
+    28.0,
+    79.75
+   ]
+  },
+  {
+   "id": "sedan_white_ll",
+   "model": "sedan",
+   "face": "ll",
+   "colour": "white",
+   "sheet": "sedan",
+   "w": 456.0,
+   "h": 290.27,
+   "origin": [
+    28.0,
+    73.73
+   ]
+  },
+  {
+   "id": "pickup_ll",
+   "model": "pickup",
+   "face": "ll",
+   "colour": "pickup",
+   "sheet": "pickup",
+   "w": 450.0,
+   "h": 308.0,
+   "origin": [
+    31.0,
+    67.0
+   ]
+  },
+  {
+   "id": "suv_ul",
+   "model": "suv",
+   "face": "ul",
+   "colour": "suv",
+   "sheet": "suv",
+   "w": 460.0,
+   "h": 296.0,
+   "origin": [
+    26.0,
+    97.0
+   ]
+  },
+  {
+   "id": "taxi_ur",
+   "model": "taxi",
+   "face": "ur",
+   "colour": "taxi",
+   "sheet": "taxi",
+   "w": 458.0,
+   "h": 286.25,
+   "origin": [
+    27.0,
+    79.75
+   ]
+  },
+  {
+   "id": "sedan_ul",
+   "model": "sedan",
+   "face": "ul",
+   "colour": "white",
+   "sheet": "sedan",
+   "w": 456,
+   "h": 283,
+   "origin": [
+    28,
+    81
+   ]
+  },
+  {
+   "id": "sedan_ur",
+   "model": "sedan",
+   "face": "ur",
+   "colour": "white",
+   "sheet": "sedan",
+   "w": 456,
+   "h": 283,
+   "origin": [
+    28,
+    81
+   ]
+  },
+  {
+   "id": "sedan_blue_lr",
+   "model": "sedan",
+   "face": "lr",
+   "colour": "blue",
+   "sheet": "sedan_blue",
+   "w": 456,
+   "h": 289,
+   "origin": [
+    28,
+    75
+   ]
+  },
+  {
+   "id": "sedan_blue_ll",
+   "model": "sedan",
+   "face": "ll",
+   "colour": "blue",
+   "sheet": "sedan_blue",
+   "w": 456,
+   "h": 289,
+   "origin": [
+    28,
+    75
+   ]
+  },
+  {
+   "id": "suv_lr",
+   "model": "suv",
+   "face": "lr",
+   "colour": "suv",
+   "sheet": "suv",
+   "w": 460,
+   "h": 342,
+   "origin": [
+    26,
+    49
+   ]
+  },
+  {
+   "id": "suv_ll",
+   "model": "suv",
+   "face": "ll",
+   "colour": "suv",
+   "sheet": "suv",
+   "w": 460,
+   "h": 342,
+   "origin": [
+    26,
+    49
+   ]
+  },
+  {
+   "id": "suv_ur",
+   "model": "suv",
+   "face": "ur",
+   "colour": "suv",
+   "sheet": "suv",
+   "w": 460,
+   "h": 296,
+   "origin": [
+    26,
+    97
+   ]
+  },
+  {
+   "id": "pickup_lr",
+   "model": "pickup",
+   "face": "lr",
+   "colour": "pickup",
+   "sheet": "pickup",
+   "w": 450,
+   "h": 308,
+   "origin": [
+    31,
+    67
+   ]
+  },
+  {
+   "id": "pickup_ul",
+   "model": "pickup",
+   "face": "ul",
+   "colour": "pickup",
+   "sheet": "pickup",
+   "w": 450,
+   "h": 279,
+   "origin": [
+    31,
+    96
+   ]
+  },
+  {
+   "id": "pickup_ur",
+   "model": "pickup",
+   "face": "ur",
+   "colour": "pickup",
+   "sheet": "pickup",
+   "w": 450,
+   "h": 279,
+   "origin": [
+    31,
+    96
+   ]
+  },
+  {
+   "id": "taxi_lr",
+   "model": "taxi",
+   "face": "lr",
+   "colour": "taxi",
+   "sheet": "taxi",
+   "w": 458,
+   "h": 293,
+   "origin": [
+    27,
+    73
+   ]
+  },
+  {
+   "id": "taxi_ul",
+   "model": "taxi",
+   "face": "ul",
+   "colour": "taxi",
+   "sheet": "taxi",
+   "w": 458,
+   "h": 285,
+   "origin": [
+    27,
+    81
+   ]
+  },
+  {
+   "id": "taxi_ll",
+   "model": "taxi",
+   "face": "ll",
+   "colour": "taxi",
+   "sheet": "taxi",
+   "w": 458,
+   "h": 293,
+   "origin": [
+    27,
+    73
+   ]
+  }
+ ]
+}
