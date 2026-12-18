@@ -34,7 +34,7 @@ let b = null;
   const errs = [];
   const page = async (opts, name) => {
     const ctx = await b.newContext(opts);
-    await ctx.addInitScript(() => localStorage.setItem('ow.daily.shown', new Date().toISOString().slice(0, 10)));
+    await ctx.addInitScript(() => (localStorage.setItem('ow.daily.shown', new Date().toISOString().slice(0, 10)), sessionStorage.setItem('ow.title.shown', '1')));
     // the live rooms through a stand-in relay (config.json), and page files from disk (the API's per-address limit
     // counts them; production serves them from GitHub Pages)
     await useRelay(ctx, name);

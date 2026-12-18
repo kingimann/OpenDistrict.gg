@@ -1,6 +1,8 @@
 // OpenWar's browser client: sign-in, the HUD, the property panel and its actions, search, menu views, and live
 // updates from the event stream. All game rules run on the server; this file only shows its answers, typed with the
 // messages generated from the OkayScript server.
+// (the title screen first: its key listener must be on the window before the chat's, which this file imports below)
+import { initTitle, titleOnce, titleOpen, forgetTitle, afterTitle } from "./titlescreen.js";
 import { stageHTML, startStage } from "./loadstage.js";
 import { Room, roomsAvailable, guestId } from "./room.js";
 import { zonesNear, metresTo, insideZone, RARITY, type RaidZone } from "./raidzones.js";
@@ -15,22 +17,24 @@ import { MOOD_COLOUR, MOOD_TEXT, type Person } from "./street.js";
 import { PLACE_KINDS, placeSvg, type PlaceKindInfo } from "./places.js";
 import { setupInventory } from "./inventory.js";
 import { forgetMyLook, loadMyLook, onMyLook, sprites, myLook } from "./kian.js";
-import { enterPlace, canGoInside } from "./visit.js";
+import { enterPlace, canGoInside, visiting } from "./visit.js";
 import { enterHome } from "./homes.js";
 import { initSound, soundButtons, play as playSound } from "./sound.js";
 import { openWalk, walkOpen, closeWalk, SCENE_MODES, type WalkHooks } from "./walkgame.js";
 import { previewPerson } from "./person3d.js";
 import { inPlay, LOCKED_LINE } from "./playarea.js";
-import { loadWorld, isCity, currentWorld, cityRaidZones, showHit, editorFlag, staffPerms } from "./cityworld.js";
+import { loadWorld, isCity, currentWorld, cityRaidZones, cityModePlaces, showHit, editorFlag, staffPerms } from "./cityworld.js";
+import { MODE_KINDS, isModeKind, enterMode, takeReturn } from "./modeplaces.js";
+import { openSettings } from "./settingspanel.js";
 import { CityEditor } from "./cityeditor.js";
 import { showLevelUp, showRoadmap, unlockedBetween, type Unlock } from "./levelup.js";
 import type { MapPlace } from "./map.js";
 import { findRoute, estimate, durationText, distanceText, metersBetween } from "./travel.js";
 import { errandText, runErrand } from "./errands.js";
-import { initPhone } from "./phone.js";
+import { initPhone, phoneOpen } from "./phone.js";
 import { initSocial, partyIds } from "./social.js";
 import { EMOTES, emote, initMapLive, showSaid } from "./maplive.js";
-import { chatServerUrl, mountChat, setChatVisible } from "./chat.js";
+import { chatServerUrl, mountChat, setChatVisible, chatOpen } from "./chat.js";
 import { setRoomConfig } from "./room.js";
 import { setSafe, watchUpdates } from "./netupdate.js";
 import { initGuard, guardSignedIn, setAdmin, showSuspended } from "./guard.js";
@@ -100,6 +104,7 @@ function hideSplash(): void {
   (document.getElementById("splash-bar") as HTMLElement | null)?.style.setProperty("width", "100%");
   el.classList.add("gone");
   window.setTimeout(() => el.remove(), 600);
+  if (me) titleOnce();   // (the title screen, over the map now drawn: titlescreen.ts)
 }
 {
   let tip = 0;
@@ -115,6 +120,21 @@ function hideSplash(): void {
 const map = new GameMap($<HTMLCanvasElement>("map"));
 // the owner's map editor (cityeditor.ts, server migration 107): its button shows only to staff who may edit the city
 const cityEditor = new CityEditor(map);
+// The title screen (titlescreen.ts): who is playing, and Esc on the map brings it back when nothing else is open.
+const shown = (id: string): boolean => { const e = document.getElementById(id); return !!e && !e.hidden; };
+initTitle({
+  who: () => me ? { name: me.username, level: me.level, rank: levelTitle(me.level), cash: me.cash, guest: me.guest } : null,
+  canOpen: () => {
+    const a = document.activeElement as HTMLElement | null;
+    const typing = !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.tagName === "SELECT" || a.isContentEditable);
+    return !typing && !shown("panel") && !shown("gm") && !shown("inv") && !shown("placecard") && !shown("placelegend") && !shown("talk")
+      && !shown("game") && !document.querySelector("dialog[open]") && !document.querySelector(".ods") && !cityEditor.isOpen
+      && !chatOpen() && !phoneOpen() && !visiting() && walkOpen() === null && !shown("startpick");
+  },
+  settings: () => openSettings(),
+  signOut: () => window.dispatchEvent(new CustomEvent("od-menu", { detail: "signout" })),
+  news: () => window.dispatchEvent(new CustomEvent("od-menu", { detail: "news" })),
+});
 // ?routes=1 (watching how people move): the map is reachable from the browser's console and the browser tests
 if (["routes", "maptest"].some((k) => new URLSearchParams(location.search).get(k) === "1")) (window as unknown as { openwarMap: GameMap }).openwarMap = map;   // (browser tests)
 // Live events: Supabase Realtime when the page is configured for it (config.json, written when OpenWar is deployed on
@@ -237,7 +257,12 @@ function showCash(cash: number): void {
 let staffFor = 0;   // the player whose staff status was last read
 function showPlayer(p: Player | null): void {
   const channelChanged = (me ? me.channel : "") !== (p ? p.channel : "");
+  const wasSignedIn = !!me;
   me = p;
+  // the title screen (titlescreen.ts): once a player is signed in, any way, once per tab session (at the first load
+  // it waits for the splash to go, hideSplash above); signing out forgets it, for the next sign-in
+  if (p && !wasSignedIn && splashDone) titleOnce();
+  else if (!p && wasSignedIn) forgetTitle();
   if (channelChanged && realtime) realtime.open(p ? p.channel : "");
   map.setPlayer(p ? p.id : 0, p ? spendable(p) : 0, p ? p.level : 0);   // what you could buy: cash and the bank (040)
   if (p) void inventory.peek();
@@ -1178,6 +1203,12 @@ function applyTravel(st: TravelState | null): void {
   } else if (before?.trip && st && !trip) {
     toast(`You arrived at ${before.trip.toLabel}.`, "good");
     if (shownProperty && !$("panel").hidden && openProperty === shownProperty.id) openPanel(propertyHtml(shownProperty));
+    // walked there from a place's card ("Walk there"): its card again, now with what can be done there in person
+    // (for the casino, the quarantine zone and the yard: Go in)
+    const target = walkTarget;
+    walkTarget = null;
+    const at = map.characterAt();
+    if (target && at && metersBetween(at, [target.lon, target.lat]) <= PLACE_REACH_M) showPlaceCard(target);
   }
 }
 
@@ -2194,6 +2225,8 @@ async function openStart(): Promise<void> {
   // the made-up city (or a single city): no choice to make, start there at once (owner, 2026-12-18: "remove what city
   // they want. since its a custom map now")
   if (isCity() || cities.length === 1) { await startIn(cities[0]!.id); return; }
+  // (the city picker comes after the title screen's Play, never over it)
+  if (titleOpen()) { afterTitle(() => void openStart()); return; }
   const best = guessCity(cities);
   $("start-suggest").innerHTML = best ? `<div class="sugg">${icon("map")}<div><b>${esc(best.name)}</b><small>Suggested: it looks like you are near here</small></div>
     <button class="gold small" data-city="${best.id}">Start here</button></div>` : "";
@@ -2701,10 +2734,18 @@ async function start(): Promise<void> {
   } catch (e) {
     toast("The server is not reachable: " + message(e), true);
   }
+  // the casino, the quarantine zone and the yard (migration 111, modeplaces.ts): on the map wherever it looks
+  map.setModePlaces(cityModePlaces().map((m) => ({ id: m.id, kind: m.kind, name: m.name, lon: m.lon, lat: m.lat, open: true, opens: 0, closes: 24 })));
   splash(65, "Signing you in…");
   void showOnline();
   await loadMe();
   await authFromLink();
+  // back from a mode (its Back button, the lobby's exit): the map on the place the player went in at, with its card
+  const back = takeReturn();
+  if (back && me) {
+    map.flyTo(back.lon, back.lat, Math.max(17, map.currentZoom));
+    showPlaceCard({ id: back.id, kind: back.kind, name: back.name, lon: back.lon, lat: back.lat, open: true, opens: 0, closes: 24, x: 0, y: 0 });
+  }
   splash(85, "Drawing the streets…");
   bootDone = true;
   map.reportView();
@@ -2881,6 +2922,8 @@ map.onRaidZone((z) => {
 
 // A place's card: what it is, whether it is open, and what you can do there.
 let placeOpen: MapPlace | null = null;
+let walkTarget: MapPlace | null = null;   // the place walked to from its card (its card opens again on arrival)
+const PLACE_REACH_M = 40;                 // places.reach_m on the server: how near a player must be to use a place
 function placeActs(): void {
   const p = placeOpen;
   if (!p) return;
@@ -2888,9 +2931,24 @@ function placeActs(): void {
   const from = map.characterAt();
   const far = from ? metersBetween(from, [p.lon, p.lat]) : null;
   let html = "";
+  const mode = MODE_KINDS[p.kind];
+  if (mode) {
+    // a mode place (modeplaces.ts): walk there, then go in; its page is the mode (the casino floor, or the lobby)
+    if (!me || !travel?.loc) {
+      $("pc-line").textContent = "Choose where you start first, then walk here.";
+    } else if (far === null || far > PLACE_REACH_M) {
+      $("pc-line").textContent = `${far !== null ? distanceText(far) + " away. " : ""}${mode.line} Walk here to go in.`;
+      html += b("walk", "Walk here", "gold");
+    } else {
+      $("pc-line").textContent = `You're here. ${mode.line}`;
+      html += b("enter", mode.go, "gold");
+    }
+    $("pc-acts").innerHTML = html;
+    return;
+  }
   if (!me || !travel?.loc) {
     $("pc-line").textContent = "Choose where you start first, then walk in.";
-  } else if (far === null || far > 40) {
+  } else if (far === null || far > PLACE_REACH_M) {
     $("pc-line").textContent = `${far !== null ? distanceText(far) + " away. " : ""}Walk there to go in.`;
     html += b("walk", "Walk there", "gold");
   } else if (!p.open) {
@@ -2906,7 +2964,8 @@ function placeActs(): void {
   }
   $("pc-acts").innerHTML = html;
 }
-map.onPlace((p) => {
+map.onPlace((p) => showPlaceCard(p));
+function showPlaceCard(p: MapPlace): void {
   placeOpen = p; zoneOpen = null;
   const k = kindOf(p.kind);
   $("pc-icon").innerHTML = placeSvg(p.kind, k.colour, 34);
@@ -2919,6 +2978,15 @@ map.onPlace((p) => {
   placeActs();
   $("placecard").hidden = false;
   $("talk").hidden = true;
+}
+// the daily rewards' "Walk to the Grand Casino" (empire.ts) and anything else that points at a mode place: the map
+// on it and its card (Walk here, or Go in when the player is there)
+window.addEventListener("od-place", (e) => {
+  const kind = (e as CustomEvent<string>).detail;
+  const m = cityModePlaces().find((x) => x.kind === kind) ?? placesNow.find((x) => x.kind === kind);
+  if (!m) { toast("That place is not on the map yet.", true); return; }
+  map.flyTo(m.lon, m.lat, Math.max(16, map.currentZoom));
+  showPlaceCard({ id: m.id, kind: m.kind, name: m.name, lon: m.lon, lat: m.lat, open: true, opens: 0, closes: 24, x: 0, y: 0 });
 });
 $("pc-close").addEventListener("click", () => {
   $("placecard").hidden = true;
@@ -2970,7 +3038,12 @@ $("placecard").addEventListener("click", async (e) => {
   }
   if (act === "walk") {
     $("placecard").hidden = true;
+    walkTarget = p;
     void openTravelSheet({ lon: p.lon, lat: p.lat, label: p.name });
+    return;
+  }
+  if (act === "enter" && isModeKind(p.kind)) {   // a mode place, in person: its page (the way back opens this card again)
+    enterMode({ id: p.id, kind: p.kind, name: p.name, lon: p.lon, lat: p.lat });
     return;
   }
   let amount: number | undefined;

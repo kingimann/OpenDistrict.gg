@@ -567,7 +567,8 @@ body:has(#inv:not([hidden]) + #inv-ground.min:not([hidden])) { --gw: 132px; }
 #placelegend li.off label { opacity: 0.45; }
 #placelegend .lg-note { font-size: 12px; margin: var(--s2) 0 0; }
 .picon { flex: none; display: block; }
-#placecard { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 22; width: min(440px, calc(100vw - 32px));
+#placecard { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 76;   /* (over the vitals, #vitals 75: on a phone they overlap, and the card's Go in / Walk here must be tappable) */
+  width: min(440px, calc(100vw - 32px));
   max-height: calc(100vh - 180px); overflow: auto; padding: var(--s3) var(--s4) var(--s4); border-radius: var(--r3);
   background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); animation: talkIn 0.25s ease-out; }
 #placecard .talk-head { display: flex; gap: var(--s3); align-items: center; }

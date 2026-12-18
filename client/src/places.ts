@@ -30,6 +30,10 @@ export const PLACE_ICON: Record<string, string> = {
   school: "M2 9l10-5 10 5-10 5-10-5zM6 11v5c3 2.5 9 2.5 12 0v-5M22 9v6",
   library: "M4 4h5v16H4zM9 4h5v16H9zM15 5l4-1 3 15-4 1z",
   university: "M3 10h18L12 4 3 10zM5 10v8M9.7 10v8M14.3 10v8M19 10v8M3 20h18M12 6.5v1",
+  // the three mode places (migration 111, modeplaces.ts): a die, a skull, a crate with the way out
+  casino: "M5 5h14v14H5zM9 9h.01M15 9h.01M12 12h.01M9 15h.01M15 15h.01",
+  zombies: "M12 3a7 7 0 0 0-7 7c0 2.5 1.2 4 3 5v3h8v-3c1.8-1 3-2.5 3-5a7 7 0 0 0-7-7zM9.5 10.5h.01M14.5 10.5h.01M10.5 18v3M13.5 18v3",
+  extraction: "M3 9h11v11H3zM3 13h11M8.5 9v11M14 4h7v7M21 4l-8 8",
 };
 
 // The kinds as the server sends them (POST /api/places/kinds); these are the fallback until then.
@@ -39,6 +43,7 @@ export const PLACE_KINDS: PlaceKindInfo[] = [
   ["police", "Police station", "#5a82e0", 0, 24], ["pawn", "Pawn shop", "#b78ad6", 10, 19], ["jobs", "Job board", "#6fc7d9", 8, 20],
   ["phone", "Phone shop", "#4fa3e0", 10, 20], ["cars", "Car dealer", "#c9c2b0", 9, 19], ["chop", "Chop shop", "#8c5a3c", 20, 4],
   ["black", "Black market", "#7a3a8c", 22, 5], ["school", "School", "#6f8fd6", 7, 22], ["bikes", "Bike shop", "#7cc46a", 9, 19],
+  ["casino", "Casino", "#e2b54f", 0, 24], ["zombies", "Quarantine zone", "#8fd14f", 0, 24], ["extraction", "Extraction yard", "#e0703a", 0, 24],
 ].map(([code, label, colour, opens, closes]) => ({ code: code as string, label: label as string, colour: colour as string,
   opens: opens as number, closes: closes as number, hidden: code === "chop" || code === "black" }));
 

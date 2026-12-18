@@ -156,13 +156,21 @@ async function headStats(): Promise<void> {
 
 // open the daily screen once a day by itself, but never over another dialog (signing in, picking a start city ...)
 // or the game menu showing something else: wait for those to close first
+let dailyWaits = false;
+// Play on the title screen: the daily window at once (not up to two seconds later), now that the city shows
+window.addEventListener("od-title", (e) => {
+  if ((e as CustomEvent<string>).detail === "closed" && dailyWaits) window.setTimeout(() => autoOpen(0), 350);
+});
 function autoOpen(tries: number): void {
   const today = new Date().toISOString().slice(0, 10);
   if (localStorage.getItem("ow.daily.shown") === today || !el("empire").hidden || el("btn-empire").hidden) return;
-  if (document.querySelector("dialog[open]") || document.querySelector("#game:not([hidden])") || isOpen()) {
+  // (the title screen too, titlescreen.ts: the daily window comes after Play, which says so with "od-title")
+  if (document.querySelector("dialog[open]") || document.querySelector("#game:not([hidden])") || isOpen() || document.body.classList.contains("odt-on")) {
     if (tries < 300) window.setTimeout(() => autoOpen(tries + 1), 2000);
+    dailyWaits = true;
     return;
   }
+  dailyWaits = false;
   localStorage.setItem("ow.daily.shown", today);
   void show("daily");
 }
@@ -329,8 +337,8 @@ function dailyHtml(d: J): string {
       </li>`).join("")}</ol>
     <section class="em-card em-spin-moved">
       <div><h3>Prize wheel</h3>
-        <p>${sp.free ? "Your free spin is ready" : sp.banked ? `${sp.banked} bonus spin${sp.banked > 1 ? "s" : ""} banked` : `Free spin again in <b data-until="${esc(d.resetAt)}">${until(d.resetAt)}</b>`}. The wheel is in the casino now.</p></div>
-      <button type="button" class="gold em-big" data-casino>${left ? "Spin in the casino" : "Go to the casino"}</button>
+        <p>${sp.free ? "Your free spin is ready" : sp.banked ? `${sp.banked} bonus spin${sp.banked > 1 ? "s" : ""} banked` : `Free spin again in <b data-until="${esc(d.resetAt)}">${until(d.resetAt)}</b>`}. The wheel is in the Grand Casino, downtown: walk there and go in.</p></div>
+      <button type="button" class="gold em-big" data-casino>Walk to the Grand Casino</button>
     </section>`;
 }
 
@@ -797,8 +805,11 @@ function warsHtml(w: J | null): string {
 async function onClick(e: Event): Promise<void> {
   const t = (e.target as HTMLElement).closest<HTMLButtonElement>("button");
   if (!t || (t as HTMLButtonElement).disabled) return;
+  // the wheel is in the casino, a place on the map now (migration 111, modeplaces.ts): the map shows it and its card
+  // (Walk there, or Go in when the player is at it); app.ts does that on "od-place" (owner: no shortcut to the modes)
   if (t.dataset.casino !== undefined) {
-    location.href = new URL("casino.html#wheel", document.baseURI).href;
+    closeMenu();
+    window.dispatchEvent(new CustomEvent("od-place", { detail: "casino" }));
     return;
   }
   if (t.dataset.goLon || t.dataset.goKind) {

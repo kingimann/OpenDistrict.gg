@@ -21,7 +21,7 @@ const check = (cond, what) => { if (!cond) { console.error('FAIL', what); proces
     p.on('pageerror', e => errs.push(name + ': ' + e.message));
     p.on('console', m => { if (m.type() === 'error' && !/40[0-9]|429|Failed to load resource/.test(m.text())) errs.push(name + ': ' + m.text()); });
     p.on('dialog', d => { errs.push('browser dialog: ' + d.message()); d.dismiss().catch(() => {}); });
-    await p.addInitScript(() => localStorage.setItem('ow.daily.shown', new Date().toISOString().slice(0, 10)));   // no daily screen here
+    await p.addInitScript(() => (localStorage.setItem('ow.daily.shown', new Date().toISOString().slice(0, 10)), sessionStorage.setItem('ow.title.shown', '1')));   // no daily screen here
     await p.goto(BASE + '/'); await p.waitForSelector('#auth[open]');
     await p.fill('#auth-user', name); await p.fill('#auth-pass', name + '-password-1');
     await p.click('#auth-submit'); await p.waitForSelector('#stats:not([hidden])');
