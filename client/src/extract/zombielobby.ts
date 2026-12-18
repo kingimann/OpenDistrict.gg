@@ -8,9 +8,14 @@
 // Extraction has the same lobby (owner: "combine the extraction", "like zombie mode"): the map, then who you raid with
 // (alone, your party, the open yard with whoever is there, or a private match), its ways out and clock in place of a
 // best wave; extraction.html and joinroom.ts read the same address (map, solo, party, open, room).
+// Find match (both modes, when the page has a game server): matchmaking.ts finds other players, then the address gets
+// their shared room (room=<id>&mm=1), so the zombie match on the server, or the extraction yard, is the same for all.
 import { loadWardrobe, drawPerson } from "../npclooks.js";
+import { findMatch, matchCounts } from "./matchmaking.js";
 export type LobbyKind = "zombies" | "extract";
-export interface LobbyChoice { map: "yard" | "farm" | "arena"; practice: boolean; play: "solo" | "party" | "room" | "open"; room: string }
+export interface LobbyChoice { map: "yard" | "farm" | "arena"; practice: boolean; play: "solo" | "party" | "room" | "open" | "match"; room: string }
+/** Find match (matchmaking.ts): the game server's matchmaking address and the session token; without them, no Find match. */
+export interface LobbyOptions { matchmaker?: string | null; token?: string }
 export interface LobbyPlayer { name: string; level: number; body: number; signedIn: boolean; party: Array<{ name: string }> }
 
 const MAPS: Array<{ id: LobbyChoice["map"]; name: string; tag: string; about: string; intel: string[]; raid: string[]; exits: string; pic: string }> = [
@@ -35,13 +40,15 @@ export function chosenInAddress(): boolean {
 }
 
 // Shows the lobby and resolves with the choice (also written into the address).
-export function showLobby(me: LobbyPlayer, kind: LobbyKind = "zombies"): Promise<LobbyChoice> {
+export function showLobby(me: LobbyPlayer, kind: LobbyKind = "zombies", opt: LobbyOptions = {}): Promise<LobbyChoice> {
   const X = kind === "extract", KEY = keyOf(kind);
+  const canMatch = !!opt.matchmaker && !!opt.token && me.signedIn, cap = X ? 6 : 4;
+  let counts = "", busy = false;
   lobbyStyles();
   let saved: Partial<LobbyChoice> = {};
   try { saved = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<LobbyChoice>; } catch { /* none */ }
   const party = me.party.length;
-  const c: LobbyChoice = { map: saved.map === "farm" ? "farm" : saved.map === "arena" && kind !== "extract" ? "arena" : "yard", practice: !!saved.practice, play: saved.play === "room" ? "room" : saved.play === "open" && X ? "open" : party ? "party" : "solo", room: newCode() };
+  const c: LobbyChoice = { map: saved.map === "farm" ? "farm" : saved.map === "arena" && kind !== "extract" ? "arena" : "yard", practice: !!saved.practice, play: saved.play === "room" ? "room" : saved.play === "open" && X ? "open" : saved.play === "match" && canMatch ? "match" : party ? "party" : "solo", room: newCode() };
   const el = document.createElement("div");
   el.className = "zl";
   document.body.append(el);
@@ -54,7 +61,7 @@ export function showLobby(me: LobbyPlayer, kind: LobbyKind = "zombies"): Promise
     const mates = c.play === "party" ? me.party.slice(0, 3).map((p) => p.name) : [];
     const slots = [`<li class="me"><i>${me.level}</i><b>${esc(me.name)}</b><em>Ready</em></li>`,
       ...mates.map((n) => `<li><i>·</i><b>${esc(n)}</b><em>In party</em></li>`),
-      ...Array.from({ length: c.play === "solo" ? 0 : 3 - mates.length }, () => `<li class="open"><i>+</i><b>${c.play === "room" ? "Invite with the link" : c.play === "open" ? "Whoever is in the yard" : "Open slot"}</b><em></em></li>`)];
+      ...Array.from({ length: c.play === "solo" ? 0 : 3 - mates.length }, () => `<li class="open"><i>+</i><b>${c.play === "room" ? "Invite with the link" : c.play === "open" ? "Whoever is in the yard" : c.play === "match" ? "Found by matchmaking" : "Open slot"}</b><em></em></li>`)];
     el.innerHTML = `<div class="zl-bg" style="background-image:url('${m.pic}')"></div><div class="zl-shade"></div>
       <div class="zl-card">
         <header class="zl-top">
@@ -70,6 +77,7 @@ export function showLobby(me: LobbyPlayer, kind: LobbyKind = "zombies"): Promise
           ${row('data-practice="0"', !c.practice, "Survival", me.signedIn ? "Your own inventory · kills pay real cash" : "Earn as you go · sign in to keep it")}
           ${row('data-practice="1"', c.practice, "Practice", "Everything unlocked · zombies on demand · nothing kept")}`}
           <h2>Squad</h2>
+          ${canMatch ? row('data-play="match"', c.play === "match", "Find match", `Matched with other players · up to ${cap}${counts ? ` · ${counts}` : ""}`, !X && c.practice) : ""}
           ${row('data-play="solo"', c.play === "solo", "Solo", X ? "A yard to yourself" : "Just you")}
           ${row('data-play="party"', c.play === "party", "Party", party ? `${party} in your party` : "You are not in a party", !party)}
           ${X ? row('data-play="open"', c.play === "open", "Open yard", "Raid with whoever is there (up to 8)") : ""}
@@ -83,7 +91,7 @@ export function showLobby(me: LobbyPlayer, kind: LobbyKind = "zombies"): Promise
           <div class="zl-squad"><canvas class="zl-me" width="160" height="320" aria-hidden="true"></canvas><ol>${slots.join("")}</ol></div>
         </section>
         <footer class="zl-foot"><span><kbd>Esc</kbd> Back</span><span><kbd>Enter</kbd> Start</span>
-          <button type="button" class="zl-go" data-go>${X ? "Start raid" : "Start match"}</button></footer>
+          <button type="button" class="zl-go" data-go>${c.play === "match" ? "Find match" : X ? "Start raid" : "Start match"}</button></footer>
       </div>`;
     // you, on the wardrobe's live rig (the OD Wardrobe pack): standing, facing you, once it is in
     const cv = document.querySelector<HTMLCanvasElement>(".zl-me");
@@ -93,19 +101,44 @@ export function showLobby(me: LobbyPlayer, kind: LobbyKind = "zombies"): Promise
   return new Promise((done) => {
     const start = (): void => {
       try { localStorage.setItem(KEY, JSON.stringify({ map: c.map, practice: c.practice, play: c.play })); } catch { /* not kept */ }
+      // Find match: the queue and the match lobby over this one; then everyone found plays in the same private room
+      if (c.play === "match" && canMatch) {
+        if (busy) return;
+        busy = true;
+        void findMatch(opt.matchmaker!, { token: opt.token!, mode: X ? "extract" : "waves", map: c.map, party: party ? 1 : 0, partySize: party + 1, mapName: MAPS.find((x) => x.id === c.map)!.name })
+          .then((room) => { busy = false; if (room) { c.room = room; go(); } });
+        return;
+      }
+      go();
+    };
+    const go = (): void => {
       const q = new URLSearchParams();
       q.set("map", c.map);
       if (c.practice && !X) q.set("test", "1");
       if (c.play === "solo") q.set("solo", "1");
       if (c.play === "party") q.set("party", "1");
       if (c.play === "open") q.set("open", "1");
-      if (c.play === "room") q.set("room", c.room);
+      if (c.play === "room" || c.play === "match") q.set("room", c.room);
+      if (c.play === "match") q.set("mm", "1");
       history.replaceState(null, "", `${location.pathname}?${q}`);
       removeEventListener("keydown", key);
+      clearInterval(countTimer);
       el.remove();
       done(c);
     };
+    // the live counts on Find match ("3 searching · 12 playing"), every few seconds while the lobby is open
+    const count = async (): Promise<void> => {
+      if (!canMatch) return;
+      const n = await matchCounts(opt.matchmaker!);
+      if (!n) return;
+      const m = X ? n.extract : n.waves, searching = m.searching + m.lobby;
+      const next = [searching ? `${searching} searching` : "", !X && n.waves.playing ? `${n.waves.playing} playing` : ""].filter(Boolean).join(" · ");
+      if (next !== counts) { counts = next; if (!busy && el.isConnected) render(); }
+    };
+    void count();
+    const countTimer = window.setInterval(() => { void count(); }, 5000);
     const key = (e: KeyboardEvent): void => {
+      if (busy) return;
       if (e.key === "Enter") { e.preventDefault(); start(); } else if (e.key === "Escape") location.href = new URL("./", document.baseURI).href;
     };
     addEventListener("keydown", key);
@@ -113,8 +146,8 @@ export function showLobby(me: LobbyPlayer, kind: LobbyKind = "zombies"): Promise
       const t = e.target as HTMLElement;
       const m = t.closest<HTMLElement>("[data-map]")?.dataset.map, pr = t.closest<HTMLElement>("[data-practice]")?.dataset.practice, pl = t.closest<HTMLElement>("[data-play]")?.dataset.play;
       if (m) c.map = m === "farm" ? "farm" : m === "arena" && !X ? "arena" : "yard";
-      if (pr) c.practice = pr === "1";
-      if (pl && !(pl === "party" && !party)) c.play = pl as LobbyChoice["play"];
+      if (pr) { c.practice = pr === "1"; if (c.practice && c.play === "match") c.play = party ? "party" : "solo"; }   // (practice is played alone or with friends, never matched)
+      if (pl && !(pl === "party" && !party) && !(pl === "match" && (!canMatch || (!X && c.practice)))) c.play = pl as LobbyChoice["play"];
       if (t.closest("[data-copy]")) { void navigator.clipboard?.writeText(link()).catch(() => undefined); const b = t.closest("button")!; b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 1500); return; }
       if (t.closest("[data-go]")) { start(); return; }
       if (m || pr || pl) render();

@@ -11,6 +11,8 @@ import { mockRaidServer } from "./mockserver.js";
 import { joinRoom, roomConfigFrom } from "./joinroom.js";
 import { Room, roomsAvailable, guestId } from "../room.js";
 import { chosenInAddress, showLobby } from "./zombielobby.js";
+import { matchmakerUrl } from "./matchmaking.js";
+import { gameServerUrl } from "./servernet.js";
 
 async function main(): Promise<void> {
   const step = (t: string, pct: number): void => {
@@ -18,11 +20,12 @@ async function main(): Promise<void> {
     if (s) s.textContent = t; if (p) p.textContent = `${pct}%`; if (bar) bar.style.width = `${Math.max(4, pct)}%`;
   };
   step("Getting ready…", 15);
+  let gsUrl: string | null = null;   // (the game server: its matchmaking finds other raiders, matchmaking.ts)
   if (await reloadIfStale()) return;   // (an old copy of the page: get the new one)
   watchUpdates();   // (a newer build while here: in the lobby at once, in the raid when it is safe: game.ts)
   try {
     const r = await fetch("config.json");
-    if (r.ok) { const cfg = await r.json() as { api?: string; rpc?: { url: string; key: string }; supabase?: { url: string; key: string }; realtime?: { url: string; key: string } }; roomConfigFrom(cfg); if (cfg.api) Api.setBase(cfg.api); if (cfg.supabase) Api.setSupabase(cfg.supabase.url, cfg.supabase.key); if (cfg.rpc) Api.setRpc(cfg.rpc); }
+    if (r.ok) { const cfg = await r.json() as { gameserver?: string; api?: string; rpc?: { url: string; key: string }; supabase?: { url: string; key: string }; realtime?: { url: string; key: string } }; roomConfigFrom(cfg); if (cfg.api) Api.setBase(cfg.api); if (cfg.supabase) Api.setSupabase(cfg.supabase.url, cfg.supabase.key); if (cfg.rpc) Api.setRpc(cfg.rpc); gsUrl = gameServerUrl(cfg); }
   } catch { /* the same site */ }
   step(Api.signedIn() ? "Finding your character…" : "Picking a runner…", 40);
   let look = { body: 0 }, name = "You", level = 1, myId: number | null = null;
@@ -45,7 +48,7 @@ async function main(): Promise<void> {
     if (Api.signedIn()) { try { mates = ((await Api.get<{ party: { members: Array<{ id: number; name: string }> } | null }>("/api/party/status")).party?.members ?? []).filter((m) => m.id !== myId); } catch { /* none */ } }
     const load = document.getElementById("bd-loading");
     if (load) load.hidden = true;
-    await showLobby({ name: name === "You" ? "Runner" : name, level, body: look.body, signedIn: Api.signedIn(), party: mates }, "extract");
+    await showLobby({ name: name === "You" ? "Runner" : name, level, body: look.body, signedIn: Api.signedIn(), party: mates }, "extract", { matchmaker: matchmakerUrl(gsUrl), token: Api.getToken() ?? "" });
     if (load) load.hidden = false;
   }
   const server = duel ? null : Api.signedIn() ? raidServer(name, level) : await mockRaidServer(name, { practice: false, mode: "raid" }).catch(() => null);   // (a guest: the same inventory, kept for the raid only)

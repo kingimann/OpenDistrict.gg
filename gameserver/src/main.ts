@@ -1,6 +1,7 @@
 // OpenDistrict's game server: live matches where the server has the final word (owner, 2026-12-18). Deno, no
 // dependencies. HTTP: GET /health (the platform's check), GET /lobby (the matches running), GET /ws (the WebSocket
-// players play through; protocol: client/src/sim/protocol.ts). Run: deno task start (gameserver/deno.json).
+// players play through; protocol: client/src/sim/protocol.ts), GET /mm (matchmaking: queue.ts) and GET /mm/stats
+// (the lobbies' counts). Run: deno task start (gameserver/deno.json).
 //
 // Environment:
 //   PORT                 listen port (default 8080)
@@ -12,6 +13,7 @@
 //   GAMESERVER_DEV=1     no API: players are admitted by a "dev:<id>:<name>" token and nothing is settled (tests only)
 import { Api } from "./api.ts";
 import { Lobby } from "./lobby.ts";
+import { Matchmaker } from "./queue.ts";
 
 const env = (k: string, d = ""): string => Deno.env.get(k) ?? d;
 const dev = env("GAMESERVER_DEV") === "1";
@@ -21,6 +23,8 @@ if (!dev && !env("GAMESERVER_SECRET")) console.warn("GAMESERVER_SECRET is not se
 const origins = env("ALLOWED_ORIGINS").split(",").map((s) => s.trim()).filter(Boolean);
 const lobby = new Lobby({ api: dev ? null : api, dev, log: (m) => console.log(new Date().toISOString(), m) });
 lobby.start();
+const mm = new Matchmaker({ api: dev ? null : api, dev, log: (m) => console.log(new Date().toISOString(), m) });
+mm.start();
 
 const cors = { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" };
 Deno.serve({ port: Number(env("PORT", "8080")), hostname: env("HOST", "0.0.0.0"), onListen: ({ hostname, port }) => console.log(`game server on ${hostname}:${port}${dev ? " (dev: no API)" : ""}`) }, (req) => {
@@ -28,12 +32,17 @@ Deno.serve({ port: Number(env("PORT", "8080")), hostname: env("HOST", "0.0.0.0")
   if (url.pathname === "/health") return new Response("ok", { headers: cors });
   if (url.pathname === "/lobby") return Response.json(lobby.list(), { headers: cors });
   if (url.pathname === "/stats" && (dev || url.searchParams.get("key") === env("GAMESERVER_SECRET"))) return Response.json(lobby.stats(), { headers: cors });
-  if (url.pathname === "/ws") {
+  // the lobbies' live counts: players in zombie matches here, and who is searching or in a matchmaking lobby
+  if (url.pathname === "/mm/stats") {
+    let playing = 0; for (const m of lobby.matches.values()) playing += m.players.size;
+    return Response.json({ waves: { playing, ...mm.stats().waves }, extract: mm.stats().extract }, { headers: cors });
+  }
+  if (url.pathname === "/ws" || url.pathname === "/mm") {
     if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") return new Response("a WebSocket", { status: 426 });
     const origin = req.headers.get("origin") ?? "";
     if (origins.length && !origins.includes(origin)) return new Response("not from here", { status: 403 });
     const { socket, response } = Deno.upgradeWebSocket(req, { idleTimeout: 20 });
-    lobby.connect(socket);
+    if (url.pathname === "/mm") mm.connect(socket); else lobby.connect(socket);
     return response;
   }
   return new Response("OpenDistrict game server", { headers: cors });
