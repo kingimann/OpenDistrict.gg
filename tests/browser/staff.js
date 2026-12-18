@@ -37,7 +37,7 @@ async function open(b, tag, opts, token = '') {
     return fs.existsSync(file) ? r.fulfill({ path: file }) : r.continue();
   });
   await ctx.addInitScript(([t]) => {
-    localStorage.setItem('ow.daily.shown', new Date().toISOString().slice(0, 10));
+    (localStorage.setItem('ow.daily.shown', new Date().toISOString().slice(0, 10)), sessionStorage.setItem('ow.title.shown', '1'));
     if (t && !sessionStorage.getItem('seeded')) { localStorage.setItem('openwar.token', t); sessionStorage.setItem('seeded', '1'); }
   }, [token]);
   const p = await ctx.newPage();

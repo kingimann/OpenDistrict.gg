@@ -40,7 +40,7 @@ async function page(b, who, mobile) {
     const file = path.join(CLIENT, f);
     return fs.existsSync(file) ? r.fulfill({ path: file }) : r.continue();
   });
-  await ctx.addInitScript((t) => { localStorage.setItem('openwar.token', t); localStorage.setItem('ow.daily.shown', new Date().toISOString().slice(0, 10)); }, who.token);
+  await ctx.addInitScript((t) => { localStorage.setItem('openwar.token', t); (localStorage.setItem('ow.daily.shown', new Date().toISOString().slice(0, 10)), sessionStorage.setItem('ow.title.shown', '1')); }, who.token);
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(e.message));
   await p.goto(BASE + '?street=off&maptest=1', { waitUntil: 'domcontentloaded', timeout: 120000 });

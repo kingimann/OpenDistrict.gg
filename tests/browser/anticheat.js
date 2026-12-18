@@ -20,7 +20,7 @@ let b = null;
   const errs = [];
   const page = async (opts, name) => {
     const ctx = await b.newContext(opts);
-    await ctx.addInitScript(() => localStorage.setItem('ow.daily.shown', new Date().toISOString().slice(0, 10)));
+    await ctx.addInitScript(() => (localStorage.setItem('ow.daily.shown', new Date().toISOString().slice(0, 10)), sessionStorage.setItem('ow.title.shown', '1')));
     const p = await ctx.newPage();
     p.on('pageerror', e => errs.push(name + ': ' + e.message));
     p.on('console', m => { if (m.type() === 'error' && !/40[0-9]|429/.test(m.text())) errs.push(name + ': ' + m.text()); });

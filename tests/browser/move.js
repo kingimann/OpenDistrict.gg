@@ -8,7 +8,7 @@ const lonToX = (lon) => (lon + 180) / 360;
 const latToY = (lat) => { const c = lat * Math.PI / 180; return (1 - Math.log(Math.tan(c) + 1 / Math.cos(c)) / Math.PI) / 2; };
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: W, height: H } });
-  await p.addInitScript(() => localStorage.setItem('ow.daily.shown', new Date().toISOString().slice(0, 10)));   // no daily reward box
+  await p.addInitScript(() => (localStorage.setItem('ow.daily.shown', new Date().toISOString().slice(0, 10)), sessionStorage.setItem('ow.title.shown', '1')));   // no daily reward box
   const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/40[0-9]/.test(m.text())) errs.push(m.text()); });   // (the dev server has no /api/online, /api/auth/check)
   p.on('dialog', d => { errs.push('browser dialog: ' + d.message()); d.dismiss().catch(() => {}); });
   await p.goto('http://127.0.0.1:18080/?street=off'); await p.waitForSelector('#auth[open]');

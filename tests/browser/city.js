@@ -24,7 +24,7 @@ async function open(b, tag, mobile) {
   });
   const seen = { want: 0, overpass: 0, loader: 0, blocks: 0 };
   const p = await ctx.newPage();
-  await p.addInitScript(() => localStorage.setItem('ow.daily.shown', new Date().toISOString().slice(0, 10)));
+  await p.addInitScript(() => (localStorage.setItem('ow.daily.shown', new Date().toISOString().slice(0, 10)), sessionStorage.setItem('ow.title.shown', '1')));
   p.on('request', (q) => {
     const u = q.url();
     if (u.includes('/api/map/want')) seen.want++;

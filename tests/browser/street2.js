@@ -10,7 +10,7 @@ const NOON = new Date('2026-06-10T16:30:00Z');
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
   await p.clock.install({ time: NOON });
-  await p.addInitScript(() => localStorage.setItem('ow.daily.shown', new Date().toISOString().slice(0, 10)));   // no daily reward box
+  await p.addInitScript(() => (localStorage.setItem('ow.daily.shown', new Date().toISOString().slice(0, 10)), sessionStorage.setItem('ow.title.shown', '1')));   // no daily reward box
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   p.on('response', async (r) => { if (r.url().includes('/api/street/')) console.log('  ', r.request().method(), r.url().split('18080')[1], r.status(), (await r.text().catch(() => '')).slice(0, 160)); });
   p.on('console', m => { if (m.type() === 'error' && !/40[0-9]|429/.test(m.text())) errs.push(m.text()); });   // refusals on purpose

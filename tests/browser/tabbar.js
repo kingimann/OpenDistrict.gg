@@ -13,7 +13,7 @@ const check = (ok, what) => { console.log(ok ? '  pass' : '  FAIL', what); if (!
   const errs = [];
   const page = async (o) => {
     const ctx = await b.newContext(o);
-    await ctx.addInitScript(() => localStorage.setItem('ow.daily.shown', new Date().toISOString().slice(0, 10)));
+    await ctx.addInitScript(() => (localStorage.setItem('ow.daily.shown', new Date().toISOString().slice(0, 10)), sessionStorage.setItem('ow.title.shown', '1')));
     const p = await ctx.newPage();
     p.on('pageerror', (e) => errs.push(e.message));
     p.on('console', (m) => { if (m.type() === 'error' && !/40[0-9]/.test(m.text())) errs.push(m.text()); });

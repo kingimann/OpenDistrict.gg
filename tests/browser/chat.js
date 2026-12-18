@@ -39,7 +39,7 @@ async function open(b, tag, opts, token, page = '') {
     return fs.existsSync(file) ? r.fulfill({ path: file }) : r.continue();
   });
   await ctx.addInitScript(([t]) => {
-    localStorage.setItem('ow.daily.shown', new Date().toISOString().slice(0, 10));
+    (localStorage.setItem('ow.daily.shown', new Date().toISOString().slice(0, 10)), sessionStorage.setItem('ow.title.shown', '1'));
     if (t && !sessionStorage.getItem('seeded')) { localStorage.setItem('openwar.token', t); sessionStorage.setItem('seeded', '1'); }
     // what a scene would hear: key listeners on the window and the document (bubbling, as every scene's are)
     window.__keys = [];

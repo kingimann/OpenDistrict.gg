@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.30",
+    "date": "2026-12-18",
+    "title": "A title screen, and the casino, zombies and raids are places in the city",
+    "notes": [
+      "The game now opens on a title screen over the city: your name, level and rank, and big Play, Settings and Sign out buttons. Press Play (or Enter) to go into Port Calder. Press Esc on the map to come back to it any time.",
+      "Your daily rewards now open after you press Play, not behind the title screen.",
+      "The Grand Casino (downtown, in Calder Centre), the Quarantine Zone (zombie mode, up in Kilnworth) and The Yard (extraction raids, at Saltmarsh Docks) are now real places on the map. They have big icons and their names show even when you zoom out.",
+      "Walk to one and tap Go in to play. From anywhere else its card shows Walk here. When you leave, you are back on the map right where you went in.",
+      "Zombie mode, Extraction and the Casino are no longer in the game menu: the map is the way in now. Your daily free spin is still on the prize wheel inside the Grand Casino, and the daily rewards' button takes you to it."
+    ]
+  },
+  {
     "version": "1.29",
     "date": "2026-12-18",
     "title": "Smoother frame rate",
