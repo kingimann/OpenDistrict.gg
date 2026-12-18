@@ -86,7 +86,8 @@ function groundPic(id: string): HTMLImageElement | null {
 export interface RaidFind { slot: number; kind: string; label: string; icon: string; price: number; sell: number; weightG: number }
 export interface ShopGood { code: string; label: string; icon: string; price: number; qty: number }
 export interface RaidStart { raid: number; seed: number; left: number; stashes: Array<{ inv: number; n: number; kind: string; label: string; count: number }>;
-  mode?: string; cash?: number; shop?: ShopGood[]; builds?: Record<string, number> }
+  mode?: string; cash?: number; shop?: ShopGood[]; builds?: Record<string, number>;
+  kind?: string; served?: boolean }   // (103: what the raid is of; run by the game server)
 // (090) what a raid's end or a kill earned: XP, the level and its title, whether it went up, where it stands
 export interface XpGain { xp?: number; xpTotal?: number; level?: number; levelTitle?: string; levelUp?: boolean; xpFloor?: number; xpNext?: number; unlocked?: Unlock[] }
 export interface RaidEnd extends XpGain { state: string; finds: RaidFind[]; line: string }
@@ -161,6 +162,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const duel = hooks.mode === "duel";
   const room = hooks.room ?? null;
   const gsNet = hooks.gameserver ?? null;   // (the game server runs this match: see "the game server" below)
+  // a raid on the game server (the yard or the farm, signed in): it times every search and opens the stash, says when
+  // you are out or dead, decides the blows between raiders and runs the zombies; this page predicts and asks
+  const raidNet = !!gsNet && !waves && !duel;
   const ZZ = { ...Z };
   if (MAP === "place" || MAP === "district") Object.assign(ZZ, { see: 3.5, lose: 7, chase: 2.0, damage: 12 });   // (guards: they notice you close by, and give up sooner)
   if (duel) { zones.length = 0; stashes.length = 0; }
@@ -451,8 +455,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       if (q) { st.kind = (STASH_KINDS.includes(q.kind as StashKind) ? q.kind : "crate") as StashKind; st.label = q.label; srvStash.set(st, { inv: q.inv, count: q.count }); }
     });
     srv!.onStash((inv, count) => { for (const [, v] of srvStash) if (v.inv === inv) v.count = count; });
-  }).catch(() => { srv = null; }) : Promise.resolve();
-  if (!waves && !duel && MAP !== "place" && MAP !== "district") for (let k = 0; k < ZZ.count; k++) spawnZed(spawn);
+    if (r.served && !raidNet) flash("This raid is run by the game server, which this page cannot reach: nothing here will open");
+  }).catch(() => { srv = null; pickExit(Math.floor(Math.random() * 1000)); }) : Promise.resolve();
+  if (!waves && !duel && !gsNet && MAP !== "place" && MAP !== "district") for (let k = 0; k < ZZ.count; k++) spawnZed(spawn);   // (on the game server its zombies are the server's)
   if (MAP === "district") for (const [gx, gy] of SCENE.guards) zs.push({ id: ++zid, x: gx, y: gy, hp: ZZ.hp, max: ZZ.hp, row: 0, walked: 0, state: "wander", t: zr() * 3, cd: 0, dir: [0, 0], kb: { x: 0, y: 0, t: 0 }, hitT: -9, stuckT: 0, lx: gx, ly: gy, guard: true });
   // a place: its guards in place of zombies (one more when it is closed: you broke in), on their rounds
   if (MAP === "place") {
@@ -862,12 +867,15 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     for (let k = 0; k < n; k++) st.items.push({ ...pool[Math.floor(zr() * pool.length)]!, id: 200000 + st.id * 10 + k });
   };
   let fadeT = -9;
+  let autoPath: Array<[number, number]> = [];   // (tests: goTo below)
   // the way out (owner: "make it hard to find extraction point"): one of the exits is open each raid, the others are
   // shut; nothing points at it until you have seen it yourself (within FIND_R); its flare shows from a little further
   let timedOut = false, found = MAP === "place" || MAP === "district";   // (a place: the front door is where you came in)
   function pickExit(seed: number): void { if (!zones.length) return; const keep = zones[Math.abs(seed) % zones.length]!; zones.splice(0, zones.length, keep); }
-  pickExit(Math.floor(Math.random() * 1000));
+  // (a server raid: its own seed picks it when it starts, the same one the game server picks; the page's own raid, now)
+  if (!srv) pickExit(Math.floor(Math.random() * 1000));
   function goThrough(d: Door): void {
+    gsNet?.act({ k: "door", i: doors.indexOf(d) });   // (the game server moves you through it too, from where it has you)
     [me.x, me.y] = resolve(d.to[0], d.to[1]);
     fadeT = performance.now() / 1000; play("open");
     if (open) closeLoot();
@@ -912,7 +920,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const zb = nearBody();
       if (zb && !nearStash() && !open && !srv?.isOpen() && !searching) {
         const st = bodyOf(zb);
-        if (srv) { if (srvStash.has(st)) void srv.open(srvStash.get(st)!.inv); else { searching = { st, t: 0 }; play("open"); act("search", 8); } }
+        if (raidNet) { gsNet!.act({ k: "search", z: zb.id }); if (!srvStash.has(st)) { searching = { st, t: 0 }; play("open"); act("search", 8); } }   // (the server times it and opens it)
+        else if (srv) { if (srvStash.has(st)) void srv.open(srvStash.get(st)!.inv); else { searching = { st, t: 0 }; play("open"); act("search", 8); } }
         else { bodyLoot(st); open = { st, t: 0 }; play("open"); drawLoot(); }
         return;
       }
@@ -922,6 +931,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       if (searching) return;
       const s = nearStash();
       if (!s) return;
+      // on the game server every opening is asked for: it times a search where you stand (a stash searched before opens
+      // at once) and unlocks it for your raid; its "unlock" opens it here
+      if (raidNet) { gsNet!.act({ k: "search", n: stashes.indexOf(s) + 1 }); if (!searched.has(s)) { searching = { st: s, t: 0 }; play("open"); act("search", 8); } return; }
       if (searched.has(s)) void srv.open(srvStash.get(s)!.inv);
       else { searching = { st: s, t: 0 }; play("open"); act("search", 8); }
       return;
@@ -989,13 +1001,19 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   function step(dt: number): void {
     if (over) return;
     if (waves) { if (guest()) { drawWaveHud(); drawBreak(); } else stepWaves(dt); if (live() && (syncT += dt) > 0.5) { syncT = 0; syncHeld(); } }
-    else if (!duel) { if (srv?.holding && (syncT += dt) > 0.5) { syncT = 0; syncHeld(); } clock -= dt; if (clock <= 0) { clock = 0; timedOut = true; finish(false, MAP !== "place" && MAP !== "district"); return; } }   // (owner: "if time runs out they die. and lose everything")
+    else if (!duel) { if (srv?.holding && (syncT += dt) > 0.5) { syncT = 0; syncHeld(); } clock -= dt; if (clock <= 0) { clock = 0; if (!raidNet) { timedOut = true; finish(false, MAP !== "place" && MAP !== "district"); return; } } }   // (owner: "if time runs out they die. and lose everything"; on the game server its clock says so: "over")
     let sx = 0, sy = 0;
     if (keys.has("w") || keys.has("arrowup")) sy -= 1;
     if (keys.has("s") || keys.has("arrowdown")) sy += 1;
     if (keys.has("a") || keys.has("arrowleft")) sx -= 1;
     if (keys.has("d") || keys.has("arrowright")) sx += 1;
     if (stick.on) { sx = stick.x; sy = stick.y; }
+    // (tests) walking a route as a player would: the stick pushed toward the next point (the screen direction of it)
+    if (autoPath.length && hp > 0) {
+      const [wx, wy] = autoPath[0]!, dx = wx - me.x, dy = wy - me.y, d = Math.hypot(dx, dy);
+      if (d < 0.25) autoPath.shift();   // (within a step even when running)
+      else { const ux = dx / d, uy = dy / d; sx = ux - uy; sy = (ux + uy) / 2; const k = Math.hypot(sx, sy); sx /= k; sy /= k; }
+    }
     if (jump >= 0) {
       jump += dt / jumpDuration;
       if (jump >= 1 || hp <= 0 || downedUntil || kb.t > 0 || performance.now() / 1000 < rootUntil) stopJump();
@@ -1084,6 +1102,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (searching) {
       searching.t += dt;
       if (searching.t >= SEARCH_S && waves && !live()) { const st = searching.st; searching = null; zloot(st); }
+      else if (searching.t >= SEARCH_S && raidNet) { searching = null; }   // (the game server's "unlock" or "body" opens it)
       else if (searching.t >= SEARCH_S) {
         const st = searching.st; searching = null; searched.add(st); play("click");
         if (npc && st === npc.keysIn && npc.state === 1) { npc.state = 2; flash(`You found ${npc.who}'s keys! Take them back.`); play("ok"); }
@@ -1104,7 +1123,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       }
     }
     const z = zones.find((q) => Math.hypot(q.x - me.x, q.y - me.y) < q.r);
-    if (z) { inZone = inZone?.z === z ? { z, t: inZone.t + dt } : { z, t: 0 }; if (inZone.t >= EXTRACT_S) finish(true); }
+    if (z) { inZone = inZone?.z === z ? { z, t: inZone.t + dt } : { z, t: 0 }; if (inZone.t >= EXTRACT_S && !raidNet) finish(true); }   // (on the game server you are out when it says: its "over")
     else inZone = null;
   }
 
@@ -1257,7 +1276,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (by === myId) markHit(part === 16 ? "head" : dmg >= z.hp ? "kill" : "hit");   // (the crosshair's hit marker)
     if (guest()) {
       if (part !== 16) floats.push({ x: z.x, y: z.y, text: `-${dmg}`, col, t: z.hitT });
-      room!.sendReliable("hit", { id: z.id, part, dmg, sh: shove, st: stun, kt: kbT, ax: +from[0].toFixed(2), ay: +from[1].toFixed(2) }, hostId());
+      room?.sendReliable("hit", { id: z.id, part, dmg, sh: shove, st: stun, kt: kbT, ax: +from[0].toFixed(2), ay: +from[1].toFixed(2) }, hostId());   // (on the game server: nothing, it decided already)
       return;
     }
     if (gsNet) return;   // (the game server decides hits: its "hit" events mark them)
@@ -2114,6 +2133,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (t - gsLastFire > 0.6 && t >= reloadUntil) mag = you.mag;
     ammo = you.ammo; if (you.cash !== null) cash = you.cash; kills = you.kills;
     gsBoostUntil = you.boost > 0 ? t + you.boost : 0;
+    if (you.left !== undefined) clock = you.left;   // (a raid: the server's clock)
     if (!!you.second !== useSecond && live()) { useSecond = !!you.second; syncHeld(); }
     const listed = new Set<number>();
     for (const row of s.z) { applyZRow(row, t, sent, undefined, "server"); listed.add(row[0]!); }
@@ -2127,8 +2147,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     for (const [id, c, f, n] of s.acts ?? []) { const pr = peers.get(id); if (pr && (!pr.act || pr.act.clip !== c || t - pr.act.t0 > 0.6)) pr.act = { clip: c, t0: t, fps: f, frames: n, row: pr.row }; }
   }
   function gsPeer(row: PlayerRow, t: number, sent: number): void {
-    const [id, x100, y100, r, flags, php, name, body, held, c10, dv, jp] = row;
-    const x = x100 / 100, y = y100 / 100, pr = peerOf(id, { x, y, n: name, b: body, p: myParty });
+    const [id, x100, y100, r, flags, php, name, body, held, c10, dv, jp, party] = row;
+    const x = x100 / 100, y = y100 / 100, pr = peerOf(id, { x, y, n: name, b: body, p: party ?? myParty });
+    if (party !== undefined) pr.party = party;   // (a raid: the same party is a friend, anyone else can hurt you)
     pr.seen = t; pr.tx = x; pr.ty = y; pr.ip.push(sent, x, y);
     pr.row = r & 7; pr.walking = !!(flags & PF.walking); pr.sprinting = !!(flags & PF.sprinting); pr.gun = !!(flags & PF.gun);
     pr.held = WEAPONS.find((w) => w.id === held)?.id ?? "fists"; pr.name = name;
@@ -2164,13 +2185,25 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         if (p.levelUp) banner("Level up!", `Level ${Number(p.level)}${p.levelTitle ? `: ${String(p.levelTitle)}` : ""}`, "clear");
         break;
       }
-      case "hurt": hurtMe(Number(p.nx) || 0, Number(p.ny) || 0, Number(p.dmg) || 0); break;
+      case "hurt": if (p.by) killedBy = String(p.by); hurtMe(Number(p.nx) || 0, Number(p.ny) || 0, Number(p.dmg) || 0, p.by ? String(p.by) : ""); break;
+      // a raid: a stash the server searched and unlocked for you (its inventory opens), a search it called off, your
+      // blow landing on another raider
+      case "unlock": {
+        const st = stashes[Number(p.n) - 1]; if (!st) break;
+        srvStash.set(st, { inv: Number(p.inv) || 0, count: Number(p.count) || 0 }); searched.add(st); searching = null; play("click");
+        if (npc && st === npc.keysIn && npc.state === 1) { npc.state = 2; flash(`You found ${npc.who}'s keys! Take them back.`); play("ok"); }
+        if (Number(p.count) && p.inv) void srv?.open(Number(p.inv)); else flash("Nothing left in this one.");
+        break;
+      }
+      case "search": if (p.cancel) searching = null; break;
+      case "phit": { const pr = peers.get(String(p.id)); markHit(p.kill ? "kill" : "hit"); if (pr) { pr.hurtT = t; pr.mineT = t; floats.push({ x: pr.x, y: pr.y, text: `-${Number(p.dmg) || 0}`, col: "#ff9f43", t }); } play("coin"); if (p.kill && pr) { knockouts++; flash(`You knocked out ${pr.name}`); } break; }
       case "down": if (p.id === myId) { flash(`You're down! A teammate can pick you up (${Number(p.s) || 25} s)`); play("no"); deadT = t; } else flash(`${String(p.name)} is down! Get to them and press E`); break;
       case "up": if (p.id === myId) { flash(`${String(p.by)} picked you up`); play("ok"); deadT = 0; hpShown = -1; } else if (reviving?.id === p.id) { flash(`You picked up ${peers.get(String(p.id))?.name ?? "them"}`); play("ok"); reviving = null; } break;
-      case "dead": if (p.id === myId) { deadT = deadT || t; } else flash(`${String(p.name)} is out`); break;
+      case "dead": if (p.id === myId) { deadT = deadT || t; if (p.by) killedBy = String(p.by); } else flash(`${String(p.name)} is out`); break;
       case "over": {
         gsResolveOver?.(p as unknown as RaidEnd);
         const out = p.state === "out";
+        if (raidNet && !out && p.state === "dead" && clock <= 0.5) timedOut = true;
         if (!out) { hp = 0; deadT = deadT || t; }
         if (!over) setTimeout(() => { if (!over) finish(out, !out); }, out ? 0 : 1300);
         break;
@@ -2190,7 +2223,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     netBadge(gsNet as unknown as LiveRoom, $("xr-mp").parentElement!, "margin-left:8px;font-style:normal");
     gsNet.onEvent(gsEvent);
     gsNet.onSnapshot(gsSnap);
-    gsNet.onState((st) => { if (st === "live") { gsHist.length = 0; } });
+    // (back on: the raid is named again, in case the server is a new one since, a restart; it ignores a raid it has)
+    gsNet.onState((st) => { if (st === "live") { gsHist.length = 0; if (raidId) gsNet.act({ k: "raid", id: raidId }); } });
     if (gsNet.welcome) { me.x = gsNet.welcome.you.x; me.y = gsNet.welcome.you.y; }
   }
   const credited = new Map<string, number[]>();   // (the host: the zombies whose kill it credited to each player)
@@ -2363,6 +2397,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     ctx.restore();
     }
   }
+  let forceAim: [number, number] | null = null;   // (tests: punchAt)
   function punch(dirX?: number, dirY?: number, kind: "punch" | "kick" = "punch"): void {
     if (jump >= 0 || dive || strike || performance.now()/1000 < rootUntil) return;
     if (ground) {
@@ -2375,7 +2410,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     // the aim on the ground: where you clicked (a screen direction), else the way you face; a zombie close to that
     // line within reach is turned to (a little help)
     let aim: [number, number];
-    const target = aimVec();
+    const target = forceAim ?? aimVec();
     if (target) aim = target;
     else if (dirX !== undefined && dirY !== undefined && Math.hypot(dirX, dirY) > 1e-3) { const a = dirX / (TW / 2), b = dirY / (TW / 4); aim = [(a + b) / 2, (b - a) / 2]; }
     else { const a = me.row * Math.PI / 4, sxv = Math.sin(a), syv = Math.cos(a); aim = [sxv / 2 + syv, -sxv / 2 + syv]; }
@@ -2412,7 +2447,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         hit = true;
         hitZed(z, A.damage, A.shove, kind === "kick" ? 0.9 : 0.55, kind === "kick" ? "#ff9f43" : "#ffd27a", kind === "kick" ? 0.32 : 0.25);
       }
-      if (hitPlayers(gx, gy, A.reach, A.arc, A.damage, A.shove)) hit = true;
+      if (!gsNet && hitPlayers(gx, gy, A.reach, A.arc, A.damage, A.shove)) hit = true;   // (on the game server it decides who was hit: "phit")
       if (hit) play("coin");
     }, impact * 1000);
   }
@@ -4322,8 +4357,12 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     over = true; searching = null; inZone = null; srv!.close();
     const box = (cls: string, body: string): void => { $("xr-over").innerHTML = `<div class="xr-overbox ${cls}">${body}</div>`; $("xr-over").hidden = false; };
     box("", "<h2>…</h2><p>Settling up…</p>");
+    if (raidNet) gsNet!.act({ k: "leave" });   // (leaving: the server ends it; out or dead it has already, and this is nothing)
     let r: RaidEnd;
-    try { r = gsNet ? await gsOver : await srv!.end(raidId, extracted, died); } catch (e) { box("lost", `<h2>Something went wrong</h2><p>${e instanceof Error ? e.message : String(e)}</p>${endBtns()}`); return; }
+    // (a raid whose game server is gone: after a few seconds without it, the raid is left with the API, which only ever
+    // loses the finds; the server's own word, when it comes, wins)
+    const gone = new Promise<RaidEnd>((res, rej) => { window.setTimeout(() => { if (raidNet && gsNet!.state !== "live") srv!.end(raidId, false).then(res, rej); }, 4000); });
+    try { r = gsNet ? await (raidNet ? Promise.race([gsOver, gone]) : gsOver) : await srv!.end(raidId, extracted, died); } catch (e) { box("lost", `<h2>Something went wrong</h2><p>${e instanceof Error ? e.message : String(e)}</p>${endBtns()}`); return; }
     play(r.state === "out" ? "coin" : "no");
     gainXp(r);
     hooks.onDone?.({ extracted: r.state === "out", loot: [] });
@@ -4359,7 +4398,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     } else if (x === "stay") { $("xr-over").hidden = true; }
     else if (x === "quit") { $("xr-over").hidden = true; finish(false); }
     else if (x === "leaverun") { $("xr-over").hidden = true; finish(true); }
-    else if (x === "again") { close(); openExtraction(host, hooks); } else if (x === "leave") hooks.onClose(); else if (x === "lobby") (hooks.onLobby ?? hooks.onClose)();
+    // (again, on the game server: a new connection, a new raider there)
+    else if (x === "again") { if (raidNet) { location.reload(); return; } close(); openExtraction(host, hooks); } else if (x === "leave") hooks.onClose(); else if (x === "lobby") (hooks.onLobby ?? hooks.onClose)();
   });
 
   $("xr-talk").addEventListener("click", (e) => {
@@ -4397,6 +4437,35 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // (tests) hit a zombie through the host's own path: part 0 the body, 1/2 arms, 4/8 legs, 16 the head (the survival roll)
   (root as HTMLElement & { zedHit?: (id: number, part: number, dmg?: number) => void }).zedHit = (id, part, dmg = 10) => { const z = zs.find((q) => q.id === id); if (z) hitZed(z, dmg, 0.2, 0.3, "#ff9f43", 0.2, [me.x, me.y], myId, part); };
   (root as HTMLElement & { zombieAt?: (x: number, y: number, type?: ZedType) => void }).zombieAt = (x, y, type) => { if (type && PROFILE[type]) { const z = newZombie(type, x, y, true); z.t = 9; z.dir = [0, 0]; zs.push(z); return; } zs.push({ id: ++zid, x, y, hp: ZZ.hp, row: 0, walked: 0, state: "wander", t: 9, cd: 0, dir: [0, 0], kb: { x: 0, y: 0, t: 0 }, hitT: -9, stuckT: 0, lx: x, ly: y }); };   // (tests)
+  // (tests) walk there on foot (a route round everything solid, followed with the stick): stash spot n (in reach of
+  // it), or a point (within r); returns the route's length in points, -1 when there is none
+  (root as HTMLElement & { goTo?: (t: { stash?: number; x?: number; y?: number; r?: number }) => number }).goTo = (t) => {
+    const G = 0.25, n = Math.ceil(80 / G), free = (i: number, j: number): boolean => { const x = (i + 0.5) * G, y = (j + 0.5) * G, [rx, ry] = resolve(x, y); return Math.hypot(rx - x, ry - y) < 1e-6; };
+    const st = t.stash ? stashes[t.stash - 1] : undefined, box = st ? stashBox(st) : null;
+    const goal = (i: number, j: number): boolean => { const x = (i + 0.5) * G, y = (j + 0.5) * G; return box ? rectDist(box, x, y) + 0.35 < REACH - 0.3 : Math.hypot(x - (t.x ?? 0), y - (t.y ?? 0)) < (t.r ?? 0.5); };
+    const from = new Int32Array(n * n).fill(-1), si = Math.floor(me.x / G), sj = Math.floor(me.y / G), q: number[] = [sj * n + si];
+    from[sj * n + si] = sj * n + si;
+    let end = -1;
+    for (let h = 0; h < q.length && end < 0; h++) {
+      const c = q[h]!, i = c % n, j = Math.floor(c / n);
+      if (goal(i, j)) { end = c; break; }
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+        const a = i + di, b = j + dj, k = b * n + a;
+        if (a < 0 || b < 0 || a >= n || b >= n || from[k]! >= 0 || !free(a, b)) continue;
+        if (di && dj && (!free(i + di, j) || !free(i, j + dj))) continue;   // (no corner cutting)
+        from[k] = c; q.push(k);
+      }
+    }
+    if (end < 0) return -1;
+    const path: Array<[number, number]> = [];
+    for (let c = end; c !== from[c]; c = from[c]!) path.unshift([(c % n + 0.5) * G, (Math.floor(c / n) + 0.5) * G]);
+    autoPath = path;
+    return path.length;
+  };
+  (root as HTMLElement & { useNow?: () => void }).useNow = () => use();   // (tests) E: search, open, doors
+  // (tests) a punch (or a kick) aimed at a point on the ground, the way the mouse aims it
+  (root as HTMLElement & { punchAt?: (x: number, y: number, kind?: "punch" | "kick") => void }).punchAt = (x, y, kind = "punch") => { forceAim = [x - me.x, y - me.y]; try { punch(undefined, undefined, kind); } finally { forceAim = null; } };
+  (root as HTMLElement & { raidInfo?: () => unknown }).raidInfo = () => ({ exit: zones[0] ?? null, walking: autoPath.length, searched: [...searched].map((q) => stashes.indexOf(q) + 1), served: raidNet });
   // (tests) every stash and way out reachable on foot from the start; stashes not inside anything
   (root as HTMLElement & { check?: () => unknown }).check = () => {
     const G = 0.25, n = Math.ceil(80 / G), free = (i: number, j: number): boolean => { const x = (i + 0.5) * G, y = (j + 0.5) * G, [rx, ry] = resolve(x, y); return Math.hypot(rx - x, ry - y) < 1e-6; };

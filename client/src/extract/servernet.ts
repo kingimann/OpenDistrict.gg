@@ -10,7 +10,7 @@ import type { RoomState } from "../room.js";
 
 export interface Snapshot { n: number; base: number; tk: number; ack: number; you: YouState; p: PlayerRow[]; z: number[][]; gone?: number[]; w: number[]; B?: unknown[]; bh: number[][]; acts?: Array<[string, string, number, number]> }
 export interface Welcome { id: string; match: string; seed: string; map: string; mode: string; rate: number; snapRate: number; tick: number; you: YouState; wave: number }
-export interface HelloInfo { token: string; name: string; body: number; mode: "waves"; map: string; party: number; room?: string; raid?: number }
+export interface HelloInfo { token: string; name: string; body: number; mode: "waves" | "raid"; map: string; party: number; room?: string; raid?: number }
 
 /** The game server's address from the page's config.json ("gameserver": "wss://..."); ?gs= overrides it (tests), ?gs=off turns it off. */
 export function gameServerUrl(cfg: { gameserver?: string }): string | null {

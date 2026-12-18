@@ -132,7 +132,8 @@ export function showLobby(me: LobbyPlayer, kind: LobbyKind = "zombies", opt: Lob
       const n = await matchCounts(opt.matchmaker!);
       if (!n) return;
       const m = X ? n.extract : n.waves, searching = m.searching + m.lobby;
-      const next = [searching ? `${searching} searching` : "", !X && n.waves.playing ? `${n.waves.playing} playing` : ""].filter(Boolean).join(" · ");
+      const playing = (X ? n.extract.playing : n.waves.playing) ?? 0;   // (raiders in raid matches on the game server, 103)
+      const next = [searching ? `${searching} searching` : "", playing ? `${playing} playing` : ""].filter(Boolean).join(" · ");
       if (next !== counts) { counts = next; if (!busy && el.isConnected) render(); }
     };
     void count();

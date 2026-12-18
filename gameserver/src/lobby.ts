@@ -2,6 +2,12 @@
 // who they are with the game API, and puts them in a match: their party's, a named room's, or any open public one of
 // that mode and map (MATCH_CAP players each), else a new one. A player who drops comes back to the same match and the
 // same state within RECONNECT_GRACE_S. Empty matches end. One clock steps every match at TICK_HZ.
+//
+// Two modes: "waves" (a zombie run: the yard, the farm or the arena, MATCH_CAP players) and "raid" (an extraction raid
+// on the yard or the farm, RAID_CAP raiders). A raid's match is its room (a matchmaking room or a shared link: room=),
+// your party's yard (party), or the open yard (neither: public raid matches of that map, filled to RAID_CAP, the way
+// the page's yard-1, yard-2, ... rooms were). Every raider's party is read from the API, whatever they asked for:
+// raiders of the same party cannot hurt each other (match.ts friends).
 import { Match, Player, type Sock } from "./match.ts";
 import { PROTOCOL, TICK_HZ, RECONNECT_GRACE_S } from "../../client/src/sim/protocol.ts";
 import type { Api } from "./api.ts";
@@ -11,6 +17,7 @@ export interface WsLike { readyState: number; send(d: string): void; close(code?
   addEventListener(t: "message", f: (e: { data: unknown }) => void): void; addEventListener(t: "close" | "open" | "error", f: () => void): void }
 interface Hello { t: "hello"; v?: number; token?: string; name?: string; body?: number; mode?: string; map?: string; party?: number; room?: string; raid?: number }
 const MAPS: MapId[] = ["yard", "farm", "arena"];
+const RAID_MAPS: MapId[] = ["yard", "farm"];
 
 export class Lobby {
   readonly matches = new Map<string, Match>();
@@ -65,8 +72,9 @@ export class Lobby {
 
   private async admit(h: Hello, sock: Sock): Promise<[Player, Match]> {
     if (h.v !== PROTOCOL) throw new Error(`this game needs protocol ${PROTOCOL}: reload the page`);
-    if (h.mode !== "waves") throw new Error("only zombie mode runs on the game server so far");
-    const map = MAPS.find((m) => m === h.map) ?? "yard";
+    if (h.mode !== "waves" && h.mode !== "raid") throw new Error("zombie mode and extraction raids run on the game server");
+    const mode = h.mode;
+    const map = (mode === "raid" ? RAID_MAPS : MAPS).find((m) => m === h.map) ?? "yard";
     const token = String(h.token ?? "");
     let id: string, name: string, party = 0;
     if (this.opt.dev) {
@@ -77,17 +85,19 @@ export class Lobby {
       const me = await this.opt.api!.me(token).catch(() => { throw new Error("the game could not check who you are: try again"); });
       if (!me) throw new Error("sign in to play");
       id = `p${me.id}`; name = me.username;
-      if (h.party) { try { party = (await this.opt.api!.call<{ party: { id: number } | null }>("GET", "/api/party/status", undefined, token)).party?.id ?? 0; } catch { party = 0; } }
+      if (h.party || mode === "raid") { try { party = (await this.opt.api!.call<{ party: { id: number } | null }>("GET", "/api/party/status", undefined, token)).party?.id ?? 0; } catch { party = 0; } }
     }
+    const together = h.party ? party : 0;   // (the match of your party only when asked; a raid knows your party anyway)
     const raid = Number.isSafeInteger(h.raid) && h.raid! > 0 ? h.raid! : 0;
     // back within the grace: the same match, the same player
     const was = this.where.get(id);
-    if (was && !was.ended) { const p = was.players.get(id); if (p && !p.over && (p.connected || performance.now() / 1000 - p.goneAt < RECONNECT_GRACE_S)) { was.join(new Player(id, name, 0, token, raid), sock); return [p, was]; } }
+    if (was && !was.ended && was.opt.mode === mode) { const p = was.players.get(id); if (p && !p.over && (p.connected || performance.now() / 1000 - p.goneAt < RECONNECT_GRACE_S)) { was.join(new Player(id, name, 0, token, raid), sock); return [p, was]; } }
     const room = String(h.room ?? "").replace(/[^a-z0-9_-]/gi, "").slice(0, 24);
-    const key = room ? `room:${room}` : party ? `party:${party}` : "public";
-    let m = [...this.matches.values()].find((q) => !q.ended && q.opt.mode === "waves" && q.opt.map === map && q.opt.key === key && !q.full && [...q.players.values()].some((p) => !p.over));
-    if (!m) { m = new Match({ mode: "waves", map, key, api: this.opt.api, ...(this.opt.log ? { log: this.opt.log } : {}), dev: this.opt.dev }, ++this.seq); this.matches.set(m.id, m); this.log(`match ${m.id} (${key}) started`); }
+    const key = room ? `room:${room}` : together ? `party:${together}` : "public";
+    let m = [...this.matches.values()].find((q) => !q.ended && q.opt.mode === mode && q.opt.map === map && q.opt.key === key && !q.full && [...q.players.values()].some((p) => !p.over));
+    if (!m) { m = new Match({ mode, map, key, api: this.opt.api, ...(this.opt.log ? { log: this.opt.log } : {}), dev: this.opt.dev }, ++this.seq); this.matches.set(m.id, m); this.log(`match ${m.id} (${key}) started`); }
     const p = new Player(id, String(name).slice(0, 24), Number(h.body) === 1 ? 1 : 0, token, raid);
+    p.party = party;
     // (a player who ended a run and starts again is a new player in a match)
     const old = m.players.get(id); if (old?.over) m.players.delete(id);
     m.join(p, sock);
