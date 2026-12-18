@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.74",
+    "date": "2026-12-18",
+    "title": "Police gear, and carts and forklifts in the warehouse",
+    "notes": [
+      "Guards swing a baton when they hit you. Police draw a taser up close and fire it with a crackle of blue light. While police arrest you, they play a real handcuffing animation.",
+      "In the yard's warehouse you can push the carts: press E at the handle, then WASD. You can also climb into a forklift with E and drive it with W and S, turning with A and D. Press E again to climb out.",
+      "Carts and forklifts are solid, so you, zombies and the walls all block them."
+    ]
+  },
+  {
     "version": "0.73",
     "date": "2026-12-18",
     "title": "Dressed casino crowd, your key bindings, a tidier casino",

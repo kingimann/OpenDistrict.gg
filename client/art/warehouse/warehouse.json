@@ -1,5 +1,5 @@
 {
- "source": "OpenDistrict warehouse environment study (staged set, isometric view)",
+ "source": "OpenDistrict warehouse environment study (clear set, isometric view: no vehicles or cargo baked in; the game draws the carts, forklifts and pallets from handling/, the Prone-and-Handling pack's warehouse module)",
  "size": [
   1120,
   1040
