@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.11",
+    "date": "2026-12-18",
+    "title": "Game server moved to Render",
+    "notes": [
+      "Zombie matches and Find match now run on our new game server host. Nothing changes in how you play."
+    ]
+  },
+  {
     "version": "1.10",
     "date": "2026-12-18",
     "title": "Find match for zombies and extraction",
