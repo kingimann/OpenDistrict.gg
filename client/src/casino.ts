@@ -248,7 +248,9 @@ async function main(): Promise<void> {
   function looksOf(id: string | null): Looks | null {
     if (id === null) return mine;
     const m = floorRoom?.members.get(id) as { lk?: unknown; o?: unknown } | undefined;
-    if (!m?.lk) return null;
+    // (a player whose look has not come through yet, or an older copy of the game that sends none: the game's own default
+    // character, never the floor pack's stand-in, so nobody shows up as "the old character")
+    if (!m?.lk) return { lk: cleanLook({}), o: [] };
     const o = Array.isArray(m.o) ? (m.o as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 4) : [];
     if (o.length) void loadWardrobe();
     return { lk: cleanLook(m.lk), o };

@@ -279,6 +279,8 @@ export function mountFloor(hooks: FloorHooks): Floor {
     if (seat || r.rest || Math.hypot(x - r.x, y - r.y) > 260) { r.x = x; r.y = y; }
     if (tbl && r.table !== table) { r.x = x; r.y = y; }   // (sitting down: straight onto the stool)
     Object.assign(r, { skin: s, rest: seat, tx: x, ty: y, dir, table, sit: !!tbl, seen: clock, name: String(p.n ?? r.name).slice(0, 24) });
+    // the same account on another tab or device (an older copy of the game may join under another id): not a second you
+    if (r.name && r.name === hooks.name) guests.delete(id);
   }
   function animateGuests(dt: number): void {
     for (const [id, r] of guests) {
@@ -492,7 +494,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
     else if (pose === "seat" || relax) {
       const scale = relax ? 1.15 : 0.95, seatY = relax ? y - 65 : y - 44, sprite = I["seat-" + n.skin];
       if (sprite) g.drawImage(sprite, x - 42 * scale, seatY - 72 * scale, 84 * scale, 108 * scale); else rig(n, x, y - 8, 0.95, phase);
-    } else rig(n, x, y, s, phase);
+    } else if (!n.remote) rig(n, x, y, s, phase);   // (another player whose picture is still loading: nothing, not the pack's stand-in)
     g.restore();
     if (n.remote && n.name) {
       const top = y - (relax ? 160 : 118);
