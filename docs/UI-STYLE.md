@@ -1,16 +1,19 @@
 # UI v2, "Night Shift": style note
 
-A preview theme (`client/ui-theme.css`). It keeps the game's current colours and gives them new shapes taken from the
-game's own art. To turn it on, open the game with `?ui=v2`. To turn it off, use `?ui=v1`. The choice is kept on the
-device (localStorage `openwar.ui`). While it is on, `<html data-ui="v2">` is set, and every rule in the theme is
+The game's look (`client/ui-theme.css`), on by default. It keeps the game's current colours and gives them new shapes taken from the
+game's own art. To go back to the old look, open the game with `?ui=v1`; `?ui=v2` turns the new one back on. The
+choice is kept on the device (localStorage `openwar.ui`). index.html, casino.html, extraction.html and zombies.html
+all link the stylesheet and set the attribute before the page paints. While it is on, `<html data-ui="v2">` is set, and every rule in the theme is
 scoped to that attribute.
 
 The owner chose "new style, in blue": the shapes, type and details of the first draft, in the game's current navy and
 teal (not burgundy and brass).
 
-Done: the title screen, the city HUD (top bar, vitals, hotbar, Locate and map buttons, chat button, the phone tab
-bar), sign-in, the property card, the game menu with the inventory, the settings panel, toasts, the confirm dialog,
-and the open chat.
+Covered: the title screen, sign-in, the city HUD (top bar, vitals, hotbar, Locate and the map buttons, chat
+button, the phone tab bar), the property card, the place card, the person card, the map key, the street chips, the
+game menu (inventory, daily rewards, overview, goals, training, jobs, market, friends and the other empire screens),
+the settings panel, toasts and dialogs, the chat, the raid and zombie HUDs (extract/game.ts) with their pause menu,
+and the casino (the floor's HUD and the table bars).
 
 ## Where it comes from
 - **Colours:** the current UI (`client/style.css`, the "Glass" tokens): dark navy panels (rgba(24, 30, 40)), the teal
@@ -71,8 +74,8 @@ A small Deco sunburst fan, from the casino's counter and sign, crowns the title 
 dialog. A small diamond marks the active section and tab.
 
 ## Not covered yet
-- The place card, the person card and the map key.
-- The daily rewards and the other empire screens. They pick up the tokens, but nobody has reviewed them.
-- The raid and zombie HUDs (`client/src/extract/game.ts`).
-- The casino scenes.
-- The deploy: `.github/workflows/pages.yml` and `tools/package.sh` do not copy `ui-theme.css` and `client/fonts` yet.
+- The full-screen scene results (the raid's and the waves' end cards are themed, but nobody has reviewed them in a
+  screenshot), the zombie shop and the loot screen.
+- The duel and demo-fight pages (battle.html), the walk test page, and the asset viewer.
+- The phone (phone.ts) and the errand games (gamestyle.ts). They pick up the colours, but nobody has reviewed them.
+- Emoji that are content, such as weapon and item icons in the raid HUD and the chat's emoji picker, stay emoji.

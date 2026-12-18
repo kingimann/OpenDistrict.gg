@@ -2228,7 +2228,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       if (pr.act && t - pr.act.t0 > pr.act.frames / pr.act.fps) pr.act = null;
     }
     const n = peers.size;
-    if (n !== mpShown) { mpShown = n; const el = $("xr-mp"); el.hidden = n === 0; el.textContent = `👥 ${n + 1} here`; }
+    if (n !== mpShown) { mpShown = n; const el = $("xr-mp"); el.hidden = n === 0; el.innerHTML = `<span class="ui1e">👥</span><svg class="ui2i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14c2 .8 3 2.8 3 6"/></svg> ${n + 1} here`; }
   }
   function gsEvent(kind: string, p: Record<string, unknown>): void {
     const t = performance.now() / 1000, zOf = (): Zed | undefined => zs.find((q) => q.id === Number(p.z));
@@ -2343,7 +2343,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       }
     }
     const n = peers.size;
-    if (n !== mpShown) { mpShown = n; const el = $("xr-mp"); el.hidden = n === 0; el.textContent = `👥 ${n + 1} here`; }
+    if (n !== mpShown) { mpShown = n; const el = $("xr-mp"); el.hidden = n === 0; el.innerHTML = `<span class="ui1e">👥</span><svg class="ui2i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14c2 .8 3 2.8 3 6"/></svg> ${n + 1} here`; }
   }
   // another player, drawn like me (their clip, else walking, running, the pistol), with their name over them
   // Other players and zombies blend from one action or direction to the next (blend.ts, owner: "smoother animations for
@@ -4348,7 +4348,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const c = $("xr-clock"); c.textContent = `${m}:${String(s).padStart(2, "0")}`; c.classList.toggle("low", clock < 60);
     if (duel) {
       c.textContent = "Duel"; c.classList.remove("low");
-      $("xr-compass").innerHTML = `<i class="q">⚔️</i><span><b>${knockouts} knockout${knockouts === 1 ? "" : "s"}</b>down ${downs} time${downs === 1 ? "" : "s"}</span>`;
+      $("xr-compass").innerHTML = `<i class="q"><span class="ui1e">⚔️</span><svg class="ui2i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l10 10M4 4v4M4 4h4M20 4L10 14M20 4v4M20 4h-4M8 16l-3 3 0 0M16 16l3 3M7 13l4 4M17 13l-4 4"/></svg></i><span><b>${knockouts} knockout${knockouts === 1 ? "" : "s"}</b>down ${downs} time${downs === 1 ? "" : "s"}</span>`;
       const pr = $("xr-prompt");
       if (hp <= 0) { pr.hidden = false; pr.textContent = "Knocked out: back in a moment"; } else pr.hidden = true;
       const rows = [{ name: `${room?.me.name ?? hooks.name} (you)`, ko: knockouts, dw: downs }, ...[...peers.values()].map((q) => ({ name: q.name, ko: q.ko ?? 0, dw: q.downs ?? 0 }))].sort((a, b) => b.ko - a.ko || a.dw - b.dw);
@@ -4358,7 +4358,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }
     if (waves) {
       c.textContent = wave ? `Wave ${wave}` : "Ready"; c.classList.remove("low");
-      $("xr-compass").innerHTML = `<i class="q">🧟</i><span><b>Zombie mode</b>best: wave ${best()}</span>`;
+      $("xr-compass").innerHTML = `<i class="q"><span class="ui1e">🧟</span><svg class="ui2i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a7 7 0 0 0-7 7v3l2 2v4h10v-4l2-2v-3a7 7 0 0 0-7-7zM9 11.5h.01M15 11.5h.01M10 16l1-1 1 1 1-1 1 1"/></svg></i><span><b>Zombie mode</b>best: wave ${best()}</span>`;
       const pr = $("xr-prompt"), bd = nearRepair();
       if (placing) { pr.hidden = false; pr.innerHTML = `Placing: ${placing.good.label} · click to build · <kbd>R</kbd> turn · <kbd>Esc</kbd> cancel`; }
       else if (shopOpen() || ((ground || dive || jump >= 0) && !downedUntil)) pr.hidden = true;   // (down or diving: nothing to use)

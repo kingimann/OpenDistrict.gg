@@ -8,6 +8,10 @@
 <!-- the game's own stylesheet, for the shared inventory and hotbar (inventory.ts) -->
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="loading.css">
+<link rel="stylesheet" href="ui-theme.css">
+<script>/* the game's look (ui-theme.css): on unless ?ui=v1 asked for the old one (index.html keeps the choice) */
+try { var ui = new URLSearchParams(location.search).get("ui"); if (ui) localStorage.setItem("openwar.ui", ui);
+  if ((ui || localStorage.getItem("openwar.ui")) !== "v1") document.documentElement.dataset.ui = "v2"; } catch (e) { document.documentElement.dataset.ui = "v2"; }</script>
 <style>
 /* the inventory and hotbar over the raid scene */
 #inv, #inv-ground, #hotbar, .inv-menu { z-index: 70 !important; }

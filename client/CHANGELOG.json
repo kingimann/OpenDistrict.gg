@@ -10,6 +10,7 @@
       "The things you carry now show as light cards in your inventory, with a coloured strip along the bottom for how rare each one is.",
       "Pop-up messages no longer cover the chat button and your health: on a computer they show above the hotbar, and on a phone along the top of the screen.",
       "New lettering for the game's name and headings, and drawn icons in place of the emoji on the chat buttons.",
+      "The cards for places and people, the map key, every screen of the game menu, the raid and zombie screens and the casino have the new look too, with drawn icons in place of the last emoji on the map.",
       "Prefer the old look? Open the game with ?ui=v1 at the end of the address. ?ui=v2 brings the new one back."
     ]
   },

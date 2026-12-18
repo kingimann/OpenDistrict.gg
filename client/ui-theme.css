@@ -432,6 +432,11 @@ html[data-ui="v2"] body #update { border-radius: 12px; }
 
 html[data-ui="v2"] body:has(#gm:not([hidden])) #vitals { display: none !important; }   /* (the vitals step aside for the whole game menu, not only the inventory) */
 
+@media (max-width: 640px) {
+  /* a phone: a person's or a place's card takes the bottom of the screen; the vitals and the chat button step aside */
+  html[data-ui="v2"] body:has(#talk:not([hidden])) :is(#vitals, #odchat), html[data-ui="v2"] body:has(#placecard:not([hidden])) :is(#vitals, #odchat), html[data-ui="v2"] body:has(#placelegend:not([hidden])) :is(#vitals, #odchat) { display: none !important; }
+}
+
 /* ---- the game menu's other screens (empire.ts, training.ts, social): the same panels, labels and bars ----------- */
 html[data-ui="v2"] body .em-body h4, html[data-ui="v2"] body #training h4, html[data-ui="v2"] body .so-body h4 { font-family: var(--label); font-weight: 700; color: var(--accent); letter-spacing: 0.18em; font-size: 11.5px; }
 html[data-ui="v2"] body .em-body h4::after { background: linear-gradient(90deg, var(--frame), transparent); }
@@ -471,6 +476,120 @@ html[data-ui="v2"] body .em-loading i { border-top-color: var(--accent); }
 html[data-ui="v2"] body .so-hero > b, html[data-ui="v2"] body .so-empty b { font-family: var(--label); font-weight: 700; }
 html[data-ui="v2"] body .so-bonus { border-color: var(--frame-soft); border-radius: 12px; }
 html[data-ui="v2"] body #training .tr-head h2, html[data-ui="v2"] body #training h2 { font-family: var(--label); font-weight: 700; }
+
+/* ---- the raid and zombie scenes (extraction.html, zombies.html; their HUD is extract/game.ts): the same plaques ------ */
+html[data-ui="v2"] body .xr { font-family: var(--body); color: var(--ice); }
+html[data-ui="v2"] body .xr :is(.xr-bag, .xr-wave, .xr-test, .xr-break, .xr-compass, .xr-goal, .xr-hint, .xr-mp, .xr-shopbox, .xr-lootbox, .xr-overbox, .xr-talkbox, .xr-pbox) {
+  background: var(--panel-bg) !important; border: 1px solid var(--frame) !important; border-radius: 14px !important;
+  box-shadow: var(--panel-frame), var(--lift) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html[data-ui="v2"] body .xr :is(.xr-shopbox, .xr-lootbox, .xr-overbox, .xr-pbox) { border-radius: 18px !important; }
+html[data-ui="v2"] body .xr .xr-overbox.lost { border-color: rgba(255, 148, 131, 0.7) !important; }
+html[data-ui="v2"] body .xr .xr-overbox:not(.lost) { border-color: rgba(138, 216, 168, 0.7) !important; }
+html[data-ui="v2"] body .xr .xr-overbox h2, html[data-ui="v2"] body .xr .xr-pbox h2 { font-family: var(--label); font-weight: 700; letter-spacing: 0.02em; }
+html[data-ui="v2"] body .xr .xr-top { background: linear-gradient(rgba(8, 11, 16, 0.9), rgba(8, 11, 16, 0)) !important; }
+html[data-ui="v2"] body .xr .xr-title b { font-family: var(--label); font-weight: 700; font-size: 18px; letter-spacing: 0.02em; }
+html[data-ui="v2"] body .xr .xr-title span { color: var(--mist); }
+html[data-ui="v2"] body .xr .xr-clock { font-family: var(--label) !important; font-weight: 700; letter-spacing: 0.08em; border-radius: 12px !important; padding: 5px 16px 3px;
+  background: var(--panel-bg) !important; border: 1px solid var(--frame) !important; box-shadow: var(--panel-frame), 0 3px 0 rgba(0, 0, 0, 0.45) !important; }
+html[data-ui="v2"] body .xr .xr-clock.low { border-color: var(--lacquer-hi) !important; color: var(--lacquer-hi); }
+html[data-ui="v2"] body .xr .xr-x { border-radius: 50% !important; background: rgba(0, 0, 0, 0.35) !important; border: 1px solid var(--frame-soft) !important; color: var(--mist); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-ui="v2"] body .xr .xr-x:hover { color: var(--accent-hi); border-color: var(--frame) !important; }
+html[data-ui="v2"] body .xr :is(.xr-gold, .xr-tog.on) { background: var(--accent-fill) !important; color: #062a27 !important; border: 1px solid #1f8a80 !important; border-radius: 10px !important;
+  font-family: var(--label) !important; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 3px 0 var(--accent-deep); }
+html[data-ui="v2"] body .xr .xr-gold:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 var(--accent-deep); }
+html[data-ui="v2"] body .xr .xr-ghost, html[data-ui="v2"] body .xr .xr-pbox > button:not(.xr-gold) { background: linear-gradient(180deg, var(--navy-600), var(--navy-700)) !important; border: 1px solid var(--line) !important; border-radius: 10px !important;
+  color: var(--ice) !important; font-family: var(--body) !important; box-shadow: inset 0 1px 0 rgba(200, 230, 255, 0.1), 0 2px 0 rgba(0, 0, 0, 0.45); }
+html[data-ui="v2"] body .xr .xr-hp span { font-family: var(--label); font-weight: 700; color: var(--accent); letter-spacing: 0.16em; }
+html[data-ui="v2"] body .xr .xr-hp b { font-family: var(--label); color: var(--ice); }
+html[data-ui="v2"] body .xr .xr-hp div { height: 9px; background: rgba(0, 0, 0, 0.55); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.7), 0 0 0 1px var(--frame-soft); }
+html[data-ui="v2"] body .xr .xr-hp i { background: linear-gradient(180deg, #f59a9a 0 28%, #ec5b5b 29% 100%) !important; }
+html[data-ui="v2"] body .xr .xr-mini { box-shadow: 0 0 0 2px var(--accent), 0 0 0 4px var(--navy-900), 0 0 0 5px var(--frame-soft), 0 8px 18px rgba(0, 0, 0, 0.5) !important; }
+html[data-ui="v2"] body .xr .xr-help { background: rgba(10, 14, 20, 0.85) !important; border: 1px solid var(--frame-soft); border-radius: 10px; color: var(--mist); }
+html[data-ui="v2"] body .xr .xr-prompt { background: var(--panel-bg) !important; border: 1px solid var(--frame) !important; border-radius: 12px !important; font-family: var(--label); letter-spacing: 0.04em; }
+html[data-ui="v2"] body .xr kbd { background: var(--accent); color: #062a27; font-family: var(--label); border-radius: 5px; box-shadow: 0 1px 0 var(--accent-deep); }
+html[data-ui="v2"] body .xr .xr-zoom { background: linear-gradient(180deg, var(--navy-700), var(--navy-900)) !important; border: 1px solid var(--frame) !important; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45); }
+html[data-ui="v2"] body .xr .xr-zoom button { color: var(--accent-hi); }
+html[data-ui="v2"] body .xr .xr-zoom button + button { border-top-color: var(--frame-soft); }
+html[data-ui="v2"] body .xr .xr-break small, html[data-ui="v2"] body .xr .xr-shopbox h5 { font-family: var(--label); font-weight: 700; color: var(--accent) !important; letter-spacing: 0.16em; }
+html[data-ui="v2"] body .xr .xr-break b { font-family: var(--label); font-weight: 700; letter-spacing: 0.04em; }
+html[data-ui="v2"] body .xr .xr-break button { background: var(--accent-fill); color: #062a27; border: 1px solid #1f8a80; border-radius: 10px; font-family: var(--label); text-transform: uppercase; letter-spacing: 0.07em; box-shadow: 0 2px 0 var(--accent-deep); }
+html[data-ui="v2"] body .xr .xr-wave b { font-family: var(--label); font-weight: 700; }
+html[data-ui="v2"] body .xr .xr-compass b { font-family: var(--label); font-weight: 700; color: var(--accent-hi); letter-spacing: 0.02em; }
+html[data-ui="v2"] body .xr .xr-compass i { color: var(--accent-hi); }
+html[data-ui="v2"] body .xr .xr-compass i.q .ui2i { width: 24px; height: 24px; vertical-align: -5px; }
+html[data-ui="v2"] body .xr .xr-mp { color: var(--felt-hi); } html[data-ui="v2"] body .xr .xr-mp .ui2i { width: 14px; height: 14px; vertical-align: -2px; }
+/* the key hints along the top: wrapped between the panels on either side, not run under them */
+html[data-ui="v2"] body .xr .xr-help.top { white-space: normal; text-align: center; max-width: max(260px, calc(100vw - 640px)); line-height: 1.5; }
+html[data-ui="v2"] body .xr:has(.xr-help.top:not([hidden])) .xr-break { top: 168px; }   /* (the wave card under the wrapped hints) */
+@media (pointer: coarse) and (max-width: 600px) { html[data-ui="v2"] body:has(.xr[data-mode="raid"]) #vitals { top: 214px !important; } }   /* (a phone's raid: under the map, not over it) */
+html[data-ui="v2"] body .xr .xr-cash { font-family: var(--label) !important; color: var(--felt-hi) !important; }
+html[data-ui="v2"] body .xr .xr-good { background: rgba(0, 0, 0, 0.24) !important; border: 1px solid var(--frame-soft) !important; border-radius: 12px !important; }
+html[data-ui="v2"] body .xr .xr-good.on, html[data-ui="v2"] body .xr .xr-good:hover:not(:disabled) { border-color: var(--accent) !important; }
+html[data-ui="v2"] body .xr .xr-shopbox header b { font-family: var(--label) !important; font-weight: 700; }
+html[data-ui="v2"] body .xr .xr-zslots { background: var(--lattice), linear-gradient(180deg, #243142, #1a2430 45%, #121922) !important; border: 1px solid #1f8a80 !important; border-radius: 14px;
+  box-shadow: inset 0 1px 0 rgba(180, 220, 255, 0.25), 0 3px 0 #070a0e, 0 10px 22px rgba(0, 0, 0, 0.45); }
+html[data-ui="v2"] body .xr .xr-zslot { background: radial-gradient(ellipse at 50% 30%, #18242f, #0c131a 70%) !important; border: 1px solid #070b10 !important; border-radius: 10px; box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.6); }
+html[data-ui="v2"] body .xr .xr-zslot.on { border-color: var(--accent-hi) !important; box-shadow: inset 0 0 0 2px var(--accent), 0 0 12px rgba(79, 209, 197, 0.45) !important; }
+html[data-ui="v2"] body .xr .xr-zslot u { color: var(--accent); font-family: var(--label); }
+html[data-ui="v2"] body .xr .xr-zhp { border-color: var(--frame-soft); }
+html[data-ui="v2"] body .xr .xr-prow { background: rgba(0, 0, 0, 0.24); border: 1px solid var(--line-soft); }
+html[data-ui="v2"] body .xr .xr-tog { border-radius: 8px; }
+html[data-ui="v2"] body .xr-toasts .xr-toast { background: var(--panel-bg); border: 1px solid var(--frame); border-radius: 12px; box-shadow: var(--panel-frame), var(--lift); -webkit-backdrop-filter: none; backdrop-filter: none; font-family: var(--body); }
+html[data-ui="v2"] body .xr-toasts .xr-toast.bad { border-color: rgba(255, 148, 131, 0.7); }
+
+/* ---- the casino (casino.html: the floor's HUD in casinoFloor.ts, the tables' bars in casino.ts) ----------------- */
+html[data-ui="v2"] body #cf { font-family: var(--body); }
+html[data-ui="v2"] body #cf button { border: 1px solid var(--frame) !important; background: linear-gradient(180deg, var(--navy-600), var(--navy-800)) !important; border-radius: 12px !important;
+  box-shadow: inset 0 0 0 2px var(--navy-900), inset 0 0 0 3px var(--frame-soft), 0 3px 0 rgba(0, 0, 0, 0.5) !important; color: var(--ice); font-family: var(--label); letter-spacing: 0.04em; }
+html[data-ui="v2"] body #cf button:hover, html[data-ui="v2"] body #cf button:focus-visible { border-color: var(--accent) !important; background: linear-gradient(180deg, #304356, var(--navy-700)) !important; }
+html[data-ui="v2"] body #cf .round { border-radius: 50% !important; }
+html[data-ui="v2"] body #cf svg { color: var(--accent-hi); }
+html[data-ui="v2"] body #cf button[aria-pressed=true] { background: linear-gradient(180deg, rgba(79, 209, 197, 0.35), rgba(79, 209, 197, 0.12)) !important; border-color: var(--accent) !important; }
+html[data-ui="v2"] body #cf .cf-cash { background: var(--panel-bg) !important; border: 1px solid var(--frame) !important; border-radius: 12px; box-shadow: var(--panel-frame), 0 3px 0 rgba(0, 0, 0, 0.5); }
+html[data-ui="v2"] body #cf .cf-cash small { font-family: var(--label); font-weight: 700; color: var(--accent); }
+html[data-ui="v2"] body #cf .cf-cash b { font-family: var(--label); color: var(--felt-hi); }
+html[data-ui="v2"] body #cf .cf-floor { background: var(--panel-bg) !important; border: 1px solid var(--frame) !important; border-radius: 12px !important; box-shadow: var(--panel-frame), 0 3px 0 rgba(0, 0, 0, 0.5) !important; }
+html[data-ui="v2"] body #cf .cf-floor span { font-family: var(--label); border-radius: 50%; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 2px 0 rgba(0, 0, 0, 0.4); }
+html[data-ui="v2"] body #cf .cf-floor b { font-family: var(--label); font-weight: 700; color: var(--ice); }
+html[data-ui="v2"] body #cf :is(.cf-line, .cf-notice, .cf-prompt) { background: var(--panel-bg) !important; border: 1px solid var(--frame) !important; border-radius: 12px !important; box-shadow: var(--panel-frame), 0 4px 12px rgba(0, 0, 0, 0.45); color: var(--ice); }
+html[data-ui="v2"] body #cf .cf-prompt { font-family: var(--label); letter-spacing: 0.04em; }
+html[data-ui="v2"] body #cf kbd, html[data-ui="v2"] body #cf .cf-prompt kbd { background: var(--accent); color: #062a27; border: 0; border-radius: 5px; box-shadow: 0 1px 0 var(--accent-deep); font-family: var(--label); }
+html[data-ui="v2"] body #cf .cf-veil { background: radial-gradient(120% 90% at 50% 40%, rgba(12, 24, 38, 0.55), rgba(5, 8, 12, 0.85)); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-ui="v2"] body #cf .cf-box { background: var(--panel-bg) !important; border: 1px solid var(--frame) !important; border-radius: 18px; box-shadow: var(--panel-frame), var(--lift); }
+html[data-ui="v2"] body #cf .cf-box h2 { font-family: var(--label); font-weight: 700; color: var(--ice); }
+html[data-ui="v2"] body #cf .cf-box small.cf-brand, html[data-ui="v2"] body #cf .cf-opts h3 { font-family: var(--label); color: var(--accent); }
+html[data-ui="v2"] body #cf .cf-box p { color: var(--mist); }
+html[data-ui="v2"] body #cf .cf-opts button { background: rgba(0, 0, 0, 0.24) !important; box-shadow: none !important; border-color: var(--frame-soft) !important; font-family: var(--body); letter-spacing: 0; }
+html[data-ui="v2"] body #cf .cf-opts button span { color: var(--accent-hi); }
+html[data-ui="v2"] body #cf .cf-tip { background: var(--navy-800); border-color: var(--frame); color: var(--ice); border-radius: 10px; }
+html[data-ui="v2"] body #cf .cf-boot { background: radial-gradient(#1d2a38, #0a0e13); font-family: var(--label); color: var(--accent-hi); }
+
+html[data-ui="v2"] body #casino { font-family: var(--body); }
+html[data-ui="v2"] body #casino .cs-top h1 { font-family: var(--deco); font-weight: 400; color: var(--ice) !important; letter-spacing: 0.08em; }
+html[data-ui="v2"] body #casino .cs-top h1 small { font-family: var(--label); font-weight: 700; color: var(--accent) !important; }
+html[data-ui="v2"] body #casino .cs-cash { background: var(--panel-bg) !important; border: 1px solid var(--frame) !important; border-radius: 12px !important; box-shadow: var(--panel-frame), 0 3px 0 rgba(0, 0, 0, 0.5) !important; }
+html[data-ui="v2"] body #casino .cs-cash small { font-family: var(--label); font-weight: 700; color: var(--accent) !important; }
+html[data-ui="v2"] body #casino .cs-cash b { font-family: var(--label); }
+html[data-ui="v2"] body #casino .cs-back, html[data-ui="v2"] body #casino .cs-leave { background: linear-gradient(180deg, var(--navy-600), var(--navy-800)) !important; border: 1px solid var(--frame) !important; color: var(--ice) !important; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.5) !important; }
+html[data-ui="v2"] body #casino .cs-leave { border-radius: 10px !important; font-family: var(--label); letter-spacing: 0.06em; text-transform: uppercase; }
+html[data-ui="v2"] body #casino .cs-btn { background: linear-gradient(180deg, var(--navy-600), var(--navy-700)) !important; border: 1px solid var(--line) !important; border-radius: 10px !important; color: var(--ice) !important; font-family: var(--label); font-weight: 700;
+  letter-spacing: 0.07em; text-transform: uppercase; box-shadow: inset 0 1px 0 rgba(200, 230, 255, 0.1), 0 3px 0 rgba(0, 0, 0, 0.5) !important; }
+html[data-ui="v2"] body #casino .cs-btn.go { background: var(--accent-fill) !important; color: #062a27 !important; border: 1px solid #1f8a80 !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 3px 0 var(--accent-deep) !important; }
+html[data-ui="v2"] body #casino .cs-btn:active:not(:disabled) { transform: translateY(2px); }
+html[data-ui="v2"] body #casino .cs-hand.active { border-color: var(--accent) !important; background: rgba(79, 209, 197, 0.12) !important; box-shadow: 0 0 22px rgba(79, 209, 197, 0.3) !important; }
+html[data-ui="v2"] body #casino .cs-total, html[data-ui="v2"] body #casino .cs-tag b { background: var(--navy-900) !important; border: 1px solid var(--frame-soft) !important; font-family: var(--label); }
+html[data-ui="v2"] body #casino .cs-tag .clock span { background: var(--accent) !important; }
+html[data-ui="v2"] body #casino .cs-msg { background: var(--panel-bg) !important; border: 1px solid var(--frame) !important; border-radius: 14px !important; box-shadow: var(--panel-frame), var(--lift) !important; font-family: var(--label); font-weight: 700; }
+html[data-ui="v2"] body #casino .cs-bar { background: linear-gradient(transparent, rgba(8, 11, 16, 0.92) 30%) !important; }
+html[data-ui="v2"] body #casino .cs-note { color: var(--mist) !important; }
+
+html[data-ui="v2"] body #casino .od-close { background: linear-gradient(180deg, var(--navy-600), var(--navy-800)) !important; border: 1px solid var(--frame) !important; border-radius: 10px !important; color: var(--ice) !important; font-family: var(--label) !important; letter-spacing: 0.04em; }
+html[data-ui="v2"] body #casino .od-close[aria-pressed=true] { border-color: var(--accent) !important; background: linear-gradient(180deg, rgba(79, 209, 197, 0.35), rgba(79, 209, 197, 0.12)) !important; }
+html[data-ui="v2"] body #casino .cs-chip.on { outline-color: var(--accent-hi) !important; }
+html[data-ui="v2"] body #casino .cs-pick { border: 1px solid var(--frame-soft) !important; border-radius: 14px !important; }
+html[data-ui="v2"] body #casino .cs-pick:hover:not(:disabled) { border-color: var(--accent) !important; }
+html[data-ui="v2"] body #casino .cs-pick b { font-family: var(--label); font-weight: 700; letter-spacing: 0.02em; }
+html[data-ui="v2"] body #casino .cs-lobby h2 { font-family: var(--label) !important; color: var(--accent) !important; letter-spacing: 0.18em; text-transform: uppercase; font-size: 13px !important; }
 
 /* ---- the chat, open ----------------------------------------------------------------------------------------------- */
 html[data-ui="v2"] body #odchat { --odc-glass: #151c26; --odc-line: rgba(79, 209, 197, 0.4); --odc-accent: var(--accent); --odc-text: var(--ice); --odc-muted: var(--mist); font-family: var(--body); }
