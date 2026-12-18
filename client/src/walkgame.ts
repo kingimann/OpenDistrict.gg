@@ -1,3 +1,4 @@
+import { boundCode } from "./controls.js";
 import { Blend } from "./blend.js";
 import { cast, footLight, pool } from "./sceneDepth.js";
 // The walk as a mini-game (server: migration 075): while the player walks somewhere, a pop-up shows the walk in 2.5D,
@@ -463,16 +464,17 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     press = stick = null;
   };
   cv.addEventListener("pointerup", release); cv.addEventListener("pointercancel", () => { press = stick = null; });
-  const MOVE_KEYS = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight"];
+  const MOVE_KEYS = ["KeyW", "KeyA", "KeyS", "KeyD", "ShiftLeft"];
   const keys = (e: KeyboardEvent): void => {
     if (e.altKey || e.metaKey || e.ctrlKey) return;
     if (e.key === "Escape") { close(); return; }
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
-    if (MOVE_KEYS.includes(e.code)) { e.preventDefault(); pressed.add(e.code); return; }
-    if (e.code === "KeyE" && !e.repeat) { e.preventDefault(); interact(); }
+    const code = boundCode(e);   // (the player's own keys: controls.ts)
+    if (MOVE_KEYS.includes(code)) { e.preventDefault(); pressed.add(code); return; }
+    if (code === "KeyE" && !e.repeat) { e.preventDefault(); interact(); }
   };
-  const keyUp = (e: KeyboardEvent): void => { pressed.delete(e.code); };
+  const keyUp = (e: KeyboardEvent): void => { pressed.delete(boundCode(e)); };
   const keysOff = (): void => { pressed.clear(); press = stick = null; };
   document.addEventListener("keydown", keys);
   document.addEventListener("keyup", keyUp);

@@ -3,13 +3,13 @@
 // A scene reads its keys through translate(): the key pressed becomes the default key of the action it is bound to, so
 // the game's own checks (keys.has("w"), k === "e"...) stay as they are. Arrow keys, Space, Escape, Tab and the hotbar
 // digits keep working as before.
-export type Action = "up" | "down" | "left" | "right" | "sprint" | "use" | "punch" | "kick" | "reload" | "inventory" | "swap" | "crouch" | "prone" | "dive" | "pause" | "zoomin" | "zoomout";
+export type Action = "up" | "down" | "left" | "right" | "sprint" | "use" | "takeall" | "reload" | "rotate" | "inventory" | "swap" | "crouch" | "prone" | "dive" | "pause" | "zoomin" | "zoomout";
 export const ACTIONS: ReadonlyArray<{ a: Action; label: string; def: string }> = [
   { a: "up", label: "Move up", def: "w" }, { a: "down", label: "Move down", def: "s" },
   { a: "left", label: "Move left", def: "a" }, { a: "right", label: "Move right", def: "d" },
   { a: "sprint", label: "Sprint", def: "shift" }, { a: "use", label: "Search, use, doors", def: "e" },
-  { a: "punch", label: "Punch", def: "f" }, { a: "kick", label: "Kick", def: "q" },
-  { a: "reload", label: "Reload", def: "r" }, { a: "inventory", label: "Inventory", def: "i" },
+  { a: "takeall", label: "Take all (open stash)", def: "f" },
+  { a: "reload", label: "Reload", def: "r" }, { a: "rotate", label: "Turn build", def: "t" }, { a: "inventory", label: "Inventory", def: "i" },
   { a: "swap", label: "Swap weapon", def: "g" }, { a: "crouch", label: "Crouch", def: "z" },
   { a: "prone", label: "Prone / crawl", def: "x" }, { a: "dive", label: "Dive", def: "b" }, { a: "pause", label: "Pause", def: "p" },
   { a: "zoomin", label: "Zoom in", def: "=" }, { a: "zoomout", label: "Zoom out", def: "-" },
@@ -49,4 +49,25 @@ export function resetKeys(): void { binds = {}; save(); }
 export function keyLabel(k: string): string {
   const names: Record<string, string> = { " ": "Space", shift: "Shift", arrowup: "↑", arrowdown: "↓", arrowleft: "←", arrowright: "→", backspace: "Backspace", capslock: "Caps Lock", "=": "=", "-": "−" };
   return names[k] ?? (k.length === 1 ? k.toUpperCase() : k[0]!.toUpperCase() + k.slice(1));
+}
+
+// The key of a keyboard event as bindings write it ("f", " ", "shift", "arrowup", "="); the plus key counts as "=".
+export function keyName(e: KeyboardEvent): string {
+  const k = e.key === " " ? " " : e.key.toLowerCase();
+  return k === "+" ? "=" : k;
+}
+// Whether this key event is the player's key for the action (the arrow keys move too, unless given to something else).
+const ARROW: Partial<Record<Action, string>> = { up: "arrowup", down: "arrowdown", left: "arrowleft", right: "arrowright" };
+export function isKey(e: KeyboardEvent, a: Action): boolean {
+  const k = keyName(e);
+  if (keyOf(a) === k) return true;
+  const arrow = ARROW[a];
+  return arrow === k && !ACTIONS.some((x) => keyOf(x.a) === k);
+}
+// For the scenes written against key codes (the street walk, interiors): the code of the action this key is bound to
+// ("KeyW" for up, "ShiftLeft" for sprint, "KeyE" for use), or "" when it is bound to none of those.
+const CODE: Array<[Action, string]> = [["up", "KeyW"], ["down", "KeyS"], ["left", "KeyA"], ["right", "KeyD"], ["sprint", "ShiftLeft"], ["use", "KeyE"]];
+export function boundCode(e: KeyboardEvent): string {
+  for (const [a, c] of CODE) if (isKey(e, a)) return c;
+  return "";
 }
