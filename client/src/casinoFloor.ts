@@ -28,7 +28,8 @@ export interface FloorHooks {
   map(): void;                                // leave the casino
   inventory(): void;                          // open your inventory (I, or the bag button)
   busy(): boolean;                            // something is open over the floor (the inventory): no walking
-  heroReady?(): boolean;                      // your own character's pictures are loaded (the floor waits for them)
+  heroReady?(): boolean;
+  paintNpc?(g: CanvasRenderingContext2D, skin: string, x: number, y: number, dir: number, moving: boolean, phase: number, h: number): boolean;   // the house's people, drawn like you                      // your own character's pictures are loaded (the floor waits for them)
   name: string;
   room: Room | null;
 }
@@ -289,7 +290,8 @@ export function mountFloor(hooks: FloorHooks): Floor {
       <div><div class="cf-cash"><small>Cash on you</small><b data-cf-cash>…</b></div>
       <button class="round" data-cf="bag" aria-label="Inventory (I)"><svg viewBox="0 0 24 24"><path d="M6 8h12l-1 13H7zM9 8V6a3 3 0 0 1 6 0v2"/></svg></button>
       <button class="round" data-cf="sound" aria-label="Music and sounds" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path data-cf-waves d="m17 10 5 5m0-5-5 5"/></svg></button>
-      <button class="round" data-cf="zoom" aria-label="Change the view (Z)"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></svg></button>
+      <button class="round" data-cf="zin" aria-label="Zoom in (+)" title="Zoom in (+)"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></svg></button>
+      <button class="round" data-cf="zout" aria-label="Zoom out (-)" title="Zoom out (-)"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6"/></svg></button>
       <button class="round" data-cf="look" aria-label="Choose your look"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4.3"/><path d="M3 21a9 8 0 0 1 18 0Z"/></svg></button></div></div>
     <button class="cf-floor" data-cf="floors" aria-label="Choose floor (L)"><span></span><b></b><svg viewBox="0 0 20 20"><path d="M4 8l6-5 6 5M4 12l6 5 6-5"/></svg></button>
     <div class="cf-foot"><div class="cf-notice" role="status" hidden></div><button class="cf-prompt" hidden><kbd>E</kbd><span></span></button>
@@ -324,7 +326,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
   let skin = "player";
   try { const v = localStorage.getItem("od.casino.look"); if (v && ["player", "lady"].includes(v)) skin = v; } catch { /* default */ }
   const hero = { x: SPAWN[0], y: SPAWN[1], skin, dir: 0, phase: 0, moving: false };
-  const cam = { x: 800, y: 0, k: 1, zoom: 2 };
+  const cam = { x: 800, y: 0, k: 1, zoom: 0 };   // (opens close on you, following you, as the other modes do; Z or the zoom for the whole floor)
   const spawnGuests = (): Patrol[] => world.patrols.map(({ skin: s, waypoints }, i) => ({ skin: s, waypoints, x: waypoints[0]![0], y: waypoints[0]![1], dir: i * 2, phase: 0, step: 0, wait: i * 0.81 + 0.3, path: [] }));
   let patrols = spawnGuests();
   let dest = Object.fromEntries(world.areas.map((a) => [a.id, a])) as Record<string, Area>;
@@ -338,17 +340,21 @@ export function mountFloor(hooks: FloorHooks): Floor {
   // Whole floor is the entry view. Leave the controls their own space, and
   // keep the brass perimeter and the outermost leaves inside all four edges.
   let topSpace=70, bottomSpace=74;
+  // your own zoom on top of the view (owner: "allow user to zoom in and out"): the wheel, + and -, a pinch, the buttons
+  let userZoom=1;
+  const setZoom=(z:number):void=>{userZoom=Math.max(.55,Math.min(3,z));};
   function camera(dt: number, reset = false): void {
     const roomH = Math.max(80,h-topSpace-bottomSpace);
     const rect=bounds(H);
     const fit=Math.max(.01,Math.min((w-10)/rect.width,roomH/rect.height));
     const base=Math.max(fit*1.65,Math.min(Math.max(w/1260,h/1020),h/550));
-    const want=[base,base*1.48,fit][cam.zoom]!;
+    const want=[base,base*1.48,fit][cam.zoom]!*userZoom;
     const follow=reset||reduce?1:1-Math.exp(-8*dt);
     cam.k+=(want-cam.k)*follow;
     const [a,b]=project(hero.x,hero.y,60);
-    const cx=cam.zoom===2?rect.left+rect.width/2:a;
-    const cy=cam.zoom===2?rect.top+rect.height/2:b;
+    const whole=cam.zoom===2&&userZoom<=1.05;   // (zoomed in from the whole floor: follow the player)
+    const cx=whole?rect.left+rect.width/2:a;
+    const cy=whole?rect.top+rect.height/2:b;
     cam.x+=(cx-cam.x)*follow;
     cam.y+=(cy+(bottomSpace-topSpace)/(2*want)-cam.y)*follow;
   }
@@ -460,7 +466,8 @@ export function mountFloor(hooks: FloorHooks): Floor {
     for(const [x,skin,k] of [[275,"dealer","window"],[1325,"ruby","counter"]] as const){
       const [u,v]=project(x,276,28);
       const staff=I[skin];
-      if(staff)c.drawImage(staff,0,7*208,136,208,u-36,v-101,72,109);
+      // (drawn like you, with the game's own character; the pack's figure only if that is not loaded)
+      if(!hooks.paintNpc?.(c,skin,u,v+6,0,false,0,118)&&staff)c.drawImage(staff,0,7*208,136,208,u-36,v-101,72,109);
       end(x+205,268,64,32,64,"#4c1d19");
       face(x-205,300,64,410,64,"#341418");
       c.save();c.transform(U,V,0,Z,...project(x-205,300,64));
@@ -663,12 +670,38 @@ export function mountFloor(hooks: FloorHooks): Floor {
     }
     return found;
   }
+  // the house's people (the walking guests, the dealers, the cashier and the bartender): walk up and press E to talk
+  const NPC_NAME: Record<string, string> = { gold: "Goldie", silver: "Mr. Silver", violet: "Violet", ruby: "Ruby", dealer: "The dealer", lady: "Lady", player: "A guest" };
+  const NPC_LINES: Record<string, string[]> = {
+    gold: ["Feeling lucky tonight?", "The roulette wheel's been running hot.", "I only bet what's in my pocket. Smart, right?"],
+    silver: ["Blackjack pays three to two here. Not bad.", "Stand on seventeen. Always.", "Thirty years I've played these tables."],
+    violet: ["Have you tried the high rollers on the third floor?", "The piano player's gone home. You could play!", "I love the lights in here."],
+    ruby: ["What can I get you? The bar's always open.", "Tip your dealer, they remember faces.", "Big night upstairs in the Crown Salon."],
+    dealer: ["Take a seat when you're ready.", "Place your bets.", "Good luck at the table."],
+    lady: ["Lovely evening, isn't it?"], player: ["Good luck!"],
+  };
+  const npcList = (): any[] => [...world.people.filter((n: any) => n.pose !== "seat"), ...patrols];
+  function npcNear(): any | null {
+    let best: any = null, bd = 74;
+    for (const n of npcList()) { const d = Math.hypot(n.x - hero.x, (n.y - hero.y) / 0.72); if (d < bd) { bd = d; best = n; } }
+    return best;
+  }
+  function talk(n: any): void {
+    const lines = NPC_LINES[n.skin] ?? NPC_LINES["player"]!;
+    n.said = lines[Math.floor(Math.random() * lines.length)]; n.saidAt = clock;
+    if ("wait" in n) { n.wait = Math.max(n.wait ?? 0, 3.6); n.moving = false; }
+    const a = Math.atan2(hero.y - n.y, hero.x - n.x), b = Math.atan2(n.y - hero.y, n.x - hero.x);
+    const row = (ang: number): number => ((Math.round((Math.PI / 2 - ang) / (Math.PI / 4)) % 8) + 8) % 8;
+    n.dir = row(a); hero.dir = row(b);
+  }
+  let npcClose: any = null;
   function status(): void {
     near = chair ? null : nearest();
-    const show = !panelOpen && !!(chair || near) && !target && !path.length;
+    npcClose = !near && !chair ? npcNear() : null;
+    const show = !panelOpen && !!(chair || near || npcClose) && !target && !path.length;
     prompt.hidden = !show || clock < noticeUntil;
     if (show) {
-      let label = chair ? "Stand up" : `${near!.action}  ·  ${near!.title}`;
+      let label = chair ? "Stand up" : near ? `${near.action}  ·  ${near.title}` : `Talk  ·  ${NPC_NAME[npcClose.skin] ?? "Guest"}`;
       if (near?.id === "piano") label = soundOn ? "Pause music  ·  Grand piano" : "Play music  ·  Grand piano";
       const span = prompt.querySelector("span")!; if (span.textContent !== label) span.textContent = label;
     }
@@ -762,7 +795,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
   function interact(area: Area | null): void {
     if (panelOpen || !shown || riding || hooks.busy()) return;
     if (chair) { stand(); return; }
-    if (!area) { toast("Walk closer, or pick a stop in the directory."); return; }
+    if (!area) { const n = npcNear(); if (n) { talk(n); return; } toast("Walk closer, or pick a stop in the directory."); return; }
     keysOff(); cancel(); noticeUntil = 0; hero.moving = false;
     const id = area.id;
     const tbl = TABLES.find((t) => t.key === id);
@@ -825,12 +858,12 @@ export function mountFloor(hooks: FloorHooks): Floor {
       hero.skin = id; lastSent = ""; try { localStorage.setItem("od.casino.look", id); } catch { /* fine */ }
     }]));
   }
-  const zoom = (): void => { cam.zoom = (cam.zoom + 1) % 3; toast(["Room view", "Closer view", "Whole floor"][cam.zoom]!, 1.2); };
+  const zoom = (): void => { cam.zoom = (cam.zoom + 1) % 3; userZoom = 1; toast(["Room view", "Closer view", "Whole floor"][cam.zoom]!, 1.2); };
   host.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-cf]"); if (!b) return;
     if (riding || panelOpen || !ready || hooks.busy()) return;
     const a = b.dataset.cf;
-    if (a === "map") hooks.map(); else if (a === "bag") { keysOff(); hooks.inventory(); } else if (a === "floors") lifts(); else if (a === "guide") directory(); else if (a === "sound") setSound(!soundOn); else if (a === "zoom") zoom(); else if (a === "look") look();
+    if (a === "map") hooks.map(); else if (a === "bag") { keysOff(); hooks.inventory(); } else if (a === "floors") lifts(); else if (a === "guide") directory(); else if (a === "sound") setSound(!soundOn); else if (a === "zoom") zoom(); else if (a === "zin") setZoom(userZoom * 1.25); else if (a === "zout") setZoom(userZoom / 1.25); else if (a === "look") look();
   });
   prompt.onclick = () => interact(near);
   veil.addEventListener("click", (e) => { if (e.target === veil) closePanel(); });
@@ -856,6 +889,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
     if (commands.includes(e.code)) { e.preventDefault(); pressed.add(e.code); return; }
     if (e.repeat) return;
     if (e.code === "KeyE") interact(near); else if (e.code === "KeyZ") zoom(); else if (e.code === "KeyM") directory(); else if(e.code==="KeyL") lifts();
+    else if (e.code === "Equal" || e.code === "NumpadAdd") setZoom(userZoom * 1.15); else if (e.code === "Minus" || e.code === "NumpadSubtract") setZoom(userZoom / 1.15);
   });
   addEventListener("keyup", (e) => pressed.delete(e.code)); addEventListener("blur", keysOff);
   document.addEventListener("visibilitychange", () => { was = 0; keysOff(); if (document.hidden) Object.values(sounds).forEach((a) => a.pause()); else if (soundOn && shown) setSound(true); });
@@ -883,8 +917,9 @@ export function mountFloor(hooks: FloorHooks): Floor {
         if(area?.id==="lift") lifts();
         else if(area && near===area) interact(area);
         else if(!area && (point[0]<0||point[0]>W||point[1]<BACK||point[1]>H)) return;
-        else if(area) go(area);
-        else go(null,...point);
+        // (no click or tap to walk, owner: "remove point to click move from casino": WASD, or the drag stick)
+        else if(area) toast("Walk up to it (WASD or drag), then press E.", 1.6);
+        else void point;
       }
     }
   };
@@ -892,6 +927,13 @@ export function mountFloor(hooks: FloorHooks): Floor {
   // synthesized touch click so it cannot also activate a destination.
   canvas.addEventListener("touchend",e=>{if(e.cancelable)e.preventDefault();},{passive:false});
   canvas.onpointercancel = keysOff;
+  canvas.addEventListener("wheel",(e)=>{ if(!ready||panelOpen)return; e.preventDefault(); setZoom(userZoom*Math.exp(-e.deltaY*0.0015)); },{passive:false});
+  // a pinch with two fingers zooms (and is never a walk)
+  const fingers=new Map<number,[number,number]>(); let pinch0=0, zoom0=1;
+  canvas.addEventListener("pointerdown",(e)=>{ if(e.pointerType==="mouse")return; fingers.set(e.pointerId,[e.clientX,e.clientY]); if(fingers.size===2){ const [a,b]=[...fingers.values()]; pinch0=Math.hypot(a![0]-b![0],a![1]-b![1]); zoom0=userZoom; press=stick=null; } });
+  canvas.addEventListener("pointermove",(e)=>{ if(!fingers.has(e.pointerId))return; fingers.set(e.pointerId,[e.clientX,e.clientY]); if(fingers.size===2&&pinch0>0){ const [a,b]=[...fingers.values()]; setZoom(zoom0*Math.hypot(a![0]-b![0],a![1]-b![1])/pinch0); press=stick=null; } });
+  const lift=(e:PointerEvent):void=>{ fingers.delete(e.pointerId); if(fingers.size<2)pinch0=0; };
+  canvas.addEventListener("pointerup",lift); canvas.addEventListener("pointercancel",lift);
   let resizeFrame=0;
   addEventListener("resize",()=>{
     resize();
@@ -930,8 +972,15 @@ export function mountFloor(hooks: FloorHooks): Floor {
     else if (pose === "seat" || relax) {
       const scale = relax ? 1.15 : 0.95, seatY = relax ? y - 65 : y - 44, sprite = I["seat-" + n.skin];
       if (sprite) g.drawImage(sprite, x - 42 * scale, seatY - 72 * scale, 84 * scale, 108 * scale); else rig(n, x, y - 8, 0.95, phase);
-    } else if (!n.remote && !me) rig({skin:n.skin,dir}, x, pose==="dealer"?y-18:y, s, phase);   // (another player whose picture is still loading, or you: nothing, never the pack's stand-in)
+    } else if (!n.remote && !me && hooks.paintNpc?.(g, String(n.skin), x, pose === "dealer" ? y - 18 : y, dir, walking, n.phase ?? 0, 120)) { /* the game's own character, your size */ }
+    else if (!n.remote && !me) rig({skin:n.skin,dir}, x, pose==="dealer"?y-18:y, s, phase);   // (another player whose picture is still loading, or you: nothing, never the pack's stand-in)
     g.restore();
+    if (n.said && clock - (n.saidAt ?? -9) < 3.6) {   // what they said to you
+      g.font = "600 13px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+      const t = String(n.said), tw = g.measureText(t).width + 18, by = y - 142;
+      g.fillStyle = "rgba(10,14,18,.88)"; g.beginPath(); g.roundRect(x - tw / 2, by - 13, tw, 26, 13); g.fill();
+      g.strokeStyle = "#d9b36a"; g.lineWidth = 1; g.stroke(); g.fillStyle = "#f6efe1"; g.fillText(t, x, by + 0.5);
+    }
     if (n.remote && n.name) {
       const top = y - (relax ? 160 : 118);
       g.font = "700 13px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
@@ -1116,11 +1165,11 @@ export function mountFloor(hooks: FloorHooks): Floor {
   const loaded=Promise.all(images.map(([k, url]) => new Promise<void>((ok) => { const im = new Image(); im.onload = im.onerror = () => { if(im.naturalWidth) I[k!] = im; ok(); }; im.src = art(url!); })));
   const dressed=hooks.playerReady?Promise.race([hooks.playerReady.catch(()=>{}),new Promise<void>(ok=>setTimeout(ok,3600))]):null;
   void Promise.all([loaded,dressed]).then(async () => {
-    if(I.floor?.naturalWidth) floorArt = surface();
     // (the floor opens once your own character can be drawn, so you never appear first as the pack's stand-in; at
     // most 6 s, then it opens anyway)
     const t0 = performance.now();
     await new Promise<void>((ok) => { const wait = (): void => { if (!hooks.heroReady || hooks.heroReady() || performance.now() - t0 > 6000) ok(); else window.setTimeout(wait, 60); }; wait(); });
+    if(I.floor?.naturalWidth) floorArt = surface();   // (after the characters load, so the cashier and the bartender in the cached wall are the game's own)
     ready = true; resize(); q(".cf-boot").hidden = true; status();
     // Warm the next two levels separately as the browser finds spare time.
     if(I.floor?.naturalWidth && "requestIdleCallback" in window) {
