@@ -10,7 +10,7 @@ import { Handling, preloadHandling, drawCart, drawLift, drawPallet, rowOf, type 
 import { needSheet } from "./poseSheets.js";
 import { rig, detach, type Injury } from "./zedRig.js";
 import { showLevelUp, type Unlock } from "../levelup.js";
-import { Gait, VisualGait, drawLayers, layers, playerAim, selectLayers } from "./layers.js";
+import { Gait, VisualGait, drawBodySheet, drawLayers, layers, playerAim, selectLayers, sideOf } from "./layers.js";
 // Extraction mode (owner, 2026-12-16: "i want to do an extraction, where the user can move with wasd", "improve
 // collisions, layers, and add more detail", "bigger map", "the items user finds from extraction they should have option
 // to keep or sell", "you see the inventory you have in the regular map thats the same inventory i want user to use",
@@ -33,7 +33,7 @@ import { loadObjects, drawObject } from "../objects.js";
 import { loadWardrobe, npcLook, drawPerson, wardrobe, outfitOf, hasMotion, type NpcRole } from "../npclooks.js";
 import { play, soundState, setSfx, setMusic } from "../sound.js";
 import { Callouts } from "../callouts.js";
-import { drawLowPose, drawProne } from "./lowPose.js";
+import { drawLowPose, drawProne, lowPoseKey } from "./lowPose.js";
 import { drawMovingKick } from "./kickPose.js";
 import { ACTIONS, keyLabel, keyName, keyOf, reserved, resetKeys, setKey, translate, type Action } from "../controls.js";
 import type { Room as LiveRoom } from "../room.js";
@@ -3974,6 +3974,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       now:t, action:meAct?.clip, frame:meAct ? (t-meAct.t0)*meAct.fps : 0, jab:t-punchT, jabRow:face };
   }
   const meBlend = new Blend();
+  let mePose = "";   // (the blend state drawn last: tests)
   const hands = new HandActions();
   const heldWeapon = (): string => gunOut ? "pistol" : weapon.id;
   const handsBusy = (t: number): boolean => !alive || over || hp <= 0 || !!downedUntil || !!ground || !!dive ||
@@ -4041,7 +4042,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     fitFlash = null;
     // drawn through a blend (blend.ts): a change of action or direction fades from the last frame instead of jumping
     let early = false;
-    meBlend.draw(ctx, px, py, h, (c) => {
+    meBlend.draw(ctx, px, py, h, (c) => { const k = paintMe(c); mePose = k ?? ""; return k; });
+    function paintMe(c: CanvasRenderingContext2D): string | null {
       // a throw or a weapon swap (handActions.ts) has the hands: drawn first, through the same blend
       if (hands.pose && !handsBusy(tn2)) {
         const keep = ctx; ctx = c;
@@ -4051,11 +4053,15 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       if (fk) return fk;   // (the wardrobe owns this pose)
       if (hp > 0 && spr) {
         const drawTop = py - h + TW * .03;
-        if (prone && drawProne(c, spr, { ...motion(tn2), facing: me.row, held:weapon.id }, px, drawTop, h, prone.mode, prone.phase, prone.entry)) { early = true; return `prone-${prone.mode}:${me.row}`; }
+        if (prone && drawProne(c, spr, { ...motion(tn2), facing: me.row, held:weapon.id, full: true }, px, drawTop, h, prone.mode, prone.phase, prone.entry)) { early = true; return `prone-${prone.mode}${gunOut ? "-gun" : ""}${lowPoseKey() ? "-" + lowPoseKey() : ""}:${me.row}`; }
         if (strike && striking(tn2) && drawMovingKick(c, spr, { ...motion(tn2), facing: strike.row }, px, drawTop, h, (tn2 - strike.t0) * STRIKE_RATE[strike.gait] / 16, strike.lead)) { early = true; return `strike:${strike.row}`; }
         if ((dive || (crouch > 0 && !strike && (!meAct || meAct.clip === "pistolfire" || meAct.clip === "pistolreload"))) &&
-            drawLowPose(c, spr, motion(tn2), px, drawTop, h, crouch, dive?.t ?? -1)) { early = true; return `${dive ? "dive" : "low"}:${dive ? dive.row : me.row}`; }
+            drawLowPose(c, spr, { ...motion(tn2), full: true }, px, drawTop, h, crouch, dive?.t ?? -1)) { early = true; return `${dive ? "dive" : "low"}${lowPoseKey() ? "-" + lowPoseKey() : ""}:${dive ? dive.row : me.row}`; }
         const split = !meAct || meAct.clip === "pistolfire" || meAct.clip === "pistolreload";
+        // facing off the way you walk (the mouse aims), or firing or reloading on the move: a whole-body sheet when one
+        // fits (layers.ts bodySheet), else the split layers just below
+        const bodyKey = split && !wasMovingKick && !(tn2 - kickT < .75) ? drawBodySheet(c, spr, motion(tn2), px, drawTop, h) : null;
+        if (bodyKey) { early = true; return bodyKey; }
         if (split && (wasMovingKick || me.walking || tn2-kickT >= .75) &&
             drawLayers(c,spr,motion(tn2),px,py-h+TW*.03,h)) { early = true; return `layers-${me.walking ? (me.sprinting ? "run" : "walk") : "stand"}${gunOut ? "-gun" : ""}:${me.row}`; }
         if (meAct && !(me.walking && split) && spr.clips?.[meAct.clip] && drawClip(c, spr, meAct.clip, split ? gunRow(me.row) : meAct.row, (tn2 - meAct.t0) * meAct.fps, px, py - h + TW * 0.03, h)) return `${meAct.clip}:${split ? gunRow(me.row) : meAct.row}`;
@@ -4068,7 +4074,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       }
       figure(spr, px, py, h, me.row, me.walking, me.walked, now, (tn2 - punchT), hp <= 0 ? tn2 - deadT : -1, tn2 - hurtT, false, tn2 - kickT, "", c);
       return `${hp <= 0 ? "dead" : me.walking ? "walk" : "idle"}:${me.row}`;
-    });
+    }
     if (early) return;
     // weighed down: a sweat drop over the head
     if (me.walking && (srv ? srv.speed() < 0.75 : loadFactor(bagKg()).label === "Overloaded")) { ctx.fillStyle = "#9fd0ff"; ctx.beginPath(); ctx.arc(px + TW * 0.14, py - h - 4 - (now / 60) % 6, 3, 0, Math.PI * 2); ctx.fill(); }
@@ -4101,6 +4107,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const moving = hp > 0 && (raw ? me.walking : visual.moving);
     const gait = raw ? gaitState.cycles : visual.cycles;
     let key = "idle", ph = (t / 2.6) % 1, row = me.row;
+    // walking one way and facing (aiming) another: the wardrobe's left, right and back motions (layers.ts sideOf)
+    const side = moving ? sideOf(gaitState.travel - me.row) : "";
     if (hp <= 0) { key = "death"; ph = (t - deadT) / 1.1; }
     else if (prone) { key = (gunOut ? "pistol" : "") + prone.mode; ph = prone.mode === "prone" ? (t / 2.2) % 1 : prone.phase; }
     else if (dive) { key = gunOut ? "pistoldive" : "dive"; row = dive.row; ph = dive.t; }
@@ -4115,9 +4123,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     } else if (t - kickT < .75 && !wasMovingKick) { key = "kick"; ph = (t - kickT) / .75; row = kickRow; }
     else if (t - punchT < .5) { key = moving ? (me.sprinting ? "runpunch" : "walkpunch") : "punch"; ph = (t - punchT) / .5; row = face; }
     else if (t - hurtT < .5) { key = "hurt"; ph = (t - hurtT) / .5; }
-    else if (crouch > 0) { key = (gunOut ? "pistol" : "") + (moving ? "crouchwalk" : "crouchidle"); ph = moving ? gait : ph; }
-    else if (moving) { key = (gunOut ? "pistol" : "") + (me.sprinting ? "run" : "walk"); ph = gait; }
+    else if (crouch > 0) { key = (gunOut ? "pistol" : "") + (moving ? "crouchwalk" + side : "crouchidle"); ph = moving ? gait : ph; }
+    else if (moving) { key = (gunOut ? "pistol" : "") + (me.sprinting ? "run" : "walk") + side; ph = gait; }
     else if (gunOut) key = "pistolhold";
+    // (a strafe or retreat the wardrobe lacks: the forward motion, whose legs still follow the travel)
+    if (side && key.endsWith(side) && !renderer.motions[key]) key = key.slice(0, -side.length);
     if (!renderer.motions[key]) return null;
     const outfit = dressed(look);
     renderer.animate(fitFrame, outfit, (row & 7) as WardrobeDirection, key, Math.max(0, Math.min(ph, 1)), true, "auto", {
@@ -4593,6 +4603,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   (root as HTMLElement & { teleport?: (x: number, y: number) => void }).teleport = (x, y) => { [me.x, me.y] = resolve(x, y); };   // (tests)
   (root as HTMLElement & { setClock?: (t: number) => void }).setClock = (t) => { clock = t; };   // (tests)
   (root as HTMLElement & { give?: (n: number) => void }).give = (n) => { cash += n; };   // (tests)
+  (root as HTMLElement & { pose?: () => string }).pose = () => mePose;   // (tests)
   (root as HTMLElement & { gun?: () => unknown }).gun = () => ({ hasGun, gunOut, mag, ammo });   // (tests)
   (root as HTMLElement & { waves?: () => unknown }).waves = () => ({ wave, cash, kills, waveLeft, breakT, weapon: weapon.id, kit: { ...kit }, builds: builds.map((b) => ({ kind: b.kind, hp: b.hp })), alive: zs.filter((z) => z.state !== "dead").length, hp });   // (tests)
   (root as HTMLElement & { skipBreak?: () => void }).skipBreak = () => { if (breakT > 0) breakT = 0.01; };   // (tests)
