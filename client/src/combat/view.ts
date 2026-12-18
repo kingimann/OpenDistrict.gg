@@ -1,3 +1,4 @@
+import { Blend } from "../blend.js";
 import { cast, actorShadow, paintAlley, packingCrate } from "../extract/sceneDepth.js";
 // Tactical combat, the page: draws a battle (combat/sim.ts) on an 8 x 8 board in the rooms' 2:1 view (interior.ts's
 // projection and drawing helpers), with the game's own characters and their 8-way walks (kian.ts), and the controls:
@@ -301,6 +302,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
       ctx.fillStyle = "#fff9ed"; ctx.fill();
     }
   }
+  const blends = new Map<number | string, Blend>();
   function person(u: Unit, now: number): void {
     const l = looks.get(u.id)!;
     // a lunge toward whoever they hit, a shake when hit
@@ -316,20 +318,26 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     ctx.strokeStyle = TEAM_COL[u.team % TEAM_COL.length]!; ctx.lineWidth = Math.max(2, TW * 0.035);
     ctx.beginPath(); ctx.ellipse(px, py, TW * 0.3, TH * 0.3, 0, 0, Math.PI * 2); ctx.stroke();
     // a combat clip, when one is playing and the body has its art (the punch returns to standing; the fall is held)
-    let clipped = false;
-    if (l.spr && l.clip) {
-      const c = CLIPS[l.clip.kind] ?? { frames: 9, fps: 12, event: 4 }, f = (now - l.clip.t0) / 1000 * c.fps;
-      if (!c.hold && f >= c.frames) l.clip = null;   // (they end standing; the fall, the surrender and the results are held)
-      else if (l.clip.kind === "block" && !u.defending) l.clip = null;
-      else clipped = drawClip(ctx, l.spr, l.clip.kind, u.facing, f, px, py - h + TH * 0.05, h);
-    }
-    if (l.spr && !clipped) {
+    // the fighter blends from one action or direction to the next (blend.ts: a punch, a block, a step, a turn)
+    let bl = blends.get(u.id);
+    if (!bl) { bl = new Blend(); blends.set(u.id, bl); }
+    bl.draw(ctx, px, py, h, (g) => {
+      let clipped = false;
+      if (l.spr && l.clip) {
+        const c = CLIPS[l.clip.kind] ?? { frames: 9, fps: 12, event: 4 }, f = (now - l.clip.t0) / 1000 * c.fps;
+        if (!c.hold && f >= c.frames) l.clip = null;   // (they end standing; the fall, the surrender and the results are held)
+        else if (l.clip.kind === "block" && !u.defending) l.clip = null;
+        else clipped = drawClip(g, l.spr, l.clip.kind, u.facing, f, px, py - h + TH * 0.05, h);
+      }
+      if (clipped) return `${l.clip!.kind}:${u.facing}`;
+      if (!l.spr) return null;
       const { img, w } = pose(l.spr, l.walking, u.facing, u.facing >= 5 ? 1 : 0, l.walked / 0.12, now / 1000 + u.team, h);
-      ctx.save();
-      if (l.fall) { ctx.translate(px, py); ctx.rotate((u.facing >= 4 ? -1 : 1) * l.fall * Math.PI / 2.2); ctx.translate(-px, -py); }
-      ctx.drawImage(img, px - w / 2, py - h + TH * 0.05, w, h);
-      ctx.restore();
-    }
+      g.save();
+      if (l.fall) { g.translate(px, py); g.rotate((u.facing >= 4 ? -1 : 1) * l.fall * Math.PI / 2.2); g.translate(-px, -py); }
+      g.drawImage(img, px - w / 2, py - h + TH * 0.05, w, h);
+      g.restore();
+      return `${l.fall ? "fall" : l.walking ? "walk" : "idle"}:${u.facing}`;
+    });
     if (u.defending && u.alive) {
       ctx.strokeStyle = "rgba(120,190,255,.8)"; ctx.lineWidth = Math.max(2, TW * 0.04);
       ctx.beginPath(); ctx.ellipse(px, py - h * 0.5, h * 0.3, h * 0.55, 0, 0, Math.PI * 2); ctx.stroke();

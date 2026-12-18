@@ -29,6 +29,7 @@ export interface FloorHooks {
   map(): void;                                // leave the casino
   inventory(): void;                          // open your inventory (I, or the bag button)
   busy(): boolean;                            // something is open over the floor (the inventory): no walking
+  heroReady?(): boolean;                      // your own character's pictures are loaded (the floor waits for them)
   name: string;
   room: Room | null;
 }
@@ -494,7 +495,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
     else if (pose === "seat" || relax) {
       const scale = relax ? 1.15 : 0.95, seatY = relax ? y - 65 : y - 44, sprite = I["seat-" + n.skin];
       if (sprite) g.drawImage(sprite, x - 42 * scale, seatY - 72 * scale, 84 * scale, 108 * scale); else rig(n, x, y - 8, 0.95, phase);
-    } else if (!n.remote) rig(n, x, y, s, phase);   // (another player whose picture is still loading: nothing, not the pack's stand-in)
+    } else if (!n.remote && !me) rig(n, x, y, s, phase);   // (another player whose picture is still loading: nothing, not the pack's stand-in)
     g.restore();
     if (n.remote && n.name) {
       const top = y - (relax ? 160 : 118);
@@ -632,7 +633,11 @@ export function mountFloor(hooks: FloorHooks): Floor {
   const images = ["floor", "bets", "bj", "blackjack", "brass", "counter", "drinks", "lamp", "ls", "palm", "piano", "pn", "roulette", "rt", "slots", "sofa", "stool", "window"]
     .map((k) => [k, `hall/${k}.webp`]).concat([...SKINS.map((k) => [k, `people/${k}.webp`]), ...SEATED.map((k) => [`seat-${k}`, `people/seat-${k}.webp`])]);
   for (const k of ["cashier", "chip", "felt", "glass", "lounge", "payout", "step1", "step2"]) { const a = new Audio(art(`audio/${k}.mp3`)); a.preload = k === "lounge" ? "none" : "auto"; sounds[k] = a; }
-  void Promise.all(images.map(([k, url]) => new Promise<void>((ok) => { const im = new Image(); im.onload = im.onerror = () => { I[k!] = im; ok(); }; im.src = art(url!); }))).then(() => {
+  void Promise.all(images.map(([k, url]) => new Promise<void>((ok) => { const im = new Image(); im.onload = im.onerror = () => { I[k!] = im; ok(); }; im.src = art(url!); }))).then(async () => {
+    // (the floor opens once your own character can be drawn, so you never appear first as the pack's stand-in; at
+    // most 6 s, then it opens anyway)
+    const t0 = performance.now();
+    await new Promise<void>((ok) => { const wait = (): void => { if (!hooks.heroReady || hooks.heroReady() || performance.now() - t0 > 6000) ok(); else window.setTimeout(wait, 60); }; wait(); });
     ready = true; resize(); q(".cf-boot").hidden = true; status(); paint();
     try { if (localStorage.getItem("od.casino.music") === "1") toast("Tap the speaker for music"); } catch { /* fine */ }
     canvas.focus({ preventScroll: true });

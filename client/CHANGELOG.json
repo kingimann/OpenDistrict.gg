@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.67",
+    "date": "2026-12-18",
+    "title": "Smoother animations everywhere, and your real character in the casino and inventory",
+    "notes": [
+      "Animations now blend smoothly in every mode: the walk, stores, banks and homes, the casino floor, extraction and zombie mode (you, other players and zombies) and fights. Starting, stopping, turning, crouching, punching and shooting no longer snap from one pose to the next.",
+      "The casino no longer shows the old stand-in character for a moment when you arrive. The floor opens with your own character.",
+      "The character preview in your inventory now shows exactly how you look in the game."
+    ]
+  },
+  {
     "version": "0.66",
     "date": "2026-12-18",
     "title": "Smoother animations, a real zombie death and a fixed truck sign",

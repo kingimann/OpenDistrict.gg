@@ -19,7 +19,8 @@ import { ask } from "./ui.js";
 import { loadCatalog, pieceArt, loadWardrobe, wardrobe, outfitOf as wardrobeOutfit, drawPerson } from "./npclooks.js";
 import { show as showFigure, lookOf, type Look, type Who } from "./figures.js";
 import { Kian, CLIP_SECONDS, LOOK_PARTS, LOOK_TONES, LOOK_LABEL, PRESETS, cleanLook, randomLook, sameLook, myLook, loadMyLook,
-  setMyLook, type KianLook } from "./kian.js";
+  setMyLook, pose, type KianLook, type Sprites } from "./kian.js";
+import { spritesFor } from "./interior.js";
 
 // The vitals above the hotbar (server 057): health, food, water and energy.
 const VITAL_ICON: Record<string, string> = {
@@ -624,15 +625,37 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
         return;
       }
     }
-    if (!kianReady) {
-      const base: Who = { id: "player:" + who.name.toLowerCase(), role: "ped", mood: "happy", pose: "idle", job: "casual", age: "adult" };
-      showFigure(box, { ...base, outfit: outfitOf(me, lookOf(base).skin) }, 200);
-      void startKian();
-    } else {
-      box.replaceChildren(kian!.canvas);
-      box.classList.add("kian");
-      animate();
-    }
+    // not wearing found clothes: drawn with the very sprites the game draws you with (interior.ts spritesFor, the 3D
+    // character sheets) in your look, idle and facing you (owner: "character preview doesnt reflect what the character
+    // looks like": it used the older layered figure). Your look is loaded once if it is not known yet.
+    if (!lookAsked && deps.get && !myLook()) { lookAsked = true; void loadMyLook(deps.get).then(() => { if (view && !root.hidden) drawDoll(view.me); }).catch(() => undefined); }
+    drawSpriteDoll(box, current());
+  }
+  let lookAsked = false;
+  // The game's own character in the preview: one canvas, the idle loop, redrawn while it is on the page.
+  let spCanvas: HTMLCanvasElement | null = null, spRaf = 0, spKey = "", spSpr: Sprites | null = null;
+  function drawSpriteDoll(box: HTMLElement, look: KianLook): void {
+    if (!spCanvas) { spCanvas = document.createElement("canvas"); spCanvas.className = "kian-canvas wd-doll"; spCanvas.setAttribute("role", "img"); spCanvas.setAttribute("aria-label", "Your character"); }
+    if (spCanvas.parentElement !== box) box.replaceChildren(spCanvas);
+    box.classList.add("kian");
+    const key = JSON.stringify(look);
+    if (key !== spKey) { spKey = key; void spritesFor(look).then((sp) => { if (spKey === key) spSpr = sp; }).catch(() => undefined); }
+    const tick = (t: number): void => {
+      spRaf = 0;
+      if (!spCanvas || !spCanvas.isConnected || root.hidden) return;
+      const dpr = Math.min(2, window.devicePixelRatio || 1), r = spCanvas.getBoundingClientRect();
+      const cw = Math.max(60, Math.round(r.width || 125)), ch = Math.max(120, Math.round(r.height || 250));
+      if (spCanvas.width !== cw * dpr || spCanvas.height !== ch * dpr) { spCanvas.width = cw * dpr; spCanvas.height = ch * dpr; }
+      const ctx = spCanvas.getContext("2d")!;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, cw, ch);
+      ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.beginPath(); ctx.ellipse(cw / 2, ch * 0.93, cw * 0.17, ch * 0.025, 0, 0, Math.PI * 2); ctx.fill();
+      if (spSpr) {
+        const h = ch * 0.86, { img, w } = pose(spSpr, false, 0, 0, 0, dragging() ? 0 : t / 1000, h);
+        ctx.drawImage(img, cw / 2 - w / 2, ch * 0.93 - h, w, h);
+      }
+      spRaf = requestAnimationFrame(tick);
+    };
+    if (!spRaf) spRaf = requestAnimationFrame(tick);
   }
 
   // The wardrobe preview: one canvas, idle and facing you, redrawn while it is on the page.

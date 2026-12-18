@@ -1,3 +1,4 @@
+import { Blend } from "./blend.js";
 import { cast, footLight, pool } from "./sceneDepth.js";
 // The walk as a mini-game (server: migration 075): while the player walks somewhere, a pop-up shows the walk in 2.5D,
 // a street drawn from shapes (no pictures of real places) that is different every trip: the neighbourhood's look, the
@@ -747,13 +748,18 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     }
     void now;
   }
-  function person(x: number, y: number, s: Sprites | null, walking: boolean, side: number, walked: number, now: number, scale = 1, row = side ? 6 : 2): void {
+  // each person blends from one action or direction to the next (blend.ts); `who` keeps their own blend
+  const blends = new WeakMap<object, Blend>();
+  function person(x: number, y: number, s: Sprites | null, walking: boolean, side: number, walked: number, now: number, scale = 1, row = side ? 6 : 2, who?: object): void {
     const [px, py] = sx(x, y);
     if (s) footLight(ctx, px, py, TW * 0.28 * scale, night ? 0.6 : 1);
     if (!s) return;
     const hh = ZH * PLAYER_HEIGHT * scale;   // the player's 1.75 m, as the library's scale
     const { img, w: ww } = pose(s, walking, row, side, walked / 0.16, now / 1000, hh);
-    ctx.drawImage(img, px - ww / 2, py - hh, ww, hh);
+    if (!who) { ctx.drawImage(img, px - ww / 2, py - hh, ww, hh); return; }
+    let bl = blends.get(who);
+    if (!bl) { bl = new Blend(); blends.set(who, bl); }
+    bl.draw(ctx, px, py, hh, (c) => { c.drawImage(img, px - ww / 2, py - hh, ww, hh); return `${walking ? "walk" : "idle"}:${row}`; });
   }
   function eventArt(e: Ev, now: number): void {
     const [ex, ey] = sx(e.x, e.y);
@@ -1010,7 +1016,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     }
     for (const q of peds) {
       add(q.x - 0.18, q.x + 0.18, q.y - 0.18, q.y + 0.18, () => {
-        person(q.x, q.y, pedSprites[q.sprK] ?? null, now > q.stopUntil, q.dir > 0 ? 0 : 1, q.walked, now, 1, now > q.stopUntil ? (q.dir > 0 ? 1 : 5) : 0);
+        person(q.x, q.y, pedSprites[q.sprK] ?? null, now > q.stopUntil, q.dir > 0 ? 0 : 1, q.walked, now, 1, now > q.stopUntil ? (q.dir > 0 ? 1 : 5) : 0, q);
         const [qx, qy] = sx(q.x, q.y), hh = ZH * PLAYER_HEIGHT;
         q.hit = [qx - hh * 0.25, qy - hh, hh * 0.5, hh];
         if (q.said && now - q.saidAt < 3200) { const [bx, by] = sx(q.x, q.y, 2.3); bubble(bx, by, q.said); }
@@ -1050,7 +1056,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       const [mx, my] = sx(me.x, me.y);
       ctx.strokeStyle = "rgba(232,207,122,.9)"; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.ellipse(mx, my, TW * 0.3, TH * 0.3, 0, 0, Math.PI * 2); ctx.stroke();
-      person(me.x, me.y, mySpr, me.moving, me.face, me.walked, now, 1, me.row);
+      person(me.x, me.y, mySpr, me.moving, me.face, me.walked, now, 1, me.row, me);
       const [tx, ty] = sx(me.x, me.y, 2.05 + Math.sin(now / 300) * 0.05);
       ctx.fillStyle = "#e8cf7a"; ctx.beginPath(); ctx.moveTo(tx - 6, ty - 8); ctx.lineTo(tx + 6, ty - 8); ctx.lineTo(tx, ty); ctx.closePath(); ctx.fill();
     });

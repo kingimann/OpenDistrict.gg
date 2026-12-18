@@ -962,7 +962,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     <div class="xr-hp" id="xr-hp"><span>Health</span><div><i></i></div><b></b></div><canvas class="xr-mini" id="xr-mini" width="150" height="150"></canvas>
     <div class="xr-over" id="xr-over" hidden></div><div class="xr-pause" id="xr-pausemenu" hidden></div>`;
   host.appendChild(root);
-  const cv = root.querySelector("canvas")!, ctx = cv.getContext("2d")!;
+  const cv = root.querySelector("canvas")!, sceneCtx = cv.getContext("2d")!;
+  let ctx = sceneCtx;   // (swapped for a moment while a character is drawn through its blend: blended() below)
   const $ = (id: string): HTMLElement => root.querySelector<HTMLElement>("#" + id)!;
 
   const gaitState = new Gait();
@@ -2612,6 +2613,25 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (n !== mpShown) { mpShown = n; const el = $("xr-mp"); el.hidden = n === 0; el.textContent = `👥 ${n + 1} here`; }
   }
   // another player, drawn like me (their clip, else walking, running, the pistol), with their name over them
+  // Other players and zombies blend from one action or direction to the next (blend.ts, owner: "smoother animations for
+  // all game modes"): each is drawn through its own blend, which fades the last frame when its state changes.
+  const blends = new WeakMap<object, Blend>();
+  function blended(who: object, x: number, y: number, state: string, draw: () => void): void {
+    let b = blends.get(who);
+    if (!b) { b = new Blend(); blends.set(who, b); }
+    const [px, py] = P(x, y), keep = ctx;
+    b.draw(keep, px, py, TW * 0.56 * 1.95, (c) => { ctx = c; try { draw(); } finally { ctx = keep; } return state; });
+  }
+  function peerState(pr: Peer, now: number): string {
+    const t = now / 1000, a = pr.act && t >= pr.act.t0 && t - pr.act.t0 < pr.act.frames / pr.act.fps ? pr.act.clip : "";
+    const what = pr.dead || pr.down ? "down" : pr.prone ? "prone" : pr.crouch ? "low" : a || (pr.walking ? (pr.sprinting ? "run" : "walk") : "idle");
+    return `${what}${pr.gun ? "-gun" : ""}:${pr.row}`;
+  }
+  function zedState(z: Zed, now: number): string {
+    const t = now / 1000, moving = z.state === "chase" || (z.state === "wander" && (z.dir[0] || z.dir[1]) !== 0);
+    const what = z.state === "dead" ? "dead" : z.state === "windup" || t - (z.shoveT ?? -9) < 0.4 ? "shove" : t - z.hitT < 0.5 ? "hurt" : moving ? "walk" : "idle";
+    return `${what}:${z.row}`;
+  }
   function drawPeer(pr: Peer, now: number): void {
     const [px, py] = P(pr.x, pr.y), t = now / 1000;
     ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.22, TW * 0.11, 0, 0, Math.PI * 2); ctx.fill();
@@ -3057,8 +3077,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     for (const bd of builds) if (near(bd.x, bd.y)) items.push({ x0: bd.x, y0: bd.y, x1: bd.x + bd.w, y1: bd.y + bd.d, draw: () => drawBuild(bd, now), tall: bd.solid, h: bd.solid ? 1.1 : 0.2 });
     const meItem: Drawn = { x0: me.x - 0.2, y0: me.y - 0.2, x1: me.x + 0.2, y1: me.y + 0.2, draw: () => behindPlate(me.x, me.y, () => drawMe(now), 0.38) };
     items.push(meItem);
-    for (const z of zs) if (near(z.x, z.y)) items.push({ x0: z.x - 0.2, y0: z.y - 0.2, x1: z.x + 0.2, y1: z.y + 0.2, draw: () => behindPlate(z.x, z.y, () => drawZed(z, now)) });
-    for (const pr of peers.values()) if (near(pr.x, pr.y)) items.push({ x0: pr.x - 0.2, y0: pr.y - 0.2, x1: pr.x + 0.2, y1: pr.y + 0.2, draw: () => behindPlate(pr.x, pr.y, () => drawPeer(pr, now), 0.2) });
+    for (const z of zs) if (near(z.x, z.y)) items.push({ x0: z.x - 0.2, y0: z.y - 0.2, x1: z.x + 0.2, y1: z.y + 0.2, draw: () => behindPlate(z.x, z.y, () => (z.guard ? drawZed(z, now) : blended(z, z.x, z.y, zedState(z, now), () => drawZed(z, now)))) });
+    for (const pr of peers.values()) if (near(pr.x, pr.y)) items.push({ x0: pr.x - 0.2, y0: pr.y - 0.2, x1: pr.x + 0.2, y1: pr.y + 0.2, draw: () => behindPlate(pr.x, pr.y, () => blended(pr, pr.x, pr.y, peerState(pr, now), () => drawPeer(pr, now)), 0.2) });
     if (npc && npc.state >= 0) items.push({ x0: npc.x - 0.2, y0: npc.y - 0.2, x1: npc.x + 0.2, y1: npc.y + 0.2, draw: () => drawNpc(now) });
     const sorted = order(items);
     // what stands in front of you fades (owner: "improve the layering and what the character can see, hide building and
