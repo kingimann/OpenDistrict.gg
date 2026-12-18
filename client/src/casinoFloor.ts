@@ -214,7 +214,7 @@ const originalCSS = `
 .cf-opts button span { color: #e6c990; font-size: 12px; text-align: right; } .cf-opts button:disabled { opacity: .92; cursor: default; }
 .cf-tip { display: none; position: absolute; pointer-events: none; font-size: 13px; white-space: nowrap; background: #101619ed; border: 1px solid #c89a5699; color: #f7d895; padding: 6px 12px; border-radius: 8px; }
 .cf-boot[hidden] { display: none; }
-#hotbar, #vitals { display: none !important; }   /* (the casino: the inventory opens from the bag button; no hotbar over the floor) */
+#hotbar { display: none !important; }   /* (the casino: the inventory opens from the bag button; no hotbar over the floor) */
 #inv, #inv-ground { z-index: 30; }
 .cf-boot { position: absolute; inset: 0; display: grid; place-content: center; background: radial-gradient(#143036, #08090c); font: 600 19px Georgia, serif; color: #f7d895; letter-spacing: .1em; z-index: 10; }
 .cf-mobile { display: none; }

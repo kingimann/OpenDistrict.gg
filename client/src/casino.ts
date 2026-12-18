@@ -228,6 +228,8 @@ async function main(): Promise<void> {
   };
   const inv = setupInventory({ post: Api.post, get: Api.get, toast: say, message: (e) => (e instanceof Error ? e.message : String(e)),
     onCash: (c) => floor.setCash(c), who: () => ({ name: meP?.username ?? "Player", level: 1 }) });
+  // health, hunger, thirst and energy, bottom left, as everywhere (kept up to date)
+  void inv.peek(); window.setInterval(() => { if (!document.hidden) void inv.peek(); }, 30000);
   // ---- the people on the floor: your own character (owner: "the character should match the players character"), and
   // each other player's, from what they tell the live room (their look, and the clothes they found and wear)
   interface Looks { lk: KianLook; o: string[] }

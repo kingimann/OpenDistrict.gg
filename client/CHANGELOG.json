@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.76",
+    "date": "2026-12-18",
+    "title": "Health, hunger, thirst and energy in every mode",
+    "notes": [
+      "Your health, hunger, thirst and energy now show at the bottom left in every mode: on the map, on walks, inside places, in the casino, in extraction and in zombie mode. They hide while your inventory or a dialog is open."
+    ]
+  },
+  {
     "version": "0.75",
     "date": "2026-12-18",
     "title": "Walk to the casino's elevator",

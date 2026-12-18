@@ -229,7 +229,7 @@ button.icon { padding: 8px; width: 40px; height: 40px; display: inline-flex; ali
 #hotbar .thing b { position: absolute; right: 4px; bottom: 2px; font-size: 11px; color: var(--gold-hi); }
 #hotbar .thing.lifted { opacity: 0.3; }
 /* health, food, water and energy: a panel of their own at the bottom left, apart from the hotbar */
-#vitals { position: fixed; left: 14px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 6;   /* (owner: "bottom left") */
+#vitals { position: fixed; left: 14px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 75;   /* (owner: "bottom left", in every mode: above the full-screen scenes) */
   display: flex; flex-direction: column; gap: 8px; width: 168px;
   padding: 10px 12px; border-radius: var(--r2); background: rgba(13, 15, 18, 0.78); border: 1px solid var(--line); box-shadow: var(--shadow); pointer-events: auto; }
 #vitals[hidden] { display: none; }
@@ -1034,3 +1034,8 @@ html body #gm .gm-content > #inv-ground.min { width: 124px; }
   #inv .doll-wrap { gap: 7px; padding: 10px; }
   #inv .eqs { gap: 6px; }
 }
+
+/* health, hunger, thirst and energy in every mode (owner: "isint in all modes, at the bottom left"): over the walk, the
+   rooms, the casino and the raids, but under the inventory and dialogs */
+#vitals { pointer-events: none; }
+body:has(#inv:not([hidden])) #vitals, body:has(.cf-veil:not([hidden])) #vitals, body:has(#visit .vi-sheet:not([hidden])) #vitals { display: none; }
