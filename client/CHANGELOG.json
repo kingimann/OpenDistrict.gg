@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.94",
+    "date": "2026-12-18",
+    "title": "A glass pause menu",
+    "notes": [
+      "The pause menu in zombies and extraction is now frosted glass: the game shows through, blurred, behind it, and its settings and key bindings are glass too."
+    ]
+  },
+  {
     "version": "0.93",
     "date": "2026-12-18",
     "title": "Smoother animations",

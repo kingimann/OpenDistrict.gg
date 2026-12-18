@@ -1326,7 +1326,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       <div class="xr-prow"><span>Music</span><button type="button" class="xr-tog${snd.music ? " on" : ""}" data-p="music">${snd.music ? "On" : "Off"}</button></div>
       <div class="xr-prow"><span>Zoom</span><span class="xr-pz"><button type="button" data-p="zout" aria-label="Zoom out">−</button><b>${Math.round(zoomK * 100)}%</b><button type="button" data-p="zin" aria-label="Zoom in">+</button></span></div>
       <details class="xr-pkeys"${keysOpen ? " open" : ""}><summary>Controls</summary>
-        <p>Click a key, then press the one you want. Arrow keys, Space, Esc and 1-9 keep their jobs.</p>
+        <p>Click a key, then press the one you want. Arrow keys, Esc and 1-9 keep their jobs.</p>
         <div class="xr-binds">${ACTIONS.filter((x) => localMovement || (x.a !== "crouch" && x.a !== "dive" && x.a !== "jump" && x.a !== "prone")).map((x) => `<div class="xr-bind"><span>${x.label}</span><button type="button" data-bind="${x.a}" class="${binding === x.a ? "wait" : ""}">${binding === x.a ? "Press a key…" : keyLabel(keyOf(x.a))}</button></div>`).join("")}</div>
         <button type="button" class="xr-ghost xr-reset" data-p="resetkeys">Reset to defaults</button>
       </details>
@@ -4943,6 +4943,33 @@ function injectStyles(): void {
 .xr-bind button { min-width: 58px; padding: 5px 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.07); color: #fff; font: 700 12px system-ui, sans-serif; cursor: pointer; }
 .xr-bind button.wait { background: #ffd27a; color: #2a1e00; border-color: transparent; }
 .xr-reset { width: 100%; margin-top: 10px; padding: 8px; border-radius: 10px; font: 700 12px system-ui, sans-serif; cursor: pointer; }
+/* the pause menu in glass (owner: "upgrade the pause menu to be glass"): the game shows through, blurred, behind a
+   frosted panel with a light edge and a sheen; its rows, toggles and keys are glass too */
+.xr-pause { background: radial-gradient(120% 90% at 50% 40%, rgba(10, 14, 22, .18), rgba(4, 6, 10, .5));
+  -webkit-backdrop-filter: blur(10px) saturate(1.1); backdrop-filter: blur(10px) saturate(1.1); }
+.xr-pbox { position: relative; width: min(380px, calc(100% - 32px)); padding: 24px 22px 20px; border-radius: 26px; overflow: auto;
+  background: linear-gradient(155deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .05) 45%, rgba(255, 255, 255, .03));
+  border: 1px solid rgba(255, 255, 255, .26);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 -1px 0 rgba(255, 255, 255, .06);
+  -webkit-backdrop-filter: blur(28px) saturate(1.6); backdrop-filter: blur(28px) saturate(1.6); animation: xr-glass-in .22s cubic-bezier(.2, .9, .3, 1); }
+.xr-pbox::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(115deg, rgba(255, 255, 255, .14), transparent 32%, transparent 70%, rgba(255, 255, 255, .05)); }
+@keyframes xr-glass-in { from { opacity: 0; transform: translateY(8px) scale(.97); } }
+.xr-pbox h2 { text-shadow: 0 2px 14px rgba(0, 0, 0, .35); }
+.xr-pnote { color: rgba(236, 244, 250, .72); }
+.xr-prow { background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .12); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1); }
+.xr-pbox .xr-gold { box-shadow: 0 8px 24px rgba(212, 168, 67, .35), inset 0 1px 0 rgba(255, 255, 255, .45); }
+.xr-pbox .xr-ghost { background: rgba(255, 255, 255, .1) !important; border: 1px solid rgba(255, 255, 255, .22) !important; color: #f4f8fb;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18); }
+.xr-pbox .xr-ghost:hover, .xr-prow button:hover, .xr-bind button:hover { background: rgba(255, 255, 255, .18) !important; }
+.xr-tog, .xr-pz button, .xr-bind button { background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .22); color: #f4f8fb;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .15); }
+.xr-tog.on { background: rgba(79, 209, 197, .85); color: #062420; border-color: rgba(255, 255, 255, .3); }
+.xr-pkeys { color: rgba(236, 244, 250, .7); } .xr-pkeys summary { color: #f4f8fb; }
+.xr-pkeys[open] { padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .1); }
+.xr-bind { color: #eaf2f8; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .xr-pbox { background: rgba(28, 36, 48, .94); } }
+@media (prefers-reduced-transparency: reduce) { .xr-pbox { background: rgba(28, 36, 48, .96); } }
 .xr-zoom { position: absolute; right: 14px; bottom: 120px; z-index: 12; display: flex; flex-direction: column; border-radius: 12px; overflow: hidden;
   background: rgba(20,26,36,.72); border: 1px solid rgba(255,255,255,.12); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 .xr-zoom button { width: 40px; height: 40px; border: 0; background: none; color: #e8f3f2; font: 700 22px/1 system-ui, sans-serif; cursor: pointer; }
