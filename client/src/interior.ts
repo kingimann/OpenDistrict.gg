@@ -487,7 +487,7 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
   if (!document.getElementById("in-wasd-css")) {
     const st = document.createElement("style"); st.id = "in-wasd-css";
     st.textContent = `.in-prompt, .in-keys { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; color: #f4f7fb;
-  background: rgba(24,30,40,.62); border: 1px solid rgba(255,255,255,.16); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-radius: 999px; }
+  background: linear-gradient(160deg, rgba(40,50,64,.82), rgba(18,24,33,.86)); border: 1px solid rgba(255,255,255,.16); border-radius: 999px; }   /* (no live blur over the moving room) */
 .in-prompt { bottom: calc(22px + env(safe-area-inset-bottom)); padding: 8px 18px; font: 700 14px system-ui, sans-serif; cursor: pointer; box-shadow: 0 12px 30px rgba(0,0,0,.35); }
 .in-prompt[hidden] { display: none; }
 .in-prompt kbd { display: inline-block; min-width: 18px; padding: 0 5px; margin-right: 6px; border-radius: 5px; background: #ffd27a; color: #17130a; font: 800 11px system-ui; text-align: center; }
@@ -1113,3 +1113,6 @@ export function bankRoom(name: string): Room {
     },
   };
 }
+// A font size that follows the zoom, rounded to half a pixel: a zoom back and forth reuses the sizes the canvas has
+// already laid glyphs out at, instead of a new size every frame of it (invisible at a quarter of a pixel).
+export const fpx = (v: number): number => Math.round(v * 2) / 2;

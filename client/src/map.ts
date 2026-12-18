@@ -9,6 +9,7 @@ import { TILE, boundsOf, inRing, latToY, lonToX, project, tileBox, xToLon, yToLa
 import { STREET_Z, Street, drawPerson, isVehicle, type Person, type TileInfo } from "./street.js";
 import { drawCluster, drawPlace } from "./places.js";
 import { isModeKind } from "./modeplaces.js";
+import { FrameCache } from "./framecache.js";
 import { RasterCache } from "./rastercache.js";
 import { PLAY_AREA, inPlay } from "./playarea.js";
 import { dir8, sideOfRow, pose, type Sprites } from "./kian.js";
@@ -184,6 +185,10 @@ export class GameMap {
   // a frame copies them and draws only what moves or is selected over them.
   private pinching = false;   // two fingers on the map
   private readonly raster = new RasterCache((ctx, rz, box) => this.drawStatic(ctx, rz, box), LAND);
+  // the layer under the character (framecache.ts), and a count bumped when what the overlays show changes (places, their
+  // kinds, raid zones and their counts)
+  private readonly under = new FrameCache();
+  private overlayVersion = 0;
   private looping = false;
   private started = false;
   private selected = 0;
@@ -1004,21 +1009,32 @@ export class GameMap {
     this.keepInPlay();
     this.dirty = false;
     const ctx = this.ctx;
-    const more = this.raster.draw(ctx, { cx: this.cx, cy: this.cy, zoom: this.zoom, width: this.width, height: this.height, dpr: this.dpr, now: performance.now(),
-      moving: this.pinching || this.anim !== null });
+    // Everything under the character and the journey is the same while the view and the data stay as they were (the
+    // character idling or walking with the map still): drawn once into a kept layer and copied (framecache.ts). Not
+    // while tiles load (their shimmer sweeps under the locked land's shade).
+    const loading = this.anyLoading();
+    const key = loading ? "" : `${this.cx},${this.cy},${this.zoom},${this.width},${this.height},${this.dpr},${this.raster.dataVersion},${this.overlayVersion},`
+      + `${this.selected},${this.buildingsVersion},${this.pinching},${this.anim !== null}`;
+    let more = false;
+    this.under.draw(ctx, key, this.width, this.height, this.dpr, (c) => {
+      more = this.raster.draw(c, { cx: this.cx, cy: this.cy, zoom: this.zoom, width: this.width, height: this.height, dpr: this.dpr, now: performance.now(),
+        moving: this.pinching || this.anim !== null });
+      c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      const sel = this.zoom >= BUILDINGS_FROM ? this.selectedRings() : null;
+      if (sel) {
+        c.beginPath();
+        this.ringPath(sel, c);
+        c.strokeStyle = "#ffffff";
+        c.lineWidth = 2.5;
+        c.stroke();
+      }
+      if (loading) this.drawLoading(c);
+      this.drawLocked(c);
+      this.drawRaidZones(c);
+      this.drawPlaces(c);
+      return !more;
+    });
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    const sel = this.zoom >= BUILDINGS_FROM ? this.selectedRings() : null;
-    if (sel) {
-      ctx.beginPath();
-      this.ringPath(sel);
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-    }
-    this.drawLoading();
-    this.drawLocked();
-    this.drawRaidZones();
-    this.drawPlaces();
     this.drawJourney();
     this.drawDistricts();
     for (const f of this.frameHooks) f();
@@ -1042,8 +1058,7 @@ export class GameMap {
   // Outside the open area (playarea.ts: Ontario) the map is greyed out, behind a glowing border; looking at a locked
   // place says so (owner: "make canada the only playable country and focus on ontario. lock everywhere else").
   private playPts: Float64Array | null = null;
-  private drawLocked(): void {
-    const ctx = this.ctx;
+  private drawLocked(ctx = this.ctx): void {
     if (!this.playPts) {
       const r = PLAY_AREA.ring, a = new Float64Array(r.length * 2);
       r.forEach(([lon, lat], i) => { a[i * 2] = lonToX(lon); a[i * 2 + 1] = latToY(lat); });
@@ -1363,11 +1378,13 @@ export class GameMap {
   private readonly placeListeners: Array<(p: MapPlace) => void> = [];
   setPlaces(list: Array<Omit<MapPlace, "x" | "y">>): void {
     this.places = list.map((p) => ({ ...p, x: lonToX(p.lon), y: latToY(p.lat) }));
+    this.overlayVersion++;
     this.dirty = true;
   }
   setPlaceKinds(colours: Map<string, string>, hidden: Set<string>): void {
     this.placeColour = colours;
     this.placeHidden = hidden;
+    this.overlayVersion++;
     this.dirty = true;
   }
   onPlace(f: (p: MapPlace) => void): void {
@@ -1378,25 +1395,27 @@ export class GameMap {
   private modePlaces: MapPlace[] = [];
   setModePlaces(list: Array<Omit<MapPlace, "x" | "y">>): void {
     this.modePlaces = list.map((p) => ({ ...p, x: lonToX(p.lon), y: latToY(p.lat) }));
+    this.overlayVersion++;   // (the kept layer, framecache.ts, draws again)
     this.dirty = true;
   }
   // Raid zones (raidzones.ts): neighbourhoods lit up on the map, a glowing outline and a name; tap one to raid it.
   private raidZones: RaidZone[] = [];
   private zoneCount = new Map<number, number>();   // players raiding each zone now (presence)
-  setZoneCounts(c: Map<number, number>): void { this.zoneCount = c; this.dirty = true; }
+  setZoneCounts(c: Map<number, number>): void { this.zoneCount = c; this.overlayVersion++; this.dirty = true; }
   private zoneDrawn: Array<{ x: number; y: number; r: number; zone: RaidZone }> = [];
   private readonly zoneListeners: Array<(z: RaidZone) => void> = [];
   setRaidZones(list: RaidZone[]): void {
     this.raidZones = list;
+    this.overlayVersion++;
     this.dirty = true;
   }
   onRaidZone(f: (z: RaidZone) => void): void {
     this.zoneListeners.push(f);
   }
-  private drawRaidZones(): void {
+  private drawRaidZones(ctx = this.ctx): void {
     this.zoneDrawn = [];
     if (this.zoom < 11 || this.raidZones.length === 0) return;
-    const ctx = this.ctx, pulse = 0.5;   // (still: no pulsing glow or moving dashes; owner: "make it so raids arent constantly moving")
+    const pulse = 0.5;   // (still: no pulsing glow or moving dashes; owner: "make it so raids arent constantly moving")
     for (const z of this.raidZones) {
       const cx = this.sx(lonToX(z.lon)), cy = this.sy(latToY(z.lat));
       const rpx = Math.abs(this.sx(lonToX(z.lon + z.radius / (111320 * Math.cos(z.lat * Math.PI / 180)))) - cx);
@@ -1436,11 +1455,11 @@ export class GameMap {
     }
     this.canvas.dataset.zones = JSON.stringify(this.zoneDrawn.map((d) => ({ id: d.zone.id, name: d.zone.name, x: Math.round(d.x), y: Math.round(d.y), r: Math.round(d.r) })));
   }
-  // The places on the map: the mode places, and every other kind close in.
-  private drawPlaces(): void {
+  // The places on the map: the mode places, and every other kind close in (into the kept layer, framecache.ts).
+  private drawPlaces(ctx = this.ctx): void {
     this.placeDrawn = [];
-    this.drawOtherPlaces();
-    this.drawModePlaces();
+    this.drawOtherPlaces(ctx);
+    this.drawModePlaces(ctx);
     // for the browser tests: one marker of each kind on screen, and the groups
     const ds = this.canvas.dataset;
     ds.places = JSON.stringify(this.placeDrawn.filter((d) => d.x > 40 && d.x < this.width - 40 && d.y > 90 && d.y < this.height - 120)
@@ -1449,7 +1468,7 @@ export class GameMap {
   // The three mode places stand out (they are where the game's big modes are): from zoom 11.5, when the whole city is
   // on screen, a bigger marker than any other place with a soft glow in its colour, and from mid zoom (12.5) its name
   // on a frosted chip under it. They are never gathered into a group and are drawn over the other places.
-  private drawModePlaces(): void {
+  private drawModePlaces(ctx = this.ctx): void {
     if (this.zoom < 11.5) { this.canvas.dataset.modes = "[]"; return; }
     const seen = new Set<number>(), list: MapPlace[] = [];
     for (const p of [...this.modePlaces, ...this.places]) {
@@ -1458,7 +1477,7 @@ export class GameMap {
       list.push(p);
     }
     if (!list.length) { this.canvas.dataset.modes = "[]"; return; }
-    const ctx = this.ctx, r = this.zoom >= 16 ? 19 : this.zoom >= 14 ? 17 : 15;
+    const r = this.zoom >= 16 ? 19 : this.zoom >= 14 ? 17 : 15;
     const drawn: Array<{ id: number; kind: string; name: string; x: number; y: number }> = [];
     for (const p of list) {
       const x = this.sx(p.x), y = this.sy(p.y);
@@ -1472,7 +1491,7 @@ export class GameMap {
       ctx.fillStyle = "rgba(13, 15, 18, 0.6)";
       ctx.fill();
       ctx.restore();
-      drawPlace(this.ctx, p.kind, colour, x, y, r, true);
+      drawPlace(ctx, p.kind, colour, x, y, r, true);
       if (this.zoom >= 12.5) {
         ctx.save();
         ctx.font = "800 13px Inter, 'Segoe UI', system-ui, sans-serif";
@@ -1496,9 +1515,8 @@ export class GameMap {
     this.canvas.dataset.modes = JSON.stringify(drawn);
   }
   // Every other place from zoom 14; close in, each its own marker; further out, ones that would overlap are left out.
-  private drawOtherPlaces(): void {
+  private drawOtherPlaces(ctx = this.ctx): void {
     if (this.zoom < 14 || this.places.length === 0) return;
-    const ctx = this.ctx;
     const shown = this.places.filter((p) => !this.placeHidden.has(p.kind) && !isModeKind(p.kind));
     const colour = (k: string): string => this.placeColour.get(k) ?? "#c9c2b0";
     const r = this.zoom >= 17 ? 12 : 10;
@@ -1541,10 +1559,13 @@ export class GameMap {
   }
 
   // A soft light sweeping over the tiles still loading (instead of a "loading" message); static with reduced motion.
-  private drawLoading(): void {
+  private anyLoading(): boolean {
+    for (const t of this.tiles.values()) if (t.state === "loading" && (t.layer === "buildings" || t.layer === "roads")) return true;
+    return false;
+  }
+  private drawLoading(ctx = this.ctx): void {
     const loading = [...this.tiles.values()].filter((t) => t.state === "loading" && (t.layer === "buildings" || t.layer === "roads"));
     if (loading.length === 0) return;
-    const ctx = this.ctx;
     const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     const now = performance.now();
     const seen = new Set<string>();

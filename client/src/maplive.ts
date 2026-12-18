@@ -151,6 +151,20 @@ export function emote(e: string): void {
   room.sendReliable("emote", { e });
 }
 
+// The map canvas's size, kept by a ResizeObserver rather than read every frame (a layout read in the frame forces a
+// layout after the names' HTML changed: a frame's worth of work when players move).
+let size: [number, number] | null = null, watched: Element | null = null;
+function mapSize(): [number, number] {
+  const canvas = document.getElementById("map");
+  if (!canvas) return [window.innerWidth, window.innerHeight];
+  if (canvas !== watched && typeof ResizeObserver === "function") {
+    watched = canvas;
+    size = [canvas.clientWidth, canvas.clientHeight];
+    new ResizeObserver(() => { if (watched === canvas) size = [canvas.clientWidth, canvas.clientHeight]; }).observe(canvas);
+  }
+  return size ?? [canvas.clientWidth, canvas.clientHeight];
+}
+
 let drawn = "";
 function draw(): void {
   requestAnimationFrame(draw);
@@ -158,8 +172,7 @@ function draw(): void {
   if (!layer || !hooks) return;
   const now = performance.now();
   if (!room) { if (drawn) { layer.innerHTML = ""; drawn = ""; } return; }
-  const v = hooks.view(), canvas = document.getElementById("map");
-  const w = canvas?.clientWidth ?? window.innerWidth, h = canvas?.clientHeight ?? window.innerHeight;
+  const v = hooks.view(), [w, h] = mapSize();
   const scale = TILE * 2 ** v.zoom, cx = lonToX(v.lon), cy = latToY(v.lat);
   const at = (lon: number, lat: number): [number, number] => [(lonToX(lon) - cx) * scale + w / 2, (latToY(lat) - cy) * scale + h / 2];
   const party = hooks.partyIds(), marks: string[] = [];

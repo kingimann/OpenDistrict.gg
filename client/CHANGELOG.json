@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.29",
+    "date": "2026-12-18",
+    "title": "Smoother frame rate",
+    "notes": [
+      "Zooming in and out in zombie mode, raids and the street walk no longer stutters. Cars and props used to be redrawn at the new size in a way that froze the game for a moment; that work now happens in the background.",
+      "Turning your character for the first time no longer causes a small hitch. Your character is prepared for every direction while the game is idle.",
+      "The casino floor runs much faster. The lamps and the roulette wheel were the slowest things to draw and are now drawn from ready-made copies.",
+      "The city map does less work while your character stands or walks and the map stays still.",
+      "The small panels over the city map, the street walk and raids (cash, vitals, hotbar, buttons) now use solid frosted glass instead of a live blur, which was slow to redraw every frame. Menus you open still blur the game behind them.",
+      "The game art is the same, just as sharp, and animations are as smooth as before."
+    ]
+  },
+  {
     "version": "1.28",
     "date": "2026-12-18",
     "title": "No more ☰ button",

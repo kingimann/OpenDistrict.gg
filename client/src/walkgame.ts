@@ -8,7 +8,7 @@ import { cast, footLight, pool } from "./sceneDepth.js";
 // walks with WASD or the arrows (Shift runs; a drag on a touch screen), as in the other modes, and uses what comes up with E: coins,
 // dropped cash, a lost wallet to hand in, a tourist who needs directions, a dog to pet (the server checks each and
 // pays it: POST /api/travel/claim), and dodges puddles and road works. (Umbrellas wait for their own art.)
-import { P, setView, box, poly, shade, disc, cyl, leaves, line, ft, fy, fx, spritesFor, type Thing } from "./interior.js";
+import { P, setView, box, poly, shade, disc, cyl, leaves, line, ft, fy, fx, spritesFor, fpx, type Thing } from "./interior.js";
 import { dir8, sideOfRow, pose, npcSprites, type KianLook, type Sprites } from "./kian.js";
 import { drawWalker, houseLook, myWardrobeLook, loadWardrobe } from "./npclooks.js";
 import * as Art from "./streetart.js";
@@ -717,7 +717,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
         // the shop's name over the door
         const [nx, ny] = sx(b.x + b.w / 2, YW - 0.01, 1.32);
         ctx.save(); ctx.translate(nx, ny); ctx.transform(1, 0.5, 0, 1, 0, 0);
-        ctx.font = `700 ${Math.max(8, TH * 0.28)}px Georgia, serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.font = `700 ${fpx(Math.max(8, TH * 0.28))}px Georgia, serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
         if (night || dusk) { ctx.restore(); Art.neon(A(performance.now()), b.x + b.w / 2, YW - 0.01, b.shop, b.awning); }
         else { ctx.fillStyle = "#2a2420"; ctx.fillText(b.shop, 0, 0); ctx.restore(); }
       } else {
@@ -802,7 +802,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       cyl(ctx, p.x + 1.5, p.y + 0.1, 0.03, 0, 2, "#3a4048");
       const [bx, by] = sx(p.x + 1.5, p.y + 0.1, 2.05);
       ctx.fillStyle = "#2f7fd0"; ctx.beginPath(); ctx.arc(bx, by, TW * 0.1, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#fff"; ctx.font = `700 ${Math.max(7, TH * 0.24)}px system-ui`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("BUS", bx, by);
+      ctx.fillStyle = "#fff"; ctx.font = `700 ${fpx(Math.max(7, TH * 0.24))}px system-ui`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("BUS", bx, by);
     } else if (p.kind === "signpost") {
       cyl(ctx, p.x, p.y, 0.03, 0, 1.9, "#3a3d42");
       const [bx, by] = sx(p.x, p.y, 1.9);
@@ -894,7 +894,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
         disc(ctx, e.x + 0.45, e.y + 0.2, 0.01, 0.16, "#3a2a1c");
         const [gx, gy] = sx(e.x + 0.2, e.y + 0.1, 0.9);
         ctx.fillStyle = "#b8742a"; ctx.beginPath(); ctx.ellipse(gx, gy, TW * 0.09, TH * 0.16, 0.5, 0, Math.PI * 2); ctx.fill();
-        if (Math.hypot(e.x - me.x, e.y - me.y) < 3) { ctx.fillStyle = "#f2ead8"; ctx.font = `${Math.max(12, TH * 0.5)}px serif`; ctx.fillText(now % 1000 < 500 ? "♪" : "♫", ex + TW * 0.3, ey - ZH * 2 - (now % 1000) / 60); }
+        if (Math.hypot(e.x - me.x, e.y - me.y) < 3) { ctx.fillStyle = "#f2ead8"; ctx.font = `${fpx(Math.max(12, TH * 0.5))}px serif`; ctx.fillText(now % 1000 < 500 ? "♪" : "♫", ex + TW * 0.3, ey - ZH * 2 - (now % 1000) / 60); }
       }
     } else if (e.kind === "dog") {
       // a dog waiting by the wall with its lead tied to a post, wagging
@@ -993,7 +993,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     scaled(VK, () => Art.vehicle(A(now), x / VK, y / VK - 0.475, dir, kind as Art.VehicleKind, col, moving), 1.5 / (1.32 * VK));
   }
   function bubble(x: number, y: number, t: string): void {
-    ctx.font = `700 ${Math.max(12, TH * 0.42)}px system-ui, sans-serif`;
+    ctx.font = `700 ${fpx(Math.max(12, TH * 0.42))}px system-ui, sans-serif`;
     const w2 = ctx.measureText(t).width + 14, h2 = Math.max(20, TH * 0.62);
     ctx.fillStyle = "rgba(14,16,20,.88)"; ctx.beginPath(); ctx.roundRect(x - w2 / 2, y - h2, w2, h2, h2 / 2); ctx.fill();
     ctx.strokeStyle = "#c9a84a"; ctx.lineWidth = 1; ctx.stroke();
@@ -1441,7 +1441,9 @@ function injectStyles(): void {
 #walkgame .wg-toast.bad { border-color: #ef8a7a; color: #f6c4ba; }
 /* glass, as zombie mode's HUD */
 #walkgame .wg-clock, #walkgame .wg-keys, #walkgame .wg-touchkeys, #walkgame .wg-panel, #walkgame .wg-zoom, #walkgame .wg-prompt {
-  background: rgba(24, 30, 40, 0.55); border: 1px solid rgba(255, 255, 255, 0.16); -webkit-backdrop-filter: blur(18px) saturate(1.35); backdrop-filter: blur(18px) saturate(1.35);
+  /* (no live blur: the street moves every frame, and a backdrop blur is redone each frame over it; frosted-looking
+     solid glass instead, as zombie mode's HUD and the casino's vitals) */
+  background: linear-gradient(160deg, rgba(40, 50, 64, .82), rgba(18, 24, 33, .86)); border: 1px solid rgba(255, 255, 255, 0.16);
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12); }
 #walkgame .wg-clock { border-radius: 999px; }
 @media (hover: none) and (pointer: coarse) {

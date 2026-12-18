@@ -3,7 +3,7 @@ import { pool, wallShade } from "./sceneDepth.js";
 // (interior.ts: P): vehicles with shaped bodies (bonnet, windscreen, boot), wheels, lights and doors; dogs, cats and
 // pigeons that move; trees of three kinds; lamp posts by neighbourhood with their light; street-name plates, stop
 // and one-way signs; traffic lights. No pictures: everything is drawn here.
-import { P, poly, shade, line, disc, cyl, leaves } from "./interior.js";
+import { P, poly, shade, line, disc, cyl, leaves, fpx } from "./interior.js";
 import type { Sprites } from "./kian.js";
 
 export interface Art { ctx: CanvasRenderingContext2D; TW: number; TH: number; ZH: number; night: boolean; dusk: boolean; now: number }
@@ -117,7 +117,7 @@ export function vehicle(a: Art, x: number, y: number, dir: number, kind: Vehicle
     poly(c, [P(dx, y1, base + 0.05), P(dx + 0.35, y1, base + 0.05), P(dx + 0.35, y1, 1.2), P(dx, y1, 1.2)]); c.fillStyle = shade(glass, -0.2); c.fill();
     poly(c, [P(x0, y1, 0.5), P(x1, y1, 0.5), P(x1, y1, 0.6), P(x0, y1, 0.6)]); c.fillStyle = "#f2ede0"; c.fill();
     const [sx0, sy0] = P(x1, y0 + 0.42, 1.32);
-    if (dir > 0) { c.fillStyle = "#1a1a1a"; c.fillRect(sx0 - 9, sy0 - 5, 18, 9); c.fillStyle = "#ffb43a"; c.font = `700 ${Math.max(7, a.TH * 0.22)}px monospace`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("42", sx0, sy0); }
+    if (dir > 0) { c.fillStyle = "#1a1a1a"; c.fillRect(sx0 - 9, sy0 - 5, 18, 9); c.fillStyle = "#ffb43a"; c.font = `700 ${fpx(Math.max(7, a.TH * 0.22))}px monospace`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("42", sx0, sy0); }
   } else if (kind === "van") {
     const cab = dir > 0 ? [x1 - 0.55, x1] : [x0, x0 + 0.55];
     const box = dir > 0 ? [x0, x1 - 0.55] : [x0 + 0.55, x1];
@@ -143,7 +143,7 @@ export function vehicle(a: Art, x: number, y: number, dir: number, kind: Vehicle
     if (kind === "taxi") {
       prism(a, x - 0.18, x + 0.18, y0 + 0.3, y0 + 0.55, 0.86, 1.0, 0, 0, 0, { top: "#fff7d0", px: "#f2e6a0", py: "#fff3b8" });
       const [tx, ty] = P(x, y0 + 0.55, 0.93);
-      c.fillStyle = "#2a2420"; c.font = `800 ${Math.max(6, a.TH * 0.18)}px system-ui`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("TAXI", tx, ty);
+      c.fillStyle = "#2a2420"; c.font = `800 ${fpx(Math.max(6, a.TH * 0.18))}px system-ui`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("TAXI", tx, ty);
       // a checker stripe along the side
       for (let k = 0; k < 8; k++) {
         const sx0 = x0 + 0.2 + k * (len - 0.4) / 8;
@@ -368,7 +368,7 @@ export function nameSign(a: Art, x: number, y: number, name: string): void {
   poly(c, [p0, p1, p2, p3]); c.fillStyle = "#1f5f3a"; c.fill(); c.strokeStyle = "#e8efe8"; c.lineWidth = 1.2; c.stroke();
   const [nx, ny] = P(x, y, 1.9);
   c.save(); c.translate(nx, ny); c.transform(1, 0.5, 0, 1, 0, 0);
-  c.fillStyle = "#fff"; c.font = `700 ${Math.max(7, a.TH * 0.24)}px system-ui, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle";
+  c.fillStyle = "#fff"; c.font = `700 ${fpx(Math.max(7, a.TH * 0.24))}px system-ui, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle";
   c.fillText(name, 0, 0); c.restore();
 }
 export function stopSign(a: Art, x: number, y: number): void {
@@ -378,7 +378,7 @@ export function stopSign(a: Art, x: number, y: number): void {
   c.fillStyle = "#c0392b"; c.beginPath();
   for (let k = 0; k < 8; k++) { const t = Math.PI / 8 + k * Math.PI / 4; c.lineTo(sx + Math.cos(t) * r, sy + Math.sin(t) * r); }
   c.closePath(); c.fill(); c.strokeStyle = "#fff"; c.lineWidth = 1.2; c.stroke();
-  c.fillStyle = "#fff"; c.font = `800 ${Math.max(6, r * 0.55)}px system-ui`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("STOP", sx, sy);
+  c.fillStyle = "#fff"; c.font = `800 ${fpx(Math.max(6, r * 0.55))}px system-ui`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("STOP", sx, sy);
 }
 export function oneWay(a: Art, x: number, y: number, dir: number): void {
   const c = a.ctx;
@@ -410,7 +410,7 @@ export function neon(a: Art, x: number, y: number, text: string, col: string): v
   const c = a.ctx;
   const [nx, ny] = P(x, y, 1.32);
   c.save(); c.translate(nx, ny); c.transform(1, 0.5, 0, 1, 0, 0);
-  c.font = `700 ${Math.max(8, a.TH * 0.28)}px Georgia, serif`; c.textAlign = "center"; c.textBaseline = "middle";
+  c.font = `700 ${fpx(Math.max(8, a.TH * 0.28))}px Georgia, serif`; c.textAlign = "center"; c.textBaseline = "middle";
   c.shadowColor = col; c.shadowBlur = 10; c.fillStyle = shade(col, 0.6); c.fillText(text, 0, 0);
   c.shadowBlur = 0; c.restore();
 }
