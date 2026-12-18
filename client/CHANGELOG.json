@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.72",
+    "date": "2026-12-18",
+    "title": "The casino plays like the other modes",
+    "notes": [
+      "The casino opens close on your character, with the camera following you, as in zombie mode and extraction. Press Z for the whole floor.",
+      "Zoom in and out freely with the mouse wheel, the + and - keys, the zoom buttons or a two-finger pinch.",
+      "No more click or tap to walk: move with WASD or the arrow keys (drag on a phone). A tap still opens the elevator, or sits you down at a table you are standing beside.",
+      "The casino's guests, dealers, cashier and bartender are now the same characters as you, at your size. Walk up to a guest or the bartender and press E to talk."
+    ]
+  },
+  {
     "version": "0.71",
     "date": "2026-12-18",
     "title": "The casino in 3D",

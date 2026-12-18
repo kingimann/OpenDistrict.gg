@@ -300,7 +300,16 @@ async function main(): Promise<void> {
   void pollTables(); window.setInterval(() => { if (mode === "floor" && !document.hidden) void pollTables(); }, 3000);
   const floor: Floor = mountFloor({
     name: meP?.username ?? "Player", room: floorRoom,
-    heroReady: () => { const who = looksOf(null); return !!mine && !!who && (who.o.length ? !!outfitOf(who.o, who.lk.body ?? 0, (who.lk as { skin?: number }).skin ?? 0) || !!spritesOf(who.lk) : !!spritesOf(who.lk)); },
+    // the house's people, drawn with the game's own characters (the man or the woman, by who they are in the pack)
+    paintNpc: (g, skin, x, y, dir, moving, phase, h) => {
+      const body = ["gold", "violet", "lady", "dealer"].includes(skin) ? 1 : 0;
+      const sp = spritesOf({ ...cleanLook({}), body } as KianLook);
+      if (!sp) return false;
+      const { img, w } = pose(sp, moving, dir, sideOfRow(dir, 0), phase * 8, performance.now() / 1000 + x * 0.01, h);
+      g.drawImage(img, x - w / 2, y - h, w, h);
+      return true;
+    },
+    heroReady: () => { const who = looksOf(null); return !!spritesOf({ ...cleanLook({}), body: 0 } as KianLook) && !!spritesOf({ ...cleanLook({}), body: 1 } as KianLook) && !!mine && !!who && (who.o.length ? !!outfitOf(who.o, who.lk.body ?? 0, (who.lk as { skin?: number }).skin ?? 0) || !!spritesOf(who.lk) : !!spritesOf(who.lk)); },
     inventory: () => { if (inv.shown()) inv.close(); else void inv.open(); },
     busy: () => inv.shown(),
     table: (t: TableDef) => { if (t.kind === "roulette") void roulette(t.id); else void table(t.id); },
