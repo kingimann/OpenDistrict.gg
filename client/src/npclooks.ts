@@ -237,7 +237,21 @@ export function rollPiece(): { id: string; slot: string; name: string; rarity: n
   return { id: best.p.id, slot: best.p.slot, name: best.p.name, rarity: best.r };
 }
 // A piece's picture, as markup for an inventory cell ("" until the catalogue is in, or for an unknown piece).
+// the owner's inventory icon pack (client/art/outfit8/inventory): one transparent 192 px picture per piece, hair with a
+// second picture for the woman; loaded once, and the thumbnail sheet below stands in until it is
+let iconMap: Record<string, { file: string; female?: string }> | null = null, iconLoad: Promise<void> | null = null;
+export function loadPieceIcons(): Promise<void> {
+  return iconLoad ??= fetch(new URL("art/outfit8/inventory/manifest.json", document.baseURI).href)
+    .then((r) => r.json()).then((m: { items: Record<string, { file: string; female?: string }> }) => { iconMap = m.items; })
+    .catch(() => { iconLoad = null; });
+}
 export function pieceArt(id: string, body = 0): string {
+  if (!iconMap) void loadPieceIcons();
+  const ic = iconMap?.[id];
+  if (ic) {
+    const f = body && ic.female ? ic.female : ic.file;
+    return `<img class="it-img wd-icon" src="${new URL("art/outfit8/inventory/" + f, document.baseURI).href}" alt="" draggable="false" loading="lazy">`;
+  }
   const i = catalog?.get(id);
   if (i === undefined) return "";
   const rows = Math.ceil(pieces.length / 8);

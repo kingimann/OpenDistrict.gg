@@ -1,6 +1,6 @@
 [
   {
-    "version": "1.01",
+    "version": "1.02",
     "date": "2026-12-18",
     "title": "Smoother, steadier multiplayer",
     "notes": [
@@ -12,6 +12,14 @@
       "Casino: other players walk to their stool, turn and sit down, and get up again, instead of popping into the seat.",
       "Casino: you now sit on the same seat on the floor as at the table, for you and for everyone watching.",
       "Casino: when someone gets up, a different person no longer appears in their seat for a moment."
+    ]
+  },
+  {
+    "version": "1.01",
+    "date": "2026-12-18",
+    "title": "New inventory icons for clothes",
+    "notes": [
+      "Every clothing piece, all 1,168 of them, now has its own sharp icon in the inventory, on the hotbar and on the ground, showing that exact item and colour. Hair has a separate icon for each body."
     ]
   },
   {
