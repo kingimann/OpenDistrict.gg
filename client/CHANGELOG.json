@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.17",
+    "date": "2026-12-18",
+    "title": "Sitting at the casino tables, for real",
+    "notes": [
+      "Taking a seat at blackjack or roulette now plays a proper sit-down: you turn, lower yourself onto the stool and settle, in whatever outfit you wear.",
+      "The table view opens once you have sat down, not halfway through, and shows you seated and breathing in a new velvet chair.",
+      "At the table your character reacts: placing a bet, tapping the felt for a hit, waving off a stand, a small cheer on a win and a slump on a loss.",
+      "Getting up plays the rise before you step away, and other players see you sit, react and get up too."
+    ]
+  },
+  {
     "version": "1.16",
     "date": "2026-12-18",
     "title": "A clearer inventory",

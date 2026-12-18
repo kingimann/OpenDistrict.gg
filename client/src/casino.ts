@@ -868,6 +868,8 @@ async function main(): Promise<void> {
         const a = await Api.post<TAnswer>("/api/empire/bjtable", { action, ...extra });
         if (!alive) return;
         if (action === "bet") bet = 0;
+        // (your figure at the table: a hit taps the felt, a stand waves it off; the casino motion pack, casinoRoom.ts)
+        if (action === "hit" || action === "double" || action === "stand") root.dispatchEvent(new CustomEvent("od-play", { detail: { action: action === "stand" ? "stand" : "hit", value: me() } }));
         await apply(a, false);
       } catch (e) { f.msg(e instanceof Error ? e.message : String(e), "bad"); window.setTimeout(() => f.msg("", ""), 2200); }
       finally { busy = false; drawBar(); }
