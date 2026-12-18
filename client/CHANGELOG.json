@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.01",
+    "date": "2026-12-18",
+    "title": "New inventory icons for clothes",
+    "notes": [
+      "Every clothing piece, all 1,168 of them, now has its own sharp icon in the inventory, on the hotbar and on the ground, showing that exact item and colour. Hair has a separate icon for each body."
+    ]
+  },
+  {
     "version": "1.00",
     "date": "2026-12-18",
     "title": "Everyone on the new animated characters, and clothes that dress you",
