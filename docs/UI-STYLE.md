@@ -1,62 +1,78 @@
-# UI v2, "Grand Hall": style note
+# UI v2, "Night Shift": style note
 
-A preview theme (`client/ui-theme.css`) drawn from the game's own art, not from a UI kit. To turn it on, open the game
-with `?ui=v2`. To turn it off, use `?ui=v1`. The choice is kept on the device (localStorage `openwar.ui`). While it is
-on, `<html data-ui="v2">` is set, and every rule in the theme is scoped to that attribute.
+A preview theme (`client/ui-theme.css`). It keeps the game's current colours and gives them new shapes taken from the
+game's own art. To turn it on, open the game with `?ui=v2`. To turn it off, use `?ui=v1`. The choice is kept on the
+device (localStorage `openwar.ui`). While it is on, `<html data-ui="v2">` is set, and every rule in the theme is
+scoped to that attribute.
 
-Status: the title screen and the city HUD are done, as a checkpoint for the owner to approve. The other screens come
-after that.
+The owner chose "new style, in blue": the shapes, type and details of the first draft, in the game's current navy and
+teal (not burgundy and brass).
+
+Done: the title screen, the city HUD (top bar, vitals, hotbar, Locate and map buttons, chat button, the phone tab
+bar), sign-in, the property card, the game menu with the inventory, the settings panel, toasts, the confirm dialog,
+and the open chat.
 
 ## Where it comes from
-- **The Grand Casino** (`client/art/casino/floor/hall`, `table.webp`): an Art Deco hall with burgundy carpet panels,
-  mahogany counters, brass trim and sunburst fans, panels framed with double lines, a diamond lattice in the carpet,
-  and green felt.
-- **The characters** (`client/art/outfit8`): chibi proportions, soft rounded forms, warm skin, gentle top-lit shading.
-- **The map** (`client/src/map.ts`): dark blue-grey land (`#1c2025`), warm yellow main roads (`#e2a33c`), teal water.
-  The burgundy and brass sit on it the way the casino's carpet sits on its dark marble (`#1c212b`).
+- **Colours:** the current UI (`client/style.css`, the "Glass" tokens): dark navy panels (rgba(24, 30, 40)), the teal
+  accent `#4fd1c5`, cool light text, and gold for the DISTRICT word. The map's dark land (`#1c2025`) and teal water
+  sit well with them.
+- **Shapes:** the Grand Casino (`client/art/casino`). Its carpet panels are framed with double lines and carry a
+  diamond lattice. Its counter and sign carry a sunburst fan.
+- **Feel:** the chibi characters (`client/art/outfit8`): soft, rounded and toy-like. Buttons are chunky and press
+  down, corners are soft, and the map buttons are round medallions.
 
-## Palette (sampled from the art with PIL)
-| Token | Value | Source |
+## Palette
+| Token | Value | Use |
 | --- | --- | --- |
-| wine 900 to 500 | `#1c0e11` `#261216` `#34181d` `#4a2027` `#6a2832` | burgundy carpet `#722933`, runner `#832733`, darkened so panels stay quiet over the map |
-| mahogany | `#53200f` | bar counter wood (hotbar tray) |
-| brass / hi / lo / deep | `#eaa93a` `#fbd27a` `#b07624` `#6b4214` | CASINO sign and trim (`#efa522` to `#fbbc5a`) |
-| felt / felt-hi | `#2f8a63` `#8ad8a8` | blackjack felt `#25825f` (good news, income) |
-| well | `#132327` | teal carpet panels `#1b343a` (sunken slots) |
-| lacquer | `#b8312f` | red sofa `#750a10`, lifted (danger, alerts) |
-| ivory / taupe / dust | `#f7e9cd` `#c9ae8c` `#8f7864` | warm lamp light on cream (text, secondary, faint) |
-
-The look has no teal accent and no cold greys. Every neutral colour is warm.
+| navy 900 to 500 | `#0f141b` `#151c26` `#1d2734` `#263344` `#2f4256` | panels (solid, no blur), secondary buttons |
+| accent / hi / lo / deep | `#4fd1c5` `#8ff0e6` `#2fa89d` `#17635c` | main buttons (Play, Save, OK), the picked slot, active tabs, frame lines, labels |
+| ice / mist / slate | `#f2f6fa` `#b5c0cc` `#8592a0` | text, secondary text, faint text |
+| logo gold | `#e2b54f` | the DISTRICT word and the guest badge only (as in the current UI) |
+| green | `#2f8a63` / `#8ad8a8` | money in, good news |
+| red | `#b8312f` / `#ff9483` | danger, sign out, problems |
+| wells | `#0c131a` to `#18242f` | the sunken slots of the hotbar and the inventory |
 
 ## Type
-- **Limelight** (SIL OFL, 23 KB, `client/fonts`): the wordmark only. It is a 1920s Deco display face that matches the
-  CASINO sign.
+- **Limelight** (SIL OFL, 23 KB, `client/fonts`): the wordmark only. It is an Art Deco display face that matches the
+  casino sign.
 - **Josefin Sans** (SIL OFL, 28 KB, variable 400 to 700): headings, labels, buttons and numbers. It is a geometric
-  vintage sans like the INSURANCE lettering on the table. Labels use spaced capitals.
-- **Body text:** the system UI face, rounded where the device has one (`ui-rounded` on Apple devices). It is readable
-  at small sizes on every phone.
+  1920s sans like the lettering on the casino tables. Labels use spaced capitals.
+- **Body text:** the system UI face, rounded where the device has one (`ui-rounded` on Apple devices).
 
 ## Shapes, borders, shadows
-- **Panels:** solid wine with a faint brass diamond lattice (the carpet), never blurred glass. A brass hairline
-  borders each panel, with a second inset hairline 3 to 4 px inside it, like the carpet's double-line frames. The
-  corners are softly rounded (12 to 20 px), like the chibi forms.
-- **Buttons:** chunky, with a solid "lip" shadow under them that they press down into. The main action is a brass
-  bar with dark mahogany text. Secondary buttons are wine, with a brass hairline. There are no pills.
-- **Round map buttons** (Locate, the map key, home, chat): brass medallions with a ring inset, like the brass rail
-  posts and chip edges.
-- **The hotbar:** a mahogany tray with dark teal "felt wells" sunk into it. The picked slot has a lit brass ring.
-- **Shadows:** deep and warm-black, with a 2 to 4 px solid drop under raised things, so they read as objects in the
-  game world.
+- **Panels:** solid navy with a very faint teal diamond lattice. A teal hairline borders each panel, with a second
+  inset hairline 3 to 4 px inside it, like the casino's double-line frames. Corners are soft (12 to 20 px).
+  There is no glass blur, which also saves frame rate over the moving map.
+- **Buttons:** chunky, with a solid lip under them that they press down into. The main action is teal with dark text.
+  Secondary buttons are navy, with a teal hairline. There are no pills.
+- **Round map buttons** (Locate, the map key, home, chat): medallions with an inset teal ring.
+- **The hotbar:** a navy tray with dark wells sunk into it. The picked slot has a lit teal ring. On a phone it is two
+  trays (the slots, and the hands above them).
+- **Inventory items:** light cards, like playing cards, in dark wells. A thin colour bar along the bottom of each card
+  shows its rarity.
+- **Close buttons:** a dark round coin with a drawn cross.
+- **Toasts:** a framed plaque with a round coin icon (teal for information, green for good news, red for problems).
+  On a big screen they sit centred above the hotbar. On a phone they run along the top, under the level, clear of the
+  vitals and the chat button.
+- **Shadows:** deep, with a 2 to 4 px solid drop under raised things.
 
 ## Icons
-Line icons drawn on a 24 px grid at a 2 px stroke with round caps, in brass or ivory. They follow the game's existing
-SVG symbol set. Emoji used as icons (such as the chat button) are replaced with drawn SVGs. The emoji stay in the
-markup with class `ui1e` and show only in the old look, so the two looks can be compared.
+Line icons drawn on a 24 px grid at a 2 px stroke with round caps, in teal or light ice. They follow the game's
+existing SVG symbol set. Emoji used as icons are replaced with drawn SVGs: the chat button, and the chat's settings,
+close, emoji and send buttons. The emoji stay in the markup with class `ui1e` and show only in the old look, so the
+two looks can be compared. The chat's emoji picker and quick emotes are content, so they stay as emoji.
 
 ## Motion
 The game's existing motion stays: short ease-outs, and buttons that drop 2 to 3 px when pressed. A soft glow on the
 picked slot and the active tab is the only shimmer. `prefers-reduced-motion` is respected.
 
 ## Ornament
-A small Deco sunburst fan, an inline SVG taken from the casino's counter and sign, crowns the title card. A brass
-diamond marks the active tab. Ornament is kept to those two places.
+A small Deco sunburst fan, from the casino's counter and sign, crowns the title card, the sign-in and the confirm
+dialog. A small diamond marks the active section and tab.
+
+## Not covered yet
+- The place card, the person card and the map key.
+- The daily rewards and the other empire screens. They pick up the tokens, but nobody has reviewed them.
+- The raid and zombie HUDs (`client/src/extract/game.ts`).
+- The casino scenes.
+- The deploy: `.github/workflows/pages.yml` and `tools/package.sh` do not copy `ui-theme.css` and `client/fonts` yet.
