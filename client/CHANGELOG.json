@@ -1,6 +1,6 @@
 [
   {
-    "version": "0.88",
+    "version": "0.91",
     "date": "2026-12-18",
     "title": "Everyone is the updated 3D character",
     "notes": [
@@ -9,6 +9,37 @@
       "The Style panel no longer has the wardrobe's preview looks.",
       "The person card, the hover tip and the police stop now show the 3D character instead of the old drawn figure.",
       "The old flat item pictures are gone. Every item uses its 3D icon."
+    ]
+  },
+  {
+    "version": "0.90",
+    "date": "2026-12-18",
+    "title": "Quieter casino tables",
+    "notes": [
+      "At blackjack and roulette tables, no house NPCs walk or stand in the background any more. Only the dealer, you and real players on the same floor appear."
+    ]
+  },
+  {
+    "version": "0.89",
+    "date": "2026-12-18",
+    "title": "A real dealer at the casino tables",
+    "notes": [
+      "The dealer at blackjack and roulette is now the game's own 3D character instead of a figure with drawn-on arms. She is the same at every table.",
+      "The dealer moves with the game: she reaches out for every card she deals, pushes your winnings across, sweeps in losing chips and takes the house's half when you surrender. At roulette she launches the ball and pays out or collects after the spin.",
+      "Everyone seated at a table, you included, is the same 3D character you walk around in, one person per chair. You reach forward when you bet, put your hands up when you surrender, cheer a win and hang your head at a loss.",
+      "The old flat casino figures are gone from the floor and the tables."
+    ]
+  },
+  {
+    "version": "0.88",
+    "date": "2026-12-18",
+    "title": "Jump",
+    "notes": [
+      "Press J to jump, from standing, walking or sprinting. You keep moving the way you were going, can face or aim another way, and land straight back into your stride.",
+      "Jump has its own key in the controls menu, so you can move it to any key you like. If you had already given J to something else, the jump takes a free key instead; check the controls menu.",
+      "On touch screens, Jump sits with Crouch, Prone and Dive.",
+      "A jump is only a jump: it does not clear obstacles, dodge hits or let you attack, shoot, reload or use items in the air. You cannot jump while crouched, prone, diving, reloading or busy, and getting hit ends it.",
+      "Other players in your room see you jump."
     ]
   },
   {

@@ -2,11 +2,12 @@ import type { Floor, TableWorld } from "./casinoFloor.js";
 import { paintInterior } from "./casinoInterior.js";
 import { paintChair } from "./casinoChairs.js";
 import { pool } from "./sceneDepth.js";
+import { paintCast, castPortrait, spritesOf as castSprites, actEnd, type Act, type Who } from "./casinoCast.js";
 
 type Pen=CanvasRenderingContext2D;
 type XY=[number,number];
 type Seat={name:string;seat:number;you:boolean};
-type Participant=Seat & {sat:number;leaving:boolean;reach:number};
+type Participant=Seat & {sat:number;leaving:boolean;reach:number;act?:Act|null};
 type Geometry={x:number;y:number;u:number;v:number;sin:number;cos:number;dist:number};
 const surfaces=new WeakMap<HTMLElement,Geometry>();
 const clamp=(n:number,a=0,b=1)=>Math.max(a,Math.min(n,b));
@@ -77,27 +78,15 @@ function plinth(g:Pen,r:Geometry,rl:boolean){
     path(f,f>.027?.018:0);g.fillStyle=ink;g.fill();
   }
 }
-function dealer(g:Pen,a:TableWorld["art"],r:Geometry,t:number,arm:number,pass:number,front:boolean,s0?:TableWorld){
+// The dealer behind the table: the game's 3D character (casinoCast.ts), facing the players, in the motion the table
+// cues (dealing, paying, sweeping, the ball's launch), else standing. Drawn once, on the back layer, so the felt and the
+// rail stand in front of her. (Owner, 2026-12-18: no drawn arms, the same dealer at blackjack and roulette.)
+function dealer(g:Pen,r:Geometry,t:number,act:Act|null){
+  const sp=castSprites({npc:"dealer"});
+  if(!sp)return;
   const [x,y]=at(r,.5,.095),s=r.u/735;
   g.save();g.translate(x,y);g.scale(s,s);
-  if(!front){
-    const im=a.dealer;
-    if(!s0?.npc?.(g,"dealer",0,74+Math.sin(t*2)*1.2,0,false,t*.3,206)&&im)g.drawImage(im,0,0,136,208,-78,-146+Math.sin(t*2)*1.2,156,238);
-  }else{
-    g.lineCap="round";
-    for(const side of [-1,1]){
-      const reach=side===1?arm:pass;
-      const fx=side*(31+reach*44),fy=3+reach*19;
-      const elbow=side*(37+reach*13);
-      const line=(col:string,w:number,dy:number)=>{
-        g.beginPath();g.moveTo(side*19,-39+dy);g.quadraticCurveTo(elbow,-25+dy,elbow,-10+dy);
-        g.quadraticCurveTo(elbow,fy+dy,fx,fy+dy);g.strokeStyle=col;g.lineWidth=w;g.stroke();
-      };
-      line("#10071e55",17,3);line("#c3aa8c",15,0);line("#fff5df",12,-1);
-      disc(g,fx,fy+2,7.5,6.5,"#ad6333");disc(g,fx,fy,7,6,"#f0b577");
-      disc(g,fx+side*2,fy-2,4,2,"#ffdaa1");
-    }
-  }
+  paintCast(g,sp,0,0,74,206,t,act);
   g.restore();
 }
 function patrons(g:Pen,s:TableWorld,key:string,w:number,h:number,time:number){
@@ -106,21 +95,13 @@ function patrons(g:Pen,s:TableWorld,key:string,w:number,h:number,time:number){
     if(x<-80||x>w+80)return;
     const k=height/175;
     pool(g,x+height*.12,y+1,height*.38,height*.075,"10,2,18",.85);
-    const img=a[skin],f=walk?4+(Math.floor(phase*8)%8):Math.floor(phase*4)%4;
-    // (a player: their own character; the house's people: the game's characters in wardrobe outfits; the pack's
-    // figure only while neither can be drawn yet)
-    if(!(id?s.person(g,id,x,y,dir,walk,phase,height):s.npc?.(g,skin,x,y,dir,walk,phase,height))&&img)g.drawImage(img,f*136,dir*208,136,208,x-68*k,y-192*k,136*k,208*k);
+    // (a player: their own character; the house's people: the game's 3D characters; nothing while neither is loaded)
+    if(id)s.person(g,id,x,y,dir,walk,phase,height);else s.npc?.(g,skin,x,y,dir,walk,phase,height);
     if(name)label(g,x,y+10,name,"#ffdf9d",clamp(height*.092,9,13));
   }
   const height=Math.min(h*.18,w*.137);
-  for(const [i,skin] of ["lady","silver","gold"].entries()){
-    const v=(time/(i===1?18:15)+[.24,.20,.73][i]!)%1,sign=i===1?-1:1;
-    const x=w*(.5+(v-.5)*1.23*sign);
-    person(skin,x,h*(.285+.026*i),height*(.79+i*.05),sign>0?2:6,true,time*(1.46+i*.07));
-  }
-  // Unnamed house patrons occupy the side aisles. Labeled passers-by below
-  // are same-floor room peers, positioned from the actual network poses.
-  for(const d of [-1,1])person(d<0?"violet":"ruby",w*.5+d*Math.min(w*.395,h*.72),h*.456,height*1.12,d<0?1:7,false,time*.37+1+d);
+  // (no house NPCs walking or standing behind the table, owner: "remove the npc in the background"; only real players on
+  // the same floor, from their network poses, appear here)
   const [tx,ty]=s.anchor;
   let n=0;
   for(const peer of s.people){
@@ -222,7 +203,8 @@ export function openRoom(root:HTMLElement,floor:Floor,key:string,join?:()=>void)
   const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
   let raf=0,begin=0,last=0,w=0,h=0,dpr=0,zoom=0,tableZoom=0,desired=0,depart=0,off=false;
   let finish:(()=>void)|undefined;
-  let dealerCue=-20,payCue=-20,seatNo:number|null=null;
+  let dealerAct:Act|null=null,seatNo:number|null=null;
+  const figures=new Map<string,HTMLCanvasElement>();
   const people=new Map<number,Participant>();
   const updateBtn=()=>{closer.textContent=desired?"Table view":rl?"Betting layout":"Cards up close";closer.setAttribute("aria-pressed",String(!!desired));};
   closer.onclick=()=>{desired=1-desired;updateBtn();};updateBtn();
@@ -245,11 +227,32 @@ export function openRoom(root:HTMLElement,floor:Floor,key:string,join?:()=>void)
     const m=(e as CustomEvent).detail;
     if(e.type==="od-seats"){roster(m.seats,m.own);return;}
     if(m.action==="zoom"){zoom=m.value;return;}
-    if(m.action==="bet"||m.action==="surrender"){
-      const guest=people.get(rl?3:m.value);if(guest)guest.reach=last;
+    if(reduce)return;
+    const guest=people.get(rl?3:m.value);
+    // (blackjack: timed to the chip clip of art/casino/anim/motion.json that plays at the same moment, 30 frames a
+    // second: the dealer's reach starts on frame 2 of a win, 11 of a loss, 42 of a surrender, and lasts 35 frames)
+    const reach=(clip:string,frame:number):Act=>({clip,start:last+frame/30,span:35/30});
+    if(m.action==="bet"&&guest){guest.reach=last;guest.act={clip:"pushlight",start:last,span:.8};}
+    if(m.action==="surrender"){
+      if(guest){guest.reach=last;guest.act={clip:"surrender",start:last+2/30,span:34/30,hold:1.25,back:.45};}
+      dealerAct=reach("pushheavy",42);
     }
-    if(m.action==="deal")dealerCue=last;
-    if(m.action==="launch"||m.action==="pay")payCue=last;
+    if(m.action==="deal"&&!(dealerAct?.clip==="pushlight"&&last<actEnd(dealerAct)))dealerAct={clip:"pushlight",start:last,span:.62};
+    // (roulette: the ball leaves her hand 0.7 s after the cue, on the push's fifth frame)
+    if(m.action==="launch")dealerAct={clip:"pushlight",start:last,span:1.3};
+    if(m.action==="pay"){
+      if(rl){
+        // (the cue comes as the camera leaves the wheel: she moves once the table is back in view, a second later)
+        dealerAct={clip:m.value?"pushmedium":"pushheavy",start:last+1,span:1.17};
+        if(m.value&&guest)guest.act={clip:"victory",start:last+1.2,span:.9,hold:.9,back:.5};
+      }else{
+        if(m.result==="win")dealerAct=reach("pushmedium",2);
+        else if(m.result==="loss")dealerAct=reach("pushheavy",11);
+        else if(m.result==="part")dealerAct=reach("pushheavy",42);
+        if(guest&&(m.result==="win"||m.result==="loss"))
+          guest.act={clip:m.result==="win"?"victory":"defeat",start:last+.15,span:.9,hold:.9,back:.5};
+      }
+    }
   };
   root.addEventListener("od-play",listen);root.addEventListener("od-seats",listen);
   let node:HTMLElement|null=null;
@@ -292,10 +295,7 @@ export function openRoom(root:HTMLElement,floor:Floor,key:string,join?:()=>void)
         lastTransform=mark;
       }
     }
-    const arm=reduce?0:Math.sin(Math.PI*clamp((t-dealerCue)/.37));
-    const pass=reduce?0:Math.sin(Math.PI*clamp((t-payCue)/.87));
-    dealer(g,a,r,time,arm,pass,false,s);plinth(g,r,rl);
-    dealer(p,a,r,time,arm,pass,true);
+    dealer(g,r,t,dealerAct);plinth(g,r,rl);
     const points:Array<[number,number,number]>=rl?[[.996,.53,-1],[.818,.957,-.28],[.617,.957,-.12],[.416,.957,0],[.207,.957,.28],[.004,.53,1]]:
        [[.961,.525,-1],[.795,.862,-.54],[.5,.954,0],[.205,.862,.54],[.039,.525,1]];
     for(let i=0;i<count;i++){
@@ -314,7 +314,20 @@ export function openRoom(root:HTMLElement,floor:Floor,key:string,join?:()=>void)
       const who=people.get(i);
       const row=side?(face>0?2:6):Math.abs(face)>.24?(face>0?3:5):4;
       const id=who?.you?null:s.people.find(n=>n.name===who?.name&&n.table===key)?.id;
-      const portrait=id===undefined?(who?s.npcPortrait("guest:"+who.name,row):undefined):s.portrait(id,row);
+      // One figure a seat, the game's 3D character: you and the players in the room in their own look, a seated guest
+      // who is not in the room as one of the house's people. Found clothes are the wardrobe's drawing (no clips).
+      let portrait:HTMLCanvasElement|undefined;
+      if(who){
+        const look=id===undefined?null:s.lookOf?.(id);
+        const cast:Who|null=id===undefined?{npc:"guest:"+who.name}:look?{id,...look}:null;
+        const sp=cast?castSprites(cast):null;
+        if(sp){
+          const k=who.name+":"+(who.you?1:0);
+          let cv=figures.get(k);
+          if(!cv){cv=document.createElement("canvas");figures.set(k,cv);}
+          portrait=castPortrait(cv,sp,row,t,who.act);
+        }else if(id!==undefined)portrait=s.portrait(id,row);
+      }
       const sit=who?smooth(who.sat):1;
       const reach=who&&!reduce?Math.sin(Math.PI*clamp((t-who.reach)/.53)):0;
       p.save();p.translate(x,y);

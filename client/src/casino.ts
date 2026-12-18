@@ -367,6 +367,8 @@ async function main(): Promise<void> {
     },
     occupancy: (t) => occ.get(t.key) ?? null,
     paint: paintPerson, playerReady,
+    // a player's look, for the 3D figures at the tables (casinoCast.ts)
+    lookOf: (id) => { const w = looksOf(id); return w ? { lk: w.lk, dressed: false } : null; },
     wheel: () => void prizeWheel(), map: toMap,
   });
   // a room opens over the floor (which waits, hidden), and closes back onto it
