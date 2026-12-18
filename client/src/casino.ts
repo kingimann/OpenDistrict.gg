@@ -25,6 +25,7 @@ import { pose, sideOfRow, cleanLook, type KianLook, type NpcBody, type Sprites }
 import { setupInventory } from "./inventory.js";
 import { loadWardrobe, loadCatalog, wornPieces, lookOf, drawWalker, houseLook, wardrobe, myPieces, onMyPieces, setMyBody, setMyPieces } from "./npclooks.js";
 import { Room, loadRoomConfig, roomsAvailable, guestId } from "./room.js";
+import { chatServerUrl, leaveChannel, mountChat } from "./chat.js";   // (chat at a shared table: chat.ts)
 
 type Result = "blackjack" | "win" | "push" | "lose" | "bust" | "surrender" | null;
 interface Hand { cards: string[]; bet: number; doubled: boolean; done: boolean; split: boolean; aces: boolean; result: Result; payout: number; total: number; soft: boolean }
@@ -185,12 +186,17 @@ function resultLine(stake: number, payout: number, results: Result[], insured: b
   return [line, net > 0 ? "good" : net < 0 ? "bad" : "even"];
 }
 
+let chatUrl: string | null = null;
+const sitChat = (ch: string): void => { if (Api.signedIn()) mountChat({ place: "casino", primary: { ch, label: "Table" }, server: chatUrl ?? chatServerUrl({}), enterKey: false }); };
 async function main(): Promise<void> {
   if (await reloadIfStale()) return;
   try {
     const r = await fetch("config.json");
-    if (r.ok) { const cfg = await r.json() as { api?: string; rpc?: { url: string; key: string }; supabase?: { url: string; key: string } }; if (cfg.api) Api.setBase(cfg.api); if (cfg.supabase) Api.setSupabase(cfg.supabase.url, cfg.supabase.key); if (cfg.rpc) Api.setRpc(cfg.rpc); }
+    if (r.ok) { const cfg = await r.json() as { api?: string; gameserver?: string; rpc?: { url: string; key: string }; supabase?: { url: string; key: string } }; if (cfg.api) Api.setBase(cfg.api); if (cfg.supabase) Api.setSupabase(cfg.supabase.url, cfg.supabase.key); if (cfg.rpc) Api.setRpc(cfg.rpc); chatUrl = chatServerUrl(cfg); }
   } catch { /* the same site */ }
+  // chat (chat.ts): Party, Global and DMs on the floor, and the table's own channel while you sit at one (Enter is the
+  // casino's: the chat opens with its button here)
+  if (Api.signedIn()) mountChat({ place: "casino", server: chatUrl ?? chatServerUrl({}), enterKey: false });
   styles();
   const root = document.getElementById("casino")!;
   const loading = document.getElementById("cs-loading");
@@ -216,6 +222,7 @@ async function main(): Promise<void> {
   async function leaveRoom(){
     if(closing||mode==="floor")return;
     closing=true;visit++;
+    leaveChannel();
     root.inert=true;
     if(mode==="table"&&!observing)void Api.post("/api/empire/bjtable",{action:"leave"}).catch(()=>{});
     // (your own seat is free now: off the floor's roster at once, never a stand-in on the stool you leave)
@@ -720,7 +727,7 @@ async function main(): Promise<void> {
     let stop: (() => void) | null = null, gone = false;
     leave = () => { gone = true; stop?.(); root.classList.remove("rl"); };
     const s = await mountRoulette(root, (n) => { const el = document.getElementById("cs-cash"); if (el) el.textContent = money(n); },
-      tableId ? { id: tableId,watch, onSeat: (n) => {if(!gone){observing=n===null;floor.seat(n);}} } : undefined);
+      tableId ? { id: tableId,watch, onSeat: (n) => {if(!gone){observing=n===null;floor.seat(n);if(n!==null)sitChat(`table:rl:${tableId}`);}} } : undefined);
     if (gone) s(); else stop = s;
   }
 
@@ -757,7 +764,7 @@ async function main(): Promise<void> {
     }
     if(serial!==visit)return;
     observing=st.seat===null;
-    if(!observing)void Api.post("/api/empire/rltable",{action:"leave"}).catch(()=>{});
+    if(!observing){void Api.post("/api/empire/rltable",{action:"leave"}).catch(()=>{});sitChat(`table:bj:${id}`);}
     floor.locate("bj:" + id); floor.seat(st.seat);
     history.replaceState(null, "", `#table=${id}`);
     frame("BLACKJACK", st.table.name.toUpperCase(), true);
