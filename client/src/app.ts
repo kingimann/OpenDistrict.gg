@@ -151,6 +151,8 @@ let recoveryToken = "";      // a password-reset link brought the player here: t
 // ---- toasts
 
 const icon = (name: string): string => `<svg class="i"><use href="#i-${name}"/></svg>`;
+// an emoji in the old look (ui-theme.css off, ?ui=v1), our drawn icon in the new one (docs/UI-STYLE.md)
+const emo = (emoji: string, name: string): string => `<span class="ui1e">${emoji}</span><svg class="i ui2i"><use href="#i-${name}"/></svg>`;
 
 // A message at the bottom of the screen: `tone` true or "bad" for a problem, "good" for a success.
 const toastShown = new Map<string, number>();
@@ -1537,14 +1539,14 @@ function talkActs(): void {
       + (wantedNow > 0 ? b("surrender", "Turn yourself in", "ghost crime") : "");
   } else if (p.kind === "gang") {
     html += b("talk", "Talk") + b("compliment", "Show respect") + b("ask_police", "Seen any police?") + b("insult", "Insult") + b("recruit", "Recruit")
-      + b("pickpocket", me.guest ? "🔒 Pickpocket" : "Pickpocket", "ghost crime") + b("mug", me.guest ? "🔒 Mug" : "Mug", "ghost crime")
-      + b("threaten", me.guest ? "🔒 Threaten" : "Threaten", "ghost crime");
+      + b("pickpocket", me.guest ? emo("🔒", "lock") + " Pickpocket" : "Pickpocket", "ghost crime") + b("mug", me.guest ? emo("🔒", "lock") + " Mug" : "Mug", "ghost crime")
+      + b("threaten", me.guest ? emo("🔒", "lock") + " Threaten" : "Threaten", "ghost crime");
   } else {
     html += b("talk", "Talk") + b("directions", "Directions") + b("give", "Give money") + b("compliment", "Compliment")
       + b("number", "Ask for their number") + b("trade", "Trade") + b("ask_police", "Seen any police?")
       + b("insult", "Insult") + b("hire", "Ask for work") + b("recruit", "Recruit")
-      + b("pickpocket", me.guest ? "🔒 Pickpocket" : "Pickpocket", "ghost crime") + b("mug", me.guest ? "🔒 Mug" : "Mug", "ghost crime")
-      + b("threaten", me.guest ? "🔒 Threaten" : "Threaten", "ghost crime");
+      + b("pickpocket", me.guest ? emo("🔒", "lock") + " Pickpocket" : "Pickpocket", "ghost crime") + b("mug", me.guest ? emo("🔒", "lock") + " Mug" : "Mug", "ghost crime")
+      + b("threaten", me.guest ? emo("🔒", "lock") + " Threaten" : "Threaten", "ghost crime");
   }
   html += b("follow", "Follow") + b("ignore", "Ignore");
   $("talk-acts").innerHTML = html;
@@ -1878,7 +1880,7 @@ function showHeat(s: StreetStatus): void {
   } else {
     const tick = (): void => {
       const left = r ? (Date.parse(r.dueAt) - Date.now()) / 1000 : 0;
-      chip.textContent = chasing ? "🚨 The police are after you: get out of sight" : left > 0 ? `📞 ${r!.reason} · police in ${Math.ceil(left)} s`
+      chip.innerHTML = chasing ? `${emo("🚨", "siren")} The police are after you: get out of sight` : left > 0 ? `${emo("📞", "phone")} ${esc(r!.reason)} · police in ${Math.ceil(left)} s`
         : searching ? "Police are searching the area" : "Police on the way";
       chip.classList.toggle("chase", chasing);
     };
@@ -2906,7 +2908,7 @@ function zoneActs(): void {
   $("pc-line").textContent = inside ? "You're in it. Streets, alleys and buildings to search; police on patrol. Get out with what you find."
     : `${d !== null ? distanceText(Math.max(0, d - z.radius)) + " to its edge. " : ""}Walk into the zone to raid it.`;
   const inParty = partyIds().size > 1, n = zoneWatch.get(z.id), count = n?.connected ? n.members.size : null;
-  $("pc-hours").textContent += count === null ? "" : ` · 👥 ${count} raiding now`;
+  if (count !== null) $("pc-hours").insertAdjacentHTML("beforeend", ` · ${emo("👥", "users")} ${count} raiding now`);
   $("pc-acts").innerHTML = inside ? `<button type="button" class="gold" data-zone="solo">Raid solo</button><button type="button" class="${inParty ? "gold" : "ghost"}" data-zone="party" ${inParty ? "" : "disabled title=\"Join or make a party first\""}>Raid with party</button>`
     : `<button type="button" class="gold" data-zone="walk">Walk there</button>`;
 }

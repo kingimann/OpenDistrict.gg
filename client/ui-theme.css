@@ -383,6 +383,95 @@ html[data-ui="v2"] body .inv-tip-card header b { font-family: var(--label); font
 html[data-ui="v2"] body .ghost-thing { background: linear-gradient(180deg, #f3f7fb, #d6e0ea) !important; border: 1px solid var(--accent); border-radius: 10px; }
 html[data-ui="v2"] body .inv-menu > button:hover { background: rgba(79, 209, 197, 0.12); }
 
+/* ---- the place card, the person card, the map key, the street chips -------------------------------------------- */
+html[data-ui="v2"] body #placecard, html[data-ui="v2"] body #talk { padding: 14px 16px 16px; }
+html[data-ui="v2"] body #placecard .talk-head, html[data-ui="v2"] body #talk .talk-head { gap: 12px; }
+html[data-ui="v2"] body #pc-icon { display: grid; place-items: center; width: 52px; height: 52px; flex: none; border-radius: 50%; background: var(--medal); border: 2px solid var(--accent);
+  box-shadow: inset 0 0 0 2px var(--navy-900), inset 0 0 0 3px var(--frame-soft), 0 3px 0 var(--accent-deep); }
+html[data-ui="v2"] body #pc-icon svg { max-width: 34px; max-height: 34px; }
+html[data-ui="v2"] body #pc-name, html[data-ui="v2"] body #talk-name, html[data-ui="v2"] body #stop-who { font-family: var(--label); font-weight: 700; font-size: 20px; letter-spacing: 0.01em; display: block; line-height: 1.15; }
+html[data-ui="v2"] body #placecard .talk-main small { margin: 2px 0 0; display: inline-block; font-family: var(--label); font-weight: 700; text-transform: uppercase; letter-spacing: 0.14em; font-size: 11px; color: var(--accent); }
+html[data-ui="v2"] body #pc-hours { color: var(--mist); font-size: 12.5px; }
+html[data-ui="v2"] body #pc-hours.open { color: var(--felt-hi); }
+html[data-ui="v2"] body #pc-hours .ui2i, html[data-ui="v2"] body #report .ui2i, html[data-ui="v2"] body #talk-acts .ui2i { width: 15px; height: 15px; vertical-align: -3px; }
+html[data-ui="v2"] body #pc-line, html[data-ui="v2"] body #talk-line, html[data-ui="v2"] body #stop-line { color: var(--ice); line-height: 1.45; }
+html[data-ui="v2"] body #placecard .acts, html[data-ui="v2"] body #talk .acts { gap: 8px; }
+html[data-ui="v2"] body #placecard .acts button, html[data-ui="v2"] body #talk .acts button, html[data-ui="v2"] body #stop .acts button { padding: 10px 6px 9px; font-size: 12.5px; }
+html[data-ui="v2"] body #talk small { margin-top: 4px; background: rgba(0, 0, 0, 0.32); border: 1px solid var(--frame-soft); color: var(--mist); border-radius: 6px; font-family: var(--label); font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.1em; font-size: 10.5px; padding: 2px 7px 1px; }
+html[data-ui="v2"] body #talk-rel { color: var(--mist); }
+html[data-ui="v2"] body #talk .acts .crime, html[data-ui="v2"] body #stop .acts .crime { border-color: rgba(255, 148, 131, 0.45); color: var(--lacquer-hi); }
+html[data-ui="v2"] body #talk .acts .crime:hover:not(:disabled) { border-color: var(--lacquer-hi); }
+html[data-ui="v2"] body #talk .figbox, html[data-ui="v2"] body #stop .figbox { border-radius: 50%; background: var(--medal); border: 2px solid var(--accent); box-shadow: inset 0 0 0 2px var(--navy-900), 0 3px 0 var(--accent-deep); overflow: hidden; }
+html[data-ui="v2"] body .pdot { border-color: var(--navy-900); box-shadow: 0 0 0 2px var(--frame-soft); }
+html[data-ui="v2"] body #talk-info { background: rgba(0, 0, 0, 0.24); border: 1px solid var(--frame-soft); border-radius: 12px; }
+html[data-ui="v2"] body #stop { border-color: rgba(255, 148, 131, 0.6) !important; }
+html[data-ui="v2"] body #ptip { background: var(--navy-800) !important; border: 1px solid var(--frame-soft) !important; border-radius: 10px; color: var(--ice); -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+html[data-ui="v2"] body #placelegend { padding: 14px; }
+html[data-ui="v2"] body #placelegend .lg-head b { font-family: var(--label); font-weight: 700; font-size: 18px; letter-spacing: 0.01em; }
+html[data-ui="v2"] body #placelegend .lg-sub { font-family: var(--label); font-weight: 700; color: var(--accent); letter-spacing: 0.18em; text-transform: uppercase; font-size: 11px; display: flex; align-items: center; gap: 10px; margin: 4px 0 6px; }
+html[data-ui="v2"] body #placelegend .lg-sub::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--frame), transparent); }
+html[data-ui="v2"] body #legend { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding: 10px 12px; background: rgba(0, 0, 0, 0.24); border: 1px solid var(--frame-soft); border-radius: 12px; color: var(--mist); font-size: 12px; }
+html[data-ui="v2"] body #legend .sw { width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; }
+html[data-ui="v2"] body #placelegend li { border-top-color: var(--line-soft); padding: 7px 2px; }
+html[data-ui="v2"] body #placelegend li small { color: var(--slate); }
+html[data-ui="v2"] body #placelegend li button { border-radius: 8px; }
+html[data-ui="v2"] body #placelegend .lg-note { color: var(--slate); }
+
+html[data-ui="v2"] body #wanted, html[data-ui="v2"] body #notoriety, html[data-ui="v2"] body #report, html[data-ui="v2"] body #errand, html[data-ui="v2"] body #startpick, html[data-ui="v2"] body #zoom-hint { background: var(--panel-bg) !important; border: 1px solid var(--frame) !important; border-radius: 12px !important;
+  box-shadow: var(--panel-frame), 0 6px 16px rgba(0, 0, 0, 0.4) !important; color: var(--ice); -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html[data-ui="v2"] body #report.chase { border-color: var(--lacquer-hi) !important; color: #ffd6cf; }
+html[data-ui="v2"] body #wanted { color: var(--logo-gold); letter-spacing: 0.1em; }
+html[data-ui="v2"] body #travelbar { gap: 12px; }
+html[data-ui="v2"] body #travelbar > svg.i { color: var(--accent); }
+html[data-ui="v2"] body #travelbar b { font-family: var(--label); font-weight: 700; letter-spacing: 0.02em; }
+html[data-ui="v2"] body #citycard b { font-family: var(--deco); font-weight: 400; color: var(--ice); letter-spacing: 0.06em; }
+html[data-ui="v2"] body #citycard small { font-family: var(--label); font-weight: 700; color: var(--accent); letter-spacing: 0.18em; }
+html[data-ui="v2"] body #update { border-radius: 12px; }
+
+html[data-ui="v2"] body:has(#gm:not([hidden])) #vitals { display: none !important; }   /* (the vitals step aside for the whole game menu, not only the inventory) */
+
+/* ---- the game menu's other screens (empire.ts, training.ts, social): the same panels, labels and bars ----------- */
+html[data-ui="v2"] body .em-body h4, html[data-ui="v2"] body #training h4, html[data-ui="v2"] body .so-body h4 { font-family: var(--label); font-weight: 700; color: var(--accent); letter-spacing: 0.18em; font-size: 11.5px; }
+html[data-ui="v2"] body .em-body h4::after { background: linear-gradient(90deg, var(--frame), transparent); }
+html[data-ui="v2"] body .em-card, html[data-ui="v2"] body .em-rows > li, html[data-ui="v2"] body .em-grid div, html[data-ui="v2"] body .em-ladder li, html[data-ui="v2"] body .so-detail, html[data-ui="v2"] body .so-hero {
+  background: rgba(0, 0, 0, 0.24) !important; border: 1px solid var(--frame-soft) !important; border-radius: 14px; }
+html[data-ui="v2"] body .em-rows > li:hover { border-color: var(--frame) !important; }
+html[data-ui="v2"] body .em-rows > li.muted { background: none !important; border-style: dashed !important; }
+html[data-ui="v2"] body .em-rows li > div:first-child > b:first-child, html[data-ui="v2"] body .em-ladder li > b { font-family: var(--label); font-weight: 700; letter-spacing: 0.01em; }
+html[data-ui="v2"] body .em-grid small, html[data-ui="v2"] body .em-ladder li > small { font-family: var(--label); font-weight: 700; color: var(--accent); letter-spacing: 0.16em; }
+html[data-ui="v2"] body .em-grid b { font-family: var(--label); font-weight: 700; font-size: 20px; color: var(--ice); }
+html[data-ui="v2"] body .em-tag, html[data-ui="v2"] body .em-gave span { border-radius: 6px; background: rgba(0, 0, 0, 0.32); border: 1px solid var(--line-soft); }
+html[data-ui="v2"] body .em-gave span:first-child { color: var(--felt-hi); }
+html[data-ui="v2"] body .em-bar, html[data-ui="v2"] body .so-bar { background: rgba(0, 0, 0, 0.45); height: 8px; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5); }
+html[data-ui="v2"] body .em-bar i, html[data-ui="v2"] body .so-bar i { background: linear-gradient(90deg, var(--accent-lo), var(--accent-hi)); }
+html[data-ui="v2"] body .em-busy { background: linear-gradient(135deg, rgba(79, 209, 197, 0.14), rgba(79, 209, 197, 0.03)) !important; border-color: var(--frame) !important; }
+html[data-ui="v2"] body .em-rank { background: var(--lattice), linear-gradient(180deg, #22303f, #18212c) !important; border: 1px solid var(--frame) !important;
+  box-shadow: inset 0 0 0 3px #18212c, inset 0 0 0 4px var(--frame-soft); }
+html[data-ui="v2"] body .em-rank b, html[data-ui="v2"] body .em-streak-text b, html[data-ui="v2"] body .em-spin-moved h3 { font-family: var(--label); font-weight: 700; color: var(--ice); letter-spacing: 0.01em; }
+html[data-ui="v2"] body .em-streak { background: var(--lattice), linear-gradient(180deg, #22303f, #18212c); border: 1px solid var(--frame); border-radius: 16px;
+  box-shadow: inset 0 0 0 3px #18212c, inset 0 0 0 4px var(--frame-soft); }
+html[data-ui="v2"] body .em-flame { background: radial-gradient(circle at 40% 30%, #fbe08c, var(--logo-gold) 55%, #a87a22); color: #3a2706; border: 2px solid #fbe08c;
+  box-shadow: 0 0 0 3px var(--navy-900), 0 0 0 4px var(--frame-soft), 0 4px 0 #6b4a12; }
+html[data-ui="v2"] body .em-flame b { font-family: var(--label); font-weight: 700; }
+html[data-ui="v2"] body .em-flame small { font-family: var(--label); font-weight: 700; color: #5a3d0a !important; }
+html[data-ui="v2"] body .em-next { border-radius: 10px; background: rgba(0, 0, 0, 0.32); border-color: var(--frame-soft); }
+html[data-ui="v2"] body .em-ladder li.today { border-color: var(--accent) !important; background: linear-gradient(180deg, rgba(79, 209, 197, 0.16), rgba(0, 0, 0, 0.2)) !important;
+  box-shadow: 0 0 0 3px rgba(79, 209, 197, 0.16), 0 8px 20px rgba(0, 0, 0, 0.35); }
+html[data-ui="v2"] body .em-ladder li.today > small { color: var(--accent-hi); }
+html[data-ui="v2"] body .em-ladder li i { background: var(--felt); box-shadow: 0 2px 0 #123d2a; }
+html[data-ui="v2"] body .em-spin-moved { background: var(--lattice), rgba(0, 0, 0, 0.24) !important; }
+html[data-ui="v2"] body .em-form input, html[data-ui="v2"] body .em-form select, html[data-ui="v2"] body .inv-split input[type=number] { background: rgba(0, 0, 0, 0.38) !important; border: 1px solid var(--frame-soft) !important; border-radius: 10px; color: var(--ice);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.4); }
+html[data-ui="v2"] body .em-form input:focus, html[data-ui="v2"] body .em-form select:focus { border-color: var(--accent) !important; }
+html[data-ui="v2"] body .em-list li { border-bottom-color: var(--line-soft); }
+html[data-ui="v2"] body .em-big { border-radius: 10px; }
+html[data-ui="v2"] body .em-loading i { border-top-color: var(--accent); }
+html[data-ui="v2"] body .so-hero > b, html[data-ui="v2"] body .so-empty b { font-family: var(--label); font-weight: 700; }
+html[data-ui="v2"] body .so-bonus { border-color: var(--frame-soft); border-radius: 12px; }
+html[data-ui="v2"] body #training .tr-head h2, html[data-ui="v2"] body #training h2 { font-family: var(--label); font-weight: 700; }
+
 /* ---- the chat, open ----------------------------------------------------------------------------------------------- */
 html[data-ui="v2"] body #odchat { --odc-glass: #151c26; --odc-line: rgba(79, 209, 197, 0.4); --odc-accent: var(--accent); --odc-text: var(--ice); --odc-muted: var(--mist); font-family: var(--body); }
 html[data-ui="v2"] body #odchat .odc-panel, html[data-ui="v2"] body #odchat .odc-menu, html[data-ui="v2"] body #odchat .odc-emoji { -webkit-backdrop-filter: none; backdrop-filter: none; }
