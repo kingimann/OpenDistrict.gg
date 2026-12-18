@@ -8,6 +8,7 @@ import { getBlock, getPublic, post } from "./api.js";
 import { TILE, boundsOf, inRing, latToY, lonToX, project, tileBox, xToLon, yToLat, type Bounds } from "./geo.js";
 import { STREET_Z, Street, drawPerson, isVehicle, type Person, type TileInfo } from "./street.js";
 import { drawCluster, drawPlace } from "./places.js";
+import { isModeKind } from "./modeplaces.js";
 import { RasterCache } from "./rastercache.js";
 import { PLAY_AREA, inPlay } from "./playarea.js";
 import { dir8, sideOfRow, pose, type Sprites } from "./kian.js";
@@ -1372,6 +1373,13 @@ export class GameMap {
   onPlace(f: (p: MapPlace) => void): void {
     this.placeListeners.push(f);
   }
+  // The game's main destinations (migration 111, modeplaces.ts: the Grand Casino, the Quarantine Zone, The Yard), all
+  // of the city's at once (from GET /api/places/city/world), so they show however far the map looks from them.
+  private modePlaces: MapPlace[] = [];
+  setModePlaces(list: Array<Omit<MapPlace, "x" | "y">>): void {
+    this.modePlaces = list.map((p) => ({ ...p, x: lonToX(p.lon), y: latToY(p.lat) }));
+    this.dirty = true;
+  }
   // Raid zones (raidzones.ts): neighbourhoods lit up on the map, a glowing outline and a name; tap one to raid it.
   private raidZones: RaidZone[] = [];
   private zoneCount = new Map<number, number>();   // players raiding each zone now (presence)
@@ -1428,12 +1436,70 @@ export class GameMap {
     }
     this.canvas.dataset.zones = JSON.stringify(this.zoneDrawn.map((d) => ({ id: d.zone.id, name: d.zone.name, x: Math.round(d.x), y: Math.round(d.y), r: Math.round(d.r) })));
   }
-  // Places from zoom 14; close in, each its own marker; further out, ones that would overlap gather into a group.
+  // The places on the map: the mode places, and every other kind close in.
   private drawPlaces(): void {
     this.placeDrawn = [];
+    this.drawOtherPlaces();
+    this.drawModePlaces();
+    // for the browser tests: one marker of each kind on screen, and the groups
+    const ds = this.canvas.dataset;
+    ds.places = JSON.stringify(this.placeDrawn.filter((d) => d.x > 40 && d.x < this.width - 40 && d.y > 90 && d.y < this.height - 120)
+      .slice(0, 40).map((d) => ({ id: d.place.id, kind: d.group ? "group" : d.place.kind, x: Math.round(d.x), y: Math.round(d.y) })));
+  }
+  // The three mode places stand out (they are where the game's big modes are): from zoom 11.5, when the whole city is
+  // on screen, a bigger marker than any other place with a soft glow in its colour, and from mid zoom (12.5) its name
+  // on a frosted chip under it. They are never gathered into a group and are drawn over the other places.
+  private drawModePlaces(): void {
+    if (this.zoom < 11.5) { this.canvas.dataset.modes = "[]"; return; }
+    const seen = new Set<number>(), list: MapPlace[] = [];
+    for (const p of [...this.modePlaces, ...this.places]) {
+      if (!isModeKind(p.kind) || seen.has(p.id) || this.placeHidden.has(p.kind)) continue;
+      seen.add(p.id);
+      list.push(p);
+    }
+    if (!list.length) { this.canvas.dataset.modes = "[]"; return; }
+    const ctx = this.ctx, r = this.zoom >= 16 ? 19 : this.zoom >= 14 ? 17 : 15;
+    const drawn: Array<{ id: number; kind: string; name: string; x: number; y: number }> = [];
+    for (const p of list) {
+      const x = this.sx(p.x), y = this.sy(p.y);
+      if (x < -120 || y < -60 || x > this.width + 120 || y > this.height + 60) continue;
+      const colour = this.placeColour.get(p.kind) ?? "#e2b54f";
+      ctx.save();
+      ctx.shadowColor = colour;
+      ctx.shadowBlur = 18;
+      ctx.beginPath();
+      ctx.arc(x, y, r + 4, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(13, 15, 18, 0.6)";
+      ctx.fill();
+      ctx.restore();
+      drawPlace(this.ctx, p.kind, colour, x, y, r, true);
+      if (this.zoom >= 12.5) {
+        ctx.save();
+        ctx.font = "800 13px Inter, 'Segoe UI', system-ui, sans-serif";
+        const w = ctx.measureText(p.name).width + 22, top = y + r + 7;
+        ctx.fillStyle = "rgba(20, 26, 36, 0.82)";
+        ctx.strokeStyle = colour;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(x - w / 2, top, w, 24, 12);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(p.name, x, top + 12.5);
+        ctx.restore();
+      }
+      this.placeDrawn.push({ x, y, r: r + 4, place: p, group: false });
+      drawn.push({ id: p.id, kind: p.kind, name: p.name, x: Math.round(x), y: Math.round(y) });
+    }
+    this.canvas.dataset.modes = JSON.stringify(drawn);
+  }
+  // Every other place from zoom 14; close in, each its own marker; further out, ones that would overlap are left out.
+  private drawOtherPlaces(): void {
     if (this.zoom < 14 || this.places.length === 0) return;
     const ctx = this.ctx;
-    const shown = this.places.filter((p) => !this.placeHidden.has(p.kind));
+    const shown = this.places.filter((p) => !this.placeHidden.has(p.kind) && !isModeKind(p.kind));
     const colour = (k: string): string => this.placeColour.get(k) ?? "#c9c2b0";
     const r = this.zoom >= 17 ? 12 : 10;
     // markers nearer each other than this (pixels) gather into a group: far apart when zoomed out, just not touching
@@ -1461,10 +1527,6 @@ export class GameMap {
       // in and they come apart into their own markers
       void gx; void gy;
     }
-    // for the browser tests: one marker of each kind on screen, and the groups
-    const ds = this.canvas.dataset;
-    ds.places = JSON.stringify(this.placeDrawn.filter((d) => d.x > 40 && d.x < this.width - 40 && d.y > 90 && d.y < this.height - 120)
-      .slice(0, 40).map((d) => ({ id: d.place.id, kind: d.group ? "group" : d.place.kind, x: Math.round(d.x), y: Math.round(d.y) })));
   }
   private placeAt(sx: number, sy: number): { place: MapPlace; group: boolean } | null {
     let best: { place: MapPlace; group: boolean } | null = null, bd = Infinity;
