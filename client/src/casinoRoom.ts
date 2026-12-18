@@ -220,8 +220,11 @@ export function openRoom(root:HTMLElement,floor:Floor,key:string,join?:()=>void)
     take.disabled=seats.length>=count;
     for(const guest of people.values())guest.leaving=true;
     for(const a of seats){
-      const n=(2+a.seat-(own??3)+count)%count;
-      const k=rl?[1,2,3,4,5,0][n]!:n;
+      // each seat in its own chair, the same one as on the floor (seat 1 is chair 0, the floor's stool 0: the right-hand
+      // end, nearest the camera; owner, "he doesnt sit at the right chair as in game vs if your not at the table"). No
+      // turning the table round to put you in the middle: everyone at the table sees everyone in the same place.
+      const k=a.seat-1;
+      if(!Number.isInteger(k)||k<0||k>=count)continue;
       const guest=people.get(k);
       if(guest?.name===a.name){guest.leaving=false;guest.you=own===a.seat;continue;}
       people.set(k,{...a,you:own===a.seat,leaving:false,sat:reduce||(!a.you&&last-begin<.9)?1:0,reach:-10});
@@ -232,7 +235,7 @@ export function openRoom(root:HTMLElement,floor:Floor,key:string,join?:()=>void)
     if(e.type==="od-seats"){roster(m.seats,m.own);return;}
     if(m.action==="zoom"){zoom=m.value;return;}
     if(reduce)return;
-    const guest=people.get(rl?3:m.value);
+    const guest=people.get(rl?(seatNo??0)-1:m.value);
     // (blackjack: timed to the chip clip of art/casino/anim/motion.json that plays at the same moment, 30 frames a
     // second: the dealer's reach starts on frame 2 of a win, 11 of a loss, 42 of a surrender, and lasts 35 frames)
     const reach=(clip:string,frame:number):Act=>({clip,start:last+frame/30,span:35/30});
@@ -321,17 +324,22 @@ export function openRoom(root:HTMLElement,floor:Floor,key:string,join?:()=>void)
       // (a player in the live room is their own figure even before their pose says which table they sit at)
       const id=who?.you?null:(s.people.find(n=>n.name===who?.name&&n.table===key)??s.people.find(n=>n.name===who?.name))?.id;
       // One figure a seat, the game's 3D character: you and the players in the room in their own look, a seated guest
-      // who is not in the room as one of the house's people. Found clothes are the wardrobe's drawing (no clips).
+      // who is not in the room as one of the house's people, all on the live rig (their clothes included), as on the floor.
       let portrait:HTMLCanvasElement|undefined,move=null as ReturnType<SitFigure["move"]>;
       if(who){
         const look=id===undefined?null:s.lookOf?.(id);
         const cast:Who|null=id===undefined?{npc:"guest:"+who.name}:look?{id,...look}:null;
-        const k0=who.name+":"+(who.you?1:0);
-        let dcv=figures.get(k0);
-        if(!dcv){dcv=document.createElement("canvas");figures.set(k0,dcv);}
-        const dressedFig=cast?dressedPortrait(dcv,cast,row,t,who.act):undefined;
-        // (on the live rig: the seated portrait in its act, a new pose each frame; the sit and the rise from the same rig)
+        // (on the live rig, as the floor draws the seated: the seated portrait in its act, a new pose each frame; the sit
+        // and the rise from the same rig. The wardrobe's own drawing only while the rig's pictures load: owner, the
+        // figure stood at the stool instead of sitting on it)
         const sp=cast?castSprites(cast):null;
+        let dressedFig:HTMLCanvasElement|undefined;
+        if(!sp&&cast){
+          const k0=who.name+":"+(who.you?1:0);
+          let dcv=figures.get(k0);
+          if(!dcv){dcv=document.createElement("canvas");figures.set(k0,dcv);}
+          dressedFig=dressedPortrait(dcv,cast,row,t,who.act);
+        }
         if(sp||dressedFig){
           const k=who.name+":"+(who.you?1:0);
           if(dressedFig)portrait=dressedFig;
@@ -363,12 +371,15 @@ export function openRoom(root:HTMLElement,floor:Floor,key:string,join?:()=>void)
     raf=requestAnimationFrame(repaint);
   }
   repaint(performance.now());
+  // who sits in which chair here, for the browser tests (tests/browser/casino_seat.js): chair i is the floor's stool i
+  (root as HTMLElement&{roomState?:()=>unknown}).roomState=()=>({count,seat:seatNo,
+    chairs:[...people].map(([i,a])=>({i,seat:a.seat,name:a.name,you:a.you,sat:+a.sat.toFixed(2),sitting:!!sitters.get(a.name+":"+(a.you?1:0))}))});
   return {roster,exit(){
     if(reduce||off||seatNo===null)return Promise.resolve();
     desired=0;zoom=0;depart=performance.now()/1000;
     return new Promise<void>(ok=>{finish=ok;});
   },destroy(){
-    off=true;cancelAnimationFrame(raf);finish?.();
+    off=true;cancelAnimationFrame(raf);finish?.();delete (root as HTMLElement&{roomState?:unknown}).roomState;
     root.removeEventListener("od-seats",listen);root.removeEventListener("od-play",listen);
     bg.remove();fg.remove();closer.remove();take.remove();root.classList.remove("od-room");
   }};
