@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.23",
+    "date": "2026-12-18",
+    "title": "The game menu keeps one size",
+    "notes": [
+      "The game menu stays the same size when you switch between Inventory, Training and every other section."
+    ]
+  },
+  {
     "version": "1.22",
     "date": "2026-12-18",
     "title": "Straight into Port Calder",
