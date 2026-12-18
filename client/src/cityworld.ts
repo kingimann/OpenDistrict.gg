@@ -11,7 +11,7 @@ import type { GameMap } from "./map.js";
 import type { RaidZone } from "./raidzones.js";
 
 export interface CityDistrict { id: number; name: string; kind: string; lon: number; lat: number }
-export interface CityRaid { id: number; name: string; lon: number; lat: number; radius: number; rarity: string; danger: number }
+export interface CityRaid { id: number; name: string; lon: number; lat: number; radius: number; rarity: string; danger: number; ring?: Array<[number, number]> | null }
 export interface CityWorld {
   source: "osm" | "city";
   editor?: boolean;
@@ -50,6 +50,7 @@ export function cityRaidZones(): RaidZone[] {
   return world.city!.raids.map((r) => ({
     id: 2000000000 + r.id, name: r.name, lon: r.lon, lat: r.lat, radius: r.radius, danger: Math.max(1, Math.min(3, r.danger)),
     rarity: (["common", "uncommon", "rare", "legendary"].includes(r.rarity) ? r.rarity : "common") as RaidZone["rarity"],
+    ...(r.ring && r.ring.length > 2 ? { ring: r.ring } : {}),
     shape: Array.from({ length: 16 }, (_, n) => 0.86 + 0.12 * Math.sin(n * 1.7 + r.id)), ends,
   }));
 }

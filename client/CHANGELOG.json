@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.20",
+    "date": "2026-12-18",
+    "title": "Raid zones fit their city block",
+    "notes": [
+      "Each raid zone in Port Calder now covers its city block exactly, edge to edge with the streets around it. You're in the raid when you're on that block."
+    ]
+  },
+  {
     "version": "1.19",
     "date": "2026-12-18",
     "title": "Square raid zones and a map that follows you",
