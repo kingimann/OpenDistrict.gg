@@ -19,6 +19,8 @@ def add(where, items):
 
 add("name_words", sql("SELECT word FROM name_words"))
 add("made-up business names", sql("SELECT DISTINCT name FROM properties WHERE name IS NOT NULL AND NOT named_by_owner"))
+# the made-up city (migration 106): its street, road and district names
+add("city names", sql("SELECT DISTINCT street FROM properties WHERE osm_type = 'c' AND street IS NOT NULL UNION SELECT DISTINCT name FROM roads WHERE osm_id < 0 AND name IS NOT NULL UNION SELECT name FROM city_districts"))
 # every name the business words can make, not only those given out so far
 kinds = sql("SELECT kind || '|' || slot || '|' || word FROM name_words")
 by = {}
