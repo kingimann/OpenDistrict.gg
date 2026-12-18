@@ -2,11 +2,11 @@
 // with limb loss, the zombie step, waves' zombie types. deno task test.
 import { buildYard, setScene, R, Z } from "../../client/src/sim/world.ts";
 import { resolveIn, clearShotIn, shotReach, type Scene } from "../../client/src/sim/collide.ts";
-import { applyHit, meleeHits, shotPick } from "../../client/src/sim/combat.ts";
+import { applyHit, meleeHits, meleeSwing, shotPick } from "../../client/src/sim/combat.ts";
 import { newZombie, stepZeds, type SimZed } from "../../client/src/sim/zeds.ts";
 import { chooseZed, resolveHeadshot, HEADLESS_SECONDS } from "../../client/src/sim/zedTypes.ts";
 import { groundDir, stepDistance } from "../../client/src/sim/player.ts";
-import { wavesSetup } from "../../client/src/sim/rules.ts";
+import { wavesSetup, WEAPONS } from "../../client/src/sim/rules.ts";
 import { NavField } from "../../client/src/sim/nav.ts";
 
 function assert(c: unknown, m: string): asserts c { if (!c) throw new Error(m); }
@@ -60,6 +60,12 @@ Deno.test("hit detection: the arc and reach of a swing; the first zombie along a
   const zs = [newZombie({ ...Z }, 1, "walker", 3, 0, () => 0.5), newZombie({ ...Z }, 2, "walker", 6, 0, () => 0.5), newZombie({ ...Z }, 3, "walker", -2, 0, () => 0.5)];
   const pick = shotPick(zs, 0, 0, [1, 0], 9, 0.42, 0.28, true, []);
   assert(pick.z?.id === 1, "the nearest in line");
+});
+
+Deno.test("melee clips: every held weapon but fists and knuckles swings; the axe shares the bat's clock", () => {
+  const want: Record<string, string | null> = { fists: null, knuckles: null, bat: "batswing", pipe: "pipeswing", axe: "batswing" };
+  for (const w of WEAPONS) assert(meleeSwing("punch", w.id) === want[w.id], `${w.id}: ${meleeSwing("punch", w.id)}`);
+  assert(WEAPONS.every((w) => meleeSwing("kick", w.id) === null), "a kick is never a swing");
 });
 
 Deno.test("zombies: a walker chases the player and strikes; wave types open up by wave", () => {

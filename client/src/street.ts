@@ -191,26 +191,33 @@ export function localHour(lon: number, nowMs: number): number {
   return h < 0 ? h + 24 : h;
 }
 
-function moodFor(r: () => number, hour: number, info: TileInfo): Mood {
-  const late = hour >= 22 || hour < 4;
-  const run = info.condition < 40;
-  const work = hour >= 7 && hour < 19;
-  const w: Array<[Mood, number]> = [
-    ["happy", 3],
-    ["busy", work ? 3 + info.busy / 6 : 1],
-    ["tired", late || hour < 8 ? 3 : 1.2],
-    ["angry", run ? 1.6 : 0.6],
-    ["scared", (late ? 1.2 : 0.3) + (run ? 1.2 : 0)],
-    ["drunk", late ? 1.6 + (info.area === "commercial" || info.area === "retail" ? 1 : 0) : 0],
-  ];
-  let total = 0;
-  for (const [, v] of w) total += v;
-  let x = r() * total;
-  for (const [m, v] of w) {
-    x -= v;
-    if (x < 0) return m;
-  }
+// A person's mood is the server's (server/migrations/108_server_authority.sql street_mood_of): drawn from their id and
+// a time block (a passer-by's own window; a local's street.mood_block_s, 30 minutes), weighted by the local hour where
+// they are, with the same hash the server ported (FNV-1a and mulberry32 above), so the dot on the map is the mood the
+// server plays them with. (It used to weigh the map tile's shops and upkeep too, which the server cannot see: a page
+// could then claim any mood. The hour alone is the same on both sides.)
+const MOOD_BLOCK_S = 1800;
+const MOODS: Mood[] = ["happy", "busy", "tired", "angry", "scared", "drunk"];
+export function serverMood(id: string, nowMs: number): Mood {
+  const parts = id.split("/");
+  const tail = parts[2]?.startsWith("L") ? parts[2] : parts[3] ?? "";
+  if (tail.startsWith("g") || tail.startsWith("p")) return "busy";
+  const tx = Number(parts[0]);
+  const atS = parts[2]?.startsWith("L") ? nowMs / 1000 : Number(parts[2]) * (WINDOW_MS / 1000);
+  const block = Math.floor(atS / MOOD_BLOCK_S);
+  const lon = ((tx + 0.5) / 2 ** STREET_Z) * 360 - 180;
+  const hour = localHour(lon, atS * 1000);
+  const late = hour >= 22 || hour < 4, work = hour >= 7 && hour < 19;
+  const w = [3, work ? 3.5 : 1, late || hour < 8 ? 3 : 1.2, 0.8, late ? 1.6 : 0.5, late ? 2 : 0];
+  let x = rng(hash(`${id}#mood#${block}`))() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < 6; i++) { x -= w[i]!; if (x < 0) return MOODS[i]!; }
   return "happy";
+}
+// An officer on foot in a tile and window: only where the server's draw puts one (108: street_is_officer, setting
+// street.police_share = POLICE_PER_TILE x 2/GENS), under the id tile/window/p0 the server checks.
+const POLICE_SHARE = POLICE_PER_TILE * 2 / GENS;
+export function officerHere(tx: number, ty: number, born: number): boolean {
+  return rng(hash(`${tx}/${ty}/${born}#police`))() < POLICE_SHARE;
 }
 
 const SPEED: Record<Mood, number> = { happy: 1.0, busy: 1.25, tired: 0.8, angry: 1.1, scared: 1.3, drunk: 0.7 };
@@ -501,7 +508,8 @@ export class Street {
     const gang = this.turf.get(`${Math.floor(tx / 8)}/${Math.floor(ty / 8)}`) ?? null;
     const night = hour >= 21 || hour < 5;
     const walkers = Math.floor(want * share * (gang && night ? TURF_NIGHT_WALKERS : 1) + r());
-    const police = r() < POLICE_PER_TILE * share * (0.6 + 0.4 * crowd) ? 1 : 0;
+    r();   // (the old roll for an officer, kept so everything drawn after it stays the same)
+    const police = officerHere(tx, ty, born) ? 1 : 0;
     const cars = r() < CARS_PER_TILE * share ? 1 : 0;
     const crews: PersonKind[] = [];
     if (r() < FIREFIGHTERS_PER_TILE * share) crews.push("firefighter", "firefighter");   // they go about in pairs
@@ -524,7 +532,7 @@ export class Street {
       // a local is out in every other window (so never twice at once) under the id the server remembers
       const local = kind === "walker" && i < LOCALS;
       if (local && born % GENS !== 0) continue;   // one of each local out at a time
-      const id = local ? `${tx}/${ty}/L${i}` : `${tx}/${ty}/${born}/${i}`;
+      const id = local ? `${tx}/${ty}/L${i}` : kind === "police" ? `${tx}/${ty}/${born}/p0` : `${tx}/${ty}/${born}/${i}`;
       const pinned = this.pins.get(id);
       if (pinned !== undefined && pinned.born !== born) continue;   // a local being dealt with: that one is out, not the next
       const mine = pinned !== undefined && pinned.born === born;
@@ -535,7 +543,8 @@ export class Street {
       const alpha = held ? 1 : Math.min(1, age / FADE_MS, (LIFE_MS - age) / FADE_MS);
       const pr = rng(hash(id));
       const pathR = local ? rng(hash(`${id}@${born}`)) : pr;   // a local walks a new way each time
-      const mood: Mood = kind === "walker" ? moodFor(local ? pathR : pr, hour, info) : "busy";
+      if (kind === "walker") (local ? pathR : pr)();   // (the draw the mood used to take: looks and paths stay the same)
+      const mood: Mood = kind === "walker" ? serverMood(id, now) : "busy";
       const driving = isVehicle(kind);
       const look: Look = {
         skin: pick(pr, SKIN), hair: pick(pr, HAIR),

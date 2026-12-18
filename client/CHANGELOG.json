@@ -1,6 +1,6 @@
 [
   {
-    "version": "1.30",
+    "version": "1.32",
     "date": "2026-12-18",
     "title": "A title screen, and the casino, zombies and raids are places in the city",
     "notes": [
@@ -9,6 +9,32 @@
       "The Grand Casino (downtown, in Calder Centre), the Quarantine Zone (zombie mode, up in Kilnworth) and The Yard (extraction raids, at Saltmarsh Docks) are now real places on the map. They have big icons and their names show even when you zoom out.",
       "Walk to one and tap Go in to play. From anywhere else its card shows Walk here. When you leave, you are back on the map right where you went in.",
       "Zombie mode, Extraction and the Casino are no longer in the game menu: the map is the way in now. Your daily free spin is still on the prize wheel inside the Grand Casino, and the daily rewards' button takes you to it."
+    ]
+  },
+  {
+    "version": "1.31",
+    "date": "2026-12-18",
+    "title": "Fairer play: the server keeps everyone honest",
+    "notes": [
+      "The game's server now decides more of what happens, so nobody can win by changing the game in their browser.",
+      "People on the street: their mood, their name and whether they are a police officer now come from the game itself. What you see is what they really are. Each person can only be leaned on once a day, and you can deal with up to 40 new people an hour.",
+      "Walks: short walks now have fewer finds and long walks more, and there is a daily limit on what you can pick up off the street.",
+      "Fights with money on them are checked by the game server, which plays your moves again to confirm who won. Win fair and your stake comes back as before.",
+      "Players on the map and in live rooms are checked too: anyone pretending to be someone else shows as \"(unverified)\".",
+      "The anti-cheat watches for bots and unusual money (far more than everyone else earns, or money funnelled in from other accounts). It never bans anyone for good on its own. At most it puts your earnings on hold while a moderator takes a look, and you can still play."
+    ]
+  },
+  {
+    "version": "1.30",
+    "date": "2026-12-18",
+    "title": "Crawling and weapon swings, redone",
+    "notes": [
+      "Lying down and crawling look new: you settle onto your forearms, pull yourself along with one arm and the other leg, and shift your weight before you get up.",
+      "You can crawl one way and shoot another. Your arms and legs keep crawling the way you are going while you aim the pistol wherever you point.",
+      "Each weapon has its own swing now, in all eight directions. The fire axe has a big overhand chop, the bat a level swing and the pipe a shorter one. Brass knuckles are worn on the punching hand.",
+      "The axe and the bat hit at the same moment of the swing as before. What changed is how each one looks.",
+      "Other players see exactly what you see: the weapon you are holding, your crawl and which way you are going, and your shots from the ground, even right after you switch weapons.",
+      "The pistol now sits properly in your hand while you crawl, and its shots come from the end of the barrel."
     ]
   },
   {

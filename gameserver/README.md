@@ -31,6 +31,16 @@ farm run on it (mode `waves` and mode `raid`).
   the lobby asks the API (`POST /api/ac/staff/gs_drops` with `GAMESERVER_SECRET`) which players in its matches a
   moderator kicked or banned, drops them with the reason (`{t:"err", code:"kick"|"ban"}`) and refuses them at the door
   until the kick ends. A joining player is checked once too. If the API cannot answer, nobody is dropped.
+* **Fights with money on them** (`server/migrations/108_server_authority.sql`, `src/fight.ts`). The page sends the
+  player's moves to `POST /fight {token, fight, moves}`; the server reads the fight's facts from the database
+  (`gs_setup`: the seed and the player as the database read them), replays the battle with the page's own rules
+  (`client/src/combat/setup.ts`, `sim.ts`, `ai.ts`) and settles the replay's result, blows and hits (`gs_end`). A
+  claimed win the moves do not give, moves that break the rules, or a fight left unfinished is a loss. With
+  `fight.server_authoritative = 1` a page's own "won" is refused.
+* **Anti-cheat evidence** (`server/migrations/116_anticheat_detect.sql`). Every `GAMESERVER_SIGNAL_MS` (default 30000)
+  the lobby sends the inputs it refused since the last report, per player (moving faster than real time, firing faster
+  than the gun, reaching what is out of reach), to `POST /api/ac/gs_signals` with `GAMESERVER_SECRET`; the database
+  records them as `ServerSpeed`, `ServerFire` and `ServerReach` evidence from a few refusals up (lag makes one or two).
 
 * **Live chat** (`src/chat.ts`, `server/migrations/109_chat.sql`; WebSocket `/chat`, counts at `/chat/stats`). Who a
   socket is comes from the session token (`POST /api/ac/chat/gs_hello` with `GAMESERVER_SECRET`), never from the page.

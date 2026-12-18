@@ -37,6 +37,17 @@ export function applyHit(z: SimZed, dmg: number, shove: number, stun: number, kb
   return { dmg, head, survived, dead };
 }
 
+/**
+ * The clip a melee attack plays, shared by the page and the game server so both keep the same clock: any held weapon
+ * but fists and knuckles swings (the axe and bat share the bat's timing, with their own artwork), else null (a jab or
+ * a kick). A swing lands at frame 4 of 12 and roots the swinger; a jab lands at frame 4 of 18.
+ */
+export function meleeSwing(kind: "punch" | "kick", weapon: string): "pipeswing" | "batswing" | null {
+  if (kind !== "punch" || weapon === "fists" || weapon === "knuckles") return null;
+  return weapon === "pipe" ? "pipeswing" : "batswing";
+}
+export const SWING_IMPACT = 4 / 12, JAB_IMPACT = 4 / 18;
+
 /** The zombie a swing turns to: the nearest in angle (within about 35° of the aim) and within reach. */
 export function meleeAssist<Zd extends SimZed>(zs: Zd[], x: number, y: number, aim: [number, number], reach: number, zr: number): Zd | null {
   let best: Zd | null = null, bestA = 0.6;

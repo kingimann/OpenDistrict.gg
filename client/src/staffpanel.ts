@@ -34,7 +34,7 @@ const call = <T = J>(name: string, args: J = {}): Promise<T> => Api.post<T>(`/ap
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 // What each action is called, what it needs and what it asks for.
-const ACTS: Record<string, { label: string; tone?: string; minutes?: "mute" | "ban_temp"; help: string }> = {
+const ACTS: Record<string, { label: string; tone?: string; minutes?: "mute" | "ban_temp" | "freeze"; help: string }> = {
   warn: { label: "Warn", help: "They see this the next time they play." },
   mute: { label: "Mute…", minutes: "mute", help: "No chat (friends, party, the map) until it ends." },
   unmute: { label: "Unmute", help: "They can chat again at once." },
@@ -42,6 +42,9 @@ const ACTS: Record<string, { label: string; tone?: string; minutes?: "mute" | "b
   ban_temp: { label: "Ban…", tone: "bad", minutes: "ban_temp", help: "Signed out everywhere until it ends. They see the reason." },
   ban: { label: "Ban for good", tone: "bad", help: "Signed out for good. They see the reason and can appeal." },
   unban: { label: "Unban", help: "Lifts every ban they have now." },
+  // (migration 116) any request that would pay them is refused until it ends; everything else works
+  freeze: { label: "Freeze earnings…", tone: "warn", minutes: "freeze", help: "Nothing pays them until it ends (pending review); they can still play." },
+  unfreeze: { label: "Unfreeze", help: "They can earn again at once." },
 };
 
 async function draw(): Promise<void> {
@@ -82,7 +85,7 @@ async function drawTab(): Promise<void> {
 
 // ---- players ------------------------------------------------------------------------------------------------------
 
-const flags = (p: J): string => `${badgeHtml(role(p.role))}${p.guest ? ' <small class="em-tag">guest</small>' : ""}${p.banned ? ` <small class="em-tag bad">banned${p.bannedUntil && !String(p.bannedUntil).startsWith("infinity") ? " until " + esc(when(p.bannedUntil)) : ""}</small>` : ""}${p.mutedUntil ? ` <small class="em-tag warn">muted until ${esc(when(p.mutedUntil))}</small>` : ""}`;
+const flags = (p: J): string => `${badgeHtml(role(p.role))}${p.guest ? ' <small class="em-tag">guest</small>' : ""}${p.banned ? ` <small class="em-tag bad">banned${p.bannedUntil && !String(p.bannedUntil).startsWith("infinity") ? " until " + esc(when(p.bannedUntil)) : ""}</small>` : ""}${p.mutedUntil ? ` <small class="em-tag warn">muted until ${esc(when(p.mutedUntil))}</small>` : ""}${p.frozenUntil ? ` <small class="em-tag warn">earnings frozen until ${esc(when(p.frozenUntil))}</small>` : ""}`;
 
 function playersHtml(): string {
   const list = results.map((p) => `<li><button type="button" class="link" data-sp-player="${p.id}"><b>${esc(p.name)}</b></button>${flags(p)}
@@ -95,7 +98,8 @@ function playersHtml(): string {
 function cardHtml(p: J): string {
   const canDo = new Set<string>(p.can ?? []);
   const acts = Object.entries(ACTS).filter(([k]) => canDo.has(k)
-      && (k !== "unmute" || p.mutedUntil) && (k !== "unban" || p.banned) && !((k === "ban" || k === "ban_temp") && p.banned))
+      && (k !== "unmute" || p.mutedUntil) && (k !== "unban" || p.banned) && !((k === "ban" || k === "ban_temp") && p.banned)
+      && (k !== "unfreeze" || p.frozenUntil) && (k !== "freeze" || !p.frozenUntil))
     .map(([k, a]) => `<button type="button" class="ghost small${a.tone ? " " + a.tone : ""}" data-sp-act="${k}">${a.label}</button>`).join("");
   const roleActs = [
     canDo.has("grant_mod") && p.role !== "mod" && !p.guest ? `<button type="button" class="ghost small" data-sp-grant="mod">Make mod</button>` : "",
@@ -175,7 +179,8 @@ async function act(kind: string, extra: J = {}): Promise<void> {
   const a = ACTS[kind];
   const lim = me?.limits ?? {};
   const minutes = a?.minutes === "mute" ? { max: Number(lim.muteMaxMinutes ?? 43200), def: 60 }
-    : a?.minutes === "ban_temp" ? { max: Number(can("player.ban") ? lim.banMaxMinutes : lim.modBanMaxMinutes) || 10080, def: 1440 } : null;
+    : a?.minutes === "ban_temp" ? { max: Number(can("player.ban") ? lim.banMaxMinutes : lim.modBanMaxMinutes) || 10080, def: 1440 }
+    : a?.minutes === "freeze" ? { max: 43200, def: 1440 } : null;
   const title = kind === "delete_message" ? "Delete this message" : `${(a?.label ?? kind).replace("…", "")} ${card.name}`;
   const f = await actForm(title, kind === "delete_message" ? "The message is removed for everyone; its words are kept in the staff log." : a?.help ?? "", minutes);
   if (!f) return;

@@ -39,7 +39,9 @@ export type Outcome = "won" | "lost" | "surrendered";
 export interface BattleHooks {
   onRestart?(): void; onClose?(): void; title?: string; extra?: { label: string; onClick(): void };
   stake?: number;                                       // money on the fight (shown; the server holds it)
-  onOver?(result: Outcome, blows: number, hits: number): Promise<string | null>;   // the fight is over: what the money did, what wore out
+  // the fight is over: what the money did, what wore out. `moves`: the player's own moves, each with how many actions
+  // (anyone's) came before it, for the game server to replay the fight (combat/setup.ts replayFight)
+  onOver?(result: Outcome, blows: number, hits: number, moves: Array<{ n: number; a: Action }>): Promise<string | null>;
   // before the player uses an item: take it from their real pockets (the server); a reason when it cannot be done
   onUseItem?(code: string): Promise<string | null>;
   // the Items button opens the game's own inventory instead of the pockets panel (the page wires it up)
@@ -159,6 +161,9 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
   const mine = (u: Unit): boolean => u.control === "player";
   const myTeam = (): number => b.units.find(mine)?.team ?? 0;
   let mode: Mode = "idle", selected = (b.units.find(mine) ?? b.units[0]!).id, busy = false, alive = true;
+  // the player's moves as made, and how many actions there have been (the replay's record: combat/setup.ts)
+  const played: Array<{ n: number; a: Action }> = [];
+  let applied = 0;
   let pending: { kind: "move"; to: [number, number] } | { kind: "attack"; target: string; p: Preview } | { kind: "item"; code: string } | { kind: "surrender" } | { kind: "push"; target: string; power: number } | null = null;
   let hover: [number, number] | null = null;
   const floats: Float[] = [];
@@ -568,7 +573,9 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     }
     pending = null;
     busy = true; mode = "idle"; refresh();
+    played.push({ n: applied, a: structuredClone(a) });
     const ev = apply(b, data, a);
+    applied++;
     await animate(ev);
     busy = false;
     refresh();
@@ -581,6 +588,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
       await sleep(450);
       const a = decide(b, data);
       const ev = apply(b, data, a);
+      applied++;
       await animate(ev);
     }
     busy = false;
@@ -753,7 +761,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     if (!reported && hooks.onOver) {
       reported = true;
       const me = b.units.find(mine);
-      void hooks.onOver(outcome, me?.blows ?? 0, me?.hits ?? 0).then((line) => { const m = root.querySelector("#bt-money"); if (line && m) m.innerHTML = line; }).catch(() => undefined);
+      void hooks.onOver(outcome, me?.blows ?? 0, me?.hits ?? 0, played).then((line) => { const m = root.querySelector("#bt-money"); if (line && m) m.innerHTML = line; }).catch(() => undefined);
     }
   }
   // whether the battle is over, for a page that asks before leaving an unfinished fight

@@ -4,6 +4,11 @@
 //   * lets a player report a cheater from their profile card;
 //   * shows a suspended account its suspension on the sign-in screen and lets it appeal;
 //   * gives admins (players.is_admin) the review page: players by risk with their evidence, reports, bans, appeals.
+//   * tells the server which browser this is, as two hashes (server migration 116: a random id this page keeps, and
+//     what the browser is). The server keys them again before keeping them; staff see only which accounts share one.
+//   * the review page (116) also has the review queue the system fills, and for each player their risk over the week,
+//     the evidence, the accounts linked to them (a device, a network, money), their money over the week, and the
+//     staff actions with a reason: warn, mute, freeze earnings, ban (each the staff system's own, POST /api/ac/staff/act).
 import * as Api from "./api.js";
 import { injectGameStyles } from "./gamestyle.js";
 import { hostRoot, onPick, setActive } from "./gamemenu.js";
@@ -29,10 +34,30 @@ function signal(s: "webdriver" | "automation" | "untrusted_input"): void {
   void Api.post("/api/ac/signal", { signal: s }).catch(() => {});
 }
 
+// SHA-256 in hex (a secure page only: elsewhere there is no crypto.subtle, and nothing is sent).
+async function sha256hex(t: string): Promise<string> {
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t));
+  return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+// The browser, as two hashes: a random id kept in this browser, and what the browser is (never the values).
+async function sendDevice(): Promise<void> {
+  try {
+    let id = localStorage.getItem("ow.device");
+    if (!id) {
+      id = crypto.randomUUID ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, "0")).join("");
+      localStorage.setItem("ow.device", id);
+    }
+    const fp = [navigator.userAgent, navigator.language, Intl.DateTimeFormat().resolvedOptions().timeZone, `${screen.width}x${screen.height}`,
+      screen.colorDepth, navigator.hardwareConcurrency ?? 0].join("|");
+    await Api.post("/api/ac/device", { d: await sha256hex(id), f: await sha256hex(fp) });
+  } catch { /* no crypto here, or an older server: nothing is sent */ }
+}
+
 // once per page per player, after sign-in
 export function guardSignedIn(playerId: number): void {
   if (!playerId || signalled === playerId) return;
   signalled = playerId;
+  void sendDevice();
   const w = window as unknown as Record<string, unknown>;
   if (navigator.webdriver) signal("webdriver");
   if (w.callPhantom || w._phantom || w.__nightmare || w.domAutomation || w.domAutomationController
@@ -194,30 +219,106 @@ function overviewHtml(d: J): string {
       <p>${esc(a.text)}</p></div>
       <div class="ac-row-acts"><button type="button" class="ghost small" data-ac-accept="${a.id}">Accept (lift)</button>
         <button type="button" class="ghost small bad" data-ac-reject="${a.id}">Turn down</button></div></li>`).join("");
+  const queue = ((d.queue ?? []) as J[]).map((q) => `<li><div><b>${esc(q.player)}</b> <span>risk ${q.risk}</span>${q.frozenUntil ? ` <small class="em-tag warn">earnings frozen until ${esc(when(q.frozenUntil))}</small>` : ""}
+      <small class="muted">${esc(when(q.at))} · ${esc(q.reason)}</small></div>
+      <div class="ac-row-acts"><button type="button" class="ghost small" data-ac-player="${q.playerId}">Look</button>
+        <button type="button" class="ghost small" data-ac-done="${q.id}">Done</button></div></li>`).join("");
+  const frozen = ((d.frozen ?? []) as J[]).map((f) => `<li><div><b>${esc(f.player)}</b> <small class="muted">until ${esc(when(f.until))}</small>${f.auto ? ' <small class="em-tag">automatic</small>' : ""}
+      <p class="muted">${esc(f.reason)}</p></div><div class="ac-row-acts"><button type="button" class="ghost small" data-ac-player="${f.playerId}">Look</button></div></li>`).join("");
   const sec = (title: string, body: string, empty: string): string => `<section class="ac-sec"><h3>${title}</h3>${body ? `<ul class="ac-list">${body}</ul>` : `<p class="muted">${empty}</p>`}</section>`;
-  return `<div class="ac-admin">${sec("Appeals", appeals, "No appeals waiting.")}${sec("Reports", reports, "No open reports.")}
-    ${sec("Players by risk", players, "Nobody looks suspicious.")}${sec("Bans", bans, "No bans this week.")}</div>`;
+  return `<div class="ac-admin">${sec("Review queue", queue, "Nothing waiting for review.")}${sec("Appeals", appeals, "No appeals waiting.")}${sec("Reports", reports, "No open reports.")}
+    ${sec("Players by risk", players, "Nobody looks suspicious.")}${sec("Earnings frozen", frozen, "Nobody's earnings are frozen.")}${sec("Bans", bans, "No bans this week.")}</div>`;
 }
+
+// Bars over the last 7 days (an SVG): one per hour with a value; `tone` the colour.
+function bars(points: Array<{ h: string; v: number }>, tone: string, label: (v: number) => string): string {
+  const W = 560, H = 80, t1 = Date.now(), t0 = t1 - 7 * 86400e3;
+  const max = Math.max(1, ...points.map((p) => p.v));
+  const x = (h: string): number => Math.max(0, Math.min(W, ((Date.parse(h) - t0) / (t1 - t0)) * W));
+  const days = Array.from({ length: 8 }, (_, i) => t0 + i * 86400e3).map((t) => `<line x1="${((t - t0) / (t1 - t0)) * W}" y1="0" x2="${((t - t0) / (t1 - t0)) * W}" y2="${H}" class="ac-grid"/>`).join("");
+  return `<svg class="ac-chart" viewBox="0 0 ${W} ${H + 14}" preserveAspectRatio="none" role="img">${days}${points.map((p) => {
+    const h = Math.max(1.5, (p.v / max) * H);
+    return `<rect x="${x(p.h).toFixed(1)}" y="${(H - h).toFixed(1)}" width="3" height="${h.toFixed(1)}" fill="${tone}"><title>${esc(when(p.h))}: ${esc(label(p.v))}</title></rect>`;
+  }).join("")}<text x="0" y="${H + 12}" class="ac-axis">7 days ago</text><text x="${W}" y="${H + 12}" text-anchor="end" class="ac-axis">now</text>
+    <text x="4" y="11" class="ac-axis">${esc(label(max))}</text></svg>`;
+}
+// Cash and bank as sampled (a line each).
+function wealthLine(w: J[]): string {
+  if (w.length < 2) return "";
+  const W = 560, H = 60, t1 = Date.now(), t0 = t1 - 7 * 86400e3, max = Math.max(1, ...w.map((p) => Number(p.cash) + Number(p.bank)));
+  const pts = (f: (p: J) => number): string => w.map((p) => `${(((Date.parse(p.at) - t0) / (t1 - t0)) * W).toFixed(1)},${(H - (f(p) / max) * H).toFixed(1)}`).join(" ");
+  return `<svg class="ac-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img"><polyline points="${pts((p) => Number(p.cash) + Number(p.bank))}" class="ac-line-all"/>
+    <polyline points="${pts((p) => Number(p.cash))}" class="ac-line-cash"/></svg><p class="muted ac-legend"><span class="ac-k all"></span> cash and bank <span class="ac-k cash"></span> cash · highest $${Math.round(max).toLocaleString()}</p>`;
+}
+
+const ACTIONS: Array<[string, string, string]> = [
+  ["warn", "Warn", ""], ["mute", "Mute…", ""], ["unmute", "Unmute", ""], ["freeze", "Freeze earnings…", "warn"], ["unfreeze", "Unfreeze", ""],
+  ["ban_temp", "Ban…", "bad"], ["ban", "Ban for good", "bad"], ["unban", "Unban", ""],
+];
 
 function playerHtml(p: J): string {
   const ev = (p.evidence as J[]).map((e) => `<li><small class="em-tag">${esc(e.kind)}</small> <small class="muted">${esc(when(e.at))}</small>
       <span>${esc(e.detail)}</span> <small class="muted">${e.value} / ${e.threshold}</small></li>`).join("");
   const reps = (p.reports as J[]).map((r) => `<li><small class="em-tag">${esc(r.reason)}</small> <small class="muted">${esc(when(r.at))} · ${esc(r.status)}</small> ${esc(r.note)}</li>`).join("");
   const bans = (p.bans as J[]).map((b) => `<li>${esc(when(b.at))}: ${esc(b.reason)} ${b.lifted ? "(lifted)" : b.permanent ? "(for good)" : `(until ${esc(when(b.until))})`}</li>`).join("");
+  const sanctions = ((p.sanctions ?? []) as J[]).map((x) => `<li><small class="em-tag ${x.kind === "ban" ? "bad" : x.kind === "freeze" || x.kind === "mute" ? "warn" : ""}">${esc(x.kind)}</small>
+      <small class="muted">${esc(when(x.at))} · ${x.auto ? "the system" : esc(x.by ?? "")}${x.until ? ` · until ${esc(when(x.until))}` : ""}${x.liftedAt ? " · lifted" : x.active ? " · in force" : ""}</small> ${esc(x.reason)}</li>`).join("");
+  const linked = ((p.linked ?? []) as J[]).map((l) => `<li><div><button type="button" class="link" data-ac-player="${l.id}">${esc(l.name)}</button>
+      ${(l.via as string[]).map((v) => `<small class="em-tag ${v === "device" ? "warn" : ""}">${esc(v)}</small>`).join(" ")}${l.guest ? ' <small class="em-tag">guest</small>' : ""}${l.banned ? ' <small class="em-tag bad">suspended</small>' : ""}</div>
+      <small class="muted">${Number(l.gave) ? `gave them $${Number(l.gave).toLocaleString()} · ` : ""}${Number(l.got) ? `got $${Number(l.got).toLocaleString()} from them · ` : ""}risk ${l.risk} · joined ${esc(when(l.created))}</small></li>`).join("");
+  const tl = ((p.timeline ?? []) as J[]).map((t) => ({ h: String(t.h), v: Number(t.add) }));
+  const eco: J | null = p.economy ?? null;
+  const earned = eco ? (eco.hours as J[]).filter((h) => Number(h.in) > 0).map((h) => ({ h: String(h.h), v: Number(h.in) })) : [];
+  const kinds = eco ? (eco.kinds as J[]).map((k) => `<li><span>${esc(k.kind)}</span> <b>$${Number(k.total).toLocaleString()}</b></li>`).join("") : "";
+  const can = new Set<string>((p.can ?? []) as string[]);
+  const shown = ACTIONS.filter(([k]) => can.has(k) && (k !== "unmute" || p.mutedUntil) && (k !== "unfreeze" || p.frozenUntil) && (k !== "freeze" || !p.frozenUntil)
+    && (k !== "unban" || (p.bans as J[]).some((b) => !b.lifted && (b.permanent || Date.parse(b.until) > Date.now()))));
+  const acts = shown.map(([k, label, tone]) => `<button type="button" class="ghost small ${tone}" data-ac-act="${k}" data-id="${p.id}" data-name="${esc(p.name)}">${label}</button>`).join("");
   return `<button type="button" class="ghost small" data-ac-back>‹ Back</button>
     <div class="ac-admin"><section class="ac-sec"><h3>${esc(p.name)} ${tag(p.action)}</h3>
-      <p>Risk ${p.risk}${p.guest ? " · guest" : ""} · joined ${esc(when(p.created))}</p>
-      ${(p.sameNetwork as string[]).length ? `<p>Also on their network: ${(p.sameNetwork as string[]).map(esc).join(", ")}</p>` : ""}
-      <div class="ac-row-acts"><button type="button" class="ghost small bad" data-ac-ban="${p.id}" data-name="${esc(p.name)}">Ban…</button></div></section>
+      <p>Risk ${p.risk}${p.guest ? " · guest" : ""} · joined ${esc(when(p.created))}${p.devices ? ` · ${p.devices} browser${p.devices === 1 ? "" : "s"}` : ""}
+        ${p.frozenUntil ? ` · <small class="em-tag warn">earnings frozen until ${esc(when(p.frozenUntil))}</small>` : ""}${p.mutedUntil ? ` · <small class="em-tag warn">muted until ${esc(when(p.mutedUntil))}</small>` : ""}</p>
+      ${p.review ? `<p class="ac-review">On the review queue: ${esc(p.review.reason)} <button type="button" class="ghost small" data-ac-done="${p.review.id}">Done</button></p>` : ""}
+      ${acts ? `<div class="ac-row-acts" id="ac-acts">${acts}</div>` : '<p class="muted">Your role has no actions for this player.</p>'}</section>
+    <section class="ac-sec"><h3>Risk this week</h3>${tl.length ? bars(tl, "#e07a6b", (v) => `+${v} risk`) : '<p class="muted">No evidence this week.</p>'}</section>
     <section class="ac-sec"><h3>Evidence</h3>${ev ? `<ul class="ac-list ac-ev">${ev}</ul>` : '<p class="muted">None.</p>'}</section>
+    <section class="ac-sec"><h3>Linked accounts</h3>${linked ? `<ul class="ac-list">${linked}</ul>` : '<p class="muted">No other account shares a device or a network with them, or moved money with them.</p>'}</section>
+    ${eco ? `<section class="ac-sec"><h3>Money this week</h3>${earned.length ? bars(earned, "#d4a843", (v) => `$${Math.round(v).toLocaleString()} in`) : '<p class="muted">Nothing earned this week.</p>'}
+      ${wealthLine(eco.wealth as J[])}<p>Cash $${Number(eco.cash).toLocaleString()} · bank $${Number(eco.bank).toLocaleString()}</p>${kinds ? `<ul class="ac-kinds">${kinds}</ul>` : ""}</section>` : ""}
+    <section class="ac-sec"><h3>Sanctions</h3>${sanctions ? `<ul class="ac-list">${sanctions}</ul>` : '<p class="muted">None.</p>'}</section>
     <section class="ac-sec"><h3>Reports about them</h3>${reps ? `<ul class="ac-list">${reps}</ul>` : '<p class="muted">None.</p>'}</section>
     <section class="ac-sec"><h3>Bans</h3>${bans ? `<ul class="ac-list">${bans}</ul>` : '<p class="muted">None.</p>'}</section></div>`;
+}
+
+// One of the staff actions, with its reason (and how long), through the staff system (104's rules and log).
+async function staffAct(kind: string, id: number, name: string): Promise<boolean> {
+  const words: Record<string, string> = { warn: "Warn", mute: "Mute", unmute: "Unmute", freeze: "Freeze the earnings of", unfreeze: "Unfreeze",
+    ban_temp: "Ban", ban: "Ban for good", unban: "Unban" };
+  const reason = await askText(`${words[kind] ?? kind} ${name}`, "Why? (5 characters or more; kept in the staff log, and shown to them for a warning, mute or ban)", "Next", "", 300);
+  if (!reason) return false;
+  const body: J = { action: kind === "ban_temp" ? "ban" : kind, target: id, reason };
+  if (kind === "mute" || kind === "freeze" || kind === "ban_temp") {
+    await new Promise((r) => setTimeout(r, 30));   // (the first dialog's close event lands first, not on the second)
+    const m = await askText("How long?", "Minutes (1440 is a day)", kind === "freeze" ? "Freeze" : kind === "mute" ? "Mute" : "Ban", kind === "mute" ? "60" : "1440", 7);
+    if (!m) return false;
+    body.minutes = Number(m);
+  }
+  if (kind === "ban") body.permanent = true;
+  try {
+    const r = await admin<J>("/api/ac/staff/act", body);
+    toast(String(r.line ?? "Done."), "good");
+    return true;
+  } catch (err) {
+    toast(err instanceof Error ? err.message : String(err), true);
+    return false;
+  }
 }
 
 // A ban from the review page: how long and why (the server writes it to the audit).
 async function banDialog(id: number, name: string, report?: number): Promise<void> {
   const why = await askText(`Ban ${name}`, "Why? They see this when they try to sign in.", "Next", "", 300);
   if (!why) return;
+  await new Promise((r) => setTimeout(r, 30));   // (the first dialog's close event lands first, not on the second)
   const how = await askText("How long?", "Hours (0.1 to 8760), or \"forever\" for good.", "Ban", "24", 10);
   if (!how) return;
   const body: J = { id, reason: why, ...(report ? { report } : {}) };
@@ -247,6 +348,12 @@ function wireAdmin(): void {
     };
     if (d.acPlayer) return void drawAdmin(Number(d.acPlayer));
     if ("acBack" in d) return void drawAdmin();
+    if (d.acAct) { if (await staffAct(d.acAct, Number(d.id), d.name ?? "them")) void drawAdmin(Number(d.id)); return; }
+    if (d.acDone) {
+      const back = page?.querySelector("[data-ac-back]") ? Number(page.querySelector<HTMLElement>("[data-ac-act]")?.dataset.id ?? 0) : 0;
+      await run("/api/ac/admin/queue", { id: Number(d.acDone), note: (await askText("Review done", "What did you find? (optional, kept in the staff log)", "Done", "", 300)) ?? "" }, "Taken off the review queue.");
+      return void drawAdmin(back || undefined);
+    }
     if (d.acBan) await banDialog(Number(d.acBan), d.name ?? "them", d.report ? Number(d.report) : undefined);
     else if (d.acDismiss) await run("/api/ac/admin/report", { id: Number(d.acDismiss), status: "dismissed" }, "Report dismissed.");
     else if (d.acReview) await run("/api/ac/admin/review", { id: Number(d.acReview) }, "Marked as reviewed.");
@@ -288,6 +395,18 @@ body:not(.is-admin):not(.is-staff) [data-group=Admin] { display: none !important
 .ac-row-acts { display: flex; gap: 6px; flex-wrap: wrap; }
 .ac-list.ac-ev li { justify-content: flex-start; align-items: center; padding: 8px 12px; }
 .ac-list.ac-ev li > :last-child { margin-left: auto; }
+.ac-chart { width: 100%; height: 96px; display: block; background: rgba(255,255,255,.02); border: 1px solid rgba(255,255,255,.08); border-radius: 10px; }
+.ac-chart .ac-grid { stroke: rgba(255,255,255,.07); stroke-width: 1; }
+.ac-chart .ac-axis { fill: #8f8a7e; font-size: 10px; }
+.ac-chart .ac-line-all { fill: none; stroke: #d4a843; stroke-width: 2; }
+.ac-chart .ac-line-cash { fill: none; stroke: #6fb0e0; stroke-width: 1.5; }
+.ac-legend { font-size: 12px; margin: 4px 0; }
+.ac-k { display: inline-block; width: 10px; height: 3px; vertical-align: middle; margin: 0 2px 0 8px; }
+.ac-k.all { background: #d4a843; } .ac-k.cash { background: #6fb0e0; }
+.ac-kinds { list-style: none; padding: 0; margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.ac-kinds li { padding: 4px 8px; border-radius: 8px; background: rgba(255,255,255,.05); font-size: 12px; }
+.ac-review { padding: 8px 10px; border-radius: 10px; background: rgba(224,122,107,.1); border: 1px solid rgba(224,122,107,.3); }
+#guard .bad { color: #e07a6b; } #guard .warn { color: #e0b46b; }
 `;
 
 export function initGuard(hooks: { toast: typeof toast }): void {
