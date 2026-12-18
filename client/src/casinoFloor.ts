@@ -3,6 +3,7 @@ import { paintTable } from "./casinoFurniture.js";
 import { paintCasinoProp } from "./casinoProps.js";
 import { CASINO_TIPS, rotateTips, stageHTML, startStage } from "./loadstage.js";
 import { pool } from "./sceneDepth.js";
+import { translate } from "./controls.js";
 import { buildLevels, LEVELS, BAND, composeFloor, elevator, type TableDef, type Level, type Listing } from "./casinoLevels.js";
 export type { TableDef, Listing } from "./casinoLevels.js";
 // Each level has its own geometry, navigation graph and guest list. The host keeps
@@ -288,14 +289,11 @@ export function mountFloor(hooks: FloorHooks): Floor {
     <div class="cf-top"><div><button data-cf="map" aria-label="Back to the map"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span class="cf-label">Map</span></button>
       <button data-cf="guide" aria-label="Directory (M)"><svg viewBox="0 0 24 24"><path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/></svg><span class="cf-label">Directory</span></button></div>
       <div><div class="cf-cash"><small>Cash on you</small><b data-cf-cash>…</b></div>
-      <button class="round" data-cf="bag" aria-label="Inventory (I)"><svg viewBox="0 0 24 24"><path d="M6 8h12l-1 13H7zM9 8V6a3 3 0 0 1 6 0v2"/></svg></button>
       <button class="round" data-cf="sound" aria-label="Music and sounds" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path data-cf-waves d="m17 10 5 5m0-5-5 5"/></svg></button>
-      <button class="round" data-cf="zin" aria-label="Zoom in (+)" title="Zoom in (+)"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></svg></button>
-      <button class="round" data-cf="zout" aria-label="Zoom out (-)" title="Zoom out (-)"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6"/></svg></button>
       <button class="round" data-cf="look" aria-label="Choose your look"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4.3"/><path d="M3 21a9 8 0 0 1 18 0Z"/></svg></button></div></div>
     <button class="cf-floor" data-cf="floors" aria-label="Choose floor (L)"><span></span><b></b><svg viewBox="0 0 20 20"><path d="M4 8l6-5 6 5M4 12l6 5 6-5"/></svg></button>
     <div class="cf-foot"><div class="cf-notice" role="status" hidden></div><button class="cf-prompt" hidden><kbd>E</kbd><span></span></button>
-      <div class="cf-line"><span class="cf-desk"><kbd>W A S D</kbd> move &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>E</kbd> use &nbsp; <kbd>I</kbd> inventory &nbsp; <kbd>M</kbd> tables &nbsp; <kbd>L</kbd> elevator &nbsp; <kbd>Z</kbd> zoom</span><span class="cf-mobile">Drag to walk · Tap the lens to zoom</span></div></div>
+      <div class="cf-line"><span class="cf-desk"><kbd>W A S D</kbd> move &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>E</kbd> use &nbsp; <kbd>I</kbd> inventory &nbsp; <kbd>M</kbd> tables &nbsp; <kbd>L</kbd> elevator </span><span class="cf-mobile">Drag to walk · Tap the lens to zoom</span></div></div>
     <div class="cf-tip"></div>
     <section class="cf-veil" role="dialog" aria-modal="true" aria-labelledby="cf-panel-title" hidden><div class="cf-box"><small class="cf-brand">OpenDistrict / Casino</small><h2 id="cf-panel-title"></h2><button class="cf-x" aria-label="Close">×</button><p></p><div class="cf-opts"></div></div></section>
     <div class="cf-boot" role="status"><div class="ls-casino"><div class="ls-title">CASINO</div><div class="ls-sub">Opening the floor…</div>${stageHTML("casino", "casino")}<div class="ls-line"><i></i></div><div class="ls-tip"></div></div></div>`;
@@ -342,7 +340,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
   let topSpace=70, bottomSpace=74;
   // your own zoom on top of the view (owner: "allow user to zoom in and out"): the wheel, + and -, a pinch, the buttons
   let userZoom=1;
-  const setZoom=(z:number):void=>{userZoom=Math.max(.55,Math.min(3,z));};
+  const setZoom=(z:number):void=>{userZoom=Math.max(.55,Math.min(1.5,z));};   // (zoom in no further than half again the usual view)
   function camera(dt: number, reset = false): void {
     const roomH = Math.max(80,h-topSpace-bottomSpace);
     const rect=bounds(H);
@@ -869,7 +867,19 @@ export function mountFloor(hooks: FloorHooks): Floor {
   veil.addEventListener("click", (e) => { if (e.target === veil) closePanel(); });
   (veil.querySelector(".cf-x") as HTMLElement).onclick = closePanel;
   const commands = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight"];
-  addEventListener("keydown", (e) => {
+  // the player's own key bindings (controls.ts), as in the other modes: the key pressed becomes the key the casino is
+  // written against (its action's default); a default key moved to another action does nothing here
+  const BOUND: Record<string, string> = { w: "KeyW", a: "KeyA", s: "KeyS", d: "KeyD", shift: "ShiftLeft", e: "KeyE", i: "KeyI", "=": "Equal", "-": "Minus" };
+  const codeOf = (e: KeyboardEvent): string => {
+    if (e.code.startsWith("Arrow") || e.code === "Escape" || e.code === "Tab" || e.code === "Enter") return e.code;
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key.toLowerCase();
+    const t = translate(k === "+" ? "=" : k);
+    if (t === null) return "";
+    return BOUND[t] ?? (["KeyM", "KeyL"].includes(e.code) ? e.code : t === k ? e.code : "");
+  };
+  addEventListener("keydown", (raw) => {
+    const code = codeOf(raw);
+    const e = { code, key: raw.key, repeat: raw.repeat, altKey: raw.altKey, metaKey: raw.metaKey, ctrlKey: raw.ctrlKey, shiftKey: raw.shiftKey, preventDefault: () => raw.preventDefault() } as unknown as KeyboardEvent;
     if (!ready || !shown || riding || e.altKey || e.metaKey || e.ctrlKey) return;
     if (hooks.busy()) { keysOff(); return; }
     if (e.code === "KeyI" && !panelOpen && !e.repeat) { keysOff(); hooks.inventory(); return; }
@@ -888,10 +898,10 @@ export function mountFloor(hooks: FloorHooks): Floor {
     }
     if (commands.includes(e.code)) { e.preventDefault(); pressed.add(e.code); return; }
     if (e.repeat) return;
-    if (e.code === "KeyE") interact(near); else if (e.code === "KeyZ") zoom(); else if (e.code === "KeyM") directory(); else if(e.code==="KeyL") lifts();
+    if (e.code === "KeyE") interact(near); else if (e.code === "KeyM") directory(); else if(e.code==="KeyL") lifts();
     else if (e.code === "Equal" || e.code === "NumpadAdd") setZoom(userZoom * 1.15); else if (e.code === "Minus" || e.code === "NumpadSubtract") setZoom(userZoom / 1.15);
   });
-  addEventListener("keyup", (e) => pressed.delete(e.code)); addEventListener("blur", keysOff);
+  addEventListener("keyup", (e) => { pressed.delete(codeOf(e)); pressed.delete(e.code); }); addEventListener("blur", keysOff);
   document.addEventListener("visibilitychange", () => { was = 0; keysOff(); if (document.hidden) Object.values(sounds).forEach((a) => a.pause()); else if (soundOn && shown) setSound(true); });
   canvas.onpointerdown = (e) => { if (!ready || riding || panelOpen || hooks.busy() || e.button !== 0 || !e.isPrimary) return; canvas.setPointerCapture(e.pointerId); press = { id: e.pointerId, x: e.clientX, y: e.clientY, pt: worldPoint(e.clientX, e.clientY) }; };
   canvas.onpointermove = (e) => {
