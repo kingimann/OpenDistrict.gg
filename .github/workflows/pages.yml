@@ -38,7 +38,7 @@ jobs:
           VERSION=$(node -e 'console.log(require("./client/CHANGELOG.json")[0].version)')
           TITLE=$(node -e 'console.log(JSON.stringify(require("./client/CHANGELOG.json")[0].title))')
           # the loading screens' script and stylesheet (every page), versioned like the rest
-          LS=(-e "s#src=\"dist/framecap.js\"#src=\"v/$SHA/dist/framecap.js\"#" -e "s#src=\"dist/loadscreen.js\"#src=\"v/$SHA/dist/loadscreen.js\"#" -e "s#href=\"loading.css\"#href=\"loading.css?v=$SHA\"#")
+          LS=(-e "s#src=\"dist/framecap.js\"#src=\"v/$SHA/dist/framecap.js\"#" -e "s#src=\"dist/loadscreen.js\"#src=\"v/$SHA/dist/loadscreen.js\"#" -e "s#href=\"loading.css\"#href=\"loading.css?v=$SHA\"#" -e "s#href=\"ui-theme.css\"#href=\"ui-theme.css?v=$SHA\"#")
           mkdir -p _site/v/$SHA
           cp -r client/dist _site/v/$SHA/dist
           find _site/v/$SHA/dist -name '*.map' -delete
@@ -47,6 +47,9 @@ jobs:
           cp -r client/data _site/
           cp client/style.css _site/style.css
           cp client/loading.css _site/loading.css
+          # the look over style.css (UI v2) and its two fonts (SIL OFL; the stylesheet loads them from fonts/)
+          cp client/ui-theme.css _site/ui-theme.css
+          cp -r client/fonts _site/
           cp client/CHANGELOG.json _site/CHANGELOG.json
           cp client/manifest.webmanifest _site/manifest.webmanifest
           cp -r client/icons _site/
@@ -54,7 +57,7 @@ jobs:
               -e "s#href=\"style.css\"#href=\"style.css?v=$SHA\"#" \
               -e "s#name=\"openwar-build\" content=\"dev\"#name=\"openwar-build\" content=\"$SHA\"#" \
               client/index.html > _site/index.html
-          grep -q "v/$SHA/dist/app.js" _site/index.html && grep -q "content=\"$SHA\"" _site/index.html
+          grep -q "v/$SHA/dist/app.js" _site/index.html && grep -q "content=\"$SHA\"" _site/index.html && grep -q "ui-theme.css?v=$SHA" _site/index.html
           # the development battle page (client/src/combat): a 1v1 against an NPC that changes nothing on the account
           sed "${LS[@]}" -e "s#src=\"dist/combat/battledemo.js\"#src=\"v/$SHA/dist/combat/battledemo.js\"#" client/battle.html > _site/battle.html
           grep -q "v/$SHA/dist/combat/battledemo.js" _site/battle.html

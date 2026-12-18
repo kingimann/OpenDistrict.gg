@@ -336,6 +336,7 @@ html[data-ui="v2"] body #gm .gm-chip small { font-family: var(--label); font-wei
 html[data-ui="v2"] body #gm .gm-chip b { font-family: var(--label); font-weight: 700; font-size: 17px; color: var(--ice); }
 html[data-ui="v2"] body #gm .gm-chip[data-tone=good] b { color: var(--felt-hi); } html[data-ui="v2"] body #gm .gm-chip[data-tone=gold] b { color: var(--accent-hi); }
 html[data-ui="v2"] body #gm .gm-x { width: 40px; height: 40px; }
+html[data-ui="v2"] body.tabbed #gm .gm-side, html[data-ui="v2"] body.tabbed #gm .gm-x { display: none !important; }   /* (the phone's tab bar moves between screens: tabbar.ts) */
 
 /* the inventory in it: what you carry are light cards (like the playing cards) in dark wells */
 html[data-ui="v2"] body #gm .gm-content > #inv { background: none !important; border: 0 !important; box-shadow: none !important; }
