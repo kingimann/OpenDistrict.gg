@@ -21,6 +21,7 @@ import { initSound, soundButtons, play as playSound } from "./sound.js";
 import { openWalk, walkOpen, closeWalk, SCENE_MODES, type WalkHooks } from "./walkgame.js";
 import { previewPerson } from "./person3d.js";
 import { inPlay, LOCKED_LINE } from "./playarea.js";
+import { loadWorld, isCity, currentWorld, cityRaidZones, showHit } from "./cityworld.js";
 import { showLevelUp, showRoadmap, unlockedBetween, type Unlock } from "./levelup.js";
 import type { MapPlace } from "./map.js";
 import { findRoute, estimate, durationText, distanceText, metersBetween } from "./travel.js";
@@ -2322,6 +2323,7 @@ interface NominatimPlace {
 }
 async function searchWorld(): Promise<void> {
   const q = searchInput.value.trim();
+  if (isCity()) return;   // (the made-up city has nothing out in the real world to find)
   if (q.length < 2 || performance.now() - lastWorldSearch < 1100) return;
   lastWorldSearch = performance.now();
   const box = $("search-results");
@@ -2346,9 +2348,9 @@ async function runSearch(): Promise<void> {
   }
   const seq = ++searchSeq;
   try {
-    const list = await Api.get<SearchHit[]>(`/api/search?q=${encodeURIComponent(q)}`);
+    const list = (await Api.get<SearchHit[]>(`/api/search?q=${encodeURIComponent(q)}`)).filter((r) => showHit(r.lon, r.lat));
     if (seq !== searchSeq) return;
-    box.innerHTML = list.length === 0 ? `<li class="muted">No matches: press Enter to search every place in the world</li>` : list.map((r) =>
+    box.innerHTML = list.length === 0 ? (isCity() ? `<li class="muted">Nothing by that name here</li>` : `<li class="muted">No matches: press Enter to search every place in the world</li>`) : list.map((r) =>
       `<li data-kind="${esc(r.kind)}" data-id="${r.id}" data-lon="${r.lon}" data-lat="${r.lat}"><small>${esc(r.kind)}</small> ${esc(r.label)}${inPlay(r.lon, r.lat) ? "" : ' <small class="locked">🔒 locked</small>'}</li>`).join("");
     box.hidden = false;
   } catch (e) {
@@ -2432,6 +2434,7 @@ let mapLoader = "";
 let loaderCalls = 0;   // calls in flight from this page (at most 2)
 let loaderGap = 0;
 async function pokeLoader(): Promise<void> {
+  if (isCity()) return;   // (the made-up city is all there already: nothing to load, migration 106)
   if (!mapLoader || loaderCalls >= Math.min(2, map.waitingTiles()) || document.hidden || performance.now() < loaderGap) return;
   loaderCalls++;
   try {
@@ -2475,7 +2478,7 @@ map.onView((v) => {
     streamingSince = 0;
     window.clearTimeout(streamingTimer);
     hint.classList.remove("loading");
-    hint.textContent = v.zoom < 11 ? "Search a city, or zoom in anywhere" : "Zoom in to see buildings";
+    hint.textContent = v.zoom < 11 && !isCity() ? "Search a city, or zoom in anywhere" : "Zoom in to see buildings";
     hint.hidden = v.buildingsShown;
   }
 });
@@ -2484,6 +2487,8 @@ function onGameEvent(ev: GameEvent): void {
   if (ev.kind === "map.tile") {
     const t = ev.payload as TileLoaded;
     map.worldTileLoaded(t.z, t.x, t.y);
+  } else if (ev.kind === "map.source") {
+    location.reload();   // the map was switched (real world or the made-up city): start again on the other one
   } else if (ev.kind === "property.owner") {
     const change = ev.payload as OwnerChange;
     map.setOwner(change.id, change.owner);
@@ -2560,7 +2565,11 @@ async function start(): Promise<void> {
   void loadPlaceKinds();
   map.start();
   splash(45, "Finding your city…");
-  try {
+  await loadWorld(map);
+  const city = currentWorld().city;
+  if (isCity() && city) {
+    map.fitBox(...city.bbox);
+  } else try {
     const regions = await Api.get<Region[]>("/api/regions");
     const home = regions.find((r) => r.properties > 0) ?? regions[0];
     if (home) {
@@ -2708,7 +2717,7 @@ window.setInterval(() => {
   const key = `${Math.round(at[0] * 200)},${Math.round(at[1] * 200)},${Math.floor(Date.now() / 86400000)}`;
   if (key === zonesKey) return;
   zonesKey = key;
-  const zs = zonesNear(at[0], at[1]);
+  const zs = [...zonesNear(at[0], at[1]), ...cityRaidZones()];
   map.setRaidZones(zs);
   // count who is raiding the four nearest (each a presence room the raid tracks itself in: zc-<zone>, watched here)
   const near = zs.map((z) => ({ z, d: metresTo(at, [z.lon, z.lat]) })).sort((a, b) => a.d - b.d).slice(0, 4).map((q) => q.z);

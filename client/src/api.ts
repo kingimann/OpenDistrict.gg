@@ -209,7 +209,8 @@ export async function getBlock<T>(layer: string, z: number, bx: number, by: numb
   const url = r ? `${r.url.replace(/openwar_api$/, "openwar_tiles")}?${q}&apikey=${encodeURIComponent(r.key)}` : "";
   const key = `https://map.openwar.cache/${q}`;
   const load = async (reload: boolean): Promise<string> => {
-    if (!r) return JSON.stringify(await call<T>("GET", `/api/map/block?${q}`, undefined, false));
+    // (past the browser's HTTP cache when fresh: the map just changed under it, e.g. the owner's editor saved)
+    if (!r) return JSON.stringify(await call<T>("GET", `/api/map/block?${q}${reload ? `&fresh=${Date.now()}` : ""}`, undefined, false));
     const res = await fetch(url, { cache: reload ? "reload" : "default" });
     if (!res.ok) throw new ApiError(`map block failed (${res.status})`, res.status);
     return res.text();
