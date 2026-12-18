@@ -31,6 +31,9 @@ reg() { curl -s -XPOST $B/api/register -H "$J" -d "{\"username\":\"$1\",\"passwo
 TOK=$(reg raider1); A="Authorization: Bearer $TOK"
 P=$(PSQL "SELECT id FROM players WHERE username = 'raider1'")
 PSQL "UPDATE players SET cash = 100 WHERE id = $P; UPDATE settings SET value = '0' WHERE key = 'raid.cooldown_s'" >/dev/null
+# (103's checks on raids the game server does not run, off here: these tests open stashes and get out at once; 103's
+# own rules are tested in tests/raid_authority_test.sh)
+PSQL "UPDATE settings SET value = '0' WHERE key IN ('raid.open_gap_s', 'raid.min_out_s', 'raid.min_out_s_place')" >/dev/null
 curl -s -o /dev/null -XPOST $B/api/travel/place -H "$J" -H "$A" -d '{"lon":-79.3852,"lat":43.6498}'
 raid() { curl -sS -XPOST $B/api/empire/raid -H "$J" -H "$A" -d "$1"; }
 inv() { curl -sS -XPOST $B/api/inv/$1 -H "$J" -H "$A" -d "$2"; }
@@ -39,7 +42,7 @@ mine() { PSQL "SELECT count(*) FROM inv_items i JOIN inventories v ON v.id = i.i
 
 R=$(raid '{"action":"start"}')
 RID=$(echo "$R" | jq .raid)
-ok "$(echo "$R" | jq -c '[.state, (.stashes | length), .seconds, ([.stashes[].count] | min >= 2), ([.stashes[].count] | max <= 4)]')" '["on",84,360,true,true]' "a raid: 84 stashes (yard, cars, rooms; 087; 093), 2 to 4 things each"
+ok "$(echo "$R" | jq -c '[.state, (.stashes | length), .seconds, ([.stashes[].count] | min >= 2), ([.stashes[].count] | max <= 4)]')" '["on",44,360,true,true]' "a raid of the yard: its 44 stashes (yard, cars, rooms; 087; the others 093 adds are a neighbourhood's: 103), 2 to 4 things each"
 ok "$(raid '{"action":"start"}' | jq .raid)" "$RID" "starting again answers the same raid"
 STASH=$(echo "$R" | jq '.stashes[3].inv')   # the first safe
 O=$(inv open "{\"inv\":$STASH}")

@@ -10,6 +10,7 @@
 //   OPENWAR_RPC_KEY      its publishable (anon) key
 //   GAMESERVER_SECRET    the server credential for settlement (its SHA-256 goes in settings.gameserver.secret_sha256)
 //   ALLOWED_ORIGINS      comma-separated page origins allowed to connect (empty: any)
+//   GAMESERVER_DROP_POLL_MS  how often the database is asked which players staff kicked or banned (default 5000; 0: never)
 //   GAMESERVER_DEV=1     no API: players are admitted by a "dev:<id>:<name>" token and nothing is settled (tests only)
 import { Api } from "./api.ts";
 import { Lobby } from "./lobby.ts";
@@ -21,7 +22,7 @@ const api = new Api({ ...(env("OPENWAR_API") ? { base: env("OPENWAR_API") } : {}
 if (!dev && !api.configured) { console.error("set OPENWAR_API or OPENWAR_RPC_URL (or GAMESERVER_DEV=1 for a local test server)"); Deno.exit(2); }
 if (!dev && !env("GAMESERVER_SECRET")) console.warn("GAMESERVER_SECRET is not set: nothing can be settled into the game (kill pay, ammo, barricades)");
 const origins = env("ALLOWED_ORIGINS").split(",").map((s) => s.trim()).filter(Boolean);
-const lobby = new Lobby({ api: dev ? null : api, dev, log: (m) => console.log(new Date().toISOString(), m) });
+const lobby = new Lobby({ api: dev ? null : api, dev, log: (m) => console.log(new Date().toISOString(), m), dropPollMs: Number(env("GAMESERVER_DROP_POLL_MS", "5000")) });
 lobby.start();
 const mm = new Matchmaker({ api: dev ? null : api, dev, log: (m) => console.log(new Date().toISOString(), m) });
 mm.start();
@@ -32,10 +33,11 @@ Deno.serve({ port: Number(env("PORT", "8080")), hostname: env("HOST", "0.0.0.0")
   if (url.pathname === "/health") return new Response("ok", { headers: cors });
   if (url.pathname === "/lobby") return Response.json(lobby.list(), { headers: cors });
   if (url.pathname === "/stats" && (dev || url.searchParams.get("key") === env("GAMESERVER_SECRET"))) return Response.json(lobby.stats(), { headers: cors });
-  // the lobbies' live counts: players in zombie matches here, and who is searching or in a matchmaking lobby
+  // the lobbies' live counts: players in zombie matches and raiders in raid matches here, and who is searching or in a
+  // matchmaking lobby
   if (url.pathname === "/mm/stats") {
-    let playing = 0; for (const m of lobby.matches.values()) playing += m.players.size;
-    return Response.json({ waves: { playing, ...mm.stats().waves }, extract: mm.stats().extract }, { headers: cors });
+    let playing = 0, raiding = 0; for (const m of lobby.matches.values()) { if (m.isRaid) raiding += m.players.size; else playing += m.players.size; }
+    return Response.json({ waves: { playing, ...mm.stats().waves }, extract: { playing: raiding, ...mm.stats().extract } }, { headers: cors });
   }
   if (url.pathname === "/ws" || url.pathname === "/mm") {
     if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") return new Response("a WebSocket", { status: 426 });

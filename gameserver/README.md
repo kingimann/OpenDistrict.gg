@@ -1,7 +1,8 @@
 # OpenDistrict game server
 
 The live, server-authoritative match server (owner, 2026-12-18: "I want server to have final say not player. Players
-shouldn't be able to change anything or have the final say."). Zombie mode runs on it today; extraction raids are next.
+shouldn't be able to change anything or have the final say."). Zombie mode and the extraction raids of the yard and the
+farm run on it (mode `waves` and mode `raid`).
 
 * **Deno, no dependencies.** `src/main.ts` (HTTP and WebSocket), `src/lobby.ts` (matchmaking, connections, the tick
   clock), `src/match.ts` (one match), `src/api.ts` (the game API, server to server).
@@ -17,6 +18,19 @@ shouldn't be able to change anything or have the final say."). Zombie mode runs 
   settled through the game API's `gs_*` raid actions, which need `GAMESERVER_SECRET` (migration
   `server/migrations/102_gameserver.sql`). With `zombie.server_authoritative = 1` the same actions from a page are
   refused.
+* **Raids** (`mode: "raid"`, the yard or the farm, up to 8 raiders a match: a matchmaking room, a shared link's room,
+  a party's yard, or the open yard). Each raider names their raid (started by the page with the API); the server reads
+  it (`gs_raid`), times every stash search where the raider stands and only then unlocks that stash for their raid
+  (`gs_open`; walking away locks it again, `gs_close`), opens the bodies of zombies it saw fall (`gs_body`), counts
+  `EXTRACT_S` in the raid's own way out, keeps the raid's clock, and decides the blows between raiders (reach, arc,
+  cooldowns, lag compensation, no harm inside a party). Out, dead (zombies, a raider, the clock) or left: `gs_end`.
+  Migration `server/migrations/103_raid_authority.sql`; with `raid.server_authoritative = 1` a yard or farm raid can
+  only be looted, ended as out or as a death, or have its bodies searched through the game server.
+
+* **Staff kicks and bans** (`server/migrations/104_staff_roles.sql`). Every `GAMESERVER_DROP_POLL_MS` (default 5000)
+  the lobby asks the API (`POST /api/ac/staff/gs_drops` with `GAMESERVER_SECRET`) which players in its matches a
+  moderator kicked or banned, drops them with the reason (`{t:"err", code:"kick"|"ban"}`) and refuses them at the door
+  until the kick ends. A joining player is checked once too. If the API cannot answer, nobody is dropped.
 
 ## Run it locally
 
@@ -72,6 +86,13 @@ From the **repository root** (the image needs `client/src/sim` as well as `games
    UPDATE settings SET value = '1' WHERE key = 'zombie.server_authoritative';
    ```
    (back to `'0'` to undo.)
+7. Raids: apply `server/migrations/103_raid_authority.sql` (with the owner's approval), deploy this server and the pages
+   (the page sends the raid's kind and plays yard and farm raids through the game server when `"gameserver"` is set),
+   then flip
+   ```sql
+   UPDATE settings SET value = '1' WHERE key = 'raid.server_authoritative';
+   ```
+   Raids started from then on are run by the game server; ones already on keep the old rules to their end.
 
 Matches live in the machine's memory: a deploy or restart ends the matches in progress (players reconnect into new
 ones, their runs are settled as they were left by the API's own run timeout).

@@ -19,7 +19,9 @@ const message = (e: unknown): string => (e instanceof Error ? e.message : String
 
 // useVia: on a game-server match, eating, drinking and bandaging go through the game server (it uses the item up with
 // the API and heals you there); it returns true when it took the item
-export function raidServer(name: string, level: number, mode: "raid" | "waves" = "raid", useVia?: { f: ((slot: number, code: string) => boolean) | null }): RaidServer {
+// kind: what a raid is of (103: the yard, the farm, a neighbourhood, a place's inside); the database holds each kind
+// to its own stashes, and runs yard and farm raids through the game server when raid.server_authoritative is on
+export function raidServer(name: string, level: number, mode: "raid" | "waves" = "raid", useVia?: { f: ((slot: number, code: string) => boolean) | null }, kind: "yard" | "farm" | "district" | "place" = "yard"): RaidServer {
   let view: InvView | null = null, ending = false;
   const stashWatch: Array<(inv: number, count: number) => void> = [], healWatch: Array<(k: ItemKind) => void> = [];
   const useWatch: Array<(k: ItemKind) => void> = [];   // anything eaten, drunk or used up (the animation)
@@ -45,7 +47,7 @@ export function raidServer(name: string, level: number, mode: "raid" | "waves" =
     mode,
     refresh: () => { void inv.peek(); },
     onChange: (f) => { viewWatch.push(f); },
-    start: async () => { const r = await raid<RaidStart>({ action: "start", ...(mode === "waves" ? { mode: "waves" } : {}) }); ending = false; return r; },
+    start: async () => { const r = await raid<RaidStart>({ action: "start", ...(mode === "waves" ? { mode: "waves" } : { kind }) }); ending = false; return r; },
     open: (id) => inv.open(id === undefined ? undefined : { inv: id }),
     close: () => inv.close(),
     isOpen: () => inv.shown(),

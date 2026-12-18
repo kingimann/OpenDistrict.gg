@@ -1,6 +1,6 @@
 [
   {
-    "version": "1.14",
+    "version": "1.17",
     "date": "2026-12-18",
     "title": "Port Calder: a whole made-up city, ready at once",
     "notes": [
@@ -10,6 +10,50 @@
       "When the game moves to Port Calder, everything you own comes with you: each of your buildings moves to a lot of the same kind and size, keeping its upgrades, condition and value. Your home, your bank and your neighbourhood influence move too. Your cash, bank money and items do not change.",
       "District names show on the map when you zoom out, and search finds the city's streets and districts.",
       "The game's owner can now change the city: add roads, houses and other buildings, parks, water, squares, car parks, shops and other places, raid zones and districts. Changes show on everyone's map within moments, and a building a player owns is never removed."
+    ]
+  },
+  {
+    "version": "1.16",
+    "date": "2026-12-18",
+    "title": "A clearer inventory",
+    "notes": [
+      "The health, food, water and energy bars now step aside while your inventory is open, so nothing covers it. In raids the health bar does too. They come back when you close it."
+    ]
+  },
+  {
+    "version": "1.15",
+    "date": "2026-12-18",
+    "title": "Moderators and admins",
+    "notes": [
+      "OpenDistrict now has a staff team: the owner, admins and mods. You will see a small Owner, Admin or Mod badge next to their names on the map, in chat and in your friends and party lists.",
+      "Badges come from the game itself, so nobody can fake one.",
+      "If someone is spamming, cheating or being abusive, tap their name and pick Report. A mod looks at every report.",
+      "Mods can warn, mute and kick players, and ban for up to 7 days. Admins can ban for longer. Every action needs a reason, and every action is written down.",
+      "If you are muted you can't chat for a while, and the game tells you for how long. If you are banned, the game shows you why and when the ban ends.",
+      "Staff can never give anyone money or items."
+    ]
+  },
+  {
+    "version": "1.14",
+    "date": "2026-12-18",
+    "title": "Smoother on fast monitors: a frame-rate setting",
+    "notes": [
+      "On 120 and 144 Hz monitors the game used to try to draw every refresh and could stutter. It now picks a steady rate by itself: 72 fps on a 144 Hz screen, with every frame evenly spaced.",
+      "New in the game menu: Settings, where you can choose the frame rate: Auto, 60, 30 or Uncapped.",
+      "The choice is kept on your device and applies everywhere: the map, extraction, zombies, the casino and fights."
+    ]
+  },
+  {
+    "version": "1.13",
+    "date": "2026-12-18",
+    "title": "Fair extraction raids",
+    "notes": [
+      "Extraction raids in the yard and on the farm now run on our game server, the same way zombie mode does. It decides where everyone is, what you can search, fights between raiders and when you get out.",
+      "Searching a stash still takes a moment. You have to stay next to it, and it only opens once the search is done.",
+      "To get out, stand in the open way out until the countdown ends. Leaving the yard any other way doesn't count.",
+      "Fights between raiders are fair now. Nobody can fake a hit on you or make your things vanish. Only a real knockout in the raid costs you what you carry.",
+      "Raids in neighbourhoods and places also have new checks against cheating: you can only open the stashes that are really there, and getting out right after you arrive no longer keeps what you found.",
+      "Looting works as before: drag things into your inventory or press Take all."
     ]
   },
   {

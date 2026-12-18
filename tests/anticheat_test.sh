@@ -126,7 +126,7 @@ ok "$(PSQL "SELECT ac_tick()->>'multiAccount'")" "0" "counted once"
 echo "the admin's review"
 TA=$(reg moderator); PA=$(pid moderator)
 ok "$(code /api/ac/admin "$TA")" "403" "admins only"
-PSQL "UPDATE players SET is_admin = true WHERE id = $PA" >/dev/null
+PSQL "INSERT INTO staff_members (player_id, role) VALUES ($PA, 'admin')" >/dev/null   # (an admin: staff roles, 104)
 R=$(post /api/ac/admin "$TA")
 ok "$(echo "$R" | jq -c '[(.players | map(.name) | index("cheater1") != null), (.reports | length), (.bans | length), (.appeals | length)]')" '[true,3,1,1]' "players by risk, open reports, bans, appeals"
 R=$(post /api/ac/admin/player "$TA" "{\"id\":$P8}")

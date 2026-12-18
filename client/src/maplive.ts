@@ -9,6 +9,10 @@ import { setSafe, watchUpdates } from "./netupdate.js";
 import { latToY, lonToX, TILE } from "./geo.js";
 import { reportPlayer } from "./guard.js";
 import { addFriend, inviteToParty } from "./social.js";
+// staff badges and mutes (server migration 104): a badge only when the id AND the name a player announces match the
+// server's public staff list (presence is self-reported, so a claimed badge means nothing); a muted player's words
+// are hidden here, and a muted page does not send them (chat over Realtime never reaches the server to be refused)
+import { badgeHtml, injectStaffStyles, isMuted, muteLine, roleOfClaim } from "./staff.js";
 
 export interface MapLiveHooks {
   me(): { id: number; name: string; level: number } | null;   // signed in (guests are not on the map)
@@ -35,6 +39,7 @@ export const liveHas = (pid: number): boolean => [...others.values()].some((o) =
 
 export function initMapLive(h: MapLiveHooks): void {
   hooks = h;
+  injectStaffStyles();
   const layer = document.createElement("div"); layer.id = "live-layer"; document.body.appendChild(layer);
   const bar = document.createElement("div"); bar.id = "live-bar"; bar.hidden = true;
   bar.innerHTML = `<button type="button" class="lb-toggle" aria-expanded="false" title="Chat with players near you">💬<b id="lb-n"></b></button>
@@ -89,7 +94,7 @@ function check(): void {
       room.onState((st) => { if (st === "live") announce(true); });
       room.onLeave((id) => others.delete(id));
       room.on("here", (p, from) => heard(from, p), { latest: true });
-      room.on("say", (p, from) => { const o = others.get(from); if (o) { o.said = String(p.t ?? "").slice(0, SAY_MAX); o.saidAt = performance.now(); o.seen = o.saidAt; } });
+      room.on("say", (p, from) => { const o = others.get(from); if (o && !isMuted(o.pid)) { o.said = String(p.t ?? "").slice(0, SAY_MAX); o.saidAt = performance.now(); o.seen = o.saidAt; } });
       room.on("emote", (p, from) => { const o = others.get(from); const e = String(p.e ?? ""); if (o && EMOTES.includes(e)) { o.emote = e; o.emoteAt = performance.now(); o.seen = o.emoteAt; } });
     }
   }
@@ -138,6 +143,8 @@ function atNow(o: Other, now: number): [number, number] | null {
 function say(text: string): void {
   const t = text.replace(/\s+/g, " ").trim().slice(0, SAY_MAX);
   if (!t || !room) return;
+  const muted = muteLine();
+  if (muted) { const input = document.querySelector<HTMLInputElement>("#live-bar input"); if (input) { input.value = ""; input.placeholder = muted; } return; }
   const now = performance.now();
   if (now - lastSaid < SAY_GAP_MS) return;
   lastSaid = now; mySaid = t; mySaidAt = now;
@@ -174,7 +181,7 @@ function draw(): void {
     inView++;
     const far = v.zoom < 14;   // (zoomed out: just a dot)
     marks.push(`<div class="lv-mark${party.has(o.pid) ? " mate" : ""}${o.route && now < o.arrive ? " moving" : ""}${far ? " far" : ""}" style="transform:translate(${x.toFixed(1)}px,${y.toFixed(1)}px)" data-pid="${o.pid}" data-name="${esc(o.name)}">`
-      + `${bubble(o.said, o.saidAt, o.emote, o.emoteAt)}<i></i>${far ? "" : `<span>${esc(o.name)} <small>${o.level}</small></span>`}</div>`);
+      + `${bubble(isMuted(o.pid) ? "" : o.said, isMuted(o.pid) ? -1e9 : o.saidAt, o.emote, o.emoteAt)}<i></i>${far ? "" : `<span>${esc(o.name)}${badgeHtml(roleOfClaim(o.pid, o.name))} <small>${o.level}</small></span>`}</div>`);
   }
   // my own words, over my character
   const mine = hooks.myAt();

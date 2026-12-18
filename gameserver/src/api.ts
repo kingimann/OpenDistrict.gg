@@ -3,6 +3,11 @@
 // are made with the player's own session token; settlement calls also carry the game server's secret
 // (GAMESERVER_SECRET), which the database checks (server/migrations/102_gameserver.sql).
 export interface ApiConfig { base?: string; rpcUrl?: string; rpcKey?: string; secret: string; timeoutMs?: number }
+/** What the game server settles: a zombie run's kills, rounds, barricades and repairs (102); a raid's reading, the
+ *  stash it unlocks and holds open, and locks again (103); a body searched and the end, for both. */
+export type SettleAct = "kill" | "ammo" | "build" | "repair" | "body" | "end" | "raid" | "open" | "close";
+/** A player the staff removed: kicked (kept out until `until`) or banned. */
+export interface Drop { id: string; kind: "kick" | "ban"; msg: string; until: string | null }
 export class ApiError extends Error { constructor(readonly status: number, message: string) { super(message); } }
 
 export class Api {
@@ -20,7 +25,7 @@ export class Api {
         if (reply.status >= 400) throw new ApiError(reply.status, errText(reply.body));
         return reply.body as T;
       }
-      const headers: Record<string, string> = { Authorization: "Bearer " + token };
+      const headers: Record<string, string> = token ? { Authorization: "Bearer " + token } : {};
       if (body !== undefined) headers["Content-Type"] = "application/json";
       const res = await fetch(this.cfg.base!.replace(/\/+$/, "") + path, { method, headers, signal: ctl.signal, body: body === undefined ? null : JSON.stringify(body) });
       const data = await res.json().catch(() => null);
@@ -33,8 +38,16 @@ export class Api {
     try { const r = await this.call<{ id?: number; username?: string; level?: number }>("GET", "/api/me", undefined, token); return r?.id ? { id: r.id, username: r.username ?? "Player", ...(r.level ? { level: r.level } : {}) } : null; }
     catch (e) { if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return null; throw e; }
   }
-  /** A settlement on a zombie run, as the game server (action gs_<act>). */
-  settle<T>(token: string, act: "kill" | "ammo" | "build" | "repair" | "body" | "end", body: Record<string, unknown>): Promise<T> {
+  /** Which of these players must leave their match now: kicked or banned by staff (server/migrations/104_staff_roles.sql).
+   *  Asked with the game server's secret and no player token, through /api/ac/staff/gs_drops, which both the OkayScript
+   *  server and the SQL API already forward to the database. */
+  async drops(ids: string[]): Promise<Drop[]> {
+    if (!ids.length) return [];
+    const r = await this.call<{ drop?: Drop[] }>("POST", "/api/ac/staff/gs_drops", { gs: this.cfg.secret, ids }, "");
+    return Array.isArray(r?.drop) ? r.drop : [];
+  }
+  /** A settlement as the game server (action gs_<act>): a zombie run's (102) or a raid's (103: raid, open, close). */
+  settle<T>(token: string, act: SettleAct, body: Record<string, unknown>): Promise<T> {
     return this.call<T>("POST", "/api/empire/raid", { ...body, action: "gs_" + act, gs: this.cfg.secret }, token);
   }
 }

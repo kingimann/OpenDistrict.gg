@@ -32,6 +32,9 @@ reg() { curl -s -XPOST $B/api/register -H "$J" -d "{\"username\":\"$1\",\"passwo
 TOK=$(reg xpuser1); A="Authorization: Bearer $TOK"
 P=$(PSQL "SELECT id FROM players WHERE username = 'xpuser1'")
 PSQL "UPDATE players SET cash = 1000 WHERE id = $P; UPDATE settings SET value = '0' WHERE key = 'raid.cooldown_s'" >/dev/null
+# (103's checks on raids the game server does not run, off here: these tests open stashes and get out at once; 103's
+# own rules are tested in tests/raid_authority_test.sh)
+PSQL "UPDATE settings SET value = '0' WHERE key IN ('raid.open_gap_s', 'raid.min_out_s', 'raid.min_out_s_place')" >/dev/null
 curl -s -o /dev/null -XPOST $B/api/travel/place -H "$J" -H "$A" -d '{"lon":-79.3852,"lat":43.6498}'
 raid() { curl -sS -XPOST $B/api/empire/raid -H "$J" -H "$A" -d "$1"; }
 inv() { curl -sS -XPOST $B/api/inv/$1 -H "$J" -H "$A" -d "$2"; }

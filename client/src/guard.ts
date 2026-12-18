@@ -260,7 +260,7 @@ function wireAdmin(): void {
 
 const CSS = `
 body:not(.is-admin) [data-tab=guard], body:not(.is-admin) [data-sec=guard],
-body:not(.is-admin) [data-group=Admin] { display: none !important; }
+body:not(.is-admin):not(.is-staff) [data-group=Admin] { display: none !important; }   /* (mods see the group: the staff panel, 104) */
 .ac-dialog { max-width: 440px; }
 .ac-form { display: grid; gap: 12px; }
 .ac-form h2 { margin: 0; }
