@@ -258,3 +258,12 @@ export function paintChair(g:CanvasRenderingContext2D, art:Record<string,HTMLIma
   g.restore();g.globalAlpha=keep;render(chair.rail);
   g.restore();
 }
+// One layer of the floor's stool, for a seated figure drawn between them (casinoFloor.ts, the casino motion pack's
+// sit on the live rig: casinoSit.ts): "base" (the cushion, column and the far piping) under the figure, "rail" (the
+// curved back toward the camera) over it. The cushion's centre is at (0, 0).
+export function paintStool(g:CanvasRenderingContext2D, face:number, size:number, layer:"base"|"rail"):void {
+  if(!(size>0))return;
+  const chair=seatUnit(Math.min(1,Math.max(-1,face))*Math.PI/2),scale=size/175;
+  g.save();g.scale(scale,scale);g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
+  g.drawImage(layer==="base"?chair.base:chair.rail,-59,-61,118,146);g.restore();
+}

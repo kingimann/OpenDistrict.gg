@@ -123,6 +123,9 @@ const AREA_FILL: Record<string, string> = {
   retail: "#24242b",
   industrial: "#212428",
   railway: "#202227",
+  // the made-up city's squares and car parks (server migration 106; OpenStreetMap areas never have these kinds)
+  pedestrian: "#26272d",
+  parking: "#24262b",
 };
 
 // [colour, width in pixels at zoom 16]
@@ -253,6 +256,7 @@ export class GameMap {
     void fetch("world/world110m.json")
       .then((r) => r.json() as Promise<{ land: number[][]; borders: number[][] }>)
       .then((w) => {
+        if (this.cityMode) return;
         this.outline = { land: w.land.map(project), borders: w.borders.map(project) };
         this.raster.invalidate();
         this.dirty = true;
@@ -260,6 +264,24 @@ export class GameMap {
       .catch(() => undefined);
     this.started = true;
     this.wake();
+  }
+
+  // The view follows the character (owner, 2026-12-18: "the map should automatically go on to player, allow user to
+  // scroll in and out with scroll wheel, only keep locate in case player decides to move"): on by default; dragging the
+  // map, or flying it somewhere away from the character (a search result, a place card), lets go; Locate (findMe)
+  // takes it up again. Zooming keeps following, so the wheel zooms on the character.
+  follow = true;
+  findMe(z?: number): void {
+    const at = this.characterAt();
+    if (!at) return;
+    this.flyTo(at[0], at[1], z);
+    this.follow = true;
+  }
+  private keepOnCharacter(t: number): void {
+    if (!this.follow || this.anim) return;
+    const p = this.characterWorld(t);
+    if (!p) return;
+    if (Math.abs(p.x - this.cx) * this.scale > 0.25 || Math.abs(p.y - this.cy) * this.scale > 0.25) { this.cx = p.x; this.cy = p.y; this.dirty = true; }
   }
 
   // Frames run while something changes: a redraw is due, the view glides or flies, the character walks, or people are
@@ -271,6 +293,7 @@ export class GameMap {
   }
   private readonly frame = (t: number): void => {
     this.step(t);
+    this.keepOnCharacter(t);
     if (this.dirty) this.draw();
     this.drawStreet(t);
     if (this.redraw || this.anim || this.velocity || this.journey || (this.zoom >= 16 && !this.streetOff) || this.streetShown
@@ -479,6 +502,8 @@ export class GameMap {
   // Moves the view to (lon, lat) at zoom `z`, animated. `offsetY` (screen pixels) puts the point that much above the
   // centre, for a bottom sheet covering the lower part of a phone screen.
   flyTo(lon: number, lat: number, z?: number, offsetY = 0): void {
+    const me = this.characterAt();
+    if (me && Math.hypot((me[0] - lon) * Math.cos(lat * Math.PI / 180), me[1] - lat) * 111320 > 40) this.follow = false;   // (away from the character: let go)
     const zoom = clampZoom(z ?? this.zoom);
     const x = lonToX(lon);
     const y = latToY(lat) + offsetY / (TILE * 2 ** zoom);
@@ -628,7 +653,7 @@ export class GameMap {
 
   // The streamed world tiles ("14/x/y") covering the view, when zoomed in enough to want them.
   private worldInView(): string[] {
-    if (this.zoom < WANT_FROM || this.width === 0) return [];
+    if (this.cityMode || this.zoom < WANT_FROM || this.width === 0) return [];
     const n = 2 ** WORLD_Z;
     const x0 = Math.max(0, Math.floor(this.wx(0) * n)), x1 = Math.min(n - 1, Math.floor(this.wx(this.width) * n));
     const y0 = Math.max(0, Math.floor(this.wy(0) * n)), y1 = Math.min(n - 1, Math.floor(this.wy(this.height) * n));
@@ -640,6 +665,7 @@ export class GameMap {
   // The streamed world tiles around the player's character (the tile they are in and its neighbours) and ahead of
   // them (along the journey under way, to its end), so the map is there before they arrive.
   private worldAround(): string[] {
+    if (this.cityMode) return [];
     const n = 2 ** WORLD_Z;
     const out = new Set<string>();
     const add = (wx: number, wy: number, r: number): void => {
@@ -714,6 +740,60 @@ export class GameMap {
     this.raster.invalidate(this.grow({ minX: ax0, minY: ay0, maxX: ax1, maxY: ay1 }));
     this.freshUntil = performance.now() + 120000;   // blocks fetched from now on skip the browser's cache for a while
     this.changed();
+  }
+
+  // ---- the made-up city (server migration 106, cityworld.ts)
+  // With the map switched to the city nothing streams in: every piece is there already, so the page never asks the
+  // server for pieces of the world (no "Loading this area"), the world outline is not drawn, and the open area is the
+  // city's box (playarea.ts setPlayArea). District names are shown over the map when zoomed out.
+  private cityMode = false;
+  private districts: Array<{ name: string; x: number; y: number }> = [];
+  setCityMode(on: boolean, districts: Array<{ name: string; lon: number; lat: number }> = []): void {
+    this.cityMode = on;
+    this.districts = districts.map((d) => ({ name: d.name, x: lonToX(d.lon), y: latToY(d.lat) }));
+    this.playPts = null;
+    if (on) this.outline = null;
+    this.raster.invalidate();
+    this.changed();
+  }
+  get isCity(): boolean { return this.cityMode; }
+  // Part of the map changed (the editor saved, or a "map.tile" event): the tiles over the box (degrees) are fetched again.
+  refreshBox(w: number, s: number, e: number, n: number): void {
+    const ax0 = lonToX(w), ax1 = lonToX(e), ay0 = latToY(n), ay1 = latToY(s);
+    for (const [key, t] of this.tiles) {
+      const m = 2 ** t.z;
+      if ((t.x + 1) / m <= ax0 || t.x / m >= ax1 || (t.y + 1) / m <= ay0 || t.y / m >= ay1) continue;
+      if (t.state !== "loading") this.tiles.delete(key);
+    }
+    this.raster.invalidate(this.grow({ minX: ax0, minY: ay0, maxX: ax1, maxY: ay1 }));
+    this.freshUntil = performance.now() + 120000;
+    this.changed();
+  }
+  // For the editor (cityeditor.ts): screen points and degrees, the zoom, panning and zooming from its own overlay, and a
+  // hook to draw over the map after each frame.
+  lonLatAt(x: number, y: number): [number, number] { return [xToLon(this.wx(x)), yToLat(this.wy(y))]; }
+  screenOf(lon: number, lat: number): [number, number] { return [this.sx(lonToX(lon)), this.sy(latToY(lat))]; }
+  metresPerPixel(): number { const lat = this.centre[1]; return 40075016.7 * Math.cos((lat * Math.PI) / 180) / (TILE * 2 ** this.zoom); }
+  panBy(dx: number, dy: number): void { this.cx -= dx / this.scale; this.cy -= dy / this.scale; this.changed(); }
+  zoomAt(x: number, y: number, z: number): void { this.zoomAround(x, y, z); }
+  private readonly frameHooks: Array<() => void> = [];
+  onFrame(f: () => void): void { this.frameHooks.push(f); }
+  requestDraw(): void { this.dirty = true; }
+  get zoomLevel(): number { return this.zoom; }
+  private drawDistricts(): void {
+    if (!this.cityMode || this.zoom >= 15 || this.zoom < 11.5) return;
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.font = "700 12px Inter, 'Segoe UI', system-ui, sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = "rgba(232, 243, 242, 0.72)"; ctx.strokeStyle = "rgba(10, 12, 15, 0.85)"; ctx.lineWidth = 3;
+    for (const d of this.districts) {
+      const x = this.sx(d.x), y = this.sy(d.y);
+      if (x < -100 || y < -20 || x > this.width + 100 || y > this.height + 20) continue;
+      const t = d.name.toUpperCase();
+      ctx.strokeText(t, x, y); ctx.fillText(t, x, y);
+    }
+    ctx.restore();
   }
 
   // Fetches the block holding tile (z, x, y): every tile of it not already here is loaded from one answer.
@@ -936,6 +1016,8 @@ export class GameMap {
     this.drawRaidZones();
     this.drawPlaces();
     this.drawJourney();
+    this.drawDistricts();
+    for (const f of this.frameHooks) f();
     this.moveLabelsOffMarker();
     if (more) this.dirty = true;   // bitmaps still to draw (a new zoom, new data): a few more each frame
   }
@@ -977,7 +1059,7 @@ export class GameMap {
     ctx.restore();
     const [lon, lat] = this.centre;
     if (this.zoom >= 9 && !inPlay(lon, lat)) {   // (zoomed in on a locked place; far out, the province shows itself)
-      const text = "🔒  Locked · only Ontario is open for now";
+      const text = `🔒  Locked · only ${PLAY_AREA.name} is open for now`;
       ctx.save();
       ctx.font = "700 14px Inter, 'Segoe UI', system-ui, sans-serif";
       const w = ctx.measureText(text).width + 32, x = this.width / 2 - w / 2, y = 86;
@@ -1300,14 +1382,14 @@ export class GameMap {
       if (cx < -rpx - 40 || cy < -rpx - 40 || cx > this.width + rpx + 40 || cy > this.height + rpx + 40) continue;
       const col = RARITY[z.rarity].col, big = z.rarity === "legendary" ? 1.8 : z.rarity === "rare" ? 1.3 : 1;
       const rgba = (a: number): string => `rgba(${col[0]},${col[1]},${col[2]},${a})`;
-      // the outline: an uneven ring through its 16 radius factors (a smooth closed curve), standing still
-      const pts = z.shape.map((f, n) => { const a = (n / z.shape.length) * Math.PI * 2; return [cx + Math.cos(a) * rpx * f, cy + Math.sin(a) * rpx * f * 0.92] as [number, number]; });
+      // the outline: a square, `radius` metres from the centre to each side (owner, 2026-12-18: "i dont want raids to be
+      // circles i want them to square"), with the corners only slightly rounded, standing still
       ctx.save();
       ctx.beginPath();
-      for (let n = 0; n <= pts.length; n++) {
-        const p0 = pts[n % pts.length]!, p1 = pts[(n + 1) % pts.length]!, mx = (p0[0] + p1[0]) / 2, my = (p0[1] + p1[1]) / 2;
-        if (n === 0) ctx.moveTo(mx, my); else ctx.quadraticCurveTo(p0[0], p0[1], mx, my);
-      }
+      // (a city zone covers its block exactly: the block's outline; otherwise the square)
+      const ring = z.ring && z.ring.length > 2 ? z.ring.map(([lo, la]) => [this.sx(lonToX(lo)), this.sy(latToY(la))] as [number, number]) : null;
+      if (ring) { ctx.moveTo(ring[0]![0], ring[0]![1]); for (const q of ring.slice(1)) ctx.lineTo(q[0], q[1]); }
+      else ctx.roundRect(cx - rpx, cy - rpx, rpx * 2, rpx * 2, Math.min(10, rpx * 0.06));
       ctx.closePath();
       const g = ctx.createRadialGradient(cx, cy, rpx * 0.1, cx, cy, rpx * 1.1);
       g.addColorStop(0, rgba(0.06)); g.addColorStop(0.7, rgba(0.14)); g.addColorStop(1, rgba(0.26));
@@ -1318,17 +1400,18 @@ export class GameMap {
       // its name and danger, on a frosted chip
       if (this.zoom >= 12.5) {
         const label = `${z.name}`, stars = "★".repeat(z.danger) + "☆".repeat(3 - z.danger);
+        const top = ring ? Math.min(...ring.map((q) => q[1])) : cy - rpx, ly = top - 26;   // (above the zone, clear of the district's own name in the middle)
         ctx.save();
         ctx.font = "700 13px Inter, 'Segoe UI', system-ui, sans-serif";
         const w = Math.max(ctx.measureText(label).width, 128) + 26;
         ctx.fillStyle = "rgba(20,26,36,.78)"; ctx.strokeStyle = rgba(0.8); ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.roundRect(cx - w / 2, cy - 26, w, 42, 12); ctx.fill(); ctx.stroke();
-        ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.fillText(label, cx, cy - 8);
+        ctx.beginPath(); ctx.roundRect(cx - w / 2, ly - 26, w, 42, 12); ctx.fill(); ctx.stroke();
+        ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.fillText(label, cx, ly - 8);
         const n = this.zoneCount.get(z.id);
-        ctx.font = "700 11px Inter, 'Segoe UI', system-ui, sans-serif"; ctx.fillStyle = rgba(1); ctx.fillText(`${RARITY[z.rarity].label.toUpperCase()} ${stars}  ·  ${n === undefined ? "RAID" : `👥 ${n}`}`, cx, cy + 9);
+        ctx.font = "700 11px Inter, 'Segoe UI', system-ui, sans-serif"; ctx.fillStyle = rgba(1); ctx.fillText(`${RARITY[z.rarity].label.toUpperCase()} ${stars}  ·  ${n === undefined ? "RAID" : `👥 ${n}`}`, cx, ly + 9);
         ctx.restore();
       }
-      this.zoneDrawn.push({ x: cx, y: cy, r: rpx, zone: z });
+      this.zoneDrawn.push({ x: cx, y: cy, r: ring ? Math.max(...ring.map((q) => Math.max(Math.abs(q[0] - cx), Math.abs(q[1] - cy)))) : rpx, zone: z });
     }
     this.canvas.dataset.zones = JSON.stringify(this.zoneDrawn.map((d) => ({ id: d.zone.id, name: d.zone.name, x: Math.round(d.x), y: Math.round(d.y), r: Math.round(d.r) })));
   }
@@ -2031,6 +2114,7 @@ export class GameMap {
         const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
         if (Math.abs(dx) + Math.abs(dy) > 4) {
           moved = true;
+          this.follow = false;   // (the player moved the map: stop following until Locate)
           c.classList.add("dragging");
         }
         this.cx = drag.cx - dx / this.scale;
@@ -2063,7 +2147,7 @@ export class GameMap {
           // a place's marker under the finger (or a group of them: zoom in on it)
           const pl = this.placeAt(e.clientX, e.clientY);
           // no marker there: a raid zone under the finger (its label, or anywhere inside it close in)
-          const zn = pl ? null : this.zoneDrawn.find((d) => Math.hypot(d.x - e.clientX, d.y - e.clientY) < Math.max(34, this.zoom >= 15 ? 0 : d.r * 0.9));
+          const zn = pl ? null : this.zoneDrawn.find((d) => { const m = Math.max(34, this.zoom >= 15 ? 0 : d.r * 0.9); return Math.abs(d.x - e.clientX) < m && Math.abs(d.y - e.clientY) < m; });   // (a square zone: a square to tap)
           if (zn) { drag = null; this.canvas.dataset.tap = `zone ${zn.zone.id}`; for (const f of this.zoneListeners) f(zn.zone); this.changed(); return; }
           if (pl) {
             drag = null;

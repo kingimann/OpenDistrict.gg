@@ -1,6 +1,6 @@
 [
   {
-    "version": "1.17",
+    "version": "1.25",
     "date": "2026-12-18",
     "title": "A better chat, and a safer one",
     "notes": [
@@ -12,6 +12,81 @@
       "Swear words are shown as **** unless you turn on Show swear words in the chat settings (the gear button).",
       "Sending blocked messages again and again gets you a short automatic mute, a little longer each time. If you are muted, the chat tells you for how many minutes.",
       "Moderators can now remove a message for everyone at once, and mute players straight from the chat."
+    ]
+  },
+  {
+    "version": "1.24",
+    "date": "2026-12-18",
+    "title": "Sitting at the casino tables, for real",
+    "notes": [
+      "Taking a seat at blackjack or roulette now plays a proper sit-down: you turn, lower yourself onto the stool and settle, in whatever outfit you wear.",
+      "The table view opens once you have sat down, not halfway through, and shows you seated and breathing in a new velvet chair.",
+      "At the table your character reacts: placing a bet, tapping the felt for a hit, waving off a stand, a small cheer on a win and a slump on a loss.",
+      "Getting up plays the rise before you step away, and other players see you sit, react and get up too."
+    ]
+  },
+  {
+    "version": "1.23",
+    "date": "2026-12-18",
+    "title": "The game menu keeps one size",
+    "notes": [
+      "The game menu stays the same size when you switch between Inventory, Training and every other section."
+    ]
+  },
+  {
+    "version": "1.22",
+    "date": "2026-12-18",
+    "title": "Straight into Port Calder",
+    "notes": [
+      "New players start in Port Calder right away; there's no city to pick any more.",
+      "The sign-in screen no longer has \"Just look around\", and it now describes the game's own city."
+    ]
+  },
+  {
+    "version": "1.21",
+    "date": "2026-12-18",
+    "title": "A cleaner top bar",
+    "notes": [
+      "The map search and the Cash and Per hour boxes are gone from the top bar; only your level stays. Your cash is still shown in the game menu and the inventory."
+    ]
+  },
+  {
+    "version": "1.20",
+    "date": "2026-12-18",
+    "title": "Raid zones fit their city block",
+    "notes": [
+      "Each raid zone in Port Calder now covers its city block exactly, edge to edge with the streets around it. You're in the raid when you're on that block."
+    ]
+  },
+  {
+    "version": "1.19",
+    "date": "2026-12-18",
+    "title": "Square raid zones and a map that follows you",
+    "notes": [
+      "Raid zones are now squares, and in Port Calder only the hand-placed zones show, so there are fewer of them.",
+      "The map follows your character. Zoom with the mouse wheel (or pinch on a phone). Drag the map to look around, and press Locate to jump back.",
+      "The other buttons down the right of the map are gone. Inventory, training, your phone and the rest are in the game menu, the hotbar and on their keys."
+    ]
+  },
+  {
+    "version": "1.18",
+    "date": "2026-12-18",
+    "title": "The frame-rate setting now works on the live site",
+    "notes": [
+      "The steady frame rate for fast monitors (72 fps on 144 Hz) and the Settings choice now actually apply. A publishing mistake had kept them from loading."
+    ]
+  },
+  {
+    "version": "1.17",
+    "date": "2026-12-18",
+    "title": "Port Calder: a whole made-up city, ready at once",
+    "notes": [
+      "The game can now be played in Port Calder, a made-up city with a downtown, docks, an old town, a river with bridges, a big park and suburbs. Every street, address and building in it is fictional.",
+      "The whole city is there from the start: no more waiting for \"Loading this area\" when you walk somewhere new.",
+      "Every building in the city can be bought, with its own made-up street address and the same prices as before.",
+      "When the game moves to Port Calder, everything you own comes with you: each of your buildings moves to a lot of the same kind and size, keeping its upgrades, condition and value. Your home, your bank and your neighbourhood influence move too. Your cash, bank money and items do not change.",
+      "District names show on the map when you zoom out, and search finds the city's streets and districts.",
+      "The game's owner can now change the city: add roads, houses and other buildings, parks, water, squares, car parks, shops and other places, raid zones and districts. Changes show on everyone's map within moments, and a building a player owns is never removed."
     ]
   },
   {

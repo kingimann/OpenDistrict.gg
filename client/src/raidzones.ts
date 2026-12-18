@@ -11,6 +11,7 @@ export interface RaidZone {
   danger: number;        // 1-3
   rarity: Rarity;        // how rare (owner: "there should be very common to rare raids"): its size, danger and what is inside
   shape: number[];       // the outline: 16 radius factors around the centre
+  ring?: Array<[number, number]>;   // a city zone: the block it covers exactly ([lon, lat] around it; migration 115)
   ends: number;          // when it changes (ms since 1970)
 }
 
@@ -60,4 +61,18 @@ export function zonesNear(lon: number, lat: number, km = 3, now = Date.now()): R
 export function metresTo(a: [number, number], b: [number, number]): number {
   const k = Math.cos(a[1] * Math.PI / 180);
   return Math.hypot((b[0] - a[0]) * 111320 * k, (b[1] - a[1]) * 110540);
+}
+
+/** Whether [lon, lat] stands inside a zone: its block when it has one (city zones), else its square (raid zones are
+ *  squares: `radius` metres from the centre on both axes). */
+export function insideZone(z: RaidZone, at: [number, number]): boolean {
+  if (z.ring && z.ring.length > 2) {
+    let inside = false;
+    for (let i = 0, j = z.ring.length - 1; i < z.ring.length; j = i++) {
+      const [xi, yi] = z.ring[i]!, [xj, yj] = z.ring[j]!;
+      if ((yi > at[1]) !== (yj > at[1]) && at[0] < ((xj - xi) * (at[1] - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+  return Math.max(metresTo([at[0], z.lat], [z.lon, z.lat]), metresTo([z.lon, at[1]], [z.lon, z.lat])) <= z.radius;
 }
