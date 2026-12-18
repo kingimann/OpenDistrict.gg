@@ -120,6 +120,8 @@ function heard(from: string, p: Record<string, unknown>): void {
   let o = others.get(from);
   if (!o) { o = { id: from, pid: Number(from.slice(1)) || 0, name: "", level: 1, loc: null, route: null, cum: [], depart: 0, arrive: 0, seen: now, said: "", saidAt: -1e9, emote: "", emoteAt: -1e9 }; others.set(from, o); }
   o.name = String(p.n ?? o.name).slice(0, 24); o.level = Number(p.l) || 1; o.seen = now;
+  // someone claiming an account whose token the API did not vouch for (room.ts, migration 108): shown as such
+  if (room?.verifiedOf(from) === false) o.name = `${o.name.slice(0, 24)} (unverified)`;
   const loc = p.loc as number[] | null;
   o.loc = loc && loc.length === 2 ? [Number(loc[0]), Number(loc[1])] : null;
   const r = (p.route as number[] | null) ?? null;

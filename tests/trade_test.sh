@@ -36,7 +36,9 @@ TILE=$(python3 -c "
 import math
 lon,lat=-79.3850,43.6498; n=2**17
 print(f'{int((lon+180)/360*n)}/{int((1-math.log(math.tan(math.radians(lat))+1/math.cos(math.radians(lat)))/math.pi)/2*n)}')")
-PED="$TILE/L0"
+# someone calm (moods are the server's, 108: street_mood_of; the angry and the scared do not trade)
+WIN=$(python3 -c "import time; print(int(time.time() // 30))")
+PED=$(PSQL "SELECT '$TILE/$WIN/' || i FROM generate_series(0, 40) i WHERE street_mood_of('$TILE/$WIN/' || i) IN ('happy', 'busy', 'tired') ORDER BY i LIMIT 1")
 tr() { curl -sS -XPOST $B/api/empire/street-trade -H "$J" -H "$A" -d "{\"ped\":\"$PED\",\"at\":[-79.3850,43.6498],\"name\":\"Ada Branby\",\"mood\":\"happy\"$1}"; }
 inpockets() { PSQL "SELECT coalesce(sum(i.qty), 0) FROM inv_items i JOIN inventories v ON v.id = i.inventory_id WHERE v.player_id = $P AND i.kind = '$1' AND i.slot >= 0"; }
 
@@ -46,7 +48,7 @@ ok "$([ "$N" -ge 2 ] && [ "$N" -le 4 ] && echo yes)|$(echo "$R" | jq -r .line)" 
 ok "$(tr ',"action":"look"' | jq -c '[.stock[].code]')" "$(echo "$R" | jq -c '[.stock[].code]')" "the same things all day"
 CODE=$(echo "$R" | jq -r '.stock[0].code'); PRICE=$(echo "$R" | jq '.stock[0].price')
 STORE=$(PSQL "SELECT price FROM item_kinds WHERE code = '$CODE'")
-ok "$PRICE" "$(python3 -c "print(max(1, round($STORE * 1.25)))")" "priced at the store price times street.trade_markup"
+ok "$PRICE" "$(python3 -c "print(max(1, int($STORE * 1.25 + 0.5)))")" "priced at the store price times street.trade_markup"
 BUY=$(tr ",\"action\":\"buy\",\"code\":\"$CODE\"")
 ok "$(echo "$BUY" | jq -c '[.bought, .price, .cash]')" "[\"$CODE\",$PRICE,$((500 - PRICE))]" "buy it: paid in cash"
 ok "$(inpockets "$CODE")" "1" "it is in the pockets"

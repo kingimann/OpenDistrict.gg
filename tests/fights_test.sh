@@ -36,6 +36,9 @@ P=$(PSQL "SELECT id FROM players WHERE username = 'fighter1'")
 fight() { curl -sS -XPOST $B/api/empire/fight -H "$J" -H "$1" -d "$2"; }
 cash() { PSQL "SELECT cash FROM players WHERE id = $P"; }
 PSQL "UPDATE players SET cash = 2000, bank = 0 WHERE id = $P" >/dev/null
+# (these claims come at once; 108 refuses a page's "won" sooner than fight.min_won_s after the start: off here, and
+# checked in tests/anticheat_plus_test.sh)
+PSQL "UPDATE settings SET value = '0' WHERE key = 'fight.min_won_s'" >/dev/null
 
 R=$(fight "$A" '{"action":"start","opponent":"Bruiser"}'); F=$(echo "$R" | jq .fight)
 ok "$(echo "$R" | jq -c '[.stake, .cash]')|$(cash)" "[200,1800]|1800" "starting takes 10 % of the cash on hand as the stake"

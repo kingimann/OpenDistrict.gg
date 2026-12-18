@@ -27,8 +27,31 @@
 //   late joiners and returning players see everyone at once.
 // * a send budget (token bucket): Realtime counts messages per second for the whole project. Over budget, a newer
 //   message of the same event replaces the waiting one; reliable ones wait their turn.
+// * who is who (server/migrations/108_server_authority.sql, owner 2026-12-18: "I want the server to have final say on
+//   everything"): Realtime believes any id and name a page announces. A signed-in page puts a short-lived token from
+//   the API in its presence (`pt`: POST /api/ac/presence, an HMAC of the player id and its expiry); every page asks the
+//   API which of the tokens it sees are good and whose (POST /api/ac/presence_check), and marks a member that claims an
+//   account (an id "p123") without a good token of that account and that name as `unverified`, its name shown with
+//   "(unverified)". The limit: this shows impersonation, it cannot stop a page from announcing itself; and Broadcast
+//   messages carry only the sender's self-declared id, so a forged page that copies a real player's id is caught by its
+//   missing token in presence, not message by message. A member is marked only once the API has answered (a page that
+//   cannot reach it marks nobody), and guests (ids that claim no account) are never marked.
 
 import { ownBuild } from "./updater.js";
+import * as Api from "./api.js";
+
+// This page's presence token (one for every room), fetched again before it runs out.
+let myToken: { pt: string; exp: number; id: string } | null = null;
+let myTokenWait: Promise<string | null> | null = null;
+function presenceToken(id: string): Promise<string | null> {
+  if (!/^p[0-9]+$/.test(id) || !Api.signedIn()) return Promise.resolve(null);
+  if (myToken && myToken.id === id && myToken.exp * 1000 - Date.now() > 120000) return Promise.resolve(myToken.pt);
+  return myTokenWait ??= Api.post<{ token: string; exp: number; id: string }>("/api/ac/presence", {})
+    .then((r) => { myToken = { pt: r.token, exp: r.exp, id: r.id }; return r.id === id ? r.token : null; })
+    .catch(() => null).finally(() => { myTokenWait = null; });
+}
+// What the API said of tokens seen in rooms (shared by every room on the page).
+const verdicts = new Map<string, { ok: boolean; id: string | null; name: string | null }>();
 
 export interface RoomConfig { url: string; key: string }
 export interface RoomMember { id: string; name: string; [k: string]: unknown }
@@ -129,6 +152,52 @@ export class Room {
     addEventListener("online", this.online); addEventListener("offline", this.offline);
     this.pump = window.setInterval(() => this.tick(), 100);
     this.open();
+    if (!watch) this.refreshToken();
+  }
+  // my token in my presence, now and again before it runs out
+  private tokenTimer = 0;
+  private refreshToken(): void {
+    void presenceToken(this.me.id).then((pt) => { if (pt && !this.shut && pt !== this.me.pt) this.track({ pt }); });
+    window.clearTimeout(this.tokenTimer);
+    if (!this.shut) this.tokenTimer = window.setTimeout(() => this.refreshToken(), 10 * 60000);
+  }
+  // ---- who is who ----
+  private readonly toCheck = new Set<string>();
+  private checkTimer = 0;
+  private readonly verifyWatch: Array<(m: RoomMember) => void> = [];
+  /** A member was found verified or not (m.verified, m.unverified). */
+  onVerify(f: (m: RoomMember) => void): void { this.verifyWatch.push(f); }
+  /** Whether a member is known to be who they claim (true), known not to be (false), or not known yet (null). */
+  verifiedOf(id: string): boolean | null { const m = this.members.get(id); return m ? (m.verified === true ? true : m.unverified === true ? false : null) : null; }
+  // A member's claim against what the API said of its token; asks the API when it has not said yet.
+  private judge(key: string, m: RoomMember): void {
+    if (!/^p[0-9]+$/.test(key)) return;   // a guest claims no account
+    const pt = typeof m.pt === "string" ? m.pt : "";
+    const claimed = String(m.claimed ?? m.name);
+    // no token yet: a page that just joined fetches its own; judged once it has had a few seconds to say it
+    if (!pt && !m.tokenWait) {
+      m.tokenWait = true;
+      window.setTimeout(() => { const now = this.members.get(key); if (now === m && !this.shut) this.judge(key, m); }, 4000);
+      return;
+    }
+    const v = pt ? verdicts.get(pt) : { ok: false, id: null, name: null };
+    if (!v) { this.toCheck.add(pt); window.clearTimeout(this.checkTimer); this.checkTimer = window.setTimeout(() => void this.check(), 250); return; }
+    if (!Api.signedIn() && !pt) return;   // (signed out: nothing can be asked, nobody is marked)
+    const good = v.ok && v.id === key && (v.name ?? "") === claimed;
+    m.claimed = claimed;
+    m.verified = good; m.unverified = !good;
+    m.name = good ? claimed : `${claimed} (unverified)`;
+    for (const f of this.verifyWatch) { try { f(m); } catch (e) { console.error(e); } }
+  }
+  private async check(): Promise<void> {
+    const tokens = [...this.toCheck].filter((t) => t && !verdicts.has(t)).slice(0, 60);
+    this.toCheck.clear();
+    if (!tokens.length || !Api.signedIn()) return;
+    try {
+      const r = await Api.post<{ checked: Array<{ token: string; ok: boolean; id: string | null; name: string | null }> }>("/api/ac/presence_check", { tokens });
+      for (const c of r.checked) verdicts.set(c.token, { ok: c.ok, id: c.id, name: c.name });
+    } catch { return; }   // the API is not there: nobody is marked
+    for (const [k, m] of this.members) if (typeof m.pt === "string" && tokens.includes(m.pt)) this.judge(k, m);
   }
 
   on(event: string, f: Handler, opt: { latest?: boolean } = {}): void { const l = this.handlers.get(event) ?? []; l.push({ f, latest: !!opt.latest }); this.handlers.set(event, l); }
@@ -201,6 +270,7 @@ export class Room {
     this.shut = true;
     this.setState("closed");
     window.clearInterval(this.beat); window.clearInterval(this.pump); window.clearTimeout(this.retryTimer); window.clearTimeout(this.joinTimer);
+    window.clearTimeout(this.tokenTimer); window.clearTimeout(this.checkTimer);
     removeEventListener("online", this.online); removeEventListener("offline", this.offline);
     const ws = this.ws; this.ws = null;
     if (ws && ws.readyState <= WebSocket.OPEN) { try { this.push("phx_leave", {}, ws); } catch { /* closing */ } ws.close(); }
@@ -360,9 +430,12 @@ export class Room {
   }
   private addMember(key: string, v: unknown, quiet: boolean): void {
     if (key === this.me.id || !key) return;
-    const meta = (v as { metas?: Array<Record<string, unknown>> }).metas?.at(-1);
+    // (two pages under one id: the one whose token the API vouched for, else the newest)
+    const metas = (v as { metas?: Array<Record<string, unknown>> }).metas ?? [];
+    const meta = [...metas].reverse().find((x) => typeof x.pt === "string" && verdicts.get(x.pt)?.ok && verdicts.get(x.pt)?.id === key) ?? metas.at(-1);
     if (!meta) return;
     const m: RoomMember = { ...(meta as RoomMember), id: key, name: String(meta.name ?? "Player") };
+    this.judge(key, m);
     const fresh = !this.members.has(key) && !quiet;
     if (this.parted.delete(key)) for (const q of this.pending) if (q.need.has(key)) q.next = 0;   // (back: what they missed, now)
     this.members.set(key, m); this.leftAt.delete(key);
