@@ -1111,7 +1111,8 @@ export function mountFloor(hooks: FloorHooks): Floor {
     const e = { code, key: raw.key, repeat: raw.repeat, altKey: raw.altKey, metaKey: raw.metaKey, ctrlKey: raw.ctrlKey, shiftKey: raw.shiftKey, preventDefault: () => raw.preventDefault() } as unknown as KeyboardEvent;
     if(shown&&transition?.lift&&(raw.key==="Escape"||raw.key==="Enter"||raw.code==="Space")&&!raw.repeat){raw.preventDefault();finishBlend();return;}
     if (!ready || !shown || riding || e.altKey || e.metaKey || e.ctrlKey) return;
-    if (hooks.busy()) { keysOff(); return; }
+    // the inventory open: its own key (or Esc) closes it again (owner: "i cant close inventory in casino after i open it")
+    if (hooks.busy()) { keysOff(); if (!e.repeat && (e.code === "KeyI" || e.code === "Escape")) { e.preventDefault(); hooks.inventory(); } return; }
     if(e.code==="KeyV"&&!panelOpen&&!e.repeat&&!watchBtn.hidden){e.preventDefault();interact(near,true);return;}
     if (e.code === "KeyI" && !panelOpen && !e.repeat) { keysOff(); hooks.inventory(); return; }
     if (e.code === "Escape") { if (panelOpen) closePanel(); else { cancel(); rise(); waypoint=null; } return; }
@@ -1296,6 +1297,41 @@ export function mountFloor(hooks: FloorHooks): Floor {
   }
   const fade=new WeakMap<Prop,number>();
   let lastPaint=0;
+  // The floor is one big picture (up to 4000 x 3400). Drawn and resampled in high quality every frame it was the casino's
+  // main cost on a sharp screen (owner: "npc animations lag in casino"). It is kept at screen resolution for a region
+  // around the camera and copied 1:1 each frame; rebuilt when the camera leaves the region or after a zoom settles.
+  let fc:{cv:HTMLCanvasElement;k:number;x0:number;y0:number;ww:number;wh:number;art:CanvasImageSource}|null=null;
+  let lastK=0,kStill=0;
+  function drawFloor(art:CanvasImageSource,r:{left:number;top:number;width:number;height:number}):void{
+    const k=cam.k,S=k*dpr,zooming=lastK>0&&Math.abs(k-lastK)/k>.0015;
+    lastK=k; kStill=zooming?0:kStill+1;
+    const vw=w/k,vh=h/k,vx=cam.x-vw/2,vy=cam.y-vh/2;
+    const fits=fc&&fc.art===art&&Math.abs(fc.k-k)/k<.004&&vx>=fc.x0&&vy>=fc.y0&&vx+vw<=fc.x0+fc.ww&&vy+vh<=fc.y0+fc.wh;
+    if(fits){blit(vx,vy,S);return;}
+    if(zooming||kStill<3){   // (mid-zoom: a quick draw; the cache is made once the zoom settles)
+      g.save();g.imageSmoothingQuality="low";g.drawImage(art,r.left,r.top,r.width,r.height);g.restore();return;
+    }
+    const m=.18,x0=vx-vw*m,y0=vy-vh*m,ww=vw*(1+2*m),wh=vh*(1+2*m);
+    const cv=fc?.cv??document.createElement("canvas");
+    const pw=Math.ceil(ww*S),ph=Math.ceil(wh*S);
+    if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph;}
+    const c=cv.getContext("2d")!;
+    c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,pw,ph);
+    c.imageSmoothingQuality="high";
+    c.setTransform(S,0,0,S,-x0*S,-y0*S);
+    c.drawImage(art,r.left,r.top,r.width,r.height);
+    fc={cv,k,x0,y0,ww:pw/S,wh:ph/S,art};
+    blit(vx,vy,S);
+  }
+  // only the part on screen, in device pixels at whole-pixel offsets: a plain copy, no resampling
+  function blit(vx:number,vy:number,S:number):void{
+    const f=fc!,sx=Math.round((vx-f.x0)*S),sy=Math.round((vy-f.y0)*S);
+    const dw=Math.min(Math.round(w*dpr),f.cv.width-sx),dh=Math.min(Math.round(h*dpr),f.cv.height-sy);
+    if(dw<=0||dh<=0)return;
+    g.save();g.setTransform(1,0,0,1,0,0);g.imageSmoothingEnabled=false;
+    g.drawImage(f.cv,sx,sy,dw,dh,0,0,dw,dh);
+    g.restore();
+  }
   function paint(): void {
     const ease=reduce?1:1-Math.exp(-15*Math.max(0,clock-lastPaint));
     lastPaint=clock;
@@ -1304,7 +1340,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
     g.imageSmoothingQuality="high";
     g.save();g.translate(w/2,h/2);g.scale(cam.k,cam.k);g.translate(-cam.x,-cam.y);
     const r=bounds(H);
-    if(floorArt)g.drawImage(floorArt,r.left,r.top,r.width,r.height);
+    if(floorArt)drawFloor(floorArt,r);
     const tDoor=clamp(1-(clock-arriveAt-.31)/.69,0,1);
     g.save();backPlane(g);g.beginPath();g.rect(590,160,420,108);g.clip();
     elevator(g,level,index,reduce?0:tDoor*tDoor*(3-2*tDoor));g.restore();
