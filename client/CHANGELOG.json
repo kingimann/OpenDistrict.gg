@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.98",
+    "date": "2026-12-18",
+    "title": "A much faster casino; the inventory closes with its key",
+    "notes": [
+      "The casino floor draws about four times faster on sharp screens, so the people walking around and zooming in and out stay smooth.",
+      "In the casino, your inventory key (or Esc) now closes the inventory again. You no longer need the X."
+    ]
+  },
+  {
     "version": "0.97",
     "date": "2026-12-18",
     "title": "Sitting down and getting up in the casino",
