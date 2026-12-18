@@ -1,5 +1,20 @@
 [
   {
+    "version": "1.02",
+    "date": "2026-12-18",
+    "title": "Smoother, steadier multiplayer",
+    "notes": [
+      "Other players and zombies now move smoothly even on a slow or patchy connection, instead of jumping from spot to spot.",
+      "If your connection drops for a moment, a small indicator says \"Reconnecting…\" and the game reconnects by itself. Other players stay on screen through a short drop. The indicator shows your signal the rest of the time.",
+      "When you join a room or come back to one, you see everyone straight away.",
+      "Hits, kills, revives and base building in co-op now arrive even when the network loses messages, and are never counted twice.",
+      "In zombie co-op, a player who joins late no longer takes over the wave. If the host leaves, another player carries on with the same zombies and wave.",
+      "Casino: other players walk to their stool, turn and sit down, and get up again, instead of popping into the seat.",
+      "Casino: you now sit on the same seat on the floor as at the table, for you and for everyone watching.",
+      "Casino: when someone gets up, a different person no longer appears in their seat for a moment."
+    ]
+  },
+  {
     "version": "1.01",
     "date": "2026-12-18",
     "title": "New inventory icons for clothes",
