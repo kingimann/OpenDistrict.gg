@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.81",
+    "date": "2026-12-18",
+    "title": "Loading screens keep moving",
+    "notes": [
+      "The characters on the loading screens no longer freeze while the game loads. They keep walking even while your device is busy starting the game.",
+      "The main loading screen drops the old drawn street, moon and cars. It now shows your character and a friend on the lit stage, like the other modes."
+    ]
+  },
+  {
     "version": "0.80",
     "date": "2026-12-18",
     "title": "Keys do only what you bind them to",
