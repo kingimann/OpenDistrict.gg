@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.03",
+    "date": "2026-12-18",
+    "title": "A clearer phone layout in zombies and extraction",
+    "notes": [
+      "On phones nothing covers anything else any more. The stick is at the bottom left with Crouch, Prone, Dive and Jump in a small block above it. Fire, kick, E, throw and swap sit in an arc at the bottom right.",
+      "Health, hunger, thirst and energy moved to the top right, under the wave card.",
+      "The zoom buttons are gone on phones; pinch to zoom.",
+      "The hotbar and weapon slots fit on small phones too."
+    ]
+  },
+  {
     "version": "1.02",
     "date": "2026-12-18",
     "title": "Smoother, steadier multiplayer",
