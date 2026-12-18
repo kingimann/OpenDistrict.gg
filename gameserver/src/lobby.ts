@@ -10,7 +10,7 @@
 // raiders of the same party cannot hurt each other (match.ts friends).
 import { Match, Player, type Sock } from "./match.ts";
 import { PROTOCOL, TICK_HZ, RECONNECT_GRACE_S } from "../../client/src/sim/protocol.ts";
-import type { Api, Drop } from "./api.ts";
+import type { Api, Drop, SignalReport } from "./api.ts";
 import type { MapId } from "../../client/src/sim/world.ts";
 
 export interface WsLike { readyState: number; send(d: string): void; close(code?: number, reason?: string): void;
@@ -32,11 +32,20 @@ export class Lobby {
   private readonly kept = new Map<string, { until: number; msg: string; kind: string }>();
   private dropTimer = 0;
   private polling = false;
-  constructor(readonly opt: { api: Api | null; dev: boolean; log?: (m: string) => void; now?: () => number; dropPollMs?: number }) {}
+  // OkayGuard's game-server evidence (server/migrations/109_anticheat_detect.sql): every signalPollMs the inputs each
+  // player had refused since the last report (moving faster than real time, firing faster than the gun, reaching what
+  // is out of reach: match.ts counts them) go to the database in one call with the secret, which records them as
+  // ServerSpeed, ServerFire and ServerReach evidence from a few refusals up (lag makes one or two). A report that cannot
+  // be sent is tried again with the next one (the counts only grow); nothing here ever stops a match.
+  private readonly reported = new Map<string, { speed: number; fire: number; reach: number; inputs: number }>();
+  private signalTimer = 0;
+  private signalling = false;
+  constructor(readonly opt: { api: Api | null; dev: boolean; log?: (m: string) => void; now?: () => number; dropPollMs?: number; signalPollMs?: number }) {}
   private log(m: string): void { this.opt.log?.(m); }
   private clock(): number { return this.opt.now ? this.opt.now() * 1000 : Date.now(); }
   start(): void {
     if (this.opt.api && (this.opt.dropPollMs ?? 5000) > 0) this.dropTimer = setInterval(() => void this.pollDrops(), this.opt.dropPollMs ?? 5000) as unknown as number;
+    if (this.opt.api && (this.opt.signalPollMs ?? 30000) > 0) this.signalTimer = setInterval(() => void this.pollSignals(), this.opt.signalPollMs ?? 30000) as unknown as number;
     let last = performance.now(), acc = 0;
     const step = 1000 / TICK_HZ;
     this.timer = setInterval(() => {
@@ -45,7 +54,7 @@ export class Lobby {
       while (acc >= step) { acc -= step; this.step(); }
     }, 5) as unknown as number;
   }
-  stop(): void { clearInterval(this.timer); clearInterval(this.dropTimer); }
+  stop(): void { clearInterval(this.timer); clearInterval(this.dropTimer); clearInterval(this.signalTimer); }
 
   /** Asks the database which players in a match must leave (kicked or banned) and drops them. */
   async pollDrops(): Promise<number> {
@@ -59,6 +68,31 @@ export class Lobby {
       return drops.length;
     } catch (e) { this.log(`staff drops: ${(e as Error).message}`); return 0; }
     finally { this.polling = false; }
+  }
+  /** What each player had refused since the last report, sent to the database; how many reports went. */
+  async pollSignals(): Promise<number> {
+    if (!this.opt.api || this.signalling) return 0;
+    const reports: SignalReport[] = [], next = new Map<string, { speed: number; fire: number; reach: number; inputs: number }>();
+    for (const m of this.matches.values()) for (const p of m.players.values()) {
+      const key = `${m.id}:${p.id}`, was = this.reported.get(key) ?? { speed: 0, fire: 0, reach: 0, inputs: 0 };
+      const now = { speed: p.rejected.speed, fire: p.rejected.fire, reach: p.rejected.reach, inputs: p.inputs };
+      next.set(key, now);
+      const d = { speed: now.speed - was.speed, fire: now.fire - was.fire, reach: now.reach - was.reach };
+      if (d.speed > 0 || d.fire > 0 || d.reach > 0) reports.push({ id: p.id, ...d, inputs: now.inputs - was.inputs, match: m.id });
+    }
+    if (!reports.length) { this.keepReported(next); return 0; }
+    this.signalling = true;
+    try {
+      await this.opt.api.signals(reports.slice(0, 500));
+      this.keepReported(next);
+      return Math.min(reports.length, 500);
+    } catch (e) { this.log(`anti-cheat signals: ${(e as Error).message}`); return 0; }
+    finally { this.signalling = false; }
+  }
+  // the counts reported: the matches still running (ended matches are forgotten)
+  private keepReported(next: Map<string, { speed: number; fire: number; reach: number; inputs: number }>): void {
+    this.reported.clear();
+    for (const [k, v] of next) this.reported.set(k, v);
   }
   /** One player out: told why, their socket closed, out of their match for good, kept out until the kick ends. */
   drop(d: Drop): void {

@@ -8,6 +8,8 @@ export interface ApiConfig { base?: string; rpcUrl?: string; rpcKey?: string; se
 export type SettleAct = "kill" | "ammo" | "build" | "repair" | "body" | "end" | "raid" | "open" | "close";
 /** A player the staff removed: kicked (kept out until `until`) or banned. */
 export interface Drop { id: string; kind: "kick" | "ban"; msg: string; until: string | null }
+/** One player's refused inputs over a reporting period (gameserver/src/lobby.ts pollSignals). */
+export interface SignalReport { id: string; speed: number; fire: number; reach: number; inputs: number; match: string }
 export class ApiError extends Error { constructor(readonly status: number, message: string) { super(message); } }
 
 export class Api {
@@ -45,6 +47,17 @@ export class Api {
     if (!ids.length) return [];
     const r = await this.call<{ drop?: Drop[] }>("POST", "/api/ac/staff/gs_drops", { gs: this.cfg.secret, ids }, "");
     return Array.isArray(r?.drop) ? r.drop : [];
+  }
+  /** The inputs this server refused since its last report, per player (server/migrations/109_anticheat_detect.sql:
+   *  ServerSpeed, ServerFire, ServerReach evidence), with the game server's secret and no player token. */
+  async signals(reports: SignalReport[]): Promise<number> {
+    if (!reports.length) return 0;
+    const r = await this.call<{ recorded?: number }>("POST", "/api/ac/gs_signals", { gs: this.cfg.secret, reports }, "");
+    return Number(r?.recorded) || 0;
+  }
+  /** A fight with money on it (108): its facts (gs_setup) and its end as this server replayed it (gs_end). */
+  fight<T>(token: string, act: "setup" | "end", body: Record<string, unknown>): Promise<T> {
+    return this.call<T>("POST", "/api/empire/fight", { ...body, action: "gs_" + act, gs: this.cfg.secret }, token);
   }
   /** A settlement as the game server (action gs_<act>): a zombie run's (102) or a raid's (103: raid, open, close). */
   settle<T>(token: string, act: SettleAct, body: Record<string, unknown>): Promise<T> {

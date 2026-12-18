@@ -11,10 +11,12 @@
 //   GAMESERVER_SECRET    the server credential for settlement (its SHA-256 goes in settings.gameserver.secret_sha256)
 //   ALLOWED_ORIGINS      comma-separated page origins allowed to connect (empty: any)
 //   GAMESERVER_DROP_POLL_MS  how often the database is asked which players staff kicked or banned (default 5000; 0: never)
+//   GAMESERVER_SIGNAL_MS     how often refused inputs are reported to the anti-cheat (default 30000; 0: never)
 //   GAMESERVER_DEV=1     no API: players are admitted by a "dev:<id>:<name>" token and nothing is settled (tests only)
 import { Api } from "./api.ts";
 import { Lobby } from "./lobby.ts";
 import { Matchmaker } from "./queue.ts";
+import { settleFight } from "./fight.ts";
 
 const env = (k: string, d = ""): string => Deno.env.get(k) ?? d;
 const dev = env("GAMESERVER_DEV") === "1";
@@ -22,7 +24,7 @@ const api = new Api({ ...(env("OPENWAR_API") ? { base: env("OPENWAR_API") } : {}
 if (!dev && !api.configured) { console.error("set OPENWAR_API or OPENWAR_RPC_URL (or GAMESERVER_DEV=1 for a local test server)"); Deno.exit(2); }
 if (!dev && !env("GAMESERVER_SECRET")) console.warn("GAMESERVER_SECRET is not set: nothing can be settled into the game (kill pay, ammo, barricades)");
 const origins = env("ALLOWED_ORIGINS").split(",").map((s) => s.trim()).filter(Boolean);
-const lobby = new Lobby({ api: dev ? null : api, dev, log: (m) => console.log(new Date().toISOString(), m), dropPollMs: Number(env("GAMESERVER_DROP_POLL_MS", "5000")) });
+const lobby = new Lobby({ api: dev ? null : api, dev, log: (m) => console.log(new Date().toISOString(), m), dropPollMs: Number(env("GAMESERVER_DROP_POLL_MS", "5000")), signalPollMs: Number(env("GAMESERVER_SIGNAL_MS", "30000")) });
 lobby.start();
 const mm = new Matchmaker({ api: dev ? null : api, dev, log: (m) => console.log(new Date().toISOString(), m) });
 mm.start();
@@ -32,6 +34,15 @@ Deno.serve({ port: Number(env("PORT", "8080")), hostname: env("HOST", "0.0.0.0")
   const url = new URL(req.url);
   if (url.pathname === "/health") return new Response("ok", { headers: cors });
   if (url.pathname === "/lobby") return Response.json(lobby.list(), { headers: cors });
+  // a fight with money on it: the page's moves in, replayed here and settled (fight.ts; server/migrations/108)
+  if (url.pathname === "/fight") {
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...cors, "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Allow-Private-Network": "true" } });
+    if (req.method !== "POST") return Response.json({ error: "use POST" }, { status: 405, headers: cors });
+    const origin = req.headers.get("origin") ?? "";
+    if (origins.length && origin && !origins.includes(origin)) return Response.json({ error: "not from here" }, { status: 403, headers: cors });
+    return req.text().then((t) => t.length > 200000 ? { status: 413, body: { error: "too big" } } : settleFight(dev ? null : api, (() => { try { return JSON.parse(t); } catch { return null; } })(), (m) => console.log(new Date().toISOString(), m)))
+      .then((r) => Response.json(r.body, { status: r.status, headers: cors }));
+  }
   if (url.pathname === "/stats" && (dev || url.searchParams.get("key") === env("GAMESERVER_SECRET"))) return Response.json(lobby.stats(), { headers: cors });
   // the lobbies' live counts: players in zombie matches and raiders in raid matches here, and who is searching or in a
   // matchmaking lobby

@@ -42,15 +42,18 @@ export function ask(title: string, text: string, confirmLabel: string, danger = 
     const done = (v: boolean): void => {
       ok.removeEventListener("click", yes);
       el("ask-cancel").removeEventListener("click", no);
-      dlg.removeEventListener("close", no);
+      dlg.removeEventListener("close", closed);
       if (dlg.open) dlg.close();
       resolve(v);
     };
     const yes = (): void => done(true);
     const no = (): void => done(false);
+    // (a dialog closed by Escape is no longer open when its close event comes; the close event of the question just
+    // answered can arrive after the next question opened: that one is still open, and is not cancelled by it)
+    const closed = (): void => { if (!dlg.open) done(false); };
     ok.addEventListener("click", yes);
     el("ask-cancel").addEventListener("click", no);
-    dlg.addEventListener("close", no);
+    dlg.addEventListener("close", closed);
     dlg.showModal();
     if (el("ask-input").hidden) ok.focus();
   });

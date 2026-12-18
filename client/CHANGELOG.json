@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.17",
+    "date": "2026-12-18",
+    "title": "Fairer play: the server keeps everyone honest",
+    "notes": [
+      "The game's server now decides more of what happens, so nobody can win by changing the game in their browser.",
+      "People on the street: their mood, their name and whether they are a police officer now come from the game itself. What you see is what they really are. Each person can only be leaned on once a day, and you can deal with up to 40 new people an hour.",
+      "Walks: short walks now have fewer finds and long walks more, and there is a daily limit on what you can pick up off the street.",
+      "Fights with money on them are checked by the game server, which plays your moves again to confirm who won. Win fair and your stake comes back as before.",
+      "Players on the map and in live rooms are checked too: anyone pretending to be someone else shows as \"(unverified)\".",
+      "The anti-cheat watches for bots and unusual money (far more than everyone else earns, or money funnelled in from other accounts). It never bans anyone for good on its own. At most it puts your earnings on hold while a moderator takes a look, and you can still play."
+    ]
+  },
+  {
     "version": "1.16",
     "date": "2026-12-18",
     "title": "A clearer inventory",

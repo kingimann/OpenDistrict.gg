@@ -186,9 +186,53 @@ see it. On it, admins can:
 * `tests/anticheat_test.sh`: 69 checks. It tries each rung, the safeguards, the append-only audit, appeals, reports,
   signals, bot timing, round-the-clock play, gifts between accounts on one network and the admin's decisions.
 * `tests/browser/anticheat.js`: reporting from a profile card, the webdriver signal, the suspension and appeal on a
-  phone, the admin page, and signing in again after the appeal is accepted.
+  phone, the admin page, and signing in again after the appeal is accepted (and phase D's parts, below).
 
 Still to come:
-* device fingerprints, beyond networks;
-* item hand-overs (only cash gifts are checked);
+* item hand-overs (only cash gifts and rigged market trades are checked);
 * a public transparency count of bans.
+
+## Phase D: the server's final say, more detectors, acting within limits (108, 109)
+
+Owner, 2026-12-18: "I want the server to have final say on everything". Migrations 106 and 107 are held for a city
+change, so these are 108 (`108_server_authority.sql`) and 109 (`109_anticheat_detect.sql`). Every threshold is a
+setting.
+
+**Holes closed (108):**
+
+| Hole | Now |
+|---|---|
+| Job and training "push" score from the page (056) | Both endpoints answer 410; no page used them |
+| A street person's mood, name and police status from the page | Derived on the server from the id and the time (`street_mood_of`, `street_name_of`, `street_is_officer`), with the page's own hash ported to SQL (`ow_hash`, `ow_rand`), so page and server agree to the bit; `{as: "police"}` is thrown away |
+| Fresh made-up people beat once-a-day limits | Passer-by numbers capped (`street.max_ped_index`); at most `street.peds_per_window` different people in `street.peds_window_min`; the same person threatened once per `street.threat_ped_h` |
+| Three finds on any walk (075) | Finds follow the walk's length (`walk.events_min` only from `walk.events_min_trip_m`); `walk.daily_claims` and `walk.daily_cash` a day |
+| A fight's result from the page (082, 085) | The fight's facts are the server's (`fights.setup`: seed, mode, arena, opponent, the player as the database reads them); the game server replays the moves with the page's own code (`client/src/combat/setup.ts`, `gameserver/src/fight.ts`) and settles with `gs_end`; `fight.server_authoritative` refuses a page's own "won"; `fight.min_won_s` refuses an instant win either way |
+| Anyone can appear as anyone in a live room | Presence tokens (`POST /api/ac/presence`, checked with `/api/ac/presence_check`); a member claiming an account without its good token is shown "(unverified)". The limit: this exposes impersonation, it does not stop a page announcing itself, and Broadcast messages carry only a self-declared sender |
+
+**Answer keys (pickpocket, mugging, errands).** The cues must be drawn on the player's screen, so a script can read
+them whatever the server does; sending them one by one would make the games unplayable on a phone's round trip and a
+script would still be faster. So the server watches the answers instead: reaction times that barely vary
+(`ac.react_sd_ms`) or repeat to the 5 ms (`ac.react_repeat`) are `BotTiming`, and near-perfect win rates over many tries
+(`ac.win_*`) are `WinRate`.
+
+**New evidence (109):** `EarnRate` (a ledger kind far above the population: `ac.earn_*`), `WealthJump` (`ac.jump_*`),
+`MoneyFlow` (many new or guest accounts funnelling to one, gifts and rigged trades: `ac.flow_*`), `AltFarm` (guests or
+new accounts on the same device or network feeding one: `ac.farm_*`), `Impossible` (street earnings in jail, or while
+in a zombie match: `ac.parallel_s`), `NoSleep` (`ac.nosleep_*`), `WinRate`, and the game server's own refusals in
+batches (`ServerSpeed`, `ServerFire`, `ServerReach`: `POST /api/ac/gs_signals` with its secret, `ac.gs_*`). Devices:
+the page sends hashes of a random id it keeps and of what the browser is; the server keys them again (`ac_devices`).
+Sharing a device is shown to staff, never evidence on its own.
+
+**Acting on its own (all in `staff_log` as the system, `who` null):** risk `ac.auto_flag_at` puts the player on the
+review queue (`ac_review`); risk `ac.auto_freeze_at` with two server detectors (or an economy one) freezes earnings for
+`ac.auto_freeze_hours` (at most 72, a database check), not again within `ac.auto_freeze_respect_h` of staff lifting a
+freeze. A frozen player's own requests that would pay them (any positive ledger line except moving their own money,
+`ac.freeze_allow_kinds`) answer 423; gifts to them are refused; everything else works. Never a permanent ban.
+
+**Staff:** freeze and unfreeze (`player.freeze`, mods and admins) from the staff panel and the anti-cheat page, with a
+reason. The anti-cheat page (staff with `reports.view` and `player.ban`) has the review queue and, per player, the risk
+this week, the evidence, linked accounts (device, browser and network, money either way), money this week (by hour,
+by kind, cash and bank) and the actions.
+
+**Tests:** `tests/anticheat_plus_test.sh`, `gameserver/test/anticheat_test.ts`, `tests/street_identity.mjs`,
+`tests/fight_play.ts`, and `tests/browser/anticheat.js` (extended).

@@ -177,12 +177,9 @@ PSQL "UPDATE venues SET kind = 'jobs', name = 'Test Job Board' WHERE id = ${V[2]
 ok "$(GET hospital "$TA" | jq -c '[.vitals.health, .cost]')" '[100,0]' "healthy: nothing to treat"
 at $A ${V[2]}
 ok "$(CODE activities/start "$TA" '{"code":"flyers"}')" "200" "a job started at the job board"
-# working at it in person brings the end nearer (056): a share per push, not too often, capped
-R=$(POST activities/push "$TA" '{"score":1}')
-ok "$(echo "$R" | jq '.cut > 0')" "true" "a good push takes time off: $(echo "$R" | jq -c '{cut, left}')"
-ok "$(POST activities/push "$TA" '{"score":1}' | jq .cut)" "0" "but not twice in a row at once"
-PSQL "UPDATE activity_runs SET pushed_at = now() - interval '10 seconds' WHERE player_id = $A AND NOT done" >/dev/null
-ok "$(POST activities/push "$TA" '{"score":0}' | jq .cut)" "0" "a bad push takes nothing off"
+# working harder in person (056's push) is gone (108: the score was the page's word): the job keeps its own clock
+ok "$(CODE activities/push "$TA" '{"score":1}')" "410" "a push answers 410 (gone)"
+ok "$(PSQL "SELECT pushed_s FROM activity_runs WHERE player_id = $A AND NOT done")" "0" "and takes nothing off"
 ok "$(GET here "$TA" | jq -r '.place.name')" "Test Job Board" "here: the place the player stands at"
 PSQL "UPDATE venues SET kind = 'school', name = 'Test School' WHERE id = ${V[2]}" >/dev/null   # three buildings in the fixture
 ok "$(curl -s "$B/api/train/status" -H "Authorization: Bearer $TA" | jq -r '.nearest.mental.name')" "Test School" "training points to a school for the mind"

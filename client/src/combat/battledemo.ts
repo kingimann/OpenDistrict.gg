@@ -5,29 +5,18 @@
 // swaps equipment and stats, picks the opponent and the street, and restarts.
 import * as Api from "../api.js";
 import type { InvView, Player, TrainingStatus } from "../generated/messages.js";
-import { openBattle, type BattleView, type Obstacle, type Outcome } from "./view.js";
+import { openBattle, type BattleView, type Outcome } from "./view.js";
 import { setupInventory } from "../inventory.js";
 import { rememberBody } from "../loadstage.js";
-import { STAT_KEYS, STAT_LABEL, derive, type CombatData, type FighterSpec, type StatKey } from "./sim.js";
+import { STAT_KEYS, STAT_LABEL, type Action, type StatKey } from "./sim.js";
+import { LAYOUTS, buildFight, type FightData, type FightMe, type FightSetup, type Mode } from "./setup.js";
 
-interface Opponent { name: string; look: { body: number }; style?: string; stats: Record<StatKey, number>; equipped: string[]; carried: Array<{ code: string; qty: number }> }
-type Data = CombatData & { opponents: Record<string, Opponent>; allies?: Record<string, Opponent> };
+type Data = FightData;
 interface Kit { name: string; look: { body: number }; stats: Record<StatKey, number>; equipped: string[]; condition?: Record<string, number>; carried: Array<{ code: string; qty: number }>; effects: string[]; healthShare: number; real: boolean }
 
 const SLOTS: Array<[string, string]> = [["weapon", "Weapon"], ["head", "Head"], ["body", "Body"], ["legs", "Legs"], ["feet", "Feet"], ["back", "Back"], ["hands", "Hands"]];
-// Arenas (owner, 2026-12-16: "bigger and smaller arenas"): a side of 6 to 12 tiles, each with its own cover. The
-// fighters start in the two far corners (team 0 bottom left, team 1 top right), so cover must keep clear of those.
-const o = (x: number, y: number, kind: Obstacle["kind"]): Obstacle => ({ x, y, kind });
-const LAYOUTS: Array<{ name: string; size: number; obstacles: Obstacle[] }> = [
-  { name: "Tight alley", size: 6, obstacles: [o(2, 2, "crates"), o(3, 3, "bin"), o(1, 3, "barrel")] },
-  { name: "Back alley", size: 8, obstacles: [o(3, 2, "crates"), o(4, 5, "bin"), o(2, 4, "barrel"), o(5, 3, "crate"), o(6, 6, "cone")] },
-  { name: "Loading yard", size: 8, obstacles: [o(2, 2, "crate"), o(2, 5, "crates"), o(5, 2, "crates"), o(5, 5, "crate"), o(3, 4, "barrel"), o(4, 3, "bin")] },
-  { name: "Car park", size: 10, obstacles: [o(3, 3, "barrier"), o(4, 3, "barrier"), o(5, 6, "barrier"), o(6, 6, "barrier"), o(1, 4, "cone"), o(8, 5, "cone"), o(7, 2, "barrel"), o(2, 7, "barrel")] },
-  { name: "Warehouse", size: 12, obstacles: [o(3, 3, "crates"), o(3, 4, "crate"), o(3, 7, "crates"), o(3, 8, "crate"), o(8, 3, "crate"), o(8, 4, "crates"), o(8, 7, "crate"), o(8, 8, "crates"), o(5, 5, "barrel"), o(6, 6, "barrel"), o(5, 10, "bin"), o(10, 5, "bin")] },
-  { name: "Open street", size: 8, obstacles: [] },
-];
+// Arenas: combat/setup.ts LAYOUTS (the game server builds the same ones when it replays a fight).
 // Modes (owner: "different modes"): who fights whom, and how.
-type Mode = "duel" | "tag" | "outnumbered" | "laststand";
 const MODES: Array<{ id: Mode; name: string; about: string }> = [
   { id: "duel", name: "Duel", about: "You against one." },
   { id: "tag", name: "Tag team", about: "You and an ally against two." },
@@ -41,8 +30,10 @@ const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", 
 let data: Data, real: Kit | null = null, kit: Kit = structuredClone(SAMPLE), view: BattleView | null = null;
 let matchLevel = true;   // the NPCs scaled to the player (owner, 2026-12-16: "same level as me ... attack damage same or near")
 let opponent = "thug", layout = 1, note = "", near = false, styleOverride = "", mode: Mode = "duel";
-// the fight on the server (082): its stake was taken when it started; a win gives it back
-let fight: { id: number; stake: number; done: boolean; pockets: boolean } | null = null;
+// the fight on the server (082): its stake was taken when it started; a win gives it back. Its facts (108): the seed and
+// the player as the database read them; the battle is built from those, so the game server can replay it.
+let fight: { id: number; stake: number; done: boolean; pockets: boolean; setup: FightSetup | null } | null = null;
+let gameServer = "";   // config.json "gameserver" (wss://host): money fights are replayed and settled there (gameserver/src/fight.ts)
 
 // The loading screen (battle.html): a step, the bar, a tip; it fades when the first battle's fighters are drawn.
 const TIPS = ["One action a turn: move, attack, push, defend, rest or use an item.", "Attacking costs 15 energy. Rest when you run low: it takes your whole turn.",
@@ -72,7 +63,8 @@ async function configure(): Promise<void> {
   try {
     const r = await fetch("config.json");
     if (!r.ok) return;
-    const cfg = await r.json() as { api?: string; rpc?: { url: string; key: string }; supabase?: { url: string; key: string } };
+    const cfg = await r.json() as { api?: string; rpc?: { url: string; key: string }; supabase?: { url: string; key: string }; gameserver?: string };
+    if (cfg.gameserver) gameServer = cfg.gameserver;
     if (cfg.api) Api.setBase(cfg.api);
     if (cfg.supabase) Api.setSupabase(cfg.supabase.url, cfg.supabase.key);
     if (cfg.rpc) Api.setRpc(cfg.rpc);
@@ -144,8 +136,10 @@ async function begin(): Promise<void> {
   // fighting as yourself, signed in: the server takes the stake (nothing when not signed in or with the sample)
   if (kit.real && Api.signedIn()) {
     try {
-      const r = await Api.post<{ fight: number; stake: number; cash: number; pockets?: boolean }>("/api/empire/fight", { action: "start", opponent: data.opponents[opponent]!.name });
-      fight = { id: r.fight, stake: r.stake, done: false, pockets: !!r.pockets };   // (pockets: the server takes used things, 084)
+      const r = await Api.post<{ fight: number; stake: number; cash: number; pockets?: boolean; setup?: FightSetup }>("/api/empire/fight", { action: "start",
+        opponent: data.opponents[opponent]!.name, key: opponent, mode, layout, near, match: matchLevel, ...(styleOverride ? { style: styleOverride } : {}) });
+      // (pockets: the server takes used things, 084; setup: the fight's facts, 108)
+      fight = { id: r.fight, stake: r.stake, done: false, pockets: !!r.pockets, setup: r.setup ?? null };
     } catch (e) {
       note = `Could not start the fight on the server (${e instanceof Error ? e.message : String(e)}): no money on this one.`;
     }
@@ -163,12 +157,29 @@ async function useItem(code: string): Promise<string | null> {
     return e instanceof Error ? e.message : String(e);
   }
 }
-async function finish(result: Outcome, blows: number, hits: number): Promise<string | null> {
+// The game server's HTTP address from its WebSocket one (?gs= overrides it in tests; ?gs=off: none).
+function gameServerHttp(): string {
+  const q = new URLSearchParams(location.search).get("gs");
+  const u = q === "off" ? "" : q || gameServer;
+  return u ? u.replace(/^ws(s?):/, "http$1:").replace(/\/(ws|mm)?$/, "") : "";
+}
+async function finish(result: Outcome, blows: number, hits: number, moves: Array<{ n: number; a: Action }>): Promise<string | null> {
   if (!fight || fight.done) return null;
   fight.done = true;
   try {
-    // the server wears what you fought in (085): the blows you landed wear the weapon, the hits you took the clothes
-    const r = await Api.post<{ line: string; wear?: Array<{ label: string; cond: number; broken: boolean }> | boolean }>("/api/empire/fight", { action: "end", fight: fight.id, result, blows, hits });
+    // with a game server, it replays the fight from its facts and your moves and settles it: the result is the replay's
+    // (108); without one the database takes your word for a loss and, while fight.server_authoritative is 0, a win
+    let r: { line: string; wear?: Array<{ label: string; cond: number; broken: boolean }> | boolean };
+    const gs = fight.setup ? gameServerHttp() : "";
+    if (gs) {
+      const res = await fetch(`${gs}/fight`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: Api.getToken(), fight: fight.id, moves }) });
+      const j = await res.json().catch(() => ({})) as { line?: string; wear?: unknown; error?: string };
+      if (!res.ok) throw new Error(j.error ?? "the game server did not settle the fight");
+      r = j as typeof r;
+    } else {
+      // the server wears what you fought in (085): the blows you landed wear the weapon, the hits you took the clothes
+      r = await Api.post<typeof r>("/api/empire/fight", { action: "end", fight: fight.id, result, blows, hits, actions: moves });
+    }
     const wear = Array.isArray(r.wear) ? r.wear : [];
     const esc2 = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
     const worn = wear.map((w) => w.broken ? `<b class="dmg">${esc2(w.label)} broke</b>` : `${esc2(w.label)} ${w.cond}%`).join(" · ");
@@ -177,78 +188,26 @@ async function finish(result: Outcome, blows: number, hits: number): Promise<str
   } catch { return null; }
 }
 
-// An opponent scaled to the player: its own shape of stats (the bruiser strong and slow, Sal quick) at the player's
-// overall level; no weapon when the player fights with their fists; then its strength nudged so its blow lands within
-// one point of the player's, and its endurance so its health is near theirs. Clothing (armour) is kept.
-function matched(o: Opponent, me: FighterSpec): Opponent {
-  if (!matchLevel) return o;
-  const keys = STAT_KEYS;
-  const avg = (s: Record<StatKey, number>): number => keys.reduce((t, k) => t + s[k], 0) / keys.length;
-  const mine = avg(me.stats), theirs = Math.max(1, avg(o.stats));
-  const stats = {} as Record<StatKey, number>;
-  for (const k of keys) stats[k] = Math.max(1, Math.min(100, Math.round(mine * o.stats[k] / theirs)));
-  const armed = me.equipped.some((c) => data.items[c]?.weapon);
-  const equipped = armed ? o.equipped : o.equipped.filter((c) => !data.items[c]?.weapon);
-  const out: Opponent = { ...o, stats, equipped };
-  const spec = (s: Record<StatKey, number>): FighterSpec => ({ id: "x", name: "x", team: 1, control: "ai", look: o.look, stats: s, equipped, carried: [], effects: [], at: [0, 0] });
-  const mineD = derive(me, data);
-  for (let i = 0; i < 200; i++) {
-    const d = derive(spec(out.stats), data);
-    if (d.attack > mineD.attack + 1 && out.stats.strength > 1) out.stats.strength--;
-    else if (d.attack < mineD.attack - 1 && out.stats.strength < 100) out.stats.strength++;
-    else if (d.maxHealth > mineD.maxHealth + 4 && out.stats.endurance > 1) out.stats.endurance--;
-    else if (d.maxHealth < mineD.maxHealth - 4 && out.stats.endurance < 100) out.stats.endurance++;
-    else break;
-  }
-  return out;
-}
-
-// A free tile near a corner spot (within two tiles, not in cover, not taken): each fight starts a little differently.
-function spotNear(x: number, y: number, n: number, taken: Array<[number, number]>, blocked: Obstacle[]): [number, number] {
-  const free = (a: number, c: number): boolean => a >= 0 && c >= 0 && a < n && c < n && !blocked.some((o) => o.x === a && o.y === c) && !taken.some(([p, q]) => p === a && q === c);
-  const options: Array<[number, number]> = [];
-  for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) if (free(x + dx, y + dy)) options.push([x + dx, y + dy]);
-  const pick = options.length ? options[Math.floor(Math.random() * options.length)]! : [x, y] as [number, number];
-  taken.push(pick);
-  return pick;
-}
-
 function start(): void {
   view?.close();
-  const opp0 = data.opponents[opponent]!;
-  const lay = LAYOUTS[layout]!, n = lay.size;
-  const me: FighterSpec = { id: "you", name: kit.name, team: 0, control: "player", look: kit.look, stats: kit.stats, equipped: kit.equipped, condition: kit.condition,
-    carried: kit.carried, effects: kit.effects, at: [1, n - 2] };
-  const opp = matched(opp0, me);
-  const npc: FighterSpec = { id: "npc", name: opp.name, team: 1, control: "ai", look: opp.look, style: styleOverride || opp.style, stats: opp.stats, equipped: opp.equipped, carried: opp.carried, effects: [], at: near && mode === "duel" ? [2, n - 3] : [n - 2, 1] };
-  const specs: FighterSpec[] = [me, npc];
-  // a second enemy (tag team, outnumbered): someone else than the first
-  if (mode === "tag" || mode === "outnumbered") {
-    const k2 = opponent === "thug" ? "rookie" : "thug", o2 = matched(data.opponents[k2]!, me);
-    specs.push({ id: "npc2", name: o2.name, team: 1, control: "ai", look: o2.look, style: o2.style, stats: o2.stats, equipped: o2.equipped, carried: o2.carried, effects: [], at: [n - 3, 0] });
-  }
-  // an ally on your side, fighting by the same rules (tag team)
-  if (mode === "tag") {
-    const al = matched(data.allies?.mo ?? data.opponents.thug!, me);
-    specs.push({ id: "ally", name: al.name, team: 0, control: "ai", look: al.look, style: al.style, stats: al.stats, equipped: al.equipped, carried: al.carried, effects: [], at: [0, n - 3] });
-  }
-  // start hurt when the character is hurt in the game (their share of health, of the battle's maximum); last stand: everyone at half
-  if (kit.healthShare < 1) me.health = Math.max(1, Math.round(derive(me, data).maxHealth * kit.healthShare));
-  if (mode === "laststand") for (const s of specs) s.health = Math.max(1, Math.round(Math.min(derive(s, data).maxHealth * 0.5, s.health ?? Infinity)));
-  const foes = specs.filter((s) => s.team === 1).map((s) => s.name).join(" & ");
-  const styleName = data.styles?.[styleOverride || opp.style || ""]?.label;
-  // each fighter starts somewhere near its corner (not with the NPC beside you, ?near=1)
-  if (!(near && mode === "duel")) {
-    const taken: Array<[number, number]> = [];
-    for (const sp of specs) sp.at = spotNear(sp.at[0], sp.at[1], n, taken, lay.obstacles);
-  }
-  view = openBattle(document.body, data, specs, lay.obstacles, { title: `${MODES.find((m) => m.id === mode)!.name} · ${lay.name} · vs ${foes}${styleName && specs.length === 2 ? ` (${styleName})` : ""}`, onRestart: () => void begin(), extra: { label: "⚙", onClick: () => togglePanel() },
+  // a fight with money on it: built from the server's facts alone (what the game server replays); a practice fight:
+  // the same way, from the test panel's kit and a seed of its own
+  const setup: FightSetup = fight?.setup ?? { v: 1, seed: Math.floor(Math.random() * 2 ** 31), mode, layout, opponent, style: styleOverride || null, near, match: matchLevel, me: kitFacts() };
+  // (the body is only the picture: the player's own look, which changes nothing in the fight or its replay)
+  const f = buildFight(data, setup, { ...setup.me, body: kit.look.body });
+  const opp0 = data.opponents[setup.opponent] ?? data.opponents[opponent]!;
+  const styleName = data.styles?.[setup.style || opp0.style || ""]?.label;
+  view = openBattle(document.body, data, f.specs, f.obstacles, { title: `${MODES.find((m) => m.id === setup.mode)!.name} · ${f.title}${styleName && f.specs.length === 2 ? ` (${styleName})` : ""}`, onRestart: () => void begin(), extra: { label: "⚙", onClick: () => togglePanel() },
     onClose: () => { if (leaving()) location.href = new URL("./", document.baseURI).href; },
     stake: fight?.stake ?? 0, onOver: finish,
     // fighting as yourself: the items are your real pockets, used up for good (084)
     ...(fight?.pockets && kit.real ? { onUseItem: useItem } : {}),
     // signed in: Items opens your inventory (tap a thing you can fight with to use it)
-    ...(inv ? { onItems: () => { void inv!.open(); } } : {}) }, n);
+    ...(inv ? { onItems: () => { void inv!.open(); } } : {}) }, f.size, f.seed);
+}
+// The test panel's kit as a fight's facts (a practice fight; one with money uses the server's).
+function kitFacts(): FightMe {
+  return { name: kit.name, body: kit.look.body, stats: kit.stats, equipped: kit.equipped, condition: kit.condition ?? {}, carried: kit.carried, effects: kit.effects, healthShare: kit.healthShare };
 }
 
 // ---- the test panel

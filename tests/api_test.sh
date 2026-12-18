@@ -550,9 +550,14 @@ errand_finish() {
     st errand/finish "$(echo "$2" | jq -c --arg id "$(echo "$1" | jq -r .id)" '.answer + {id: $id}')"
 }
 act() { st act "{\"ped\":\"$PED\",\"at\":[-79.3850,43.6498],\"name\":\"Ada Branby\",\"mood\":\"happy\",\"action\":\"$1\"${2:-}}"; }
-PSQL "UPDATE settings SET value = '0' WHERE key = 'street.ped_cooldown_s'" >/dev/null
+# (108: a player deals with at most street.peds_per_window different people an hour; this file meets many more)
+PSQL "UPDATE settings SET value = '0' WHERE key = 'street.ped_cooldown_s'; UPDATE settings SET value = '1000' WHERE key = 'street.peds_per_window'" >/dev/null
+# a person's name and mood are the server's (108: street_name_of, street_mood_of), whatever the page says
+PEDNAME=$(PSQL "SELECT street_name_of('$PED')")
+# someone who will hire (not angry or drunk: 025's street_hire), a passer-by numbered $1 or later in this window
+hirer() { PSQL "SELECT i FROM generate_series($1, 40) i WHERE street_mood_of('$TILE/$(WIN)/' || i) NOT IN ('angry', 'drunk') ORDER BY i LIMIT 1"; }
 R=$(act talk); echo "$R" | keep StreetReply
-ok "$(echo "$R" | jq -c '[.action, .contact.name, .contact.rel, (.line | length > 3)]')" '["talk","Ada Branby",1,true]' "talk to a local: a line, and they remember you"
+ok "$(echo "$R" | jq -c '[.action, .contact.name, .contact.rel, (.line | length > 3)]')" "[\"talk\",\"$PEDNAME\",1,true]" "talk to a local: a line, and they remember you"
 ok "$(st act "{\"ped\":\"$TILE/$(WIN)/2\",\"at\":[-79.3830,43.6498],\"action\":\"talk\"}" | jq -r .error)" "walk closer: you have to be within 30 m" "only in person (within street.reach_m)"
 ok "$(st act "{\"ped\":\"$TILE/12/2\",\"at\":[-79.3850,43.6498],\"action\":\"talk\"}" | jq -r .error)" "they have gone on their way" "a passer-by from long ago is gone"
 OLDW=$(( $(WIN) - 10 ))
@@ -584,12 +589,12 @@ curl -s -o /dev/null -XPOST $B/api/travel/place -H "$J" -H "$SA" -d '{"lon":-79.
 PSQL "UPDATE players SET loc = ST_SetSRID(ST_MakePoint(-79.3852, 43.6498), 4326) WHERE id = $SID; UPDATE settings SET value = CASE key WHEN 'street.hire_share' THEN '0.2' ELSE '150' END WHERE key IN ('street.hire_share', 'street.task_min_m')" >/dev/null
 R=$(act insult); ok "$(echo "$R" | jq -c '[.contact.mood, .contact.rel]')" '["angry",7]' "an insult: angry, and they like you less (6 + 3 for a perfect errand, - 2)"
 R=$(curl -s $B/api/street/status -H "$SA"); echo "$R" | keep StreetStatus
-ok "$(echo "$R" | jq -c '[.contacts[0].name, .contacts[0].recruited, .skill]')" '["Ada Branby",true,0]' "status: the people you know"
+ok "$(echo "$R" | jq -c '[.contacts[0].name, .contacts[0].recruited, .skill]')" "[\"$PEDNAME\",true,0]" "status: the people you know"
 
 echo "errand mini-games (030_errand_games.sql): issued and checked by the server, pay by difficulty and score"
 PSQL "UPDATE settings SET value = CASE key WHEN 'street.hire_share' THEN '1' ELSE '20' END WHERE key IN ('street.hire_share', 'street.task_min_m')" >/dev/null
 errand() {   # a new errand of kind $1 from a new passer-by, with the player at its place; prints the game
-    EN=$(( $(cat "$CT/errand_n" 2>/dev/null || echo 0) + 1 )); echo $EN > "$CT/errand_n"
+    EN=$(hirer $(( $(cat "$CT/errand_n" 2>/dev/null || echo 0) + 1 ))); echo $EN > "$CT/errand_n"
     curl -s -o /dev/null -XPOST $B/api/travel/place -H "$J" -H "$SA" -d '{"lon":-79.3852,"lat":43.6498}'
     PSQL "UPDATE players SET loc = ST_SetSRID(ST_MakePoint(-79.3852, 43.6498), 4326) WHERE id = $SID" >/dev/null
     st act "{\"ped\":\"$TILE/$(WIN)/$EN\",\"at\":[-79.3850,43.6498],\"name\":\"Errand Giver\",\"mood\":\"happy\",\"action\":\"hire\"}" >/dev/null
@@ -733,14 +738,15 @@ PSQL "UPDATE settings SET value = '0.3' WHERE key = 'phone.drop_chance'" >/dev/n
 PSQL "UPDATE settings SET value = CASE key WHEN 'street.hire_share' THEN '1' ELSE '20' END WHERE key IN ('street.hire_share', 'street.task_min_m')" >/dev/null
 curl -s -o /dev/null -XPOST $B/api/travel/place -H "$J" -H "$PA" -d '{"lon":-79.3852,"lat":43.6498}'
 PSQL "UPDATE players SET loc = ST_SetSRID(ST_MakePoint(-79.3852, 43.6498), 4326) WHERE id = $PID" >/dev/null
-curl -s -o /dev/null -XPOST "$B/api/street/act" -H "$J" -H "$PA" -d "{\"ped\":\"$TILE/$(WIN)/77\",\"at\":[-79.3850,43.6498],\"name\":\"Mo Pellow\",\"mood\":\"happy\",\"action\":\"hire\"}"
-R=$(ph app '{"app":"texts"}'); ok "$(echo "$R" | jq -c '[.items[0].title, (.items[0].sub | startswith("It'"'"'s Mo Pellow. The place is"))]')" '["Mo Pellow",true]' "the errand giver texts the details"
-R=$(ph app '{"app":"calls"}'); ok "$(echo "$R" | jq -c '[.items[2].title, .items[2].value]')" '["Mo Pellow","errand"]' "and can be called"
+MO=$(hirer 30); MONAME=$(PSQL "SELECT street_name_of('$TILE/$(WIN)/$MO')")
+curl -s -o /dev/null -XPOST "$B/api/street/act" -H "$J" -H "$PA" -d "{\"ped\":\"$TILE/$(WIN)/$MO\",\"at\":[-79.3850,43.6498],\"action\":\"hire\"}"
+R=$(ph app '{"app":"texts"}'); ok "$(echo "$R" | jq -c --arg n "$MONAME" '[.items[0].title == $n, (.items[0].sub | startswith("It'"'"'s " + $n + ". The place is"))]')" '[true,true]' "the errand giver texts the details"
+R=$(ph app '{"app":"calls"}'); ok "$(echo "$R" | jq -c --arg n "$MONAME" '[.items[2].title == $n, .items[2].value]')" '[true,"errand"]' "and can be called"
 E0=$(PSQL "SELECT expires_at FROM street_tasks WHERE player_id = $PID AND done_at IS NULL")
-ok "$(ph app "{\"app\":\"calls\",\"do\":\"more_time\",\"to\":\"$TILE/$(WIN)/77\"}" | jq -r .line)" '"Fine, 5 more minutes. Don'"'"'t let me down."' "ask for more time ..."
+ok "$(ph app "{\"app\":\"calls\",\"do\":\"more_time\",\"to\":\"$TILE/$(WIN)/$MO\"}" | jq -r .line)" '"Fine, 5 more minutes. Don'"'"'t let me down."' "ask for more time ..."
 ok "$(PSQL "SELECT round(extract(epoch FROM expires_at - '$E0'::timestamptz)) FROM street_tasks WHERE player_id = $PID AND done_at IS NULL")" "300" "... 5 minutes more"
-ok "$(ph app "{\"app\":\"calls\",\"do\":\"more_time\",\"to\":\"$TILE/$(WIN)/77\"}" | jq -r .line)" '"I already gave you more time. Hurry up!"' "once an errand"
-ok "$(ph app "{\"app\":\"texts\",\"do\":\"send\",\"to\":\"$TILE/$(WIN)/77\",\"say\":\"omw\"}" | jq -c '[.items[0].sub, .items[1].title]')" '["Great, see you soon.","To Mo Pellow"]' "text someone you know: they answer"
+ok "$(ph app "{\"app\":\"calls\",\"do\":\"more_time\",\"to\":\"$TILE/$(WIN)/$MO\"}" | jq -r .line)" '"I already gave you more time. Hurry up!"' "once an errand"
+ok "$(ph app "{\"app\":\"texts\",\"do\":\"send\",\"to\":\"$TILE/$(WIN)/$MO\",\"say\":\"omw\"}" | jq -c '[.items[0].sub, .items[1].title]')" "[\"Great, see you soon.\",\"To $MONAME\"]" "text someone you know: they answer"
 PSQL "UPDATE settings SET value = CASE key WHEN 'street.hire_share' THEN '0.2' ELSE '150' END WHERE key IN ('street.hire_share', 'street.task_min_m')" >/dev/null
 # the phone as a thing: dropped it does nothing, picked up it works, found by someone with none it becomes theirs
 at 4
@@ -957,13 +963,15 @@ GUEST=$(curl -s -XPOST $B/api/guest | jq -r .token)
 curl -s -o /dev/null -XPOST $B/api/travel/place -H "$J" -H "Authorization: Bearer $GUEST" -d '{"lon":-79.3852,"lat":43.6498}'
 ok "$(curl -s -XPOST $B/api/street/challenge -H "$J" -H "Authorization: Bearer $GUEST" -d "{\"ped\":\"$TILE/L1\",\"at\":[-79.3850,43.6498],\"kind\":\"pickpocket\"}" | jq -r .error)" "Create an account to pickpocket or mug" "not for guests"
 chal() { st challenge "{\"ped\":\"$TILE/L1\",\"at\":[-79.3850,43.6498],\"name\":\"Bo Hartley\",\"mood\":\"drunk\",\"kind\":\"$1\"}"; }
-PSQL "DELETE FROM street_peds" >/dev/null
+# (moods are the server's, 108: this one has had a few, as the server keeps it in street_peds)
+PSQL "DELETE FROM street_peds; INSERT INTO street_peds (ped, mood, mood_until, last_at) VALUES ('$TILE/L1', 'drunk', now() + interval '30 minutes', now())" >/dev/null
 CH=$(chal pickpocket); echo "$CH" | keep StreetChallenge
 ok "$(echo "$CH" | jq -c '[.kind, .taps, (.windows | length >= 2), (.difficulty < 0.6)]')" '["pickpocket",2,true,true]' "a pickpocket challenge: windows to reach in (a drunk is easier)"
 TAPS=$(echo "$CH" | jq -c '[.windows[0:2][] | ((.[0] + .[1]) / 2 | floor)]')
 sleep $(echo "$TAPS" | jq '.[1] / 1000 + 0.2')
 C0=$(curl -s $B/api/me -H "$SA" | jq .dirtyCash)
 R=$(st resolve "{\"id\":$(echo "$CH" | jq .id),\"taps\":$TAPS}"); echo "$R" | keep StreetOutcome
+[ "$(echo "$R" | jq -r .success)" = "true" ] || echo "    (resolve said: $R)"
 ok "$(echo "$R" | jq -c '[.success, (.loot > 0), .skill]')" '[true,true,1]' "taps in the windows: lifted cash, a little more practised"
 ok "$(curl -s $B/api/me -H "$SA" | jq .dirtyCash)" "$((C0 + $(echo "$R" | jq .loot)))" "the loot is in your pockets, as dirty cash (040)"
 ok "$(st resolve "{\"id\":$(echo "$CH" | jq .id),\"taps\":$TAPS}" | jq -r .error)" "that attempt is over" "an attempt is answered once (a replay is refused)"
@@ -1297,7 +1305,8 @@ PSQL "SELECT cash_dirty_add($SID, 500); UPDATE players SET jailed_until = now() 
 ok "$(PSQL "SELECT dirty_cash FROM players WHERE id = $SID")" "0" "so does being jailed, whatever the way"
 PSQL "UPDATE players SET jailed_until = NULL, wanted = 0 WHERE id = $SID" >/dev/null
 # a robbery pays dirty cash (the street's loot, turned dirty by the wrapper)
-ok "$(PSQL "SELECT prosrc LIKE '%dirty_cash = dirty_cash + loot%' FROM pg_proc WHERE proname = 'street_resolve' AND pronamespace = 'openwar'::regnamespace")" "t" "street_resolve pays its loot as dirty cash"
+# (109 wraps it to keep each answer's timing: the paying one is street_resolve_040 then)
+ok "$(PSQL "SELECT bool_or(prosrc LIKE '%dirty_cash = dirty_cash + loot%') FROM pg_proc WHERE proname IN ('street_resolve', 'street_resolve_040') AND pronamespace = 'openwar'::regnamespace")" "t" "street_resolve pays its loot as dirty cash"
 # moving in from before: every player's cash into stacks, nothing gained or lost
 PSQL "SELECT set_config('openwar.cash_sync', 'on', false); DELETE FROM inv_items i USING inventories v WHERE v.id = i.inventory_id AND v.player_id IN ($SID, $NID) AND i.kind = 'cash'; UPDATE players SET cash = 900000 WHERE id = $SID; SELECT set_config('openwar.cash_sync', 'off', false)" >/dev/null
 TB=$(PSQL "SELECT sum(cash + bank) FROM players")
