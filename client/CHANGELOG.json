@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.69",
+    "date": "2026-12-18",
+    "title": "Only you on the casino's loading screens",
+    "notes": [
+      "The casino's loading screens now show only your own character strolling the stage. The dealer figure has been taken off them."
+    ]
+  },
+  {
     "version": "0.68",
     "date": "2026-12-18",
     "title": "A rebuilt casino over three floors",
