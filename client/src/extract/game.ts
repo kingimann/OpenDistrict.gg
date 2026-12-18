@@ -2889,10 +2889,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }
     if (pr.dead || pr.down || !sp) figure(sp, px, py, h, pr.row, pr.walking && !pr.dead && !pr.down, pr.walked, now, -1, pr.dead || pr.down ? t - pr.deadT : -1, t - pr.hurtT, false);
     else if (a && t >= a.t0 && sp.clips?.[a.clip] && drawClip(ctx, sp, a.clip, a.row, (t - a.t0) * a.fps, px, top, h)) { /* drawn */ }
-    else if (pr.walking && pr.gun && sp.clips?.[pr.sprinting ? "pistolrun" : "pistolwalk"]) drawClip(ctx, sp, pr.sprinting ? "pistolrun" : "pistolwalk", pr.row, (pr.walked / (pr.sprinting ? 0.42 : 0.16)) % 8, px, top, h);
-    else if (pr.walking && pr.sprinting && sp.clips?.run) drawClip(ctx, sp, "run", pr.row, (pr.walked / 0.42) % 8, px, top, h);
-    else if (pr.walking && sp.clips?.walkx) drawClip(ctx, sp, "walkx", pr.row, (pr.walked / 0.16) % 8, px, top, h);
-    else if (pr.gun && sp.clips?.pistolhold) drawClip(ctx, sp, "pistolhold", pr.row, (t * 6) % 8, px, top, h);
+    else if (pr.walking && pr.gun && sp.clips?.[pr.sprinting ? "pistolrun" : "pistolwalk"]) drawClip(ctx, sp, pr.sprinting ? "pistolrun" : "pistolwalk", pr.row, (pr.walked / (pr.sprinting ? 0.42 : 0.16)) % 8, px, top, h, true);
+    else if (pr.walking && pr.sprinting && sp.clips?.run) drawClip(ctx, sp, "run", pr.row, (pr.walked / 0.42) % 8, px, top, h, true);
+    else if (pr.walking && sp.clips?.walkx) drawClip(ctx, sp, "walkx", pr.row, (pr.walked / 0.16) % 8, px, top, h, true);
+    else if (pr.gun && sp.clips?.pistolhold) drawClip(ctx, sp, "pistolhold", pr.row, (t * 6) % 8, px, top, h, true);
     else figure(sp, px, py, h, pr.row, false, pr.walked, now, -1, -1, t - pr.hurtT, false);
     nameTag();
     // the name: green for a friend, red for anyone who can hurt you; their health when it is down
@@ -3311,7 +3311,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const body = (): void => {
       if (spr && needSheet(spr, "cartpush")) {
         ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.22, TW * 0.11, 0, 0, Math.PI * 2); ctx.fill();
-        drawClip(ctx, spr, "cartpush", r, haul!.actor.moving || haul!.actor.distance % 56 > 1 ? (haul!.actor.distance / 56 * 8) % 8 : 0, px, py - h + TW * 0.03, h);
+        drawClip(ctx, spr, "cartpush", r, haul!.actor.moving || haul!.actor.distance % 56 > 1 ? (haul!.actor.distance / 56 * 8) % 8 : 0, px, py - h + TW * 0.03, h, true);
       } else drawMe(now);
     };
     const front = r === 0 || r === 1 || r === 7;   // (facing the camera: the cart is in front of you)
@@ -4218,9 +4218,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
             drawLayers(c,spr,motion(tn2),px,py-h+TW*.03,h)) { early = true; return `layers-${me.walking ? (me.sprinting ? "run" : "walk") : "stand"}${gunOut ? "-gun" : ""}:${me.row}`; }
         if (meAct && !(me.walking && split) && spr.clips?.[meAct.clip] && drawClip(c, spr, meAct.clip, split ? gunRow(me.row) : meAct.row, (tn2 - meAct.t0) * meAct.fps, px, py - h + TW * 0.03, h)) return `${meAct.clip}:${split ? gunRow(me.row) : meAct.row}`;
         if (me.walking && gunOut && spr.clips?.[me.sprinting ? "pistolrun" : "pistolwalk"]) { drawClip(c, spr, me.sprinting ? "pistolrun" : "pistolwalk", gunRow(me.row), gaitState.phase, px, py - h + TW * 0.03, h); return `${me.sprinting ? "pistolrun" : "pistolwalk"}:${gunRow(me.row)}`; }
-        if (me.walking && me.sprinting && spr.clips?.run && !(tn2 - punchT < 0.5) && !(tn2 - kickT < 0.75)) { drawClip(c, spr, "run", me.row, (me.walked / 0.42) % 8, px, py - h + TW * 0.03, h); return `run:${me.row}`; }
-        if (me.walking && !me.sprinting && spr.clips?.walkx && !(tn2 - punchT < 0.5) && !(tn2 - kickT < 0.75)) { drawClip(c, spr, "walkx", me.row, (me.walked / 0.16) % 8, px, py - h + TW * 0.03, h); return `walk:${me.row}`; }
-        if (gunOut && !me.walking && spr.clips?.pistolhold && !(tn2 - kickT < 0.75)) { drawClip(c, spr, "pistolhold", gunRow(me.row), (tn2 * 6) % 8, px, py - h + TW * 0.03, h); return `pistolhold:${gunRow(me.row)}`; }
+        if (me.walking && me.sprinting && spr.clips?.run && !(tn2 - punchT < 0.5) && !(tn2 - kickT < 0.75)) { drawClip(c, spr, "run", me.row, (me.walked / 0.42) % 8, px, py - h + TW * 0.03, h, true); return `run:${me.row}`; }
+        if (me.walking && !me.sprinting && spr.clips?.walkx && !(tn2 - punchT < 0.5) && !(tn2 - kickT < 0.75)) { drawClip(c, spr, "walkx", me.row, (me.walked / 0.16) % 8, px, py - h + TW * 0.03, h, true); return `walk:${me.row}`; }
+        if (gunOut && !me.walking && spr.clips?.pistolhold && !(tn2 - kickT < 0.75)) { drawClip(c, spr, "pistolhold", gunRow(me.row), (tn2 * 6) % 8, px, py - h + TW * 0.03, h, true); return `pistolhold:${gunRow(me.row)}`; }
         figure(spr, px, py, h, me.row, me.walking, me.walked, now, (tn2 - punchT), -1, tn2 - hurtT, false, tn2 - kickT, "", c);
         return `${tn2 - kickT < 0.75 ? "kick" : tn2 - punchT < 0.5 ? "punch" : tn2 - hurtT < 0.5 ? "hurt" : me.walking ? "walk" : "idle"}:${me.row}`;
       }

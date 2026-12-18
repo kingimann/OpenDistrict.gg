@@ -9,7 +9,7 @@
 // drew nothing.
 
 /** How long a change takes to fade (seconds); a turn on the spot is quicker than a change of action. */
-export const BLEND_SECONDS = 0.14, TURN_SECONDS = 0.09;
+export const BLEND_SECONDS = 0.14, TURN_SECONDS = 0.09, SOFT_SECONDS = 0.22;
 
 interface Box { ox: number; oy: number; w: number; h: number }
 
@@ -20,6 +20,7 @@ export class Blend {
   private state = "";
   private fadeFrom = -1;
   private fadeLen = BLEND_SECONDS;
+  private soft = false;   // (a true cross-fade: the new pose fades in over the old one)
   private curBox: Box = { ox: 0, oy: 0, w: 0, h: 0 };
   private prevBox: Box = { ox: 0, oy: 0, w: 0, h: 0 };
 
@@ -47,6 +48,11 @@ export class Blend {
         this.prevBox = this.curBox;
         this.fadeFrom = now;
         this.fadeLen = this.state.split(":")[0] === state.split(":")[0] ? TURN_SECONDS : BLEND_SECONDS;   // (a turn)
+        // out of a hand action (a throw, drawing or putting away a weapon: handActions.ts) into the body's own pose, whose
+        // arms and torso sit differently: the new pose fades in over the old, so the hand-over does not snap (owner: "it
+        // skips a frame after going back to holding his weapon")
+        this.soft = this.state.startsWith("hand-") && !state.startsWith("hand-");
+        if (this.soft) this.fadeLen = SOFT_SECONDS;
       }
       this.state = state;
     }
@@ -59,6 +65,16 @@ export class Blend {
       // the old frame fades out behind the new one (only where the new pose does not cover it); the new one is always
       // drawn solid, so the character never dims or flickers (owner: "the character is flashy and flickery")
       const b = this.prevBox;
+      if (this.soft) {
+        // the old pose stays solid underneath until the new one, rising quickly, covers it
+        const e = k * k * (3 - 2 * k);
+        ctx.globalAlpha = keep * (1 - e);
+        ctx.drawImage(this.prev, x - b.ox, y - b.oy, b.w, b.h);
+        ctx.globalAlpha = keep * Math.min(1, 0.25 + e);
+        ctx.drawImage(this.cur, x - ox, y - oy, w, hh);
+        ctx.globalAlpha = keep;
+        return true;
+      }
       ctx.globalAlpha = keep * (1 - k) * 0.7;
       ctx.drawImage(this.prev, x - b.ox, y - b.oy, b.w, b.h);
       ctx.globalAlpha = keep;

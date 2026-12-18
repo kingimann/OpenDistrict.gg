@@ -77,13 +77,31 @@ export function sideOfRow(row: number, keep: number): number { return row >= 1 &
 // `step` is the walk's frame (a float, grows with distance walked), `idleT` the idle loop's time in seconds.
 export function pose(s: Sprites, walking: boolean, row: number, side: number, step: number, idleT: number, h: number): { img: HTMLCanvasElement; w: number } {
   if (s.walk8 && s.stand8 && s.w8 && (walking || row !== 0)) {   // (facing the camera at rest: the idle loop)
-    const img = walking ? s.walk8[row]![Math.floor(step) % 8]! : s.stand8[row]!;
+    const img = walking ? blendCells(s.walk8[row]!, step) : s.stand8[row]!;
     return { img, w: h * s.w8 / s.h };
   }
   if (s.walk8 && !walking) side = 0;
   const set = walking ? s.walk[side]! : s.idle[side]!;
   const f = walking ? Math.floor(step) % set.length : Math.floor(idleT * s.idleFps) % set.length;
   return { img: set[f] ?? s.still[side]!, w: h * s.w / s.h };
+}
+
+// a looping set of cells at a fractional step: the nearer cell, with the next one blended over it (FRAME_BLEND), drawn
+// into one of a few scratch canvases (the caller draws it at once, as with any cell)
+const blendRing: HTMLCanvasElement[] = [];
+let blendAt = 0;
+function blendCells(cells: HTMLCanvasElement[], step: number): HTMLCanvasElement {
+  const n = cells.length, f = ((Math.floor(step) % n) + n) % n, t = step - Math.floor(step);
+  if (!FRAME_BLEND || n < 2 || t < 0.04 || t > 0.96) return cells[f]!;
+  const g = (f + 1) % n, near = cells[t < 0.5 ? f : g]!, far = cells[t < 0.5 ? g : f]!;
+  let cv = blendRing[blendAt];
+  if (!cv) { cv = document.createElement("canvas"); blendRing[blendAt] = cv; }
+  blendAt = (blendAt + 1) % 8;
+  if (cv.width !== near.width || cv.height !== near.height) { cv.width = near.width; cv.height = near.height; }
+  const c = cv.getContext("2d")!;
+  c.globalAlpha = 1; c.clearRect(0, 0, cv.width, cv.height); c.drawImage(near, 0, 0);
+  c.globalAlpha = t < 0.5 ? t : 1 - t; c.drawImage(far, 0, 0); c.globalAlpha = 1;
+  return cv;
 }
 
 export type Clip = "still" | "idle" | "walk" | "jab";
@@ -295,7 +313,12 @@ export function npcSprites(name: NpcBody, h: number): Promise<Sprites> {
 
 // Draws frame `frame` of a combat clip facing `row`, for a figure drawn h tall whose picture's top-left is at
 // (cx - w/2, top) like the others (pose()): the clip's feet land where the walk's feet are. False without the art.
-export function drawClip(ctx: CanvasRenderingContext2D, s: Sprites, clip: string, row: number, frame: number, cx: number, top: number, h: number): boolean {
+// Frame blending (owner: "anyway to up the fps for the animations"): between two of a sheet's drawings the nearer one
+// is drawn solid and the other over it, as much as the time has moved towards it, so a clip of 8 drawings moves
+// smoothly at any screen rate. Off with localStorage "od.frameblend" = "0".
+export let FRAME_BLEND = (() => { try { return localStorage.getItem("od.frameblend") !== "0"; } catch { return true; } })();
+export function setFrameBlend(on: boolean): void { FRAME_BLEND = on; try { localStorage.setItem("od.frameblend", on ? "1" : "0"); } catch { /* private */ } }
+export function drawClip(ctx: CanvasRenderingContext2D, s: Sprites, clip: string, row: number, frame: number, cx: number, top: number, h: number, loop = false): boolean {
   const im = s.clips?.[clip];
   if (!im || !im.naturalWidth) return false;
   const n = Math.max(1, Math.round(im.naturalWidth / C8_CELL));   // (each sheet has its own number of frames)
@@ -303,8 +326,18 @@ export function drawClip(ctx: CanvasRenderingContext2D, s: Sprites, clip: string
   const k = OLD_FIGURE * h / (FIGURE_BOX.h * W8_FIGURE);           // sheet pixels to the screen
   const feetY = top + (FEET_Y - FIGURE_BOX.y) * h / FIGURE_BOX.h;   // where the walk's feet are drawn
   const mask = s.wear ? s.masks?.[clip] : undefined;
-  if (mask && mask.naturalWidth) ctx.drawImage(wornCell(s, clip, im, mask, f, row), cx - C8_FEET_X * k, feetY - C8_FEET_Y * k, C8_CELL * k, C8_CELL * k);
-  else ctx.drawImage(im, f * C8_CELL, row * C8_CELL, C8_CELL, C8_CELL, cx - C8_FEET_X * k, feetY - C8_FEET_Y * k, C8_CELL * k, C8_CELL * k);
+  const cell = (col: number): void => {
+    if (mask && mask.naturalWidth) ctx.drawImage(wornCell(s, clip, im, mask, col, row), cx - C8_FEET_X * k, feetY - C8_FEET_Y * k, C8_CELL * k, C8_CELL * k);
+    else ctx.drawImage(im, col * C8_CELL, row * C8_CELL, C8_CELL, C8_CELL, cx - C8_FEET_X * k, feetY - C8_FEET_Y * k, C8_CELL * k, C8_CELL * k);
+  };
+  const t = frame - Math.floor(frame), g = loop ? (f + 1) % n : f + 1;
+  if (!FRAME_BLEND || n < 2 || t < 0.04 || t > 0.96 || frame < 0 || frame >= n - (loop ? 0 : 1) || g >= n) { cell(f); return true; }
+  const near = t < 0.5 ? f : g, far = t < 0.5 ? g : f, a = t < 0.5 ? t : 1 - t;
+  cell(near);
+  const keep = ctx.globalAlpha;
+  ctx.globalAlpha = keep * a;
+  cell(far);
+  ctx.globalAlpha = keep;
   return true;
 }
 export async function sprites(look: KianLook, h: number, frames = 8): Promise<Sprites> {
