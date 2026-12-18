@@ -269,6 +269,30 @@ function slice8(s: Sprites, walk: HTMLImageElement | HTMLCanvasElement, stand: H
   s.src8.walk = walk; s.src8.stand = stand;
 }
 
+// Two more people for the streets and the shops (owner: "apply all" of the unused animations;
+// tools/assets/npc_varsity_bomber.py): a man in a varsity jacket and a woman in a bomber jacket, art/people/npc/<name>-walk
+// and -stand in the walk's format (8 rows of 8 frames, 168 x 252). Not a look the player can wear: passers-by only.
+export type NpcBody = "varsity-male" | "bomber-female";
+const npcCache = new Map<string, Promise<Sprites>>();
+export function npcSprites(name: NpcBody, h: number): Promise<Sprites> {
+  const key = `${name}:${h}`;
+  let p = npcCache.get(key);
+  if (!p) {
+    p = Promise.all([picture(`npc/${name}-walk`), picture(`npc/${name}-stand`)]).then(([walk, stand]) => {
+      const out: Sprites = { walk: [[], []], idle: [[], []], still: [], h, w: 1, idleFps: FPS, body: name };
+      out.src8 = { walk, stand, walk0: walk, stand0: stand, h };
+      slice8(out, walk, stand);
+      // (facing the camera at rest, pose() draws the idle loop: here the standing pose, at the 8-way width)
+      out.w = out.w8!;
+      for (const side of [0, 1]) { out.idle[side] = [out.stand8![0]!]; out.still[side] = out.stand8![0]!; out.walk[side] = out.walk8![0]!; }
+      return out;
+    });
+    npcCache.set(key, p);
+    p.catch(() => npcCache.delete(key));
+  }
+  return p;
+}
+
 // Draws frame `frame` of a combat clip facing `row`, for a figure drawn h tall whose picture's top-left is at
 // (cx - w/2, top) like the others (pose()): the clip's feet land where the walk's feet are. False without the art.
 export function drawClip(ctx: CanvasRenderingContext2D, s: Sprites, clip: string, row: number, frame: number, cx: number, top: number, h: number): boolean {

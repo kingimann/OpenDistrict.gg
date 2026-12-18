@@ -18,7 +18,7 @@ import { forgetMyLook, loadMyLook, onMyLook, sprites, myLook } from "./kian.js";
 import { enterPlace, canGoInside } from "./visit.js";
 import { enterHome } from "./homes.js";
 import { initSound, soundButtons, play as playSound } from "./sound.js";
-import { openWalk, walkOpen, closeWalk, type WalkHooks } from "./walkgame.js";
+import { openWalk, walkOpen, closeWalk, SCENE_MODES, type WalkHooks } from "./walkgame.js";
 import { show as showFigure, whoOf } from "./figures.js";
 import { previewPerson } from "./npclooks.js";
 import { inPlay, LOCKED_LINE } from "./playarea.js";
@@ -1066,11 +1066,12 @@ function applyTravel(st: TravelState | null): void {
     jobTimes = null;
   }
   // the walk as a mini-game (walkgame.ts, server 075): it opens as a walk starts; the bar's button opens it again
-  watchBtn().hidden = !trip || trip.mode !== "walk";
-  if (trip && trip.mode === "walk" && (!before?.trip || before.trip.id !== trip.id) && walkOpen() !== trip.id) void openWalk(walkHooks);
+  // (a trip by car or by bicycle opens the same street, the player at the wheel or on the bike)
+  watchBtn().hidden = !trip || !SCENE_MODES.has(trip.mode);
+  if (trip && SCENE_MODES.has(trip.mode) && (!before?.trip || before.trip.id !== trip.id) && walkOpen() !== trip.id) void openWalk(walkHooks);
   if (!trip && walkOpen() !== null && !before?.trip) closeWalk();
   if (trip && st) {
-    $("travel-to").textContent = `Walking to ${trip.toLabel}`;
+    $("travel-to").textContent = `${trip.mode === "car" ? "Driving" : trip.mode === "bicycle" ? "Cycling" : "Walking"} to ${trip.toLabel}`;
     const wait = perfOf(trip.arriveAt, st.now, received) - performance.now();
     arrivalTimer = window.setTimeout(() => void loadTravel(), Math.max(200, wait + 250));
     tickTravel();
