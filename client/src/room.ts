@@ -7,14 +7,19 @@
 // they do, so a lost or forged message costs nothing but a picture.
 //
 // The shared netcode every scene uses (net.ts holds the pieces that do not need the socket):
-// * an envelope on every message: _f (sender, as before), _v (2), _q (the sender's sequence number) and _c (the
-//   sender's clock, ms). Older clients ignore the new fields; a message without them is read as before.
+// * an envelope on every message: _f (sender, as before), _v (the protocol), _s (this page's session), _q (the
+//   sender's sequence number in it) and _c (the sender's clock, ms). Older clients ignore the new fields; a message
+//   without them is read as before.
+// * versions: presence carries `nv` (protocol) and the page's build (netupdate.ts). A member on a newer protocol tells
+//   this page to update (onNewer, and "_update", which this page also sends once to each older member); a member on
+//   an older one is `stale`: the scenes keep it a guest and do not take its world (zombie host).
 // * per-sender clock offsets (the smallest one-way gap seen, so jitter does not move it): `when(from, msg)` says when
 //   a message was sent, by this page's clock, for snapshot interpolation (net.ts Track).
 // * latest-wins events (on(..., {latest: true})) drop anything older than what was already applied.
-// * reliable events (sendReliable): acked in batches, resent until acked (or a few tries), de-duplicated by
-//   (sender, seq). Older clients get the first copy under the plain event name and never see the resends (they go
-//   as "_rx"), so they cannot apply a hit twice; they are not waited for (their presence has no `nv`).
+// * reliable events (sendReliable): acked in batches, resent with capped backoff until acked, for as long as the peer
+//   is here or may come back (PARTED_S after its connection dropped), de-duplicated by (sender, session, seq), and
+//   coalesced per entity when given a key. Clients before version 2 get the first copy under the plain event name
+//   and never see the resends (they go as "_rx"), so they cannot apply a hit twice; they are not waited for.
 // * a connection state machine: connecting -> live -> reconnecting (backoff with jitter, a heartbeat that must be
 //   answered, the channel's own errors, the browser's offline/online) -> live, and closed. Members are kept through a
 //   short drop (GRACE_S) and only reported gone if they are still missing once the room is back.
@@ -22,6 +27,8 @@
 //   late joiners and returning players see everyone at once.
 // * a send budget (token bucket): Realtime counts messages per second for the whole project. Over budget, a newer
 //   message of the same event replaces the waiting one; reliable ones wait their turn.
+
+import { ownBuild } from "./updater.js";
 
 export interface RoomConfig { url: string; key: string }
 export interface RoomMember { id: string; name: string; [k: string]: unknown }
@@ -44,18 +51,24 @@ export function guestId(): string {
 }
 
 /** The envelope's version (presence meta `nv` and message `_v`). */
-export const NET_VERSION = 2;
+// 3: the session in the envelope, builds in presence, "_update", reliable events kept until acked. (A test may set
+// globalThis.__odNetVersion before the page loads, to play an older client: tests/browser/netsync.js.)
+export const NET_VERSION: number = Number((globalThis as { __odNetVersion?: number }).__odNetVersion) || 3;
+/** The oldest version that acks reliable events (and so is waited for). */
+const ACK_VERSION = 2;
 const BEAT_MS = 15000;        // heartbeat: Realtime drops a socket after 60 s without one
 const BEAT_WAIT_MS = 10000;   // no answer to a heartbeat by then: the socket is dead, reconnect
 const JOIN_WAIT_MS = 10000;   // no answer to the join by then: try again
 const GRACE_S = 10;           // members are kept this long through a drop of the connection
-const RESEND_MS = 450, RESEND_TRIES = 6;
+const RESEND_MS = 450, RESEND_MAX_MS = 2000;   // resends back off to every 2 s, and never give up while the peer may come back
+const PARTED_S = 30;          // a player whose connection dropped (presence left) is still owed its reliable events this long
+const PENDING_MAX = 600;      // reliable events waiting for acks, at most (coalesced per entity before that)
 const RATE = 20, BURST = 40;  // messages a second per room (sustained, burst)
 const now = (): number => performance.now();
 /** This page's clock for envelopes, ms (an epoch-like number, so two pages are close to begin with). */
 export const netClock = (): number => Math.round(performance.timeOrigin + performance.now());
 
-interface Pending { id: number; event: string; payload: Record<string, unknown>; need: Set<string>; tries: number; next: number }
+interface Pending { id: number; event: string; payload: Record<string, unknown>; need: Set<string>; tries: number; next: number; key?: string | undefined }
 
 export class Room {
   private ws: WebSocket | null = null;
@@ -82,9 +95,14 @@ export class Room {
   private readonly offsets = new Map<string, { min: number; at: number; smooth: number; used: number }>();
   private readonly pending: Pending[] = [];
   private readonly leftAt = new Map<string, number>();   // who left, when: their late messages are not a return
-  private acks = new Map<string, number[]>();         // to -> seqs to ack
+  private readonly parted = new Map<string, number>();   // who left, when: still owed reliable events for PARTED_S
+  private readonly told = new Set<string>();             // older clients already asked to update
+  /** This page's session: a reloaded tab starts its sequence numbers again, under a new session. */
+  readonly session = Math.random().toString(36).slice(2, 8);
+  private readonly newerWatch: Array<(m: RoomMember) => void> = [];
+  private acks = new Map<string, Map<number, number>>();   // to -> seq -> how many more times to ack it (an ack is sent three times: a lost ack costs a resend)
   private readonly waiting = new Map<string, Record<string, unknown>>();   // over budget: event -> newest payload
-  private readonly waitingRel: Array<{ event: string; payload: Record<string, unknown> }> = [];
+  private readonly waitingRel: Array<{ event: string; payload: Record<string, unknown>; key?: string | undefined }> = [];
   private tokens = BURST;
   private tokenAt = now();
   state: RoomState = "connecting";
@@ -107,7 +125,7 @@ export class Room {
   // watch: only see who is here (the map counting the raiders in a zone), never be counted
   constructor(readonly name: string, readonly me: RoomMember, readonly watch = false) {
     this.topic = `realtime:od-${name}`;
-    if (!watch) this.me.nv = NET_VERSION;
+    if (!watch) { this.me.nv = NET_VERSION; this.me.bv = ownBuild(); }
     addEventListener("online", this.online); addEventListener("offline", this.offline);
     this.pump = window.setInterval(() => this.tick(), 100);
     this.open();
@@ -119,6 +137,12 @@ export class Room {
   /** Someone (re)joined and asks for everyone's state: send your full state. */
   onHello(f: (from: string) => void): void { this.helloWatch.push(f); }
   onState(f: (s: RoomState) => void): void { this.stateWatch.push(f); }
+  /** A member runs a newer protocol than this page (or says so with "_update"): this page should reload. */
+  onNewer(f: (m: RoomMember) => void): void { this.newerWatch.push(f); }
+  /** A member's protocol version (0: an old client that does not say). */
+  versionOf(id: string): number { const m = this.members.get(id); return m ? Number(m.nv) || 0 : NET_VERSION; }
+  /** A member on an older protocol than this page: a guest only, never trusted with the shared world. */
+  stale(id: string): boolean { return this.versionOf(id) < NET_VERSION; }
   /** Nobody else is here: callers can send less. */
   get alone(): boolean { return this.members.size === 0; }
   /** The co-op host: the lowest stable id among the ones given (default: everyone here and me). */
@@ -130,13 +154,21 @@ export class Room {
     if (!this.take()) { if (this.waiting.has(event)) this.stats.merged++; this.waiting.delete(event); this.waiting.set(event, payload); return; }
     this.out(event, payload);
   }
-  /** An event that must arrive (a hit, a kill, a seat change): acked and resent; `to` limits who must ack. */
-  sendReliable(event: string, payload: Record<string, unknown>, to?: string): void {
+  /** An event that must arrive (a hit, a kill, a seat change): acked and resent (backing off to every 4 s) until it
+   *  is, for as long as the peer is here or may come back; `to` limits who must ack. `key` coalesces: a newer event
+   *  with the same event, key and target replaces one still waiting for its ack (the latest state of one entity). */
+  sendReliable(event: string, payload: Record<string, unknown>, to?: string, key?: string): void {
     if (this.shut || this.watch) return;
     const body = { ...payload, ...(to ? { _to: to } : {}) };
-    if (!this.take()) { this.waitingRel.push({ event, payload: body }); return; }
-    this.outReliable(event, body, to);
+    if (key !== undefined) {
+      for (let i = this.pending.length - 1; i >= 0; i--) { const q = this.pending[i]!; if (q.key === key && q.event === event && q.payload._to === body._to) { this.pending.splice(i, 1); this.stats.merged++; } }
+      for (let i = this.waitingRel.length - 1; i >= 0; i--) { const w = this.waitingRel[i]!; if (w.key === key && w.event === event && w.payload._to === body._to) { this.waitingRel.splice(i, 1); this.stats.merged++; } }
+    }
+    if (!this.take()) { this.waitingRel.push({ event, payload: body, key }); return; }
+    this.outReliable(event, body, to, key);
   }
+  /** Reliable events still waiting for an ack (tests and the indicator). */
+  get unacked(): number { return this.pending.length + this.waitingRel.length; }
   // What the others see of me (name, look, party): kept up to date in presence.
   track(meta: Partial<RoomMember>): void {
     Object.assign(this.me, meta);
@@ -262,8 +294,9 @@ export class Room {
       this.stats.received++;
       this.clockFrom(from, body);
       if (p.event === "_ak") { this.acked(from, body); return; }
+      if (p.event === "_update") { if (Number(body.nv) > NET_VERSION && (!body.to || body.to === this.me.id)) for (const f of this.newerWatch) { try { f(this.members.get(from) ?? { id: from, name: "", nv: Number(body.nv) }); } catch (e) { console.error(e); } } return; }
       if (p.event === "_hello") { for (const f of this.helloWatch) { try { f(from); } catch (e) { console.error(e); } } return; }
-      if (p.event === "_rx") { const inner = body.p as Record<string, unknown> | undefined; if (typeof body.e === "string" && inner) this.deliver(body.e, { ...inner, _f: from }, from); return; }
+      if (p.event === "_rx") { const inner = body.p as Record<string, unknown> | undefined; if (typeof body.e === "string" && inner) this.deliver(body.e, { ...inner, _f: from, _s: body._s }, from); return; }
       this.deliver(p.event, body, from);
     } else if (msg.event === "presence_state") {
       const was = new Set(this.members.keys());
@@ -280,28 +313,30 @@ export class Room {
     }
   }
   private gone(k: string): void {
+    const m = this.members.get(k);
     this.members.delete(k); this.missing.delete(k); this.offsets.delete(k); this.leftAt.set(k, now());
+    // (their reliable events stay owed a while: a dropped connection comes back, and gets them then)
+    if (m && Number(m.nv) >= ACK_VERSION) this.parted.set(k, now()); else for (const q of this.pending) q.need.delete(k);
     for (const [key] of this.lastSeq) if (key.startsWith(k + "|")) this.lastSeq.delete(key);
-    for (const q of this.pending) q.need.delete(k);
     for (const f of this.leaveWatch) { try { f(k); } catch (e) { console.error(e); } }
   }
   private deliver(event: string, body: Record<string, unknown>, from: string): void {
-    const q = Number(body._q), rel = Number(body._r);
+    const q = Number(body._q), rel = Number(body._r), who = from + "|" + (typeof body._s === "string" ? body._s : "");
     if (Number.isFinite(rel) && body._r !== undefined) {
       const to = typeof body._to === "string" ? body._to : "";
-      if (!to || to === this.me.id) { const l = this.acks.get(from) ?? []; l.push(rel); this.acks.set(from, l); }
-      let seen = this.seenRel.get(from);
-      if (!seen) { seen = new Set(); this.seenRel.set(from, seen); }
+      if (!to || to === this.me.id) { const l = this.acks.get(from) ?? new Map<number, number>(); l.set(rel, 3); this.acks.set(from, l); }
+      let seen = this.seenRel.get(who);
+      if (!seen) { seen = new Set(); this.seenRel.set(who, seen); if (this.seenRel.size > 64) this.seenRel.delete(this.seenRel.keys().next().value!); }
       if (seen.has(rel)) { this.stats.dup++; return; }
-      seen.add(rel); if (seen.size > 400) seen.delete(seen.values().next().value!);
+      seen.add(rel); if (seen.size > 4000) seen.delete(seen.values().next().value!);
     }
     const list = this.handlers.get(event);
     if (!list) return;
     for (const h of list) {
       if (h.latest && Number.isFinite(q) && body._q !== undefined) {
-        const key = from + "|" + event, last = this.lastSeq.get(key);
-        // (a sender whose seq starts again, a reloaded tab, is far below: taken as new)
-        if (last !== undefined && q <= last && last - q < 100000) { this.stats.dup++; return; }
+        const key = who + "|" + event, last = this.lastSeq.get(key);
+        // (a reloaded tab is a new session, with its own numbers)
+        if (last !== undefined && q <= last) { this.stats.dup++; return; }
         this.lastSeq.set(key, q);
       }
       try { h.f(body, from); } catch (e) { console.error(e); }
@@ -329,8 +364,14 @@ export class Room {
     if (!meta) return;
     const m: RoomMember = { ...(meta as RoomMember), id: key, name: String(meta.name ?? "Player") };
     const fresh = !this.members.has(key) && !quiet;
+    if (this.parted.delete(key)) for (const q of this.pending) if (q.need.has(key)) q.next = 0;   // (back: what they missed, now)
     this.members.set(key, m); this.leftAt.delete(key);
     this.missing.delete(key);
+    // versions: a newer member means this page is out of date; an older one is asked (once) to update. Clients from
+    // before version 3 have no handler for "_update" and ignore it (their own pages find the new build on reload).
+    const nv = Number(m.nv) || 0;
+    if (!this.watch && nv > NET_VERSION) for (const f of this.newerWatch) { try { f(m); } catch (e) { console.error(e); } }
+    if (!this.watch && nv < NET_VERSION && !this.told.has(key)) { this.told.add(key); this.out("_update", { nv: NET_VERSION, to: key }); }
     if (fresh) for (const f of this.joinWatch) { try { f(m); } catch (e) { console.error(e); } }
   }
   // ---- sending ----
@@ -341,34 +382,43 @@ export class Room {
     this.tokens--; return true;
   }
   private out(event: string, payload: Record<string, unknown>, extra: Record<string, unknown> = {}): void {
-    if (this.push("broadcast", { type: "broadcast", event, payload: { ...payload, ...extra, _f: this.me.id, _v: NET_VERSION, _q: ++this.seq, _c: netClock() } })) this.stats.sent++;
+    if (this.push("broadcast", { type: "broadcast", event, payload: { ...payload, ...extra, _f: this.me.id, _v: NET_VERSION, _s: this.session, _q: ++this.seq, _c: netClock() } })) this.stats.sent++;
   }
-  private outReliable(event: string, body: Record<string, unknown>, to?: string): void {
+  private outReliable(event: string, body: Record<string, unknown>, to?: string, key?: string): void {
     const id = this.seq + 1;   // (the seq out() gives it)
-    // who must ack: the one it is for, else everyone here who speaks this version
+    // who must ack: the one it is for (here, or dropped a moment ago and coming back), else everyone here who acks
     const need = new Set<string>();
-    for (const [k, m] of this.members) if ((!to || k === to) && Number(m.nv) >= NET_VERSION) need.add(k);
+    for (const [k, m] of this.members) if ((!to || k === to) && Number(m.nv) >= ACK_VERSION) need.add(k);
+    for (const k of this.parted.keys()) if (!to || k === to) need.add(k);
     this.out(event, body, { _r: id });
-    if (need.size) this.pending.push({ id, event, payload: body, need, tries: 0, next: now() + RESEND_MS });
+    if (!need.size) return;
+    this.pending.push({ id, event, payload: body, need, tries: 0, next: now() + RESEND_MS, key });
+    if (this.pending.length > PENDING_MAX) { this.pending.shift(); console.warn("room: too many unacked events, the oldest dropped"); }
   }
   private tick(): void {
     const t = now();
-    // members missing for too long after a drop: gone
+    // members missing for too long after a drop: gone; players gone long enough are owed nothing more
     for (const [k, since] of this.missing) if (t / 1000 - since > GRACE_S) this.gone(k);
+    for (const [k, at] of this.parted) if (t - at > PARTED_S * 1000) { this.parted.delete(k); for (const q of this.pending) q.need.delete(k); }
     if (this.state !== "live") return;
     // the send budget: what waited goes first (reliable, then the newest of each event)
     this.tokens = Math.min(BURST, this.tokens + (t - this.tokenAt) / 1000 * RATE); this.tokenAt = t;
-    while (this.tokens >= 1 && this.waitingRel.length) { const w = this.waitingRel.shift()!; this.tokens--; this.outReliable(w.event, w.payload, typeof w.payload._to === "string" ? w.payload._to : undefined); }
+    while (this.tokens >= 1 && this.waitingRel.length) { const w = this.waitingRel.shift()!; this.tokens--; this.outReliable(w.event, w.payload, typeof w.payload._to === "string" ? w.payload._to : undefined, w.key); }
     for (const [event, payload] of [...this.waiting]) { if (this.tokens < 1) break; this.tokens--; this.waiting.delete(event); this.out(event, payload); }
     // acks, in one message
-    if (this.acks.size) { const a = Object.fromEntries(this.acks); this.acks = new Map(); this.out("_ak", { a }); this.tokens--; }
+    if (this.acks.size) {
+      const a: Record<string, number[]> = {};
+      for (const [to, l] of this.acks) { a[to] = [...l.keys()]; for (const [id, n] of l) { if (n <= 1) l.delete(id); else l.set(id, n - 1); } if (!l.size) this.acks.delete(to); }
+      this.out("_ak", { a }); this.tokens--;
+    }
     // resends of what was not acked
     for (let i = this.pending.length - 1; i >= 0; i--) {
       const q = this.pending[i]!;
       if (t < q.next) continue;
-      for (const k of q.need) if (!this.members.has(k)) q.need.delete(k);
-      if (!q.need.size || q.tries >= RESEND_TRIES) { this.pending.splice(i, 1); continue; }
-      q.tries++; q.next = t + RESEND_MS * (1 + q.tries * 0.5);
+      // (owed only to who is here, or dropped and may come back: truly gone, they get the snapshot when they rejoin)
+      for (const k of q.need) if (!this.members.has(k) && !this.missing.has(k) && !this.parted.has(k)) q.need.delete(k);
+      if (!q.need.size) { this.pending.splice(i, 1); continue; }
+      q.tries++; q.next = t + Math.min(RESEND_MAX_MS, RESEND_MS * 1.5 ** q.tries);
       this.stats.resent++;
       this.out("_rx", { e: q.event, p: { ...q.payload, _r: q.id } });
     }

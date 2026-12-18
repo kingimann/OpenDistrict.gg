@@ -14,6 +14,7 @@ import {openRoom,fractionAt,type TableRoom} from "./casinoRoom.js";
 import { Blend } from "./blend.js";
 import * as Api from "./api.js";
 import { reloadIfStale } from "./updater.js";
+import { setSafe, watchUpdates } from "./netupdate.js";
 import { play } from "./sound.js";
 import { Stage, chipsOf, BET, type Pos } from "./casinoStage.js";
 import { mountRoulette } from "./roulette.js";
@@ -253,6 +254,8 @@ async function main(): Promise<void> {
   const meP = await Api.get<{ id: number; username: string; cash: number }>("/api/me").catch(() => null);
   await loadRoomConfig();
   const floorRoom = roomsAvailable() ? new Room("casino-floor", { id: meP ? `p${meP.id}` : guestId(), name: meP?.username ?? "Player" }) : null;
+  // a newer build (deployed, or in use by players on the floor): reload on the floor, never in the middle of a game
+  watchUpdates(floorRoom); setSafe(() => mode === "floor");
   const refreshCash = (): void => { void Api.get<{ cash: number }>("/api/empire/overview").then((o) => floor.setCash(o.cash)).catch(() => {}); };
   // your inventory, the same as everywhere (owner: "allow user to access inventory in casino")
   const say = (text: string, tone?: boolean | "good" | "bad"): void => {

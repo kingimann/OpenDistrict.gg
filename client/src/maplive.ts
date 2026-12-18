@@ -5,6 +5,7 @@
 // a name to report someone (guard.ts). Nothing here is the server's record of anything: positions and words only.
 import { Room, roomsAvailable } from "./room.js";
 import { netBadge } from "./net.js";
+import { setSafe, watchUpdates } from "./netupdate.js";
 import { latToY, lonToX, TILE } from "./geo.js";
 import { reportPlayer } from "./guard.js";
 import { addFriend, inviteToParty } from "./social.js";
@@ -79,6 +80,8 @@ function check(): void {
     if (want && me) {
       room = new Room("map-1", { id: `p${me.id}`, name: me.name });
       room.track({ level: me.level });
+      // a newer build (deployed, or players here on a newer protocol): the map reloads at once, unless you are typing
+      watchUpdates(room); setSafe(() => !document.querySelector("input:focus, textarea:focus, dialog[open]"));
       document.querySelector("#live-bar .od-net")?.remove();
       netBadge(room, document.getElementById("live-bar")!, "margin-left:6px;vertical-align:middle");
       room.onJoin(() => announce(true));
