@@ -116,8 +116,9 @@ export class Stage {
     return fractionAt(this.table,r.left+r.width/2,r.top+r.height/2);
   }
   seat(_guests:Array<string|null>,_player:boolean):void { /* Handled by the room. */ }
-  private cue(action:"bet"|"pay"|"surrender",pos:Pos):void {
-    this.table.dispatchEvent(new CustomEvent("od-play",{bubbles:true,detail:{action,value:pos}}));
+  // (result, with pay and surrender: which chip clip plays, so the dealer and the seat move with it)
+  private cue(action:"bet"|"pay"|"surrender",pos:Pos,result?:"win"|"push"|"loss"|"part"):void {
+    this.table.dispatchEvent(new CustomEvent("od-play",{bubbles:true,detail:{action,value:pos,result}}));
   }
   private replace(pos:Pos):void{
     for(const f of this.flights)if(f.pos===pos){this.flights.delete(f);f.finish(false);}
@@ -217,8 +218,8 @@ export class Stage {
     const st=this.stacks[pos]!.length?this.stacks[pos]!:chipsOf(staked);
     this.stacks[pos]=[];this.amounts[pos]=0;
     if(!st.length)return Promise.resolve();
-    this.cue(surrender?"surrender":"pay",pos);
     const back=Math.min(payout,staked),profit=Math.max(0,payout-staked),house=Math.max(0,staked-back);
+    this.cue(surrender?"surrender":"pay",pos,!back?"loss":house?"part":profit?"win":"push");
     const a=back&&house?chipsOf(back):st,b=chipsOf(profit || (back ? house : 0));
     const m=this.motion,clip=m?.clips[!back?"loss":house?"surrender":"win"];
     const step=m?.stackStep??.0057,bet=BET[pos]!,hand=HAND[pos]!;

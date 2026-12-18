@@ -255,8 +255,9 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
     if(spin && !spin.cues.has("launch-action")){
       spin.cues.add("launch-action");if(t<LEAD)cueRoom("launch");
     }
-    if(spin && spin.lines.some(l=>l.win) && t>=LEAD+7.08 && !spin.cues.has("pay-action")){
-      spin.cues.add("pay-action");if(t<LEAD+8.22)cueRoom("pay");
+    // (the dealer pays a win out, or sweeps the losing chips in: value 1 or 0)
+    if(spin && t>=LEAD+7.08 && !spin.cues.has("pay-action")){
+      spin.cues.add("pay-action");if(t<LEAD+8.22)cueRoom("pay",spin.lines.some(l=>l.win)?1:0);
     }
     if (spin && zoom > 0.82 && settled) {
       g.save(); g.globalAlpha = smooth(SETTLE, SETTLE + 0.37, el) * smooth(0.82, 1, zoom);
