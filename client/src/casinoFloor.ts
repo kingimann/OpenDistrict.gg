@@ -24,10 +24,11 @@ interface Person { skin: string; x: number; y: number; dir: number; pose: string
 interface Area { id: string; title: string; action: string; tx: number; ty: number; fronts: number[][]; hit: number[][]; dir: number }
 interface Walker { x: number; y: number; dir: number; phase: number; moving?: boolean; skin: string }
 interface Patrol extends Walker { waypoints: Pt[]; step: number; wait: number; path: Pt[]; blocked?: number }
-interface Guest extends Walker { tx: number; ty: number; rest: boolean; remote: true; name: string; table: string; seen: number; sit?: boolean; watching?:string; perch?: Perch | null; track: Track; sent: number; catchUp?: boolean }
+interface Guest extends Walker { tx: number; ty: number; rest: boolean; remote: true; name: string; table: string; seen: number; sit?: boolean; watching?:string; perch?: Perch | null; track: Track; sent: number; catchUp?: boolean; via?: Pt[] }
 // Taking a stool at a table on the floor (casinoSit.ts): the last steps to the spot just past the stool, a turn to face
 // the table, then lowering onto it (k 0 to 1); getting up is k back to 0, then the steps back to where they came from.
-interface Perch { key: string; idx: number; stool: Pt; spot: Pt; k: number; phase: "walk" | "turn" | "sit" | "up" | "away"; since: number; back?: Pt | undefined; route?: Pt[]; fig: SitFigure; cv: HTMLCanvasElement }
+// (hold: the turn waits there, facing the table, until the server has said which seat is yours, at the latest by then)
+interface Perch { key: string; idx: number; stool: Pt; spot: Pt; k: number; phase: "walk" | "turn" | "sit" | "up" | "away"; since: number; back?: Pt | undefined; route?: Pt[]; hold?: number | undefined; fig: SitFigure; cv: HTMLCanvasElement }
 export interface FloorHooks {
   playerReady?:Promise<void>;
   table(t: TableDef, watch?:boolean): void;                   // sit down at a table: its game opens (the floor hides itself first)
@@ -35,6 +36,8 @@ export interface FloorHooks {
   // who sits at which seat of a table, asked of the server now (the floor's stool for you is the seat the server will
   // give you: the lowest free one); null when it could not say
   seats?(t: TableDef): Promise<Array<{ seat: number; name: string }> | null>;
+  // take a seat at a table now (the server's seat number), before the walk to its stool; null when it could not
+  join?(t: TableDef): Promise<number | null>;
   // draws a person in the game's own look (the player's character, or another player's from the live room); false:
   // not ready yet (the pack's figure is drawn meanwhile). id null: you.
   paint(g: CanvasRenderingContext2D, id: string | null, x: number, y: number, dir: number, moving: boolean, phase: number, h: number, running?: boolean): boolean;
@@ -701,8 +704,16 @@ export function mountFloor(hooks: FloorHooks): Floor {
     if (on) {   // sitting at a table: walk to the stool and sit down (already seated when they were there before you came)
       const stool = on.t.seats[on.i]!;
       if (!P || P.stool !== stool || P.phase === "away") {
+        const onStoolNow = !!P && (P.phase === "turn" || P.phase === "sit") && P.k > 0;
         r.perch = perchAt(on.t.key, on.i, fresh ? 1 : 0, fresh ? "sit" : "walk");
         if (fresh && r.perch) [r.x, r.y] = r.perch.spot;
+        // (from another stool: up from it and round to the new one, never a jump; owner, "in multiplayer the player just
+        // teleports to his seat")
+        else if (r.perch) {
+          const out = onStoolNow ? approach(P!, P!.stool[0], P!.stool[1] + 60).reverse() : [], from = out.at(-1) ?? [r.x, r.y];
+          if (onStoolNow) [r.x, r.y] = P!.spot;
+          r.perch.route = [...out, ...approach(r.perch, from[0], from[1])];
+        }
       } else if (P.phase === "up") P.phase = "sit";
       stoodUp.delete(name);
       watching = ""; dir = 3;
@@ -743,23 +754,31 @@ export function mountFloor(hooks: FloorHooks): Floor {
       if (P && (P.phase === "turn" || P.phase === "sit" || P.phase === "up")) {   // (on the stool: only the sitting moves)
         [r.x, r.y] = P.spot; r.moving = false; r.dir = 3; stepPerch(P, dt);
         const gone = (P.phase as Perch["phase"]) === "away";   // (stepPerch moves it on)
-        if (gone) { r.perch = null; r.catchUp = true; }   // (then they walk on to where they really are by now)
+        // (then they walk back round their stool and on to where they really are by now, legs moving)
+        if (gone) { r.perch = null; r.catchUp = true; const at = r.track.at(t); r.via = approach(P, at.x, at.y).reverse(); }
         r.sit = !gone;
         continue;
       }
-      if (P && P.phase === "walk") {   // the last steps to the stool, at walking pace (as you walk them: perchHero)
-        const to = P.spot, dx = to[0] - r.x, dy = to[1] - r.y, d = Math.hypot(dx, dy), step = 156 * dt;
-        if (d > 420) { [r.x, r.y] = to; }
-        if (d <= step + .01 || d > 420) { [r.x, r.y] = to; r.moving = false; P.phase = "turn"; P.since = clock; r.dir = 3; }
+      if (P && P.phase === "walk") {   // the last steps round to the stool, at walking pace (as you walk them: perchHero)
+        const to = P.route?.[0] ?? P.spot, dx = to[0] - r.x, dy = to[1] - r.y, d = Math.hypot(dx, dy), step = 156 * dt;
+        if (d > 420) { [r.x, r.y] = P.spot; P.route = []; }
+        if (d <= step + .01 || d > 420) {
+          [r.x, r.y] = d > 420 ? P.spot : to;
+          if (P.route?.length && d <= 420) { P.route.shift(); continue; }
+          r.moving = false; P.phase = "turn"; P.since = clock; r.dir = SEAT_ROW;
+        }
         else { r.x += dx / d * step; r.y += dy / d * step; r.moving = true; r.dir = face(dx, dy, r.dir); r.phase += step / 72; }
         continue;
       }
       if (P) r.perch = null;
       const ox = r.x, oy = r.y, at = r.track.at(t);
-      if (r.catchUp) {   // (off the stool, behind where they are: walk there a little quicker than they walk)
-        const dx = at.x - r.x, dy = at.y - r.y, d = Math.hypot(dx, dy), step = 230 * dt;
-        if (d <= step || d > 420) { r.x = at.x; r.y = at.y; r.catchUp = false; } else { r.x += dx / d * step; r.y += dy / d * step; }
-      } else { r.x = at.x; r.y = at.y; }
+      if (r.catchUp) {   // (off the stool, behind where they are: walk there a little quicker than they walk, round the stools first)
+        const to = r.via?.[0], tx = to ? to[0] : at.x, ty = to ? to[1] : at.y;
+        const dx = tx - r.x, dy = ty - r.y, d = Math.hypot(dx, dy), step = (to ? 156 : 230) * dt;
+        if (d > 420) { r.x = at.x; r.y = at.y; r.catchUp = false; r.via = []; }
+        else if (d <= step) { r.x = tx; r.y = ty; if (to) r.via!.shift(); else r.catchUp = false; }
+        else { r.x += dx / d * step; r.y += dy / d * step; }
+      } else { r.x = at.x; r.y = at.y; r.via = []; }
       const d = Math.hypot(r.x - ox, r.y - oy), speed = Math.hypot(r.track.vx, r.track.vy);
       r.moving = !r.rest && (speed > 12 || !!r.catchUp) && d > 0.05; r.phase += d / 72;
       // (facing: where they walk while they walk, the way they said they face when they stop)
@@ -782,7 +801,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
     return { key, idx, stool, spot: spotOf(stool), k, phase, since: clock, fig: new SitFigure(), cv };
   }
   function stepPerch(P: Perch, dt: number): void {
-    if (P.phase === "turn" && clock - P.since > .14) P.phase = "sit";
+    if (P.phase === "turn" && clock - P.since > .14 && !(P.hold && clock < P.hold)) P.phase = "sit";
     else if (P.phase === "sit") P.k = reduce ? 1 : Math.min(1, P.k + dt / SIT_SECONDS);
     else if (P.phase === "up") { P.k = reduce ? 0 : Math.max(0, P.k - dt / SIT_SECONDS); if (P.k <= 0) { P.phase = "away"; P.since = clock; } }
   }
@@ -817,25 +836,38 @@ export function mountFloor(hooks: FloorHooks): Floor {
     for (const m of hooks.room?.members.values() ?? []) if (m.name) out.add(String(m.name));
     return out;
   }
-  // your stool moved to `i` (the server's seat, or a better guess): on the way, walk there; seated, be there
+  // your stool moved to `i` (the server's seat, or a better guess): still on your feet, walk round to it from where you
+  // are (never a jump: owner, "in multiplayer the player just teleports to his seat"); already sitting (the answer came
+  // very late), be there
   function retarget(i: number): void {
     const P = heroPerch;
     if (!P || P.idx === i) return;
-    const next = perchAt(P.key, i, P.k, P.phase === "away" ? "walk" : P.phase);
+    const next = perchAt(P.key, i, 0, "walk");
     if (!next) return;
-    next.back = P.back; next.since = P.since;
-    if (P.phase === "walk") { next.phase = "walk"; next.k = 0; if (hero.y > next.stool[1]) next.route = gap(next, hero.x, true); }
-    else [hero.x, hero.y] = next.spot;
+    next.back = P.back; next.hold = P.hold;
+    if (P.phase === "walk" || P.phase === "turn" || (P.phase === "sit" && P.k <= 0)) next.route = approach(next, hero.x, hero.y);
+    else { next.phase = P.phase; next.k = P.k; next.since = P.since; [hero.x, hero.y] = next.spot; }
     heroPerch = next; lastSent = ""; netT = 1;
   }
-  // the way between the stools (through the gap on the side of `x`), from the front of the row to behind it or back
-  function gap(P: Perch, x: number, inward: boolean): Pt[] {
-    const [sx, sy] = P.stool, gx = sx + (x < sx - 4 ? -31 : 31);
-    const out: Pt[] = [[gx, sy + 36], [gx, sy - 18]];
-    return inward ? out : out.reverse();
+  // the way round to the front of a stool (its table side, where one sits down from) from (x, y): out in front of the
+  // row to the gap beside the stool, through it, and the last step across to the stool. The stools at the ends of the
+  // row are gone round by the row's open end, the others through the gap on the side one comes from, midway between
+  // the two stools (owner: he walked between and through the stools to the table edge). Behind the row already: only
+  // the last step. Played backwards, the way back out after getting up.
+  function approach(P: Perch, x: number, y: number): Pt[] {
+    const t = TABLES.find((t) => t.key === P.key), [sx, sy] = P.stool;
+    if (!t || y < sy - 12) return [];
+    let right: Pt | undefined, left: Pt | undefined;   // (the neighbours on the screen's right, larger x, and left)
+    for (const q of t.seats) {
+      if (q[0] > sx + 1 && (!right || q[0] < right[0])) right = q;
+      if (q[0] < sx - 1 && (!left || q[0] > left[0])) left = q;
+    }
+    const side = !right ? 1 : !left ? -1 : x < sx - 4 ? -1 : 1, by = side > 0 ? right : left;
+    const gx = by ? (sx + by[0]) / 2 : sx + side * 40, front = Math.max(sy, by?.[1] ?? sy) + 40, back = Math.min(sy, by?.[1] ?? sy) - 21;
+    return [[gx, front], [gx, back]];
   }
   let heroPerch: Perch | null = null, pendingSit: { tbl: TableDef; watch: boolean } | null = null;
-  // your own: walk the last steps (straight, at walking pace), turn, sit; the table opens as you settle (its camera
+  // your own: walk the last steps (round to the front of your stool, at walking pace), turn, sit; the table opens as you settle (its camera
   // push lands as you reach the seat); back from the table, you get up and step back to where you stood
   function perchHero(dt: number): void {
     const P = heroPerch;
@@ -848,7 +880,8 @@ export function mountFloor(hooks: FloorHooks): Floor {
         hero.moving = false;
         if (P.phase === "walk") { P.phase = "turn"; P.since = clock; hero.dir = SEAT_ROW; } else heroPerch = null;
       } else {
-        hero.x += dx / d * step; hero.y += dy / d * step; hero.moving = true; hero.dir = face(dx, dy, hero.dir); hero.phase += step / 72;
+        // (the walk's own cycle, as you walk anywhere: the legs move, no sliding there; owner, "he slides")
+        hero.x += dx / d * step; hero.y += dy / d * step; hero.moving = true; hero.dir = face(dx, dy, hero.dir); hero.phase += step / 72; heroCycle += step / 72;
         if (Math.floor(hero.phase * 2) !== lastTick) { lastTick = Math.floor(hero.phase * 2); sfx("step" + (lastTick % 2 + 1), 0.18); }
       }
       return;
@@ -1123,13 +1156,22 @@ export function mountFloor(hooks: FloorHooks): Floor {
       const o = hooks.occupancy(tbl);
       if (o && o.names.length >= o.max) watch=true;
       sfx("felt"); atTable = id; mySeat = null; lastSent = ""; announce(1);
-      // taking a seat: walk to a free stool and sit down on it, the table opening as you settle (watching: no seat)
+      // taking a seat: walk round to a free stool and sit down on it, the table opening as you settle (watching: no seat)
       const i = watch || reduce ? -1 : freeStool(tbl);
       heroPerch = i < 0 ? null : perchAt(id, i, 0, "walk");
-      if (heroPerch && hero.y > heroPerch.stool[1]) heroPerch.route = gap(heroPerch, hero.x, true);   // (from the front)
-      if (heroPerch) pendingSit = { tbl, watch }; else hooks.table(tbl,watch);
-      // who sits where, from the server now: the stool of the lowest free seat, which the server will give you
-      if (heroPerch) void hooks.seats?.(tbl).then(() => { if (heroPerch?.key === id && (heroPerch.phase === "walk" || heroPerch.phase === "turn")) { const j = freeStool(tbl); if (j >= 0) retarget(j); } });
+      if (heroPerch) { heroPerch.route = approach(heroPerch, hero.x, hero.y); pendingSit = { tbl, watch }; } else hooks.table(tbl,watch);
+      // the seat itself, from the server now: the stool you walk to is the seat it gives you (the one the table view
+      // shows you in, and the others see you on), so the sitting down waits for its answer, facing the table, for at
+      // most 4 s. (Without the hook: the stool of the lowest free seat, by who sits where.)
+      if (heroPerch && hooks.join) {
+        heroPerch.hold = clock + 4;
+        void hooks.join(tbl).then((seat) => {
+          if (heroPerch?.key !== id) return;
+          const j = seat == null ? -1 : stoolOfSeat(tbl, seat);
+          if (j >= 0) retarget(j);
+          if (heroPerch) heroPerch.hold = 0;
+        });
+      } else if (heroPerch) void hooks.seats?.(tbl).then(() => { if (heroPerch?.key === id && (heroPerch.phase === "walk" || heroPerch.phase === "turn")) { const j = freeStool(tbl); if (j >= 0) retarget(j); } });
     }
     else if (id === "bar") panel("House drinks", "A drink on the house for your walk.", ([["Cherry fizz", "#f34754"], ["Citrus cooler", "#ffb931"], ["Mint spritz", "#6bf4cd"]] as Array<[string, string]>).map(([name, color]) => [name, "Order", () => { sfx("glass"); serving = { name, color, end: clock + 16 }; toast(`${name} served`); }]));
     else if (id === "cashier") { sfx("cashier"); directory("cashier"); }
@@ -1638,7 +1680,9 @@ export function mountFloor(hooks: FloorHooks): Floor {
   requestAnimationFrame(tick);
   // what the floor shows of the others and of you, for the browser tests (tests/browser/netsync.js)
   (host as HTMLElement & { netState?: () => unknown }).netState = () => ({
-    me: { x: Math.round(hero.x), y: Math.round(hero.y), seat: mySeat, table: atTable, perch: heroPerch ? { key: heroPerch.key, idx: heroPerch.idx, phase: heroPerch.phase, k: +heroPerch.k.toFixed(2) } : null },
+    me: { x: Math.round(hero.x), y: Math.round(hero.y), seat: mySeat, table: atTable, perch: heroPerch ? { key: heroPerch.key, idx: heroPerch.idx, phase: heroPerch.phase, k: +heroPerch.k.toFixed(2) } : null,
+      // (where your feet are on the screen, and the walk's place in its cycle: the tests see the legs move)
+      moving: !!hero.moving, dir: hero.dir, cycle: +heroCycle.toFixed(3), screen: ((p: Pt): Pt => [Math.round(w / 2 + (p[0] - cam.x) * cam.k), Math.round(h / 2 + (p[1] - cam.y) * cam.k)])(project(hero.x, hero.y)) },
     guests: [...guests.entries()].map(([id, r]) => ({ id, name: r.name, x: Math.round(r.x), y: Math.round(r.y), moving: !!r.moving, dir: r.dir, perch: r.perch ? { key: r.perch.key, idx: r.perch.idx, phase: r.perch.phase, k: +r.perch.k.toFixed(2) } : null })),
     standIns: drawnStandIns, level: level.id, room: hooks.room ? { state: hooks.room.state, rtt: Math.round(hooks.room.rtt), members: hooks.room.members.size, ...hooks.room.stats } : null,
   });
@@ -1652,7 +1696,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
       pendingTable = ""; shown = true; host.hidden = false; atTable = ""; mySeat = null; lastSent = ""; keysOff(); cancel(); was = 0;
       // back from the table: get up from your stool and step back to where you stood in front of the table
       pendingSit=null;
-      if(heroPerch&&heroPerch.phase!=="away"){const a=dest[heroPerch.key];heroPerch.phase="up";heroPerch.back=a?[a.tx,a.ty]:undefined;heroPerch.route=a?gap(heroPerch,a.tx,false):[];[hero.x,hero.y]=heroPerch.spot;}
+      if(heroPerch&&heroPerch.phase!=="away"){const a=dest[heroPerch.key];heroPerch.phase="up";heroPerch.back=a?[a.tx,a.ty]:undefined;heroPerch.route=a?approach(heroPerch,a.tx,a.ty).reverse():[];[hero.x,hero.y]=heroPerch.spot;}
       if(ready){
         const before={...cam};resize();status();
         if(returning&&!reduce){Object.assign(cam,before);paint();}

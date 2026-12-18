@@ -1,6 +1,6 @@
 [
   {
-    "version": "1.12",
+    "version": "1.13",
     "date": "2026-12-18",
     "title": "Fair extraction raids",
     "notes": [
@@ -10,6 +10,18 @@
       "Fights between raiders are fair now. Nobody can fake a hit on you or make your things vanish. Only a real knockout in the raid costs you what you carry.",
       "Raids in neighbourhoods and places also have new checks against cheating: you can only open the stashes that are really there, and getting out right after you arrive no longer keeps what you found.",
       "Looting works as before: drag things into your inventory or press Take all."
+    ]
+  },
+  {
+    "version": "1.12",
+    "date": "2026-12-18",
+    "title": "Casino seats: the right chair, and a real walk to it",
+    "notes": [
+      "When you sit down at a roulette or blackjack table, you now sit in the same seat on the casino floor and at the table. The seat you walk to is the one the table gives you.",
+      "Other players at the table are in the same seats for everyone, on the floor and at the table.",
+      "Your character now walks to the seat with legs moving instead of sliding. It goes around the stools to the front of its own seat, turns to the table and sits down.",
+      "At the table, your character sits on the chair instead of standing behind it.",
+      "Getting up works the same way: you rise and walk back around the stools."
     ]
   },
   {
