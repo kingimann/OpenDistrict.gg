@@ -28,6 +28,7 @@ export class ServerNet {
   welcome: Welcome | null = null;
   private ws: WebSocket | null = null;
   private seq = 0;
+  private sentUpTo = 0;   // (inputs up to here have gone out: they never change)
   private unacked: Input[] = [];
   private actions: Action[] = [];
   private lastSnap = 0;
@@ -68,6 +69,7 @@ export class ServerNet {
       else if (m.t === "pong") this.rtt = this.rtt ? this.rtt * 0.7 + (performance.now() - Number(m.c)) * 0.3 : performance.now() - Number(m.c);
       else if (m.t === "welcome") {
         const w = m as unknown as Welcome; this.welcome = w; this.id = w.id; this.retry = 0;
+        this.seq = 0; this.unacked = []; this.sentUpTo = 0;   // (each connection numbers its inputs from 1: the server starts counting again)
         this.lastSnap = 0; this.setState("live");
         for (const f of this.welcomeWatch) f(w);
       } else if (m.t === "err") { this.closed = true; fail(String(m.msg)); this.setState("closed"); }
@@ -98,7 +100,13 @@ export class ServerNet {
   act(a: Action): void { this.actions.push(a); }
   /** One frame of the player's input; returns its sequence number. */
   input(dt: number, mx: number, my: number, extra: Omit<Input, "s" | "dt" | "mx" | "my" | "a">): number {
-    const i: Input = { s: ++this.seq, dt: Math.min(0.1, Math.max(0, dt)), mx: +mx.toFixed(3), my: +my.toFixed(3), ...extra };
+    const i: Input = { s: this.seq + 1, dt: Math.min(0.1, Math.max(0, dt)), mx: +mx.toFixed(3), my: +my.toFixed(3), ...extra };
+    // the same stick as the last input, not sent yet: one input of up to 0.1 s (the same number: the scene keeps its place)
+    const l = this.unacked.at(-1);
+    if (l && l.s > this.sentUpTo && !l.a && !this.actions.length && l.mx === i.mx && l.my === i.my && l.sp === i.sp && l.c === i.c && l.pr === i.pr && l.r === i.r && l.dt + i.dt <= 0.1) {
+      l.dt = +(l.dt + i.dt).toFixed(4); return l.s;
+    }
+    this.seq++;
     if (this.actions.length) { i.a = this.actions; this.actions = []; }
     this.unacked.push(i);
     if (this.unacked.length > 240) this.unacked.splice(0, this.unacked.length - 240);
@@ -106,7 +114,10 @@ export class ServerNet {
   }
   private flush(): void {
     if (this.state !== "live" || !this.unacked.length && !this.lastSnap) return;
-    const i = this.unacked.slice(-INPUT_REDUNDANCY);
+    // every input not yet confirmed, the oldest first (under heavy loss the confirmations are lost too: nothing may be
+    // dropped), at most INPUT_REDUNDANCY * 4 of them
+    const i = this.unacked.slice(0, INPUT_REDUNDANCY * 4);
+    this.sentUpTo = Math.max(this.sentUpTo, i.at(-1)?.s ?? 0);
     this.raw({ t: "in", ack: this.lastSnap, ea: this.evSeen, rt: Math.floor(this.renderTick()), i });
     this.stats.inSent++;
   }

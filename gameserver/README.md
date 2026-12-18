@@ -1,0 +1,76 @@
+# OpenDistrict game server
+
+The live, server-authoritative match server (owner, 2026-12-18: "I want server to have final say not player. Players
+shouldn't be able to change anything or have the final say."). Zombie mode runs on it today; extraction raids are next.
+
+* **Deno, no dependencies.** `src/main.ts` (HTTP and WebSocket), `src/lobby.ts` (matchmaking, connections, the tick
+  clock), `src/match.ts` (one match), `src/api.ts` (the game API, server to server).
+* **The same simulation as the page.** The yard, collision, zombie AI, hits, waves and weapons live in
+  `client/src/sim/*.ts` (no DOM); the page and this server import the same files.
+* **Players send inputs only** (movement, aim, fire, swings, reload, swap, jump, dive, use, build, repair, revive,
+  body search) about 30 a second. The server runs each match at 30 Hz, holds every player to real time (no speed-up),
+  checks fire rate, rounds, reach, range, line of fire and cooldowns, rewinds the zombies to what the player saw when
+  it tests a shot or swing (up to 0.35 s), and decides every hit, wound, death, kill, wave and payment. Snapshots go out
+  20 a second as deltas from the last one each player acknowledged; reliable events are resent until acknowledged.
+  Protocol: `client/src/sim/protocol.ts`.
+* **Only the server settles.** Kill pay, rounds loaded, barricades and repairs, bodies searched and the run's end are
+  settled through the game API's `gs_*` raid actions, which need `GAMESERVER_SECRET` (migration
+  `server/migrations/102_gameserver.sql`). With `zombie.server_authoritative = 1` the same actions from a page are
+  refused.
+
+## Run it locally
+
+```sh
+cd gameserver
+OPENWAR_API=http://127.0.0.1:18080 GAMESERVER_SECRET=local-test-secret PORT=18311 deno task start
+# tests (no API needed)
+deno task test
+```
+
+Open `zombies.html?gs=ws://127.0.0.1:18311` on the local OkayScript server (signed in), or set `"gameserver"` in
+`client/config.json`. `GAMESERVER_DEV=1` runs it without an API (players join with a `dev:<id>:<name>` token, nothing
+is settled): for tests only.
+
+Endpoints: `GET /health` (`ok`), `GET /lobby` (the matches), `GET /stats?key=<GAMESERVER_SECRET>` (players, tick times,
+refused inputs), `GET /ws` (the WebSocket).
+
+## Deploy to Fly.io (app `opendistrict-gg`)
+
+From the **repository root** (the image needs `client/src/sim` as well as `gameserver/`):
+
+1. Pick a secret and give it to the game server:
+   ```sh
+   SECRET=$(openssl rand -hex 32)
+   fly secrets set --app opendistrict-gg GAMESERVER_SECRET="$SECRET"
+   ```
+2. Tell it where the game API is. On Supabase (today's live stack), the RPC endpoint and the publishable key from the
+   page's `config.json` (`rpc`):
+   ```sh
+   fly secrets set --app opendistrict-gg OPENWAR_RPC_URL="https://<project>.supabase.co/rest/v1/rpc/openwar_api" OPENWAR_RPC_KEY="<publishable key>"
+   ```
+   (or `OPENWAR_API=https://<the OkayScript server>` when the API runs there). Optionally
+   `ALLOWED_ORIGINS="https://opendistrict.gg,https://<user>.github.io"` to accept only the game's pages.
+3. Deploy (one always-on `shared-cpu-1x` machine, 256 MB, region `iad`; change `primary_region` in `fly.toml` to move it):
+   ```sh
+   fly deploy . --config gameserver/fly.toml --dockerfile gameserver/Dockerfile
+   fly status --app opendistrict-gg && curl https://opendistrict-gg.fly.dev/health
+   ```
+4. **With the owner's approval**, apply migration `server/migrations/102_gameserver.sql` to the production database and
+   store the secret's hash (never the secret itself):
+   ```sql
+   UPDATE settings SET value = encode(sha256(convert_to('<the secret>', 'UTF8')), 'hex') WHERE key = 'gameserver.secret_sha256';
+   ```
+5. Point the pages at it: in the published `client/config.json` add
+   ```json
+   "gameserver": "wss://opendistrict-gg.fly.dev"
+   ```
+   Signed-in players then play zombie mode through the game server; if it cannot be reached the page plays as before.
+6. Once players are on it, flip the switch so pages can no longer report kills, rounds, barricades, repairs, bodies or
+   the run's end themselves:
+   ```sql
+   UPDATE settings SET value = '1' WHERE key = 'zombie.server_authoritative';
+   ```
+   (back to `'0'` to undo.)
+
+Matches live in the machine's memory: a deploy or restart ends the matches in progress (players reconnect into new
+ones, their runs are settled as they were left by the API's own run timeout).

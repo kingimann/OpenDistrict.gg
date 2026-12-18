@@ -28,9 +28,10 @@ export function raidServer(name: string, level: number, mode: "raid" | "waves" =
   const held = (v: InvView | null, code: string): number => (v ? v.me.items.filter((i) => i.kind === code).reduce((t, i) => t + i.qty, 0) : 0);
   const consumed = (v: InvView): void => { const u = using; using = null; if (u && held(v, u.k.code) < u.had) for (const f of useWatch) f(u.k); };
   const handWatch: Array<(i: 0 | 1) => void> = [];
+  const viewWatch: Array<() => void> = [];   // (the inventory changed: the game server reads it again)
   const inv = setupInventory({
     post: Api.post, get: Api.get, toast, message, onCash: () => undefined, who: () => ({ name, level }),
-    onView: (v) => { view = v; consumed(v); if (v.other?.kind === "raid") for (const f of stashWatch) f(v.other.id, v.other.items.length); },
+    onView: (v) => { view = v; consumed(v); for (const f of viewWatch) f(); if (v.other?.kind === "raid") for (const f of stashWatch) f(v.other.id, v.other.items.length); },
     // eating or bandaging up on a zombie run also heals you there (the server still takes the thing and heals as usual)
     onUse: (it, k) => { if (useVia?.f && mode === "waves" && !k.equip && (k.health > 0 || k.restore > 0 || k.code === "energy_drink") && useVia.f(it.slot, k.code)) return true;
       if (k.use && !k.equip) using = { k, had: held(view, k.code) }; if (mode === "waves" && (k.health > 0 || k.restore > 0)) for (const f of healWatch) f(k); return false; },
@@ -43,6 +44,7 @@ export function raidServer(name: string, level: number, mode: "raid" | "waves" =
   return {
     mode,
     refresh: () => { void inv.peek(); },
+    onChange: (f) => { viewWatch.push(f); },
     start: async () => { const r = await raid<RaidStart>({ action: "start", ...(mode === "waves" ? { mode: "waves" } : {}) }); ending = false; return r; },
     open: (id) => inv.open(id === undefined ? undefined : { inv: id }),
     close: () => inv.close(),

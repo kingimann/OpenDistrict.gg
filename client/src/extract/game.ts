@@ -91,6 +91,7 @@ export interface XpGain { xp?: number; xpTotal?: number; level?: number; levelTi
 export interface RaidEnd extends XpGain { state: string; finds: RaidFind[]; line: string }
 export interface RaidServer {
   refresh?(): void;   // read the inventory again (after the game server used something up)
+  onChange?(f: () => void): void;   // the inventory changed (bought, moved, used)
   start(): Promise<RaidStart>;
   open(inv?: number): Promise<void>;       // a stash beside your inventory; nothing: your inventory alone
   close(): void;
@@ -2085,7 +2086,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const k = Math.min(1, dt * 10), cx = gsCorr[0] * k, cy = gsCorr[1] * k;
     if (Math.abs(cx) + Math.abs(cy) > 1e-5) { gsShift(cx, cy); gsCorr[0] -= cx; gsCorr[1] -= cy; }
     const s = gsNet!.input(dt, sx, sy, { ...(sprint ? { sp: 1 as const } : {}), ...(crouch > 0 ? { c: +crouch.toFixed(2) } : {}), ...(ground ? { pr: 1 as const } : {}), r: me.row & 7 });
-    gsHist.push({ s, x: me.x, y: me.y });
+    const lh = gsHist.at(-1); if (lh?.s === s) { lh.x = me.x; lh.y = me.y; } else gsHist.push({ s, x: me.x, y: me.y });
     if (gsHist.length > 300) gsHist.shift();
   }
   function gsSnap(s: Snapshot): void {
@@ -2170,6 +2171,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }
   }
   if (gsNet) {
+    // what is in the hands and the spare rounds are the inventory's: the server reads it again when it changes here
+    let invAt = 0, invSoon = 0;
+    srv?.onChange?.(() => { const t = performance.now(); if (t - invAt > 800) { invAt = t; gsNet.act({ k: "inv" }); } else if (!invSoon) invSoon = window.setTimeout(() => { invSoon = 0; invAt = performance.now(); gsNet.act({ k: "inv" }); }, 900); });
     netBadge(gsNet as unknown as LiveRoom, $("xr-mp").parentElement!, "margin-left:8px;font-style:normal");
     gsNet.onEvent(gsEvent);
     gsNet.onSnapshot(gsSnap);
@@ -4350,7 +4354,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   drawBag();
   window.addEventListener("opendistrict:throw", throwItem);
   raf = requestAnimationFrame(frame);
-(root as HTMLElement & { state?: () => unknown }).state = () => ({ jump: jump >= 0 ? jump : null, crouch, prone: groundPose(), crawl: groundPose()?.mode === "crawl", crawlCycle, holdLanding, sprinting: me.sprinting, gunOut, dive: dive?.t ?? -1, kicking: !!strike, x: me.x, y: me.y, row: me.row, moveRow: gaitState.travel, legs: selectLayers(motion(performance.now() / 1000)).row, upper: selectLayers(motion(performance.now() / 1000)).upper, phase: gaitState.phase, aim: aimVec(), clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, raid: raidId, hp, zombies: zs.map((z) => ({ x: +z.x.toFixed(2), y: +z.y.toFixed(2), hp: z.hp, state: z.state, type: z.typeId, strike: z.strike, missing: z.missing ?? 0, headless: z.headless ?? 0 })), searching: !!searching, invOpen: !!srv?.isOpen(), speed: srv?.speed() ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0, act: meAct?.clip ?? null, kickT, shots: tracers.map((t) => +Math.hypot(t.x1 - t.x0, t.y1 - t.y0).toFixed(2)), peers: [...peers.values()].map((p) => ({ name: p.name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, dead: p.dead, jump: peerJump(p, performance.now() / 1000) })), host: !guest(), wave, kills, cash, waveLeft, downed: downedUntil > 0, knockouts, downs, roomName: room?.name ?? null, thrown: thrown.length, loose: loose.map((l) => ({ kind: l.kind, x: +l.x.toFixed(2), y: +l.y.toFixed(2) })), useSecond, weapon: weapon.id, mag });
+(root as HTMLElement & { state?: () => unknown }).state = () => ({ jump: jump >= 0 ? jump : null, crouch, prone: groundPose(), crawl: groundPose()?.mode === "crawl", crawlCycle, holdLanding, sprinting: me.sprinting, gunOut, dive: dive?.t ?? -1, kicking: !!strike, x: me.x, y: me.y, row: me.row, moveRow: gaitState.travel, legs: selectLayers(motion(performance.now() / 1000)).row, upper: selectLayers(motion(performance.now() / 1000)).upper, phase: gaitState.phase, aim: aimVec(), clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, raid: raidId, hp, zombies: zs.map((z) => ({ id: z.id, x: +z.x.toFixed(2), y: +z.y.toFixed(2), hp: z.hp, state: z.state, type: z.typeId, strike: z.strike, missing: z.missing ?? 0, headless: z.headless ?? 0 })), searching: !!searching, invOpen: !!srv?.isOpen(), speed: srv?.speed() ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0, act: meAct?.clip ?? null, kickT, shots: tracers.map((t) => +Math.hypot(t.x1 - t.x0, t.y1 - t.y0).toFixed(2)), peers: [...peers.values()].map((p) => ({ name: p.name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, dead: p.dead, jump: peerJump(p, performance.now() / 1000) })), host: !guest(), wave, kills, cash, waveLeft, downed: downedUntil > 0, knockouts, downs, roomName: room?.name ?? null, thrown: thrown.length, loose: loose.map((l) => ({ kind: l.kind, x: +l.x.toFixed(2), y: +l.y.toFixed(2) })), useSecond, weapon: weapon.id, mag });
   (root as HTMLElement & { hurt?: (n: number) => void }).hurt = (n) => { hurtMe(0, 0, n); };   // (tests)
   (root as HTMLElement & { headshot?: () => void }).headshot = () => { const z = zs.find((q) => q.state !== "dead"); if (z) headshot(z); };   // (tests)
   (root as HTMLElement & { teleport?: (x: number, y: number) => void }).teleport = (x, y) => { [me.x, me.y] = resolve(x, y); };   // (tests)
@@ -4360,6 +4364,14 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   (root as HTMLElement & { gun?: () => unknown }).gun = () => ({ hasGun, gunOut, mag, ammo });   // (tests)
   (root as HTMLElement & { waves?: () => unknown }).waves = () => ({ wave, cash, kills, waveLeft, breakT, weapon: weapon.id, kit: { ...kit }, builds: builds.map((b) => ({ kind: b.kind, hp: b.hp })), alive: zs.filter((z) => z.state !== "dead").length, hp });   // (tests)
   (root as HTMLElement & { skipBreak?: () => void }).skipBreak = () => { if (breakT > 0) breakT = 0.01; };   // (tests)
+  // (tests) the pointer on a zombie's body and a click there: the same path as the mouse
+  (root as HTMLElement & { shootAt?: (id: number) => boolean }).shootAt = (id) => {
+    const z = zs.find((q) => q.id === id && q.state !== "dead"); if (!z) return false;
+    const [px, py] = P(z.x, z.y); mouseS = [px, py - TW * 0.56 * 1.95 * 0.45];
+    const av = aimVec(); if (av) punch(av[0] - av[1], (av[0] + av[1]) / 2, "punch"); else punch(undefined, undefined, "punch");
+    return true;
+  };
+  (root as HTMLElement & { net?: () => unknown }).net = () => gsNet ? { state: gsNet.state, ...gsNet.stats, pending: gsNet.pending(), rtt: Math.round(gsNet.rtt), id: gsNet.id, match: gsNet.welcome?.match } : null;   // (tests)
   (root as HTMLElement & { calm?: () => void }).calm = () => { for (let i = zs.length - 1; i >= 0; i--) if (zs[i]!.state !== "dead") zs.splice(i, 1); respawnT = -1e9; };   // (tests)
   (root as HTMLElement & { scene?: () => unknown }).scene = () => ({ map: MAP, district: DISTRICT, rooms: SCENE.rooms.map((r) => r.name), doors: doors.length, guards: zs.filter((z) => z.guard).length, stashes: stashes.filter((q) => q.x > 0 && q.x < N + 40).length });   // (tests)
   (root as HTMLElement & { killAll?: () => void }).killAll = () => { for (const z of zs) if (z.state !== "dead") { z.hp = 0; z.state = "dead"; z.t = 0; } };   // (tests)

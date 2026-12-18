@@ -106,8 +106,10 @@ export class Match {
     if (old) {   // a reconnect: the same player, as they were
       if (old.sock && old.sock !== sock) try { old.sock.close(4000, "replaced"); } catch { /* gone */ }
       old.sock = sock; old.goneAt = 0; old.ackSnap = 0; old.sent.clear(); old.bankAt = this.now();
+      old.lastSeq = 0;   // (a new connection numbers its inputs from 1 again: servernet.ts on welcome)
       if (p.raid && !old.raid) old.raid = p.raid;
       this.welcome(old);
+      void this.readInventory(old);
       this.log(`${old.name} is back`);
       return;
     }
@@ -312,7 +314,7 @@ export class Match {
     const want = Math.min(GUN.mag - p.mag, p.ammo);
     p.reloadUntil = p.pt + GUN.reloadS;
     const done = (used: number, left: number): void => { this.later(GUN.reloadS, () => { p.mag = Math.min(GUN.mag, p.mag + used); p.ammo = left; this.event(p, "mag", { mag: p.mag, ammo: p.ammo }); }); };
-    if (this.live(p)) this.settle<{ used: number; ammo: number }>(p, "ammo", { used: want }).then((r) => done(r.used, r.ammo)).catch(() => { p.reloadUntil = 0; });
+    if (this.live(p)) this.settle<{ used: number; ammo: number }>(p, "ammo", { used: want }).then((r) => done(r.used, r.ammo)).catch((e) => { this.log(`rounds for ${p.name}: ${(e as Error).message}`); p.reloadUntil = 0; });
     else done(want, p.ammo - want);
   }
   private kinds: Promise<Map<string, { health: number; restore: number }>> | null = null;
@@ -553,7 +555,7 @@ export class Match {
   }
   stats(): Record<string, unknown> {
     const ms = [...this.tickMs].sort((a, b) => a - b), pct = (q: number): number => ms.length ? +ms[Math.min(ms.length - 1, Math.floor(ms.length * q))]!.toFixed(3) : 0;
-    return { id: this.id, map: this.opt.map, mode: this.opt.mode, key: this.opt.key, players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, connected: p.connected, hp: p.hp, alive: p.alive, kills: p.kills, inputs: p.inputs, rejected: p.rejected, x: r2(p.x), y: r2(p.y) })),
+    return { id: this.id, map: this.opt.map, mode: this.opt.mode, key: this.opt.key, players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, connected: p.connected, hp: p.hp, alive: p.alive, kills: p.kills, inputs: p.inputs, rejected: p.rejected, raid: p.raid, gun: p.gunOut, held: [p.primary, p.second], mag: p.mag, ammo: p.ammo, x: r2(p.x), y: r2(p.y) })),
       wave: this.wave, zombies: this.zs.filter((z) => z.state !== "dead").length, tick: this.tick, tickMs: { p50: pct(0.5), p95: pct(0.95), p99: pct(0.99), max: pct(1) } };
   }
   get dead(): boolean { return this.ended; }
