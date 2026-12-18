@@ -38,7 +38,7 @@ jobs:
           VERSION=$(node -e 'console.log(require("./client/CHANGELOG.json")[0].version)')
           TITLE=$(node -e 'console.log(JSON.stringify(require("./client/CHANGELOG.json")[0].title))')
           # the loading screens' script and stylesheet (every page), versioned like the rest
-          LS=(-e "s#src=\"dist/loadscreen.js\"#src=\"v/$SHA/dist/loadscreen.js\"#" -e "s#href=\"loading.css\"#href=\"loading.css?v=$SHA\"#")
+          LS=(-e "s#src=\"dist/framecap.js\"#src=\"v/$SHA/dist/framecap.js\"#" -e "s#src=\"dist/loadscreen.js\"#src=\"v/$SHA/dist/loadscreen.js\"#" -e "s#href=\"loading.css\"#href=\"loading.css?v=$SHA\"#")
           mkdir -p _site/v/$SHA
           cp -r client/dist _site/v/$SHA/dist
           find _site/v/$SHA/dist -name '*.map' -delete
@@ -67,7 +67,7 @@ jobs:
           # the casino (blackjack, migration 097)
           sed "${LS[@]}" -e "s#src=\"dist/casino.js\"#src=\"v/$SHA/dist/casino.js\"#" -e "s#href=\"style.css\"#href=\"style.css?v=$SHA\"#" client/casino.html > _site/casino.html
           grep -q "v/$SHA/dist/casino.js" _site/casino.html
-          for f in index battle extraction zombies casino; do grep -q "v/$SHA/dist/loadscreen.js" _site/$f.html; done
+          for f in index battle extraction zombies casino; do grep -q "v/$SHA/dist/loadscreen.js" _site/$f.html; grep -q "v/$SHA/dist/framecap.js" _site/$f.html; ! grep -q "src=\"dist/" _site/$f.html; done
           printf '{"version": "%s", "sha": "%s", "built": "%s", "title": %s}\n' "$VERSION" "$SHA" "$(date -u +%FT%TZ)" "$TITLE" > _site/version.json
           cp deploy/pages-config.json _site/config.json
       - uses: actions/configure-pages@v5

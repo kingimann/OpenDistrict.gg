@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.18",
+    "date": "2026-12-18",
+    "title": "The frame-rate setting now works on the live site",
+    "notes": [
+      "The steady frame rate for fast monitors (72 fps on 144 Hz) and the Settings choice now actually apply. A publishing mistake had kept them from loading."
+    ]
+  },
+  {
     "version": "1.17",
     "date": "2026-12-18",
     "title": "Port Calder: a whole made-up city, ready at once",
