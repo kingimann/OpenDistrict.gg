@@ -61,7 +61,7 @@ async function run(b, mobile) {
   const { p, ctx } = await open(b, mobile);
   await p.goto(BASE + '?street=off', { waitUntil: 'domcontentloaded', timeout: 120000 });
   const world = await until(() => p.evaluate(async () => (await fetch('/api/places/city/world')).json()), 10000);
-  const modes = (world && world.city && world.city.modes) || [];
+  const modes = (world && world.modes) || [];
   ok(modes.length === 3 && ['casino', 'zombies', 'extraction'].every((k) => modes.some((m) => m.kind === k)),
     `the server lists the three mode places (${modes.map((m) => m.name).join(', ')})`);
   // ---- the title after "Play now as a guest"

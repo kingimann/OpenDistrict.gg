@@ -18,13 +18,14 @@
 --   city_import_end() whenever the city is generated anew (tools/city/load.sh). A kind that already has a place in the
 --   city is left alone, so the owner can move one (remove it and put it down elsewhere in the editor's Place tool,
 --   which offers the three kinds now) and it stays where they put it; run it again and nothing changes.
--- * GET /api/places/city/world (city_world, as of 115) lists them ('modes': id, kind, name, page, lon, lat), so the
+-- * GET /api/places/city/world (city_request, as of 110) lists them ('modes': id, kind, name, page, lon, lat), so the
 --   page can show the three main destinations over the whole city, bigger than other places and named from mid zoom,
 --   not only within a kilometre of where the map looks as /api/places/near does.
 --
--- Safe on the live database: only adds (kinds, words, a column with no default work, functions), replaces city_world()
--- and city_import_end() with the same bodies plus the new bits, and puts down at most three places on free buildings.
--- (108 is kept for a pending anti-cheat change; 112-114 for other pending work.)
+-- Safe on the live database: only adds (kinds, words, a column with no default work, functions), replaces city_request()
+-- (110) and city_import_end() (106) with the same bodies plus the new bits, and puts down at most three places on free
+-- buildings. Nothing here needs 115 (applied after it on a fresh database, before it on the live one).
+-- (Numbered 111, a gap below 115 and 116; the runner applies files by name, each once.)
 
 ALTER TABLE venue_kinds ADD COLUMN IF NOT EXISTS page text;
 
@@ -92,28 +93,42 @@ BEGIN
     RETURN done;
 END $$;
 
--- 115's city_world, with the mode places ('modes').
-CREATE OR REPLACE FUNCTION city_world() RETURNS jsonb LANGUAGE sql STABLE AS $$
-    SELECT jsonb_build_object('source', CASE WHEN city_mode() AND s.id IS NOT NULL THEN 'city' ELSE 'osm' END,
-        'city', CASE WHEN s.id IS NULL THEN NULL ELSE jsonb_build_object('name', s.name,
-            'bbox', jsonb_build_array(round(ST_XMin(s.bounds)::numeric, 6), round(ST_YMin(s.bounds)::numeric, 6),
-                                      round(ST_XMax(s.bounds)::numeric, 6), round(ST_YMax(s.bounds)::numeric, 6)),
-            'centre', jsonb_build_array(round(ST_X(s.centre)::numeric, 6), round(ST_Y(s.centre)::numeric, 6)),
-            'districts', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'name', d.name, 'kind', d.kind,
-                'lon', round(ST_X(ST_PointOnSurface(d.geom))::numeric, 6), 'lat', round(ST_Y(ST_PointOnSurface(d.geom))::numeric, 6))
-                ORDER BY d.id), '[]') FROM city_districts d),
-            'raids', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'lon', ST_X(p.geom), 'lat', ST_Y(p.geom),
-                'radius', coalesce((p.data->>'radius')::integer, 260), 'rarity', coalesce(p.data->>'rarity', 'common'),
-                'danger', coalesce((p.data->>'danger')::integer, 1),
-                'ring', (SELECT jsonb_agg(jsonb_build_array(round(ST_X(q.geom)::numeric, 6), round(ST_Y(q.geom)::numeric, 6)) ORDER BY q.path)
-                         FROM ST_DumpPoints(ST_ExteriorRing(b.g)) q)) ORDER BY p.id), '[]')
-                FROM city_pois p LEFT JOIN LATERAL (SELECT city_raid_block(p.geom) AS g) b ON true WHERE p.kind = 'raid'),
-            'modes', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', v.id, 'kind', v.kind, 'name', v.name, 'page', k.page,
-                'lon', round(ST_X(v.place)::numeric, 7), 'lat', round(ST_Y(v.place)::numeric, 7)) ORDER BY k.ord, v.id), '[]')
-                FROM venues v JOIN venue_kinds k ON k.code = v.kind JOIN properties q ON q.id = v.property_id
-                WHERE k.page IS NOT NULL AND q.region_id = city_region())) END)
-    FROM (SELECT 1) one LEFT JOIN city_state s ON s.id = 1
+-- The mode places as the page reads them: every place in the city whose kind has a page.
+CREATE OR REPLACE FUNCTION city_mode_list() RETURNS jsonb LANGUAGE sql STABLE AS $$
+    SELECT coalesce(jsonb_agg(jsonb_build_object('id', v.id, 'kind', v.kind, 'name', v.name, 'page', k.page,
+        'lon', round(ST_X(v.place)::numeric, 7), 'lat', round(ST_Y(v.place)::numeric, 7)) ORDER BY k.ord, v.id), '[]')
+    FROM venues v JOIN venue_kinds k ON k.code = v.kind JOIN properties q ON q.id = v.property_id
+    WHERE k.page IS NOT NULL AND q.region_id = city_region()
 $$;
+
+-- 110's door, with the mode places in GET /api/places/city/world ('modes', beside 'city'). (city_world() itself is
+-- left to 115, which comes after this file on a fresh database and replaces it; this door is not replaced later.)
+CREATE OR REPLACE FUNCTION city_request(player bigint, method text, path text, body jsonb) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF path = '/api/places/city/world' AND method = 'GET' THEN
+        RETURN city_world() || jsonb_build_object('editor', player > 0 AND coalesce(staff_can(player, 'map.edit'), false),
+            'modes', city_mode_list());
+    END IF;
+    IF path ~ '^/api/places/city/market/[0-9]{1,18}$' AND method = 'GET' THEN
+        RETURN city_market_info(player, substring(path FROM '[0-9]+$')::bigint);
+    END IF;
+    IF method <> 'POST' THEN PERFORM api_fail(405, 'method not allowed'); END IF;
+    PERFORM city_need_editor(player);
+    CASE path
+        WHEN '/api/places/city/features' THEN RETURN city_features(body);
+        WHEN '/api/places/city/edit' THEN RETURN city_edit(player, body);
+        WHEN '/api/places/city/undo' THEN RETURN city_undo(player, false);
+        WHEN '/api/places/city/redo' THEN RETURN city_undo(player, true);
+        WHEN '/api/places/city/history' THEN
+            RETURN jsonb_build_object('edits', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'at', at, 'op', op, 'summary', summary,
+                'undone', undone_at IS NOT NULL) ORDER BY id DESC), '[]') FROM (SELECT * FROM city_edits WHERE player_id = player ORDER BY id DESC LIMIT 30) x),
+                'undo', EXISTS (SELECT 1 FROM city_edits WHERE player_id = player AND undone_at IS NULL),
+                'redo', EXISTS (SELECT 1 FROM city_edits WHERE player_id = player AND undone_at IS NOT NULL));
+        ELSE PERFORM api_fail(404, 'not found');
+    END CASE;
+    RETURN NULL;
+END $$;
 
 -- 106's city_import_end, which now also puts the mode places down in a newly generated city.
 CREATE OR REPLACE FUNCTION city_import_end() RETURNS integer
@@ -130,7 +145,7 @@ BEGIN
     RETURN n;
 END $$;
 
-REVOKE EXECUTE ON FUNCTION city_mode_places(), city_import_end() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION city_mode_places(), city_mode_list(), city_import_end(), city_request(bigint, text, text, jsonb) FROM PUBLIC;
 
 -- The city as it is now (a no-op where there is none yet, or where the three are down already).
 SELECT city_mode_places();

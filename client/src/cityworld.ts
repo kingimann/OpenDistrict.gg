@@ -16,8 +16,8 @@ export interface CityRaid { id: number; name: string; lon: number; lat: number; 
 export interface CityWorld {
   source: "osm" | "city";
   editor?: boolean;
-  city: { name: string; bbox: [number, number, number, number]; centre: [number, number]; districts: CityDistrict[]; raids: CityRaid[];
-    modes?: ModePlace[] } | null;   // the casino, the quarantine zone and the yard (migration 111; an older server: none)
+  city: { name: string; bbox: [number, number, number, number]; centre: [number, number]; districts: CityDistrict[]; raids: CityRaid[] } | null;
+  modes?: ModePlace[];   // the casino, the quarantine zone and the yard (migration 111; an older server: none)
 }
 
 let world: CityWorld = { source: "osm", city: null };
@@ -60,7 +60,7 @@ export function cityRaidZones(): RaidZone[] {
 // The city's mode places (migration 111): the three main destinations, wherever the map looks.
 export function cityModePlaces(): ModePlace[] {
   if (!isCity()) return [];
-  return (world.city!.modes ?? []).filter((m) => isModeKind(m.kind) && Number.isFinite(m.lon) && Number.isFinite(m.lat));
+  return (world.modes ?? []).filter((m) => isModeKind(m.kind) && Number.isFinite(m.lon) && Number.isFinite(m.lat));
 }
 
 // A search hit the player may see: in the city, only what is in it.

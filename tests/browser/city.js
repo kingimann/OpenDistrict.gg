@@ -45,10 +45,12 @@ async function run(b, mobile) {
   ok(world && world.source === 'city' && world.city && world.city.name, `the server says the map is the city (${world && world.city && world.city.name})`);
   await p.click('#auth-guest');
   await p.waitForSelector('#start[open], #stats:not([hidden])', { timeout: 60000 });
-  const list = await until(() => p.$$eval('#start-list li[data-city]', (l) => l.length ? l.map((x) => x.textContent) : null), 15000);
-  ok(list && list.length === 1 && /Port Calder/.test(list[0]), `the only start city is the made-up one (${JSON.stringify(list)})`);
+  // (in the made-up city there is no choice to make: the game starts the player there at once, app.ts openStart; a
+  // picker, if one shows, lists the city alone)
+  const list = await until(() => p.$$eval('#start-list li[data-city]', (l) => l.length ? l.map((x) => x.textContent) : null), 4000);
+  ok(!list || (list.length === 1 && /Port Calder/.test(list[0])), `no other start city (${JSON.stringify(list)})`);
   const t0 = Date.now();
-  await p.click('#start-list li[data-city]');
+  if (list) await p.click('#start-list li[data-city]');
   const home = await until(() => p.evaluate(() => [...document.querySelectorAll('.toast')].map((t) => t.textContent).find((t) => /Welcome home/.test(t)) ?? ''), 15000);
   ok(/Welcome home/.test(home || ''), `a home in the city: "${(home || '').slice(0, 80)}"`);
   // the map at street zoom: drawn with nothing left to fetch, quickly
