@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.91",
+    "date": "2026-12-18",
+    "title": "Throw things, and your weapons beside the hotbar",
+    "notes": [
+      "Press C to throw what is in your picked hotbar slot at the crosshair: a can, a bottle, food, medicine or another small thing. Heavier things go overarm and fly further; light ones are tossed. On touch screens, use the new Throw button.",
+      "A hit on a zombie, a guard or a rival does a little damage and staggers them. A miss lands on the ground, and you can pick it back up with E.",
+      "One item leaves your inventory with each throw. If you are signed in, it is dropped on the ground where you stand, the same as dropping it from the inventory. Money, cards, keys, ammo, clothes, bags, weapons and big or heavy things can't be thrown.",
+      "You can't throw while reloading, jumping, diving, prone, busy, talking or with a menu open. Throw has its own key in the controls menu. If you had already given C to something else, Throw takes a free key instead; check the controls menu.",
+      "Two weapon slots now sit beside the hotbar on the map, in zombie mode and in extraction. They show your Primary and Secondary weapons with their pictures and names, and the pistol's rounds. The one in your hand is lit, and an empty slot shows Hands.",
+      "Press the swap key (G) or tap a weapon slot to change weapons. In extraction this now changes the weapon you fight with too.",
+      "The zombie test zone now starts with six cans of soda in the first hotbar slot, so you can try throwing."
+    ]
+  },
+  {
     "version": "0.90",
     "date": "2026-12-18",
     "title": "Quieter casino tables",

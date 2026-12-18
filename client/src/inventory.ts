@@ -22,6 +22,7 @@ import { show as showFigure, lookOf, type Look, type Who } from "./figures.js";
 import { Kian, CLIP_SECONDS, LOOK_PARTS, LOOK_TONES, LOOK_LABEL, PRESETS, cleanLook, randomLook, sameLook, myLook, loadMyLook,
   setMyLook, pose, type KianLook, type Sprites } from "./kian.js";
 import { spritesFor } from "./interior.js";
+import { keyOf as boundKey, keyLabel, isKey } from "./controls.js";
 
 // The vitals above the hotbar (server 057): health, food, water and energy.
 const VITAL_ICON: Record<string, string> = {
@@ -46,6 +47,19 @@ interface Deps {
   onView?: (v: InvView) => void;
   // a tap on one of your things: true when the page took it (a fight uses it as the turn's item)
   onPick?: (it: InvItem, k: ItemKind) => boolean;
+  // the weapon slots beside the hotbar (Primary -6, Secondary -7): a scene that fights with them takes a tap on one (it
+  // swaps, as its swap key does) and tells the bar which is in hand with hands(); without it the bar keeps its own
+  onHand?: (i: 0 | 1) => void;
+}
+// What the hotbar shows in a weapon slot, and what a scene tells it (which is in hand, the pistol's loaded rounds).
+export interface HandsState { active: 0 | 1; mag?: number | null; magMax?: number; reloading?: boolean }
+export interface Selected { slot: number; kind: string; qty: number; label: string; icon: string; use: string | null; equip: string | null; weightG: number; w: number; h: number; src: string | null }
+export interface InvApi {
+  open: (target?: { inv?: number; venue?: number }) => Promise<void>; close: () => void; peek: () => Promise<void>; hide: () => void; shown: () => boolean;
+  selected: () => Selected | null;                           // the thing in the picked hotbar cell
+  dropOne: (slot: number) => Promise<number | null>;          // one of it onto the ground (the server's drop): the ground's id
+  pickUp: (kind: string) => Promise<boolean>;                 // one of that kind back off the ground into your pockets
+  hands: (s: HandsState) => void;
 }
 
 // What the player wears, as the figure's clothes (owner: "can you preview the users character in inventory"). Each
@@ -253,6 +267,11 @@ const ITEM_ART: Readonly<Record<string,string>> = {
   "img:drugs/blue_crystals": "drugs_blue_crystals"
 };
 const ITEM_IDS = new Set(["cash", "dirty_cash", "debit_card", "credit_card", "cap", "hoodie", "jacket", "jeans", "cargo_pants", "sneakers", "running_shoes", "small_backpack", "large_backpack", "duffel", "riot_vest", "water", "soda", "sandwich", "chips", "energy_bar", "bandage", "first_aid", "coffee", "slushie", "hot_dog", "candy_bar", "donut", "jerky", "scratch_card", "wallet", "watch", "necklace", "headphones", "laptop", "brass_knuckles", "baseball_bat", "phone_1", "phone_2", "pipe", "phone_3", "pistol", "slingshot", "ammo_9mm", "phone_4", "screwdriver", "lockpick", "flashlight", "lighter", "sunglasses", "air_freshener", "copper_wire", "dumbbells", "spark_plugs", "study_books", "power_drill", "car_battery", "duct_tape", "wrench_set", "angle_grinder", "work_gloves", "keycard", "cash_envelope", "cash_bundle", "gold_bar", "diamond_ring", "wd_hat", "wd_top", "wd_legs", "wd_shoes", "computer_cpu", "computer_graphics_card", "computer_motherboard", "computer_ram", "computer_ssd", "computer_hard_drive", "computer_m2_ssd", "computer_power_supply", "computer_heatsink", "computer_cooling_fan", "computer_ethernet_cable", "computer_usb_drive", "computer_computer_case", "computer_keyboard", "computer_mouse", "computer_monitor", "car_tire", "car_radiator", "car_engine", "car_alternator", "car_starter_motor", "car_turbocharger", "car_disc_brake", "car_coilover", "car_steering_wheel", "car_headlamp", "car_oil_filter", "car_muffler", "car_transmission", "car_fuel_can", "drugs_painkillers", "drugs_antibiotics", "drugs_ointment", "drugs_medicine_jar", "drugs_sleeping_tablets", "drugs_cough_syrup", "drugs_medicine_vial", "drugs_inhaler", "drugs_cannabis_leaf", "drugs_cannabis_flower", "drugs_hashish", "drugs_mushrooms", "drugs_pressed_tablet", "drugs_foil_packet", "drugs_white_powder", "drugs_blue_crystals"]);
+// The 3D render of a thing (art/stock3d/icons), or null for one without (a found piece of clothing, a line icon)
+export function iconSrc(code: string, id?: string): string | null {
+  const key = id && ITEM_IDS.has(id) ? id : Object.hasOwn(ITEM_ART, code) ? ITEM_ART[code] : undefined;
+  return key && !code.startsWith("wd:") ? `art/stock3d/icons/${key}.webp` : null;
+}
 const icon = (code: string, id?: string): string => {
   const key = id && ITEM_IDS.has(id) ? id : Object.hasOwn(ITEM_ART, code) ? ITEM_ART[code] : undefined;
   if (key && !code.startsWith("wd:")) {
@@ -321,7 +340,7 @@ function condText(k: ItemKind, it: InvItem): string {
 }
 
 export const iconSvg = (code: string): string => icon(code);
-export function setupInventory(deps: Deps): { open: (target?: { inv?: number; venue?: number }) => Promise<void>; close: () => void; peek: () => Promise<void>; hide: () => void; shown: () => boolean } {
+export function setupInventory(deps: Deps): InvApi {
   void loadCatalog();
   let kinds = new Map<string, ItemKind>();
   let view: InvView | null = null;
@@ -353,6 +372,9 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
   } catch {
     // no storage: start at the first slot
   }
+  // which weapon slot is in hand (0: Primary, 1: Secondary); a scene that fights sets it (hands()), else it is kept here
+  let hands: HandsState = { active: 0 };
+  try { hands.active = localStorage.getItem("openwar.hand") === "1" ? 1 : 0; } catch { /* no storage */ }
   const phone = window.matchMedia("(max-width: 640px)");
   const barSize = (): number => (view ? barOf(view.me).cols : 6);   // the pockets' first row is the hotbar
 
@@ -424,9 +446,81 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
         ${meter("energy", "Energy", energy, slow ? `: tired, walking at ${Math.round((view.energySpeed ?? 1) * 100)}%` : "")}`;
     vitals.hidden = false;
     bar.innerHTML = `<div class="hb-name" id="hb-name"></div>
-      <div class="hb-slots">${gridHtml(me, barOf(me), true)}</div>`;
+      <div class="hb-row"><div class="hb-slots">${gridHtml(me, barOf(me), true)}</div><div class="hb-hands" role="group" aria-label="Weapons">${handsHtml()}</div></div>`;
     bar.dataset.energy = String(energy);
     bar.hidden = false;
+  }
+  // ---- the weapon slots (owner: "add two hotbars that shows the players primary weapon and secondary"): Primary (-6)
+  // and Secondary (-7) beside the hotbar, each its thing's picture and name (an empty one: your bare hands), the pistol's
+  // rounds, the one in hand lit; the swap key's label on them. A tap picks that one (the swap key does the same).
+  const HANDS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V5a1.5 1.5 0 0 1 3 0v6M14 11V6a1.5 1.5 0 0 1 3 0v7.5c0 4-2.5 6.5-6 6.5-2.6 0-4-1.3-5.4-3.4L4 14.2a1.5 1.5 0 0 1 2.5-1.6L8 14.5"/></svg>';
+  let handsShown = "";
+  function handsHtml(): string {
+    if (!view) return "";
+    const me = view.me, key = keyLabel(boundKey("swap"));
+    const spare = me.items.filter((i) => i.kind === "ammo_9mm" && i.slot >= 0).reduce((t, i) => t + i.qty, 0);
+    const html = ([[-6, "Primary"], [-7, "Secondary"]] as const).map(([slot, role], n) => {
+      const it = me.items.find((i) => i.slot === slot), k = it ? shownKind(kinds.get(it.kind), it) : undefined;
+      const name = k ? k.label : "Hands", on = hands.active === n;
+      const gun = it?.kind === "pistol";
+      const mag = gun && hands.mag != null ? `${hands.mag}/${hands.magMax ?? 12}${hands.reloading ? "…" : ""}` : "";
+      const tip = gun ? ` (${mag ? `${mag} loaded, ` : ""}${spare} spare)` : "";
+      return `<button type="button" class="hb-hand${on ? " on" : ""}${k ? "" : " empty"}" data-hand="${n}" title="${role}: ${esc(name)}${tip}${on ? " · in hand" : ` · ${key} or tap to hold`}" aria-pressed="${on}">
+        <u>${role === "Primary" ? "1st" : "2nd"}</u>${gun ? `<i class="am">${mag || `×${spare}`}</i>` : ""}<span class="hi">${k ? icon(k.icon, k.code) : HANDS_SVG}</span><em>${esc(name)}${gun && mag ? `<s> · ${spare}</s>` : ""}</em></button>`;
+    }).join("");
+    return `<kbd class="hb-key" title="${key}: swap weapons">${esc(key)}</kbd>${html}`;
+  }
+  function renderHands(): void {
+    const box = bar.querySelector<HTMLElement>(".hb-hands");
+    if (!box) return;
+    const html = handsHtml();
+    if (html !== handsShown || !box.firstChild) { handsShown = html; box.innerHTML = html; }
+  }
+  function setHands(s: HandsState): void {
+    hands = { ...s };
+    renderHands();
+  }
+  function tapHand(i: 0 | 1): void {
+    if (deps.onHand) { deps.onHand(i); return; }
+    if (hands.active === i) return;
+    hands = { ...hands, active: i };
+    try { localStorage.setItem("openwar.hand", String(i)); } catch { /* not remembered */ }
+    renderHands();
+  }
+  bar.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>(".hb-hand");
+    if (b) { e.preventDefault(); tapHand(b.dataset.hand === "1" ? 1 : 0); }
+  });
+  // on the map (no scene to fight in), the swap key lights the other one; a scene with its own swap tells hands() instead
+  document.addEventListener("keydown", (e) => {
+    if (deps.onHand || !view || bar.hidden || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !isKey(e, "swap")) return;
+    const t = e.target as HTMLElement | null;
+    if (t && (t.closest("input, textarea, select, [contenteditable]") || document.querySelector("dialog[open]"))) return;
+    tapHand(hands.active === 1 ? 0 : 1);
+  });
+  // ---- for the scenes that throw things (extract/game.ts): the picked cell's thing, one of it to the ground and back
+  function selected(): Selected | null {
+    if (!view) return null;
+    const it = covering(view.me, picked), k = it ? kinds.get(it.kind) : undefined;
+    if (!it || !k) return null;
+    return { slot: it.slot, kind: it.kind, qty: it.qty, label: shownKind(k, it)!.label, icon: k.icon, use: k.use ?? null, equip: k.equip ?? null,
+      weightG: k.weightG, w: it.w, h: it.h, src: it.look ? null : iconSrc(k.icon, k.code) };
+  }
+  async function dropOne(slot: number): Promise<number | null> {
+    const r = await send("/api/inv/drop", { slot, qty: 1 }, true);
+    return ground?.id ?? r?.other?.id ?? null;
+  }
+  async function pickUp(kind: string): Promise<boolean> {
+    if (!view) return false;
+    if (!ground) await loadGround();
+    const it = ground?.items.find((i) => i.kind === kind);
+    if (!ground || !it) return false;
+    const k = kinds.get(kind), w = it.w || 1, h = it.h || 1;
+    const stack = view.me.items.find((i) => i.kind === kind && i.slot >= 0 && i.qty < (k?.stackMax ?? 1));
+    const to = stack?.slot ?? firstFit(view.me, w, h, null);
+    if (to === null) throw new Error("no room in your pockets for that");
+    await send("/api/inv/move", { from: { inv: ground.id, slot: it.slot }, to: { inv: "me", slot: to }, qty: 1 }, true);
+    return true;
   }
   function showName(): void {
     const it = view ? covering(view.me, picked) : undefined, k = shownKind(it ? kinds.get(it.kind) : undefined, it);
@@ -717,12 +811,13 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
       deps.toast(deps.message(err), "bad");
     }
   }
-  async function send(path: string, body: unknown): Promise<void> {
+  // (rethrow: a scene's own request, which hears the refusal itself; the answer is returned)
+  async function send(path: string, body: unknown, rethrow = false): Promise<InvView | null> {
     const no = deps.locked?.(path);
-    if (no) { deps.toast(no, "bad"); return; }
+    if (no) { if (rethrow) throw new Error(no); deps.toast(no, "bad"); return null; }
     if (path === "/api/inv/use" && deps.onUse && view) {
       const it = view.me.items.find((i) => i.slot === (body as { slot: number }).slot), k = it ? kinds.get(it.kind) : undefined;
-      if (it && k && (await deps.onUse(it, k))) return;
+      if (it && k && (await deps.onUse(it, k))) return null;
     }
     try {
       const r = await deps.post<InvView>(path, body);
@@ -736,11 +831,14 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
       deps.onView?.(r);
       deps.onCash(r.cash, r.dirtyCash);
       render();
-      if (r.line) deps.toast(r.line, "good");
+      if (r.line && !rethrow) deps.toast(r.line, "good");
+      return r;
     } catch (err) {
       if (path === "/api/inv/move") await resync();   // (it was shown moved already)
+      if (rethrow) throw err;
       const line = document.getElementById("inv-line");
       if (line) line.textContent = deps.message(err);
+      return null;
     }
   }
 
@@ -1346,5 +1444,5 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     bar.hidden = true; vitals.hidden = true;
     close();
   }
-  return { open, close, peek, hide, shown: () => !root.hidden };
+  return { open, close, peek, hide, shown: () => !root.hidden, selected, dropOne, pickUp, hands: setHands };
 }

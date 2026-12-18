@@ -10,7 +10,7 @@ import { toast } from "./raidserver.js";
 import { loadCatalog, rollPiece } from "../npclooks.js";
 
 interface Kind extends ItemKind { w: number; h: number }
-interface Box { id: number; label: string; kind: "player" | "raid"; items: InvItem[]; cols: number; rows: number }
+interface Box { id: number; label: string; kind: "player" | "raid" | "ground"; items: InvItem[]; cols: number; rows: number }
 
 const POCKETS = { offset: 0, cols: 6, rows: 3 }, PACK = { offset: 500, cols: 6, rows: 4 };   // (096: pockets 6×3; a bag starts at 500, as the server numbers it)
 const SHOP: Array<[string, number, number]> = [["brass_knuckles", 150, 1], ["baseball_bat", 400, 1], ["pipe", 650, 1], ["pistol", 500, 1], ["ammo_9mm", 40, 24],
@@ -36,7 +36,9 @@ export async function mockRaidServer(name: string, opts: { practice?: boolean; m
   await loadCatalog();
   let nextId = 10, cash = practice ? 99999 : 0, shown: number | null = null, view: InvView | null = null, ending = false;
   const me: Box = { id: 1, label: "You", kind: "player", items: [], cols: 6, rows: 5 };
-  const boxes = new Map<number, Box>([[1, me]]);
+  // the ground where you stand (thrown things that missed, things dropped): one container for the run, as the server's
+  const groundBox: Box = { id: 2, label: "On the ground", kind: "ground", items: [], cols: 6, rows: 2 };
+  const boxes = new Map<number, Box>([[1, me], [2, groundBox]]);
   const dims = (code: string): [number, number] => { const k = K.get(code); return [k?.w ?? 1, k?.h ?? 1]; };
   const item = (slot: number, kind: string, qty = 1): InvItem => { const [w, h] = dims(kind); return { slot, kind, qty, price: null, w, h, rot: false, cond: 100, look: null, name: null, rarity: null }; };
   // where a thing fits in the player's grid (the pockets, then the backpack), or in a container (one cell each)
@@ -73,6 +75,7 @@ export async function mockRaidServer(name: string, opts: { practice?: boolean; m
   // the start: dressed, a large backpack, the pistol in hand, every weapon, ammo and medicine
   if (practice) {
     me.items.push(item(-2, "hoodie"), item(-3, "jeans"), item(-4, "sneakers"), item(-5, "large_backpack"), item(-6, "pistol"), item(-7, "baseball_bat"));   // (the bat as the secondary: X swaps)
+    give("soda", 6);   // (first in the hotbar: something to throw, C)
     give("ammo_9mm", 300); give("bandage", 5); give("first_aid", 5); give("energy_bar", 5); give("water", 3);
     give("pipe", 1); give("brass_knuckles", 1);
   } else {
@@ -83,7 +86,7 @@ export async function mockRaidServer(name: string, opts: { practice?: boolean; m
   const asInv = (b: Box): Inventory => b.kind === "player"
     ? { id: b.id, kind: "player", label: b.label, slots: 30, carryG: 30000, weightG: weight(), speed: Math.max(0.6, Math.min(1, 1 - Math.max(0, weight() / 30000 - 0.5) * 0.8)), items: b.items, store: null,
         sections: [{ ...POCKETS, equip: null, label: "Pockets" }, { ...PACK, equip: "back", label: "Large backpack" }] }
-    : { id: b.id, kind: "raid", label: b.label, slots: b.cols * b.rows, carryG: null, weightG: b.items.reduce((t, i) => t + (K.get(i.kind)?.weightG ?? 0) * i.qty, 0), speed: null, items: b.items, store: null,
+    : { id: b.id, kind: b.kind, label: b.label, slots: b.cols * b.rows, carryG: null, weightG: b.items.reduce((t, i) => t + (K.get(i.kind)?.weightG ?? 0) * i.qty, 0), speed: null, items: b.items, store: null,
         sections: [{ offset: 0, cols: b.cols, rows: b.rows, equip: null, label: b.label }] };
   const viewOf = (other: number | null, line: string | null = null): InvView => {
     shown = other;
@@ -98,10 +101,19 @@ export async function mockRaidServer(name: string, opts: { practice?: boolean; m
     const b = (body ?? {}) as Record<string, unknown>;
     const fail = (m: string): never => { throw new Error(m); };
     if (path === "/api/inv/kinds") return { kinds } as T;
-    if (path === "/api/inv/near") return { containers: [] } as T;
+    if (path === "/api/inv/near") return { containers: groundBox.items.length ? [{ id: groundBox.id, kind: "ground", label: groundBox.label }] : [] } as T;
     if (path === "/api/inv/me") return viewOf(null) as T;
     if (path === "/api/inv/open") return viewOf(Number(b.inv)) as T;
-    if (path === "/api/inv/drop") { const i = me.items.findIndex((x) => x.slot === Number(b.slot)); if (i >= 0) me.items.splice(i, 1); return viewOf(shown, "Dropped.") as T; }
+    if (path === "/api/inv/drop") {   // (as the server's: onto the ground where you stand, all of it or qty)
+      const it = me.items.find((x) => x.slot === Number(b.slot)) ?? fail("drop what?");
+      const qty = Math.max(1, Math.min(it.qty, Number(b.qty ?? it.qty) || it.qty));
+      const onto = groundBox.items.find((x) => x.kind === it.kind && !x.look && !it.look && x.qty + qty <= (K.get(it.kind)?.stackMax ?? 1));
+      const free = onto ? onto.slot : [...Array(groundBox.cols * groundBox.rows).keys()].find((s) => !groundBox.items.some((x) => x.slot === s));
+      if (free === undefined) fail("no room here");
+      if (onto) onto.qty += qty; else groundBox.items.push({ ...it, slot: free!, qty });
+      it.qty -= qty; if (it.qty <= 0) me.items.splice(me.items.indexOf(it), 1);
+      const v = viewOf(shown); v.other = asInv(groundBox); return v as T;
+    }
     if (path === "/api/inv/take") {
       const c = boxes.get(Number(b.inv)) ?? fail("that is not there any more");
       for (const it of [...c.items]) if (give(it.kind, it.qty)) c.items.splice(c.items.indexOf(it), 1);
@@ -152,11 +164,13 @@ export async function mockRaidServer(name: string, opts: { practice?: boolean; m
   let using: { k: ItemKind; had: number } | null = null;
   const held = (v: InvView | null, code: string): number => (v ? v.me.items.filter((i) => i.kind === code).reduce((t, i) => t + i.qty, 0) : 0);
   const consumed = (v: InvView): void => { const u = using; using = null; if (u && held(v, u.k.code) < u.had) for (const f of useWatch) f(u.k); };
+  const handWatch: Array<(i: 0 | 1) => void> = [];
   const inv = setupInventory({
     post, toast, message: (e) => (e instanceof Error ? e.message : String(e)), onCash: () => undefined, who: () => ({ name, level: 1 }),
     onView: (v) => { view = v; consumed(v); if (v.other?.kind === "raid") for (const f of stashWatch) f(v.other.id, v.other.items.length); },
     onUse: (_it, k) => { if (k.use && !k.equip) using = { k, had: held(view, k.code) }; if (k.health > 0 || k.restore > 0) for (const f of healWatch) f(k); return false; },
     locked: () => (ending ? "the run is over" : null),
+    onHand: (i) => { for (const f of handWatch) f(i); },   // (a tap on a weapon slot: the scene swaps)
   });
   void inv.peek();
   const roll = (stash: string, n: number): InvItem[] => {
@@ -205,6 +219,13 @@ export async function mockRaidServer(name: string, opts: { practice?: boolean; m
     ammoHeld: () => me.items.filter((i) => i.kind === "ammo_9mm" && i.slot >= 0).reduce((t, i) => t + i.qty, 0),
     onHeal: (f) => { healWatch.push(f); },
     onConsume: (f) => { useWatch.push(f); },
+    // throwing (extract/game.ts): the picked hotbar thing, one of it onto the ground (it leaves your inventory), and back
+    selected: () => inv.selected(),
+    throwOne: (slot) => inv.dropOne(slot),
+    pickUp: (kind) => inv.pickUp(kind),
+    // the weapon slots beside the hotbar: which is in hand, the pistol's rounds; a tap on one
+    hands: (st) => inv.hands(st),
+    onHand: (f) => { handWatch.push(f); },
     kill: async (_id, wave) => { const pay = 10 + 3 * Math.max(1, wave); cash += pay; return { pay, cash }; },
     buy: async (_id, code) => {
       const g = SHOP.find((x) => x[0] === code); if (!g) throw new Error("the truck does not sell that");
