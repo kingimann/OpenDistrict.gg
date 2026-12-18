@@ -407,6 +407,16 @@ dialog.start input { display: block; width: 100%; margin: var(--s3) 0 var(--s2);
 #inv .inv-style select { width: 100%; padding: 7px 8px; border-radius: var(--r1); border: 1px solid var(--line); background: var(--surface-2);
   color: var(--text); font: inherit; font-size: 13px; }
 #inv .inv-style select:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+/* the pack's looks (outfitPresets.ts): a collection, then its looks; a preview only you see */
+#inv .inv-looks { display: grid; gap: 8px; margin-top: 12px; }
+#inv .inv-looks h5 { margin: 0; font-size: 13px; color: var(--text); font-weight: 600; }
+#inv .inv-looks h5 small { display: block; font-size: 11px; color: var(--muted); font-weight: 400; }
+#inv .inv-looks-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; max-height: 240px; overflow: auto; }
+#inv .inv-looks-grid button { display: grid; gap: 4px; justify-items: center; padding: 6px; text-align: center; }
+#inv .inv-looks-grid button.on { border-color: var(--gold); color: var(--gold); }
+#inv .inv-looks-grid .pcs { display: flex; gap: 2px; height: 30px; }
+#inv .inv-looks-grid .pcs .wd-thumb { width: 30px; height: 30px; max-width: 30px; max-height: 30px; }
+#inv .inv-looks-grid b { font-size: 12px; font-weight: 600; }
 /* what you carry: the pockets, then the containers you wear, each a card with its picture and size */
 #inv .inv-bag .inv-secs { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
 #inv .inv-sec.card { flex: 1 1 auto; padding: 0 12px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08); }

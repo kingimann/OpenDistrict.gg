@@ -1,5 +1,4 @@
-// People drawn with the wardrobe (client/art/outfit8, the owner's Outfit Studio 8 pack: wardrobe.js, 356 clothes, 35
-// motions; owner: "add different npcs"): each person in a scene wears an outfit of their own, kept the same for the
+// People drawn with the wardrobe (client/art/outfit8, the owner's Outfit Studio 8 pack: wardrobe.js; owner: "add different npcs"): each person in a scene wears an outfit of their own, kept the same for the
 // same person (seeded): guards in a security uniform (helmet, tactical vest, field trousers and boots), police in a
 // dark work jacket and cap, everyone else in clothes picked from the catalogue. The runtime is a classic script,
 // loaded once, only where people are drawn; until it is ready (or if it fails) the scene draws them as before.
@@ -11,8 +10,10 @@ export function loadWardrobe(): Promise<WardrobeRuntime | null> {
   loading = new Promise<WardrobeRuntime | null>((done) => {
     const el = document.createElement("script");
     el.src = new URL("art/outfit8/wardrobe.js", document.baseURI).href;   // (its pictures: art/outfit8/assets/, beside it)
-    el.onload = () => { const w = (window as Window).Wardrobe; if (!w) { done(null); return; } void w.ready.then(() => { W = w; done(w); }, () => done(null)); };
-    el.onerror = () => done(null);
+    // (a failed load is tried again on the next call, a few seconds on: a slow or dropped request is not for good)
+    const failed = (): void => { el.remove(); window.setTimeout(() => { loading = null; }, 4000); done(null); };
+    el.onload = () => { const w = (window as Window).Wardrobe; if (!w) { failed(); return; } void w.ready.then(() => { W = w; done(w); }, failed); };
+    el.onerror = failed;
     document.head.append(el);
   });
   return loading;
@@ -29,6 +30,11 @@ function pick(w: WardrobeRuntime, slot: WardrobeSlot, style: string, seed: numbe
   return all[seed % all.length]!;
 }
 const styles = (w: WardrobeRuntime, slot: WardrobeSlot): string[] => [...new Set(w.catalog.filter((i) => i.slot === slot).map((i) => i.style))];
+// Reserve occupational uniforms for their roles (no field kit, firefighter, paramedic, police or ring fighter outfits,
+// nor the pack's croupier, rescue, signal and workshop sets in the random civilian pool). Players can still equip every style.
+const uniform = /tactical|field|firefighter|paramedic|police|ring fighter/i;
+const uniformStyle = /^(Police|Paramedic|Firefighter|Ring fighter|Field|Tactical|Rescue|Pilot helmet|Croupier vest|Medical pack|Signal|Workshop overalls|Utility harness|Tool trousers)\b/i;
+const civilianStyles = (w: WardrobeRuntime, slot: WardrobeSlot): string[] => styles(w, slot).filter((s) => !uniform.test(s) && !uniformStyle.test(s));
 
 // A person's outfit: by their role and a seed (the same seed, the same person).
 export function npcLook(w: WardrobeRuntime, role: NpcRole, seed: number, bodyOf?: 0 | 1): WardrobeLook {
@@ -39,23 +45,24 @@ export function npcLook(w: WardrobeRuntime, role: NpcRole, seed: number, bodyOf?
     put(pick(w, "hat", "Field helmet", 0, true)); put(pick(w, "top", "Tactical vest", 0, true)); put(pick(w, "legs", "Field trousers", 0, true));
     put(pick(w, "shoes", "Field boots", 0, true)); put(pick(w, "gloves", "Work gloves", 0, true));
   } else if (role === "staff") {
-    // a house uniform (the casino's dealers, cashier and bartender): the same dark jacket, trousers and shoes on everyone
-    put(pick(w, "top", "Work jacket", 0, true)); put(pick(w, "legs", "Utility pants", 0, true)); put(pick(w, "shoes", "Court shoes", 0, true));
-    put(pick(w, "head", styles(w, "head")[hash(seed, 2) % styles(w, "head").length]!, hash(seed, 3)));
+    // a house uniform (the casino's dealers, cashier and bartender): the same dark vest (the pack's croupier vest; the
+    // work jacket where the catalogue has none), trousers and shoes on everyone
+    put(pick(w, "top", "Croupier vest", 0, true) ?? pick(w, "top", "Work jacket", 0, true));
+    put(pick(w, "legs", "Pinstripe slacks", 0, true) ?? pick(w, "legs", "Utility pants", 0, true));
+    put(pick(w, "shoes", "Penny loafers", 0, true) ?? pick(w, "shoes", "Court shoes", 0, true));
+    put(pick(w, "head", civilianStyles(w, "head")[hash(seed, 2) % civilianStyles(w, "head").length]!, hash(seed, 3)));
   } else if (role === "police") {
     put(pick(w, "hat", "Cap", 0, true)); put(pick(w, "top", "Work jacket", 0, true)); put(pick(w, "legs", "Utility pants", 0, true)); put(pick(w, "shoes", "Work boots", 0, true));
   } else {
     // everyday clothes: no uniforms
-    // (no uniforms: not the field kit, nor the firefighter, paramedic, police or ring fighter outfits)
-    const uniform = /tactical|field|firefighter|paramedic|police|ring fighter/i;
-    const top = styles(w, "top").filter((s) => !uniform.test(s)), hat = styles(w, "hat").filter((s) => !uniform.test(s)), legs = styles(w, "legs").filter((s) => !uniform.test(s));
-    put(pick(w, "head", styles(w, "head")[hash(seed, 2) % styles(w, "head").length]!, hash(seed, 3)));
+    const top = civilianStyles(w, "top"), hat = civilianStyles(w, "hat"), legs = civilianStyles(w, "legs");
+    put(pick(w, "head", civilianStyles(w, "head")[hash(seed, 2) % civilianStyles(w, "head").length]!, hash(seed, 3)));
     put(pick(w, "top", top[hash(seed, 4) % top.length]!, hash(seed, 5)));
     put(pick(w, "legs", legs[hash(seed, 6) % legs.length]!, hash(seed, 7)));
-    put(pick(w, "shoes", styles(w, "shoes")[hash(seed, 8) % styles(w, "shoes").length]!, hash(seed, 9)));
+    put(pick(w, "shoes", civilianStyles(w, "shoes")[hash(seed, 8) % civilianStyles(w, "shoes").length]!, hash(seed, 9)));
     if (hash(seed, 10) % 2) put(pick(w, "hat", hat[hash(seed, 11) % hat.length]!, hash(seed, 12)));
-    if (hash(seed, 13) % 5 === 0) put(pick(w, "glasses", styles(w, "glasses")[hash(seed, 14) % styles(w, "glasses").length]!, 0));
-    if (hash(seed, 15) % 3 === 0) put(pick(w, "bag", styles(w, "bag")[hash(seed, 16) % styles(w, "bag").length]!, hash(seed, 17)));
+    if (hash(seed, 13) % 5 === 0) put(pick(w, "glasses", civilianStyles(w, "glasses")[hash(seed, 14) % civilianStyles(w, "glasses").length]!, 0));
+    if (hash(seed, 15) % 3 === 0) put(pick(w, "bag", civilianStyles(w, "bag")[hash(seed, 16) % civilianStyles(w, "bag").length]!, hash(seed, 17)));
   }
   // their own skin and hair (within the wardrobe's limits)
   const L = w.limits;
@@ -99,7 +106,7 @@ export function drawPerson(ctx: CanvasRenderingContext2D, look: WardrobeLook, ke
 // ---- found clothes (091): the catalogue's order (for the pictures) and the player's outfit
 
 // The catalogue alone (a small JSON file; the inventory shows found clothes before the runtime is needed): each
-// piece's index, which is where its picture is in thumbs-<body>.webp (128 px tiles, 8 a row).
+// piece's index, which is where its picture is in thumbs-<body>.webp (square tiles, 8 a row).
 interface Piece { id: string; slot: string; name: string; style: string }
 let catalog: Map<string, number> | null = null, pieces: Piece[] = [], catLoading: Promise<void> | null = null;
 export function loadCatalog(): Promise<void> {
@@ -113,13 +120,23 @@ export function loadCatalog(): Promise<void> {
 // it: a guest's run): a hat, top, trousers or shoes; within each style the first half common, then uncommon, rare, and
 // its last very rare; weighted 60 / 25 / 10 / 3. Null until the catalogue is in.
 const ROLL_SLOTS = ["hat", "top", "legs", "shoes"], ROLL_WEIGHT = [60, 25, 10, 3];
+let ratings: { p: Piece; r: number }[] | undefined;
 export function rollPiece(): { id: string; slot: string; name: string; rarity: number } | null {
-  const pool = pieces.filter((p) => ROLL_SLOTS.includes(p.slot));
-  if (!pool.length) return null;
-  const rated = pool.map((p) => {
-    const same = pool.filter((q) => q.slot === p.slot && q.style === p.style), i = same.indexOf(p), f = i / same.length;
-    return { p, r: f < 0.5 ? 0 : f < 0.75 ? 1 : i < same.length - 1 ? 2 : 3 };
-  });
+  if (!ratings) {
+    // (the same pool as the server's wardrobe_items: 091's pieces and the pack's clothing-loot.sql, 474 more)
+    const pool = pieces.filter(p => ROLL_SLOTS.includes(p.slot) &&
+      !/^(Police|Firefighter|Paramedic|Ring fighter) (top|bottoms|headgear)$/.test(p.style));
+    if (!pool.length) return null;
+    const sizes = new Map<string, number>(), seen = new Map<string, number>();
+    const group = (p: Piece) => p.slot + "/" + p.style;
+    for (const p of pool) sizes.set(group(p), (sizes.get(group(p)) ?? 0) + 1);
+    ratings = pool.map(p => {
+      const key = group(p), i = seen.get(key) ?? 0, n = sizes.get(key)!;
+      seen.set(key, i + 1);
+      return { p, r: i / n < .5 ? 0 : i / n < .75 ? 1 : i < n - 1 ? 2 : 3 };
+    });
+  }
+  const rated = ratings;
   let best = rated[0]!, score = Infinity;
   for (const x of rated) { const v = -Math.log(Math.max(Math.random(), 1e-9)) / ROLL_WEIGHT[x.r]!; if (v < score) { score = v; best = x; } }
   return { id: best.p.id, slot: best.p.slot, name: best.p.name, rarity: best.r };
@@ -128,8 +145,9 @@ export function rollPiece(): { id: string; slot: string; name: string; rarity: n
 export function pieceArt(id: string, body = 0): string {
   const i = catalog?.get(id);
   if (i === undefined) return "";
+  const rows = Math.ceil(pieces.length / 8);
   const url = new URL(`art/outfit8/thumbs-${body ? 1 : 0}.webp`, document.baseURI).href;
-  return `<span class="wd-thumb" aria-hidden="true" style="background-image:url('${url}');background-position:${(i % 8) / 7 * 100}% ${Math.floor(i / 8) / 44 * 100}%"></span>`;
+  return `<span class="wd-thumb" aria-hidden="true" style="background-image:url('${url}');background-size:800% ${rows * 100}%;background-position:${(i % 8) / 7 * 100}% ${Math.floor(i / 8) / Math.max(1, rows - 1) * 100}%"></span>`;
 }
 
 // The player in what they wear: the wardrobe's basics for their body and skin, with each found piece put on. Null

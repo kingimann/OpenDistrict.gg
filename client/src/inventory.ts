@@ -17,6 +17,7 @@
 import type { InvView, Inventory, InvItem, InvSection, ItemKind } from "./generated/messages.js";
 import { ask } from "./ui.js";
 import { loadCatalog, pieceArt, loadWardrobe, wardrobe, outfitOf as wardrobeOutfit, drawPerson } from "./npclooks.js";
+import { outfitPresets, knownPresets, previewId, setPreview, previewLookOf } from "./outfitPresets.js";
 import { show as showFigure, lookOf, type Look, type Who } from "./figures.js";
 import { Kian, CLIP_SECONDS, LOOK_PARTS, LOOK_TONES, LOOK_LABEL, PRESETS, cleanLook, randomLook, sameLook, myLook, loadMyLook,
   setMyLook, pose, type KianLook, type Sprites } from "./kian.js";
@@ -506,7 +507,23 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     const sel = (k: string, opts: string[]): string => `<label><span>${esc(LOOK_LABEL[k] ?? k)}</span><select data-look="${k}">${
       opts.map((o, i) => `<option value="${i}"${l[k] === i ? " selected" : ""}>${esc(o)}</option>`).join("")}</select></label>`;
     return `<div class="inv-style" id="inv-style-panel">
-        <div class="picks">${Object.entries(LOOK_PARTS).map(([k, o]) => sel(k, o)).join("")}</div></div>`;
+        <div class="picks">${Object.entries(LOOK_PARTS).map(([k, o]) => sel(k, o)).join("")}</div>${looksHtml()}</div>`;
+  }
+  // The pack's 100 looks in 15 collections (art/outfit8/outfits.json): a look is only previewed on you (you see it here
+  // and in the casino, this session); what you wear, and what others see, still comes from your inventory.
+  let lookCat = "";
+  function looksHtml(): string {
+    const all = knownPresets();
+    if (!all) { void outfitPresets().then((l) => { if (l.length && styling && view && !root.hidden) render(); }); return ""; }
+    if (!all.length) return "";
+    const cats = [...new Set(all.map((l) => l.category))], on = previewId();
+    if (!cats.includes(lookCat)) lookCat = all.find((l) => l.id === on)?.category ?? cats[0]!;
+    const body = (current() as unknown as { body?: number }).body ?? 0;
+    return `<div class="inv-looks"><h5>Looks <small>${all.length} in ${cats.length} collections · a preview only you see</small></h5>
+        <select data-looks-cat aria-label="Collection">${cats.map((c) => `<option${c === lookCat ? " selected" : ""}>${esc(c)}</option>`).join("")}</select>
+        <div class="inv-looks-grid">${all.filter((l) => l.category === lookCat).map((l) => `<button type="button" class="ghost small${l.id === on ? " on" : ""}" data-outfit="${esc(l.id)}" aria-pressed="${l.id === on}" title="Preview ${esc(l.name)}">
+          <span class="pcs">${l.items.slice(0, 3).map((id) => pieceArt(id, body)).join("")}</span><b>${esc(l.name)}</b></button>`).join("")}</div>
+        ${on ? `<button type="button" class="ghost small" data-outfit="">Back to what you wear</button>` : ""}</div>`;
   }
   function syncStyle(): void {
     const l = current();
@@ -615,6 +632,13 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     if (!box || !who) return;
     // wearing found clothes (091): the preview is drawn with the wardrobe in them (owner: "if user changes clothes,
     // have it change in character preview"), in your own body and skin; else Kian as before
+    // a look previewed from the Style panel (only you see it; nothing is worn or granted)
+    if (previewId()) {
+      const lk = current() as unknown as { body?: number; skin?: number };
+      const look = previewLookOf(lk.body ?? 0, lk.skin ?? 0);
+      if (look) { drawWardrobeDoll(box, look); return; }
+      void Promise.all([loadWardrobe(), outfitPresets()]).then(() => { if (view && !root.hidden && previewLookOf(lk.body ?? 0, lk.skin ?? 0)) drawDoll(view.me); });
+    }
     const pieces = me.items.filter((i) => i.slot <= -1 && i.slot >= -4 && i.look).map((i) => i.look!);
     if (pieces.length) {
       if (!wardrobe()) void loadWardrobe().then((w) => { if (w && view && !root.hidden) drawDoll(view.me); });
@@ -1126,12 +1150,17 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     else if (t.closest("#inv-style")) {
       styling = !styling;
       render();
+    } else if (t.closest("[data-outfit]")) {
+      setPreview(t.closest<HTMLElement>("[data-outfit]")!.dataset.outfit ?? null);
+      render();
     } else if (t.closest("[data-preset]")) {
       const name = t.closest<HTMLElement>("[data-preset]")!.dataset.preset!;
       setLook(name ? cleanLook(PRESETS[name]) : randomLook());
     }
   });
   root.addEventListener("change", (e) => {
+    const c = (e.target as HTMLElement).closest<HTMLSelectElement>("select[data-looks-cat]");
+    if (c) { lookCat = c.value; render(); return; }
     const s = (e.target as HTMLElement).closest<HTMLSelectElement>("select[data-look]");
     if (s) setLook({ ...current(), [s.dataset.look!]: Number(s.value) });
   });

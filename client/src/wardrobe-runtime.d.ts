@@ -1,12 +1,13 @@
 // Ambient types for the classic browser script. Include this file in your TypeScript project.
-type WardrobeSlot = 'head'|'hat'|'top'|'gloves'|'legs'|'shoes'|'glasses'|'bag'
+type WardrobeSlot = 'head'|'hat'|'top'|'gloves'|'legs'|'shoes'|'glasses'|'bag'|'taser'|'cuffs'
 type WardrobeTone = 'hairColor'|'skin'|'topColor'|'gloveColor'|'legColor'|'shoeColor'|'hatColor'|'bagColor'
-type WardrobeLook = Record<WardrobeSlot | WardrobeTone | 'body' | 'wear' | 'fabric' | 'legFabric', number>
+type WardrobeLook = Record<WardrobeSlot | WardrobeTone | 'body' | 'wear' | 'fabric' | 'legFabric' | 'lens' | 'shoeTrim' | 'gloveTrim' | 'hatTrim' | 'bagTrim', number>
 type WardrobeDirection = 0|1|2|3|4|5|6|7
 type WardrobeItem = {
   id: string
   name: string
   style: string
+  collection?: string
   slot: WardrobeSlot
   values: Partial<WardrobeLook>
 }
