@@ -1,8 +1,12 @@
 import { drawClip, type Sprites } from "../kian.js";
-import { drawLayers, selectLayers, wrap, type Motion } from "./layers.js";
+import { drawLayers, selectLayers, sideOf, wrap, type Motion } from "./layers.js";
 import { hasSheet, needSheet, rootOffset } from "./poseSheets.js";
 
-type LowMotion = Motion & { poseCycle?: number; held?: string };
+// full: the local player's whole-body extras (crouch-walking every way, getting up off the ground); peers keep the rest
+type LowMotion = Motion & { poseCycle?: number; held?: string; full?: boolean };
+// The whole-body extra drawn last by drawLowPose or drawProne ("" when none): the caller names its blend state by it.
+let extra = "";
+export const lowPoseKey = (): string => extra;
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 const landing = .615; // same contact time as game.ts, including hold-on-landing
 
@@ -54,6 +58,7 @@ export function drawLowPose(
   g: CanvasRenderingContext2D, s: Sprites, m: LowMotion, x: number,
   top: number, h: number, crouch: number, dive: number
 ): boolean {
+  extra = "";
   if (dive >= 0 && dive <= 1 && !(dive === 0 && crouch > 0)) {
     // The dive sheet finishes prone. The controller can hold that exact
     // frame or recover through the reversed, planted knee-drop sheet.
@@ -70,6 +75,15 @@ export function drawLowPose(
   const d = clamp(crouch);
   // Network peers report the travel row but may not publish a stride clock.
   const cycle = m.poseCycle ?? (m.gait.advanced ? m.gait.phase/8 : m.now*1.6);
+  // Crouch-walking, settled and with nothing else to do: one whole-body sheet for each way round the facing
+  // (forward, back, the body's left and right; the pistol's own set when it is out). A shot, a reload or a jab
+  // keeps the split layers below, which can aim the arms over the crouched legs.
+  if (m.full && d >= .99 && m.moving && !m.action && !(m.jab >= 0 && m.jab < .5)) {
+    const side = sideOf(m.gait.travel - m.facing);
+    const key = (m.armed ? "pistol" : "") + "crouchwalk" + side;
+    if (paint(g,s,key,m.facing,m.gait.cycles,x,top,h,true)) { extra = key; return true; }
+  }
+  if (m.full && d > 0) for (const n of ["","back","left","right"]) needSheet(s, (m.armed ? "pistol" : "") + "crouchwalk" + n);
   const split = m.armed || (m.jab >= 0 && m.jab < .5) || (m.moving && m.gait.row !== m.facing);
   if (split && splitCrouch(g,s,m,x,top,h,d,cycle)) return true;
   if (d < .99) {
@@ -87,8 +101,16 @@ export function drawProne(
   g: CanvasRenderingContext2D, s: Sprites, m: LowMotion, x: number, top: number,
   h: number, mode: string, phase: number, entryCrouch = 0
 ): boolean {
+  extra = "";
   const moving = mode === "crawl";
   const carry = m.held && ["axe","bat","pipe","knuckles"].includes(m.held) ? m.held : "";
+  // Getting up to standing: the pack's own get-up (off the front, through a knee, to the feet), the pistol's when it
+  // is out. Getting up to a crouch keeps the knee-drop played backward. Loaded while lying down, ready to stand.
+  if (m.full) {
+    const up = m.armed ? "pistolgetup" : "getup";
+    if (mode === "getup" && entryCrouch < .5 && paint(g,s,up,m.facing,clamp(phase),x,top,h)) { extra = up; return true; }
+    if (mode === "prone" || mode === "crawl") needSheet(s, up);
+  }
   if (m.armed) {
     const ready = "pistolprone";
     const reached = moving || mode === "prone";
@@ -123,9 +145,10 @@ export function drawProne(
       if (paint(g,s,ready,m.facing,phase,x,top,h,true)) return true;
     }
   } else if (carry) {
-    if (moving && paint(g,s,carry+"crawl",m.facing,phase,x,top,h,true)) return true;
+    if (moving && paint(g,s,carry+"crawl",m.facing,phase,x,top,h,true)) { extra = carry+"crawl"; return true; }
     const ready = needSheet(s,carry+"prone");
-    if (ready && (mode === "prone" || moving)) return paint(g,s,carry+"prone",m.facing,phase,x,top,h,true);
+    needSheet(s,carry+"crawl");
+    if (ready && (mode === "prone" || moving)) { extra = carry+"prone"; return paint(g,s,carry+"prone",m.facing,phase,x,top,h,true); }
   }
   if (mode === "prone" || mode === "crawl") {
     if (paint(g,s,mode,m.facing,phase,x,top,h,true)) return true;
