@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.20",
+    "date": "2026-12-18",
+    "title": "Homes for rent, land for sale, and a clearer property card",
+    "notes": [
+      "Some buildings in Port Calder are now for rent only: you can rent a flat there but not buy it. Others are not available at all. Plots of empty land are up for sale too.",
+      "On the map, buildings for rent are blue, buildings that are not available are darker, and land for sale shows as an empty lot with a dashed edge. The map key lists all three.",
+      "Land is priced by its size. Once you own a plot you can open a salvage yard, a chop shop or a still on it from your Empire.",
+      "Tapping a property now opens a shorter card: its status, its price or rent, and one main button that says what you can do, such as Buy, Rent, or the level you need first. Earnings and building details sit in Overview, Money and Building tabs, and the card remembers the tab you used last."
+    ]
+  },
+  {
     "version": "1.19",
     "date": "2026-12-18",
     "title": "Square raid zones and a map that follows you",
