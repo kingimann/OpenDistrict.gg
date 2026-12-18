@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.06",
+    "date": "2026-12-18",
+    "title": "Zombie mode on the game server",
+    "notes": [
+      "Zombie mode can now be played on OpenDistrict's own game server, which has the final say: it moves every player, runs the zombies and waves, and decides every hit, kill and payment. Your game only sends what you press.",
+      "Cheats like moving faster, shooting faster, faking hits or claiming kills are refused by the server.",
+      "Smooth play on a bad connection: your moves are predicted at once and corrected quietly, and nothing is lost when the network drops packets.",
+      "Lost your connection? You come back to the same match as you were, within 30 seconds.",
+      "Where the game server is not set up yet, zombie mode plays as before."
+    ]
+  },
+  {
     "version": "1.05",
     "date": "2026-12-18",
     "title": "Easier phone controls",

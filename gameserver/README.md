@@ -43,13 +43,14 @@ From the **repository root** (the image needs `client/src/sim` as well as `games
    SECRET=$(openssl rand -hex 32)
    fly secrets set --app opendistrict-gg GAMESERVER_SECRET="$SECRET"
    ```
-2. Tell it where the game API is. On Supabase (today's live stack), the RPC endpoint and the publishable key from the
-   page's `config.json` (`rpc`):
+2. Tell it where the game API is: the same `api` the pages use (`deploy/pages-config.json`, today the Supabase Edge
+   Function), which takes the player's session token as `Authorization: Bearer` exactly as the pages send it:
    ```sh
-   fly secrets set --app opendistrict-gg OPENWAR_RPC_URL="https://<project>.supabase.co/rest/v1/rpc/openwar_api" OPENWAR_RPC_KEY="<publishable key>"
+   fly secrets set --app opendistrict-gg OPENWAR_API="https://<project>.supabase.co/functions/v1/openwar"
    ```
-   (or `OPENWAR_API=https://<the OkayScript server>` when the API runs there). Optionally
-   `ALLOWED_ORIGINS="https://opendistrict.gg,https://<user>.github.io"` to accept only the game's pages.
+   (or the SQL API directly: `OPENWAR_RPC_URL="https://<project>.supabase.co/rest/v1/rpc/openwar_api"` with
+   `OPENWAR_RPC_KEY="<publishable key>"`). Optionally `ALLOWED_ORIGINS="https://opendistrict.gg,https://<user>.github.io"`
+   to accept only the game's pages.
 3. Deploy (one always-on `shared-cpu-1x` machine, 256 MB, region `iad`; change `primary_region` in `fly.toml` to move it):
    ```sh
    fly deploy . --config gameserver/fly.toml --dockerfile gameserver/Dockerfile
@@ -60,7 +61,7 @@ From the **repository root** (the image needs `client/src/sim` as well as `games
    ```sql
    UPDATE settings SET value = encode(sha256(convert_to('<the secret>', 'UTF8')), 'hex') WHERE key = 'gameserver.secret_sha256';
    ```
-5. Point the pages at it: in the published `client/config.json` add
+5. Point the pages at it: in `deploy/pages-config.json` (published as the site's `config.json`) add
    ```json
    "gameserver": "wss://opendistrict-gg.fly.dev"
    ```
