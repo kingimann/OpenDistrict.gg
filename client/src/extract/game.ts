@@ -1915,6 +1915,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const dx = z.x - from[0], dy = z.y - from[1], d = Math.max(1e-3, Math.hypot(dx, dy));
     z.hitT = performance.now() / 1000;
     if (by === myId) floats.push({ x: z.x, y: z.y, text: `-${dmg}`, col, t: z.hitT });
+    if (by === myId && dmg > 0) { const dies = part === 16 || dmg >= z.hp; markHit(part === 16 ? "head" : dies ? "kill" : "hit"); }
     if (guest()) { room!.send("hit", { id: z.id, part, dmg, sh: shove, st: stun, kt: kbT, ax: +from[0].toFixed(2), ay: +from[1].toFixed(2) }); return; }   // (the host has the zombies)
     if (dmg > 0 && detach(z,part,z.hitT) && part===16) dmg=z.hp;
     z.hp -= dmg;
@@ -2016,6 +2017,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       hitZed(best,hit===16?best.hp:hit?10:GUN.damage,0.5,0.3,"#ff9f43",0.2,[me.x,me.y],myId,hit);
       if (hit === 16) headshot(best);
     }
+    if (best || foe) play(hitMark?.kind === "hit" ? "hit" : "kill");   // (a tick under the shot: the marker's sound)
     if (mag <= 0 && ammo > 0) setTimeout(reload, 250);
   }
   // A headshot (owner: "when player gets headshot can you show it, and have a voice say it"): HEADSHOT across the
@@ -2482,6 +2484,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   function hurtPeer(pr: Peer, dmg: number, nx: number, ny: number, shove: number): void {
     const t = performance.now() / 1000;
     pr.hurtT = t; pr.mineT = t; floats.push({ x: pr.x, y: pr.y, text: `-${dmg}`, col: "#ff9f43", t });
+    if (dmg > 0) markHit(pr.hp <= dmg ? "kill" : "hit");
     room?.send("pvp", { to: pr.id, dmg, nx: +(nx * shove / Math.max(0.01, ZZ.shove)).toFixed(3), ny: +(ny * shove / Math.max(0.01, ZZ.shove)).toFixed(3) });
   }
   function hitPlayers(gx: number, gy: number, reach: number, arc: number, dmg: number, shove: number): boolean {
@@ -2577,6 +2580,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     room.on("kill", (p) => {
       if (p.by !== myId) return;
       const z = zs.find((q) => q.id === Number(p.id)) ?? ({ id: Number(p.id), x: me.x, y: me.y } as Zed);
+      if (hitMark && hitMark.kind === "hit" && performance.now() / 1000 - hitMark.t < 0.4) markHit("kill");   // (the host's word: your hit killed it)
       killed(z);
     });
     room.on("bd", (p) => { const b = p.b as Build | undefined; if (b && typeof b.id === "number" && !builds.some((q) => q.id === b.id)) builds.push({ ...b, hitT: -9 }); });
@@ -2842,6 +2846,79 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     try { punch(); } finally { mouseS = null; pointerRow=undefined; }
   });
   cv.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  // ---- the crosshair and hit markers (owner: "add crosshair and hit markers too"): with a mouse, the pointer over the
+  // scene is a game reticle drawn where the mouse is (mouseS, the point mouseAim() turns into the shot), and the
+  // system cursor is hidden there; over a panel, a menu, the shop or the bag, or with the game paused, over or while
+  // placing something, the normal cursor comes back. It opens up while you move, sprint and right after a shot or a
+  // swing, closes in while you stand still or crouch, and turns red over an enemy you could reach (a pistol's range, a
+  // blow's reach). Fists and melee weapons get a smaller, softer ring. Touch screens never see it (the stick and the
+  // buttons aim there). A hit you land flashes four ticks round it: white, red and bigger for a kill, gold for a head.
+  let touchy = false, xBloom = 0, xHot = 0, xShown = false;
+  let hitMark: { t: number; kind: "hit" | "kill" | "head" } | null = null;
+  cv.addEventListener("pointerdown", (e) => { touchy = e.pointerType === "touch"; });
+  cv.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") touchy = false; });
+  // a hit of yours: the marker (a kill or a headshot outranks a plain hit landing at the same moment)
+  const MARK_RANK = { hit: 0, kill: 1, head: 2 } as const;
+  function markHit(kind: "hit" | "kill" | "head"): void {
+    const t = performance.now() / 1000;
+    if (hitMark && t - hitMark.t < 0.06 && MARK_RANK[hitMark.kind] > MARK_RANK[kind]) kind = hitMark.kind;
+    hitMark = { t, kind };
+  }
+  const xArmed = (): boolean => waves && hasGun && gunOut;
+  // whether the pointer is on an enemy's drawn figure within reach of what you hold (the same figure box fireGun aims by)
+  function xOnEnemy(sx: number, sy: number): boolean {
+    const hh = TW * 0.56 * 1.95, half = TW * 0.32;
+    const reach = xArmed() ? GUN.range : Math.max(weapon.reach, KICK.reach) + ZZ.r + 0.2;
+    const on = (x: number, y: number): boolean => {
+      if (Math.hypot(x - me.x, y - me.y) > reach) return false;
+      const [px, py] = P(x, y); return sx > px - half && sx < px + half && sy > py - hh - 6 && sy < py + 8;
+    };
+    return zs.some((z) => z.state !== "dead" && on(z.x, z.y)) || foes().some((pr) => on(pr.x, pr.y));
+  }
+  function drawCrosshair(dt: number): void {
+    const t = performance.now() / 1000;   // (the clock the shots and hits are stamped with; a frame's own time can be behind it)
+    const show = !!mouseS && !touchy && alive && !over && hp > 0 && !downedUntil && !handsUI();
+    if (show !== xShown) { xShown = show; cv.style.cursor = show ? "none" : ""; }
+    if (!show || !mouseS) return;
+    const [sx, sy] = mouseS, armed = xArmed();
+    // the spread: 0 (still, crouched or lying down) to about 1 (sprinting, or just fired)
+    const moving = me.walking ? (me.sprinting && crouch < .01 ? 0.75 : 0.35) : 0;
+    const kick = armed ? Math.max(0, 1 - (t - lastShot) / 0.3) * 0.7 : Math.max(0, 1 - (t - Math.max(punchT, kickT)) / 0.35) * 0.45;
+    const want = Math.max(0, Math.min(1.2, moving + (dive ? 0.8 : 0) + kick - (ground || crouch > 0.5 ? 0.2 : 0)));
+    xBloom += (want - xBloom) * (1 - Math.exp(-(want > xBloom ? 30 : 10) * dt));
+    xHot += ((xOnEnemy(sx, sy) ? 1 : 0) - xHot) * (1 - Math.exp(-20 * dt));
+    const mix = (a: number, b: number): number => Math.round(a + (b - a) * xHot);
+    const col = `rgb(${mix(255, 255)},${mix(255, 84)},${mix(255, 72)})`;
+    const c = ctx;
+    c.save(); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.lineCap = "round";
+    const stroke = (paint: () => void, w: number, colour: string, alpha = 1): void => {
+      c.globalAlpha = alpha; c.strokeStyle = "rgba(0,0,0,.55)"; c.lineWidth = w + 2; c.beginPath(); paint(); c.stroke();
+      c.strokeStyle = colour; c.lineWidth = w; c.beginPath(); paint(); c.stroke(); c.globalAlpha = 1;
+    };
+    if (armed) {
+      // four short lines round a gap, and a dot in the middle
+      const gap = 4 + xBloom * 9 + (ground || crouch > 0.5 ? -1 : 0), len = 6;
+      stroke(() => { for (const [ux, uy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) { c.moveTo(sx + ux * gap, sy + uy * gap); c.lineTo(sx + ux * (gap + len), sy + uy * (gap + len)); } }, 1.6, col);
+    } else {
+      // fists and melee: a small, softer ring
+      const r = 5 + xBloom * 4;
+      stroke(() => c.arc(sx, sy, r, 0, Math.PI * 2), 1.3, col, 0.8);
+    }
+    c.fillStyle = "rgba(0,0,0,.6)"; c.beginPath(); c.arc(sx, sy, 2, 0, Math.PI * 2); c.fill();
+    c.fillStyle = col; c.beginPath(); c.arc(sx, sy, 1.1, 0, Math.PI * 2); c.fill();
+    // the hit marker: four diagonal ticks that pop out and fade
+    if (hitMark) {
+      const big = hitMark.kind !== "hit", life = big ? 0.3 : 0.18, age = t - hitMark.t;
+      if (age > life) hitMark = null;
+      else {
+        const k = Math.max(0, age) / life, pop = 1 + 0.45 * Math.min(1, Math.max(0, 1 - age / 0.06)), r0 = (big ? 7 : 6) * pop + (armed ? xBloom * 3 : 0), len = (big ? 8 : 6) * pop;
+        const mc = hitMark.kind === "head" ? "#ffd24a" : hitMark.kind === "kill" ? "#ff3b30" : "#ffffff";
+        stroke(() => { for (const [ux, uy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) { const d = Math.SQRT1_2; c.moveTo(sx + ux * d * r0, sy + uy * d * r0); c.lineTo(sx + ux * d * (r0 + len), sy + uy * d * (r0 + len)); } }, big ? 2.4 : 2, mc, 1 - k * k);
+      }
+    }
+    c.restore();
+  }
 
   function fit(): void {
     const r = root.getBoundingClientRect();
@@ -3366,6 +3443,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     drawHp(); drawMini();
     hud();
     if (srv) drawBag();
+    drawCrosshair(dt);
   }
 
   // ---- text and marks painted on a face: "y" is the face toward the lower left (at y), "x" the one toward the lower
