@@ -8,6 +8,9 @@
 #   same to the dollar, it now stands in the city; the rented home and the bank moved too; players stand in the city;
 #   cash, bank money, items and the ledger are unchanged; the map outside the city is empty, no map piece is wanted;
 # * a generated lot is bought and sold through the API, and a not-for-sale building is refused;
+# * the owner's editor (107); the market (110): for sale, for rent only, not available (buying refused, renting as the
+#   status says, an owner keeps their building), a set price, many at once, land plots drawn, checked, bought and owned;
+#   undo and redo; 403 for players without map.edit;
 # * a new player starts in the city; city_go_back() puts everything back where it was; going live again works.
 #
 # Usage: DB=openwar_city_t PORT=18911 tests/city_test.sh   (needs deno: DENO=/path/to/deno; the roles migration 104)
@@ -164,6 +167,103 @@ ok "$(PSQL "SELECT count(*) > 0 FROM admin_audit WHERE admin_id = $PE AND action
 PSQL "UPDATE settings SET value = '3' WHERE key = 'city.edits_per_minute'" >/dev/null
 for i in 1 2 3 4; do ed edit "$AE" '{"op":"road.delete","id":-1}' >/dev/null; done
 ok "$(ed edit "$AE" '{"op":"road.delete","id":-1}')" "429" "too many changes a minute: 429"
+PSQL "UPDATE settings SET value = '60' WHERE key = 'city.edits_per_minute'" >/dev/null
+
+# ---- what is on the market (migration 110): for sale, for rent only, not available; a set price; land plots
+echo "market"
+PSQL "UPDATE settings SET value = '1000' WHERE key = 'city.edits_per_minute'" >/dev/null
+TC2=$(reg citytenant1); AC2="Authorization: Bearer $TC2"; PC2=$(PSQL "SELECT id FROM players WHERE username = 'citytenant1'"); need PC2 "$PC2"
+PSQL "UPDATE players SET level = 20, cash = 50000000 WHERE id = $PC2" >/dev/null
+# free houses a flat can be rented in, nobody's anything on them
+FREEH="SELECT p.id FROM properties p WHERE p.region_id = $R AND p.category = 'house' AND rent_tier(p) = 'rundown' AND city_property_held(p.id) IS NULL AND p.for_sale AND NOT p.rent_only"
+MH=$(PSQL "$FREEH ORDER BY p.id OFFSET 20 LIMIT 1"); MH2=$(PSQL "$FREEH ORDER BY p.id OFFSET 21 LIMIT 1"); MH3=$(PSQL "$FREEH ORDER BY p.id OFFSET 22 LIMIT 1")
+need MH "$MH"; need MH2 "$MH2"; need MH3 "$MH3"
+ok "$(ed edit "$AB" "{\"op\":\"building.update\",\"id\":$MH,\"market\":\"rent\"}")" "403" "a player without map.edit cannot set a building's market: 403"
+ok "$(ed edit "$AB" "{\"op\":\"market.bulk\",\"market\":\"none\",\"ids\":[$MH]}")|$(ed edit "$AB" "{\"op\":\"land.add\",\"ring\":[$X1,$Y1,$X2,$Y1,$X2,$Y]}")" "403|403" "nor set many at once, nor put down land: 403"
+ok "$(ed edit "$AE" "{\"op\":\"building.update\",\"id\":$MH,\"market\":\"rent\"}")|$(jq -r .market /tmp/city_body.$$)|$(PSQL "SELECT property_market(p) FROM properties p WHERE id = $MH")" "200|rent|rent" "the editor sets a house for rent only"
+ok "$(PSQL "SELECT count(*) FROM admin_audit WHERE admin_id = $PE AND action = 'map.building.update' AND target LIKE '%P-$MH, for rent only'")" "1" "the change is in the admin audit, with the status"
+CB=$(PSQL "SELECT cash + bank FROM players WHERE id = $PC2")
+ok "$(code /api/properties/$MH/buy "$AC2")|$(jq -r .error /tmp/city_body.$$)" "409|this building is for rent only: it cannot be bought, but you can rent a flat in it" "buying a rent-only building is refused, with a clear message"
+ok "$(PSQL "SELECT (cash + bank) || '|' || (SELECT owner_player_id IS NULL FROM properties WHERE id = $MH) FROM players WHERE id = $PC2")" "$CB|true" "nothing is paid and it stays free"
+ok "$(curl -s $B/api/places/city/market/$MH | jq -r '[.market, (.price|tostring), (.rent.perHour|tostring)] | join("|")')" "rent|null|15" "the property card is told: for rent, \$15/hour, no price"
+ok "$(code /api/travel/rent "$AC2" "{\"property\":$MH}")|$(PSQL "SELECT home_property_id FROM players WHERE id = $PC2")" "200|$MH" "renting a flat in the rent-only house works"
+ok "$(curl -s "$B/api/travel/offer?id=$MH" -H "$AC2" | jq -r '.market + "|" + (.rent.home|tostring)')" "rent|true" "the offer card says it is their home, for rent"
+# not available
+ok "$(ed edit "$AE" "{\"op\":\"building.update\",\"id\":$MH2,\"market\":\"none\"}")|$(PSQL "SELECT for_sale FROM properties WHERE id = $MH2")" "200|f" "the editor sets a house not available"
+ok "$(code /api/properties/$MH2/buy "$AB")|$(jq -r .error /tmp/city_body.$$)" "409|this building is not for sale" "buying it is refused"
+ok "$(code /api/travel/rent "$AB" "{\"property\":$MH2}")|$(jq -r .error /tmp/city_body.$$)" "409|this building is not available to rent" "renting in it is refused too"
+ok "$(curl -s "$B/api/travel/offer?id=$MH2" -H "$AB" | jq -r '.market + "|" + (.rent|tostring)')" "none|null" "the offer card offers no flat there"
+ok "$(curl -s $B/api/places/city/market/$MH2 | jq -r '.market + "|" + (.price|tostring) + "|" + (.rent|tostring)')" "none|null|null" "the property card is told: not available"
+# the map's building tiles: the status of free buildings
+MAPS=$(PSQL "SELECT string_agg(coalesce(b->>'s', '-') || ':' || (b->>'l'), ',' ORDER BY (b->>'id')::bigint) FROM jsonb_array_elements((SELECT map_buildings_shared(ARRAY[ST_XMin(e), ST_YMin(e), ST_XMax(e), ST_YMax(e)], 17)
+        FROM (SELECT ST_Envelope(ST_Collect(footprint)) e FROM properties WHERE id IN ($MH, $MH2, $MH3)) x)->'buildings') b WHERE (b->>'id')::bigint IN ($MH, $MH2, $MH3)")
+ok "$MAPS" "r:999,n:999,-:$(PSQL "SELECT min_level FROM categories WHERE code = 'house'")" "map tiles: 'r' for rent only, 'n' not available, neither buyable; for sale as before"
+# undo and redo of a status change
+ok "$(ed undo "$AE" '{}')|$(PSQL "SELECT property_market(p) FROM properties p WHERE id = $MH2")" "200|sale" "undo: the house is for sale again"
+ok "$(ed redo "$AE" '{}')|$(PSQL "SELECT property_market(p) FROM properties p WHERE id = $MH2")" "200|none" "redo: not available again"
+# a set price, kept within its shares of the usual price
+BASE=$(PSQL "SELECT property_value(p) FROM properties p WHERE id = $MH3")
+WANT=$(( BASE * 2 ))
+ok "$(ed edit "$AE" "{\"op\":\"building.update\",\"id\":$MH3,\"market\":\"sale\",\"price\":$WANT}")|$(curl -s $B/api/places/city/market/$MH3 | jq -r '.price|tostring')" "200|$WANT" "a price set in the editor is the price on the card"
+ok "$(ed edit "$AE" "{\"op\":\"building.update\",\"id\":$MH3,\"price\":1}")|$(curl -s $B/api/places/city/market/$MH3 | jq -r '.price|tostring')" "200|$(PSQL "SELECT ceil($BASE * greatest(setting_num('market.price_min_share', 0.75), setting_num('economy.sell_back_ratio', 0.7)))::bigint")" "a price below the floor is held at the floor (never below what selling it back pays)"
+ok "$(ed undo "$AE" '{}')|$(curl -s $B/api/places/city/market/$MH3 | jq -r '.price|tostring')" "200|$WANT" "undo puts the earlier price back"
+ok "$(code /api/properties/$MH3/buy "$AC2")|$(jq -r .amount /tmp/city_body.$$)|$(PSQL "SELECT last_price || '|' || (property_value(p) <> $WANT) FROM properties p WHERE id = $MH3")" "200|$WANT|$WANT|true" "it is bought at the set price; once owned, the usual rules value it"
+ok "$(ed edit "$AE" '{"op":"building.update","id":'$MH3',"price":"lots"}')|$(ed edit "$AE" '{"op":"building.update","id":'$MH3',"market":"swap"}')" "400|400" "a price is a number, a status is sale, rent or none"
+# an owned building: its status is what happens once it is free; the owner keeps it
+OWN="$(PSQL "SELECT owner_player_id || '|' || property_value(p) FROM properties p WHERE id = $HS")"
+ok "$(ed edit "$AE" "{\"op\":\"building.update\",\"id\":$HS,\"market\":\"none\"}")|$(jq -r .summary /tmp/city_body.$$ | grep -c 'once it is free')|$(PSQL "SELECT owner_player_id || '|' || property_value(p) FROM properties p WHERE id = $HS")" "200|1|$OWN" "an owned house set not available: the owner keeps it, same value"
+ok "$(ed undo "$AE" '{}')|$(PSQL "SELECT property_market(p) || '|' || owner_player_id FROM properties p WHERE id = $HS")" "200|sale|$PB" "undone: for sale again, still theirs"
+ok "$(ed edit "$AE" "{\"op\":\"building.update\",\"id\":$HS,\"market\":\"rent\"}")|$(code /api/properties/$HS/sell "$AB")|$(PSQL "SELECT owner_player_id IS NULL FROM properties WHERE id = $HS")|$(code /api/properties/$HS/buy "$AB")" "200|200|t|409" "set for rent while owned: once sold back it is for rent only, and cannot be bought again"
+ok "$(ed edit "$AE" "{\"op\":\"building.update\",\"id\":$(PSQL "SELECT id FROM properties WHERE region_id = $R AND category = 'warehouse' AND owner_player_id IS NULL ORDER BY id LIMIT 1"),\"market\":\"rent\"}")|$(jq -r .error /tmp/city_body.$$ | cut -c1-24)" "409|only homes can be rented" "only homes can be for rent (a warehouse has no flats)"
+# many at once, in a drawn outline
+BOX=$(PSQL "SELECT ST_XMin(c) - 0.0012 || ',' || ST_YMin(c) - 0.0012 || ',' || ST_XMax(c) + 0.0012 || ',' || ST_YMax(c) + 0.0012 FROM (SELECT centroid c FROM properties WHERE id = $MH2) x")
+IFS=, read -r BW BS BE BN <<< "$BOX"
+INBOX="SELECT count(*) FROM properties p WHERE region_id = $R AND ST_Intersects(centroid, ST_MakeEnvelope($BW, $BS, $BE, $BN, 4326))"
+NIN=$(PSQL "$INBOX"); NH=$(PSQL "$INBOX AND rent_tier(p) IS NOT NULL AND NOT (p.for_sale AND p.rent_only)")
+SNAP=$(PSQL "SELECT md5(string_agg(id || property_market(p), ',' ORDER BY id)) FROM properties p WHERE region_id = $R AND ST_Intersects(centroid, ST_MakeEnvelope($BW, $BS, $BE, $BN, 4326))")
+ok "$(ed edit "$AE" "{\"op\":\"market.bulk\",\"market\":\"rent\",\"rings\":[[$BW,$BS,$BE,$BS,$BE,$BN,$BW,$BN]]}")|$(jq -r '.changed' /tmp/city_body.$$)" "200|$NH" "a drawn outline: every home in it set for rent at once ($NIN buildings, $NH changed)"
+ok "$(jq -r .skipped /tmp/city_body.$$)|$(PSQL "$INBOX AND property_market(p) = 'rent'")" "$(PSQL "$INBOX AND rent_tier(p) IS NULL")|$(PSQL "$INBOX AND rent_tier(p) IS NOT NULL")" "the ones that are not homes are skipped and stay as they were"
+ok "$(ed undo "$AE" '{}')|$(PSQL "SELECT md5(string_agg(id || property_market(p), ',' ORDER BY id)) FROM properties p WHERE region_id = $R AND ST_Intersects(centroid, ST_MakeEnvelope($BW, $BS, $BE, $BN, 4326))")" "200|$SNAP" "one undo puts all of them back"
+ok "$(ed edit "$AE" "{\"op\":\"market.bulk\",\"market\":\"none\",\"ids\":[$MH3,$MH2]}")|$(jq -r .changed /tmp/city_body.$$)|$(PSQL "SELECT owner_player_id FROM properties WHERE id = $MH3")" "200|1|$PC2" "by a list of ids (one already not available); the owned one keeps its owner"
+PSQL "UPDATE settings SET value = '2' WHERE key = 'market.bulk_max'" >/dev/null
+ok "$(ed edit "$AE" "{\"op\":\"market.bulk\",\"market\":\"sale\",\"rings\":[[$BW,$BS,$BE,$BS,$BE,$BN,$BW,$BN]]}")" "400" "at most market.bulk_max at once"
+PSQL "UPDATE settings SET value = '500' WHERE key = 'market.bulk_max'" >/dev/null
+# land for sale: a clear spot in the park (no road, building or water within 40 m)
+SPOT=$(PSQL "SELECT round(ST_X(q)::numeric, 6) || ',' || round(ST_Y(q)::numeric, 6) FROM (SELECT geom FROM areas WHERE region_id = $R AND kind = 'park' ORDER BY area_m2 DESC LIMIT 1) a,
+        LATERAL (SELECT ST_SetSRID(ST_MakePoint(ST_XMin(a.geom) + (ST_XMax(a.geom) - ST_XMin(a.geom)) * i / 40.0, ST_YMin(a.geom) + (ST_YMax(a.geom) - ST_YMin(a.geom)) * j / 40.0), 4326) q
+                 FROM generate_series(1, 39) i, generate_series(1, 39) j) g
+        WHERE ST_Covers(a.geom, ST_Buffer(q::geography, 45)::geometry)
+          AND NOT EXISTS (SELECT 1 FROM roads r WHERE r.region_id = $R AND ST_DWithin(r.geom, q, 0.0005))
+          AND NOT EXISTS (SELECT 1 FROM properties p WHERE p.region_id = $R AND ST_DWithin(p.footprint, q, 0.0005))
+          AND NOT EXISTS (SELECT 1 FROM areas w WHERE w.region_id = $R AND w.kind = 'water' AND ST_DWithin(w.geom, q, 0.0005))
+        ORDER BY random() LIMIT 1"); need SPOT "$SPOT"
+LX=${SPOT%,*}; LY=${SPOT#*,}
+LX2=$(echo "$LX + 0.0003" | bc -l); LY2=$(echo "$LY + 0.0003" | bc -l)
+PLOT="[$LX,$LY,$LX2,$LY,$LX2,$LY2,$LX,$LY2]"
+ok "$(ed edit "$AE" "{\"op\":\"land.add\",\"ring\":$PLOT,\"market\":\"rent\"}")|$(jq -r .error /tmp/city_body.$$)" "409|land cannot be rented: a plot is for sale or not available" "a plot cannot be for rent"
+ok "$(ed edit "$AE" "{\"op\":\"land.add\",\"ring\":$PLOT}")|$(jq -r .market /tmp/city_body.$$)" "200|sale" "a land plot is put down in the park, for sale"
+LAND=$(jq -r '.changes[0].id' /tmp/city_body.$$); need LAND "$LAND"
+ok "$(PSQL "SELECT category || '|' || levels || '|' || (region_id = $R) || '|' || (round(area_m2) BETWEEN 800 AND 1200) FROM properties WHERE id = $LAND")" "land|1|true|true" "it is a property of kind land, about 30 x 30 m"
+ok "$(ed edit "$AE" "{\"op\":\"land.add\",\"ring\":$PLOT}")|$(jq -r .error /tmp/city_body.$$)" "409|that is on top of another building" "not on top of another plot or building"
+RX=$(PSQL "SELECT round(ST_X(ST_LineInterpolatePoint(geom, 0.5))::numeric, 6) || ',' || round(ST_Y(ST_LineInterpolatePoint(geom, 0.5))::numeric, 6) FROM roads WHERE region_id = $R AND kind = 'pedestrian' AND ST_Length(geom::geography) > 60 ORDER BY id LIMIT 1")
+QX=${RX%,*}; QY=${RX#*,}
+ok "$(ed edit "$AE" "{\"op\":\"land.add\",\"ring\":[$(echo "$QX - 0.0001" | bc -l),$(echo "$QY - 0.0001" | bc -l),$(echo "$QX + 0.0001" | bc -l),$(echo "$QY - 0.0001" | bc -l),$(echo "$QX + 0.0001" | bc -l),$(echo "$QY + 0.0001" | bc -l),$(echo "$QX - 0.0001" | bc -l),$(echo "$QY + 0.0001" | bc -l)]}")|$(jq -r .error /tmp/city_body.$$)" "409|that is on a road" "not on a road (a footpath either)"
+ok "$(ed edit "$AE" '{"op":"land.add","ring":[-79.0,31.0,-79.0004,31.0,-79.0004,31.0004]}')|$(jq -r .error /tmp/city_body.$$)" "400|that goes outside the city" "not outside the city"
+ok "$(ed edit "$AE" "{\"op\":\"land.add\",\"ring\":[$LX,$LY,$(echo "$LX + 0.000002" | bc -l),$LY,$LX,$(echo "$LY + 0.000002" | bc -l)]}")|$(jq -r .error /tmp/city_body.$$ | cut -c1-9)" "400|too small" "the editor's size limits apply"
+ok "$(ed edit "$AE" "{\"op\":\"building.update\",\"id\":$LAND,\"category\":\"house\"}")" "409" "a plot does not turn into a building (nor back)"
+LP=$(PSQL "SELECT property_value(p) FROM properties p WHERE id = $LAND")
+ok "$(curl -s $B/api/places/city/market/$LAND | jq -r '[.market, (.land|tostring), (.price|tostring)] | join("|")')|$(PSQL "SELECT abs($LP - round(area_m2 * setting_num('land.price_per_m2', 150) * (SELECT price_factor FROM regions WHERE id = $R) * property_demand(p) * setting_num('economy.price_scale', 1))) <= 1 FROM properties p WHERE id = $LAND")" "sale|true|$LP|t" "the card: land for sale, priced by its area (land.price_per_m2)"
+ok "$(PSQL "SELECT count(*) FROM jsonb_array_elements((SELECT map_buildings_shared(ARRAY[$LX, $LY, $LX2, $LY2], 17))->'buildings') b WHERE (b->>'id')::bigint = $LAND AND b->>'c' = 'land' AND NOT b ? 's'")" "1" "map tiles draw it as land (category land), for sale"
+ok "$(code /api/properties/$LAND/buy "$AB")|$(jq -r '.property.owner.id' /tmp/city_body.$$)|$(jq -r .amount /tmp/city_body.$$)" "200|$PB|$LP" "a player buys the plot like a property, at its price"
+ok "$(curl -s $B/api/my/properties -H "$AB" | jq -r "[.[] | select(.id == $LAND) | .category] | join(\",\")")" "land" "and owns it: it is in their properties"
+ok "$(code /api/properties/$LAND/upgrade "$AB")|$(jq -r .error /tmp/city_body.$$ | cut -c1-41)" "409|an empty plot has nothing to upgrade: ope" "an empty plot has nothing to upgrade"
+ok "$(PSQL "SELECT (property_bill_lines(p)->>'utilities')::numeric = 0 AND (property_bill_lines(p)->>'tax')::numeric > 0 FROM properties p WHERE id = $LAND")" "t" "it pays tax but no utilities"
+PSQL "INSERT INTO player_empire (player_id) VALUES ($PB) ON CONFLICT DO NOTHING; UPDATE players SET bank = bank + 1000000 WHERE id = $PB" >/dev/null
+ok "$(PSQL "SELECT emp_business_action($PB, 'open', '{\"type\":\"auto_salvage\",\"property\":$LAND}')->'business'->>'type'" 2>&1)" "auto_salvage" "something can be built on it: an auto salvage yard (a business on vacant land) opens on the plot"
+ok "$(ed edit "$AE" "{\"op\":\"land.add\",\"ring\":[$LX2,$LY,$(echo "$LX2 + 0.0002" | bc -l),$LY,$(echo "$LX2 + 0.0002" | bc -l),$LY2,$LX2,$LY2],\"market\":\"none\",\"price\":99999}")|$(PSQL "SELECT property_market(p) || '|' || price_override FROM properties p WHERE id = $(jq -r '.changes[0].id' /tmp/city_body.$$)")" "200|none|99999" "a plot not available, with a price for later"
+ok "$(ed undo "$AE" '{}')|$(ed undo "$AE" '{}')|$(PSQL "SELECT owner_player_id FROM properties WHERE id = $LAND")" "200|409|$PB" "undo takes the second plot away; the bought one cannot be undone away"
+ok "$(( $(PSQL "SELECT count(*) FROM city_edits WHERE player_id = $PE AND op IN ('market.bulk', 'building.add', 'building.update') AND (summary LIKE '%for rent%' OR summary LIKE '%land%' OR summary LIKE '%not available%')") >= 4 ))" "1" "every market change is in the editor's history"
+ok "$(PSQL "SELECT count(*) FROM admin_audit WHERE admin_id = $PE AND action = 'map.market.bulk'")" "2" "bulk changes are in the admin audit"
 PSQL "UPDATE settings SET value = '60' WHERE key = 'city.edits_per_minute'" >/dev/null
 
 # ---- and back

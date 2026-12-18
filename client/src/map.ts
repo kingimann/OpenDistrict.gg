@@ -25,7 +25,7 @@ export interface MapPlace {
   x: number;
   y: number;
 }
-import type { MapAreas, MapBlock, MapBuildings, MapRoads, MapTiles } from "./generated/messages.js";
+import type { BuildingShape, MapAreas, MapBlock, MapBuildings, MapRoads, MapTiles } from "./generated/messages.js";
 
 const MIN_ZOOM = 2;
 // Below this zoom the world outline (Natural Earth, public domain) is drawn instead of streamed map data.
@@ -45,8 +45,11 @@ interface Building extends Bounds {
   l: number;
   k: number;          // condition 0-100 (bills, migration 021)
   x: string | null;   // "off": utilities cut off, "lien": tax lien
+  s: string | null;   // a free building's market (server migration 110): "r" for rent only, "n" not available; null: for sale
   rings: Float64Array[];
 }
+// (the tile's "s" is newer than the generated message types)
+const marketOf = (b: BuildingShape): string | null => (b as BuildingShape & { s?: string }).s ?? null;
 interface Road extends Bounds {
   k: string;
   n: string | null;
@@ -852,7 +855,7 @@ export class GameMap {
       const m = data as MapBuildings;
       t.buildings = m.buildings.map((b) => {
         const rings = b.rings.map((r) => read(r, m.extent ?? 0));
-        return { id: b.id, c: b.c, o: b.o, n: null, v: b.v, l: b.l, k: b.k ?? 100, x: b.x ?? null, rings, ...boundsOf(rings) };
+        return { id: b.id, c: b.c, o: b.o, n: null, v: b.v, l: b.l, k: b.k ?? 100, x: b.x ?? null, s: marketOf(b), rings, ...boundsOf(rings) };
       });
     } else if (t.layer === "roads") {
       const m = data as MapRoads;
@@ -905,7 +908,7 @@ export class GameMap {
         const m = await getPublic<MapBuildings>(url);
         t.buildings = m.buildings.map((b) => {
           const rings = b.rings.map((r) => read(r, m.extent ?? 0));
-          return { id: b.id, c: b.c, o: b.o, n: b.n, v: b.v, l: b.l, k: b.k ?? 100, x: b.x ?? null, rings, ...boundsOf(rings) };
+          return { id: b.id, c: b.c, o: b.o, n: b.n, v: b.v, l: b.l, k: b.k ?? 100, x: b.x ?? null, s: marketOf(b), rings, ...boundsOf(rings) };
         });
       } else if (layer === "roads") {
         const m = await getPublic<MapRoads>(url);
@@ -1279,34 +1282,44 @@ export class GameMap {
         if (!over(b)) continue;
         const owner = this.ownerOf(b);
         const mine = owner !== null && owner === this.me && this.me !== 0;
+        // what is on the market (server migration 110): a free building for rent only is blue, one that is not
+        // available darker than the rest; a land plot is an empty lot, flat, sandy, with a dashed edge
+        const land = b.c === "land", rent = owner === null && b.s === "r", none = owner === null && b.s === "n";
         ctx.beginPath();
         this.ringPath(b.rings, ctx, s, ox, oy);
         // Keep the playable footprint and roof exactly registered. A short southeast extrusion
-        // goes underneath the roof and stays inside the raster cache's 24px drawing margin.
-        const rise = rz < 16 ? 0 : Math.min(4.5, (rz - 15) * 0.88, (b.maxX - b.minX) * s * 0.12, (b.maxY - b.minY) * s * 0.12);
+        // goes underneath the roof and stays inside the raster cache's 24px drawing margin. (Nothing stands on a plot.)
+        const rise = land || rz < 16 ? 0 : Math.min(4.5, (rz - 15) * 0.88, (b.maxX - b.minX) * s * 0.12, (b.maxY - b.minY) * s * 0.12);
         if (rise > 0.5) {
           ctx.beginPath(); this.ringPath(b.rings, ctx, s, ox + rise * 1.32, oy + rise * 1.57);
           ctx.fillStyle = "#050b168c"; ctx.fill("evenodd");
           ctx.beginPath(); this.ringPath(b.rings, ctx, s, ox + rise * 0.45, oy + rise);
-          ctx.fillStyle = mine ? "#76592a" : owner !== null ? "#4a1c1f" : "#15181d"; ctx.fill("evenodd");
+          ctx.fillStyle = mine ? "#76592a" : owner !== null ? "#4a1c1f" : rent ? "#14233a" : "#15181d"; ctx.fill("evenodd");
           ctx.beginPath(); this.ringPath(b.rings, ctx, s, ox, oy);
         }
-        const buyable = owner === null && this.me !== 0 && b.v <= this.cash && b.l <= this.level;
-        ctx.fillStyle = mine ? "#d4a843" : owner !== null ? "#7a2a26" : buyable ? "#24443a" : "#2a2e35";
+        const buyable = owner === null && !rent && !none && this.me !== 0 && b.v <= this.cash && b.l <= this.level;
+        ctx.fillStyle = land ? (mine ? "#8a6d2e" : owner !== null ? "#5a2624" : none ? "#25272b" : "#4a4128")
+          : mine ? "#d4a843" : owner !== null ? "#7a2a26" : rent ? "#26406a" : none ? "#1c1f24" : buyable ? "#24443a" : "#2a2e35";
         ctx.fill("evenodd");
         if (rise > 1.6) {
           const roof = ctx.createLinearGradient(b.minX * s + ox, b.minY * s + oy, b.maxX * s + ox, b.maxY * s + oy);
           roof.addColorStop(0, "#fff2cc17"); roof.addColorStop(1, "#09193326"); ctx.fillStyle = roof; ctx.fill("evenodd");
         }
         // run down (condition below 35): grimier; cut off or under a lien: a mark at its centre
-        if (b.k < 35) {
+        if (b.k < 35 && !land) {
           ctx.fillStyle = "rgba(20, 16, 10, 0.45)";
           ctx.fill("evenodd");
         }
         if (b.x && rz >= 16) marks.push(b);
-        if (rz >= 16) {
-          ctx.strokeStyle = mine ? "#f0cf7d" : owner !== null ? "#c9463d" : buyable ? "#478b6a" : "#363b43";
-          ctx.lineWidth = 0.8;
+        if (land && rz >= 14) {
+          ctx.setLineDash([5, 4]);
+          ctx.strokeStyle = mine ? "#f0cf7d" : owner !== null ? "#c9463d" : none ? "#4a4f57" : "#e0c070";
+          ctx.lineWidth = rz >= 16 ? 1.6 : 1;
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else if (rz >= 16) {
+          ctx.strokeStyle = mine ? "#f0cf7d" : owner !== null ? "#c9463d" : rent ? "#6c9be0" : none ? "#2b2f36" : buyable ? "#478b6a" : "#363b43";
+          ctx.lineWidth = rent ? 1.2 : 0.8;
           ctx.stroke();
         }
       }

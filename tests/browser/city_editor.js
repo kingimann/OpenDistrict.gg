@@ -5,7 +5,11 @@ const { chromium } = require('playwright');
 //   selects the house and removes it, then undoes that (the house is back), and redoes and undoes again;
 // * a second player's open map shows the new road without reloading (the "map.tile" event);
 // * a building a player owns cannot be removed (the panel says why; the API answers 409);
-// * on an iPhone the bar and panel fit and a tap puts a building down.
+// * on an iPhone the bar and panel fit and a tap puts a building down;
+// * the market (migration 110): a house set For rent only and another Not available from their panels, two set at once
+//   with the Market tool (undo, redo), a land plot from the Land tool with its own price; the same on an iPhone; a
+//   player's map draws the three looks (blue, darker, an empty sandy lot), the key lists them, and the property card
+//   says "For rent $Y/h" (no Buy), "Not available", "Land for sale $50,000" (Buy).
 // Needs the server at BASE on a database with the city live (city_go_live) and psql access (PSQL). Screenshots to argv[2].
 const path = require('node:path'), fs = require('node:fs'), { execFileSync } = require('node:child_process');
 const BASE = process.env.BASE || 'http://127.0.0.1:18901/';
@@ -176,7 +180,7 @@ const features = async (tok, box) => (await api('POST', '/api/places/city/featur
     await m.tap('#city-edit-open');
     await m.tap('#city-edit-bar [data-tool="building"]');
     await m.tap('#city-edit-panel [data-preset="1"]');
-    const t = await scr(m, lon + 0.0006, lat - 0.0005);
+    const t = await scr(m, lon + 0.0006, lat - 0.0003);   // (above the panel, which is a row taller with the market)
     await m.touchscreen.tap(t[0], t[1]);
     const s3 = await until(async () => /added retail/.test(await status(m)) && status(m), 8000);
     ok(s3, `on the phone a tap puts a shop down ("${s3 || await status(m)}")`);
@@ -186,6 +190,148 @@ const features = async (tok, box) => (await api('POST', '/api/places/city/featur
     await m.screenshot({ path: SH + 'editor-phone.png' });
     await M.ctx.close();
     await P2.ctx.close();
+
+    // ---- what is on the market (server migration 110): a building's status in its panel, many at once with the Market
+    // tool, a land plot from the Land tool; the map's three looks and the key; the property card
+    console.log('market, desktop');
+    // a row of free houses a flat can be rented in, and a clear spot for a plot near them (no road, building or water within 35 m)
+    const near = psql(`WITH h AS (SELECT p.id, p.centroid FROM properties p WHERE p.region_id = city_region() AND p.category = 'house' AND rent_tier(p) IS NOT NULL
+                         AND city_property_held(p.id) IS NULL AND p.for_sale AND NOT p.rent_only AND p.price_override IS NULL),
+        s AS (SELECT h.id, q FROM h, LATERAL (SELECT ST_SetSRID(ST_MakePoint(ST_X(h.centroid) + i * 0.00025, ST_Y(h.centroid) + j * 0.00025), 4326) q
+                                             FROM generate_series(-8, 8) i, generate_series(-8, 8) j) g
+              WHERE h.id % 37 = 0 AND ST_Intersects(q, city_bounds())
+                AND NOT EXISTS (SELECT 1 FROM roads r WHERE r.region_id = city_region() AND ST_DWithin(r.geom, q, 0.00045))
+                AND NOT EXISTS (SELECT 1 FROM properties o WHERE o.region_id = city_region() AND ST_DWithin(o.footprint, q, 0.00045))
+                AND NOT EXISTS (SELECT 1 FROM areas w WHERE w.region_id = city_region() AND w.kind = 'water' AND ST_DWithin(w.geom, q, 0.00045))
+              LIMIT 1)
+      SELECT s.id || ',' || ST_X(s.q) || ',' || ST_Y(s.q) FROM s`).split(',');
+    const h1 = Number(near[0]), spot = [Number(near[1]), Number(near[2])];
+    ok(h1 > 0 && spot[0] < 0, `a free house (P-${h1}) with a clear spot for a plot near it`);
+    const others = psql(`SELECT string_agg(id::text, ',') FROM (SELECT p.id FROM properties p, properties a WHERE a.id = ${h1} AND p.region_id = city_region()
+        AND p.id <> a.id AND p.category = 'house' AND rent_tier(p) IS NOT NULL AND city_property_held(p.id) IS NULL AND p.for_sale AND NOT p.rent_only
+        ORDER BY p.centroid <-> a.centroid LIMIT 3) x`).split(',').map(Number);
+    const [h2, h3, h4] = others;
+    const centre = (id) => psql(`SELECT ST_X(ST_PointOnSurface(footprint)) || ',' || ST_Y(ST_PointOnSurface(footprint)) FROM properties WHERE id = ${id}`).split(',').map(Number);
+    const c1 = centre(h1), c2 = centre(h2), c3 = centre(h3), c4 = centre(h4);
+    const mkt = (id) => psql(`SELECT property_market(p) FROM properties p WHERE id = ${id}`);
+    const Q = await page(b, owner, false), q = Q.p;
+    await until(() => q.evaluate(() => document.getElementById('city-edit-open')?.hidden === false), 10000);
+    const mid = [(c1[0] + spot[0]) / 2, (c1[1] + spot[1]) / 2];
+    await fly(q, mid[0], mid[1], 17.6);
+    await sleep(2500);
+    await q.click('#city-edit-open');
+    await until(() => q.evaluate(() => !/Loading|Zoom in/.test(document.querySelector('#city-edit-panel')?.textContent ?? 'Loading')), 10000);
+    // one building: its panel
+    const at1 = await scr(q, c1[0], c1[1]);
+    await q.mouse.click(at1[0], at1[1]);
+    ok(await until(() => q.evaluate(() => !!document.querySelector('#ce-sel-market')), 5000), 'a selected building\'s panel has its market');
+    ok(await until(() => q.evaluate(() => /For sale \$/.test(document.querySelector('#city-edit-panel .ce-market')?.textContent ?? '')), 5000), '... and says what players see: For sale $X');
+    await q.selectOption('#ce-sel-market', 'rent');
+    await q.click('#city-edit-panel [data-do="save"]');
+    ok(await until(async () => /for rent only/.test(await status(q)) && mkt(h1) === 'rent', 6000), `For rent only, saved ("${await status(q)}")`);
+    ok(await until(() => q.evaluate(() => /For rent \$\d+\/hour/.test(document.querySelector('#city-edit-panel .ce-market')?.textContent ?? '')), 5000), 'the panel now says For rent $Y/hour');
+    await q.screenshot({ path: SH + 'market-panel-desktop.png' });
+    const at2 = await scr(q, c2[0], c2[1]);
+    await q.mouse.click(at2[0], at2[1]);
+    await until(() => q.evaluate((id) => new RegExp('P-' + id).test(document.querySelector('#city-edit-panel h4')?.textContent ?? ''), h2), 5000);
+    await q.selectOption('#ce-sel-market', 'none');
+    await q.click('#city-edit-panel [data-do="save"]');
+    ok(await until(async () => /not available/.test(await status(q)) && mkt(h2) === 'none', 6000), 'another set Not available');
+    // many at once: pick two, set them for rent, undo
+    await q.click('#city-edit-bar [data-tool="market"]');
+    for (const c of [c3, c4]) { const a = await scr(q, c[0], c[1]); await q.mouse.click(a[0], a[1]); await sleep(150); }
+    ok(await q.evaluate(() => document.querySelector('#city-edit-panel .ce-count')?.textContent) === '2', 'the Market tool: two buildings picked');
+    await q.selectOption('#ce-bulk', 'rent');
+    await q.screenshot({ path: SH + 'market-bulk-desktop.png' });
+    await q.click('#city-edit-panel [data-do="bulk"]');
+    ok(await until(async () => /set 2 buildings for rent only/.test(await status(q)) && mkt(h3) === 'rent' && mkt(h4) === 'rent', 6000), `both set at once ("${await status(q)}")`);
+    await q.click('#city-edit-bar [data-act="undo"]');
+    ok(await until(async () => mkt(h3) === 'sale' && mkt(h4) === 'sale', 6000), 'one Undo puts both back');
+    await q.click('#city-edit-bar [data-act="redo"]');
+    ok(await until(async () => mkt(h3) === 'rent' && mkt(h4) === 'rent', 6000), 'Redo sets them again');
+    await q.click('#city-edit-bar [data-act="undo"]');
+    await until(async () => mkt(h3) === 'sale', 6000);
+    // a land plot from a preset
+    await q.click('#city-edit-bar [data-tool="land"]');
+    await q.click('#city-edit-panel [data-plot="0"]');
+    const sp = await scr(q, spot[0], spot[1]);
+    await q.mouse.move(sp[0], sp[1]); await sleep(150);
+    await q.screenshot({ path: SH + 'market-land-tool-desktop.png' });
+    await q.mouse.click(sp[0], sp[1]);
+    const sl = await until(async () => /added land/.test(await status(q)) && status(q), 8000);
+    ok(sl, `the Land tool puts a 20 x 30 m plot down ("${sl || await status(q)}")`);
+    const plot = Number(/P-(\d+)/.exec(sl || '')?.[1]);
+    ok(plot > 0 && psql(`SELECT category || '|' || property_market(p) || '|' || (round(area_m2) BETWEEN 500 AND 700) FROM properties p WHERE id = ${plot}`) === 'land|sale|true', 'it is land, for sale, about 600 m²');
+    // its own price, from its panel
+    await q.click('#city-edit-bar [data-tool="select"]');
+    await sleep(600);
+    await q.mouse.click(sp[0], sp[1]);
+    ok(await until(() => q.evaluate(() => /Land plot P-/.test(document.querySelector('#city-edit-panel h4')?.textContent ?? '')), 5000), 'tapping the plot shows the Land plot panel');
+    ok(await q.evaluate(() => ![...document.querySelectorAll('#ce-sel-market option')].some((o) => o.value === 'rent')), '... where a plot cannot be for rent');
+    await q.fill('#ce-sel-price', '50000');
+    await q.click('#city-edit-panel [data-do="save"]');
+    ok(await until(async () => /price \$50,000/.test(await status(q)), 6000), `its own price is saved ("${await status(q)}")`);
+    await q.screenshot({ path: SH + 'market-land-desktop.png' });
+    await Q.ctx.close();
+
+    console.log('market, iPhone');
+    const N = await page(b, owner, true), n = N.p;
+    await until(() => n.evaluate(() => document.getElementById('city-edit-open')?.hidden === false), 10000);
+    await fly(n, c1[0], c1[1], 17.6);
+    await sleep(2500);
+    await n.tap('#city-edit-open');
+    await n.tap('#city-edit-bar [data-tool="land"]');
+    ok(await n.isVisible('#city-edit-panel [data-plot="1"]'), 'on the phone: the Land tool and its presets');
+    const fitsN = await n.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const bar = r('#city-edit-bar'), pan = r('#city-edit-panel');
+      return bar.bottom <= innerHeight + 1 && pan.right <= innerWidth + 1 && pan.bottom <= bar.top + 1; });
+    ok(fitsN, '... the bar and the panel fit the screen');
+    await n.screenshot({ path: SH + 'market-land-phone.png' });
+    await n.tap('#city-edit-bar [data-tool="select"]');
+    await sleep(800);
+    const t1 = await scr(n, c1[0], c1[1]);
+    await n.touchscreen.tap(t1[0], t1[1]);
+    ok(await until(() => n.evaluate(() => document.querySelector('#ce-sel-market')?.value === 'rent'), 6000), 'tapping the rent-only house: its panel says For rent only');
+    await n.screenshot({ path: SH + 'market-panel-phone.png' });
+    await N.ctx.close();
+
+    console.log('market, what players see');
+    const viewer = await player(true);
+    const V = await page(b, viewer, false), v = V.p;
+    await fly(v, mid[0], mid[1], 17.6);
+    await sleep(4000);
+    const px = await v.evaluate((pts) => { const cv = document.querySelector('#map'); const d = window.devicePixelRatio || 1; const c = cv.getContext('2d');
+      return pts.map(([lon, lat]) => { const [x, y] = window.openwarMap.screenOf(lon, lat); const s = c.getImageData(Math.round(x * d) - 1, Math.round(y * d) - 1, 3, 3).data;
+        let r = 0, g = 0, bl = 0; for (let i = 0; i < s.length; i += 4) { r += s[i]; g += s[i + 1]; bl += s[i + 2]; } return [r / 9, g / 9, bl / 9].map(Math.round); }); },
+      [c1, c2, [spot[0], spot[1]], c3]);
+    const [pr, pn, pl, ps] = px;
+    if (process.env.DEBUG) console.log('pixels rent, none, land, sale', JSON.stringify(px));
+    ok(pr[2] > pr[0] + 30, `the rent-only house is drawn blue (${pr})`);
+    ok(pl[0] > pl[2] + 15 && pl[0] > 50, `the plot is drawn as an empty sandy lot (${pl})`);
+    ok(pn[0] + pn[1] + pn[2] < ps[0] + ps[1] + ps[2], `the not-available house is darker than one for sale (${pn} vs ${ps})`);
+    await v.screenshot({ path: SH + 'market-map.png' });
+    await v.evaluate(() => document.getElementById('btn-legend').click());   // (its button is hidden since the owner's "only keep locate": the key opens from script here)
+    const key = await until(() => v.evaluate(() => { const l = document.querySelector('#placelegend'); return l && !l.hidden && document.querySelector('#legend').textContent; }), 4000);
+    ok(/For rent/.test(key || '') && /Land for sale/.test(key || '') && /Not available/.test(key || ''), `the map key has For rent, Land for sale, Not available ("${key}")`);
+    await v.screenshot({ path: SH + 'market-legend.png' });
+    await v.evaluate(() => document.getElementById('legend-close')?.click());
+    // the property card
+    const card = async (c) => { const a = await scr(v, c[0], c[1]); await v.mouse.click(a[0], a[1]);
+      return until(() => v.evaluate(() => { const p = document.querySelector('#panel'); const t = document.querySelector('#panel-body .badge') ? document.querySelector('#panel-body .badge').textContent + ' ' + (document.querySelector('#panel-body .price b')?.textContent ?? '') : null;
+        return p && !p.hidden && t && !document.querySelector('#panel-body .skel') ? t : null; }), 6000); };
+    const b1 = await card(c1);
+    ok(/For rent \$\d+\/h/.test(b1 || '') && !(await v.evaluate(() => !!document.querySelector('#panel-body [data-act="buy"]'))), `the rent-only house's card: "${b1}", no Buy button`);
+    await v.screenshot({ path: SH + 'market-card-rent.png' });
+    const b2 = await card(c2);
+    ok(/Not available/.test(b2 || ''), `the not-available one: "${b2}"`);
+    const b3 = await card([spot[0], spot[1]]);
+    ok(/Land for sale \$50,000/.test(b3 || '') && await v.evaluate(() => !!document.querySelector('#panel-body [data-act="buy"]')), `the plot: "${b3}", with a Buy button`);
+    await v.screenshot({ path: SH + 'market-card-land.png' });
+    await V.ctx.close();
+    const M2 = await page(b, viewer, true), m2 = M2.p;
+    await fly(m2, mid[0], mid[1], 17.4);
+    await sleep(3500);
+    await m2.screenshot({ path: SH + 'market-map-phone.png' });
+    await M2.ctx.close();
   } catch (e) { fail++; console.log('  FAIL ', e.message); }
   await b.close();
   ok(errors.length === 0, `no page errors ${errors.length ? JSON.stringify(errors.slice(0, 3)) : ''}`);

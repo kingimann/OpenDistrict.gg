@@ -76,6 +76,7 @@ It refuses to load over a city that players already have things in.
   buildings, none on a road; size and kinds.
 * `tests/city_test.sh`: load, PostGIS checks, re-homing keeps owners, value and upgrades, buy and sell on generated
   lots, the switch, start in the city, undo, live again.
+* `tests/browser/city_editor.js`: the editor, and the market (status, bulk, land; the map's looks, the key, the card).
 * `tests/browser/city.js`: a guest starts in the city on desktop and an iPhone; no map piece wanted, no loader call, no
   hint, streets drawn at once; search; screenshots.
 
@@ -109,3 +110,43 @@ It refuses to load over a city that players already have things in.
   Warehouse, or Draw; R turns), Area (4), Place (5), District (6); Enter finishes, Esc cancels, Backspace removes the
   last point, Delete removes the selection, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y; drag empty map, the middle or right button
   or Space to pan; wheel or two fingers zoom. On a phone the bar is at the bottom and the panel above it.
+
+## What is on the market (migration 110)
+
+Owner, 2026-12-18: "for map editor put properties for sale or just for rent, land for sale".
+
+* **Status per building:** for sale (as before), for rent only (`properties.rent_only`: flats can be rented in it, the
+  rental system of migration 018, but it cannot be bought), or not available (`for_sale = false`: neither). Set in the
+  editor's building panel (Select a building: Market, Price) and for many at once with the Market tool (8: tap
+  buildings or draw an outline; `market.bulk`, at most `market.bulk_max`). Only homes (houses and apartment buildings
+  up to 4 floors) can be for rent; a bulk change skips the rest. On a building a player owns the status is stored and
+  applies once it is free again: it never takes the building from them.
+* **Enforced on the server:** migration 106's trigger on a change of owner refuses a rent-only building ("this building
+  is for rent only: it cannot be bought, but you can rent a flat in it") and a not-available one ("this building is
+  not for sale"), whichever server or panel buys; a bank auction already running still settles. `rent_home` refuses
+  a building that is not available; the offer card (`place_offer`) offers no flat there.
+* **A price of its own** (`properties.price_override`): the price of a free building instead of the usual rules, kept
+  between `market.price_min_share` (0.75, never below `economy.sell_back_ratio`) and `market.price_max_share` (10) of
+  the usual price, so it cannot be bought cheap and sold back at a profit. Once owned, the usual rules value it.
+* **Land for sale:** the Land tool (7) puts a plot down (20×30, 30×40, 50×50, 80×60 m, or tapped corners; `land.add`):
+  category `land`, the building size limits, inside the city, not on a building, a road (footpaths too) or water.
+  Priced by area: `land.price_per_m2` (150) × the city's price factor × the neighbourhood × `economy.price_scale`.
+  For sale or not available, never for rent. Owning one: it is a property (the owner's list, net worth, a little
+  influence, taxes; no utilities), it cannot be upgraded, and the empire's businesses for vacant land (auto salvage
+  yard, chop shop, backroom still) open on it. There is no building-on-land system beyond that.
+* **The map:** building tiles carry `s` ('r' rent only, 'n' not available) for free buildings; rent-only buildings are
+  blue, not-available ones darker, plots an empty sandy lot with a dashed edge; the map key lists them.
+  `GET /api/places/city/market/<id>` gives the property card a building's status, price and rent.
+* **History:** every change (status, price, plot, bulk) is one entry of the editor's history and the admin audit, and
+  undone and redone like the rest. `city_edit` of 107 is kept as `city_edit_107`; 110's `city_edit` handles the new
+  fields and ops and patches the change's "after" image.
+
+## The property card
+
+Tapping a building opens a compact card (`client/src/app.ts` `propertyHtml`): the footprint drawn in its kind's
+colour with its floors, the name, a status chip (For sale, For rent, Not available, Land for sale, Yours, Owned by...),
+the price or rent and the net per hour, one main button that says what can be done ("Buy · $X", "Rent · $Y/h", "Reach
+level 4 to buy", "Create an account to buy") with the reason under it, small buttons side by side (View inside, Walk,
+Inspect; an owner's Upgrade, Name it, Sell), then three tabs: Overview (what is here for you, a look up close), Money
+(earnings, payback, bills) and Building. The last tab is remembered (`localStorage ow.prop.tab`). The OpenStreetMap
+line shows only on the real-world map. Tests: `tests/browser/property_card.js`.
