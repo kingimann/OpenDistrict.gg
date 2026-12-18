@@ -1,3 +1,6 @@
+import { ItemFlight } from "./itemFlight.js";
+import { HandActions, requestThrow, type ThrowRequest } from "./handActions.js";
+import { drawHands, warmHands, handReady, type HandPose } from "./handSheets.js";
 import { proneMuzzle } from "./proneArms.js";
 import { Blend } from "../blend.js";
 import { flashOffset } from "./muzzle.js";
@@ -5,7 +8,7 @@ import { cast, pool, actorShadow, hazard, panes, packingCrate } from "./sceneDep
 import { PLATE, PLATE_W, PLATE_D, PLATE_SPOTS, plateColliders, plateProject, preloadPlate, plateReady, drawPlate, occluded, type PlateView } from "./warehousePlate.js";
 import { rig, detach, type Injury } from "./zedRig.js";
 import { showLevelUp, type Unlock } from "../levelup.js";
-import { Gait, drawLayers, layers, pointer, selectLayers } from "./layers.js";
+import { Gait, VisualGait, drawLayers, layers, pointer, selectLayers } from "./layers.js";
 // Extraction mode (owner, 2026-12-16: "i want to do an extraction, where the user can move with wasd", "improve
 // collisions, layers, and add more detail", "bigger map", "the items user finds from extraction they should have option
 // to keep or sell", "you see the inventory you have in the regular map thats the same inventory i want user to use",
@@ -966,7 +969,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   let ctx = sceneCtx;   // (swapped for a moment while a character is drawn through its blend: blended() below)
   const $ = (id: string): HTMLElement => root.querySelector<HTMLElement>("#" + id)!;
 
-  const gaitState = new Gait();
+  const gaitState = new Gait(), visual = new VisualGait();
   const me = { x: spawn[0], y: spawn[1], row: 4, walking: false, walked: 0, sprinting: false };
   [me.x, me.y] = resolve(me.x, me.y);
   const heads = new Image();
@@ -1118,6 +1121,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     await ensureClips(s, [...layers, "run", "search", "shoved", "batswing", "pipeswing", "bandage", "drink", "walkx", "walkkick1", "walkkick5", "runkick1", "runkick5", "pistolwalk", "pistolrun", ...(hooks.mode === "waves" ? ["pistolhold", "pistolfire", "pistolreload", "pistolbash"] : [])]).catch(() => undefined);
     spr = s;
     dressMe();
+    warmHands(s, heldWeapon());
+    warmHands(s, weapon.id);
+    if (waves) warmHands(s, "pistol");
   }).catch(() => undefined),
     zombieSprites(220).then(async (s) => { zspr = s; zArt = true; await setWear(s, { damage: 45, dirt: 80 }).catch(() => undefined); }).catch(() => spritesFor({ body: 0 }).then((s) => { zspr = s; })).catch(() => undefined), loadCars().catch(() => undefined), loadObjects().catch(() => undefined), loadGround(), startRaid]).then(() => undefined);
   const bag: Item[] = [];
@@ -2059,15 +2065,33 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       zs.push({ id: ++zid, x, y, hp: ZZ.hp, max: ZZ.hp, row: 0, walked: 0, state: "chase", t: 0, cd: 0, dir: [0, 0], kb: { x: 0, y: 0, t: 0 }, hitT: -9, stuckT: 0, lx: x, ly: y });
     }
   }
+  // Test-zone actions let artists check the rig without using inventory or sending game events.
+  let flight: ItemFlight | null = null;
+  const samples = new Map<string, HTMLImageElement>();
+  if (sandbox) for(const key of ["soda","water"]) {
+    const image = new Image();
+    image.src = new URL("art/stock3d/icons/"+key+".webp",document.baseURI).href;
+    samples.set(key,image);
+  }
+  function tryFlight(kind:"overthrow"|"toss"):void {
+    const item=samples.get(kind==="overthrow"?"soda":"water");
+    if (!item?.naturalWidth) { flash("Loading throw item"); return; }
+    const ok=requestThrow({item, kind, onRelease: r => {
+      const d=kind==="overthrow"?4:2.15;
+      flight=new ItemFlight(r,P,TW,r.playerX+r.aim[0]*d,r.playerY+r.aim[1]*d);
+    }});
+    if (!ok) flash("Stand or crouch with your hands free to act");
+  }
   function drawTest(): void {
     if (!sandbox) return;
     const b = (id: string, label: string, on = false): string => `<button type="button" data-t="${id}" class="${on ? "on" : ""}">${label}</button>`;
-    $("xr-test").innerHTML = `<b data-tfold>Test zone <i>▾</i></b>${b("one", "+1 zombie")}${b("five", "+5 zombies")}${b("wave", "Next wave")}${b("kill", "Kill all")}${b("heal", "Heal")}${b("god", god ? "Can't die: on" : "Can't die: off", god)}${b("wear", "Wear clothes")}${b("new", "New clothes")}${b("cash", "+$10,000")}`;
+    $("xr-test").innerHTML = `<b data-tfold>Test zone <i>▾</i></b>${b("one", "+1 zombie")}${b("five", "+5 zombies")}${b("wave", "Next wave")}${b("kill", "Kill all")}${b("heal", "Heal")}${b("god", god ? "Can't die: on" : "Can't die: off", god)}${b("wear", "Wear clothes")}${b("new", "New clothes")}${b("cash", "+$10,000")}${b("overthrow", "Throw can")}${b("toss", "Toss bottle")}`;
   }
   $("xr-test").addEventListener("click", (e) => {
     if ((e.target as HTMLElement).closest("[data-tfold]")) { $("xr-test").classList.toggle("open"); return; }
     const t = (e.target as HTMLElement).closest<HTMLElement>("[data-t]")?.dataset.t;
     if (!t) return;
+    if (sandbox && (t === "overthrow" || t === "toss")) { tryFlight(t); return; }
     if (guest() && (t === "one" || t === "five" || t === "wave")) { room!.send("cmd", { t }); return; }
     if (t === "one") spawnNear(1);
     else if (t === "five") spawnNear(5);
@@ -2924,6 +2948,14 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (!paused) step(dt);
     else if (!pauseStopsClock() && !waves && !duel && !over) { clock -= dt; if (clock <= 0) { clock = 0; timedOut = true; closeMenu(); finish(false, MAP !== "place" && MAP !== "district"); } }
     fit();
+    // The camera now reflects this tick's motion. Sample release once here,
+    // independent of how often occlusion or the ghost pass redraws the player.
+    if (!paused) {
+      const planted = !!dive || !!ground || !!downedUntil || hp <= 0 || over || now/1000 < rootUntil || kb.t > 0;
+      visual.step(dt, gaitState, me.walking, me.sprinting && crouch < .01, planted);
+      if (flight && !flight.advance(dt)) flight = null;
+      stepHands(dt, now / 1000);
+    }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = "#07090c"; ctx.fillRect(0, 0, W, H);
     // the ground: tarmac slabs, painted lines and bays, cracks, puddles, oil, weeds
@@ -3105,6 +3137,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       ctx.save(); ctx.globalAlpha = 0.38; drawMe(now); ctx.restore();
       ctx.save(); ctx.strokeStyle = "rgba(255,210,122,.7)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(mpx, mpy, TW * 0.26, TW * 0.13, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
     }
+    if (flight) flight.draw(ctx, P, TW);
     // placing something: its outline where it would go, green if it can, red if not
     if (placing) {
       const b = placeBox();
@@ -3710,10 +3743,61 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (open?.st === s) { const [gx, gy] = P(s.x, s.y, h + 0.5); ctx.strokeStyle = "#ffd27a"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(gx, gy, 8, 0, Math.PI * 2); ctx.stroke(); }
   }
   function motion(t: number) {
-    return { gait:gaitState, facing:gunRow(me.row), moving:me.walking, running:me.sprinting, armed:gunOut,
+    const raw = !!ground || !!dive || !!strike;
+    return { gait:raw ? gaitState : visual, facing:gunRow(me.row), moving:raw ? me.walking : visual.moving,
+      running:raw ? me.sprinting : visual.running, armed:gunOut,
       now:t, action:meAct?.clip, frame:meAct ? (t-meAct.t0)*meAct.fps : 0, jab:t-punchT, jabRow:face };
   }
   const meBlend = new Blend();
+  const hands = new HandActions();
+  const heldWeapon = (): string => gunOut ? "pistol" : weapon.id;
+  const handsBusy = (t: number): boolean => !alive || over || hp <= 0 || !!downedUntil || !!ground || !!dive ||
+    !!reviving || !!searching || !!strike || kb.t > 0 || t < rootUntil || t < reloadUntil ||
+    t - punchT < .5 || t - kickT < .75 || t - hurtT < .5 ||
+    !!(meAct && t - meAct.t0 < meAct.frames / meAct.fps);
+  function handsUI(): boolean {
+    return paused || menuOpen || !!placing || !!open || !!srv?.isOpen() || shopOpen() ||
+      !$("xr-zinv").hidden || !$("xr-talk").hidden || !$("xr-over").hidden;
+  }
+  function throwItem(e: CustomEvent<ThrowRequest>): void {
+    if (e.defaultPrevented || !spr || !root.isConnected || !W || !H || handsBusy(performance.now()/1000) || handsUI()) return;
+    const aim = mouseAim();
+    if (hands.request(e.detail, heldWeapon(), aim?.row ?? me.row, aim?.vector ?? facingVec())) {
+      e.preventDefault(); // requestThrow reports acceptance to the caller
+      warmHands(spr, e.detail.kind);
+    }
+  }
+  // Renderer-space contacts are converted back to CSS pixels, before DPR scaling.
+  function renderHand(hand: HandPose, t: number, fit: WardrobeLook | null, px: number, py: number, h: number,
+                      paint: boolean): [number, number, number] | null {
+    const r = fit && wardrobe();
+    if (fit && r?.motions[hand.mode]) {
+      fitFrame.actionSocket = undefined;
+      r.animate(fitFrame, dressed(fit), (hand.row & 7) as WardrobeDirection, hand.mode, hand.phase, true, "auto", {
+        moving: visual.moving, travel: visual.footTravel, gait: visual.cycles, run: visual.speed,
+        stride: visual.legStride, breath: (t / 2.6) % 1,
+        low: crouch, lead: 1, distanceDriven: true, weapon: hand.weapon, item: hand.item, itemSize: 52
+      });
+      const scale = h / 428;
+      if (paint) ctx.drawImage(fitFrame, px - 294 * scale, py - 474 * scale, 588 * scale, 588 * scale);
+      const socket = fitFrame.actionSocket as [number, number, number] | undefined;
+      if (socket) return [px + (socket[0] - 294)*scale, py + (socket[1] - 474)*scale, socket[2]];
+      if (paint) return [px, py, 0];
+    }
+    return spr && drawHands(paint ? ctx : null, spr, { ...motion(t), facing: hand.row },
+      px, py - h + TW*.03, h, crouch, hand);
+  }
+  function stepHands(dt: number, t: number): void {
+    const id = heldWeapon();
+    if (!spr || handsBusy(t)) { hands.reset(id); return; }
+    if (handsUI()) return; // play inventory changes when the overlay is dismissed
+    const actor = spr;
+    const fit = myOutfit();
+    hands.step(dt, id, me.row, visual.moving ? visual.cycles : (t / 2.6) % 1, (hand) => {
+      const [x, y] = P(me.x, me.y), h = TW * .56 * 1.95;
+      return renderHand(hand, t, fit, x, y, h, false) ?? [x, y - h*.56, 0];
+    }, me.x, me.y, (hand) => !!(fit && hasMotion(hand.mode)) || handReady(actor, hand));
+  }
   function drawMe(now: number): void {
     const [px, py] = P(me.x, me.y);
     ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.22, TW * 0.11, 0, 0, Math.PI * 2); ctx.fill();
@@ -3726,6 +3810,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     // drawn through a blend (blend.ts): a change of action or direction fades from the last frame instead of jumping
     let early = false;
     meBlend.draw(ctx, px, py, h, (c) => {
+      // a throw or a weapon swap (handActions.ts) has the hands: drawn first, through the same blend
+      if (hands.pose && !handsBusy(tn2)) {
+        const keep = ctx; ctx = c;
+        try { if (renderHand(hands.pose, tn2, fit, px, py, h, true)) return `hand-${hands.pose.mode}:${hands.pose.row}`; } finally { ctx = keep; }
+      }
       const fk = fit ? drawOutfit(fit, tn2, px, py, h, c) : null;
       if (fk) return fk;   // (the wardrobe owns this pose)
       if (hp > 0 && spr) {
@@ -3763,12 +3852,22 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   }
   // One canvas per local player. Use the actual garment rig at the live gait
   // phase, independently of the shooting, kick, reload or crouch clock.
-  const fitFrame = document.createElement("canvas") as HTMLCanvasElement & { wardrobeMuzzle?: [number,number] | null };
+  const fitFrame = document.createElement("canvas") as HTMLCanvasElement & { wardrobeMuzzle?: [number,number] | null; actionSocket?: [number,number,number] | undefined };
   let fitFlash: [number,number] | null = null;
+  function dressed(look: WardrobeLook) {
+    const wear = spr?.wear;
+    const level = (part: "shirt" | "pants" | "shoes"): number => {
+      const d = wear?.[part];
+      return Math.round(Math.max(d?.damage ?? wear?.damage ?? 0, .72 * (d?.dirt ?? wear?.dirt ?? 0)) * .03);
+    };
+    return wear ? { ...look, shirtWear: level("shirt"), pantsWear: level("pants"), shoeWear: level("shoes") } : look;
+  }
   function drawOutfit(look: WardrobeLook, t: number, px: number, py: number, h: number, out: CanvasRenderingContext2D = ctx): string | null {
     const renderer = wardrobe();
     if (!renderer) return null;
-    const prone = groundPose(), moving = hp > 0 && me.walking, gait = gaitState.cycles;
+    const prone = groundPose(), raw = !!dive || !!prone || !!strike;
+    const moving = hp > 0 && (raw ? me.walking : visual.moving);
+    const gait = raw ? gaitState.cycles : visual.cycles;
     let key = "idle", ph = (t / 2.6) % 1, row = me.row;
     if (hp <= 0) { key = "death"; ph = (t - deadT) / 1.1; }
     else if (prone) { key = (gunOut ? "pistol" : "") + prone.mode; ph = prone.mode === "prone" ? (t / 2.2) % 1 : prone.phase; }
@@ -3788,14 +3887,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     else if (moving) { key = (gunOut ? "pistol" : "") + (me.sprinting ? "run" : "walk"); ph = gait; }
     else if (gunOut) key = "pistolhold";
     if (!renderer.motions[key]) return null;
-    const wear = spr?.wear;
-    const level = (part: "shirt" | "pants" | "shoes"): number => {
-      const d = wear?.[part];
-      return Math.round(Math.max(d?.damage ?? wear?.damage ?? 0, .72 * (d?.dirt ?? wear?.dirt ?? 0)) * .03);
-    };
-    const outfit = wear ? { ...look, shirtWear: level("shirt"), pantsWear: level("pants"), shoeWear: level("shoes") } : look;
+    const outfit = dressed(look);
     renderer.animate(fitFrame, outfit, (row & 7) as WardrobeDirection, key, Math.max(0, Math.min(ph, 1)), true, "auto", {
-      travel: gaitState.travel, moving, gait, run: me.sprinting ? 1 : 0,
+      travel: raw ? gaitState.travel : visual.footTravel, moving, gait, run: raw ? Number(me.sprinting) : visual.speed,
+      ...(!raw ? { stride: visual.legStride, breath: (t / 2.6) % 1 } : {}),
       lead: strike?.lead ?? 1, low: prone?.entry ?? crouch, distanceDriven: true,
       ...(!gunOut ? { weapon:weapon.id } : {}),
       ...(lowGunReady() && meAct?.clip === "pistolfire" ? { fire:Math.max(0,Math.min(1,(t-meAct.t0)*meAct.fps/8)) } : {}),
@@ -4135,6 +4230,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     $("xr-talk").hidden = true;
   });
   drawBag();
+  window.addEventListener("opendistrict:throw", throwItem);
   raf = requestAnimationFrame(frame);
 (root as HTMLElement & { state?: () => unknown }).state = () => ({ crouch, prone: groundPose(), crawl: groundPose()?.mode === "crawl", crawlCycle, holdLanding, sprinting: me.sprinting, gunOut, dive: dive?.t ?? -1, kicking: !!strike, x: me.x, y: me.y, row: me.row, moveRow: gaitState.travel, legs: selectLayers(motion(performance.now() / 1000)).row, upper: selectLayers(motion(performance.now() / 1000)).upper, phase: gaitState.phase, aim: aimVec(), clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, raid: raidId, hp, zombies: zs.map((z) => ({ x: +z.x.toFixed(2), y: +z.y.toFixed(2), hp: z.hp, state: z.state })), searching: !!searching, invOpen: !!srv?.isOpen(), speed: srv?.speed() ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0, act: meAct?.clip ?? null, kickT, shots: tracers.map((t) => +Math.hypot(t.x1 - t.x0, t.y1 - t.y0).toFixed(2)), peers: [...peers.values()].map((p) => ({ name: p.name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, dead: p.dead })), host: !guest(), wave, kills, cash, waveLeft, downed: downedUntil > 0, knockouts, downs, roomName: room?.name ?? null });
   (root as HTMLElement & { hurt?: (n: number) => void }).hurt = (n) => { hurtMe(0, 0, n); };   // (tests)
@@ -4170,6 +4266,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     voices.close();
     room?.close();
     alive = false; cancelAnimationFrame(raf); srv?.close();
+    window.removeEventListener("opendistrict:throw", throwItem);
+    hands.reset(heldWeapon());
     window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); window.removeEventListener("keydown", zoomKeys); window.removeEventListener("blur", blur);
     root.remove();
   }
@@ -4245,7 +4343,7 @@ function injectStyles(): void {
 .xr-zslot b { position: absolute; right: 4px; bottom: 2px; font: 800 10px system-ui; color: #ffd27a; } .xr-zslot.on { border-color: #d4a843; box-shadow: 0 0 0 2px #d4a843 inset; }
 .xr-zslot:disabled { opacity: .4; cursor: default; }
 .xr-zinv { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(94vw, 640px); max-height: 86vh; overflow: auto; z-index: 5; }
-.xr-test { position: absolute; left: 14px; top: 312px; width: 150px; display: grid; gap: 4px; padding: 8px; border-radius: 12px; background: rgba(14,16,21,.9); border: 1px solid rgba(212,168,67,.35); }
+.xr-test { max-height: max(132px,calc(100% - 330px)); overflow-y:auto; box-sizing:border-box; position: absolute; left: 14px; top: 312px; width: 150px; display: grid; gap: 4px; padding: 8px; border-radius: 12px; background: rgba(14,16,21,.9); border: 1px solid rgba(212,168,67,.35); }
 .xr-test b { font: 800 12px system-ui; color: #ffd27a; letter-spacing: .04em; }
 .xr-test button { border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.06); color: #f2ead8; border-radius: 8px; padding: 5px 8px; font: 600 12px system-ui; cursor: pointer; text-align: left; }
 .xr-test button.on { border-color: #5fd08a; color: #9fe0b4; } .xr-test button:hover { border-color: rgba(212,168,67,.6); }

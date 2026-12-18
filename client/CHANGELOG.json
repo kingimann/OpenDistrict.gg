@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.68",
+    "date": "2026-12-18",
+    "title": "A rebuilt casino over three floors",
+    "notes": [
+      "The casino has been rebuilt as three floors joined by an elevator: the red Grand Hall, the blue Sapphire Garden with palms, and the purple Crown Salon with its lounges. Each floor is one seamless room with its own pair of tables, and the old cut-off floor is gone.",
+      "Press L (or walk up to the brass doors) to ride the elevator. Press M for the directory: pick a table and a gold path leads you to it.",
+      "The casino's loading screens now show your own character. The old stand-in figure is gone for good.",
+      "The yellow glow and the diamond marker no longer follow your character on the floor.",
+      "Smoother character motion in extraction and zombie mode: steps ease in and out when you start, stop, turn or change speed. Swapping weapons lowers one before raising the next."
+    ]
+  },
+  {
     "version": "0.67",
     "date": "2026-12-18",
     "title": "Smoother animations everywhere, and your real character in the casino and inventory",

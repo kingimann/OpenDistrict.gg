@@ -17,7 +17,7 @@ import { play } from "./sound.js";
 import { Stage, chipsOf, BET, type Pos } from "./casinoStage.js";
 import { mountRoulette } from "./roulette.js";
 import { mountPrizeWheel } from "./prizewheel.js";
-import { mountFloor, type Floor, type TableDef } from "./casinoFloor.js";
+import { mountFloor, type Floor, type TableDef, type Listing } from "./casinoFloor.js";
 import { spritesFor } from "./interior.js";
 import { pose, sideOfRow, cleanLook, type KianLook, type Sprites } from "./kian.js";
 import { loadWardrobe, outfitOf, drawPerson } from "./npclooks.js";
@@ -281,10 +281,11 @@ async function main(): Promise<void> {
   const occ = new Map<string, { names: string[]; max: number }>();
   async function pollTables(): Promise<void> {
     const [b, r] = await Promise.allSettled([
-      Api.post<{ tables: Array<{ id: number; seats: number; players: string[] }> }>("/api/empire/bjtable", { action: "tables" }),
-      Api.post<{ tables: Array<{ id: number; seats: number; players: string[] }> }>("/api/empire/rltable", { action: "tables" })]);
+      Api.post<{ tables: Listing[] }>("/api/empire/bjtable", { action: "tables" }),
+      Api.post<{ tables: Listing[] }>("/api/empire/rltable", { action: "tables" })]);
     if (b.status === "fulfilled") for (const t of b.value.tables) occ.set(`bj:${t.id}`, { names: t.players, max: t.seats });
     if (r.status === "fulfilled") for (const t of r.value.tables) occ.set(`rl:${t.id}`, { names: t.players, max: t.seats });
+    floor.directoryData(b.status==="fulfilled" ? b.value.tables : undefined, r.status==="fulfilled" ? r.value.tables : undefined);
   }
   void pollTables(); window.setInterval(() => { if (mode === "floor" && !document.hidden) void pollTables(); }, 3000);
   const floor: Floor = mountFloor({
@@ -565,7 +566,8 @@ async function main(): Promise<void> {
   // ---- roulette ----
   async function roulette(tableId?: number): Promise<void> {
     leave?.(); leave = null; mode = "roulette"; enter(); history.replaceState(null, "", tableId ? `#roulette=${tableId}` : "#roulette");
-    frame("ROULETTE", tableId === 3 ? "HIGH STAKES · SINGLE ZERO" : "EUROPEAN · SINGLE ZERO", false);
+    if (tableId) floor.locate("rl:" + tableId);
+    frame("ROULETTE", tableId === 3 || tableId === 6 ? "HIGH STAKES · SINGLE ZERO" : "EUROPEAN · SINGLE ZERO", false);
     if (tableId) void Api.post("/api/empire/bjtable", { action: "leave" }).catch(() => {});   // (one table at a time)
     root.classList.add("rl");
     let stop: (() => void) | null = null, gone = false;
@@ -594,7 +596,7 @@ async function main(): Promise<void> {
     try { st = await Api.post<TAnswer>("/api/empire/bjtable", { action: "join", table: id }); }
     catch (e) { home(); say(e instanceof Error ? e.message : String(e), "bad"); return; }
     void Api.post("/api/empire/rltable", { action: "leave" }).catch(() => {});   // (one table at a time)
-    floor.seat(st.seat);
+    floor.locate("bj:" + id); floor.seat(st.seat);
     history.replaceState(null, "", `#table=${id}`);
     frame("BLACKJACK", st.table.name.toUpperCase(), true);
     const f = felt(true);
