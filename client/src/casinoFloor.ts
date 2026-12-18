@@ -286,14 +286,13 @@ export function mountFloor(hooks: FloorHooks): Floor {
   const st = document.createElement("style"); st.textContent = CSS; document.head.append(st);
   const host = document.createElement("div"); host.id = "cf";
   host.innerHTML = `<canvas class="cf-room" tabindex="0" aria-label="The casino floor: arrow keys or WASD to walk, E to use what is near, M for the directory"></canvas>
-    <div class="cf-top"><div><button data-cf="map" aria-label="Back to the map"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span class="cf-label">Map</span></button>
-      <button data-cf="guide" aria-label="Directory (M)"><svg viewBox="0 0 24 24"><path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/></svg><span class="cf-label">Directory</span></button></div>
+    <div class="cf-top"><div><button data-cf="map" aria-label="Back to the map"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span class="cf-label">Map</span></button></div>
       <div><div class="cf-cash"><small>Cash on you</small><b data-cf-cash>…</b></div>
       <button class="round" data-cf="sound" aria-label="Music and sounds" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path data-cf-waves d="m17 10 5 5m0-5-5 5"/></svg></button>
       <button class="round" data-cf="look" aria-label="Choose your look"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4.3"/><path d="M3 21a9 8 0 0 1 18 0Z"/></svg></button></div></div>
-    <button class="cf-floor" data-cf="floors" aria-label="Choose floor (L)"><span></span><b></b><svg viewBox="0 0 20 20"><path d="M4 8l6-5 6 5M4 12l6 5 6-5"/></svg></button>
+    <div class="cf-floor" role="status" aria-label="This floor" style="pointer-events:none"><span></span><b></b></div>
     <div class="cf-foot"><div class="cf-notice" role="status" hidden></div><button class="cf-prompt" hidden><kbd>E</kbd><span></span></button>
-      <div class="cf-line"><span class="cf-desk"><kbd>W A S D</kbd> move &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>E</kbd> use &nbsp; <kbd>I</kbd> inventory &nbsp; <kbd>M</kbd> tables &nbsp; <kbd>L</kbd> elevator </span><span class="cf-mobile">Drag to walk · Tap the lens to zoom</span></div></div>
+      <div class="cf-line"><span class="cf-desk"><kbd>W A S D</kbd> move &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>E</kbd> use &nbsp; <kbd>I</kbd> inventory </span><span class="cf-mobile">Drag to walk · Tap the lens to zoom</span></div></div>
     <div class="cf-tip"></div>
     <section class="cf-veil" role="dialog" aria-modal="true" aria-labelledby="cf-panel-title" hidden><div class="cf-box"><small class="cf-brand">OpenDistrict / Casino</small><h2 id="cf-panel-title"></h2><button class="cf-x" aria-label="Close">×</button><p></p><div class="cf-opts"></div></div></section>
     <div class="cf-boot" role="status"><div class="ls-casino"><div class="ls-title">CASINO</div><div class="ls-sub">Opening the floor…</div>${stageHTML("casino", "casino")}<div class="ls-line"><i></i></div><div class="ls-tip"></div></div></div>`;
@@ -769,7 +768,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
     });
   }
   function directory(from = ""): void {
-    panel(from === "cashier" ? "Cashier" : "Table directory", "Choose a table to mark the route. For another floor, the lift takes you there first.", []);
+    panel(from === "cashier" ? "Cashier" : "Table directory", "Choose a table to mark the route. For another floor, walk to the elevator first.", []);
     const opts = veil.querySelector(".cf-opts")!;
     const option = (parent: Element, title: string, fine: string, action: ()=>void): void => {
       const b = document.createElement("button"), l = document.createElement("b"), r = document.createElement("span");
@@ -786,7 +785,11 @@ export function mountFloor(hooks: FloorHooks): Floor {
         const o=hooks.occupancy(t), n=o?.names.length ?? 0, total=o?.max??t.seats.length;
         const full=!!o&&n>=total, label=t.kind==="blackjack"?"Blackjack":"Roulette";
         const title=t.name.toLowerCase().includes(label.toLowerCase())?t.name:label+" · "+t.name;
-        option(block,title,t.stakes+(t.spin ? " · "+t.spin : "")+" · "+(full?"Full":o?(total-n)+" open":"—"), ()=>ride(i,t.key));
+        option(block,title,t.stakes+(t.spin ? " · "+t.spin : "")+" · "+(full?"Full":o?(total-n)+" open":"—"), ()=>{
+          if(i===index){ride(i,t.key);return;}
+          waypoint=dest["lift"]??null;   // (no riding from here: walk to the elevator and pick the floor)
+          toast(`Walk to the elevator and take it to ${String(i+1).padStart(2,"0")} ${l.name}.`,3.2);
+        });
       }
     });
   }
@@ -875,7 +878,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key.toLowerCase();
     const t = translate(k === "+" ? "=" : k);
     if (t === null) return "";
-    return BOUND[t] ?? (["KeyM", "KeyL"].includes(e.code) ? e.code : t === k ? e.code : "");
+    return BOUND[t] ?? (t === k ? e.code : "");
   };
   addEventListener("keydown", (raw) => {
     const code = codeOf(raw);
@@ -898,7 +901,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
     }
     if (commands.includes(e.code)) { e.preventDefault(); pressed.add(e.code); return; }
     if (e.repeat) return;
-    if (e.code === "KeyE") interact(near); else if (e.code === "KeyM") directory(); else if(e.code==="KeyL") lifts();
+    if (e.code === "KeyE") interact(near);   // (the elevator: walk up to it and press E; no shortcut, owner)
     else if (e.code === "Equal" || e.code === "NumpadAdd") setZoom(userZoom * 1.15); else if (e.code === "Minus" || e.code === "NumpadSubtract") setZoom(userZoom / 1.15);
   });
   addEventListener("keyup", (e) => { pressed.delete(codeOf(e)); pressed.delete(e.code); }); addEventListener("blur", keysOff);
@@ -924,7 +927,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
       press = stick = null;
       if(tap && !panelOpen && !riding && !hooks.busy()){
         const area=signAt(e.clientX,e.clientY)??pick(e.clientX,e.clientY);
-        if(area?.id==="lift") lifts();
+        if(area?.id==="lift") { if(near===area) lifts(); else toast("Walk up to the elevator, then press E.",1.6); }
         else if(area && near===area) interact(area);
         else if(!area && (point[0]<0||point[0]>W||point[1]<BACK||point[1]>H)) return;
         // (no click or tap to walk, owner: "remove point to click move from casino": WASD, or the drag stick)
