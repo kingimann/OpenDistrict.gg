@@ -280,20 +280,20 @@ function draw(): void {
   if (!root) return;
   root.classList.toggle("open", open);
   root.innerHTML = `
-    <button type="button" class="odc-pill" aria-label="Chat" aria-expanded="${open}" title="Chat (Enter)"><span aria-hidden="true">💬</span><b class="odc-n"></b></button>
+    <button type="button" class="odc-pill" aria-label="Chat" aria-expanded="${open}" title="Chat (Enter)"><span class="ui1e" aria-hidden="true">💬</span><svg class="ui2i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z"/><path d="M8 9.5h8M8 12.5h5"/></svg><b class="odc-n"></b></button>
     <div class="odc-peek" aria-live="polite"></div>
     <section class="odc-panel" role="dialog" aria-label="Chat" ${open ? "" : "hidden"}>
       <header class="odc-head"><nav class="odc-tabs" role="tablist"></nav>
         <span class="odc-status" title=""></span>
-        <button type="button" class="odc-icon" data-c="settings" title="Chat settings" aria-label="Chat settings">⚙</button>
-        <button type="button" class="odc-icon" data-c="close" title="Close (Esc)" aria-label="Close chat">✕</button></header>
+        <button type="button" class="odc-icon" data-c="settings" title="Chat settings" aria-label="Chat settings"><span class="ui1e">⚙</span><svg class="ui2i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
+        <button type="button" class="odc-icon" data-c="close" title="Close (Esc)" aria-label="Close chat"><span class="ui1e">✕</span><svg class="ui2i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
       <div class="odc-settings" hidden></div>
       <div class="odc-body"><div class="odc-lines" role="log" aria-live="polite"></div><div class="odc-menu" hidden></div></div>
       ${host?.emotes ? `<div class="odc-emotes">${host.emotes.list.map((e) => `<button type="button" data-emote="${e}" title="Show ${e} over your character">${e}</button>`).join("")}</div>` : ""}
       <form class="odc-form" autocomplete="off"><div class="odc-emoji" hidden>${EMOJI.map((e) => `<button type="button" data-emoji="${e}">${e}</button>`).join("")}</div>
-        <button type="button" class="odc-icon" data-c="emoji" title="Emoji" aria-label="Emoji">😊</button>
+        <button type="button" class="odc-icon" data-c="emoji" title="Emoji" aria-label="Emoji"><span class="ui1e">😊</span><svg class="ui2i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8.5 14.5c1.8 2 5.2 2 7 0M9 9.5v.5M15 9.5v.5"/></svg></button>
         <input class="odc-input" maxlength="300" enterkeyhint="send" aria-label="Chat message">
-        <button type="submit" class="odc-send" aria-label="Send">➤</button></form>
+        <button type="submit" class="odc-send" aria-label="Send"><span class="ui1e">➤</span><svg class="ui2i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-4 16-4-7zM12 13l8-9"/></svg></button></form>
     </section>`;
   drawTabs(); drawStatus(); drawLines(); drawInput(); drawPill(); drawSettings();
 }
@@ -375,21 +375,21 @@ function drawMenu(): void {
   const mine = who.id === me?.id;
   m.hidden = false;
   if (menu.mode === "card") {
-    m.innerHTML = `<p class="odc-mh"><b>${esc(who.name)}</b>${badge(who.role)}<button type="button" class="odc-icon" data-m="close" aria-label="Close">✕</button></p>
+    m.innerHTML = `<p class="odc-mh"><b>${esc(who.name)}</b>${badge(who.role)}<button type="button" class="odc-icon" data-m="close" aria-label="Close"><span class="ui1e">✕</span><svg class="ui2i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></p>
       <p class="odc-quote">“${esc(l.body)}”</p>
       <div class="odc-macts">${mine ? "" : `<button type="button" data-m="dm">Message</button><button type="button" data-m="report" class="warn">Report</button>`}
         ${!mine && perms.includes("chat.mute") ? `<button type="button" data-m="mute" class="bad">Mute…</button>` : ""}
         ${!mine && perms.includes("chat.delete") && !l.pending ? `<button type="button" data-m="delete" class="bad">Delete</button>` : ""}</div>`;
   } else if (menu.mode === "report") {
-    m.innerHTML = `<p class="odc-mh"><b>Report ${esc(who.name)}</b><button type="button" class="odc-icon" data-m="close" aria-label="Close">✕</button></p>
+    m.innerHTML = `<p class="odc-mh"><b>Report ${esc(who.name)}</b><button type="button" class="odc-icon" data-m="close" aria-label="Close"><span class="ui1e">✕</span><svg class="ui2i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></p>
       <p class="odc-quote">“${esc(l.body)}”</p><p class="odc-small">The staff see this line and the ones before it.</p>
       <input class="odc-note" maxlength="200" placeholder="What happened? (optional)"><div class="odc-macts"><button type="button" data-m="send-report" class="warn">Send report</button></div>`;
   } else if (menu.mode === "mute") {
-    m.innerHTML = `<p class="odc-mh"><b>Mute ${esc(who.name)}</b><button type="button" class="odc-icon" data-m="close" aria-label="Close">✕</button></p>
+    m.innerHTML = `<p class="odc-mh"><b>Mute ${esc(who.name)}</b><button type="button" class="odc-icon" data-m="close" aria-label="Close"><span class="ui1e">✕</span><svg class="ui2i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></p>
       <div class="odc-macts">${[[10, "10 min"], [60, "1 hour"], [1440, "1 day"]].map(([v, t]) => `<button type="button" data-min="${v}" class="${v === 60 ? "on" : ""}">${t}</button>`).join("")}</div>
       <input class="odc-note" maxlength="300" placeholder="Reason (required: they see it)"><div class="odc-macts"><button type="button" data-m="send-mute" class="bad">Mute</button></div>`;
   } else {
-    m.innerHTML = `<p class="odc-mh"><b>Delete this line</b><button type="button" class="odc-icon" data-m="close" aria-label="Close">✕</button></p>
+    m.innerHTML = `<p class="odc-mh"><b>Delete this line</b><button type="button" class="odc-icon" data-m="close" aria-label="Close"><span class="ui1e">✕</span><svg class="ui2i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></p>
       <p class="odc-quote">“${esc(l.body)}”</p><p class="odc-small">Gone from every page at once; its words stay in the staff log.</p>
       <div class="odc-macts">${DEL_REASONS.map((r) => `<button type="button" data-delr="${esc(r)}" class="bad">${esc(r)}</button>`).join("")}</div>`;
   }

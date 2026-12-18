@@ -15,6 +15,11 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="stylesheet" href="loading.css">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="ui-theme.css">
+<script>/* the game's look (ui-theme.css, docs/UI-STYLE.md): on unless ?ui=v1 asked for the old one (kept on this device;
+   ?ui=v2 turns it back on). Set before the page paints, so it never flashes the old look. */
+try { var ui = new URLSearchParams(location.search).get("ui"); if (ui) localStorage.setItem("openwar.ui", ui);
+  if ((ui || localStorage.getItem("openwar.ui")) !== "v1") document.documentElement.dataset.ui = "v2"; } catch (e) { document.documentElement.dataset.ui = "v2"; }</script>
 <style>
 /* the first-load screen: inline so it paints before the stylesheet and the app arrive (it never delays the game).
    The lit plinth with the game's own 3D characters on it (loading.css, loadstage.ts) over the city's soft light;
