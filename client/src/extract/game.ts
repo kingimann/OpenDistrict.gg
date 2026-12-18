@@ -5362,6 +5362,30 @@ function injectStyles(): void {
 body:has(.xr) :is(#vitals, #hotbar .hb-slots, #hotbar .hb-hands) {
   -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
   background: linear-gradient(160deg, rgba(40, 50, 64, .82), rgba(18, 24, 33, .86)) !important; }
+/* ---- phones (owner: "clear up the ui on mobile"): every control its own place, nothing over anything else.
+   Left: the stick, the posture buttons in a 2 x 2 block above it. Right: fire in the corner, kick, E, throw and swap in
+   an arc round it. Vitals at the top right under the wave card. Zoom by pinching (no buttons). Hotbar cells smaller. */
+@media (pointer: coarse) and (max-width: 600px) {
+  .xr .xr-zoom { display: none !important; }
+  .xr .xr-stick { left: 14px; bottom: 74px; width: 104px; height: 104px; }
+  .xr .xr-posture { left: 12px; bottom: 186px; display: grid; grid-template-columns: repeat(2, 54px); gap: 5px; flex-direction: unset; }
+  .xr .xr-posture button { min-height: 30px; min-width: 0; width: 54px; padding: 0 4px; font-size: 11px; border-radius: 10px; }
+  .xr .xr-fist { right: 14px; bottom: 74px; width: 64px; height: 64px; }
+  .xr .xr-kick { right: 88px; bottom: 70px; width: 46px; height: 46px; font-size: 19px; }
+  .xr .xr-use { right: 18px; bottom: 148px; width: 54px; height: 54px; font-size: 18px; }
+  .xr .xr-throw { right: 82px; bottom: 128px; width: 46px; height: 46px; font-size: 11px; }
+  .xr .xr-swap { right: 142px; bottom: 76px; width: 38px; height: 38px; font-size: 17px; }
+  body:has(.xr) #vitals { left: auto !important; right: 10px !important; top: 150px !important; bottom: auto !important; width: 112px !important; padding: 6px 8px !important; gap: 3px !important; }
+  body:has(.xr) #vitals .hb-vital { gap: 5px; }
+  body:has(.xr) #vitals .hb-vital b { display: none; }
+  body:has(.xr) #hotbar .grid.g { grid-template-columns: repeat(var(--cols), 36px) !important; grid-auto-rows: 36px !important; gap: 3px !important; }
+  body:has(.xr) #hotbar .hb-hands .hb-hand { width: 38px !important; height: 38px !important; }
+}
+@media (pointer: coarse) and (max-width: 380px) {
+  body:has(.xr) #hotbar .grid.g { grid-template-columns: repeat(var(--cols), 31px) !important; grid-auto-rows: 31px !important; gap: 2px !important; }
+  body:has(.xr) #hotbar .hb-hands .hb-hand { width: 33px !important; height: 33px !important; }
+  body:has(.xr) #hotbar { padding: 4px !important; }
+}
 /* the pause menu in glass (owner: "upgrade the pause menu to be glass"): the game shows through, blurred, behind a
    frosted panel with a light edge and a sheen; its rows, toggles and keys are glass too */
 .xr-pause { background: radial-gradient(120% 90% at 50% 40%, rgba(10, 14, 22, .18), rgba(4, 6, 10, .5));
