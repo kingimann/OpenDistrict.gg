@@ -1039,3 +1039,23 @@ html body #gm .gm-content > #inv-ground.min { width: 124px; }
    rooms, the casino and the raids, but under the inventory and dialogs */
 #vitals { pointer-events: none; }
 body:has(#inv:not([hidden])) #vitals, body:has(.cf-veil:not([hidden])) #vitals, body:has(#visit .vi-sheet:not([hidden])) #vitals { display: none; }
+
+/* ---- the inventory hover card: name, rarity, what it does, weight, size, value */
+.inv-tip-card { position: fixed; z-index: 95; width: max-content; max-width: 260px; pointer-events: none; padding: 10px 12px 9px;
+  border-radius: var(--r1); background: rgba(14, 16, 20, 0.97); border: 1px solid var(--line); box-shadow: 0 12px 34px rgba(0,0,0,.6);
+  font-size: 12px; color: var(--text); line-height: 1.35; animation: inv-tip-in .12s ease-out; }
+.inv-tip-card[hidden] { display: none; }
+@keyframes inv-tip-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+.inv-tip-card header { display: flex; flex-direction: column; gap: 2px; padding-left: 8px; border-left: 3px solid var(--tier, var(--muted)); margin-bottom: 7px; }
+.inv-tip-card header b { font-size: 14px; font-weight: 650; color: color-mix(in srgb, var(--tier, #fff) 35%, #fff); }
+.inv-tip-card header small { color: var(--muted); font-size: 11px; }
+.inv-tip-card header small i { font-style: normal; color: var(--tier, var(--muted)); font-weight: 600; }
+.inv-tip-card .fxs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 7px; }
+.inv-tip-card .fx { padding: 2px 6px; border-radius: 999px; background: var(--surface-3); color: var(--green-text); font-size: 11px; font-weight: 600; }
+.inv-tip-card .fx.hunger { color: #f0b35a; } .inv-tip-card .fx.thirst { color: #6cc4f2; } .inv-tip-card .fx.health { color: #f07a7a; }
+.inv-tip-card dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; }
+.inv-tip-card dt { color: var(--faint); }
+.inv-tip-card dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.inv-tip-card .bad { color: var(--red-text); }
+.inv-tip-card .hint { margin: 7px 0 0; padding-top: 6px; border-top: 1px solid var(--line-soft); color: var(--faint); font-size: 10.5px; }
+@media (prefers-reduced-motion: reduce) { .inv-tip-card { animation: none; } }

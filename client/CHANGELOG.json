@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.79",
+    "date": "2026-12-18",
+    "title": "Item tooltips in the inventory",
+    "notes": [
+      "Hover over anything in your inventory, a shop, the ground or the hotbar to see a card with its name, rarity and type.",
+      "The card shows what it does (hunger, thirst, health, extra pockets or carry weight), plus its weight, size, stack, condition and value.",
+      "It hides when you pick the item up or open its menu. On phones, hold an item for its menu as before."
+    ]
+  },
+  {
     "version": "0.78",
     "date": "2026-12-18",
     "title": "Drive and cycle on trips, new faces on the street",
