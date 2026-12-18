@@ -5,7 +5,7 @@ import { paintTable } from "./casinoFurniture.js";
 import { paintCasinoProp } from "./casinoProps.js";
 import { CASINO_TIPS, rotateTips, stageHTML, startStage } from "./loadstage.js";
 import { pool } from "./sceneDepth.js";
-import { translate } from "./controls.js";
+import { ACTIONS, isKey, keyName, keyOf, type Action } from "./controls.js";
 import { buildLevels, LEVELS, BAND, composeFloor, elevator, type TableDef, type Level, type Listing } from "./casinoLevels.js";
 export type { TableDef, Listing } from "./casinoLevels.js";
 // Each level has its own geometry, navigation graph and guest list. The host keeps
@@ -954,15 +954,17 @@ export function mountFloor(hooks: FloorHooks): Floor {
   veil.addEventListener("click", (e) => { if (e.target === veil) closePanel(); });
   (veil.querySelector(".cf-x") as HTMLElement).onclick = closePanel;
   const commands = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight"];
-  // the player's own key bindings (controls.ts), as in the other modes: the key pressed becomes the key the casino is
-  // written against (its action's default); a default key moved to another action does nothing here
-  const BOUND: Record<string, string> = { w: "KeyW", a: "KeyA", s: "KeyS", d: "KeyD", shift: "ShiftLeft", e: "KeyE", i: "KeyI", "=": "Equal", "-": "Minus" };
+  // the player's own key bindings (controls.ts), as in the other modes: each bound key does its one action (its code
+  // here is the default key's, which the casino is written against); a key bound to no action does nothing, but V
+  // (watch a table you stand at), Escape, Tab and Enter, when they are not bound to something else
+  const ACT: Array<[Action, string]> = [["up", "KeyW"], ["down", "KeyS"], ["left", "KeyA"], ["right", "KeyD"], ["sprint", "ShiftLeft"],
+    ["use", "KeyE"], ["inventory", "KeyI"], ["zoomin", "Equal"], ["zoomout", "Minus"]];
   const codeOf = (e: KeyboardEvent): string => {
-    if (e.code.startsWith("Arrow") || e.code === "Escape" || e.code === "Tab" || e.code === "Enter") return e.code;
-    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key.toLowerCase();
-    const t = translate(k === "+" ? "=" : k);
-    if (t === null) return "";
-    return BOUND[t] ?? (t === k ? e.code : "");
+    for (const [a, c] of ACT) if (isKey(e, a)) return c;
+    const k = keyName(e);
+    if (ACTIONS.some((x) => keyOf(x.a) === k)) return "";   // (bound to an action the casino has no use for)
+    if (k === "v") return "KeyV";
+    return e.code === "Escape" || e.code === "Tab" || e.code === "Enter" ? e.code : "";
   };
   addEventListener("keydown", (raw) => {
     const code = codeOf(raw);
@@ -988,7 +990,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
     if (commands.includes(e.code)) { e.preventDefault(); pressed.add(e.code); return; }
     if (e.repeat) return;
     if (e.code === "KeyE") interact(near);   // (the elevator: walk up to it and press E; no shortcut, owner)
-    else if (e.code === "Equal" || e.code === "NumpadAdd") setZoom(userZoom * 1.15); else if (e.code === "Minus" || e.code === "NumpadSubtract") setZoom(userZoom / 1.15);
+    else if (e.code === "Equal") setZoom(userZoom * 1.15); else if (e.code === "Minus") setZoom(userZoom / 1.15);
   });
   addEventListener("keyup", (e) => { pressed.delete(codeOf(e)); pressed.delete(e.code); }); addEventListener("blur", keysOff);
   document.addEventListener("visibilitychange", () => { was = 0; keysOff(); if (document.hidden) Object.values(sounds).forEach((a) => a.pause()); else if (soundOn && shown) setSound(true); });

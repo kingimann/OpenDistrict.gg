@@ -1,5 +1,21 @@
 [
   {
+    "version": "0.85",
+    "date": "2026-12-18",
+    "title": "A bigger wardrobe, 100 looks and a casino you sit down in",
+    "notes": [
+      "The wardrobe has 952 clothes, up from 370: new tops, trousers, shoes, hats, gloves, bags, glasses and hair colours. Everything you already wear looks exactly the same.",
+      "Found clothes can now be any of 474 new pieces as well as the old ones.",
+      "Style in your inventory shows 100 complete looks in 15 collections. Pick one to see yourself in it, in the Style picture and in the casino. Only you see it, and it gives you no clothes: what you wear still comes from your inventory.",
+      "Casino tables are now in 3D perspective. The camera moves in to the table you sit at, you see the dealer and the other players in their chairs, and the roulette camera follows the ball.",
+      "Walk up to a table and press V to watch a hand without playing. A full table lets you watch instead of turning you away, and you can take a seat from there when one is free.",
+      "Each floor has a second row of tables: Atrium on the Grand Hall, Sapphire in the Sapphire Garden and Crown in the Crown Salon.",
+      "The elevator takes you on a short ride between floors. Press Escape or Skip ride to skip it.",
+      "The casino's dealers and staff wear a house uniform. Guests and players at the tables are drawn as game characters in their own clothes.",
+      "In the casino, keys follow your bindings. A key does only the job it is bound to."
+    ]
+  },
+  {
     "version": "0.84",
     "date": "2026-12-18",
     "title": "Loading screen characters stay on the stage",
