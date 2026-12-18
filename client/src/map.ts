@@ -107,28 +107,34 @@ function dataZoom(layer: Layer, zoom: number): { dz: number; detail: number } | 
   return zoom >= AREAS_FROM ? { dz: 11, detail: 13 } : null;
 }
 
+// The map style (owner: "a map style like gta"): an original night-city look in that spirit: charcoal land, muted dark
+// teal water, dark muted greens, roads as clean light-grey lines with the big roads in warm amber, soft dark blocks.
+const LAND = "#1c2025";
+const SEA = "#172f38";
 const AREA_FILL: Record<string, string> = {
-  water: "#16283a",
-  park: "#18261b",
-  wood: "#16231a",
-  grass: "#1a271c",
-  sand: "#2a271d",
-  cemetery: "#1b231d",
-  residential: "#15171b",
-  commercial: "#1a171a",
-  retail: "#1c171a",
-  industrial: "#18181c",
-  railway: "#18181b",
+  water: "#18323b",
+  park: "#1d3123",
+  wood: "#1a2d20",
+  grass: "#1f3326",
+  sand: "#2f2c25",
+  cemetery: "#1f2d25",
+  residential: "#1f2328",
+  commercial: "#22242b",
+  retail: "#24242b",
+  industrial: "#212428",
+  railway: "#202227",
 };
 
 // [colour, width in pixels at zoom 16]
 const ROAD_STYLE: Record<string, [string, number]> = {
-  motorway: ["#6b5a2e", 6], trunk: ["#5f5230", 5.5], primary: ["#55493a", 5], secondary: ["#4a443d", 4.4],
-  tertiary: ["#423f3b", 3.8], residential: ["#393a3d", 3], unclassified: ["#393a3d", 3],
-  motorway_link: ["#5b4d2a", 3], trunk_link: ["#544a2e", 3], primary_link: ["#4c4336", 3],
-  secondary_link: ["#433f39", 2.6], tertiary_link: ["#3d3b38", 2.4],
-  living_street: ["#35363a", 2], pedestrian: ["#33343a", 1.8], service: ["#2e3034", 1.2],
+  motorway: ["#e2a33c", 6.5], trunk: ["#d69a3e", 6], primary: ["#cbb06a", 5.2], secondary: ["#9da2a8", 4.6],
+  tertiary: ["#878c93", 4], residential: ["#6a7078", 3.1], unclassified: ["#6a7078", 3.1],
+  motorway_link: ["#c48d36", 3.2], trunk_link: ["#b98838", 3.2], primary_link: ["#a8925a", 3],
+  secondary_link: ["#868a90", 2.7], tertiary_link: ["#767b82", 2.5],
+  living_street: ["#5a6068", 2.2], pedestrian: ["#4d535b", 1.8], service: ["#4a5058", 1.4],
 };
+// the big roads get a thin dark edge under them, so the amber reads clean over blocks and other roads
+const ROAD_CASED = new Set(["motorway", "trunk", "primary"]);
 const ROAD_ORDER = ["service", "pedestrian", "living_street", "residential", "unclassified", "tertiary_link",
   "secondary_link", "primary_link", "trunk_link", "motorway_link", "tertiary", "secondary", "primary", "trunk",
   "motorway"];
@@ -170,7 +176,7 @@ export class GameMap {
   // The static layers (areas, roads, buildings, arrows, road names) are drawn once into cached bitmaps (rastercache.ts);
   // a frame copies them and draws only what moves or is selected over them.
   private pinching = false;   // two fingers on the map
-  private readonly raster = new RasterCache((ctx, rz, box) => this.drawStatic(ctx, rz, box), "#0d0f12");
+  private readonly raster = new RasterCache((ctx, rz, box) => this.drawStatic(ctx, rz, box), LAND);
   private looping = false;
   private started = false;
   private selected = 0;
@@ -180,6 +186,9 @@ export class GameMap {
   private facing = 0;
   private row = 0;   // the 8-way facing on the screen (kian.ts dir8)
   private lastAt: { x: number; y: number } | null = null;
+  // The map marker's heading (radians clockwise from north) from the character's last step; null until it moves.
+  private heading: number | null = null;
+  private headAt: { x: number; y: number } | null = null;
   private cash = 0;
   private level = 0;
   // Ownership learned after a tile loaded (events, our own actions): property id -> owner (null: for sale).
@@ -1097,14 +1106,14 @@ export class GameMap {
     const over = (b: Bounds): boolean => b.maxX >= box[0] - m && b.minX <= box[2] + m && b.maxY >= box[1] - m && b.minY <= box[3] + m;
     if (rz < OUTLINE_BELOW) {
       // the whole world: sea, land and borders from the outline
-      ctx.fillStyle = "#101b27";
+      ctx.fillStyle = SEA;
       ctx.fillRect(0, 0, W, H);
       if (this.outline) {
         ctx.beginPath();
         this.ringPath(this.outline.land, ctx, s, ox, oy);
-        ctx.fillStyle = "#16181d";
+        ctx.fillStyle = LAND;
         ctx.fill("evenodd");
-        ctx.strokeStyle = "#2c3038";
+        ctx.strokeStyle = "#3a4048";
         ctx.lineWidth = 0.8;
         ctx.beginPath();
         for (const b of this.outline.borders) {
@@ -1126,7 +1135,7 @@ export class GameMap {
     for (const a of areas) {
       ctx.beginPath();
       this.ringPath(a.rings, ctx, s, ox, oy);
-      ctx.fillStyle = AREA_FILL[a.k] ?? "#15171b";
+      ctx.fillStyle = AREA_FILL[a.k] ?? LAND;
       ctx.fill("evenodd");
     }
 
@@ -1135,6 +1144,23 @@ export class GameMap {
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     const roadTiles = this.tilesIn("roads", rz, box);
+    if (rz >= 13) {
+      // the dark edge under the big roads: one path for all of them
+      ctx.beginPath();
+      let w = 0;
+      for (const t of roadTiles) {
+        for (const r of this.featuresIn(t, t.roads, box)) {
+          if (!ROAD_CASED.has(r.k) || !over(r)) continue;
+          w = Math.max(w, ROAD_STYLE[r.k]![1]);
+          for (let i = 0; i + 1 < r.pts.length; i += 2) {
+            const x = r.pts[i]! * s + ox, y = r.pts[i + 1]! * s + oy;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+        }
+      }
+      if (w > 0) { ctx.strokeStyle = "rgba(10, 12, 15, 0.75)"; ctx.lineWidth = Math.max(0.6, w * roadScale) + 2.4; ctx.stroke(); }
+    }
     let style: [string, number] | null = null;
     for (const t of roadTiles) {
       for (const r of this.featuresIn(t, t.roads, box)) {
@@ -1144,6 +1170,8 @@ export class GameMap {
           if (style) ctx.stroke();
           style = st;
           ctx.strokeStyle = st[0];
+          // zoomed out, the small streets fade back so the big roads carry the map
+          ctx.globalAlpha = rz < 15 && st[1] < 4.5 ? Math.max(0.35, 0.55 + (rz - 13) * 0.2) : 1;
           ctx.lineWidth = Math.max(0.6, st[1] * roadScale);
           ctx.beginPath();
         }
@@ -1156,6 +1184,7 @@ export class GameMap {
       if (style) ctx.stroke();
       style = null;
     }
+    ctx.globalAlpha = 1;
 
     // buildings: one on a tile edge comes in both tiles (all its parts in each); draw it from the first only
     const drawn = new Set<number>();
@@ -1177,11 +1206,11 @@ export class GameMap {
           ctx.beginPath(); this.ringPath(b.rings, ctx, s, ox + rise * 1.32, oy + rise * 1.57);
           ctx.fillStyle = "#050b168c"; ctx.fill("evenodd");
           ctx.beginPath(); this.ringPath(b.rings, ctx, s, ox + rise * 0.45, oy + rise);
-          ctx.fillStyle = mine ? "#76592a" : owner !== null ? "#541d20" : "#17222e"; ctx.fill("evenodd");
+          ctx.fillStyle = mine ? "#76592a" : owner !== null ? "#4a1c1f" : "#15181d"; ctx.fill("evenodd");
           ctx.beginPath(); this.ringPath(b.rings, ctx, s, ox, oy);
         }
         const buyable = owner === null && this.me !== 0 && b.v <= this.cash && b.l <= this.level;
-        ctx.fillStyle = mine ? "#d4a843" : owner !== null ? "#8f2a24" : buyable ? "#2c5a44" : "#2a2e36";
+        ctx.fillStyle = mine ? "#d4a843" : owner !== null ? "#7a2a26" : buyable ? "#24443a" : "#2a2e35";
         ctx.fill("evenodd");
         if (rise > 1.6) {
           const roof = ctx.createLinearGradient(b.minX * s + ox, b.minY * s + oy, b.maxX * s + ox, b.maxY * s + oy);
@@ -1194,7 +1223,7 @@ export class GameMap {
         }
         if (b.x && rz >= 16) marks.push(b);
         if (rz >= 16) {
-          ctx.strokeStyle = mine ? "#f0cf7d" : owner !== null ? "#c9463d" : buyable ? "#4f9a74" : "#3c414b";
+          ctx.strokeStyle = mine ? "#f0cf7d" : owner !== null ? "#c9463d" : buyable ? "#478b6a" : "#363b43";
           ctx.lineWidth = 0.8;
           ctx.stroke();
         }
@@ -1453,26 +1482,38 @@ export class GameMap {
       ctx.drawImage(img, x - w / 2, y - h + h * 0.02, w, h);
       return;
     }
-    // a halo, then the marker: a gold disc with a dark ring and a figure
+    // the heading: which way the last step went (screen and world y both run down)
+    if (this.headAt && Math.hypot(at.x - this.headAt.x, at.y - this.headAt.y) * this.scale > 0.4) this.heading = Math.atan2(at.x - this.headAt.x, -(at.y - this.headAt.y));
+    if (!this.headAt || Math.hypot(at.x - this.headAt.x, at.y - this.headAt.y) * this.scale > 0.4) this.headAt = at;
+    // a soft halo, then the marker: an arrow pointing the way the player goes (north until they have moved)
     ctx.beginPath();
-    ctx.arc(x, y, 20, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(212, 168, 67, 0.18)";
+    ctx.arc(x, y, 22, 0, Math.PI * 2);
+    const halo = ctx.createRadialGradient(x, y, 4, x, y, 22);
+    halo.addColorStop(0, "rgba(255, 214, 120, 0.32)"); halo.addColorStop(1, "rgba(255, 214, 120, 0)");
+    ctx.fillStyle = halo;
     ctx.fill();
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(this.heading ?? 0);
     ctx.beginPath();
-    ctx.arc(x, y, 11, 0, Math.PI * 2);
-    ctx.fillStyle = "#d4a843";
-    ctx.fill();
-    ctx.lineWidth = 3;
+    ctx.moveTo(0, -14);
+    ctx.lineTo(10, 10);
+    ctx.lineTo(0, 5);
+    ctx.lineTo(-10, 10);
+    ctx.closePath();
+    ctx.lineJoin = "round";
+    ctx.shadowColor = "rgba(0, 0, 0, 0.6)"; ctx.shadowBlur = 6;
+    ctx.lineWidth = 3.5;
     ctx.strokeStyle = "#0d0f12";
     ctx.stroke();
-    ctx.fillStyle = "#1a1408";
-    ctx.beginPath();
-    ctx.arc(x, y - 4, 2.6, 0, Math.PI * 2);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#f4c95d";
     ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(x - 4.5, y + 6);
-    ctx.quadraticCurveTo(x, y - 3, x + 4.5, y + 6);
+    ctx.beginPath();   // a lighter left face: the arrow reads as a solid pointer
+    ctx.moveTo(0, -14); ctx.lineTo(0, 5); ctx.lineTo(-10, 10); ctx.closePath();
+    ctx.fillStyle = "#ffe19a";
     ctx.fill();
+    ctx.restore();
   }
 
   // Arrows along one-way roads, pointing the way traffic may go, about every 140 pixels (counted from each road's
@@ -1571,10 +1612,10 @@ export class GameMap {
   }
 
   private drawRoadNames(ctx: CanvasRenderingContext2D, rz: number, s: number, ox: number, oy: number, box: [number, number, number, number]): void {
-    ctx.font = "12px Georgia, serif";
+    ctx.font = "600 11px Inter, 'Segoe UI', system-ui, sans-serif";
     const labels = this.roadLabels(ctx, rz);
-    ctx.fillStyle = "#b9b3a6";
-    ctx.strokeStyle = "rgba(13,15,18,0.85)";
+    ctx.fillStyle = "#cfd3d8";
+    ctx.strokeStyle = "rgba(14, 16, 20, 0.9)";
     ctx.lineWidth = 3;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";

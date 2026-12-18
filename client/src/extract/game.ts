@@ -4228,37 +4228,116 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     el.querySelector("b")!.textContent = `${hp}`;
     el.classList.toggle("low", hp < 35);
   }
-  // the minimap: the yard drawn once, then you, the zombies near you, stashes not yet searched and the ways out
+  // the minimap (owner: "an improved mini map"): a round radar centred on you, turned to the camera (screen up is up
+  // on the radar too, so WASD reads the same on both), the yard drawn once at 10 px a tile, then over it the zombies
+  // near you (red), the others (teammates blue, rivals red), stashes not yet searched, the way out once found (a green
+  // flag) and the supply truck in zombie mode; what is off the radar sits on its rim with an arrow. It pulls out a
+  // little while you sprint.
   const mini = $("xr-mini") as HTMLCanvasElement, mctx = mini.getContext("2d")!;
-  let miniBase: HTMLCanvasElement | null = null;
+  let miniBase: HTMLCanvasElement | null = null, miniR = 10.5;
+  const MB = 10;   // base bitmap pixels per tile
   function drawMini(): void {
-    const S = mini.width / N;
     if (!miniBase) {
-      miniBase = document.createElement("canvas"); miniBase.width = mini.width; miniBase.height = mini.height;
-      const b = miniBase.getContext("2d")!;
-      b.fillStyle = "#1a1d21"; b.fillRect(0, 0, mini.width, mini.height);
+      miniBase = document.createElement("canvas"); miniBase.width = N * MB; miniBase.height = N * MB;
+      const b = miniBase.getContext("2d")!, S = MB, W = N * MB;
+      b.fillStyle = "#23272d"; b.fillRect(0, 0, W, W);
+      const road = "#4b5159";
       if (MAP === "district") {
-        b.fillStyle = "#24272b"; b.fillRect(ROAD_A * S, 0, (ROAD_B - ROAD_A) * S, mini.height); b.fillRect(0, ROAD_A * S, mini.width, (ROAD_B - ROAD_A) * S);
+        b.fillStyle = road; b.fillRect(ROAD_A * S, 0, (ROAD_B - ROAD_A) * S, W); b.fillRect(0, ROAD_A * S, W, (ROAD_B - ROAD_A) * S);
       } else if (MAP === "farm") {
-        b.fillStyle = "#24331f"; b.fillRect(0, 0, mini.width, mini.height);
-        b.fillStyle = "#4a3f30"; b.fillRect(20 * S, 0, 2 * S, mini.height); b.fillRect(22 * S, 34 * S, mini.width, 2 * S);
-      } else b.fillStyle = "#24272b", b.fillRect(0, ROAD_EW[0] * S, mini.width, (ROAD_EW[1] - ROAD_EW[0]) * S);
-      if (MAP === "yard") b.fillRect(ROAD_NS[0] * S, 0, (ROAD_NS[1] - ROAD_NS[0]) * S, mini.height);
+        b.fillStyle = "#22362a"; b.fillRect(0, 0, W, W);
+        b.fillStyle = "#4d4334"; b.fillRect(20 * S, 0, 2 * S, W); b.fillRect(22 * S, 34 * S, W, 2 * S);
+      } else b.fillStyle = road, b.fillRect(0, ROAD_EW[0] * S, W, (ROAD_EW[1] - ROAD_EW[0]) * S);
+      if (MAP === "yard") b.fillRect(ROAD_NS[0] * S, 0, (ROAD_NS[1] - ROAD_NS[0]) * S, W);
       for (const o of objs) {
         if (o.kind === "lamp" || o.kind === "bollard" || (o.kind === "prop" && !o.prop && o.col !== "water") || o.ph !== undefined && o.ph >= 4 && o.w < 1) continue;
-        if (o.col === "water") { b.fillStyle = "#2a5d7a"; b.fillRect(o.x * S, o.y * S, Math.max(1, o.w * S), Math.max(1, o.d * S)); continue; }
-        b.fillStyle = o.kind === "wall" || o.kind === "fence" ? "#5a5e64" : o.kind === "container" ? (o.col ?? "#777") : o.kind === "car" ? "#4a5058" : "#6b7078";
-        if (o.round) { b.beginPath(); b.arc((o.x + o.w / 2) * S, (o.y + o.d / 2) * S, Math.max(1, o.w / 2 * S), 0, Math.PI * 2); b.fill(); }
-        else b.fillRect(o.x * S, o.y * S, Math.max(1, o.w * S), Math.max(1, o.d * S));
+        const x = o.x * S, y = o.y * S, w = Math.max(1.5, o.w * S), d = Math.max(1.5, o.d * S);
+        if (o.col === "water") { b.fillStyle = "#1d3a45"; b.fillRect(x, y, w, d); continue; }
+        const wall = o.kind === "wall" || o.kind === "fence" || o.kind === "iwall";
+        b.fillStyle = wall ? "#8b929b" : o.kind === "container" ? (o.col ?? "#777") : o.kind === "car" ? "#555c65" : "#3b4149";
+        if (o.round) { b.beginPath(); b.arc(x + o.w * S / 2, y + o.d * S / 2, Math.max(1, o.w * S / 2), 0, Math.PI * 2); b.fill(); }
+        else {
+          b.fillRect(x, y, w, d);
+          if (!wall && o.kind !== "car" && o.w * o.d > 4) { b.strokeStyle = "rgba(160, 170, 182, .35)"; b.lineWidth = 1; b.strokeRect(x + .5, y + .5, w - 1, d - 1); }
+        }
+        if (o.kind === "container") { b.fillStyle = "rgba(20, 23, 28, .35)"; b.fillRect(x, y, w, d); }
       }
     }
-    mctx.drawImage(miniBase, 0, 0);
-    for (const st of stashes) if (st.x > 0 && !(st.secret && !st.found) && !emptyStash(st) && !(srv ? searched.has(st) : st.revealed)) { mctx.fillStyle = "#ffd27a"; mctx.fillRect(st.x * S - 1.5, st.y * S - 1.5, 3, 3); }
-    for (const z of zs) if (z.state !== "dead" && Math.hypot(z.x - me.x, z.y - me.y) < ZZ.lose) { mctx.fillStyle = "#e0584c"; mctx.beginPath(); mctx.arc(z.x * S, z.y * S, 2, 0, Math.PI * 2); mctx.fill(); }
-    if (found) for (const z of zones) { mctx.fillStyle = "rgba(93,255,154,.85)"; mctx.beginPath(); mctx.arc(z.x * S, z.y * S, z.r * S, 0, Math.PI * 2); mctx.fill(); }
-    for (const pr of peers.values()) { mctx.fillStyle = friendly(pr) ? "#7fe39a" : "#ff8a7e"; mctx.beginPath(); mctx.arc(pr.x * S, pr.y * S, 2.5, 0, Math.PI * 2); mctx.fill(); }
-    mctx.fillStyle = "#fff"; mctx.beginPath(); mctx.arc(me.x * S, me.y * S, 3, 0, Math.PI * 2); mctx.fill();
-    mctx.strokeStyle = "rgba(255,255,255,.25)"; mctx.strokeRect(0.5, 0.5, mini.width - 1, mini.height - 1);
+    // the canvas at the screen's pixel density
+    const dpr = Math.min(2, window.devicePixelRatio || 1), size = mini.clientWidth || 150, px = Math.round(size * dpr);
+    if (mini.width !== px) { mini.width = px; mini.height = px; }
+    const c = size / 2, rim = c - 2;
+    miniR += ((me.sprinting ? 15 : 10.5) - miniR) * 0.06;   // (a subtle pull out while sprinting)
+    const k = rim / miniR, R2 = Math.SQRT1_2;
+    const toR = (x: number, y: number): [number, number] => { const dx = x - me.x, dy = y - me.y; return [c + (dx - dy) * R2 * k, c + (dx + dy) * R2 * k]; };
+    const m = mctx;
+    m.setTransform(dpr, 0, 0, dpr, 0, 0);
+    m.clearRect(0, 0, size, size);
+    m.save();
+    m.beginPath(); m.arc(c, c, rim, 0, Math.PI * 2); m.clip();
+    m.fillStyle = "#15181c"; m.fillRect(0, 0, size, size);
+    m.save();
+    m.translate(c, c); m.rotate(Math.PI / 4); m.scale(k, k); m.translate(-me.x, -me.y);
+    m.imageSmoothingEnabled = true;
+    m.drawImage(miniBase, 0, 0, N, N);
+    m.restore();
+    // a soft vignette towards the rim
+    const vg = m.createRadialGradient(c, c, rim * 0.55, c, c, rim);
+    vg.addColorStop(0, "rgba(10, 12, 15, 0)"); vg.addColorStop(1, "rgba(10, 12, 15, .55)");
+    m.fillStyle = vg; m.fillRect(0, 0, size, size);
+    const inside = (x: number, y: number, pad = 0): boolean => Math.hypot(x - c, y - c) <= rim - pad;
+    const dot = (x: number, y: number, r: number, fill: string): void => {
+      m.beginPath(); m.arc(x, y, r, 0, Math.PI * 2); m.fillStyle = fill; m.fill();
+      m.lineWidth = 1.2; m.strokeStyle = "rgba(8, 10, 13, .85)"; m.stroke();
+    };
+    for (const st of stashes) if (st.x > 0 && !(st.secret && !st.found) && !emptyStash(st) && !(srv ? searched.has(st) : st.revealed)) {
+      const [x, y] = toR(st.x, st.y); if (!inside(x, y, 2)) continue;
+      m.fillStyle = "#ffd27a"; m.fillRect(x - 2, y - 2, 4, 4); m.strokeStyle = "rgba(8, 10, 13, .8)"; m.lineWidth = 1; m.strokeRect(x - 2, y - 2, 4, 4);
+    }
+    for (const z of zs) if (z.state !== "dead" && Math.hypot(z.x - me.x, z.y - me.y) < ZZ.lose) { const [x, y] = toR(z.x, z.y); if (inside(x, y, 2)) dot(x, y, 3, "#ff4f45"); }
+    for (const pr of peers.values()) { const [x, y] = toR(pr.x, pr.y); if (inside(x, y, 3)) dot(x, y, 3.6, friendly(pr) ? "#5fb4ff" : "#ff6a5e"); }
+    // markers that stay on the radar: inside it where they are, else on the rim with an arrow pointing out to them
+    const marker = (wx: number, wy: number, col: string, draw: (x: number, y: number) => void): void => {
+      let [x, y] = toR(wx, wy);
+      const edge = rim - 11;
+      if (!inside(x, y, 11)) {
+        const a = Math.atan2(y - c, x - c);
+        x = c + Math.cos(a) * edge; y = c + Math.sin(a) * edge;
+        m.save(); m.translate(c + Math.cos(a) * (rim - 3), c + Math.sin(a) * (rim - 3)); m.rotate(a);
+        m.beginPath(); m.moveTo(2, 0); m.lineTo(-4, -4); m.lineTo(-4, 4); m.closePath(); m.fillStyle = col; m.fill();
+        m.restore();
+      }
+      draw(x, y);
+    };
+    if (found) for (const z of zones) {
+      const [zx, zy] = toR(z.x, z.y);
+      if (inside(zx, zy, 4)) { m.beginPath(); m.arc(zx, zy, Math.max(4, z.r * R2 * k), 0, Math.PI * 2); m.fillStyle = "rgba(93, 255, 154, .22)"; m.fill(); }
+      marker(z.x, z.y, "#5dff9a", (x, y) => {
+        m.beginPath(); m.arc(x, y, 7.5, 0, Math.PI * 2); m.fillStyle = "#1f6b40"; m.fill(); m.lineWidth = 1.5; m.strokeStyle = "#0b0d10"; m.stroke();
+        m.fillStyle = "#e9fff1"; m.fillRect(x - 2.6, y - 4.2, 1.4, 8.4);
+        m.beginPath(); m.moveTo(x - 1.2, y - 4.2); m.lineTo(x + 4, y - 2.4); m.lineTo(x - 1.2, y - 0.6); m.closePath(); m.fillStyle = "#5dff9a"; m.fill();
+      });
+    }
+    if (waves && kiosk) marker(kiosk.x + kiosk.w / 2, kiosk.y + kiosk.d / 2, "#ffd27a", (x, y) => {
+      m.beginPath(); m.arc(x, y, 7.5, 0, Math.PI * 2); m.fillStyle = "#6b5018"; m.fill(); m.lineWidth = 1.5; m.strokeStyle = "#0b0d10"; m.stroke();
+      m.fillStyle = "#ffe3a0"; m.font = "800 10px Inter, system-ui, sans-serif"; m.textAlign = "center"; m.textBaseline = "middle"; m.fillText("$", x, y + 0.5);
+    });
+    // you: an arrow the way you face, over a soft glow
+    const [fx2, fy2] = facingVec(), fa = Math.atan2((fx2 - fy2) * R2, -(fx2 + fy2) * R2);
+    const glow = m.createRadialGradient(c, c, 1, c, c, 14);
+    glow.addColorStop(0, "rgba(255, 255, 255, .28)"); glow.addColorStop(1, "rgba(255, 255, 255, 0)");
+    m.fillStyle = glow; m.fillRect(c - 14, c - 14, 28, 28);
+    m.save(); m.translate(c, c); m.rotate(fa);
+    m.beginPath(); m.moveTo(0, -8); m.lineTo(6, 6); m.lineTo(0, 3); m.lineTo(-6, 6); m.closePath();
+    m.lineJoin = "round"; m.lineWidth = 2.5; m.strokeStyle = "#0b0d10"; m.stroke(); m.fillStyle = "#ffffff"; m.fill();
+    m.restore();
+    m.restore();
+    // the rim, and north on it (the yard's north: up and to the right, the camera looks across the yard)
+    m.beginPath(); m.arc(c, c, rim, 0, Math.PI * 2); m.lineWidth = 3; m.strokeStyle = "rgba(8, 10, 13, .9)"; m.stroke();
+    m.beginPath(); m.arc(c, c, rim - 1.5, 0, Math.PI * 2); m.lineWidth = 1; m.strokeStyle = "rgba(255, 255, 255, .22)"; m.stroke();
+    const [nx, ny] = [c + R2 * (rim - 8), c - R2 * (rim - 8)];
+    m.beginPath(); m.arc(nx, ny, 6.5, 0, Math.PI * 2); m.fillStyle = "rgba(14, 16, 20, .92)"; m.fill();
+    m.fillStyle = "#e8ecf0"; m.font = "800 8.5px Inter, system-ui, sans-serif"; m.textAlign = "center"; m.textBaseline = "middle"; m.fillText("N", nx, ny + 0.5);
   }
   let duelHtml = "";
   const esc = (t: string): string => t.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
@@ -4664,7 +4743,7 @@ function injectStyles(): void {
 .xr-gold { background: #4fd1c5 !important; color: #052a26 !important; }
 .xr-ghost { background: rgba(255, 255, 255, 0.1) !important; border: 1px solid rgba(255, 255, 255, 0.16) !important; }
 .xr-x { background: rgba(255, 255, 255, 0.14) !important; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
-.xr-mini { border-radius: 16px !important; border: 1px solid rgba(255, 255, 255, 0.16); }
+.xr-mini { border-radius: 50% !important; border: 0; box-shadow: 0 6px 18px rgba(0, 0, 0, .45); opacity: .96 !important; }
 .xr-hp div { border-radius: 999px !important; }
 .xr-hp i { background: linear-gradient(90deg, #ff5d73, #ff8a6a) !important; }
 .xr-good span svg, .xr-fic svg { width: 26px; height: 26px; fill: none; stroke: #fff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
