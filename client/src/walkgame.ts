@@ -804,6 +804,8 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   // The wardrobe (npclooks.ts, the OD Wardrobe pack): once its live rig is in, you walk in what you wear and the
   // passers-by in their own clothes from it, on live walk, sprint and idle poses; until then everyone is the 3D character.
   const houseIds = new WeakMap<object, number>();
+  const actorKeys = new Map<string, object>();
+  const actorKey = (k: string): object => { let o = actorKeys.get(k); if (!o) { o = {}; actorKeys.set(k, o); } return o; };
   let houseNext = 0;
   function fitOf(who: object | undefined, key?: string): WardrobeLook | null {
     const mine = h.wardrobeLook?.() ?? myWardrobeLook(h.look().body ?? 0);
@@ -822,7 +824,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     const fit = fitOf(who, key);
     const paint = (c: CanvasRenderingContext2D): string => {
       const player = who === me;
-      if (fit && drawWalker(c, fit, row, walking, player && me.running, player ? playerCycle : walked / 1.28, now / 1000, px, py, hh * 0.97)) return `fit-${walking ? "walk" : "idle"}:${row}`;
+      if (fit && drawWalker(c, fit, row, walking, player && me.running, player ? playerCycle : walked / 1.28, now / 1000, px, py, hh * 0.97, player ? undefined : who ?? actorKey(key ?? ""))) return `fit-${walking ? "walk" : "idle"}:${row}`;
       const { img, w: ww } = pose(s, walking, row, side, walked / 0.16, now / 1000, hh);
       c.drawImage(img, px - ww / 2, py - hh, ww, hh);
       return `${walking ? "walk" : "idle"}:${row}`;

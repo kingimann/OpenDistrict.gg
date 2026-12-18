@@ -2591,9 +2591,21 @@ function fitArm(tex,hand,top,gloves,sx,ex,wx) {
  for(let row=0;row<112;row++){
    let y=row<=62?Math.round(lerp(198,256,row/62)):Math.round(lerp(256,wristEnd,sk((row-62)/38)))
    const mid=y<=256?lerp(sx,ex,(y-211)/45):lerp(ex,wx,(y-256)/37)
-   const origin=y*336
-   let l=Math.round(mid),r=l
-   if(src[4*(origin+l)+3]<30){for(let i=1;i<21;i++)if(src[4*(origin+l-i)+3]>70){l=r=l-i;break}}
+   // A narrow sleeve can lie on either side of the projected joint.
+   // The shoulder cap may also start a few rows below the first sample.
+   // Find opaque cloth or skin before stretching it over the arm.
+   let origin=y*336,l=Math.round(mid),r=l
+   if(src[4*(origin+l)+3]<30){
+     const center=l,dy=y<256?336:-336
+     search: for(let offset=0;offset<=12;offset++){
+       const line=origin+dy*offset
+       for(let i=0;i<=23;i++){
+         const x=src[4*(line+center-i)+3]>70?center-i:
+                 src[4*(line+center+i)+3]>70?center+i:-1
+         if(x>=0){origin=line;l=r=x;break search}
+       }
+     }
+   }
    while(l>60&&src[4*(origin+l-1)+3]>105)l--
    while(r<142&&src[4*(origin+r+1)+3]>105)r++
    if(row<55)r=Math.min(r,Math.round(mid+(bare?14:17)))
@@ -4328,8 +4340,11 @@ const diveKeys8=[
  [.529,  33,1.52,  0,-73, 29,-125, 83,103,21,143,17],
  [.565,  42,1.45,  0,-75, 30,-135, 45, 99,26,139,17],
  [.582,  38,1.455,0,-75,31,-139,36, 94,25,144,17],
- [.600,  36,1.476, 0,-76, 30,-139, 36, 96,22,136,17],
- [.659,  36,1.476, 0,-76, 30,-139, 36, 96,22,136,17],
+ // Ease into the shared prone pose, then start to press up through the elbows.
+ // Keep both wrists and ankles planted through the entire weight transfer.
+ [.600,36.5,1.471, 0,-76, 30,-139, 36, 96,22.6,136,17],
+ [.615,  36,1.476, 0,-76, 30,-139, 36, 96,22,136,17],
+ [.659,  38,1.452, 0,-76, 30,-139, 36, 96,25,136,17],
  [.727,  49,1.22, -6,-63, 28,-125, 36, 81,44,114,17],
  [.783,  85,1.01,-12,-27, 24, -91, 36, 62,84, 91,46],
  [.835, 108,.78, -20, 14, 48, -42, 36, 43,119,82,91],

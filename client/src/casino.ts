@@ -307,6 +307,9 @@ async function main(): Promise<void> {
   // character meanwhile)
   const fitOf = (who: Looks): WardrobeLook | null => lookOf(who.o, who.lk.body ?? 0);
   const meDressed = (): boolean => !!wardrobe();
+  // (each person's own kept pose, npclooks.ts drawActor: the floor's many people are posed a few at a time)
+  const actors = new Map<string, object>();
+  const actorOf = (k: string): object => { let o = actors.get(k); if (!o) { o = {}; actors.set(k, o); } return o; };
   // each person on the floor (you and the others) blends from one action or direction to the next (blend.ts)
   const blends = new Map<string, Blend>();
   function paintPerson(g: CanvasRenderingContext2D, id: string | null, x: number, y: number, dir: number, moving: boolean, phase: number, h: number, running = false): boolean {
@@ -319,7 +322,7 @@ async function main(): Promise<void> {
     const who = looksOf(id);
     if (!who) return false;
     const wl = fitOf(who);
-    if (wl && drawWalker(g, wl, dir, moving, running, phase, performance.now() / 1000, x, y, h)) return true;
+    if (wl && drawWalker(g, wl, dir, moving, running, phase, performance.now() / 1000, x, y, h, id === null ? undefined : actorOf("p:" + id))) return true;
     const sp = spritesOf(who.lk);
     if (!sp) return false;
     const t=performance.now()/1000;
@@ -356,7 +359,7 @@ async function main(): Promise<void> {
       const staff = skin === "dealer" || skin === "ruby";
       // while you are dressed in the wardrobe, so are they: the staff in the house uniform, the guests in their own clothes
       const hl = meDressed() ? houseLook("floor:" + skin, staff ? "staff" : "civilian", seed, body as 0 | 1) : null;
-      if (hl && drawWalker(g, hl, dir, moving, false, phase, performance.now() / 1000 + x * 0.003, x, y, h)) return true;
+      if (hl && drawWalker(g, hl, dir, moving, false, phase, performance.now() / 1000 + x * 0.003, x, y, h, actorOf("n:" + skin + ":" + Math.round(h) + ":" + dir + ":" + (moving ? 1 : 0)))) return true;
       const alt: NpcBody | null = !staff && (seed >>> 5) % 3 === 0 ? (body === 1 ? "bomber-female" : "varsity-male") : null;
       const sp = alt ? npcOf(alt) : spritesOf({ ...cleanLook({}), body } as KianLook);
       if (!sp) return false;

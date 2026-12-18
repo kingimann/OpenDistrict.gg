@@ -35,7 +35,8 @@ import { dir8, pose, drawClip, CLIP_INFO, ensureClips, zombieSprites, setWear, t
 import { wearFromCondition, type Wear } from "../wear.js";
 import { loadCars, pickCar, drawCar } from "../carsprites.js";
 import { loadObjects, drawObject } from "../objects.js";
-import { loadWardrobe, houseLook, drawPerson, rigDraw, wardrobe, outfitOf, lookOf, hasMotion, type NpcRole } from "../npclooks.js";
+import { loadWardrobe, houseLook, drawPerson, rigDraw, wardrobe, outfitOf, hasMotion, type NpcRole } from "../npclooks.js";
+import { composeWardrobeLook, type StyleProfile } from "../wardrobeBridge.js";
 import { play, soundState, setSfx, setMusic } from "../sound.js";
 import { Callouts } from "../callouts.js";
 import { drawLowPose, drawProne, lowPoseKey } from "./lowPose.js";
@@ -2967,6 +2968,27 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const what = z.state === "dead" ? "dead" : z.state === "windup" || t - (z.shoveT ?? -9) < 0.4 ? "shove" : t - z.hitT < 0.5 ? "hurt" : moving ? "walk" : "idle";
     return `${what}:${z.row}`;
   }
+  // A peer's look on the rig: the compact look in their presence (wl: their accepted outfit's art IDs and profile;
+  // o alone from an older copy), else the basics for their body (never older art). Cached per peer while unchanged.
+  const peerLooks = new Map<string, { key: string; look: WardrobeLook }>();
+  function peerLook(pr: Peer): WardrobeLook | null {
+    const w = wardrobe();
+    if (!w) return null;
+    const m = room?.members.get(pr.id) as { o?: unknown; wl?: Record<string, unknown> } | undefined;
+    const wl = m?.wl && typeof m.wl === "object" ? m.wl : null;
+    const raw = Array.isArray(wl?.o) ? wl!.o : Array.isArray(m?.o) ? m!.o : [];
+    const ids = (raw as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 5);
+    const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isInteger(v) ? v : undefined);
+    const profile = { body: num(wl?.b) ?? pr.body, skin: num(wl?.s), head: num(wl?.h), hairColor: num(wl?.hc), cut: num(wl?.c), beard: num(wl?.bd), beardColor: num(wl?.bc) };
+    const key = JSON.stringify([ids, profile]);
+    const hit = peerLooks.get(pr.id);
+    if (hit?.key === key) return hit.look;
+    const clean: StyleProfile = {};
+    for (const [k, v] of Object.entries(profile)) if (v !== undefined) (clean as Record<string, number>)[k] = v;
+    const look = composeWardrobeLook(w, clean, ids);
+    peerLooks.set(pr.id, { key, look });
+    return look;
+  }
   function drawPeer(pr: Peer, now: number): void {
     const [px, py] = P(pr.x, pr.y), t = now / 1000;
     ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.22, TW * 0.11, 0, 0, Math.PI * 2); ctx.fill();
@@ -2975,8 +2997,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const pjump = peerJump(pr, t);
     const pdive0 = pr.diveT0 !== undefined ? Math.min(pr.diveHold ? landing : 9, (t - pr.diveT0) / diveDuration) : -1;
     // what they wear (their presence: the wardrobe pieces from their accepted inventory) dresses them as it dresses you
-    const po = room?.members.get(pr.id)?.o;
-    const plook = wardrobe() ? lookOf(Array.isArray(po) ? po.filter((x): x is string => typeof x === "string").slice(0, 5) : [], pr.body) : null;
+    const plook = peerLook(pr);
     if (plook) {
       const gun = pr.gun ? "pistol" : "", q = pr.prone, k = q ? Math.min(1, (t - q.t0) / groundS(q.stage)) : 0;
       const crawling = q?.stage === "prone" && pr.walking;
@@ -2988,7 +3009,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         : pr.crouch ? [gun + (pr.walking ? "crouchwalk" : "crouchidle"), pr.walking ? (pr.walked / 1.1) % 1 : (t / 2.6) % 1]
         : pr.walking ? [gun + (pr.sprinting ? "run" : "walk"), (pr.walked / (pr.sprinting ? 3.36 : 1.28)) % 1]
         : pr.gun ? ["pistolhold", (t / 2) % 1] : ["idle", (t / 2.6) % 1];
-      if (drawPerson(ctx, plook, key, key === a?.clip ? a.row : pr.row, ph, px, py, h)) { nameTag(); return; }
+      if (drawPerson(ctx, plook, key, key === a?.clip ? a.row : pr.row, ph, px, py, h, false, undefined, pr)) { nameTag(); return; }
     }
     if (pr.jump && pjump >= 0 && drawJump(ctx, sp, px, py, h, pjump, pr.row, pr.jump.travel, pr.jump.gait, pr.walking,
       Number(pr.sprinting), pr.gun ? "pistol" : pr.held ?? "fists")) {
@@ -4503,7 +4524,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // the "pistol" prefix), so the hair, face and gear stay on through every transition. A host look (hooks.wardrobeLook)
   // wins; otherwise what you wear is read from the server's accepted view once a second. Wearing nothing the wardrobe
   // draws (and no profile beyond the body), you are the 3D character, as before.
-  let fitIds: string[] = [], fitAt = -1e9, fitKey = "";
+  let fitIds: string[] = [], fitAt = -1e9, fitKey = "", fitSent = -1e9;
+  const lk0 = hooks.look as Record<string, number | undefined>;
   const basicsCache: WardrobeLook[] = [];
   const basicsLook = (w: WardrobeRuntime, body: 0 | 1): WardrobeLook => (basicsCache[body] ??= w.basics(body));
   // Keep the original contact frame, then use the last two frame intervals to settle smoothly instead of pinning the
@@ -4521,8 +4543,15 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (t - fitAt > 1000) {
       fitAt = t; fitIds = srv?.outfit?.() ?? [];
       if (fitIds.length) void loadWardrobe();
+      // what the others draw you in (a compact look in the room's presence: the accepted outfit's art IDs and the
+      // profile), sent when it changes and again every 20 s for anyone who joined late
       const key = fitIds.join(",");
-      if (key !== fitKey) { fitKey = key; room?.track({ o: fitIds }); }   // (what the others draw you in)
+      if (room && (key !== fitKey || t - fitSent > 20000)) {
+        fitKey = key; fitSent = t;
+        const wl: Record<string, unknown> = { o: fitIds, b: lk0.body === 1 ? 1 : 0 };
+        for (const [f, n] of [["skin", "s"], ["head", "h"], ["hairColor", "hc"], ["cut", "c"], ["beard", "bd"], ["beardColor", "bc"]] as const) if (lk0[f] !== undefined) wl[n] = lk0[f];
+        room.track({ o: fitIds, wl });
+      }
     }
     const lk = lookFields;
     const outfit = outfitOf(fitIds, lk.body ?? 0, lk.skin ?? 0);
@@ -4631,7 +4660,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.22, TW * 0.11, 0, 0, Math.PI * 2); ctx.fill();
     // dressed in the wardrobe when you are (one model for you and the people around you), else the 3D character
     const nl = houseDressed() ? houseLook(`npc:${MAP}:${(MAP === "district" ? districtSeed() : placeSeed())}`, "civilian", (MAP === "district" ? districtSeed() : placeSeed()) ^ 0x5bd1e995) : null;
-    if (!nl || !drawPerson(ctx, nl, "idle", npc.row, (now / 2600) % 1, px, py, h)) figure(npcSpr.s, px, py, h, npc.row, false, 0, now, -1, -1, -1, false);
+    if (!nl || !drawPerson(ctx, nl, "idle", npc.row, (now / 2600) % 1, px, py, h, false, undefined, npc)) figure(npcSpr.s, px, py, h, npc.row, false, 0, now, -1, -1, -1, false);
     const mark = npc.state === 0 ? "!" : npc.state === 2 ? "?" : npc.state === 1 ? "…" : "";
     if (mark) { ctx.font = `900 ${Math.max(14, TW * 0.26)}px system-ui`; ctx.textAlign = "center"; ctx.fillStyle = "#4fd1c5"; ctx.fillText(mark, px, py - h - 6 + Math.sin(now / 300) * 2); }
     label(px, py - h - (mark ? 26 : 10), npc.who, "#e8fbf8");
@@ -4692,7 +4721,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         : shove < 0.4 ? ["punch", 0.45 + shove / 0.4 * 0.55] : since >= 0 && since < 0.5 ? ["hurt", since / 0.5]
         : z.cuff ? ["pushlight", (t / 0.9) % 1] : t - (z.shotT ?? -9) < 0.3 ? ["pistolfire", (t - z.shotT!) / 0.3] : z.aim ? ["pistolhold", (t / 2) % 1]
         : moving ? [z.state === "chase" ? "run" : "walk", (z.walked / (z.state === "chase" ? 3.36 : 1.28)) % 1] : ["idle", (t / 2.6) % 1];
-      if (gl && drawPerson(ctx, gl, wkey as string, z.row, wph as number, px, py, h)) { /* drawn */ }
+      if (gl && drawPerson(ctx, gl, wkey as string, z.row, wph as number, px, py, h, false, undefined, z)) { /* drawn */ }
       else if (gear && sp?.clips?.[gear[0]]) gearClip(sp, gear[0], z.row, gear[1], px, py, h, z.id % 2);
       else figure(sp, px, py, h, z.row, moving, z.walked, now, z.state === "windup" ? (ZZ.windup - z.t) * 0.6 : t - (z.shoveT ?? -9) < 0.4 ? t - z.shoveT! : -1, z.state === "dead" ? z.t : -1, t - z.hitT, false, -1, "rgba(20,40,130,.55)");   // (a uniform: a dark blue tint)
       if (z.state !== "dead") {

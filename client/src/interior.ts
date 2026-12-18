@@ -784,7 +784,7 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
     if (!bl) { bl = new Blend(); blends.set(b, bl); }
     const fit = fitOf(b);
     bl.draw(ctx, sx, sy, h, (c) => {
-      if (fit && drawWalker(c, fit, b.row, walking, !!b.running, b.cycle ?? 0, now / 1000 + b.phase, sx, sy, h * 0.97)) return `fit-${walking ? (b.running ? "run" : "walk") : "idle"}:${b.row}`;
+      if (fit && drawWalker(c, fit, b.row, walking, !!b.running, b.cycle ?? 0, now / 1000 + b.phase, sx, sy, h * 0.97, b === me ? undefined : b)) return `fit-${walking ? (b.running ? "run" : "walk") : "idle"}:${b.row}`;
       c.drawImage(img, sx - wi / 2, top, wi, h); return `${walking ? "walk" : "idle"}:${b.row}`;
     });
     b.hit = [sx - w * 0.32, top + h * 0.04, w * 0.64, h * 0.96];

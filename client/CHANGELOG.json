@@ -1,5 +1,39 @@
 [
   {
+    "version": "0.99",
+    "date": "2026-12-18",
+    "title": "Everyone on the new animated characters, and clothes that dress you",
+    "notes": [
+      "Every person in the game now uses the new animated character: you, other players, shopkeepers, customers, people on the street, guards, police, the casino's staff, dealer and guests, and fighters in battles. Their movement is smooth at your screen's full frame rate.",
+      "The clothes you wear show on your character everywhere. Put on a found hat, top, trousers or shoes and you and everyone else see it, in zombie mode, extraction, the casino, inside places and on the street.",
+      "Found clothes show their own picture in your inventory, and the character preview shows exactly what you wear.",
+      "Double-click a piece of clothing, or choose Wear or Take off, to change it. If your pockets are full you are told to make room before you take something off.",
+      "Dive in any of eight directions: hold a movement key (or two for a diagonal) and press B. The direction is set when you take off, and diving out of a walk or a sprint carries straight on from your stride.",
+      "Lying down, crawling and getting up keep your hair, clothes and weapon the whole way through.",
+      "The loading screens show the new characters too."
+    ]
+  },
+  {
+    "version": "0.98",
+    "date": "2026-12-18",
+    "title": "A much faster casino; the inventory closes with its key",
+    "notes": [
+      "The casino floor draws about four times faster on sharp screens, so the people walking around and zooming in and out stay smooth.",
+      "In the casino, your inventory key (or Esc) now closes the inventory again. You no longer need the X."
+    ]
+  },
+  {
+    "version": "0.97",
+    "date": "2026-12-18",
+    "title": "Sitting down and getting up in the casino",
+    "notes": [
+      "When you take a seat at a blackjack or roulette table on the casino floor, your character walks the last steps to a free stool, turns to the table and lowers onto it before the table opens. When you come back to the floor, you get up and step back.",
+      "At the table itself you walk up to your chair and sit down as the table comes into view, and pressing back gets you up and walking away before you return to the floor.",
+      "Other players see you sit down and get up too, on the floor and at the table.",
+      "The cocktail lounge sofa works the same way: walk up, sit down, and get up again when you move or press E."
+    ]
+  },
+  {
     "version": "0.96",
     "date": "2026-12-18",
     "title": "Throw things, and your weapons beside the hotbar",

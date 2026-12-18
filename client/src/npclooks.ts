@@ -103,16 +103,17 @@ export type RigFrame = { width: number; height: number; wardrobeMuzzle: [number,
 const scratchRing: HTMLCanvasElement[] = [];
 let scratchAt = 0;
 export function rigDraw(ctx: CanvasRenderingContext2D, look: WardrobeLook, dir: number, key: string, phase: number, raw: boolean,
-  movement: WardrobeMovement | null | undefined, px: number, py: number, h: number, expression = "auto"): RigFrame | null {
+  movement: WardrobeMovement | null | undefined, px: number, py: number, h: number, expression = "auto", into?: HTMLCanvasElement,
+  kept?: (cw: number, ch: number, sc: number, feetX: number, feetY: number) => void, maxScale = 1.5): RigFrame | null {
   const w = W;
   if (!w) return null;
   const jump = key.endsWith("jump"), fw = raw ? 588 : 336, fh = raw ? (jump ? 752 : 588) : 504;
   const feetX = fw / 2, feetY = raw && jump ? 638 : 474, k = h / 428;
-  const m = ctx.getTransform(), a = Math.max(.05, Math.hypot(m.a, m.b)), sc = Math.min(1.5, k * a * 1.25);
+  const m = ctx.getTransform(), a = Math.max(.05, Math.hypot(m.a, m.b)), sc = Math.min(1.5, k * Math.min(a, maxScale));
   const cw = Math.max(1, Math.ceil(fw * sc)), ch = Math.max(1, Math.ceil(fh * sc));
-  let cv = scratchRing[scratchAt];
+  let cv = into ?? scratchRing[scratchAt];
   if (!cv) { cv = document.createElement("canvas"); scratchRing[scratchAt] = cv; }
-  scratchAt = (scratchAt + 1) % 4;
+  if (!into) scratchAt = (scratchAt + 1) % 4;
   if (cv.width < cw || cv.height < ch) { cv.width = Math.max(cv.width, cw); cv.height = Math.max(cv.height, ch); }
   const g = cv.getContext("2d")!;
   if (g.reset) g.reset(); else { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); }
@@ -121,15 +122,44 @@ export function rigDraw(ctx: CanvasRenderingContext2D, look: WardrobeLook, dir: 
   const frame: RigFrame & { getContext: () => CanvasRenderingContext2D } = { width: 0, height: 0, wardrobeMuzzle: null, actionSocket: null, feetX, feetY, getContext: () => g };
   w.animate(frame as unknown as HTMLCanvasElement, look, ((Math.round(dir) % 8 + 8) % 8) as WardrobeDirection, key, phase, raw, expression, movement ?? null);
   ctx.drawImage(cv, 0, 0, cw, ch, px - feetX * k, py - feetY * k, cw / sc * k, ch / sc * k);
+  kept?.(cw, ch, sc, feetX, feetY);
   return frame;
 }
-// Reuse one frame for each rig size (npc-playback, the wardrobe pack). Drawing it is synchronous. Animated actors
-// sample the caller's continuous phase directly: a new pose every display frame (every motion is 60 FPS).
-const frameBuffers = new Map<number, HTMLCanvasElement>();
+// Many actors at once (a casino floor, a street, a shop): each keeps its last pose in a canvas of its own. RIG_FRESH
+// actor a display frame is posed anew, so is any actor whose motion or direction changed, and any actor whose pose is
+// RIG_STALE display frames old (a quarter of the display rate while moving; RIG_STALE_IDLE frames for a standing
+// actor's slow breathing loop). Kept poses are rendered at one device pixel a CSS pixel, so a sharp screen does not
+// quadruple a crowd's cost. The player is never cached (posed every display frame at up to 1.5 device pixels).
+const RIG_FRESH = 1, RIG_STALE = 4, RIG_STALE_IDLE = 10, RIG_CROWD_DPR = 1;
+type Kept = { cv: HTMLCanvasElement; t: number; pose: string; cw: number; ch: number; sc: number; fx: number; fy: number };
+const kept = new WeakMap<object, Kept>();
+let rigFrameId = -1, rigFreshCount = 0, rigFrameNo = 0;
+export const rigStats = { fresh: 0, reused: 0 };   // (tests: window.__rigStats)
+(globalThis as unknown as { __rigStats?: typeof rigStats }).__rigStats = rigStats;
+function drawActor(ctx: CanvasRenderingContext2D, actor: object, look: WardrobeLook, dir: number, key: string, phase: number, raw: boolean,
+  movement: WardrobeMovement | null | undefined, px: number, py: number, h: number): boolean {
+  const fid = Number(document.timeline?.currentTime ?? performance.now());
+  if (fid !== rigFrameId) { rigFrameId = fid; rigFreshCount = 0; rigFrameNo++; }
+  const pose = `${key}|${dir}|${Math.round(h)}|${raw ? 1 : 0}`;
+  let e = kept.get(actor);
+  if (e && e.pose === pose && rigFreshCount >= RIG_FRESH && rigFrameNo - e.t < (key === "idle" || key === "stand" ? RIG_STALE_IDLE : RIG_STALE)) {
+    const k = h / 428;
+    ctx.drawImage(e.cv, 0, 0, e.cw, e.ch, px - e.fx * k, py - e.fy * k, e.cw / e.sc * k, e.ch / e.sc * k);
+    rigStats.reused++;
+    return true;
+  }
+  rigFreshCount++; rigStats.fresh++;
+  if (!e) { e = { cv: document.createElement("canvas"), t: 0, pose: "", cw: 0, ch: 0, sc: 1, fx: 0, fy: 0 }; kept.set(actor, e); }
+  const entry = e;
+  return !!rigDraw(ctx, look, dir, key, phase, raw, movement, px, py, h, "auto", entry.cv, (cw, ch, sc, fx, fy) => {
+    entry.t = rigFrameNo; entry.pose = pose; entry.cw = cw; entry.ch = ch; entry.sc = sc; entry.fx = fx; entry.fy = fy;
+  }, RIG_CROWD_DPR);
+}
+// (npc-playback, the wardrobe pack: animated actors sample the caller's continuous phase directly, every motion 60 FPS)
 // Draws a person in a look: a motion (stand, idle, walk, run, punch, hurt, death...) at a phase (0 to 1), facing a row,
 // standing on (px, py), `h` screen pixels tall (the game's figure height). False when the wardrobe is not ready.
 // movement: the controller's distance-driven gait (moving, gait, travel, run, stride...), when it has one.
-export function drawPerson(ctx: CanvasRenderingContext2D, look: WardrobeLook, key: string, row: number, phase: number, px: number, py: number, h: number, lazy = false, movement?: WardrobeMovement): boolean {
+export function drawPerson(ctx: CanvasRenderingContext2D, look: WardrobeLook, key: string, row: number, phase: number, px: number, py: number, h: number, lazy = false, movement?: WardrobeMovement, actor?: object): boolean {
   const w = W;
   if (!w) return false;
   const m = key === "stand" ? { loop: true } : w.motions[key];
@@ -140,14 +170,9 @@ export function drawPerson(ctx: CanvasRenderingContext2D, look: WardrobeLook, ke
   if (key !== "stand") {
     // Live canvas dimensions stay constant when export sheets are downscaled.
     const raw = key !== "walk" && key !== "idle";
-    const height = raw ? key.endsWith("jump") ? 752 : 588 : 504;
-    let frame = frameBuffers.get(height);
-    if (!frame) {
-      frame = document.createElement("canvas");
-      frameBuffers.set(height, frame);
-    }
-    void frame;
-    // (drawn at its shown size: rigDraw; the same feet and scale as the frame drawn at half size, h / 214)
+    // (drawn at its shown size: rigDraw; the same feet and scale as the frame drawn at half size, h / 214); one of many
+    // actors keeps its pose between fresh ones (drawActor)
+    if (actor) return drawActor(ctx, actor, look, dir, key, t, raw, movement, px, py, h);
     return !!rigDraw(ctx, look, dir, key, t, raw, movement, px, py, h);
   }
   // (the lazy flag schedules still portraits in a large list)
@@ -159,11 +184,11 @@ export function drawPerson(ctx: CanvasRenderingContext2D, look: WardrobeLook, ke
 // Someone walking or running on a distance-driven stride (scene-playback: the street walk, interiors, the casino floor):
 // `cycle` is strides walked (a walk stride 1.28 world units, a sprint stride 3.36), `seconds` the clock for breathing.
 export function drawWalker(ctx: CanvasRenderingContext2D, look: WardrobeLook, row: number, moving: boolean, running: boolean,
-  cycle: number, seconds: number, x: number, y: number, h: number): boolean {
+  cycle: number, seconds: number, x: number, y: number, h: number, actor?: object): boolean {
   const gait = cycle - Math.floor(cycle), breath = seconds / 2.6;
   return drawPerson(ctx, look, moving ? running ? "run" : "walk" : "idle", row, moving ? gait : breath, x, y, h, false, {
     moving, gait, travel: row, run: moving && running ? 1 : 0, distanceDriven: true
-  });
+  }, actor);
 }
 // The same from a profile: a confirmed outfit, a partial profile or just the body number (the pack's drawTraveler).
 export function drawTraveler(ctx: CanvasRenderingContext2D, profile: Partial<WardrobeLook>, row: number,
