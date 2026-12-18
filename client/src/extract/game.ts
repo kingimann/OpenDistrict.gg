@@ -54,7 +54,7 @@ import type { Weapon, Good, Build } from "../sim/rules.js";
 import { NavField, NAV } from "../sim/nav.js";
 import { stepZeds, newZombie as simZombie, type SimZed } from "../sim/zeds.js";
 import { groundDir, stepDistance, walkFrom } from "../sim/player.js";
-import { applyHit, meleeAssist, meleeHits, shotPick } from "../sim/combat.js";
+import { applyHit, JAB_IMPACT, meleeAssist, meleeHits, meleeSwing, shotPick, SWING_IMPACT } from "../sim/combat.js";
 import { resolveIn, clearShotIn, shotReach, stashBox, type Scene } from "../sim/collide.js";
 setCarPicker(pickCar);   // (the parked cars' pictures: the page has them, the game server does not)
 export type { MapId, PlaceRef, DistrictRef } from "../sim/world.js";
@@ -301,13 +301,31 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const landing = .615;
   let holdLanding = false;
   let ground: { stage: "lowdown" | "prone" | "getup"; t: number; entry: number } | null = null;
-  let crawlCycle = 0;   // (the crawl's limb cycle, 0-1, advanced by the distance crawled)
+  // One stroke pair travels 128 wardrobe units. The rig is 428 units tall,
+  // drawn at .56 * 1.95 tile widths. Keep the stroke clock separate from walking.
+  const CRAWL_TILES = 128 * Math.SQRT2 * .56 * 1.95 / 428;
+  class CrawlStroke {
+    phase = 0;
+    travel = 0;
+    private weight = 0;
+    get gain(): number { return this.weight * this.weight * (3 - 2 * this.weight); }
+    // `heading`: the way to face the stroke when it is not this step's own (a peer's smoothed velocity)
+    step(dt: number, dx: number, dy: number, moving: boolean, heading: number | null = dir8(dx - dy, (dx + dy) / 2)): void {
+      if (moving) {
+        this.phase = (this.phase + Math.hypot(dx, dy) / CRAWL_TILES) % 1;
+        this.travel = heading ?? this.travel;
+      }
+      // Hold the last contact phase on release and ease the joints back to rest.
+      this.weight = Math.max(0, Math.min(1, this.weight + (moving ? dt / .10 : -dt / .14)));
+    }
+  }
+  let crawl = new CrawlStroke();
   function groundPose(): { mode: "lowdown" | "prone" | "getup" | "crawl"; phase: number; entry: number } | null {
     if (!ground || hp <= 0) return null;
     const moving = ground.stage === "prone" && me.walking;
-    return { mode: moving ? "crawl" : ground.stage, phase: moving ? crawlCycle : ground.t, entry: ground.entry };
+    return { mode: moving ? "crawl" : ground.stage, phase: moving ? crawl.phase : ground.t, entry: ground.entry };
   }
-  function lieFlat(): void { ground = { stage: "prone", t: 0, entry: 0 }; crawlCycle = 0; low = false; crouch = 0; }
+  function lieFlat(): void { ground = { stage: "prone", t: 0, entry: 0 }; crawl = new CrawlStroke(); low = false; crouch = 0; }
   // the callouts: recorded voices for a headshot, a double and a reload (callouts.ts)
   const voices = new Callouts();
   // aiming with the mouse (owner: "aiming with mouse and moving around with wasd is better", "the problem i have is
@@ -376,8 +394,13 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const act = (clip: string, fps: number, frames = 9): void => {
     if (jump >= 0 || dive || (ground && !(lowGunReady() && (clip === "pistolfire" || clip === "pistolreload")))) return; meAct = { clip, t0: performance.now() / 1000, fps, frames, row: gunRow(me.row) }; sendAct({ c: clip, f: fps, n: frames, r: gunRow(me.row) }); };
   // an animation the others see (the co-op room, or the game server: cosmetic only)
-  function sendAct(p: { c: string; f: number; n: number; r: number }): void { room?.send("a", p); gsNet?.act({ k: "act", c: p.c, f: p.f, n: p.n }); }
+  function sendAct(p: { c: string; f: number; n: number; r: number }): void {
+    // An attack can arrive before the next movement snapshot after equipping.
+    room?.send("a", { ...p, held: heldWeapon() });
+    gsNet?.act({ k: "act", c: p.c, f: p.f, n: p.n });
+  }
   let face = 0;   // the row the punch faces
+  let meleeGrip = "fists";   // the item at impact, even if the player switches during recovery
   const kb = { x: 0, y: 0, t: 0 };   // being shoved: a push that fades over kb.t seconds
   interface Zed extends SimZed { body?: Stash; ip?: Track }   // (sim/zeds.ts; the page adds the body you search and the snapshots it glides along)
   const zs: Zed[] = [];
@@ -1099,8 +1122,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       gaitState.advance(dx,dy,(ground && !lowGunReady() ? null : aimRow()) ?? dir8(sx,sy) ?? me.row,me.sprinting);
       // Keep the crawl cycle distance-driven while the pistol tracks the pointer.
       const r = ground ? (lowGunReady() ? aimRow() : null) ?? (me.walking ? gaitState.travel : me.row) : strike?.row ?? aimRow() ?? dir8(sx, sy); if (r !== null) me.row = r;
-      if (ground) crawlCycle = (crawlCycle + Math.hypot((dx - dy) * .5, (dx + dy) * .5) * 454 / (.56 * 1.95) / 128) % 1;
+      if (ground?.stage === "prone" && me.walking) crawl.step(dt, dx, dy, true);
     } else { me.sprinting = false; const ar = dive?.row ?? (ground && !lowGunReady() ? me.row : strike?.row ?? aimRow()); if (ar !== null && performance.now() / 1000 >= rootUntil) me.row = ar; }
+    if (ground?.stage === "prone" && !me.walking) crawl.step(dt, 0, 0, false);
     if (gsNet) gsFrame(dt, sx, sy);
     if (searching) {
       searching.t += dt;
@@ -1817,12 +1841,14 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   interface Peer {
     id: string; name: string; body: number; party: number; x: number; y: number; tx: number; ty: number; row: number;
     walking: boolean; sprinting: boolean; walked: number; gun: boolean; held?: string; hp: number; dead: boolean; seen: number;
-    act: { clip: string; t0: number; fps: number; frames: number; row: number } | null; hurtT: number; deadT: number; mineT?: number; down?: boolean; ko?: number; downs?: number;
+    act: { clip: string; t0: number; fps: number; frames: number; row: number; weapon: string } | null; hurtT: number; deadT: number; mineT?: number; down?: boolean; ko?: number; downs?: number;
+    travel?: number; vel?: { x: number; y: number }; turnAt?: { x: number; y: number } | undefined;   // (the way they are going, smoothed: trackPeerStep)
+    muzzle?: { x: number; y: number } | null;
     jump?: { serial: number; at: number; travel: number; gait: number } | undefined;   // (their jump: began at, by my clock)
     crouch?: number; diveT0?: number | undefined; gait?: Gait;   // (crouched 0-1; when their dive began, by my clock)
     ip: Track;   // (where they were, from their snapshots: drawn a little in the past, net.ts)
     hs?: number | undefined;   // (they are the co-op host, for this many seconds: hostId)
-    diveHold?: boolean; prone?: { stage: "lowdown" | "prone" | "getup"; t0: number; entry: number } | undefined;   // (staying down after the dive; lying down, by my clock)
+    diveHold?: boolean; prone?: { stage: "lowdown" | "prone" | "getup"; t0: number; entry: number; stroke?: CrawlStroke } | undefined;
   }
   const GROUND_STAGES = ["lowdown", "prone", "getup"] as const;
   const groundS = (stage: "lowdown" | "prone" | "getup"): number => stage === "lowdown" ? .52 : stage === "getup" ? .56 : 2;   // (how long each stage takes; prone: one breath)
@@ -1888,10 +1914,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   }
   // what the others see of me
   const stateMsg = (): Record<string, unknown> => ({ ...(hostTenure > 0 ? { hs: Math.floor(hostTenure) } : {}), x: +me.x.toFixed(2), y: +me.y.toFixed(2), r: gunRow(me.row), w: me.walking ? 1 : 0, sp: me.sprinting ? 1 : 0,
-    ...(jump >= 0 ? { jp: +jump.toFixed(3), ji: jumpId, jt: gaitState.travel, jg: +gaitState.cycles.toFixed(3),
-      ...(!gunOut && weapon.id !== "fists" ? { held: weapon.id } : {}) } : {}),   // (the jump: older clients ignore these)
+    ...(!gunOut && weapon.id !== "fists" ? { held: weapon.id } : {}),
+    ...(jump >= 0 ? { jp: +jump.toFixed(3), ji: jumpId, jt: gaitState.travel, jg: +gaitState.cycles.toFixed(3) } : {}),
     g: gunOut ? 1 : 0, ...(low || crouch > 0 ? { c: +crouch.toFixed(1) } : {}), ...(dive ? { dv: +dive.t.toFixed(2), ...(holdLanding ? { dh: 1 } : {}) } : {}),
-    ...(ground ? { pr: GROUND_STAGES.indexOf(ground.stage) + 1, ...(!gunOut && weapon.id !== "fists" ? { held:weapon.id } : {}), ...(ground.stage !== "prone" ? { pt: +ground.t.toFixed(2) } : {}), ...(ground.entry > 0 ? { pe: +ground.entry.toFixed(1) } : {}) } : {}), hp: Math.round(hp), d: (hp <= 0 && !downedUntil) || over ? 1 : 0, dn: downedUntil ? 1 : 0, ...(duel ? { k: knockouts, dw: downs } : {}), n: room?.me.name ?? hooks.name, b: myBody, p: myParty });
+    ...(ground ? { pr: GROUND_STAGES.indexOf(ground.stage) + 1, ...(ground.stage !== "prone" ? { pt: +ground.t.toFixed(2) } : {}), ...(ground.entry > 0 ? { pe: +ground.entry.toFixed(1) } : {}) } : {}), hp: Math.round(hp), d: (hp <= 0 && !downedUntil) || over ? 1 : 0, dn: downedUntil ? 1 : 0, ...(duel ? { k: knockouts, dw: downs } : {}), n: room?.me.name ?? hooks.name, b: myBody, p: myParty });
   function peerOf(id: string, p: Record<string, unknown>): Peer {
     let pr = peers.get(id);
     if (!pr) {
@@ -1964,7 +1990,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       pr.row = Number.isInteger(Number(p.r)) ? Number(p.r) & 7 : pr.row; pr.seen = performance.now() / 1000;
       const sp = pr.body === myBody ? spr : peerSpr.get(pr.body);
       if (sp && String(p.c).startsWith("use_") && !sp.clips?.[String(p.c)]) void ensureClips(sp, [String(p.c)]).catch(() => undefined);   // (an item clip: loaded when first seen)
-      pr.act = { clip: String(p.c), t0: performance.now() / 1000 + Number(p.w ?? 0), fps: Number(p.f) || 12, frames: Number(p.n) || 9, row: pr.row };
+      const grip = p.held === "pistol" ? "pistol" : WEAPONS.find((w: Weapon) => w.id === p.held)?.id ?? (pr.gun ? "pistol" : pr.held ?? "fists");
+      pr.act = { clip: String(p.c), t0: performance.now() / 1000 + Number(p.w ?? 0), fps: Number(p.f) || 12, frames: Number(p.n) || 9, row: pr.row, weapon: grip };
     });
     room.on("shot", (p, from) => {
       const pr = peers.get(from); if (!pr) return;
@@ -2147,7 +2174,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const seen = new Set<string>();
     for (const row of s.p) { gsPeer(row, t, sent); seen.add(row[0]); }
     for (const id of [...peers.keys()]) if (!seen.has(id)) { const pr = peers.get(id)!; peers.delete(id); flash(`${pr.name} left`); }
-    for (const [id, c, f, n] of s.acts ?? []) { const pr = peers.get(id); if (pr && (!pr.act || pr.act.clip !== c || t - pr.act.t0 > 0.6)) pr.act = { clip: c, t0: t, fps: f, frames: n, row: pr.row }; }
+    for (const [id, c, f, n] of s.acts ?? []) { const pr = peers.get(id); if (pr && (!pr.act || pr.act.clip !== c || t - pr.act.t0 > 0.6)) pr.act = { clip: c, t0: t, fps: f, frames: n, row: pr.row, weapon: pr.gun ? "pistol" : pr.held ?? "fists" }; }
   }
   function gsPeer(row: PlayerRow, t: number, sent: number): void {
     const [id, x100, y100, r, flags, php, name, body, held, c10, dv, jp, party] = row;
@@ -2165,11 +2192,39 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     else pr.jump = undefined;
     pr.prone = flags & PF.prone ? (pr.prone?.stage === "prone" ? pr.prone : { stage: "prone", t0: t, entry: 0 }) : undefined;
   }
-  function gsNetTick(): void {
+  function trackPeerStep(pr: Peer, ox: number, oy: number, dt: number): void {
+    const dx = pr.x - ox, dy = pr.y - oy;
+    pr.walked += Math.hypot(dx, dy);
+    // The heading comes from a velocity smoothed over about a tenth of a second: a peer's interpolated steps are
+    // quantised and can stall or settle back a hair, and one such step must not turn the legs or the crawl stroke.
+    // Below a slow crawl (a stall, the settle at a stop) the last heading stands.
+    const v = pr.vel ??= { x: 0, y: 0 }, k = dt > 0 ? Math.min(1, dt / .1) : 0;
+    if (dt > 0) { v.x += (dx / dt - v.x) * k; v.y += (dy / dt - v.y) * k; }
+    let going = Math.hypot(v.x, v.y) > .1, heading = going ? dir8(v.x - v.y, (v.x + v.y) / 2) : null;
+    // A new heading counts once they have gone 0.04 tiles that way (one stalled step can tip the smoothed velocity
+    // into the next octant), a turn of 135° or more once they have gone 0.3: when they stop, their track has
+    // carried on for up to a quarter of a second past their last snapshot (net.ts Track) and settles back by up to
+    // about 0.2 tiles, and that is not a turn to crawl or walk backwards. (A real about-turn while crawling reads as
+    // a stop, then the stroke picks up again the other way.)
+    const was = pr.prone?.stroke?.travel ?? pr.travel;
+    if (heading !== null && was !== undefined && heading !== was) {
+      const back = Math.abs(((heading - was) % 8 + 8) % 8 - 4) <= 1, from = pr.turnAt ??= { x: ox, y: oy };
+      if (Math.hypot(pr.x - from.x, pr.y - from.y) < (back ? .3 : .04)) { heading = null; if (back) going = false; }
+    } else pr.turnAt = undefined;
+    if (pr.walking) pr.travel = heading ?? pr.travel ?? pr.row;
+    if (pr.prone?.stage === "prone") {
+      // The stroke follows where they are drawn, not their walking flag: the flag arrives at once, the positions a
+      // little later, so by the flag they would stroke in place before moving and slide on after stopping. (Until
+      // they have moved, the way they face: an unarmed crawler faces the way it goes.)
+      const stroke = pr.prone.stroke ??= Object.assign(new CrawlStroke(), { travel: pr.row });
+      stroke.step(dt, dx, dy, going, heading);
+    }
+  }
+  function gsNetTick(dt: number): void {
     const t = performance.now() / 1000;
     for (const pr of [...peers.values()]) {
       const ox = pr.x, oy = pr.y, at = pr.ip.at(t);
-      pr.x = at.x; pr.y = at.y; pr.walked += Math.hypot(pr.x - ox, pr.y - oy);
+      pr.x = at.x; pr.y = at.y; trackPeerStep(pr, ox, oy, dt);
       if (pr.act && t - pr.act.t0 > pr.act.frames / pr.act.fps) pr.act = null;
     }
     const n = peers.size;
@@ -2232,14 +2287,14 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   }
   const credited = new Map<string, number[]>();   // (the host: the zombies whose kill it credited to each player)
   function netTick(dt: number): void {
-    if (gsNet) { gsNetTick(); return; }
+    if (gsNet) { gsNetTick(dt); return; }
     if (!room) return;
     const t = performance.now() / 1000;
     for (const pr of [...peers.values()]) {
       if (!fresh(pr)) { peers.delete(pr.id); continue; }
       const ox = pr.x, oy = pr.y, at = pr.ip.at(room.remoteNow(pr.id));
       pr.x = at.x; pr.y = at.y;
-      pr.walked += Math.hypot(pr.x - ox, pr.y - oy);
+      trackPeerStep(pr, ox, oy, dt);
       if (pr.act && t - pr.act.t0 > pr.act.frames / pr.act.fps) pr.act = null;
     }
     // the host changed (the old one left, or went down): a new host carries on from the zombies as last heard (their
@@ -2345,18 +2400,48 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const pdive0 = pr.diveT0 !== undefined ? Math.min(pr.diveHold ? landing : 9, (t - pr.diveT0) / diveDuration) : -1;
     // what they wear (their presence: the wardrobe pieces from their accepted inventory) dresses them as it dresses you
     const plook = peerLook(pr);
-    if (plook) {
-      const gun = pr.gun ? "pistol" : "", q = pr.prone, k = q ? Math.min(1, (t - q.t0) / groundS(q.stage)) : 0;
-      const crawling = q?.stage === "prone" && pr.walking;
+    pr.muzzle = null;
+    function drawArmed(look: WardrobeLook, key: string, row: number, phase: number, mv: WardrobeMovement): boolean {
+      const f = rigDraw(ctx, look, row, key, phase, true, mv, px, py, h);
+      if (f?.wardrobeMuzzle) pr.muzzle = { x: (f.wardrobeMuzzle[0] - f.feetX) / 428, y: (f.wardrobeMuzzle[1] - f.feetY) / 428 };
+      return !!f;
+    }
+    if (plook && pr.prone && !pr.dead && !pr.down && pjump < 0) {
+      // Draw the remote weapon and its actual muzzle at the interpolated stroke,
+      // including a free hand reaching for the magazine during a moving reload.
+      const q = pr.prone, stroke = q.stroke, elapsed = Math.max(0, t - q.t0) / groundS(q.stage);
+      const breath = elapsed % 1, crawling = stroke && stroke.gain > 0;
+      const key = (pr.gun ? "pistol" : "") + (crawling ? "crawl" : q.stage);
+      const phase = crawling ? stroke.phase : q.stage === "prone" ? breath : Math.min(1, elapsed);
+      const mv: WardrobeMovement = { low: q.entry, moving: !!crawling, travel: stroke?.travel ?? pr.row,
+        crawlGain: stroke?.gain ?? 0, breath, distanceDriven: true };
+      mv.weapon = pr.gun ? "pistol" : pr.held ?? "fists";
+      if (pr.gun && a && t >= a.t0 && q.stage === "prone") {
+        if (a.clip === "pistolfire") mv.fire = actionPhase(t - a.t0, a.fps, a.frames);
+        if (a.clip === "pistolreload") mv.reload = actionPhase(t - a.t0, a.fps, a.frames);
+      }
+      if (drawArmed(plook, key, pr.row, phase, mv)) { nameTag(); return; }
+    } else if (plook) {
+      const gun = pr.gun ? "pistol" : "";
+      const action = a && t >= a.t0 && t - a.t0 < a.frames / a.fps ? a : null;
+      const clip = action?.clip.replace(/^(walkkick|runkick)[15]$/, "$1");
+      const gait = (pr.walked / (pr.crouch ? 1.1 : pr.sprinting ? 3.36 : 1.28)) % 1;
       const [key, ph]: [string, number] = pr.dead || pr.down ? ["death", (t - pr.deadT) / 1.1]
         : pr.jump && pjump >= 0 ? [gun + (pr.walking && pr.sprinting ? "runjump" : "jump"), pjump]
-        : q ? [gun + (crawling ? "crawl" : q.stage), crawling ? (pr.walked / 1.1) % 1 : q.stage === "prone" ? (t / 2.2) % 1 : k]
         : pdive0 >= 0 && pdive0 <= 1 ? [gun + "dive", pdive0]
-        : a && t >= a.t0 && hasMotion(a.clip) && t - a.t0 < a.frames / a.fps ? [a.clip, (t - a.t0) * a.fps / Math.max(1, a.frames - 1)]
+        : action && clip && hasMotion(clip) ? [clip, actionPhase(t - action.t0, action.fps, action.frames)]
         : pr.crouch ? [gun + (pr.walking ? "crouchwalk" : "crouchidle"), pr.walking ? (pr.walked / 1.1) % 1 : (t / 2.6) % 1]
         : pr.walking ? [gun + (pr.sprinting ? "run" : "walk"), (pr.walked / (pr.sprinting ? 3.36 : 1.28)) % 1]
         : pr.gun ? ["pistolhold", (t / 2) % 1] : ["idle", (t / 2.6) % 1];
-      if (drawPerson(ctx, plook, key, key === a?.clip ? a.row : pr.row, ph, px, py, h, false, undefined, pr)) { nameTag(); return; }
+      const acting = action && key === clip ? action : null;
+      const row = acting && key !== "pistolfire" && key !== "pistolreload" ? acting.row : pr.row;
+      const grip = acting?.weapon ?? (pr.gun ? "pistol" : pr.held ?? "fists");
+      if (!pr.dead && !pr.down && (grip !== "fists" || acting)) {
+        const mv: WardrobeMovement = { weapon: grip, moving: pr.walking, low: pr.crouch ?? 0,
+          run: Number(pr.sprinting), gait: pr.jump?.gait ?? gait, travel: pr.jump?.travel ?? pr.travel ?? row,
+          lead: acting?.clip.endsWith("5") ? 5 : 1, distanceDriven: true, breath: (t / 2.6) % 1 };
+        if (hasMotion(key) && drawArmed(plook, key, row, ph, mv)) { nameTag(); return; }
+      } else if (drawPerson(ctx, plook, key, row, ph, px, py, h, false, undefined, pr)) { nameTag(); return; }
     }
     if (pr.jump && pjump >= 0 && drawJump(ctx, sp, px, py, h, pjump, pr.row, pr.jump.travel, pr.jump.gait, pr.walking,
       Number(pr.sprinting), pr.gun ? "pistol" : pr.held ?? "fists")) {
@@ -2369,8 +2454,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       // prone or crawling: the same stock low-pose code as mine; the crawl's limbs run on the distance they glide
       const g = pr.gait ??= new Gait(); g.travel = pr.row;
       const q = pr.prone, k = Math.min(1, (t - q.t0) / groundS(q.stage));
-      const crawling = q.stage === "prone" && pr.walking;
-      const mode = crawling ? "crawl" : q.stage, phase = crawling ? (pr.walked / Math.SQRT2 * 454 / (.56 * 1.95) / 128) % 1 : q.stage === "prone" ? (t * .5) % 1 : k;
+      const crawling = q.stage === "prone" && (q.stroke?.gain ?? 0) > 0;
+      const mode = crawling ? "crawl" : q.stage, phase = crawling ? q.stroke?.phase ?? 0 : q.stage === "prone" ? (t * .5) % 1 : k;
       if (drawProne(ctx, sp, { gait: g, facing: pr.row, moving: pr.walking, running: false, armed: pr.gun, held:pr.held ?? "fists", now: t, action: a?.clip, frame: a ? Math.max(0,(t-a.t0)*a.fps) : 0, jab: 9, jabRow: pr.row },
         px, top, h, mode, phase, q.entry)) { nameTag(); return; }
     }
@@ -2420,10 +2505,14 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     let am = Math.hypot(aim[0], aim[1]); aim = [aim[0] / am, aim[1] / am];
     const best = meleeAssist(zs, me.x, me.y, aim, A.reach, ZZ.r);   // (about 35° either side of where you face: sim/combat.ts)
     if (best && !target) { const dx = best.x - me.x, dy = best.y - me.y; am = Math.hypot(dx, dy); aim = [dx / am, dy / am]; }
-    const r = target ? aimRow() : dir8(aim[0] - aim[1], (aim[0] + aim[1]) / 2); if (r !== null) me.row = r;
+    const r = target && !forceAim ? aimRow() : dir8(aim[0] - aim[1], (aim[0] + aim[1]) / 2);
+    if (r !== null && Number.isFinite(r)) me.row = r;
     face = me.row;
+    meleeGrip = weapon.id;
     if (gsNet) gsNet.act({ k: kind, gx: +aim[0].toFixed(4), gy: +aim[1].toFixed(4) });   // (the server swings it and decides what it hits)
-    const swing = kind === "punch" && weapon.id !== "fists" && weapon.id !== "knuckles" && spr?.clips?.[weapon.id === "pipe" ? "pipeswing" : "batswing"] ? (weapon.id === "pipe" ? "pipeswing" : "batswing") : null;
+    // Match the server's attack timing independently of the legacy sprite cache.
+    // Axe shares the swing clock, but keeps its own grip and artwork.
+    const swing = meleeSwing(kind, weapon.id);
     const gait: "walk" | "run" = me.sprinting ? "run" : "walk";
     if (kind === "kick") {
       low = false;
@@ -2440,7 +2529,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     else if (swing) { act(swing, 12); punchT = now - 1; rootUntil = now + ROOT.swing; }
     else { punchT = now; sendAct({ c: "punch", f: 18, n: 9, r: me.row }); }
     if (swing) { me.walking = false; me.sprinting = false; }
-    const impact = swing ? 4 / 12 : kind === "punch" ? 4 / 18 : strike ? 8 / STRIKE_RATE[gait] : A.impact;
+    const impact = swing ? SWING_IMPACT : kind === "punch" ? JAB_IMPACT : strike ? 8 / STRIKE_RATE[gait] : A.impact;
     if (searching) searching = null;
     play("click");
     setTimeout(() => {
@@ -3049,12 +3138,12 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const hh = TW * 0.56 * 1.95, k = hh / FIG_PX, [g0x, g0y] = GUN_AT[tr.row]!, who = tr.pid ? peers.get(tr.pid) ?? { x: tr.x0, y: tr.y0 } : tr.zid ? zs.find((q) => q.id === tr.zid) ?? { x: tr.x0, y: tr.y0 } : me, [fx0, fy0] = P(who.x, who.y);   // (on the gun as they move)
       // The local rig exposes the projected barrel, including movement and recoil.
       const recoilPhase = Math.max(0, Math.min(1, age * 16 / 8));
-      const remoteProne = tr.pid && peers.get(tr.pid)?.prone?.stage === "prone";
-      const offset = remoteProne ? proneMuzzle(tr.row, recoilPhase)
+      const remote = tr.pid ? peers.get(tr.pid) : undefined;
+      const offset = remote?.muzzle ?? (remote?.prone?.stage === "prone" ? proneMuzzle(tr.row, recoilPhase)
         : tr.pid || tr.zid ? { x: g0x / FIG_PX, y: -g0y / FIG_PX }
         : fitFlash ? { x: fitFlash[0], y: fitFlash[1] }
         : ground?.stage === "prone" ? proneMuzzle(me.row, recoilPhase)
-        : flashOffset(motion(now / 1000), crouch);
+        : flashOffset(motion(now / 1000), crouch));
       const ax = fx0 + hh * offset.x, ay = fy0 + hh * offset.y;
       const ra = tr.row * Math.PI / 4, ux = Math.sin(ra), uy = Math.cos(ra) * .5;
       // the streak: thin, from the barrel to where the shot ended, at the gun's height
@@ -3818,10 +3907,15 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     fitFlash = null;
     // drawn through a blend (blend.ts): a change of action or direction fades from the last frame instead of jumping
     let early = false;
-    meBlend.draw(ctx, px, py, h, (c) => { const k = paintMe(c); mePose = k ?? ""; return k; });
+    meBlend.draw(ctx, px, py, h, (c) => {
+      const k = paintMe(c); mePose = k ?? "";
+      // These poses blend at the joints. Fading a second whole body leaves a ghost.
+      return k && ground?.stage === "prone" ? k.replace("crawl:", "prone:") : k;
+    });
     function paintMe(c: CanvasRenderingContext2D): string | null {
       // a throw or a weapon swap (handActions.ts) has the hands: drawn first, through the same blend
-      if (hands.pose && !handsBusy(tn2)) {
+      // The equipped gait owns steady carry. Keep the dedicated draw, stow and throw tracks.
+      if (hands.pose && !(fit && hands.pose.mode === "carry") && !handsBusy(tn2)) {
         const keep = ctx; ctx = c;
         try { if (renderHand(hands.pose, tn2, fit, px, py, h, true)) return `hand-${hands.pose.mode}:${hands.pose.row}`; } finally { ctx = keep; }
       }
@@ -3932,7 +4026,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const gun = gunOut ? "pistol" : "";
     if (hp <= 0) { key = "death"; ph = (t - deadT) / 1.1; }
     else if (jump >= 0) { key = gun + (visual.moving && visual.running ? "runjump" : "jump"); ph = jump; }
-    else if (prone) { key = gun + prone.mode; ph = prone.mode === "prone" ? (t / 2.2) % 1 : prone.phase; }
+    else if (prone) {
+      const stroking = ground?.stage === "prone" && crawl.gain > 0;
+      key = gun + (stroking ? "crawl" : prone.mode); ph = stroking ? crawl.phase : prone.phase;
+    }
     else if (dive) { key = gun + "dive"; row = dive.row; ph = dive.t; }
     else if (meAct && hasMotion(meAct.clip)) {
       const firing = meAct.clip === "pistolfire" || meAct.clip === "pistolreload";
@@ -3943,7 +4040,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       key = strike.gait + "kick"; row = strike.row;
       ph = (t - strike.t0) * STRIKE_RATE[strike.gait] / 16;
     } else if (t - kickT < .75 && !wasMovingKick) { key = "kick"; ph = (t - kickT) / .75; row = kickRow; }
-    else if (t - punchT < .5) { key = moving ? (me.sprinting ? "runpunch" : "walkpunch") : "punch"; ph = (t - punchT) / .5; row = face; }
+    else if (t - punchT < .5) { key = moving ? (me.sprinting ? "runpunch" : "walkpunch") : "punch"; ph = actionPhase(t - punchT, 18, 9); row = face; }
     else if (t - hurtT < .5) { key = "hurt"; ph = (t - hurtT) / .5; }
     else if (crouch > 0) { key = gun + (moving ? "crouchwalk" + side : "crouchidle"); ph = moving ? gait : ph; }
     else if (moving) { key = gun + (me.sprinting ? "run" : "walk") + side; ph = gait; }
@@ -3951,12 +4048,14 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     // (a strafe or retreat the wardrobe lacks: the forward motion, whose legs still follow the travel)
     if (side && key.endsWith(side) && !renderer.motions[key]) key = key.slice(0, -side.length);
     if (!renderer.motions[key]) return null;
+    const melee = key === "batswing" || key === "pipeswing" || key.endsWith("punch") || key.endsWith("kick");
     const f = rigDraw(out, dressed(look), row & 7, key, Math.max(0, Math.min(ph, 1)), true, {
       travel: raw ? gaitState.travel : visual.footTravel, moving, gait, run: raw ? Number(me.sprinting) : visual.speed,
       ...(!raw ? { stride: visual.legStride, breath: (t / 2.6) % 1 } : {}),
       lead: strike?.lead ?? 1, low: prone?.entry ?? crouch, distanceDriven: true,
+      ...(ground?.stage === "prone" ? { crawlGain: crawl.gain, breath: ground.t, travel: crawl.travel } : {}),
       ...(dive ? { diveDirection: (dive.row & 7) as WardrobeDirection, low: dive.entry.low, ...diveBlend(dive) } : {}),
-      ...(!gunOut ? { weapon: weapon.id } : {}),
+      weapon: melee ? meleeGrip : key.startsWith("pistol") ? "pistol" : heldWeapon(),
       ...(lowGunReady() && meAct?.clip === "pistolfire" ? { fire: actionPhase(t - meAct.t0, meAct.fps, meAct.frames) } : {}),
       ...(lowGunReady() && meAct?.clip === "pistolreload" ? { reload: actionPhase(t - meAct.t0, meAct.fps, meAct.frames) } : {})
     }, px, py, h);
@@ -4420,7 +4519,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   drawBag();
   window.addEventListener("opendistrict:throw", throwItem);
   raf = requestAnimationFrame(frame);
-(root as HTMLElement & { state?: () => unknown }).state = () => ({ jump: jump >= 0 ? jump : null, crouch, prone: groundPose(), crawl: groundPose()?.mode === "crawl", crawlCycle, holdLanding, sprinting: me.sprinting, gunOut, dive: dive?.t ?? -1, kicking: !!strike, x: me.x, y: me.y, row: me.row, moveRow: gaitState.travel, legs: selectLayers(motion(performance.now() / 1000)).row, upper: selectLayers(motion(performance.now() / 1000)).upper, phase: gaitState.phase, aim: aimVec(), clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, raid: raidId, hp, zombies: zs.map((z) => ({ id: z.id, x: +z.x.toFixed(2), y: +z.y.toFixed(2), hp: z.hp, state: z.state, type: z.typeId, strike: z.strike, missing: z.missing ?? 0, headless: z.headless ?? 0 })), searching: !!searching, invOpen: !!srv?.isOpen(), speed: srv?.speed() ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0, act: meAct?.clip ?? null, kickT, shots: tracers.map((t) => +Math.hypot(t.x1 - t.x0, t.y1 - t.y0).toFixed(2)), hostId: hostId(), myId, unacked: room?.unacked ?? 0, update: updateWanted(), zids: zs.filter((z) => z.state !== "dead").map((z) => [z.id, Math.ceil(z.hp), z.missing ?? 0]), credited: paidIds.size, peers: [...peers.values()].map((p) => ({ name: p.name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, dead: p.dead, jump: peerJump(p, performance.now() / 1000) })), host: !guest(), wave, kills, cash, waveLeft, downed: downedUntil > 0, knockouts, downs, roomName: room?.name ?? null, thrown: thrown.length, loose: loose.map((l) => ({ kind: l.kind, x: +l.x.toFixed(2), y: +l.y.toFixed(2) })), useSecond, weapon: weapon.id, mag });
+(root as HTMLElement & { state?: () => unknown }).state = () => ({ jump: jump >= 0 ? jump : null, crouch, prone: groundPose(), crawl: groundPose()?.mode === "crawl", crawlCycle: crawl.phase, crawlTravel: crawl.travel, crawlGain: crawl.gain, holdLanding, sprinting: me.sprinting, gunOut, dive: dive?.t ?? -1, kicking: !!strike, x: me.x, y: me.y, row: me.row, moveRow: gaitState.travel, legs: selectLayers(motion(performance.now() / 1000)).row, upper: selectLayers(motion(performance.now() / 1000)).upper, phase: gaitState.phase, aim: aimVec(), clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, raid: raidId, hp, zombies: zs.map((z) => ({ id: z.id, x: +z.x.toFixed(2), y: +z.y.toFixed(2), hp: z.hp, state: z.state, type: z.typeId, strike: z.strike, missing: z.missing ?? 0, headless: z.headless ?? 0 })), searching: !!searching, invOpen: !!srv?.isOpen(), speed: srv?.speed() ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0, act: meAct?.clip ?? null, kickT, shots: tracers.map((t) => +Math.hypot(t.x1 - t.x0, t.y1 - t.y0).toFixed(2)), hostId: hostId(), myId, unacked: room?.unacked ?? 0, update: updateWanted(), zids: zs.filter((z) => z.state !== "dead").map((z) => [z.id, Math.ceil(z.hp), z.missing ?? 0]), credited: paidIds.size, peers: [...peers.values()].map((p) => ({ name: p.name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, dead: p.dead, jump: peerJump(p, performance.now() / 1000), row: p.row, held: p.held ?? null, gun: p.gun, prone: p.prone?.stage ?? null, crawlGain: p.prone?.stroke?.gain ?? 0, crawlCycle: p.prone?.stroke?.phase ?? 0, crawlTravel: p.prone?.stroke?.travel ?? null, act: p.act?.clip ?? null, actWeapon: p.act?.weapon ?? null, actRow: p.act?.row ?? null })), host: !guest(), wave, kills, cash, waveLeft, downed: downedUntil > 0, knockouts, downs, roomName: room?.name ?? null, thrown: thrown.length, loose: loose.map((l) => ({ kind: l.kind, x: +l.x.toFixed(2), y: +l.y.toFixed(2) })), useSecond, weapon: weapon.id, mag });
   (root as HTMLElement & { hurt?: (n: number) => void }).hurt = (n) => { hurtMe(0, 0, n); };   // (tests)
   (root as HTMLElement & { headshot?: () => void }).headshot = () => { const z = zs.find((q) => q.state !== "dead"); if (z) headshot(z); };   // (tests)
   (root as HTMLElement & { teleport?: (x: number, y: number) => void }).teleport = (x, y) => { [me.x, me.y] = resolve(x, y); };   // (tests)

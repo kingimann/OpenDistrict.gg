@@ -7,6 +7,7 @@ import { Match, Player, RAID, type Sock } from "../src/match.ts";
 import type { Api, SettleAct } from "../src/api.ts";
 import { REACH, EXTRACT_S, PUNCH } from "../../client/src/sim/world.ts";
 import { SEARCH_S } from "../../client/src/sim/rules.ts";
+import { JAB_IMPACT, meleeSwing, SWING_IMPACT } from "../../client/src/sim/combat.ts";
 import { stashBox } from "../../client/src/sim/collide.ts";
 import { TICK_HZ, type Input } from "../../client/src/sim/protocol.ts";
 
@@ -179,6 +180,28 @@ Deno.test("raid: blows between raiders are the server's: reach, cooldown, partie
   swing("punch", 1, 0); idle(1.2); await flush();
   const e = api.calls.find((x) => x.act === "end" && x.token === "tok2");
   assert(b!.dead && !b!.downUntil && e?.body.died === true, "b died, and the server settled it");
+});
+
+Deno.test("raid: a held weapon swings on the page's clock (frame 4 of 12, rooted); fists jab sooner", async () => {
+  const { m, c, ps: [a, b] } = await setup(2); seq = 0;
+  const idle = (sec: number): void => { for (let i = 0; i < Math.round(sec * TICK_HZ); i++) { c.t += 1 / TICK_HZ; m.input(a!, { i: [inp({})] }); m.step(); } };
+  const place = (): void => { a!.x = 20; a!.y = 30; b!.x = 21; b!.y = 30; b!.kb.t = 0; };
+  idle(0.5); place(); idle(0.1);
+  assert(a!.weapon().id === "bat" && meleeSwing("punch", "bat") === "batswing", "a raider starts with the bat");
+  const hp0 = b!.hp;
+  m.input(a!, { i: [inp({ a: [{ k: "punch", gx: 1, gy: 0 }] })] });
+  idle((JAB_IMPACT + SWING_IMPACT) / 2);
+  assert(b!.hp === hp0, "a swing has not landed at the jab's frame");
+  assert(a!.pt < a!.rootUntil, "the swinger is rooted through the swing");
+  idle(SWING_IMPACT);
+  assert(b!.hp < hp0, `the swing lands by its own frame (${hp0} -> ${b!.hp})`);
+  idle(1.2);
+  // bare fists: no swing, the jab's frame
+  a!.primary = null; place(); idle(0.1);
+  const hp1 = b!.hp;
+  m.input(a!, { i: [inp({ a: [{ k: "punch", gx: 1, gy: 0 }] })] });
+  idle(JAB_IMPACT + 2 / TICK_HZ);
+  assert(b!.hp < hp1, `a jab lands by frame 4 of 18 (${hp1} -> ${b!.hp})`);
 });
 
 Deno.test("raid: a body needs a zombie the server saw fall, by you; a timed search; then it opens", async () => {
