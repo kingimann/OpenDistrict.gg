@@ -34,6 +34,78 @@ export class Gait {
   }
 }
 
+const smooth = (x: number) => x*x*(3 - 2*x);
+
+// Only the local presentation follows this clock. Physics, aim, attacks and
+// networking keep the original distance-based Gait, including its support foot.
+export class VisualGait extends Gait {
+  private weight = 0;
+  private sprint = 0;
+  private previous = 0;
+  private displayed = 2;
+  private leaving = false;
+  private from = 2;
+  private plant = 2;
+  private landing = 0;
+  private vx = 0;
+  private vy = 1;
+  private startX = 0;
+  private startY = 1;
+  private turn = 1;
+  // The feet can change direction under a steady torso. Opposite directions
+  // pass through a short stance, without rotating the aim through 180 degrees.
+  get footTravel(): number { return wrap(Math.atan2(this.vx, this.vy) * 4 / Math.PI); }
+  get footGain(): number { return Math.min(1, Math.hypot(this.vx, this.vy)); }
+  get legStride(): number { return this.stride * this.footGain; }
+  get stride(): number { return smooth(this.weight); }
+  get speed(): number { return smooth(this.sprint); }
+  get moving(): boolean { return this.weight > 0; }
+  get running(): boolean { return this.speed > .52 && this.stride > .45; }
+
+  step(dt: number, raw: Gait, moving: boolean, running: boolean, interrupt = false): void {
+    const elapsed = Math.max(0, dt);
+    const cycle = 8 * raw.cycles;
+    // This delta is continuous across reverse and phase wrapping.
+    const distance = wrap(cycle - this.previous + 4) - 4;
+    this.previous = cycle;
+    const rad = raw.travel * Math.PI / 4;
+    const x = Math.sin(rad), y = Math.cos(rad);
+    if (interrupt || this.weight === 0) this.turn = 1;
+    else if (raw.travel !== this.travel) {
+      this.startX = this.vx; this.startY = this.vy; this.turn = 0;
+    }
+    this.turn = Math.min(1, this.turn + elapsed / .108);
+    const w = smooth(this.turn);
+    this.vx = this.startX * (1 - w) + x * w;
+    this.vy = this.startY * (1 - w) + y * w;
+    if (interrupt) {
+      this.weight = this.sprint = 0;
+      this.leaving = false;
+      this.displayed = 2 + 4*Math.round((cycle - 2) / 4);
+    } else if (moving) {
+      this.leaving = false;
+      this.displayed = wrap(this.displayed + distance);
+      this.weight = Math.min(1, this.weight + elapsed/.105);
+    } else if (this.weight > 0) {
+      if (!this.leaving) {
+        this.leaving = true;
+        this.from = this.displayed;
+        // Cells 2 and 6 have the smallest shoe separation and neutral arm swing.
+        this.plant = 2 + 4*Math.floor(this.from/4);
+        this.landing = this.weight;
+      }
+      this.weight = Math.max(0, this.weight - elapsed / .14);
+      this.displayed = this.plant + (this.from - this.plant)*smooth(this.weight/this.landing);
+    }
+    this.sprint = !interrupt && moving && running ? Math.min(1,this.sprint + elapsed/.15)
+      : Math.max(0,this.sprint - elapsed/.115);
+    this.reverse = raw.reverse;
+    this.travel = raw.travel;
+    this.advanced = raw.advanced;
+    this.phase = this.reverse ? wrap(4 - this.displayed) : this.displayed;
+  }
+}
+
 export interface Motion {
   gait: Gait; facing: number; moving: boolean; running: boolean; armed: boolean;
   now: number; action: string | undefined; frame: number; jab: number; jabRow: number;
@@ -61,14 +133,33 @@ export function selectLayers(m: Motion) {
   // All eight angles are unique. To traverse left, reverse the lateral foot
   // cycle, with no texture reflection and no change to the aiming arm.
   const cycle = gait.cycles * 8;
-  const leg = moving ? Math.floor(sideways && gap === 6 ? wrap(4 - cycle) : cycle) : 0;
+  const baseSample = sideways && gap === 6 ? wrap(4 - cycle) : cycle;
+  const visual = gait instanceof VisualGait ? gait : null;
+  // On a turn, choose a single baked stance near the support foot.
+  const support = 2 + 4*Math.floor(baseSample/4);
+  const sample = visual ? support + (baseSample-support)*visual.legStride : baseSample;
+  const leg = moving ? visual ? Math.round(sample) % 8 : Math.floor(sample) : 0;
   const row = moving && !sideways ? gait.row : facing;
   const punching = !armed && m.jab >= 0 && m.jab < .5;
   const upper = armed ? m.action === "pistolreload" ? "layerload" : m.action === "pistolfire" ? "layerflash" : "layerready"
     : punching ? "layerjab" : moving ? running ? "layerdash" : "layerstride" : "layerrest";
   const arm = upper === "layerready" ? Math.floor(m.now * 6) % 8 : armed ? m.frame
     : punching ? m.jab * 18 : retreat ? Math.floor(gait.phase) : leg;
-  return { lower, upper, leg, arm, row, face: punching ? m.jabRow : facing, ...join(lower, row, leg) };
+  const offset = join(lower, row, leg);
+  if (visual) {
+    // Move only the torso anchor. A single lower-body cell stays sharp, and
+    // the correction stays in the overlap at the belt of the two layers.
+    const walk = sideways ? "layerside" : retreat ? "layerback" : "layerlegs";
+    const fast = sideways ? "layerrush" : retreat ? "layerfastback" : "layerfastlegs";
+    const a = join(walk, row, sample), b = join(fast, row, sample);
+    const breath = upper === "layerrest" ? .0025*Math.sin(2.42*m.now) : 0;
+    for (const k of ["x","y"] as const) {
+      const sink = visual.stride * (1 - visual.legStride) * .009;
+      const target = (a[k] + (b[k] - a[k])*visual.speed)*visual.legStride + (k === "y" ? breath + sink : 0);
+      offset[k] += Math.max(-.014, Math.min(.014, target - offset[k]));
+    }
+  }
+  return { lower, upper, leg, arm, row, face: punching ? m.jabRow : facing, ...offset };
 }
 
 export function drawLayers(ctx: CanvasRenderingContext2D, s: Sprites, m: Motion, x: number, y: number, h: number): boolean {

@@ -22,8 +22,12 @@ interface WardrobeMovement {
   fire?: number
   reload?: number
   weapon?: string
+  item?: HTMLImageElement | undefined
+  itemSize?: number
   moving: boolean
   travel: number
+  stride?: number
+  breath?: number
   run: number
   gait: number
   low: number

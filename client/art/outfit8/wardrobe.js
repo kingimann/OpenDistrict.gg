@@ -2279,22 +2279,23 @@ function lowStep(cycle, side) {
     // Match the velocity of the planted foot on both sides of the handoff.
     return { offset: strideLength * (stance / 2 - t + r * r * (3 - 2 * r)), lift: 20 * b * b, planted: false };
 }
-function lowRoot(face, cycle, moving, depth) {
+function lowRoot(face, cycle, moving, depth, gain=Number(moving), breath=undefined) {
     const a = face * Math.PI / 4, u = Math.sin(a), v = Math.cos(a);
     const wave = Math.sin(Math.PI * 2 * cycle);
-    return { x: (-27 * u + (moving ? 4 * wave * v : 0)) * depth,
-        y: (61 + 3 * Math.abs(v) + (moving ? 3.4 * Math.cos(Math.PI * 4 * cycle) : 1.35 * wave)) * depth };
+    const inhale = breath == null ? wave : Math.sin(breath * 2 * Math.PI);
+    return { x: (-27 * u + gain * 4 * wave * v) * depth,
+        y: (61 + 3 * Math.abs(v) + gain * 3.4 * Math.cos(Math.PI * 4 * cycle) + (1-gain) * 1.35 * inhale) * depth };
 }
-function lowJoints(q, s, j, travel, gait, moving, depth, dx, dy) {
+function lowJoints(q, s, j, travel, gait, moving, depth, dx, dy, gain=Number(moving)) {
     const a = j * Math.PI / 4, u = Math.sin(a), v = Math.cos(a);
     const b = travel * Math.PI / 4, m = Math.hypot(Math.sin(b), 2 * Math.cos(b));
     const tx = Math.sin(b) / m, tz = 2 * Math.cos(b) / m;
     const step = lowStep(gait, s);
     const sideStep = Math.abs(Math.sin(b - a));
-    const inc = moving ? step.offset * (1 - .34 * sideStep) : 0, lift = moving ? step.lift : 0;
+    const inc = step.offset * (1 - .34 * sideStep) * gain, lift = step.lift * gain;
     const forward = s * (j === 3 ? 1 : -1);
-    const stagger = (moving ? 4 + 12 * sideStep : 23) * Math.pow(u, 7) * depth;
-    const spread = depth * s * (5 + (3 + (moving ? 4 * sideStep : 0)) * Math.abs(v));
+    const stagger = (23 + gain * (12 * sideStep - 19)) * Math.pow(u, 7) * depth;
+    const spread = depth * s * (5 + (3 + (gain * 4 * sideStep)) * Math.abs(v));
     const shoeX = q.footX + spread + forward * stagger + tx * inc;
     const shoeY = 439 + tz * inc * .5 - lift + (s * 1.6 * v + forward * 5 * u) * depth;
     const hip = [q.ax + dx, 305 + dy + s * 3 * u * depth];
@@ -2395,7 +2396,7 @@ function recordGripMuzzle(g,j){
  const m=g.getTransform(), x=[1,25.91,32,25.91,-1][j], y=-21
  g.canvas.wardrobeMuzzle=[m.a*x+m.c*y+m.e,m.b*x+m.d*y+m.f]
 }
-function lowWeapon(g,weapon,j,p,turn){
+function lowWeapon(g,weapon,j,p,turn,upright=false){
  const u=Math.sin(j*Math.PI/4),v=Math.cos(j*Math.PI/4)
  g.save()
  if(weapon==='pistol'){
@@ -2408,8 +2409,10 @@ function lowWeapon(g,weapon,j,p,turn){
     g.beginPath();g.arc(x,-15,4.3,0,6.2832);g.stroke()
    }
  }else{
-   g.rotate([-1.12,1.84,1.47,1.03,1.16][j])
-   g.scale(.91, .54+.35*u)
+   if(!upright){
+     g.rotate([-1.12,1.84,1.47,1.03,1.16][j])
+     g.scale(.91,.54+.35*u)
+   }
    if(weapon==='axe'){
      g.lineCap='round'
      g.beginPath();g.moveTo(0,13);g.lineTo(0,-67)
@@ -2590,13 +2593,169 @@ function divePose(g,R,j,p,expr,armed,breath,crawl=null,movement=null){
  if(j<3)arm(near)
 }
 
+// These upper-body clips keep the same distance-driven gait as the other actions.
+// The clothed sleeve and glove come from the actor's current skeleton. The
+// shoulder -> elbow and elbow -> hand tracks use [outward, down, forward] axes.
+clip("stow","Stow weapon",10,30)
+clip("draw","Draw weapon",11,30)
+clip("carry","Carry weapon",12,12,true)
+clip("overthrow","Overhand throw",26,30)
+clip("toss","Underhand toss",21,30)
+const actionTracks=(()=>{
+ const loose=[.22,1,0,.17,1,.06], brace=[.2,.9,.3,-.55,-.4,.91]
+ // Phase, body pitch, load, head, roll, wrist rotation, throwing arm, counter-arm.
+ const rest=t=>[t,0,0,0,0,0,...loose,...loose]
+ const k=(at,b,l,h,t,r,a,s)=>[at,b,l,h,t,r,...a,...s]
+ return {
+  overthrow:[
+   rest(0),
+   k(.12,.035,6,.03,-.016,.12, [.34,.9,.12,.12,.18,.91],brace),
+   k(.29,-.077,9,.065,-.054,-.27, [.78,.44,-.64,.62,-.71,-.68],[.26,.55,.64,.07,-.45,.98]),
+   k(.41,-.164,10,.115,-.080,-.91, [.77,-.04,-.97,.24,-.96,-.78],[.33,.32,.91,-.13,-.25,1]),
+   k(.47,-.067,5,.037,-.061,-.89, [.92,-.15,-.13,.43,-.88,-.61],[.27,.55,.81,-.33,-.51,1]),
+   k(.515,.048,-1,-.047,-.01,-.43, [.76,-.28,.66,.56,-.8,.27],[.34,.79,.39,-.68,-.17,.82]),
+   k(.56,.184,1,-.13,.05,.34, [.39,-.1,1,.18,-.28,.99],[.29,.86,-.68,-.31,.48,.91]),
+   k(.625,.245,10,-.145,.087,.87, [.07,.51,1,-.52,.26,.94],[.51,.93,-.95,.04,.93,.28]),
+   k(.755,.175,12,-.097,.048,.45, [-.05,.91,.59,-.52,.78,.59],[.31,1,-.68,.15,1,-.3]),
+   k(.90,.02,1,-.03,-.01,.01,[.21,1,.01,.12,1,-.18],[.19,1,-.08,.12,1,.11]),
+   rest(1)
+  ],
+  toss:[
+   rest(0),
+   k(.14,.04,4,.017,-.009,.19, [.27,.9,.31,.18,.67,.75],brace),
+   k(.32,.095,15,-.025,-.032,-.58, [.35,.78,-.66,.18,.79,-.69],[.25,.69,.81,-.28,-.12,1]),
+   k(.4,.06,17,-.011,-.043,-.81, [.27,.7,-.82,.14,.72,-.91],[.32,.63,1,-.08,-.09,1]),
+   k(.50,.009,10,-.021,-.02,-.16, [.15,1,.23,.14,.99,-.24],[.37,.9,.21,-.15,.17,1]),
+   k(.60,.083,1,-.105,.026,.58, [.3,.51,1,.13,-.29,.94],[.31,1,-.58,.28,1,.04]),
+   k(.695,.118,2,-.105,.044,.93, [.34,.26,1,.1,-.71,.87],[.29,.87,-.67,.02,1,-.13]),
+   k(.84,.047,3,-.039,.018,.43, [.26,.87,.59,.07,.14,.99],[.19,1,-.11,.14,1,-.29]),
+   rest(1)
+  ]
+ }
+})()
+function actionSample(keys,p){
+ let i=1
+ while(i<keys.length-1&&keys[i][0]<p)i++
+ const a=keys[i-1],b=keys[i],h=b[0]-a[0],q=clamp((p-a[0])/h,0,1)
+ // Monotone cubic interpolation lets the wrist accelerate through release.
+ function tangent(i,n){
+  if(i===0||i===keys.length-1)return 0
+  const A=keys[i-1],B=keys[i],C=keys[i+1]
+  const v=(B[n]-A[n])/(B[0]-A[0]),w=(C[n]-B[n])/(C[0]-B[0])
+  return w*v<=0?0:2*v*w/(v+w)
+ }
+ return a.map((v,n)=>v+(b[n]-v)*ease(q)+q*(1-q)*h*((1-q)*tangent(i-1,n)-q*tangent(i,n)))
+}
+function actionAt(mode,p,mv,j){
+ const a=j*Math.PI/4,u=Math.sin(a),v=Math.cos(a)
+ if(mode==='toss'||mode==='overthrow'){
+   const key=actionSample(actionTracks[mode],p),release=mode==='toss'?.60:.56
+   return {key,weight:rangeEase(p,0,.14)-rangeEase(p,.835,1),released:p>=release,
+     lean:key[1]*u+key[4]*v,dip:key[2],head:key[3]*u-key[4]*v*.62}
+ }
+ if(mode!=='stow'&&mode!=='draw'&&mode!=='carry')return null
+ const weapon=mv?.weapon||(mode==='carry'?'bat':'pistol')
+ const stow=mode==='stow'?p:mode==='draw'?1-p:0,shift=ease(stow)
+ const pull=rangeEase(stow,.045,.44)-rangeEase(stow,.49,.955)
+ // Release the grip into the current stride. A throw can now follow the
+ // pocket motion on the very next frame, using the same two wrist positions.
+ const loose=rangeEase(stow,.69,1)
+ return {weapon,stow,shift,pull,loose,lean:(.071*shift*u-.022*pull*v)*(1-loose),
+   dip:(4.3*shift+2.3*pull)*(1-loose),head:.042*pull*u*(1-loose)}
+}
+// Project fixed-length 3D segments into the same camera as the clothing plates.
+function actionPose(act,s,near,j,shoulder,rest,sn,walk,depth){
+ const a=j*Math.PI/4,u=Math.sin(a),v=Math.cos(a),lead=s===near
+ const mix=(x,y,t)=>x+(y-x)*t
+ if(act.key){
+  const pose=act.key,start=lead?6:12,points=[]
+  let [x,y]=shoulder
+  for(let i=start;i<start+6;i+=3){
+    const scale=(i===start?54:53)/Math.hypot(pose[i],pose[i+1],pose[i+2])
+    x+=(s*pose[i]*v+pose[i+2]*u)*scale
+    y+=(pose[i+1]*.978+.198*(pose[i+2]*v-s*pose[i]*u))*scale
+    points.push(x,y)
+  }
+  // Keep the throwing elbow outside the head silhouette when the arm is high.
+  if(lead){
+   const high=rangeEase(205-points[3],0,50)
+   if(j===1){
+     // Foreshortening through the release point in a front three-quarter view.
+     const pass=rangeEase(pose[0],.469,.526)-rangeEase(pose[0],.526,.580)
+     points[2]-=high*18
+     points[3]+=pass*43
+     points[1]+=pass*11
+   }
+   if(j===3){
+     points[2]+=high*3
+     points[3]+=high*9
+   }
+   if(j===4)points[2]+=high*23
+   points[0]-=high*11*Math.abs(v)*u
+  }
+  return {xy:points.map((n,i)=>mix(rest[i],n,act.weight)),turn:pose[5]*u+s*v*.20}
+ }
+ const {weapon,shift,pull}=act,gun=weapon==='pistol',brass=weapon==='knuckles'
+ const bob=walk?sn*3:0
+ let from=rest
+ if(gun)from=[168+s*42*v+(lead?28:18)*u,246,168+s*8*v+u*(lead?74:59),219+(lead?0:9)+bob]
+ else if(weapon!=='fists'){
+   if(lead){
+    from=brass?[168+s*44*v+23*u,255,168+s*39*v+61*u,218+bob]
+       :[168+s*54*v+10*u,257+bob*.4,168+s*54*v+67*u,255+bob-6*depth]
+   }else from=[168+s*53*v+18*u,254,168+s*(brass?37:42)*v+48*u,(brass?226:246)-6*depth+bob*.7]
+ }
+ // Every weapon reaches the identical belt pose. A rapid second change can
+ // start from here without jumping the free hand or moving the hip root.
+ const target=lead?[168+s*63*v-24*u,252,168+s*54*v+16*u,288-depth*22]
+     :[168+s*50*v+11*u,259,168+s*42*v+46*u,253]
+ const xy=from.map((x,i)=>mix(x,target[i],shift))
+ xy[0]+=pull*(s*12*v-7*u);xy[1]-=pull*7
+ xy[2]+=pull*(s*11*v+8*u);xy[3]-=pull*(lead?10:6)
+ let turn=gun?.93*u*shift-.19*pull*u:brass?.12*s*v:u*(1.03+shift*.49)+s*v*(.22+.39*shift)
+ return {xy:xy.map((x,i)=>mix(x,rest[i],act.loose)),turn}
+}
+function actionProp(g,act,mv,j,turn,p){
+ g.save()
+ if(act.key){
+   const size=Number.isFinite(mv?.itemSize)?clamp(mv.itemSize,4,160):52
+   g.rotate(turn)
+   g.translate(0,-Math.min(20,size*.245))
+   const m=g.getTransform(),mirror=m.a*m.d-m.b*m.c<0
+   // Report the item's exact centre and its rotation in output canvas pixels.
+   g.canvas.actionSocket=[m.e,m.f,Math.atan2(-m.c,m.d)]
+   if(!act.released){
+     if(mirror)g.scale(-1,1)
+     const item=mv?.item,w=item?.naturalWidth??item?.videoWidth??item?.width,h=item?.naturalHeight??item?.videoHeight??item?.height
+     if(w&&h){
+       const scale=size/Math.max(w,h)
+       g.drawImage(item,-w*scale/2,-h*scale/2,w*scale,h*scale)
+     }else{g.scale(size/46,size/46);g.translate(0,18);drawToy(g,'bottle',j,p)}
+   }
+ }else if(act.weapon!=='fists'&&act.stow<.91){
+   const hide=rangeEase(act.stow,.54,.91)
+   g.rotate(turn)
+   // The grip disappears last, beneath the glove, as the item is pocketed.
+   g.beginPath();g.rect(-108,-115*(1-hide),216,140*(1-hide));g.clip()
+   if(act.weapon==='pistol'){
+     recordGripMuzzle(g,j);drawToy(g,'pistol',j,p)
+   }else if(act.weapon==='knuckles'){
+     lowWeapon(g,'knuckles',j,p,0)
+   }else if(act.weapon==='axe'){
+     lowWeapon(g,'axe',j,p,0,true)
+   }else drawToy(g,act.weapon,j,p)
+ }
+ g.restore()
+}
+
 function pose(g,o,j,mode,p,expression,movement=null){
+ const act=actionAt(mode,p,movement,j)
  const food=intake(mode,p),expr=expressionAt(mode,p,expression,food)
  const R=skeleton(o,j),a=j*Math.PI/4,u=Math.sin(a),v=Math.cos(a)
  const low=mode.includes('crouch')
  const depth=clamp(movement?.low??(low?(mode.endsWith('crouch')?ease(p):1):0),0,1)
  const reloading=mode.startsWith("pistol")&&mode.endsWith("reload")
- const run=mode.includes('run'),walk=run||mode.includes('walk')||mode==='strafe'||mode==='retreat'||!!movement?.moving
+ const run=mode.includes('run')||!!(act&&movement?.moving&&movement?.run>.5),walk=run||mode.includes('walk')||mode==='strafe'||mode==='retreat'||!!movement?.moving
  const ready=mode.startsWith('pistol'),fist=mode.endsWith('punch'),kick=mode.endsWith('kick')
  const swing=mode==='batswing'||mode==='pipeswing',sling=mode==='slingshot'
  const fall=mode==='death',idle=mode==='idle'&&!depth,stand=mode==='stand'&&!depth
@@ -2619,6 +2778,10 @@ function pose(g,o,j,mode,p,expression,movement=null){
  }
  const lead=movement?.lead===5?1:-1
  const speed=clamp(movement?.run??(run?1:0),0,1)
+ // The travel clock retains the planted foot as the local controller eases
+ // torso lean, stride amplitude and arm swing in and out of motion.
+ const gaitGain=walk?clamp(movement?.stride??1,0,1):0
+ const breathing=movement?.breath!=null?1.9*Math.cos(movement.breath*tau):0
  const gait=movement?.gait??(p*(walk&&reloading&&run?2:walk&&fist?1.5:1))
  const e=food?null:gesturePose(mode,p,j,-1),theta=gait*tau,t=Math.cos(theta),sn=Math.sin(theta)
  // Project the actual ground direction independently of the shoulder row.
@@ -2635,6 +2798,11 @@ function pose(g,o,j,mode,p,expression,movement=null){
  const sideway=mode==='strafe',fw=sideway&&!movement?v:mode==='retreat'&&!movement?-u:travelX
  let sway=walk?4*sn*v:0,dip=e?e.dip:walk?1-5*speed+(4+4*speed)*Math.cos(2*theta):idle||ready||low?1.9*Math.cos(theta):0
  let lean=e?e.lean:walk?(.027+.078*speed)*travelX:0,head=e?e.head:0
+ if(movement?.stride!=null&&!e&&!fall){
+  sway*=gaitGain
+  lean*=gaitGain
+  dip=dip*gaitGain+breathing*(1-gaitGain)
+ }
  if(food){
   const a=food.amount
   const lift=food.drink?-.12: .07
@@ -2649,11 +2817,20 @@ function pose(g,o,j,mode,p,expression,movement=null){
    sway-=u*6*extend
  }
  if(depth){
-   const root=lowRoot(j,gait,walk,depth)
+   const root=lowRoot(j,gait,walk,depth,gaitGain,movement?.breath)
    sway=sway*(1-depth)+root.x
    dip=dip*(1-depth)+root.y
    lean+=u*(ready?.29:.395)*depth
    head-=u*(ready?.265:.34)*depth
+ }
+ if(act){
+   lean+=act.lean
+   head+=act.head
+   dip+=act.dip*(1-.4*depth)*(1-.53*gaitGain)
+   if(act.weapon==='pistol'){
+     lean-=u*.105*depth*(1-act.shift)
+     head+=u*.075*depth*(1-act.shift)
+   }
  }
  if(ready&&mode==='pistolfire')lean-=.08*u*recoil
  if(fall){dip=31*Math.sin(drop*Math.PI);lean=-.21*Math.sin(drop*Math.PI)}
@@ -2690,6 +2867,8 @@ function pose(g,o,j,mode,p,expression,movement=null){
        stride=-Math.cos(r*Math.PI);lift=Math.sin(r*Math.PI)
      }
    }
+   stride*=gaitGain
+   lift*=gaitGain
    const sideStep=(sideway&&!movement?-u:travelY)
    let hip=[168+s*h*Math.abs(v)+sway,305+dip],dx=fw*stride*span,dz=sideStep*stride*span*.50
    let ankle=[q.footX+dx,439+dz-lift*(22+29*speed)*(1-.33*depth)],bend=lift*(17+19*speed)+Math.max(0,dip)*.67
@@ -2704,7 +2883,7 @@ function pose(g,o,j,mode,p,expression,movement=null){
     knee[1]-=depth*(12+9*s+7*lift)
    }
    if(depth){
-    const joint=lowJoints(q,s,j,row,gait,walk,depth,sway,dip)
+    const joint=lowJoints(q,s,j,row,gait,walk,depth,sway,dip,gaitGain)
     const blend=walk?rangeEase(depth,0,.82):1
     hip=joint.hip
     for(let axis=0;axis<2;axis++){
@@ -2748,11 +2927,11 @@ function pose(g,o,j,mode,p,expression,movement=null){
    if(j===3||j===4){leg(-1);leg(1)}else{leg(1);leg(-1)}
    g.save();g.beginPath();g.ellipse(168+sway,296+dip,R.tw*.49,18,0,0,6.29);g.clip();g.drawImage(R.legs,65,281,205,34,65+sway,281+dip,205,34);g.restore()
  }
- const near=j===3?1:-1
+ const near=j===3&&!act?.key?1:-1
  function arm(s){
    if(reloading){
      g.save();transform(g,lean,sway,dip)
-     reloadHands(g,R,j,p,near,sn,walk,R.neckX,s===near?'near':'far')
+     reloadHands(g,R,j,p,near,sn*gaitGain,walk,R.neckX,s===near?'near':'far')
      g.restore();return
    }
    let fwd=s===near?-1:1,other=(s!==near)
@@ -2760,10 +2939,10 @@ function pose(g,o,j,mode,p,expression,movement=null){
    let wx=168+s*67*v,wy=308,ex=168+s*59*v,ey=260
    let item=null,turn=0,propAngle=0
    if(walk){
-     let phase=s*t,amount=run?44:35
+     let phase=s*t*gaitGain,amount=35+9*speed
      ex+=phase*amount*fw*.64;wx+=phase*amount*fw
-     ey-=Math.abs(phase)*5;wy-=Math.abs(phase)*(run?25:8)
-     if(run){wx+=32*u;wy-=23+phase*22;ex-=11*u}
+     ey-=Math.abs(phase)*5;wy-=Math.abs(phase)*(8+17*speed)
+     wx+=32*u*speed*gaitGain;wy-=(23*gaitGain+phase*22)*speed;ex-=11*u*speed*gaitGain
      wy+=v*phase*8
    }
    if(e){
@@ -2772,7 +2951,7 @@ function pose(g,o,j,mode,p,expression,movement=null){
    }
    if(depth&&!ready){
      ex+=(168+s*58*v+2*u-ex)*depth;ey+=(252-ey)*depth
-     wx+=(168+s*40*v+56*u-wx)*depth;wy+=(253+(other?12:0)-wy)*depth
+     wx+=(168+s*40*v+56*u-wx)*depth;wy+=(253+(s!==(j===3?1:-1)?12:0)-wy)*depth
    }
    if(fist||kick||swing||sling){
      let push=thrust*(other?.25:1),guard=Math.min(1,rise+thrust)
@@ -2797,8 +2976,12 @@ function pose(g,o,j,mode,p,expression,movement=null){
      if(!other)item='pistol'
      ex=168+s*42*v+(other?18:28)*u;ey=246-14*hit
      wx=168+s*8*v+u*(74+29*hit-33*reload-10*fire-(other?15:0))
-     wy=219+(other?9:0)+reload*(other?47:24)-fire*7+hit*6+(walk?sn*3:0)
+     wy=219+(other?9:0)+reload*(other?47:24)-fire*7+hit*6+sn*3*gaitGain
      propAngle=(reload*.4-fire*.23)*u
+   }
+   if(act){
+     const job=actionPose(act,s,near,j,shoulder,[ex,ey,wx,wy],sn*gaitGain,walk,depth)
+     ;[ex,ey,wx,wy]=job.xy;propAngle=job.turn
    }
    if(fall){wx-=drop*35;wy-=drop*37}
    let mealProp=null
@@ -2832,7 +3015,7 @@ function pose(g,o,j,mode,p,expression,movement=null){
    }
    let elbow=[ex,ey],wrist=[wx,wy]
    g.save();transform(g,lean,sway,dip)
-   if(food){
+   if(food||act){
      g.lineCap='round'
      for(const [a,b,color,width] of [[shoulder,elbow,R.upperShade,20],[elbow,wrist,R.fore,17]]){
        g.strokeStyle=color;g.lineWidth=width;g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke()
@@ -2845,6 +3028,9 @@ function pose(g,o,j,mode,p,expression,movement=null){
    if(item==='pistol')recordGripMuzzle(g,j)
    if(item)drawToy(g,item,j,p)
    g.restore()
+   if(act&&!other){
+     g.save();g.translate(wx,wy);actionProp(g,act,movement,j,propAngle,p);g.restore()
+   }
    if(mealProp){
      const {code,turn,grip,show}=mealProp
      g.save();g.translate(wx,wy);g.rotate(turn);g.globalAlpha*=show
@@ -2853,20 +3039,25 @@ function pose(g,o,j,mode,p,expression,movement=null){
    g.translate(wx,wy);if(food)g.scale(.87,.87);g.rotate(clamp(Math.atan2(ex-wx,wy-ey),-1.4,1.4));g.scale(sign?-1:1,1);g.drawImage(R.palm,-21,-20);g.restore()
  }
  const rear=j>=3
- if(j!==0)arm(-near)
+ const drawNear=j===3&&act?.key&&(p<.09||p>.87)?1:near
+ if(j!==0)arm(-drawNear)
  g.save();transform(g,lean,sway,dip);g.drawImage(R.torso,0,0);g.restore()
- if(rear)arm(near)
+ // Use the depth of the active hand on its arc. The face stays in front
+ // during the pass by the temple. The back of the head never hides the windup.
+ const beforeHead=rear?!(j===3&&mode==='overthrow'&&p>=.09&&p<.5):mode==='overthrow'&&p>.35&&p<.59&&(j===1||j===2)
+ if(beforeHead)arm(drawNear)
  doHead()
  if(j===0)arm(-near)
- if(!rear)arm(near)
+ if(!beforeHead)arm(drawNear)
  g.restore()
 }
 function animate(c,input,dir,mode,phase,raw=false,expression="auto",movement=null){
  const o=clean(input),d=((dir%8)+8)%8,j=d>4?8-d:d
  c.width=raw?588:336;c.height=raw?588:504
  c.wardrobeMuzzle=null
+ c.actionSocket=null
  const g=c.getContext('2d')
- const zoom=raw?1:(/(dive|prone|crawl|lowdown|getup)$/.test(mode))?.62:mode==='death'?.73:mode.endsWith('kick')?.86:mode==='batswing'||mode==='pipeswing'?.83:1
+ const zoom=raw?1:(mode==='overthrow'||mode==='toss')?.76:(/(dive|prone|crawl|lowdown|getup)$/.test(mode))?.62:mode==='death'?.73:mode.endsWith('kick')?.86:mode==='batswing'||mode==='pipeswing'?.83:1
  const shift=raw?0:mode.endsWith('lowdown')?ease(phase):mode.endsWith('getup')?1-ease(phase):
   mode.endsWith('dive')?rangeEase(phase,.18,.49)-rangeEase(phase,.75,.95):mode.endsWith('prone')||mode.endsWith('crawl')?1:0
  g.translate(c.width/2,474-57*shift);g.scale((d>4?-1:1)*zoom,zoom);g.translate(-168,-474)

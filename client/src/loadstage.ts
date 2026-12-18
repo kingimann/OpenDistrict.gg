@@ -71,7 +71,7 @@ export function startStage(el: HTMLElement): void {
     : cast === "stroll" ? { me: SHEETS.walk(me), friend: SHEETS.stand(other) }
     : cast === "chase" || cast === "horde" ? { me: SHEETS.walk(me), zed: SHEETS.shamble() }
     : cast === "fight" ? { me: SHEETS.punch(me), foe: SHEETS.punch(other) }
-    : { me: SHEETS.floor(skin), dealer: SHEETS.floor("dealer") };
+    : { me: SHEETS.walk(me), dealer: SHEETS.floor("dealer") };   // (you, as the game draws you: never the floor pack's stand-in)
   const got: Record<string, HTMLImageElement | null> = {};
   for (const [k, s] of Object.entries(want)) {
     void picture(s.url).then((im) => { got[k] = im; if (im && k === "me") el.classList.add("live"); });
@@ -137,7 +137,7 @@ export function startStage(el: HTMLElement): void {
       }
     } else {
       // the casino: you stroll the carpet while the dealer waits at the middle, turning to greet you
-      const m = walker(want["me"]!, got["me"] ?? null, t, 64, 0, 0.55, 80, 8, 4, 132);
+      const m = walker(want["me"]!, got["me"] ?? null, t, 64, 0, 0.55, 84, 8, 0, 128);
       const [dx, dy] = at(-4, -4);
       actors.push(m, { sheet: want["dealer"]!, img: got["dealer"] ?? null, x: dx, y: dy, row: rowOf(m.x - dx, m.y - dy, 0), col: Math.floor(t * 2) % 4, h: 128 });
     }
