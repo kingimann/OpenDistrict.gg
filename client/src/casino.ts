@@ -19,8 +19,8 @@ import { Stage, chipsOf, BET, type Pos } from "./casinoStage.js";
 import { mountRoulette } from "./roulette.js";
 import { mountPrizeWheel } from "./prizewheel.js";
 import { mountFloor, type Floor, type TableDef, type Listing } from "./casinoFloor.js";
-import { spritesFor } from "./interior.js";
-import { pose, sideOfRow, cleanLook, type KianLook, type Sprites } from "./kian.js";
+import { npcSpritesFor, spritesFor } from "./interior.js";
+import { pose, sideOfRow, cleanLook, type KianLook, type NpcBody, type Sprites } from "./kian.js";
 import { loadWardrobe, outfitOf, drawPerson, npcLook, wardrobe } from "./npclooks.js";
 import { setupInventory } from "./inventory.js";
 import { previewLookOf } from "./outfitPresets.js";
@@ -279,6 +279,11 @@ async function main(): Promise<void> {
     const [sp]=await Promise.all([spritesFor(lk),o.length?loadWardrobe():null]);
     sprites.set(JSON.stringify(lk),sp);
   })().catch(()=>{});
+  const npcSp = new Map<NpcBody, Sprites | null>();
+  function npcOf(name: NpcBody): Sprites | null {
+    if (!npcSp.has(name)) { npcSp.set(name, null); void npcSpritesFor(name).then((sp) => npcSp.set(name, sp)).catch(() => npcSp.delete(name)); }
+    return npcSp.get(name) ?? null;
+  }
   function spritesOf(lk: KianLook): Sprites | null {
     const key = JSON.stringify(lk);
     if (!sprites.has(key)) { sprites.set(key, null); void spritesFor(lk).then((sp) => sprites.set(key, sp)).catch(() => sprites.delete(key)); }
@@ -295,7 +300,6 @@ async function main(): Promise<void> {
     return { lk: cleanLook(m.lk), o };
   }
   const npcLooks = new Map<string, ReturnType<typeof npcLook>>();
-  void loadWardrobe();   // (the house's people wear wardrobe outfits)
   // each person on the floor (you and the others) blends from one action or direction to the next (blend.ts)
   const blends = new Map<string, Blend>();
   function paintPerson(g: CanvasRenderingContext2D, id: string | null, x: number, y: number, dir: number, moving: boolean, phase: number, h: number): boolean {
@@ -345,21 +349,19 @@ async function main(): Promise<void> {
       let seed = 0; for (const c of skin) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
       // (a seated player who is not in the live room, "guest:<name>": a guest of their own, the same each time)
       const body = ["gold", "violet", "lady", "dealer"].includes(skin) ? 1 : skin.startsWith("guest:") ? (seed >>> 3) % 2 : 0;
-      // dressed from the wardrobe (owner: outfits): the house staff in one uniform, each guest in their own clothes
-      const wr = wardrobe();
-      if (!wr) void loadWardrobe();   // (still loading, or to try again)
-      if (wr) {
-        let look = npcLooks.get(skin);
-        if (!look) {
-          const staff = skin === "dealer" || skin === "ruby";
-          look = npcLook(wr, staff ? "staff" : "civilian", seed, body as 0 | 1);
-          npcLooks.set(skin, look);
-        }
-        if (drawPerson(g, look, moving ? "walk" : "idle", dir, moving ? phase % 1 : (performance.now() / 2600 + x * 0.001) % 1, x, y, h, true)) return true;
-      }
-      const sp = spritesOf({ ...cleanLook({}), body } as KianLook);
+      // the house's people in the game's updated 3D models, as the players are drawn (owner: "the npcs dont match players",
+      // "use all the updated models for 3d"): the man or the woman, and about a third of the guests in the 3D passers-by's jackets
+      const staff = skin === "dealer" || skin === "ruby";
+      const alt: NpcBody | null = !staff && (seed >>> 5) % 3 === 0 ? (body === 1 ? "bomber-female" : "varsity-male") : null;
+      const sp = alt ? npcOf(alt) : spritesOf({ ...cleanLook({}), body } as KianLook);
       if (!sp) return false;
-      const { img, w } = pose(sp, moving, dir, sideOfRow(dir, 0), phase * 8, performance.now() / 1000 + x * 0.01, h);
+      const t = performance.now() / 1000 + x * 0.01;
+      if (!moving && sp.stand8?.[dir] && sp.w8) {
+        const width = h * sp.w8 / sp.h, height = h * (1 + .003 * Math.sin(t * 2.42));
+        g.drawImage(sp.stand8[dir]!, x - width / 2, y - height, width, height);
+        return true;
+      }
+      const { img, w } = pose(sp, moving, dir, sideOfRow(dir, 0), phase * 8, t, h);
       g.drawImage(img, x - w / 2, y - h, w, h);
       return true;
     },
