@@ -1,24 +1,12 @@
 import { paintHead, paintPart } from "./zedArt.js";
-import { PROFILE, type ZedType, type ZedStrike } from "./zedTypes.js";
+import { PROFILE } from "./zedTypes.js";
+import { detach, type Injury } from "../sim/injury.js";
+export { detach, type Injury };
 
-export interface Injury {
-  missing?: number;
-  pop?: { bit: number; at: number };
-  typeId?: ZedType;
-  strike?: ZedStrike;
-  charge?: number;
-}
 type Pose = Injury & { row:number; walked:number; state:string; t:number; hitT:number; shoveT?:number };
 type Pt = [number, number];
 type Vec = [number, number, number];
 type Cut = "torso" | "sleeve" | "forearm" | "hand" | "thigh" | "shin" | "boot";
-
-export function detach(z: Injury, bit: number, at: number) {
-  if (![1,2,4,8,16].includes(bit) || ((z.missing ?? 0) & bit)) return false;
-  z.missing = (z.missing ?? 0) | bit;
-  z.pop = {bit, at};
-  return true;
-}
 
 const smooth = (a:number, b:number, x:number) => {
   const q = Math.min(1, Math.max(0,(x-a)/(b-a)));
