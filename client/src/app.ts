@@ -39,7 +39,7 @@ import { initTraining } from "./training.js";
 import { initEmpire } from "./empire.js";
 import { initSideRail } from "./siderail.js";
 import { initTabBar } from "./tabbar.js";
-import { hostRoot, onPick, select as selectMenu } from "./gamemenu.js";
+import { hostRoot, onPick, select as selectMenu, closeMenu } from "./gamemenu.js";
 import { myWardrobeLook } from "./npclooks.js";
 import type {
   ActionReply, Credentials, GameEvent, Inspection, PlaceOffer, PropertyBills, StartCity, TravelMode, TravelState, TileLoaded, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
@@ -2227,9 +2227,18 @@ $("menu-fullscreen").hidden = !fullscreenSupported();
 document.addEventListener("fullscreenchange", () => {
   $("menu-fullscreen").querySelector("span")!.textContent = document.fullscreenElement ? "Exit full screen" : "Full screen";
 });
+// ☰ opens the game menu (owner, 2026-12-18: "i want this menu removed too", the old dropdown). Its items (profile,
+// transactions, leaderboard, what's new, full screen, sign out) moved to the game menu's Settings, which asks for them
+// with an "od-menu" event; the dropdown stays in the page, hidden, so its handlers below do the work.
 $("btn-menu").addEventListener("click", (e) => {
   e.stopPropagation();
-  $("menu").hidden = !$("menu").hidden;
+  selectMenu("overview");
+});
+window.addEventListener("od-menu", (e) => {
+  const view = (e as CustomEvent<string>).detail;
+  closeMenu();
+  if (view === "legend") { $("btn-legend").click(); return; }   // (the map key: its button left the map with the side rail)
+  document.querySelector<HTMLButtonElement>(`#menu button[data-view="${view}"]`)?.click();
 });
 document.addEventListener("click", (e) => {
   if (!$("menu").contains(e.target as Node)) $("menu").hidden = true;
