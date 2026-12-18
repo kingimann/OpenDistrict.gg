@@ -128,7 +128,8 @@ function buildWorld(TABLES: TableDef[], ROWS: number, level: Level) {
   prop("sofa", 1274, low(953), 224, 159, 102, 32, -37, low(944)); prop("drinks", 1274, low(1049), 83, 85, 34, 21, -18);
   zone("lounge", "Cocktail lounge", "Sit down", 1274, low(970), [[1274, low(936), 156, 111]], [[1160, low(795), 230, 169], [1230, low(965), 88, 88], [1197, low(1077), 205, 36]]);
   prop("pn", 301, low(1113), 195, 36); prop("ls", 1299, low(1113), 195, 36);
-  person("gold", 1418, 329, 3, "still"); person("violet", 356, 317, 3, "still");
+  // (no one standing about by the walls, and one house guest walking his rounds instead of three: owner, "maybe reduce
+  // the amount npcs", the casino lagged)
   if (level.feature === "garden") {
     for (const x of [233,1367]) for (let k=0;k<ROWS;k++)
       prop("palm", x, 626 + k*BAND, 115, 129, 18, 14, -2);
@@ -140,8 +141,6 @@ function buildWorld(TABLES: TableDef[], ROWS: number, level: Level) {
   // the house's own guests, walking their rounds
   const patrols: Array<{ skin: string; waypoints: Pt[] }> = [
     { skin: "gold", waypoints: [[245, 342], [640, 360], [700, 630], [760, low(1067)], [900, low(830)], [640, 700], [379, 385]] },
-    { skin: "silver", waypoints: [[1240, 339], [960, 350], [900, low(800)], [1090, low(955)], [1118, low(1112)], [1370, low(1111)], [900, low(790)], [960, 360]] },
-    { skin: level.feature === "lounge" ? "lady" : "ruby", waypoints: [[613, low(754)], [324, low(745)], [430, low(1060)], [514, low(810)], [1010, low(745)], [1160, low(783)]] },
   ];
   return { props, obstacles, people, areas, patrols };
 }
@@ -1186,15 +1185,25 @@ export function mountFloor(hooks: FloorHooks): Floor {
   // ---- painting ----
   function oval(x: number, y: number, rx: number, ry: number, fill: string | null, edge?: string, lw = 1): void { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, TAU); if (fill) { g.fillStyle = fill; g.fill(); } if (edge) { g.strokeStyle = edge; g.lineWidth = lw; g.stroke(); } }
   function diamond(x: number, y: number, r: number, c: string): void { g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + 0.72 * r, y); g.lineTo(x, y + r); g.lineTo(x - 0.72 * r, y); g.closePath(); g.fillStyle = c; g.fill(); }
+  // soft glows and shadows: each colour's radial gradient painted once into a small picture, then stretched where it
+  // is needed (a new gradient for every glow every frame was a large share of the casino's drawing)
+  const glowArt = new Map<string, HTMLCanvasElement>();
+  function glowSprite(key: string, stops: Array<[number, string]>): HTMLCanvasElement {
+    let cv = glowArt.get(key);
+    if (cv) return cv;
+    cv = document.createElement("canvas"); cv.width = cv.height = 128;
+    const c = cv.getContext("2d")!, p = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+    for (const [o, col] of stops) p.addColorStop(o, col);
+    c.fillStyle = p; c.fillRect(0, 0, 128, 128); glowArt.set(key, cv);
+    return cv;
+  }
   function halo(x: number, y: number, r: number, col: string, stretch = 1): void {
-    g.save(); g.translate(x, y); g.scale(1, stretch);
-    const p = g.createRadialGradient(0, 0, 0, 0, 0, r); p.addColorStop(0, col); p.addColorStop(1, col.slice(0, 7) + "00");
-    g.fillStyle = p; g.fillRect(-r, -r, r * 2, r * 2); g.restore();
+    g.drawImage(glowSprite("h" + col, [[0, col], [1, col.slice(0, 7) + "00"]]), x - r, y - r * stretch, r * 2, r * 2 * stretch);
   }
   function shadow(x: number, y: number, a: number, b: number): void {
-    g.save(); g.translate(x, y); g.scale(a, b);
-    const p = g.createRadialGradient(0, 0, 0.12, 0, 0, 1.26); p.addColorStop(0, "#060211b0"); p.addColorStop(0.64, "#07031566"); p.addColorStop(1, "#05031000");
-    g.fillStyle = p; g.fillRect(-1.3, -1.3, 2.6, 2.6); g.restore();
+    // (the gradient ran from 0.12 to 1.26 of the size: drawn over 2.52 of it so its outer edge lands in the same place)
+    const sp = glowSprite("shadow", [[0, "#060211b0"], [0.1, "#060211b0"], [0.6, "#07031566"], [1, "#05031000"]]);
+    g.drawImage(sp, x - 1.26 * a, y - 1.26 * b, 2.52 * a, 2.52 * b);
   }
   function actor(n: any): void {
     const { x, y, pose } = n, me = n === hero, relax = (me && chair) || n.rest;
@@ -1412,9 +1421,12 @@ export function mountFloor(hooks: FloorHooks): Floor {
         const spot=t.seats[j++];if(spot)seatActor(...spot,name);
       }
     }
+    // (people off the screen are not drawn: their feet more than a figure's height outside the view)
+    const vx0=cam.x-w/2/cam.k-160,vx1=cam.x+w/2/cam.k+160,vy0=cam.y-h/2/cam.k-60,vy1=cam.y+h/2/cam.k+260;
     for(const n of actors){
       if(onStool(n===hero?heroPerch:n.perch))continue;
       const [x,y]=project(n.x,n.y);
+      if(n!==hero&&(x<vx0||x>vx1||y<vy0||y>vy1))continue;
       if(n.pose!=="dealer"&&n.pose!=="seat"&&!(n===hero&&chair)){
         pool(g,x+20,y+6,44,10,"9,4,24",.66,.26);
         shadow(x,y+1,26,9);

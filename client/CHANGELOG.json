@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.99",
+    "date": "2026-12-18",
+    "title": "Fewer casino NPCs, less lag",
+    "notes": [
+      "The casino floor has fewer house NPCs: the two people standing by the walls are gone, and one guest walks his rounds instead of three. Dealers and staff stay.",
+      "People off the screen are no longer drawn, and shadows and glows are reused instead of rebuilt every frame.",
+      "The vitals panel no longer blurs the moving casino floor behind it."
+    ]
+  },
+  {
     "version": "0.98",
     "date": "2026-12-18",
     "title": "A much faster casino; the inventory closes with its key",
