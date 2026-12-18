@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.09",
+    "date": "2026-12-18",
+    "title": "Zombie mode runs on the game server",
+    "notes": [
+      "Every zombie match is now run by OpenDistrict's own game server: it decides movement, hits, kills and pay, so nobody can cheat their way to cash."
+    ]
+  },
+  {
     "version": "1.08",
     "date": "2026-12-18",
     "title": "Zombie mode on the game server",
