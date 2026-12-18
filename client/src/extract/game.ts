@@ -4442,7 +4442,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   (root as HTMLElement & { goTo?: (t: { stash?: number; x?: number; y?: number; r?: number }) => number }).goTo = (t) => {
     const G = 0.25, n = Math.ceil(80 / G), free = (i: number, j: number): boolean => { const x = (i + 0.5) * G, y = (j + 0.5) * G, [rx, ry] = resolve(x, y); return Math.hypot(rx - x, ry - y) < 1e-6; };
     const st = t.stash ? stashes[t.stash - 1] : undefined, box = st ? stashBox(st) : null;
-    const goal = (i: number, j: number): boolean => { const x = (i + 0.5) * G, y = (j + 0.5) * G; return box ? rectDist(box, x, y) + 0.35 < REACH - 0.3 : Math.hypot(x - (t.x ?? 0), y - (t.y ?? 0)) < (t.r ?? 0.5); };
+    // (never at a door: E there goes through it, as it does for a player, rather than searching)
+    const goal = (i: number, j: number): boolean => { const x = (i + 0.5) * G, y = (j + 0.5) * G; if (doors.some((d) => Math.hypot(d.x - x, d.y - y) < 1.3)) return false; return box ? rectDist(box, x, y) + 0.35 < REACH - 0.3 : Math.hypot(x - (t.x ?? 0), y - (t.y ?? 0)) < (t.r ?? 0.5); };
     const from = new Int32Array(n * n).fill(-1), si = Math.floor(me.x / G), sj = Math.floor(me.y / G), q: number[] = [sj * n + si];
     from[sj * n + si] = sj * n + si;
     let end = -1;

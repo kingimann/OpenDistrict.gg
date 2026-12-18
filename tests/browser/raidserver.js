@@ -72,6 +72,8 @@ async function defend(P, s) {
 /** Walks there (running: the yard's zombies are slower; kicking away any that come close) and waits until the walk is
  *  done (or the time is up). */
 async function walk(P, t, ms = 40000) {
+  // (inside a room, off to the east: out by its door first; the route finder walks the yard only)
+  if ((await st(P)).x > 48) { console.log(`    ${P.tag} is inside a room: out by its door`); await P.p.evaluate(() => document.querySelector('.xr').useNow()); await sleep(600); }
   const n = await goTo(P, t); if (n < 0) return false;
   await P.p.keyboard.down('Shift');
   let last = 0;
