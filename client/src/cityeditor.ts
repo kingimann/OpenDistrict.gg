@@ -11,26 +11,36 @@
 //   Road (2): tap points (they snap to roads and junctions nearby, a ring shows where), then Finish (Enter, or tap the
 //     last point again); a kind (expressway, main road, street, alley, footpath...) and a name.
 //   Building (3): tap to put down a preset (house, shop, apartments, warehouse, tower), R turns it; or "Draw" to tap
-//     its outline yourself; levels, and whether it is a property players can buy.
+//     its outline yourself; levels, and its market (for sale, for rent only, not available).
 //   Area (4): tap an outline for a park, water, a square, a car park, grass, woods...
 //   Place (5): tap a building to make it a store, bank, garage, police station... (every kind the game has), or tap
 //     anywhere for a raid zone or to move where newcomers start.
 //   District (6): tap a district to rename or remove it, or draw a new one with a name.
+//   Land (7): put down an empty plot players can buy (preset sizes, or tap its corners), priced by its area (migration
+//     110); not on a building, a road or water.
+//   Market (8): what many buildings are at once (for sale, for rent only, not available): tap buildings to pick them,
+//     or draw an outline around them, then set them. A single building's status (and a price of its own) is in its
+//     panel with the Select tool. A building a player owns keeps its owner: the status is what happens once it is free.
 // Undo and redo (Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y) go through the server, which keeps every change. Panning: drag empty
 // map, the middle or right button, or hold Space; the wheel or two fingers zoom. On a phone the bar sits at the
 // bottom and everything is a tap.
 import * as Api from "./api.js";
 import type { GameMap } from "./map.js";
 
-type Tool = "select" | "road" | "building" | "area" | "place" | "district";
+type Tool = "select" | "road" | "building" | "area" | "place" | "district" | "land" | "market";
+type Market = "sale" | "rent" | "none";
 interface FRoad { id: number; kind: string; name: string | null; oneway: number; pts: number[] }
 interface FArea { id: number; kind: string; name: string | null; m2: number; rings: number[][] }
-interface FBuilding { id: number; category: string; levels: number; forSale: boolean; street: string | null; number: string | null; owned: boolean; held: string | null; m2: number; ring: number[] }
+interface FBuilding { id: number; category: string; levels: number; forSale: boolean; market?: Market; price?: number | null; rentable?: boolean;
+  street: string | null; number: string | null; owned: boolean; held: string | null; m2: number; ring: number[] }
+// a building's market as the property card has it (GET /api/places/city/market/<id>)
+interface MarketInfo { id: number; market: Market; land: boolean; free: boolean; price: number | null; priceSet: boolean; rent: { label: string; perHour: number } | null }
+interface MarketLimits { bulkMax: number; landPerM2: number; minM2: number; maxM2: number; minShare: number; maxShare: number }
 interface FPlace { id: number; kind: string; name: string; building: number; lon: number; lat: number; held: string | null }
 interface FPoi { id: number; kind: string; name: string; lon: number; lat: number; data: Record<string, unknown> }
 interface FDistrict { id: number; name: string; kind: string; rings: number[][] }
 interface Kinds { roads: string[]; areas: string[]; buildings: string[]; places: Array<{ code: string; label: string; colour: string }> }
-interface Feats { roads: FRoad[]; areas: FArea[]; buildings: FBuilding[]; places: FPlace[]; pois: FPoi[]; districts: FDistrict[]; kinds: Kinds }
+interface Feats { roads: FRoad[]; areas: FArea[]; buildings: FBuilding[]; places: FPlace[]; pois: FPoi[]; districts: FDistrict[]; kinds: Kinds; market?: MarketLimits }
 type Sel = { t: "road"; f: FRoad } | { t: "area"; f: FArea } | { t: "building"; f: FBuilding } | { t: "place"; f: FPlace }
   | { t: "poi"; f: FPoi } | { t: "district"; f: FDistrict };
 interface EditReply { edit: number; op: string; summary: string; bbox: [number, number, number, number] | null }
@@ -45,7 +55,11 @@ const PRESETS: Array<[string, number, number, string, number]> = [
   ["House", 10, 12, "house", 2], ["Shop", 14, 18, "retail", 2], ["Apartments", 22, 30, "apartment", 5],
   ["Restaurant", 16, 20, "restaurant", 1], ["Office tower", 28, 28, "office", 20], ["Warehouse", 40, 60, "warehouse", 1],
 ];
+// land plot presets: [label, width m, depth m]
+const PLOTS: Array<[string, number, number]> = [["Small 20×30", 20, 30], ["Medium 30×40", 30, 40], ["Large 50×50", 50, 50], ["Big 80×60", 80, 60]];
+const MARKET_LABEL: Record<Market, string> = { sale: "For sale", rent: "For rent only", none: "Not available" };
 const SNAP_PX = 13;
+const money = (n: number): string => "$" + Math.round(n).toLocaleString("en-US");
 
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -70,6 +84,11 @@ export class CityEditor {
   private roadKind = "residential";
   private areaKind = "park";
   private placeKind = "shop";
+  private plot = 1;                           // land preset (-1: draw the outline)
+  private market: Market = "sale";            // the status new buildings and plots get, and the Market tool sets
+  private picked = new Set<number>();         // the Market tool's picked buildings
+  private outline = false;                    // the Market tool draws an outline instead of picking
+  private selMarket: MarketInfo | null = null;    // the selected building's market as players see it
   private hover: [number, number] | null = null;    // screen point under the mouse
   private snap: [number, number] | null = null;     // lon, lat a road point would snap to
   private moving: { from: [number, number]; to: [number, number] } | null = null;
@@ -101,6 +120,7 @@ export class CityEditor {
     this.bar.hidden = true;
     this.bar.innerHTML = [
       ["select", "Select", "⬚"], ["road", "Road", "╱"], ["building", "Building", "▦"], ["area", "Area", "◩"], ["place", "Place", "◉"], ["district", "District", "⬡"],
+      ["land", "Land", "▭"], ["market", "Market", "$"],
     ].map(([t, l, i], n) => `<button type="button" data-tool="${t}" title="${l} (${n + 1})"><b>${i}</b><span>${l}</span></button>`).join("")
       + `<i></i><button type="button" data-act="undo" title="Undo (Ctrl+Z)"><b>↶</b><span>Undo</span></button>`
       + `<button type="button" data-act="redo" title="Redo (Ctrl+Shift+Z)"><b>↷</b><span>Redo</span></button>`
@@ -144,7 +164,7 @@ export class CityEditor {
     this.panel.hidden = !on;
     document.body.classList.toggle("city-editing", on);
     this.showButton();
-    this.draft = []; this.sel = null; this.moveTo = null; this.moving = null;
+    this.draft = []; this.sel = null; this.moveTo = null; this.moving = null; this.picked.clear(); this.selMarket = null;
     if (on) {
       this.resize();
       this.setTool("select");
@@ -159,6 +179,7 @@ export class CityEditor {
     this.snap = null;
     if (t !== "select" && t !== "district") this.sel = null;
     this.moveTo = null;
+    if (t !== "market") { this.picked.clear(); this.outline = false; }
     for (const b of this.bar.querySelectorAll<HTMLButtonElement>("[data-tool]")) b.classList.toggle("on", b.dataset.tool === t);
     this.renderPanel();
     this.map.requestDraw();
@@ -368,7 +389,7 @@ export class CityEditor {
     });
     L.addEventListener("pointermove", (e) => {
       this.hover = [e.clientX, e.clientY];
-      if (this.tool === "road" || (this.tool === "building" && this.preset >= 0) || this.draft.length) {
+      if (this.tool === "road" || (this.tool === "building" && this.preset >= 0) || (this.tool === "land" && this.plot >= 0) || this.draft.length) {
         this.snap = this.tool === "road" ? this.snapAt(e.clientX, e.clientY) : null;
         this.map.requestDraw();
       }
@@ -428,9 +449,9 @@ export class CityEditor {
       else if ((e.key === "Delete" || e.key === "Backspace") && this.sel) { void this.remove(); e.preventDefault(); }
       else if (e.key === "r" || e.key === "R") {
         const d = e.shiftKey ? -15 : 15;
-        if (this.tool === "building" && !this.sel) { this.rotation = (this.rotation + d + 360) % 360; this.map.requestDraw(); }
+        if ((this.tool === "building" || this.tool === "land") && !this.sel) { this.rotation = (this.rotation + d + 360) % 360; this.renderPanel(); this.map.requestDraw(); }
         else if (this.sel?.t === "building") void this.send({ op: "building.update", id: this.sel.f.id, ring: this.open3(this.turn(this.sel.f.ring, d)) });
-      } else if (/^[1-6]$/.test(e.key)) this.setTool((["select", "road", "building", "area", "place", "district"] as Tool[])[Number(e.key) - 1]!);
+      } else if (/^[1-8]$/.test(e.key)) this.setTool((["select", "road", "building", "area", "place", "district", "land", "market"] as Tool[])[Number(e.key) - 1]!);
     });
     window.addEventListener("keyup", (e) => { if (e.key === " ") this.space = false; });
   }
@@ -456,8 +477,30 @@ export class CityEditor {
     switch (this.tool) {
       case "select": {
         this.sel = this.hit(x, y);
+        this.selMarket = null;
         this.renderPanel();
         if (this.sel) void this.loadFeatures(true);   // (fresh: whether it is owned may have changed since)
+        if (this.sel?.t === "building") void this.loadMarket(this.sel.f.id);
+        break;
+      }
+      case "land": {
+        if (this.plot >= 0) {
+          const [, w, d] = PLOTS[this.plot]!;
+          await this.send(this.landBody(this.rect(lon, lat, w, d, this.rotation)));
+        } else {
+          this.draft.push(lon, lat);
+          if (dbl && this.draft.length >= 6) void this.finishDraft();
+        }
+        break;
+      }
+      case "market": {
+        if (this.outline) {
+          this.draft.push(lon, lat);
+          if (dbl && this.draft.length >= 6) void this.finishDraft();
+          break;
+        }
+        const h = this.hit(x, y);
+        if (h?.t === "building") { if (this.picked.has(h.f.id)) this.picked.delete(h.f.id); else this.picked.add(h.f.id); }
         break;
       }
       case "road": {
@@ -472,7 +515,7 @@ export class CityEditor {
         if (this.preset >= 0) {
           const [, w, d, cat, lv] = PRESETS[this.preset]!;
           const r = await this.send({ op: "building.add", category: this.val("ce-cat") || cat, levels: Number(this.val("ce-levels")) || lv,
-            forSale: this.checked("ce-sale"), ring: this.rect(lon, lat, w, d, this.rotation) });
+            market: this.newMarket(), ring: this.rect(lon, lat, w, d, this.rotation) });
           void r;
         } else {
           this.draft.push(lon, lat);
@@ -514,7 +557,13 @@ export class CityEditor {
       if (await this.send(body)) this.draft = [];
     } else if (this.tool === "building") {
       if (d.length < 6) { this.say("Tap at least three corners", true); return; }
-      if (await this.send({ op: "building.add", category: this.val("ce-cat") || "house", levels: Number(this.val("ce-levels")) || 1, forSale: this.checked("ce-sale"), ring: d })) this.draft = [];
+      if (await this.send({ op: "building.add", category: this.val("ce-cat") || "house", levels: Number(this.val("ce-levels")) || 1, market: this.newMarket(), ring: d })) this.draft = [];
+    } else if (this.tool === "land") {
+      if (d.length < 6) { this.say("Tap at least three corners", true); return; }
+      if (await this.send(this.landBody(d))) this.draft = [];
+    } else if (this.tool === "market") {
+      if (d.length < 6) { this.say("Tap at least three corners around the buildings", true); return; }
+      if (await this.send({ op: "market.bulk", market: this.market, rings: [d] })) { this.draft = []; this.outline = false; }
     } else if (this.tool === "area") {
       if (d.length < 6) { this.say("Tap at least three corners", true); return; }
       const body: Record<string, unknown> = { op: "area.add", kind: this.areaKind, rings: [d] };
@@ -560,7 +609,24 @@ export class CityEditor {
   // ---- the panel
 
   private val(id: string): string { return (this.panel.querySelector<HTMLInputElement | HTMLSelectElement>(`#${id}`)?.value ?? "").trim(); }
-  private checked(id: string): boolean { return this.panel.querySelector<HTMLInputElement>(`#${id}`)?.checked ?? true; }
+  private newMarket(): Market { return (this.val("ce-market") as Market) || this.market; }
+  // a plot: its outline, the status (for sale or not available) and a price if one is typed
+  private landBody(ring: number[]): Record<string, unknown> {
+    const body: Record<string, unknown> = { op: "land.add", ring, market: this.newMarket() === "none" ? "none" : "sale" };
+    const price = Number(this.val("ce-price"));
+    if (price > 0) body.price = price;
+    return body;
+  }
+  private async loadMarket(id: number): Promise<void> {
+    try {
+      const m = await Api.get<MarketInfo>(`/api/places/city/market/${id}`);
+      if (this.sel?.t === "building" && this.sel.f.id === id) { this.selMarket = m; this.renderPanel(); }
+    } catch { /* the panel works without it */ }
+  }
+  private marketOptions(cur: Market, rentable: boolean, land: boolean): string {
+    return (["sale", "rent", "none"] as Market[]).filter((m) => !(land && m === "rent"))
+      .map((m) => `<option value="${m}"${m === cur ? " selected" : ""}${m === "rent" && !rentable ? " disabled" : ""}>${MARKET_LABEL[m]}${m === "rent" && !rentable ? " (homes only)" : ""}</option>`).join("");
+  }
   private options(list: string[], cur: string, label: (k: string) => string = (k) => k): string {
     return list.map((k) => `<option value="${esc(k)}"${k === cur ? " selected" : ""}>${esc(label(k))}</option>`).join("");
   }
@@ -586,7 +652,7 @@ export class CityEditor {
       parts.push(`<h4>New building</h4><div class="ce-presets">${PRESETS.map(([l], i) => `<button type="button" data-preset="${i}" class="${i === this.preset ? "on" : ""}">${l}</button>`).join("")}<button type="button" data-preset="-1" class="${this.preset < 0 ? "on" : ""}">Draw</button></div>
         <label>Kind <select id="ce-cat">${this.options(k!.buildings, PRESETS[Math.max(0, this.preset)]![3])}</select></label>
         <label>Levels <input id="ce-levels" type="number" min="1" max="80" value="${PRESETS[Math.max(0, this.preset)]![4]}"></label>
-        <label class="ce-check"><input id="ce-sale" type="checkbox" checked> A property players can buy</label>
+        <label>Market <select id="ce-market">${this.marketOptions(this.market, true, false)}</select></label>
         ${this.preset >= 0 ? `<div class="ce-row"><button type="button" data-do="rot-">⟲ 15°</button><span>${this.rotation}°</span><button type="button" data-do="rot+">⟳ 15°</button></div><p class="ce-hint">Tap to put it down (R turns it).</p>`
           : `<p class="ce-hint">Tap its corners, then Finish.</p><div class="ce-row"><button type="button" data-do="finish" class="gold">Finish building</button><button type="button" data-do="cancel">Cancel</button></div>`}`);
     } else if (this.tool === "area") {
@@ -601,6 +667,24 @@ export class CityEditor {
         ${this.placeKind === "raid" ? `<label>Rarity <select id="ce-rarity">${this.options(["common", "uncommon", "rare", "legendary"], "common")}</select></label>
         <label>Half-width (m) <input id="ce-radius" type="number" min="120" max="600" value="260"></label><label>Danger <input id="ce-danger" type="number" min="1" max="3" value="1"></label>` : ""}
         <p class="ce-hint">${this.placeKind === "raid" || this.placeKind === "spawn" ? "Tap where it goes." : "Tap the building it goes in."}</p>`);
+    } else if (this.tool === "land") {
+      const lim = this.feats.market;
+      parts.push(`<h4>Land for sale</h4><div class="ce-presets">${PLOTS.map(([l], i) => `<button type="button" data-plot="${i}" class="${i === this.plot ? "on" : ""}">${l}</button>`).join("")}<button type="button" data-plot="-1" class="${this.plot < 0 ? "on" : ""}">Draw</button></div>
+        <label>Market <select id="ce-market">${this.marketOptions(this.market === "rent" ? "sale" : this.market, false, true)}</select></label>
+        <label>Price ($) <input id="ce-price" type="number" min="0" step="1000" placeholder="by its area"></label>
+        <p class="ce-hint">An empty plot players can buy${lim ? `, priced by its area (${lim.minM2}–${lim.maxM2.toLocaleString()} m²)` : ""}. Not on a building, a road or water.</p>
+        ${this.plot >= 0 ? `<div class="ce-row"><button type="button" data-do="rot-">⟲ 15°</button><span>${this.rotation}°</span><button type="button" data-do="rot+">⟳ 15°</button></div><p class="ce-hint">Tap to put it down (R turns it).</p>`
+          : `<p class="ce-hint">Tap its corners, then Finish.</p><div class="ce-row"><button type="button" data-do="finish" class="gold">Finish plot</button><button type="button" data-do="cancel">Cancel</button></div>`}`);
+    } else if (this.tool === "market") {
+      const max = this.feats.market?.bulkMax ?? 500;
+      parts.push(`<h4>Market: many at once</h4>
+        <label>Set to <select id="ce-bulk">${this.marketOptions(this.market, true, false)}</select></label>
+        <div class="ce-presets"><button type="button" data-do="pick" class="${this.outline ? "" : "on"}">Tap buildings</button><button type="button" data-do="outline" class="${this.outline ? "on" : ""}">Draw an outline</button></div>
+        ${this.outline ? `<p class="ce-hint">Tap corners around the buildings (their centres inside count), then Set. At most ${max}.</p>
+          <div class="ce-row"><button type="button" data-do="finish" class="gold">Set in outline</button><button type="button" data-do="cancel">Cancel</button></div>`
+          : `<p class="ce-hint">Tap buildings to pick them (tap again to drop one). <b class="ce-count">${this.picked.size}</b> picked.</p>
+          <div class="ce-row"><button type="button" data-do="bulk" class="gold"${this.picked.size ? "" : " disabled"}>Set ${this.picked.size || ""} picked</button><button type="button" data-do="clearpick">Clear</button></div>`}
+        <p class="ce-hint">For rent only goes to homes (houses and small apartment buildings); the rest are skipped. Owners keep their buildings: it applies once one is free.</p>`);
     } else if (this.tool === "district") {
       parts.push(`<h4>Districts</h4><p class="ce-hint">Tap a district to rename or remove it, or give a name and tap the corners of a new one.</p>
         <label>Name <input id="ce-name" maxlength="60"></label><div class="ce-row"><button type="button" data-do="finish" class="gold">Finish district</button><button type="button" data-do="cancel">Cancel</button></div>`);
@@ -627,14 +711,20 @@ export class CityEditor {
         <div class="ce-row"><button type="button" data-do="save" class="gold">Save</button>${del}</div>`;
     }
     if (s.t === "building") {
-      const held = s.f.held ? `<p class="ce-held">🔒 ${esc(s.f.held)}: it can be moved or turned, not removed, resized or changed in kind.</p>` : "";
-      return `<h4>Building P-${s.f.id}</h4>${held}<p class="ce-hint">${esc([s.f.number, s.f.street].filter(Boolean).join(" ") || "no address")} · ${s.f.m2} m²</p>
-        <label>Kind <select id="ce-sel-kind"${s.f.held ? " disabled" : ""}>${this.options(k.buildings, s.f.category)}</select></label>
-        <label>Levels <input id="ce-sel-levels" type="number" min="1" max="80" value="${s.f.levels}"${s.f.held ? " disabled" : ""}></label>
-        <label class="ce-check"><input id="ce-sel-sale" type="checkbox"${s.f.forSale ? " checked" : ""}${s.f.held ? " disabled" : ""}> A property players can buy</label>
-        <label>Street <input id="ce-sel-street" maxlength="60" value="${esc(s.f.street ?? "")}"></label><label>Number <input id="ce-sel-number" maxlength="8" value="${esc(s.f.number ?? "")}"></label>
+      const f = s.f, land = f.category === "land", cur: Market = f.market ?? (f.forSale ? "sale" : "none");
+      const held = f.held ? `<p class="ce-held">🔒 ${esc(f.held)}: it can be moved or turned, not removed, resized or changed in kind. Its market applies once it is free.</p>` : "";
+      const m = this.selMarket && this.selMarket.id === f.id ? this.selMarket : null;
+      const now = m ? (!m.free ? "Owned: on the market again once it is free" : m.market === "sale" ? `For sale ${m.price != null ? money(m.price) : ""}${m.priceSet ? " (its own price)" : ""}`
+        : m.market === "rent" ? `For rent${m.rent ? ` ${money(m.rent.perHour)}/hour (${esc(m.rent.label.toLowerCase())})` : ""}` : "Not available") : "";
+      return `<h4>${land ? "Land plot" : "Building"} P-${f.id}</h4>${held}<p class="ce-hint">${esc([f.number, f.street].filter(Boolean).join(" ") || "no address")} · ${f.m2} m²</p>
+        ${land ? "" : `<label>Kind <select id="ce-sel-kind"${f.held ? " disabled" : ""}>${this.options(k.buildings, f.category)}</select></label>
+        <label>Levels <input id="ce-sel-levels" type="number" min="1" max="80" value="${f.levels}"${f.held ? " disabled" : ""}></label>`}
+        <label>Market <select id="ce-sel-market">${this.marketOptions(cur, f.rentable ?? false, land)}</select></label>
+        <label>Price ($) <input id="ce-sel-price" type="number" min="0" step="1000" value="${f.price ?? ""}" placeholder="usual rules"></label>
+        ${now ? `<p class="ce-market">${now}</p>` : ""}
+        <label>Street <input id="ce-sel-street" maxlength="60" value="${esc(f.street ?? "")}"></label><label>Number <input id="ce-sel-number" maxlength="8" value="${esc(f.number ?? "")}"></label>
         <div class="ce-row"><button type="button" data-do="rot-">⟲ 15°</button><button type="button" data-do="rot+">⟳ 15°</button></div>
-        <div class="ce-row"><button type="button" data-do="save" class="gold">Save</button>${s.f.held ? `<button type="button" data-do="moveowner">Move its owner…</button>` : del}</div>`;
+        <div class="ce-row"><button type="button" data-do="save" class="gold">Save</button>${f.held ? `<button type="button" data-do="moveowner">Move its owner…</button>` : del}</div>`;
     }
     if (s.t === "area") {
       return `<h4>${esc(AREA_LABEL[s.f.kind] ?? s.f.kind)} #${s.f.id}</h4><p class="ce-hint">${s.f.m2.toLocaleString()} m²</p>
@@ -658,6 +748,7 @@ export class CityEditor {
     const t = e.target as HTMLSelectElement;
     if (t.id === "ce-roadkind") this.roadKind = t.value;
     else if (t.id === "ce-areakind") this.areaKind = t.value;
+    else if (t.id === "ce-market" || t.id === "ce-bulk") this.market = t.value as Market;
     else if (t.id === "ce-placekind") { this.placeKind = t.value; (document.activeElement as HTMLElement | null)?.blur(); this.renderPanel(); }
   }
 
@@ -665,6 +756,7 @@ export class CityEditor {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button");
     if (!b) return;
     if (b.dataset.preset) { this.preset = Number(b.dataset.preset); this.draft = []; this.renderPanel(); this.map.requestDraw(); return; }
+    if (b.dataset.plot) { this.plot = Number(b.dataset.plot); this.draft = []; this.renderPanel(); this.map.requestDraw(); return; }
     const s = this.sel;
     switch (b.dataset.do) {
       case "finish": void this.finishDraft(); break;
@@ -676,6 +768,11 @@ export class CityEditor {
         break;
       }
       case "delete": void this.remove(); break;
+      case "pick": this.outline = false; this.draft = []; this.renderPanel(); this.map.requestDraw(); break;
+      case "outline": this.outline = true; this.renderPanel(); this.map.requestDraw(); break;
+      case "clearpick": this.picked.clear(); this.renderPanel(); this.map.requestDraw(); break;
+      case "bulk": void this.send({ op: "market.bulk", market: (this.val("ce-bulk") as Market) || this.market, ids: [...this.picked] })
+        .then((r) => { if (r) { this.picked.clear(); this.renderPanel(); this.map.requestDraw(); } }); break;
       case "moveowner": if (s?.t === "building") { this.moveTo = s.f; this.renderPanel(); } break;
       case "save": {
         if (!s) break;
@@ -683,9 +780,15 @@ export class CityEditor {
         else if (s.t === "area") void this.send({ op: "area.update", id: s.f.id, kind: this.val("ce-sel-kind"), name: this.val("ce-sel-name") });
         else if (s.t === "district") void this.send({ op: "district.update", id: s.f.id, name: this.val("ce-sel-name") });
         else if (s.t === "building") {
-          const body: Record<string, unknown> = { op: "building.update", id: s.f.id, street: this.val("ce-sel-street"), number: this.val("ce-sel-number") };
-          if (!s.f.held) { body.category = this.val("ce-sel-kind"); body.levels = Number(this.val("ce-sel-levels")) || 1; body.forSale = this.checked("ce-sel-sale"); }
-          void this.send(body);
+          const f = s.f, land = f.category === "land";
+          const body: Record<string, unknown> = { op: "building.update", id: f.id, street: this.val("ce-sel-street"), number: this.val("ce-sel-number") };
+          if (!f.held && !land) { body.category = this.val("ce-sel-kind"); body.levels = Number(this.val("ce-sel-levels")) || 1; }
+          // the market and the price only when changed (each is written in the change's summary)
+          const mk = this.val("ce-sel-market") as Market, was: Market = f.market ?? (f.forSale ? "sale" : "none");
+          if (mk && mk !== was) body.market = mk;
+          const price = Math.round(Number(this.val("ce-sel-price")) || 0);
+          if (price !== (f.price ?? 0)) body.price = price;
+          void this.send(body).then((r) => { if (r) void this.loadMarket(f.id); });
         }
         break;
       }
@@ -741,9 +844,20 @@ export class CityEditor {
       else { const [x, y] = this.map.screenOf(s.f.lon + dl, s.f.lat + dt); c.beginPath(); c.arc(x, y, 14, 0, Math.PI * 2); c.stroke(); }
     }
     if (this.moveTo) { c.lineWidth = 3; c.strokeStyle = "#ff6b6b"; path(this.moveTo.ring, true); c.stroke(); }
+    // the Market tool: each building's status as a coloured edge, the picked ones filled
+    if (f && this.tool === "market") {
+      for (const b of f.buildings) {
+        const m = b.market ?? (b.forSale ? "sale" : "none"), on = this.picked.has(b.id);
+        path(b.ring, true);
+        if (on) { c.fillStyle = "rgba(255, 215, 94, 0.35)"; c.fill(); }
+        c.lineWidth = on ? 2.5 : 1.4;
+        c.strokeStyle = on ? "#ffd75e" : m === "rent" ? "#6c9be0" : m === "none" ? "#7a808a" : b.category === "land" ? "#e0c070" : "#5fbf8f";
+        c.stroke();
+      }
+    }
     // what is being drawn
     const h = this.hover;
-    if (this.draft.length || (h && (this.tool === "road" || this.tool === "area" || this.tool === "district" || (this.tool === "building" && this.preset < 0)) && this.draft.length)) {
+    if (this.draft.length) {
       const pts = [...this.draft];
       const tip = this.tool === "road" ? this.snap : h ? this.map.lonLatAt(h[0], h[1]) : null;
       if (tip) pts.push(tip[0], tip[1]);
@@ -763,6 +877,12 @@ export class CityEditor {
       const [, w, d] = PRESETS[this.preset]!;
       path(this.rect(lon, lat, w, d, this.rotation), true);
       c.fillStyle = "rgba(79, 209, 197, 0.25)"; c.fill(); c.strokeStyle = "#4fd1c5"; c.lineWidth = 2; c.stroke();
+    }
+    if (this.tool === "land" && this.plot >= 0 && h) {
+      const [lon, lat] = this.map.lonLatAt(h[0], h[1]);
+      const [, w, d] = PLOTS[this.plot]!;
+      path(this.rect(lon, lat, w, d, this.rotation), true);
+      c.fillStyle = "rgba(224, 192, 112, 0.22)"; c.fill(); c.setLineDash([6, 4]); c.strokeStyle = "#e0c070"; c.lineWidth = 2; c.stroke(); c.setLineDash([]);
     }
   }
 }
@@ -792,6 +912,8 @@ const CSS = `
 #city-edit-panel .ce-presets button.on { border-color: #4fd1c5; color: #fff; background: rgba(79,209,197,.16); }
 #city-edit-panel .ce-hint { color: #9aa5b3; margin: 6px 0; }
 #city-edit-panel .ce-held { color: #ffcf8a; margin: 6px 0; }
+#city-edit-panel .ce-market { color: #cfe3ff; margin: 4px 0 6px; font-weight: 600; }
+#city-edit-panel button[disabled] { opacity: .5; cursor: default; }
 #city-edit-panel .ce-status { color: #8fe3c2; margin: 10px 0 0; min-height: 16px; }
 #city-edit-panel .ce-status.bad { color: #ff8a80; }
 body.city-editing #streetbar, body.city-editing #placecard, body.city-editing #vitals, body.city-editing #hotbar,
