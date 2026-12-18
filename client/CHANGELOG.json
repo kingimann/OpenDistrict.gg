@@ -1,6 +1,6 @@
 [
   {
-    "version": "0.91",
+    "version": "0.96",
     "date": "2026-12-18",
     "title": "Throw things, and your weapons beside the hotbar",
     "notes": [
@@ -11,6 +11,56 @@
       "Two weapon slots now sit beside the hotbar on the map, in zombie mode and in extraction. They show your Primary and Secondary weapons with their pictures and names, and the pistol's rounds. The one in your hand is lit, and an empty slot shows Hands.",
       "Press the swap key (G) or tap a weapon slot to change weapons. In extraction this now changes the weapon you fight with too.",
       "The zombie test zone now starts with six cans of soda in the first hotbar slot, so you can try throwing."
+    ]
+  },
+  {
+    "version": "0.95",
+    "date": "2026-12-18",
+    "title": "Faster zombie and extraction scenes",
+    "notes": [
+      "Each frame does about a quarter less work with a full wave of zombies on screen.",
+      "Zombies are drawn straight to the screen when they aren't changing what they're doing.",
+      "The panels over the action (vitals, hotbar, clock, wave counter) no longer blur the moving scene behind them on every frame, which was slow on many graphics chips. Menus such as pause keep their glass.",
+      "Clothes wear now updates a moment after a run of hits, in a few steps, instead of rebuilding your character's look on every hit.",
+      "Characters standing clear of the warehouse racks skip the costly behind-the-racks check."
+    ]
+  },
+  {
+    "version": "0.94",
+    "date": "2026-12-18",
+    "title": "A glass pause menu",
+    "notes": [
+      "The pause menu in zombies and extraction is now frosted glass: the game shows through, blurred, behind it, and its settings and key bindings are glass too."
+    ]
+  },
+  {
+    "version": "0.93",
+    "date": "2026-12-18",
+    "title": "Smoother animations",
+    "notes": [
+      "Animations now blend between their drawings, so walking, running, aiming and every other move look smoother on any screen.",
+      "After a throw, or after putting a weapon away or taking it out, your character eases back into holding the weapon instead of snapping."
+    ]
+  },
+  {
+    "version": "0.92",
+    "date": "2026-12-18",
+    "title": "Getting up stays your character",
+    "notes": [
+      "Standing up from lying down no longer swaps your character for a slightly different-looking figure for half a second. It now plays in your own character.",
+      "Crouch-walking uses your own character too. The stock animations that used a different-looking figure are removed."
+    ]
+  },
+  {
+    "version": "0.91",
+    "date": "2026-12-18",
+    "title": "Everyone is the updated 3D character",
+    "notes": [
+      "The old clothing wardrobe is gone. Everyone is now drawn as the plain updated 3D man or woman: you, other players, guards, police and the people in shops and the casino.",
+      "Clothes you find are still items you can carry, wear, sell and trade, but they no longer change how you look. They show the 3D cap, hoodie, jeans or sneakers icon for their slot.",
+      "The Style panel no longer has the wardrobe's preview looks.",
+      "The person card, the hover tip and the police stop now show the 3D character instead of the old drawn figure.",
+      "The old flat item pictures are gone. Every item uses its 3D icon."
     ]
   },
   {

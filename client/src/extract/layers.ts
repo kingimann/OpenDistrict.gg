@@ -168,7 +168,9 @@ export function selectLayers(m: Motion) {
       offset[k] += Math.max(-.014, Math.min(.014, target - offset[k]));
     }
   }
-  return { lower, upper, leg, arm, row, face: punching ? m.jabRow : facing, ...offset };
+  // (the fractional frames, for frame blending in drawClip: the legs' place in the stride, the ready arm's breath)
+  const legF = moving ? ((visual ? sample : baseSample) % 8 + 8) % 8 : 0, armF = upper === "layerready" ? (m.now * 6) % 8 : arm;
+  return { lower, upper, leg, arm, legF, armF, row, face: punching ? m.jabRow : facing, ...offset };
 }
 
 // Whole-body sheets for moving one way while facing (aiming) another. The strafe and retreat sheets are unarmed, so
@@ -177,7 +179,7 @@ export function selectLayers(m: Motion) {
 // runreload). Anything else (diagonals, a punch, another action) is left to the layers: one owner per pose.
 export type Side = "" | "left" | "right" | "back";
 // gap: the travel row less the facing row (0..7). Two rows round is a strafe: travel = facing + 2 is the body's own
-// left (as the wardrobe's "left" motions); three to five rows is backward.
+// left (as the "left" sheets, e.g. crouchwalkleft); three to five rows is backward.
 export function sideOf(gap: number): Side {
   const g = wrap(Math.round(gap));
   return g === 2 ? "left" : g === 6 ? "right" : g >= 3 && g <= 5 ? "back" : "";
@@ -210,7 +212,9 @@ export function drawBodySheet(ctx: CanvasRenderingContext2D, s: Sprites, m: Moti
 export function drawLayers(ctx: CanvasRenderingContext2D, s: Sprites, m: Motion, x: number, y: number, h: number): boolean {
   const p = selectLayers(m);
   if (!hasSheet(s, p.upper)) return false;
+  let swapped = false;
   if (!needSheet(s, p.lower)) {
+    swapped = true;
     // Preserve the old reversed gait while the dedicated retreat sheet decodes.
     if (p.lower !== "layerback" && p.lower !== "layerfastback") return false;
     p.lower = m.running ? "layerfastlegs" : "layerlegs";
@@ -218,6 +222,6 @@ export function drawLayers(ctx: CanvasRenderingContext2D, s: Sprites, m: Motion,
     p.leg = Math.floor(m.gait.phase);
     Object.assign(p, join(p.lower, p.row, p.leg));
   }
-  drawClip(ctx, s, p.lower, p.row, p.leg, x, y, h);
-  return drawClip(ctx, s, p.upper, p.face, p.arm, x + h*p.x, y + h*p.y, h);
+  drawClip(ctx, s, p.lower, p.row, swapped ? p.leg : p.legF, x, y, h, true);
+  return drawClip(ctx, s, p.upper, p.face, p.upper === "layerready" ? p.armF : p.arm, x + h*p.x, y + h*p.y, h, p.upper === "layerready");
 }
