@@ -418,6 +418,18 @@ async function main(): Promise<void> {
         return seats;
       } catch { return null; }
     },
+    // take a seat at a table now, before the walk to it (099/101 'join': the lowest free seat, the same answer again
+    // when the table opens), so the stool you walk to is the server's seat; null when it could not
+    join: async (t) => {
+      try {
+        const bj = t.kind !== "roulette";
+        const a = await Api.post<{ table: { id: number; seats: number }; seat: number | null; seats: Array<{ seat: number; name: string }> }>(bj ? "/api/empire/bjtable" : "/api/empire/rltable", { action: "join", table: t.id });
+        if (a.table?.id !== t.id || a.seat == null) return null;
+        void Api.post(bj ? "/api/empire/rltable" : "/api/empire/bjtable", { action: "leave" }).catch(() => {});   // (one table at a time)
+        if (Array.isArray(a.seats)) { const seats = a.seats.map((s) => ({ seat: Number(s.seat), name: String(s.name) })); occ.set(t.key, { names: seats.map((s) => s.name), max: occ.get(t.key)?.max ?? a.table.seats, seats }); }
+        return Number(a.seat);
+      } catch { return null; }
+    },
     paint: paintPerson, playerReady,
     // a player's look, for the 3D figures at the tables (casinoCast.ts)
     lookOf: (id) => { const w = looksOf(id); return w ? { lk: w.lk, dressed: !!fitOf(w), o: w.o } : null; },
@@ -754,8 +766,11 @@ async function main(): Promise<void> {
     let alive = true, busy = false, bet = 0, lastBet = 0, deadline = 0, shownRound = 0, settled = 0, tossing = 0;
     const placed = new Map<number, number>();   // what the stage shows at each seat number this round
     $("cs-leave").addEventListener("click",()=>{void leaveRoom();});
-    // the seats as seen from your chair: you in the middle, the others around you in seat order
-    const posOf = (seat: number): Pos => ((((2 + seat - (st.seat ?? 3)) % 5) + 5) % 5) as Pos;
+    // each seat at its own place on the felt, the same as its stool on the floor and its chair in the table view (seat 1
+    // is place 0, the right-hand end; owner: "he doesnt sit at the right chair as in game vs if your not at the table");
+    // your own place is the one of your seat (watching: the middle one)
+    const posOf = (seat: number): Pos => Math.max(0, Math.min(4, Math.round(seat) - 1)) as Pos;
+    const me = (): Pos => posOf(st.seat ?? 3);
     const betOf = (p: TSeat): number => (p.hands.length ? staked(p.hands) : p.bet);
     const toView = (a: TAnswer): View | null => a.round ? {
       id: a.round.id, phase: a.round.phase, dealer: a.round.dealer, dealerTotal: a.round.dealerTotal,
@@ -774,7 +789,7 @@ async function main(): Promise<void> {
         return `<div class="cs-tag" style="left:${x * 100}%;top:${(y + 0.05) * 100}%"><b class="${you ? "you" : ""}">${esc(you ? "You" : (s?.name ?? p?.name ?? ""))}${s ? "" : " (left)"}</b>
           ${amt ? `<i>${money(amt)}</i>` : ""}${turn ? `<div class="clock"><span id="cs-clock"></span></div>` : ""}</div>`;
       }).join("");
-      f.stage.seat([0, 1, 2, 3, 4].map((pos) => (pos !== 2 && seats.some((n) => posOf(n) === pos && sitting.has(n)) ? "guest" : null)), st.seat != null);
+      f.stage.seat([0, 1, 2, 3, 4].map((pos) => (pos !== me() && seats.some((n) => posOf(n) === pos && sitting.has(n)) ? "guest" : null)), st.seat != null);
     }
     function drawBar(): void {
       if (!alive) return;
@@ -818,7 +833,7 @@ async function main(): Promise<void> {
         // a new round: last round's cards off the felt, the chips left there are the new bets
         if (shownRound) { f.clear(); f.msg("", ""); }
         shownRound = r.id; placed.clear();
-        for (let p = 0; p < 5; p++) if (p !== 2 || bet === 0) f.stage.set(p as Pos, 0);
+        for (let p = 0; p < 5; p++) if (p !== me() || bet === 0) f.stage.set(p as Pos, 0);
       }
       const done = r.phase === "done", quiet = instant || (done && settled === r.id);
       // the bets: tossed in from each player's place (yours went on from the chips you clicked)
@@ -826,7 +841,7 @@ async function main(): Promise<void> {
         const want = betOf(p), had = placed.get(p.seat) ?? 0;
         if (want <= had) continue;
         placed.set(p.seat, want);
-        if (quiet || (p.you && had === 0)) { if (!(p.you && had === 0 && f.stage.amount(2) === want)) f.stage.set(posOf(p.seat), want); }
+        if (quiet || (p.you && had === 0)) { if (!(p.you && had === 0 && f.stage.amount(me()) === want)) f.stage.set(posOf(p.seat), want); }
         else for (const v of chipsOf(want - had).slice(0, 5)) { void f.stage.toss(posOf(p.seat), v); await sleep(100); }
       }
       if(!alive)return;
@@ -864,13 +879,13 @@ async function main(): Promise<void> {
         if (st.round?.phase === "done") return;
         if (!bet) f.msg("", "");
         const v = Number(chip.dataset.chip); bet += v; tossing++; play("click"); drawBar();
-        void f.stage.toss(2, v, f.stage.frac(chip)).then(() => { tossing--; });
+        void f.stage.toss(me(), v).then(() => { tossing--; });
         return;
       }
       if (!btn || btn.disabled) return;
       const a = btn.dataset.a!;
-      if (a === "clear") { bet = 0; void f.stage.clear(2); drawBar(); }
-      else if (a === "rebet") { void (async () => { busy = true; drawBar(); for (const v of chipsOf(lastBet)) { void f.stage.toss(2, v); await sleep(120); } bet = lastBet; await sleep(700); busy = false; drawBar(); })(); }
+      if (a === "clear") { bet = 0; void f.stage.clear(me()); drawBar(); }
+      else if (a === "rebet") { void (async () => { busy = true; drawBar(); for (const v of chipsOf(lastBet)) { void f.stage.toss(me(), v); await sleep(120); } bet = lastBet; await sleep(700); busy = false; drawBar(); })(); }
       else if (a === "bet") void (async () => { busy = true; drawBar(); while (tossing) await sleep(40); busy = false; await send("bet", { amount: bet }); })();
       else if (a === "insure") void send("insurance", { take: true });
       else if (a === "noinsure") void send("insurance", { take: false });
