@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.90",
+    "date": "2026-12-18",
+    "title": "Quieter casino tables",
+    "notes": [
+      "At blackjack and roulette tables, no house NPCs walk or stand in the background any more. Only the dealer, you and real players on the same floor appear."
+    ]
+  },
+  {
     "version": "0.89",
     "date": "2026-12-18",
     "title": "A real dealer at the casino tables",
