@@ -280,7 +280,7 @@ function draw(): void {
   if (!root) return;
   root.classList.toggle("open", open);
   root.innerHTML = `
-    <button type="button" class="odc-pill" aria-label="Chat" aria-expanded="${open}" title="Chat (Enter)"><span aria-hidden="true">💬</span><b class="odc-n"></b></button>
+    <button type="button" class="odc-pill" aria-label="Chat" aria-expanded="${open}" title="Chat (Enter)"><span class="ui1e" aria-hidden="true">💬</span><svg class="ui2i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z"/><path d="M8 9.5h8M8 12.5h5"/></svg><b class="odc-n"></b></button>
     <div class="odc-peek" aria-live="polite"></div>
     <section class="odc-panel" role="dialog" aria-label="Chat" ${open ? "" : "hidden"}>
       <header class="odc-head"><nav class="odc-tabs" role="tablist"></nav>
