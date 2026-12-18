@@ -1134,3 +1134,7 @@ body:has(#inv:not([hidden])) :is(#vitals, #xr-hp) { display: none !important; } 
 #hud #search { display: none !important; }
 #stats > .stat:is(#chip-cash, :has(#stat-income)) { display: none !important; }
 #stats > .stat:has(#stat-level) { flex: 0 0 auto !important; min-width: 0; }   /* (alone now: its own width, not the whole row) */
+
+/* no ☰ (owner, 2026-12-18: "Remove ☰ completely"): the game menu opens with its keys (I) and, on a phone, the tab bar;
+   its sidebar reaches every section, Settings (account, sign out) included */
+#hud #btn-menu { display: none !important; }
