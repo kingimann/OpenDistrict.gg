@@ -761,3 +761,17 @@ END $$;
 
 REVOKE EXECUTE ON FUNCTION city_import_begin(jsonb), city_import_batch(jsonb), city_import_end(), city_switch(text),
     city_rehome(), city_rehome_undo(), city_go_live(), city_go_back(), city_rehome_plan(), city_set_spawn(text, geometry) FROM PUBLIC;
+
+-- (added after go-live) map_block above replaced the public one, and REVOKE ... FROM PUBLIC left only openwar able to
+-- run it: on Supabase the page reads map blocks through the public GET function openwar_tiles as the anon and
+-- authenticated roles, which then got "permission denied for function map_block" and drew an empty map. Those roles
+-- exist only on Supabase, hence the check.
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+        GRANT EXECUTE ON FUNCTION map_block(text, integer, integer, integer, integer) TO anon;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+        GRANT EXECUTE ON FUNCTION map_block(text, integer, integer, integer, integer) TO authenticated;
+    END IF;
+END $$;
