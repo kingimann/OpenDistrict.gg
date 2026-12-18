@@ -318,7 +318,8 @@ export function openRoom(root:HTMLElement,floor:Floor,key:string,join?:()=>void)
       }
       const who=people.get(i);
       const row=side?(face>0?2:6):Math.abs(face)>.24?(face>0?3:5):4;
-      const id=who?.you?null:s.people.find(n=>n.name===who?.name&&n.table===key)?.id;
+      // (a player in the live room is their own figure even before their pose says which table they sit at)
+      const id=who?.you?null:(s.people.find(n=>n.name===who?.name&&n.table===key)??s.people.find(n=>n.name===who?.name))?.id;
       // One figure a seat, the game's 3D character: you and the players in the room in their own look, a seated guest
       // who is not in the room as one of the house's people. Found clothes are the wardrobe's drawing (no clips).
       let portrait:HTMLCanvasElement|undefined,move=null as ReturnType<SitFigure["move"]>;

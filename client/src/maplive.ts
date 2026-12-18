@@ -4,6 +4,7 @@
 // the same way the map moves your own character. Names over them, chat bubbles and emotes (a small bar), and a tap on
 // a name to report someone (guard.ts). Nothing here is the server's record of anything: positions and words only.
 import { Room, roomsAvailable } from "./room.js";
+import { netBadge } from "./net.js";
 import { latToY, lonToX, TILE } from "./geo.js";
 import { reportPlayer } from "./guard.js";
 import { addFriend, inviteToParty } from "./social.js";
@@ -78,9 +79,13 @@ function check(): void {
     if (want && me) {
       room = new Room("map-1", { id: `p${me.id}`, name: me.name });
       room.track({ level: me.level });
+      document.querySelector("#live-bar .od-net")?.remove();
+      netBadge(room, document.getElementById("live-bar")!, "margin-left:6px;vertical-align:middle");
       room.onJoin(() => announce(true));
+      room.onHello(() => announce(true));   // (someone came back after a drop: where everyone is, at once)
+      room.onState((st) => { if (st === "live") announce(true); });
       room.onLeave((id) => others.delete(id));
-      room.on("here", (p, from) => heard(from, p));
+      room.on("here", (p, from) => heard(from, p), { latest: true });
       room.on("say", (p, from) => { const o = others.get(from); if (o) { o.said = String(p.t ?? "").slice(0, SAY_MAX); o.saidAt = performance.now(); o.seen = o.saidAt; } });
       room.on("emote", (p, from) => { const o = others.get(from); const e = String(p.e ?? ""); if (o && EMOTES.includes(e)) { o.emote = e; o.emoteAt = performance.now(); o.seen = o.emoteAt; } });
     }
@@ -133,14 +138,14 @@ function say(text: string): void {
   const now = performance.now();
   if (now - lastSaid < SAY_GAP_MS) return;
   lastSaid = now; mySaid = t; mySaidAt = now;
-  room.send("say", { t });
+  room.sendReliable("say", { t });
 }
 function emote(e: string): void {
   if (!room || !EMOTES.includes(e)) return;
   const now = performance.now();
   if (now - lastSaid < 800) return;
   lastSaid = now; myEmote = e; myEmoteAt = now;
-  room.send("emote", { e });
+  room.sendReliable("emote", { e });
 }
 
 let drawn = "";
