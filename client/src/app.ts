@@ -21,6 +21,8 @@ import { initSound, soundButtons, play as playSound } from "./sound.js";
 import { openWalk, walkOpen, closeWalk, SCENE_MODES, type WalkHooks } from "./walkgame.js";
 import { previewPerson } from "./person3d.js";
 import { inPlay, LOCKED_LINE } from "./playarea.js";
+import { loadWorld, isCity, currentWorld, cityRaidZones, showHit, editorFlag, staffPerms } from "./cityworld.js";
+import { CityEditor } from "./cityeditor.js";
 import { showLevelUp, showRoadmap, unlockedBetween, type Unlock } from "./levelup.js";
 import type { MapPlace } from "./map.js";
 import { findRoute, estimate, durationText, distanceText, metersBetween } from "./travel.js";
@@ -110,8 +112,10 @@ function hideSplash(): void {
   window.setTimeout(hideSplash, 15000);   // never in the way for long
 }
 const map = new GameMap($<HTMLCanvasElement>("map"));
+// the owner's map editor (cityeditor.ts, server migration 107): its button shows only to staff who may edit the city
+const cityEditor = new CityEditor(map);
 // ?routes=1 (watching how people move): the map is reachable from the browser's console and the browser tests
-if (new URLSearchParams(location.search).get("routes") === "1") (window as unknown as { openwarMap: GameMap }).openwarMap = map;
+if (["routes", "maptest"].some((k) => new URLSearchParams(location.search).get(k) === "1")) (window as unknown as { openwarMap: GameMap }).openwarMap = map;   // (browser tests)
 // Live events: Supabase Realtime when the page is configured for it (config.json, written when OpenWar is deployed on
 // Supabase), else the native server's SSE stream.
 let live: LiveEvents | RealtimeEvents = new LiveEvents();
@@ -238,6 +242,11 @@ function showPlayer(p: Player | null): void {
   if (p) void inventory.peek();
   else inventory.hide();
   setAdmin(!!p && p.isAdmin);   // the anti-cheat review page (071)
+  // the map editor: /api/me's staff.perms (the roles system), and the server's own answer for this player
+  const mePerms = p ? (p as unknown as { staff?: { perms?: string[] } }).staff?.perms ?? [] : [];
+  cityEditor.allowFromMe(mePerms);
+  if (p && isCity()) void staffPerms().then((perms) => cityEditor.allowFromMe([...mePerms, ...perms]));   // (the editor is for the city only)
+  if (p && isCity()) void editorFlag().then((ok) => cityEditor.allowFromWorld(ok)); else cityEditor.allowFromWorld(false);
   if (p) guardSignedIn(p.id);
   // staff roles (104): the player's own role, mute and warnings; the badge list for everyone
   if (p && p.id !== staffFor) { staffFor = p.id; void refreshMyStatus(toast); }
@@ -2334,6 +2343,7 @@ interface NominatimPlace {
 }
 async function searchWorld(): Promise<void> {
   const q = searchInput.value.trim();
+  if (isCity()) return;   // (the made-up city has nothing out in the real world to find)
   if (q.length < 2 || performance.now() - lastWorldSearch < 1100) return;
   lastWorldSearch = performance.now();
   const box = $("search-results");
@@ -2358,9 +2368,9 @@ async function runSearch(): Promise<void> {
   }
   const seq = ++searchSeq;
   try {
-    const list = await Api.get<SearchHit[]>(`/api/search?q=${encodeURIComponent(q)}`);
+    const list = (await Api.get<SearchHit[]>(`/api/search?q=${encodeURIComponent(q)}`)).filter((r) => showHit(r.lon, r.lat));
     if (seq !== searchSeq) return;
-    box.innerHTML = list.length === 0 ? `<li class="muted">No matches: press Enter to search every place in the world</li>` : list.map((r) =>
+    box.innerHTML = list.length === 0 ? (isCity() ? `<li class="muted">Nothing by that name here</li>` : `<li class="muted">No matches: press Enter to search every place in the world</li>`) : list.map((r) =>
       `<li data-kind="${esc(r.kind)}" data-id="${r.id}" data-lon="${r.lon}" data-lat="${r.lat}"><small>${esc(r.kind)}</small> ${esc(r.label)}${inPlay(r.lon, r.lat) ? "" : ' <small class="locked">🔒 locked</small>'}</li>`).join("");
     box.hidden = false;
   } catch (e) {
@@ -2444,6 +2454,7 @@ let mapLoader = "";
 let loaderCalls = 0;   // calls in flight from this page (at most 2)
 let loaderGap = 0;
 async function pokeLoader(): Promise<void> {
+  if (isCity()) return;   // (the made-up city is all there already: nothing to load, migration 106)
   if (!mapLoader || loaderCalls >= Math.min(2, map.waitingTiles()) || document.hidden || performance.now() < loaderGap) return;
   loaderCalls++;
   try {
@@ -2487,7 +2498,7 @@ map.onView((v) => {
     streamingSince = 0;
     window.clearTimeout(streamingTimer);
     hint.classList.remove("loading");
-    hint.textContent = v.zoom < 11 ? "Search a city, or zoom in anywhere" : "Zoom in to see buildings";
+    hint.textContent = v.zoom < 11 && !isCity() ? "Search a city, or zoom in anywhere" : "Zoom in to see buildings";
     hint.hidden = v.buildingsShown;
   }
 });
@@ -2496,6 +2507,8 @@ function onGameEvent(ev: GameEvent): void {
   if (ev.kind === "map.tile") {
     const t = ev.payload as TileLoaded;
     map.worldTileLoaded(t.z, t.x, t.y);
+  } else if (ev.kind === "map.source") {
+    location.reload();   // the map was switched (real world or the made-up city): start again on the other one
   } else if (ev.kind === "property.owner") {
     const change = ev.payload as OwnerChange;
     map.setOwner(change.id, change.owner);
@@ -2572,7 +2585,11 @@ async function start(): Promise<void> {
   void loadPlaceKinds();
   map.start();
   splash(45, "Finding your city…");
-  try {
+  await loadWorld(map);
+  const city = currentWorld().city;
+  if (isCity() && city) {
+    map.fitBox(...city.bbox);
+  } else try {
     const regions = await Api.get<Region[]>("/api/regions");
     const home = regions.find((r) => r.properties > 0) ?? regions[0];
     if (home) {
@@ -2720,7 +2737,7 @@ window.setInterval(() => {
   const key = `${Math.round(at[0] * 200)},${Math.round(at[1] * 200)},${Math.floor(Date.now() / 86400000)}`;
   if (key === zonesKey) return;
   zonesKey = key;
-  const zs = zonesNear(at[0], at[1]);
+  const zs = [...zonesNear(at[0], at[1]), ...cityRaidZones()];
   map.setRaidZones(zs);
   // count who is raiding the four nearest (each a presence room the raid tracks itself in: zc-<zone>, watched here)
   const near = zs.map((z) => ({ z, d: metresTo(at, [z.lon, z.lat]) })).sort((a, b) => a.d - b.d).slice(0, 4).map((q) => q.z);

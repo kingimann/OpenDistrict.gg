@@ -123,6 +123,9 @@ const AREA_FILL: Record<string, string> = {
   retail: "#24242b",
   industrial: "#212428",
   railway: "#202227",
+  // the made-up city's squares and car parks (server migration 106; OpenStreetMap areas never have these kinds)
+  pedestrian: "#26272d",
+  parking: "#24262b",
 };
 
 // [colour, width in pixels at zoom 16]
@@ -253,6 +256,7 @@ export class GameMap {
     void fetch("world/world110m.json")
       .then((r) => r.json() as Promise<{ land: number[][]; borders: number[][] }>)
       .then((w) => {
+        if (this.cityMode) return;
         this.outline = { land: w.land.map(project), borders: w.borders.map(project) };
         this.raster.invalidate();
         this.dirty = true;
@@ -628,7 +632,7 @@ export class GameMap {
 
   // The streamed world tiles ("14/x/y") covering the view, when zoomed in enough to want them.
   private worldInView(): string[] {
-    if (this.zoom < WANT_FROM || this.width === 0) return [];
+    if (this.cityMode || this.zoom < WANT_FROM || this.width === 0) return [];
     const n = 2 ** WORLD_Z;
     const x0 = Math.max(0, Math.floor(this.wx(0) * n)), x1 = Math.min(n - 1, Math.floor(this.wx(this.width) * n));
     const y0 = Math.max(0, Math.floor(this.wy(0) * n)), y1 = Math.min(n - 1, Math.floor(this.wy(this.height) * n));
@@ -640,6 +644,7 @@ export class GameMap {
   // The streamed world tiles around the player's character (the tile they are in and its neighbours) and ahead of
   // them (along the journey under way, to its end), so the map is there before they arrive.
   private worldAround(): string[] {
+    if (this.cityMode) return [];
     const n = 2 ** WORLD_Z;
     const out = new Set<string>();
     const add = (wx: number, wy: number, r: number): void => {
@@ -714,6 +719,60 @@ export class GameMap {
     this.raster.invalidate(this.grow({ minX: ax0, minY: ay0, maxX: ax1, maxY: ay1 }));
     this.freshUntil = performance.now() + 120000;   // blocks fetched from now on skip the browser's cache for a while
     this.changed();
+  }
+
+  // ---- the made-up city (server migration 106, cityworld.ts)
+  // With the map switched to the city nothing streams in: every piece is there already, so the page never asks the
+  // server for pieces of the world (no "Loading this area"), the world outline is not drawn, and the open area is the
+  // city's box (playarea.ts setPlayArea). District names are shown over the map when zoomed out.
+  private cityMode = false;
+  private districts: Array<{ name: string; x: number; y: number }> = [];
+  setCityMode(on: boolean, districts: Array<{ name: string; lon: number; lat: number }> = []): void {
+    this.cityMode = on;
+    this.districts = districts.map((d) => ({ name: d.name, x: lonToX(d.lon), y: latToY(d.lat) }));
+    this.playPts = null;
+    if (on) this.outline = null;
+    this.raster.invalidate();
+    this.changed();
+  }
+  get isCity(): boolean { return this.cityMode; }
+  // Part of the map changed (the editor saved, or a "map.tile" event): the tiles over the box (degrees) are fetched again.
+  refreshBox(w: number, s: number, e: number, n: number): void {
+    const ax0 = lonToX(w), ax1 = lonToX(e), ay0 = latToY(n), ay1 = latToY(s);
+    for (const [key, t] of this.tiles) {
+      const m = 2 ** t.z;
+      if ((t.x + 1) / m <= ax0 || t.x / m >= ax1 || (t.y + 1) / m <= ay0 || t.y / m >= ay1) continue;
+      if (t.state !== "loading") this.tiles.delete(key);
+    }
+    this.raster.invalidate(this.grow({ minX: ax0, minY: ay0, maxX: ax1, maxY: ay1 }));
+    this.freshUntil = performance.now() + 120000;
+    this.changed();
+  }
+  // For the editor (cityeditor.ts): screen points and degrees, the zoom, panning and zooming from its own overlay, and a
+  // hook to draw over the map after each frame.
+  lonLatAt(x: number, y: number): [number, number] { return [xToLon(this.wx(x)), yToLat(this.wy(y))]; }
+  screenOf(lon: number, lat: number): [number, number] { return [this.sx(lonToX(lon)), this.sy(latToY(lat))]; }
+  metresPerPixel(): number { const lat = this.centre[1]; return 40075016.7 * Math.cos((lat * Math.PI) / 180) / (TILE * 2 ** this.zoom); }
+  panBy(dx: number, dy: number): void { this.cx -= dx / this.scale; this.cy -= dy / this.scale; this.changed(); }
+  zoomAt(x: number, y: number, z: number): void { this.zoomAround(x, y, z); }
+  private readonly frameHooks: Array<() => void> = [];
+  onFrame(f: () => void): void { this.frameHooks.push(f); }
+  requestDraw(): void { this.dirty = true; }
+  get zoomLevel(): number { return this.zoom; }
+  private drawDistricts(): void {
+    if (!this.cityMode || this.zoom >= 15 || this.zoom < 11.5) return;
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.font = "700 12px Inter, 'Segoe UI', system-ui, sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = "rgba(232, 243, 242, 0.72)"; ctx.strokeStyle = "rgba(10, 12, 15, 0.85)"; ctx.lineWidth = 3;
+    for (const d of this.districts) {
+      const x = this.sx(d.x), y = this.sy(d.y);
+      if (x < -100 || y < -20 || x > this.width + 100 || y > this.height + 20) continue;
+      const t = d.name.toUpperCase();
+      ctx.strokeText(t, x, y); ctx.fillText(t, x, y);
+    }
+    ctx.restore();
   }
 
   // Fetches the block holding tile (z, x, y): every tile of it not already here is loaded from one answer.
@@ -936,6 +995,8 @@ export class GameMap {
     this.drawRaidZones();
     this.drawPlaces();
     this.drawJourney();
+    this.drawDistricts();
+    for (const f of this.frameHooks) f();
     this.moveLabelsOffMarker();
     if (more) this.dirty = true;   // bitmaps still to draw (a new zoom, new data): a few more each frame
   }
@@ -977,7 +1038,7 @@ export class GameMap {
     ctx.restore();
     const [lon, lat] = this.centre;
     if (this.zoom >= 9 && !inPlay(lon, lat)) {   // (zoomed in on a locked place; far out, the province shows itself)
-      const text = "🔒  Locked · only Ontario is open for now";
+      const text = `🔒  Locked · only ${PLAY_AREA.name} is open for now`;
       ctx.save();
       ctx.font = "700 14px Inter, 'Segoe UI', system-ui, sans-serif";
       const w = ctx.measureText(text).width + 32, x = this.width / 2 - w / 2, y = 86;
