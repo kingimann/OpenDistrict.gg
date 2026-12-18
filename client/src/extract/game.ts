@@ -2242,7 +2242,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   function syncHeld(): void {
     if (!live()) return;
     const p = srv!.holding?.() ?? null, q = srv!.second?.() ?? null;   // (cash comes from the server's answers: the inventory's copy can be older)
-    if (useSecond && !q && p) useSecond = false; else if (!useSecond && !p && q) useSecond = true;
+    // (an empty slot is your bare hands: with no secondary, the swap key puts the primary away and you fight with your fists, owner)
     const h = useSecond ? q : p;
     ammo = srv!.ammoHeld?.() ?? 0;
     hasGun = p === "pistol" || q === "pistol"; gunOut = h === "pistol";
