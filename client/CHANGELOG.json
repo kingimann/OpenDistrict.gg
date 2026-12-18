@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.25",
+    "date": "2026-12-18",
+    "title": "One menu",
+    "notes": [
+      "The ☰ button now opens the game menu. The old drop-down is gone.",
+      "My properties, Map key, Profile, Transactions, Leaderboard, What's new, Full screen and Sign out are now in the game menu, under Settings."
+    ]
+  },
+  {
     "version": "1.24",
     "date": "2026-12-18",
     "title": "Sitting at the casino tables, for real",

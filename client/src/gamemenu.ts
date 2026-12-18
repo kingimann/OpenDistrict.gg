@@ -88,7 +88,7 @@ const SUB: Record<string, string> = {
   territory: "Influence and your organisation", alliances: "Pacts between organisations",
   friends: "Add friends, see who is online and message them", party: "Play together: meet up, chat, share and earn more",
   guard: "Players by risk, reports, bans and appeals",
-  settings: "Frame rate and other settings",
+  settings: "Frame rate, your account, sign out",
   mod: "Find players, warn, mute, kick and ban, the reports queue, the staff log and the team",
 };
 
