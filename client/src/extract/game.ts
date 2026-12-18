@@ -51,6 +51,7 @@ import { WEAPONS, GOODS, WAVE_BREAK_S, FIRST_BREAK_S, SPAWN, GUN, KILL_CASH, ZLO
 import type { Weapon, Good, Build } from "../sim/rules.js";
 import { NavField, NAV } from "../sim/nav.js";
 import { stepZeds, newZombie as simZombie, type SimZed } from "../sim/zeds.js";
+import { groundDir, stepDistance, walkFrom } from "../sim/player.js";
 import { applyHit, meleeAssist, meleeHits, shotPick } from "../sim/combat.js";
 import { resolveIn, clearShotIn, shotReach, stashBox, type Scene } from "../sim/collide.js";
 setCarPicker(pickCar);   // (the parked cars' pictures: the page has them, the game server does not)
@@ -1050,15 +1051,12 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       if (searching) searching = null;
       if (meAct && (meAct.clip === "search" || meAct.clip === "bandage" || meAct.clip === "drink" || meAct.clip === "eat" || meAct.clip.startsWith("use_") || meAct.clip === "shoved")) meAct = null;
       if (srv?.isOpen()) srv.close();
-      const nx = sx / Math.max(1, m), ny = sy / Math.max(1, m);
-      let tx = nx + ny * 2, ty = -nx + ny * 2;   // the same speed in every screen direction (screen x: tx - ty; y: (tx + ty) / 2)
-      const tm = Math.hypot(tx, ty); tx /= tm; ty /= tm;
+      const { tx, ty } = groundDir(sx, sy);   // (sim/player.ts: the same speed in every screen direction)
       const lf = srv ? { f: srv.speed(), sprint: srv.speed() >= 0.75, label: "" } : loadFactor(bagKg());
       me.sprinting = !ground && (keys.has("shift") || (stick.on && m > 0.9)) && lf.sprint && crouch < .01;   // (Shift, or the stick pushed to its edge; not crouched or prone)
-      const dist = (me.sprinting ? SPRINT : WALK) * (ground ? .27 : 1 - .48 * crouch) * lf.f * Math.min(1, m) * dt * (performance.now() / 1000 < boostUntil ? 1.3 : 1);
+      const dist = stepDistance({ sprinting: me.sprinting, prone: !!ground, crouch, speed: lf.f, boost: performance.now() / 1000 < boostUntil || boostNet() }, m, dt);
       const ox = me.x, oy = me.y;
-      const n = Math.max(1, Math.ceil(dist / 0.08));
-      for (let k = 0; k < n; k++) [me.x, me.y] = resolve(me.x + tx * dist / n, me.y + ty * dist / n);
+      [me.x, me.y] = walkFrom(scene, me.x, me.y, tx, ty, dist);
       const dx = me.x-ox, dy = me.y-oy;
       me.walked += Math.hypot(dx,dy);
       me.walking = Math.hypot(dx,dy) > 1e-6;
