@@ -147,11 +147,15 @@ export async function mockRaidServer(name: string, opts: { practice?: boolean; m
     }
     return fail("not in the test zone");
   }
-  const healWatch: Array<(k: ItemKind) => void> = [], stashWatch: Array<(inv: number, count: number) => void> = [];
+  const useWatch: Array<(k: ItemKind) => void> = [], healWatch: Array<(k: ItemKind) => void> = [], stashWatch: Array<(inv: number, count: number) => void> = [];
+  // the animation goes once the server has taken the thing (a refusal, "You are not thirsty", leaves it where it was)
+  let using: { k: ItemKind; had: number } | null = null;
+  const held = (v: InvView | null, code: string): number => (v ? v.me.items.filter((i) => i.kind === code).reduce((t, i) => t + i.qty, 0) : 0);
+  const consumed = (v: InvView): void => { const u = using; using = null; if (u && held(v, u.k.code) < u.had) for (const f of useWatch) f(u.k); };
   const inv = setupInventory({
     post, toast, message: (e) => (e instanceof Error ? e.message : String(e)), onCash: () => undefined, who: () => ({ name, level: 1 }),
-    onView: (v) => { view = v; if (v.other?.kind === "raid") for (const f of stashWatch) f(v.other.id, v.other.items.length); },
-    onUse: (_it, k) => { if (k.health > 0 || k.restore > 0) for (const f of healWatch) f(k); return false; },
+    onView: (v) => { view = v; consumed(v); if (v.other?.kind === "raid") for (const f of stashWatch) f(v.other.id, v.other.items.length); },
+    onUse: (_it, k) => { if (k.use && !k.equip) using = { k, had: held(view, k.code) }; if (k.health > 0 || k.restore > 0) for (const f of healWatch) f(k); return false; },
     locked: () => (ending ? "the run is over" : null),
   });
   void inv.peek();
@@ -200,6 +204,7 @@ export async function mockRaidServer(name: string, opts: { practice?: boolean; m
     second: () => me.items.find((i) => i.slot === -7)?.kind ?? null,
     ammoHeld: () => me.items.filter((i) => i.kind === "ammo_9mm" && i.slot >= 0).reduce((t, i) => t + i.qty, 0),
     onHeal: (f) => { healWatch.push(f); },
+    onConsume: (f) => { useWatch.push(f); },
     kill: async (_id, wave) => { const pay = 10 + 3 * Math.max(1, wave); cash += pay; return { pay, cash }; },
     buy: async (_id, code) => {
       const g = SHOP.find((x) => x[0] === code); if (!g) throw new Error("the truck does not sell that");

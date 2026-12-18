@@ -113,6 +113,66 @@
    "fps": 12,
    "end": "stand",
    "event": 5
+  },
+  "use_soda": {
+   "frames": 9,
+   "fps": 8,
+   "end": "stand",
+   "event": 4
+  },
+  "use_energy_drink": {
+   "frames": 9,
+   "fps": 8,
+   "end": "stand",
+   "event": 4
+  },
+  "use_coffee": {
+   "frames": 9,
+   "fps": 8,
+   "end": "stand",
+   "event": 4
+  },
+  "use_slushie": {
+   "frames": 9,
+   "fps": 8,
+   "end": "stand",
+   "event": 4
+  },
+  "use_hot_dog": {
+   "frames": 9,
+   "fps": 8,
+   "end": "stand",
+   "event": 4
+  },
+  "use_donut": {
+   "frames": 9,
+   "fps": 8,
+   "end": "stand",
+   "event": 4
+  },
+  "use_energy_bar": {
+   "frames": 9,
+   "fps": 8,
+   "end": "stand",
+   "event": 4
+  },
+  "use_candy_bar": {
+   "frames": 9,
+   "fps": 8,
+   "end": "stand",
+   "event": 4
+  },
+  "use_jerky": {
+   "frames": 9,
+   "fps": 8,
+   "end": "stand",
+   "event": 4
+  },
+  "use_chips": {
+   "frames": 9,
+   "fps": 8,
+   "end": "stand",
+   "event": 4
   }
  },
  "female": {
@@ -265,6 +325,66 @@
    "fps": 10,
    "end": "hold",
    "event": null
+  },
+  "use_soda": {
+   "frames": 9,
+   "fps": 8,
+   "end": "stand",
+   "event": 4
+  },
+  "use_energy_drink": {
+   "frames": 9,
+   "fps": 8,
+   "end": "stand",
+   "event": 4
+  },
+  "use_coffee": {
+   "frames": 9,
+   "fps": 8,
+   "end": "stand",
+   "event": 4
+  },
+  "use_slushie": {
+   "frames": 9,
+   "fps": 8,
+   "end": "stand",
+   "event": 4
+  },
+  "use_hot_dog": {
+   "frames": 9,
+   "fps": 8,
+   "end": "stand",
+   "event": 4
+  },
+  "use_donut": {
+   "frames": 9,
+   "fps": 8,
+   "end": "stand",
+   "event": 4
+  },
+  "use_energy_bar": {
+   "frames": 9,
+   "fps": 8,
+   "end": "stand",
+   "event": 4
+  },
+  "use_candy_bar": {
+   "frames": 9,
+   "fps": 8,
+   "end": "stand",
+   "event": 4
+  },
+  "use_jerky": {
+   "frames": 9,
+   "fps": 8,
+   "end": "stand",
+   "event": 4
+  },
+  "use_chips": {
+   "frames": 9,
+   "fps": 8,
+   "end": "stand",
+   "event": 4
   }
  },
  "zombie": {

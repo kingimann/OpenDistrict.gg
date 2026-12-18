@@ -19,11 +19,16 @@ const message = (e: unknown): string => (e instanceof Error ? e.message : String
 export function raidServer(name: string, level: number, mode: "raid" | "waves" = "raid"): RaidServer {
   let view: InvView | null = null, ending = false;
   const stashWatch: Array<(inv: number, count: number) => void> = [], healWatch: Array<(k: ItemKind) => void> = [];
+  const useWatch: Array<(k: ItemKind) => void> = [];   // anything eaten, drunk or used up (the animation)
+  // the animation goes once the server has taken the thing (a refusal, "You are not thirsty", leaves it where it was)
+  let using: { k: ItemKind; had: number } | null = null;
+  const held = (v: InvView | null, code: string): number => (v ? v.me.items.filter((i) => i.kind === code).reduce((t, i) => t + i.qty, 0) : 0);
+  const consumed = (v: InvView): void => { const u = using; using = null; if (u && held(v, u.k.code) < u.had) for (const f of useWatch) f(u.k); };
   const inv = setupInventory({
     post: Api.post, get: Api.get, toast, message, onCash: () => undefined, who: () => ({ name, level }),
-    onView: (v) => { view = v; if (v.other?.kind === "raid") for (const f of stashWatch) f(v.other.id, v.other.items.length); },
+    onView: (v) => { view = v; consumed(v); if (v.other?.kind === "raid") for (const f of stashWatch) f(v.other.id, v.other.items.length); },
     // eating or bandaging up on a zombie run also heals you there (the server still takes the thing and heals as usual)
-    onUse: (_it, k) => { if (mode === "waves" && (k.health > 0 || k.restore > 0)) for (const f of healWatch) f(k); return false; },
+    onUse: (_it, k) => { if (k.use && !k.equip) using = { k, had: held(view, k.code) }; if (mode === "waves" && (k.health > 0 || k.restore > 0)) for (const f of healWatch) f(k); return false; },
     locked: () => (ending ? "the raid is over" : null),
   });
   void inv.peek();   // the hotbar, bottom middle
@@ -61,6 +66,7 @@ export function raidServer(name: string, level: number, mode: "raid" | "waves" =
     second: () => view?.me.items.find((i) => i.slot === -7)?.kind ?? null,
     ammoHeld: () => (view ? view.me.items.filter((i) => i.kind === "ammo_9mm" && i.slot >= 0).reduce((t, i) => t + i.qty, 0) : 0),
     onHeal: (f) => { healWatch.push(f); },
+    onConsume: (f) => { useWatch.push(f); },
     kill: (id, wave) => raid<{ pay: number; cash: number }>({ action: "kill", raid: id, wave }),
     buy: async (id, code) => { const r = await raid<{ line: string; cash: number }>({ action: "buy", raid: id, code }); await inv.peek(); return r; },
     build: (id, kind) => raid<{ cash: number; price: number }>({ action: "build", raid: id, kind }),

@@ -753,6 +753,7 @@ export interface RaidServer {
   // a zombie run (088): real cash for kills, the truck's real goods, ammo out of your pockets, healing from your hotbar
   mode?: "raid" | "waves";
   money?(): number | null; holding?(): string | null; second?(): string | null; ammoHeld?(): number; onHeal?(f: (k: { health: number; restore: number; code: string }) => void): void;
+  onConsume?(f: (k: { code: string; use: string | null }) => void): void;   // eating, drinking or bandaging up (any mode): the animation
   kill?(raid: number, wave: number): Promise<{ pay: number; cash: number } & XpGain>;
   buy?(raid: number, code: string): Promise<{ line: string; cash: number }>;
   build?(raid: number, kind: string): Promise<{ cash: number; price: number }>;
@@ -1037,6 +1038,29 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     return waves && hasGun && gunOut && !over && alive && hp > 0 && !downedUntil && !dive && (!ground || lowGunReady())
       && !menuOpen && !placing && !shopOpen() && $("xr-zinv").hidden && !srv?.isOpen();
   }
+  // Eating or drinking a particular thing (the owner's "items in hand" pack: art/people/<body>-use_<item>.webp, 9 frames,
+  // the bite or sip on frame 4; and the found clothes' use_<item> motions): its own clip, else the generic eat, drink or
+  // bandage. Water and the sandwich have no sheet of their own on the bare body (the generic drink and eat are theirs).
+  const ITEM_CLIPS: Readonly<Record<string, readonly [string, "eat" | "drink"]>> = {
+    water: ["use_water", "drink"], soda: ["use_soda", "drink"], coffee: ["use_coffee", "drink"], slushie: ["use_slushie", "drink"],
+    energy_drink: ["use_energy_drink", "drink"], drink: ["use_energy_drink", "drink"],
+    sandwich: ["use_sandwich", "eat"], chips: ["use_chips", "eat"], energy_bar: ["use_energy_bar", "eat"], hot_dog: ["use_hot_dog", "eat"],
+    candy_bar: ["use_candy_bar", "eat"], donut: ["use_donut", "eat"], jerky: ["use_jerky", "eat"] };
+  const ITEM_SHEETS = ["use_soda", "use_coffee", "use_slushie", "use_energy_drink", "use_chips", "use_energy_bar", "use_hot_dog", "use_candy_bar", "use_donut", "use_jerky"];
+  let itemSheets: Promise<void> | null = null;
+  function loadItemClips(): Promise<void> {
+    const s = spr;
+    if (!s) return Promise.resolve();
+    return itemSheets ??= ensureClips(s, ITEM_SHEETS).then(() => { s.wearK = undefined; if (spr === s) dressMe(); }).catch(() => undefined);   // (and their wear masks)
+  }
+  function useClip(code: string, use: string | null): string {
+    const it = ITEM_CLIPS[code];
+    const generic = it?.[1] ?? (use === "drink" ? "drink" : use === "eat" ? "eat" : "bandage");
+    if (!it) return generic;
+    if ((myOutfit() && hasMotion(it[0])) || spr?.clips?.[it[0]]) return it[0];
+    void loadItemClips();   // (next time)
+    return generic;
+  }
   const act = (clip: string, fps: number, frames = 9): void => {
     if (dive || (ground && !(lowGunReady() && (clip === "pistolfire" || clip === "pistolreload")))) return; meAct = { clip, t0: performance.now() / 1000, fps, frames, row: gunRow(me.row) }; room?.send("a", { c: clip, f: fps, n: frames, r: gunRow(me.row) }); };
   let face = 0;   // the row the punch faces
@@ -1120,12 +1144,13 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     // The look cache is shared with interiors. Keep mutable clothing state local to this raid.
     const s: Sprites = { ...cached, clips: { ...cached.clips }, masks: { ...cached.masks },
       src8: cached.src8 && { ...cached.src8 }, wearK: undefined };
-    await ensureClips(s, [...layers, "run", "search", "shoved", "batswing", "pipeswing", "bandage", "drink", "walkx", "walkkick1", "walkkick5", "runkick1", "runkick5", "pistolwalk", "pistolrun", ...(hooks.mode === "waves" ? ["pistolhold", "pistolfire", "pistolreload", "pistolbash"] : [])]).catch(() => undefined);
+    await ensureClips(s, [...layers, "run", "search", "shoved", "batswing", "pipeswing", "bandage", "drink", "eat", "walkx", "walkkick1", "walkkick5", "runkick1", "runkick5", "pistolwalk", "pistolrun", ...(hooks.mode === "waves" ? ["pistolhold", "pistolfire", "pistolreload", "pistolbash"] : [])]).catch(() => undefined);
     spr = s;
     dressMe();
     warmHands(s, heldWeapon());
     warmHands(s, weapon.id);
     if (waves) warmHands(s, "pistol");
+    if (waves || srv) setTimeout(() => void loadItemClips(), 2500);   // the item clips, after the rest
   }).catch(() => undefined),
     zombieSprites(220).then(async (s) => { zspr = s; zArt = true; await setWear(s, { damage: 45, dirt: 80 }).catch(() => undefined); }).catch(() => spritesFor({ body: 0 }).then((s) => { zspr = s; })).catch(() => undefined), loadCars().catch(() => undefined), loadObjects().catch(() => undefined), loadGround(), startRaid]).then(() => undefined);
   const bag: Item[] = [];
@@ -1563,7 +1588,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (me.walking) {
       if (open) closeLoot();   // walking off closes the stash
       if (searching) searching = null;
-      if (meAct && (meAct.clip === "search" || meAct.clip === "bandage" || meAct.clip === "drink" || meAct.clip === "shoved")) meAct = null;
+      if (meAct && (meAct.clip === "search" || meAct.clip === "bandage" || meAct.clip === "drink" || meAct.clip === "eat" || meAct.clip.startsWith("use_") || meAct.clip === "shoved")) meAct = null;
       if (srv?.isOpen()) srv.close();
       const nx = sx / Math.max(1, m), ny = sy / Math.max(1, m);
       let tx = nx + ny * 2, ty = -nx + ny * 2;   // the same speed in every screen direction (screen x: tx - ty; y: (tx + ty) / 2)
@@ -2136,7 +2161,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     useSecond = !useSecond; syncHeld(); play("click");
     flash(`${useSecond ? "Secondary" : "Primary"}: ${heldNames[useSecond ? 1 : 0]}${gunOut ? ` (${mag}/${GUN.mag}, ${ammo} spare)` : ""}`);
   }
-  srv?.onHeal?.((k) => { if (!waves || hp <= 0) return; const add = k.code === "first_aid" ? ME_HP : Math.max(10, (k.health || 0) * 2 + (k.restore || 0)); hp = Math.min(ME_HP, hp + add); hpShown = -1; act(k.code === "water" || k.code === "soda" ? "drink" : "bandage", 7); floats.push({ x: me.x, y: me.y, text: `+${Math.min(add, ME_HP)}`, col: "#7fe39a", t: performance.now() / 1000 }); });
+  srv?.onHeal?.((k) => { if (!waves || hp <= 0) return; const add = k.code === "first_aid" ? ME_HP : Math.max(10, (k.health || 0) * 2 + (k.restore || 0)); hp = Math.min(ME_HP, hp + add); hpShown = -1; if (!srv?.onConsume) act(useClip(k.code, null), 7); floats.push({ x: me.x, y: me.y, text: `+${Math.min(add, ME_HP)}`, col: "#7fe39a", t: performance.now() / 1000 }); });
+  srv?.onConsume?.((k) => { if (hp <= 0 || over) return; const c = useClip(k.code, k.use); act(c, c === "bandage" ? 7 : 8); });
   function stepWaves(dt: number): void {
     // spikes hurt what crosses them
     for (const bd of builds) if (bd.kind === "spikes" && bd.hp > 0) for (const z of zs) {
@@ -2237,7 +2263,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (dive || ground || !waves || (kit[id] ?? 0) <= 0 || hp <= 0 || over) return;
     if ((id === "bandage" || id === "medkit") && hp >= ME_HP) { flash("You are at full health"); return; }
     kit[id]!--;
-    act(id === "drink" ? "drink" : "bandage", id === "drink" ? 8 : 7);
+    act(id === "drink" ? useClip("energy_drink", "drink") : "bandage", id === "drink" ? 8 : 7);
     if (id === "bandage") hp = Math.min(ME_HP, hp + 30);
     else if (id === "medkit") hp = ME_HP;
     else boostUntil = performance.now() / 1000 + 20;
@@ -2478,7 +2504,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (body === myBody || peerSpr.has(body)) return;
     peerSpr.set(body, null);
     void spritesFor({ ...(hooks.look as object), body } as unknown as KianLook).then(async (sp) => {
-      await ensureClips(sp, [...layers, "run", "walkx", "walkpunch1", "walkpunch5", "walkkick1", "walkkick5", "runpunch1", "runpunch5", "runkick1", "runkick5", "pistolwalk", "pistolrun", "pistolhold", "pistolfire", "pistolbash", "batswing", "pipeswing", "shoved"]).catch(() => undefined);
+      await ensureClips(sp, [...layers, "run", "walkx", "walkpunch1", "walkpunch5", "walkkick1", "walkkick5", "runpunch1", "runpunch5", "runkick1", "runkick5", "pistolwalk", "pistolrun", "pistolhold", "pistolfire", "pistolbash", "batswing", "pipeswing", "shoved", "bandage", "drink", "eat"]).catch(() => undefined);
       peerSpr.set(body, sp);
     }).catch(() => undefined);
   }
@@ -2509,6 +2535,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     room.on("a", (p, from) => {
       const pr = peers.get(from); if (!pr) return;
       pr.row = Number.isInteger(Number(p.r)) ? Number(p.r) & 7 : pr.row; pr.seen = performance.now() / 1000;
+      const sp = pr.body === myBody ? spr : peerSpr.get(pr.body);
+      if (sp && String(p.c).startsWith("use_") && !sp.clips?.[String(p.c)]) void ensureClips(sp, [String(p.c)]).catch(() => undefined);   // (an item clip: loaded when first seen)
       pr.act = { clip: String(p.c), t0: performance.now() / 1000 + Number(p.w ?? 0), fps: Number(p.f) || 12, frames: Number(p.n) || 9, row: pr.row };
     });
     room.on("shot", (p, from) => {
@@ -2662,7 +2690,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const [px, py] = P(pr.x, pr.y), t = now / 1000;
     ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.22, TW * 0.11, 0, 0, Math.PI * 2); ctx.fill();
     const h = TW * 0.56 * 1.95, top = py - h + TW * 0.03, sp = pr.body === myBody ? spr : peerSpr.get(pr.body) ?? null;
-    const a = pr.act;
+    const a = pr.act && sp && !sp.clips?.[pr.act.clip] && pr.act.clip.startsWith("use_") ? { ...pr.act, clip: ITEM_CLIPS[pr.act.clip.slice(4)]?.[1] ?? "eat" } : pr.act;   // (its generic until loaded)
     const pdive = pr.diveT0 !== undefined ? Math.min(pr.diveHold ? landing : 9, (t - pr.diveT0) / diveDuration) : -1;
     if (sp && !pr.dead && !pr.down && pr.prone) {
       // prone or crawling: the same stock low-pose code as mine; the crawl's limbs run on the distance they glide
