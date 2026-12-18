@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.88",
+    "date": "2026-12-18",
+    "title": "Everyone is the updated 3D character",
+    "notes": [
+      "The old clothing wardrobe is gone. Everyone is now drawn as the plain updated 3D man or woman: you, other players, guards, police and the people in shops and the casino.",
+      "Clothes you find are still items you can carry, wear, sell and trade, but they no longer change how you look. They show the 3D cap, hoodie, jeans or sneakers icon for their slot.",
+      "The Style panel no longer has the wardrobe's preview looks.",
+      "The person card, the hover tip and the police stop now show the 3D character instead of the old drawn figure.",
+      "The old flat item pictures are gone. Every item uses its 3D icon."
+    ]
+  },
+  {
     "version": "0.87",
     "date": "2026-12-18",
     "title": "Casino people match the players",

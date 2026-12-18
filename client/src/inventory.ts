@@ -16,9 +16,6 @@
 // the slots: health, food, water (server 057) and energy (they run down; low energy or health slows walking).
 import type { InvView, Inventory, InvItem, InvSection, ItemKind } from "./generated/messages.js";
 import { ask } from "./ui.js";
-import { loadCatalog, pieceArt, loadWardrobe, wardrobe, outfitOf as wardrobeOutfit, drawPerson } from "./npclooks.js";
-import { outfitPresets, knownPresets, previewId, setPreview, previewLookOf } from "./outfitPresets.js";
-import { show as showFigure, lookOf, type Look, type Who } from "./figures.js";
 import { Kian, CLIP_SECONDS, LOOK_PARTS, LOOK_TONES, LOOK_LABEL, PRESETS, cleanLook, randomLook, sameLook, myLook, loadMyLook,
   setMyLook, pose, type KianLook, type Sprites } from "./kian.js";
 import { spritesFor } from "./interior.js";
@@ -46,23 +43,6 @@ interface Deps {
   onView?: (v: InvView) => void;
   // a tap on one of your things: true when the page took it (a fight uses it as the turn's item)
   onPick?: (it: InvItem, k: ItemKind) => boolean;
-}
-
-// What the player wears, as the figure's clothes (owner: "can you preview the users character in inventory"). Each
-// worn thing changes the look; an empty slot shows the plain clothes underneath (a white tee, grey shorts, bare feet).
-function outfitOf(me: Inventory, skin: string): Partial<Look> {
-  const worn = (slot: number): string | undefined => me.items.find((i) => i.slot === slot)?.kind;
-  const head = worn(-1), body = worn(-2), legs = worn(-3), feet = worn(-4), back = worn(-5), hands = worn(-6);
-  const o: Partial<Look> = { top: "#e4e0d6", sleeve: "short", legs: "shorts", legCol: "#6a6a72", hat: null, headphones: false, bag: false };
-  if (head === "cap") o.hat = "cap";
-  if (head && /headphone/.test(head)) o.headphones = true;
-  if (body === "hoodie") { o.top = "#4a5a72"; o.sleeve = "long"; }
-  if (body === "jacket") { o.top = "#7a6440"; o.sleeve = "long"; }
-  if (legs === "jeans") { o.legs = "jeans"; o.legCol = "#2e3a52"; }
-  if (legs === "cargo_pants") { o.legs = "trousers"; o.legCol = "#5a5a3e"; }
-  o.shoe = feet ? "#efefea" : skin;   // bare feet
-  if (back || hands) o.bag = true;
-  return o;
 }
 
 const EQUIP: Array<[number, string, string]> = [[-1, "head", "Head"], [-2, "body", "Body"], [-3, "legs", "Legs"],
@@ -255,19 +235,16 @@ const ITEM_ART: Readonly<Record<string,string>> = {
 const ITEM_IDS = new Set(["cash", "dirty_cash", "debit_card", "credit_card", "cap", "hoodie", "jacket", "jeans", "cargo_pants", "sneakers", "running_shoes", "small_backpack", "large_backpack", "duffel", "riot_vest", "water", "soda", "sandwich", "chips", "energy_bar", "bandage", "first_aid", "coffee", "slushie", "hot_dog", "candy_bar", "donut", "jerky", "scratch_card", "wallet", "watch", "necklace", "headphones", "laptop", "brass_knuckles", "baseball_bat", "phone_1", "phone_2", "pipe", "phone_3", "pistol", "slingshot", "ammo_9mm", "phone_4", "screwdriver", "lockpick", "flashlight", "lighter", "sunglasses", "air_freshener", "copper_wire", "dumbbells", "spark_plugs", "study_books", "power_drill", "car_battery", "duct_tape", "wrench_set", "angle_grinder", "work_gloves", "keycard", "cash_envelope", "cash_bundle", "gold_bar", "diamond_ring", "wd_hat", "wd_top", "wd_legs", "wd_shoes", "computer_cpu", "computer_graphics_card", "computer_motherboard", "computer_ram", "computer_ssd", "computer_hard_drive", "computer_m2_ssd", "computer_power_supply", "computer_heatsink", "computer_cooling_fan", "computer_ethernet_cable", "computer_usb_drive", "computer_computer_case", "computer_keyboard", "computer_mouse", "computer_monitor", "car_tire", "car_radiator", "car_engine", "car_alternator", "car_starter_motor", "car_turbocharger", "car_disc_brake", "car_coilover", "car_steering_wheel", "car_headlamp", "car_oil_filter", "car_muffler", "car_transmission", "car_fuel_can", "drugs_painkillers", "drugs_antibiotics", "drugs_ointment", "drugs_medicine_jar", "drugs_sleeping_tablets", "drugs_cough_syrup", "drugs_medicine_vial", "drugs_inhaler", "drugs_cannabis_leaf", "drugs_cannabis_flower", "drugs_hashish", "drugs_mushrooms", "drugs_pressed_tablet", "drugs_foil_packet", "drugs_white_powder", "drugs_blue_crystals"]);
 const icon = (code: string, id?: string): string => {
   const key = id && ITEM_IDS.has(id) ? id : Object.hasOwn(ITEM_ART, code) ? ITEM_ART[code] : undefined;
-  if (key && !code.startsWith("wd:")) {
-    return `<img class="it-img" src="art/stock3d/icons/${key}.webp" alt="" draggable="false" loading="lazy">`;
-  }
-  return code.startsWith("wd:") ? pieceArt(code.slice(3)) || icon("hoodie")   // (a found piece of clothing: its own picture, 091)
-    : code.startsWith("img:") ? `<img class="it-img" src="art/items/pack/${code.slice(4).replace(/[^a-z0-9_/]/g, "")}.webp" alt="" draggable="false" loading="lazy">`   // (094: a picture from the owner's item pack)
-    : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[code] ?? "M5 5h14v14H5z"}"/></svg>`;
+  if (key) return `<img class="it-img" src="art/stock3d/icons/${key}.webp" alt="" draggable="false" loading="lazy">`;
+  return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[code] ?? "M5 5h14v14H5z"}"/></svg>`;
 };
-// A found piece of clothing (091) shows as itself: its name, its picture from the wardrobe, its rarity's colour.
+// A found piece of clothing (091) shows its name and its rarity's colour, with its kind's 3D stock icon (art/stock3d/icons
+// wd_hat, wd_top, wd_legs, wd_shoes). Found clothes are items only: they do not change how you look.
 const RARITY_TIER = ["common", "uncommon", "rare", "epic"];
 type Shown = ItemKind & { tier?: string };
 function shownKind(k: ItemKind | undefined, it: InvItem | undefined): Shown | undefined {
   if (!k || !it?.look) return k;
-  return { ...k, label: it.name ?? k.label, icon: `wd:${it.look}`, tier: RARITY_TIER[it.rarity ?? 0] ?? "common" };
+  return { ...k, label: it.name ?? k.label, tier: RARITY_TIER[it.rarity ?? 0] ?? "common" };
 }
 // a stack of money shows its amount ($25k), not a count
 const isMoney = (kind: string): boolean => kind === "cash" || kind === "dirty_cash";
@@ -322,7 +299,6 @@ function condText(k: ItemKind, it: InvItem): string {
 
 export const iconSvg = (code: string): string => icon(code);
 export function setupInventory(deps: Deps): { open: (target?: { inv?: number; venue?: number }) => Promise<void>; close: () => void; peek: () => Promise<void>; hide: () => void; shown: () => boolean } {
-  void loadCatalog();
   let kinds = new Map<string, ItemKind>();
   let view: InvView | null = null;
   let half = false;
@@ -507,23 +483,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     const sel = (k: string, opts: string[]): string => `<label><span>${esc(LOOK_LABEL[k] ?? k)}</span><select data-look="${k}">${
       opts.map((o, i) => `<option value="${i}"${l[k] === i ? " selected" : ""}>${esc(o)}</option>`).join("")}</select></label>`;
     return `<div class="inv-style" id="inv-style-panel">
-        <div class="picks">${Object.entries(LOOK_PARTS).map(([k, o]) => sel(k, o)).join("")}</div>${looksHtml()}</div>`;
-  }
-  // The pack's 100 looks in 15 collections (art/outfit8/outfits.json): a look is only previewed on you (you see it here
-  // and in the casino, this session); what you wear, and what others see, still comes from your inventory.
-  let lookCat = "";
-  function looksHtml(): string {
-    const all = knownPresets();
-    if (!all) { void outfitPresets().then((l) => { if (l.length && styling && view && !root.hidden) render(); }); return ""; }
-    if (!all.length) return "";
-    const cats = [...new Set(all.map((l) => l.category))], on = previewId();
-    if (!cats.includes(lookCat)) lookCat = all.find((l) => l.id === on)?.category ?? cats[0]!;
-    const body = (current() as unknown as { body?: number }).body ?? 0;
-    return `<div class="inv-looks"><h5>Looks <small>${all.length} in ${cats.length} collections · a preview only you see</small></h5>
-        <select data-looks-cat aria-label="Collection">${cats.map((c) => `<option${c === lookCat ? " selected" : ""}>${esc(c)}</option>`).join("")}</select>
-        <div class="inv-looks-grid">${all.filter((l) => l.category === lookCat).map((l) => `<button type="button" class="ghost small${l.id === on ? " on" : ""}" data-outfit="${esc(l.id)}" aria-pressed="${l.id === on}" title="Preview ${esc(l.name)}">
-          <span class="pcs">${l.items.slice(0, 3).map((id) => pieceArt(id, body)).join("")}</span><b>${esc(l.name)}</b></button>`).join("")}</div>
-        ${on ? `<button type="button" class="ghost small" data-outfit="">Back to what you wear</button>` : ""}</div>`;
+        <div class="picks">${Object.entries(LOOK_PARTS).map(([k, o]) => sel(k, o)).join("")}</div></div>`;
   }
   function syncStyle(): void {
     const l = current();
@@ -630,26 +590,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     const box = document.getElementById("inv-doll");
     const who = deps.who?.();
     if (!box || !who) return;
-    // wearing found clothes (091): the preview is drawn with the wardrobe in them (owner: "if user changes clothes,
-    // have it change in character preview"), in your own body and skin; else Kian as before
-    // a look previewed from the Style panel (only you see it; nothing is worn or granted)
-    if (previewId()) {
-      const lk = current() as unknown as { body?: number; skin?: number };
-      const look = previewLookOf(lk.body ?? 0, lk.skin ?? 0);
-      if (look) { drawWardrobeDoll(box, look); return; }
-      void Promise.all([loadWardrobe(), outfitPresets()]).then(() => { if (view && !root.hidden && previewLookOf(lk.body ?? 0, lk.skin ?? 0)) drawDoll(view.me); });
-    }
-    const pieces = me.items.filter((i) => i.slot <= -1 && i.slot >= -4 && i.look).map((i) => i.look!);
-    if (pieces.length) {
-      if (!wardrobe()) void loadWardrobe().then((w) => { if (w && view && !root.hidden) drawDoll(view.me); });
-      const lk = current() as unknown as { body?: number; skin?: number };
-      const look = wardrobeOutfit(pieces, lk.body ?? 0, lk.skin ?? 0);
-      if (look) {
-        drawWardrobeDoll(box, look);
-        return;
-      }
-    }
-    // not wearing found clothes: drawn with the very sprites the game draws you with (interior.ts spritesFor, the 3D
+    // everyone is the plain 3D model (found clothes do not change how you look): drawn with the very sprites the game draws you with (interior.ts spritesFor, the 3D
     // character sheets) in your look, idle and facing you (owner: "character preview doesnt reflect what the character
     // looks like": it used the older layered figure). Your look is loaded once if it is not known yet.
     if (!lookAsked && deps.get && !myLook()) { lookAsked = true; void loadMyLook(deps.get).then(() => { if (view && !root.hidden) drawDoll(view.me); }).catch(() => undefined); }
@@ -680,29 +621,6 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
       spRaf = requestAnimationFrame(tick);
     };
     if (!spRaf) spRaf = requestAnimationFrame(tick);
-  }
-
-  // The wardrobe preview: one canvas, idle and facing you, redrawn while it is on the page.
-  let wdCanvas: HTMLCanvasElement | null = null, wdRaf = 0, wdLook: Parameters<typeof drawPerson>[1] | null = null;
-  function drawWardrobeDoll(box: HTMLElement, look: Parameters<typeof drawPerson>[1]): void {
-    if (!wdCanvas) { wdCanvas = document.createElement("canvas"); wdCanvas.className = "kian-canvas wd-doll"; wdCanvas.setAttribute("role", "img"); wdCanvas.setAttribute("aria-label", "Your character"); }
-    if (wdCanvas.parentElement !== box) box.replaceChildren(wdCanvas);
-    box.classList.add("kian");
-    wdLook = look;
-    const tick = (t: number): void => {
-      wdRaf = 0;
-      if (!wdCanvas || !wdCanvas.isConnected || root.hidden || !wdLook) return;
-      // (the size is the stylesheet's, like the other preview: small, so the whole bag fits; owner: "make the character preview smaller")
-      const dpr = Math.min(2, window.devicePixelRatio || 1), r = wdCanvas.getBoundingClientRect();
-      const cw = Math.max(60, Math.round(r.width || 125)), ch = Math.max(120, Math.round(r.height || 250));
-      if (wdCanvas.width !== cw * dpr || wdCanvas.height !== ch * dpr) { wdCanvas.width = cw * dpr; wdCanvas.height = ch * dpr; }
-      const ctx = wdCanvas.getContext("2d")!;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, cw, ch);
-      ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.beginPath(); ctx.ellipse(cw / 2, ch * 0.93, cw * 0.17, ch * 0.025, 0, 0, Math.PI * 2); ctx.fill();
-      drawPerson(ctx, wdLook, "idle", 0, (t / 2600) % 1, cw / 2, ch * 0.93, ch * 0.8);
-      wdRaf = requestAnimationFrame(tick);
-    };
-    if (!wdRaf) wdRaf = requestAnimationFrame(tick);
   }
 
   // Mend a worn thing (085): the price first, then pay and it is as good as new.
@@ -1150,17 +1068,12 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     else if (t.closest("#inv-style")) {
       styling = !styling;
       render();
-    } else if (t.closest("[data-outfit]")) {
-      setPreview(t.closest<HTMLElement>("[data-outfit]")!.dataset.outfit ?? null);
-      render();
     } else if (t.closest("[data-preset]")) {
       const name = t.closest<HTMLElement>("[data-preset]")!.dataset.preset!;
       setLook(name ? cleanLook(PRESETS[name]) : randomLook());
     }
   });
   root.addEventListener("change", (e) => {
-    const c = (e.target as HTMLElement).closest<HTMLSelectElement>("select[data-looks-cat]");
-    if (c) { lookCat = c.value; render(); return; }
     const s = (e.target as HTMLElement).closest<HTMLSelectElement>("select[data-look]");
     if (s) setLook({ ...current(), [s.dataset.look!]: Number(s.value) });
   });

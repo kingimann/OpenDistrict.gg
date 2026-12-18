@@ -156,20 +156,18 @@ async function backToFloor(p){
     await A.keyboard.down('s'); await sleep(500); await A.keyboard.up('s'); await sleep(300); await shot(A,`22-walk-${label}`);
     await A.keyboard.down('w'); await sleep(600); await A.keyboard.up('w'); await sleep(300);
   }
-  // the inventory's Style: preview a look
+  // the inventory's Style: your character, the plain 3D model (no wardrobe looks)
   await A.keyboard.press('i'); await A.waitForSelector('#inv:not([hidden])'); await sleep(500);
-  await A.click('#inv-style'); await A.waitForSelector('.inv-looks-grid button',{timeout:15000});
-  await A.selectOption('select[data-looks-cat]','Casino'); await sleep(300);
-  await A.click('.inv-looks-grid button:has-text("Velvet Rope")'); await sleep(1500);
-  await shot(A,'23-style-looks-preview');
-  console.log('looks listed:',await A.$$eval('select[data-looks-cat] option',o=>o.length),'collections');
+  await A.click('#inv-style'); await A.waitForSelector('#inv-doll canvas',{timeout:15000}); await sleep(1500);
+  await shot(A,'23-style');
+  if(await A.$('.inv-looks'))throw new Error('the old wardrobe looks are still in the Style panel');
   await A.keyboard.press('i'); await sleep(600);
   if(await A.isVisible('#inv'))await A.click('#inv-close');
-  await sleep(4000); await shot(A,'24-floor-in-look');
+  await sleep(1500); await shot(A,'24-floor');
   await A.reload({waitUntil:'domcontentloaded',timeout:150000}); await A.waitForSelector('.cf-boot[hidden]',{state:'attached',timeout:150000}); await sleep(3000);
-  await shot(A,'24b-floor-in-look-after-reload');
-  console.log('A walk to blackjack in the look:',await walk(A,['a','w'],/Corner/,7000).catch(e=>e.message));
-  await A.keyboard.press('e'); await A.waitForSelector('#cs-bar',{timeout:20000}); await sleep(3500); await shot(A,'25-table-in-look');
+  await shot(A,'24b-floor-after-reload');
+  console.log('A walk to blackjack:',await walk(A,['a','w'],/Corner/,7000).catch(e=>e.message));
+  await A.keyboard.press('e'); await A.waitForSelector('#cs-bar',{timeout:20000}); await sleep(3500); await shot(A,'25-table');
   await backToFloor(A);
   console.log('ERRORS',errors.length?errors:'none'); if(errors.length)process.exitCode=1;
   await b.close();

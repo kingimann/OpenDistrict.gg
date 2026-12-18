@@ -58,8 +58,6 @@ export function raidServer(name: string, level: number, mode: "raid" | "waves" =
       const c = (slot: number): number | undefined => view!.me.items.find((i) => i.slot === slot)?.cond;
       return { shirt: c(-2), pants: c(-3), shoes: c(-4) };
     },
-    // the found clothes you wear (091): the head's, body's, legs' and feet's wardrobe pieces
-    outfit: () => (view ? view.me.items.filter((i) => i.slot <= -1 && i.slot >= -4 && i.look).map((i) => i.look!) : []),
     // ---- a zombie run (088)
     money: () => view?.cash ?? null,
     holding: () => view?.me.items.find((i) => i.slot === -6)?.kind ?? null,
