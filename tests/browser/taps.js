@@ -35,13 +35,8 @@ const NOON = new Date('2026-06-10T16:30:00Z');
     await p.waitForSelector('#talk:not([hidden])', { timeout: 5000 });
     await noRouteToast('tap on a person');
     console.log('person:', (await p.textContent('#talk-name')).trim(), '| tap:', await p.$eval('#map', (c) => c.dataset.tap));
-    // their figure on the card, moving (this test drives the page clock, animation frames included)
-    await p.waitForSelector('#talk-fig:not([hidden]) svg.rig');
-    const pose1 = await p.$eval('#talk-fig [data-p=upR], #talk-fig [data-p=upN]', (g) => g.getAttribute('transform'));
-    await p.clock.runFor(700); await p.waitForTimeout(100);
-    const pose2 = await p.$eval('#talk-fig [data-p=upR], #talk-fig [data-p=upN]', (g) => g.getAttribute('transform'));
-    console.log('figure on the card:', await p.$eval('#talk-fig svg', (s) => s.dataset.who), '| moving:', pose1 !== pose2);
-    if (pose1 === pose2) throw new Error('the figure on the card does not move');
+    // their figure on the card: the 3D character (person3d.ts)
+    await p.waitForSelector('#talk-fig:not([hidden]) canvas.p3d-preview');
     await p.screenshot({ path: `${out}/taps-1-person.png` });
     // they stay selected while time goes on (and they would have walked on)
     await p.clock.runFor(30000); await p.waitForTimeout(500);

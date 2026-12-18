@@ -132,6 +132,22 @@ export function occluded(c: CanvasRenderingContext2D, dpr: number, view: PlateVi
   const dx1 = Math.min(cv.width, Math.ceil((fx + half) * dpr)), dy1 = Math.min(cv.height, Math.ceil((fy + down) * dpr));
   const w = dx1 - dx0, h = dy1 - dy0;
   if (w <= 0 || h <= 0) { draw(); return 0; }
+  // a quick look first, every few device pixels: a figure in front of everything (most of them, most frames) is drawn
+  // straight away without building the mask (owner: "the game lags")
+  {
+    const zk0 = 0.8660254 * view.k, step = Math.max(2, Math.round(dpr * 2));
+    let any = false;
+    for (let j = 0; j < h && !any; j += step) {
+      const y = (dy0 + j + 0.5) / dpr, v = Math.floor((y - view.oy) / view.k);
+      if (v < 0 || v >= PLATE.lh) continue;
+      const limit = (fy - y) / zk0 + 1.7, base = v * PLATE.lw;
+      for (let i = 0; i < w; i += step) {
+        const u = Math.floor(((dx0 + i + 0.5) / dpr - view.ox) / view.k);
+        if (u >= 0 && u < PLATE.lw && z[base + u]! > limit) { any = true; break; }
+      }
+    }
+    if (!any) { draw(); return 0; }
+  }
   // the mask: per device pixel of the region, whether the plate there stands taller than the figure at that row
   if (!maskData || maskData.width !== w || maskData.height !== h) maskData = new ImageData(w, h);
   const m = maskData.data, cols = new Int32Array(w), zk = 0.8660254 * view.k;

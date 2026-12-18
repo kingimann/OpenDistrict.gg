@@ -19,8 +19,7 @@ import { enterPlace, canGoInside } from "./visit.js";
 import { enterHome } from "./homes.js";
 import { initSound, soundButtons, play as playSound } from "./sound.js";
 import { openWalk, walkOpen, closeWalk, SCENE_MODES, type WalkHooks } from "./walkgame.js";
-import { show as showFigure, whoOf } from "./figures.js";
-import { previewPerson } from "./npclooks.js";
+import { previewPerson } from "./person3d.js";
 import { inPlay, LOCKED_LINE } from "./playarea.js";
 import { showLevelUp, showRoadmap, unlockedBetween, type Unlock } from "./levelup.js";
 import type { MapPlace } from "./map.js";
@@ -1357,14 +1356,11 @@ function talkHead(): void {
   // their figure, doing what they are doing: on the phone, chasing, coming to a call, or talking with you
   const fig = $("talk-fig");
   if (p.kind === "walker" || p.kind === "police" || p.kind === "gang" || p.kind === "firefighter" || p.kind === "paramedic") {
-    const posed = p.calling ? "call" : p.unit && p.chase ? "run" : p.unit && p.responding ? "walk" : p.unit ? "radio" : p.kind === "police" ? "idle" : "talk";
-    const key = `${p.id}|${posed}|${mood}|${talkWith.occupation ?? ""}|${talkWith.ageRange ?? ""}`;
+    const key = p.id;
     if (fig.dataset.key !== key) {
       fig.dataset.key = key;
-      const fh = window.innerWidth <= 640 ? 90 : 113, occ = talkWith.occupation, age = talkWith.ageRange, old = (): void => showFigure(fig, whoOf({ ...p, mood }, posed, occ, age), fh);
-      // in their own outfit (the wardrobe, npclooks.ts) for people on foot; the drawn figure until it is ready
-      const kind = p.kind === "walker" || p.kind === "police" || p.kind === "gang" ? p.kind : null;
-      if (!kind || !previewPerson(fig, p.id, kind, fh, false, () => { if (fig.dataset.key === key) previewPerson(fig, p.id, kind, fh); })) old();
+      // the 3D character (person3d.ts): the same person for the same id
+      previewPerson(fig, p.id, p.kind, window.innerWidth <= 640 ? 90 : 113);
     }
     fig.hidden = false;
     dot.hidden = true;
@@ -1490,8 +1486,7 @@ map.onHover((p, x, y) => {
     const box = document.createElement("div");
     box.className = "figbox";
     tip.prepend(box);
-    const kind = p.kind === "walker" || p.kind === "police" || p.kind === "gang" ? p.kind : null;
-    if (!kind || !previewPerson(box, p.id, kind, 50, true)) showFigure(box, whoOf(p, p.calling ? "call" : "idle"), 50, true);
+    previewPerson(box, p.id, p.kind, 50, true);
   }
   tip.style.left = `${Math.min(x + 14, window.innerWidth - 250)}px`;
   tip.style.top = `${y + 14}px`;
@@ -1769,7 +1764,7 @@ function showStop(st: StreetStatus["stopped"] | null): void {
   const fig = $("stop-fig");
   if (fig.dataset.unit !== String(st.unit)) {
     fig.dataset.unit = String(st.unit);
-    showFigure(fig, { id: `unit:${st.unit}`, role: "police", mood: "angry", pose: "idle" }, window.innerWidth <= 640 ? 90 : 113);
+    previewPerson(fig, `unit:${st.unit}`, "police", window.innerWidth <= 640 ? 90 : 113);
   }
   $("stop-bribe").textContent = `Offer ${money(st.bribe)}`;
   const tick = (): void => {

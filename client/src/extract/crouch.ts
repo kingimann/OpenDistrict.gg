@@ -1,4 +1,4 @@
-// This solver is shared by the stock sheets and the wardrobe. All distances
+// This solver is used by the stock sheets. All distances
 // are in 336 x 504 rig pixels, with a ground pivot at (168,474).
 export type LegArt={layer: HTMLCanvasElement; ax:number; knee:number; footX:number}
 export type Point=[number,number]

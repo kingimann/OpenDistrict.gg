@@ -24,12 +24,14 @@ export function raidServer(name: string, level: number, mode: "raid" | "waves" =
   let using: { k: ItemKind; had: number } | null = null;
   const held = (v: InvView | null, code: string): number => (v ? v.me.items.filter((i) => i.kind === code).reduce((t, i) => t + i.qty, 0) : 0);
   const consumed = (v: InvView): void => { const u = using; using = null; if (u && held(v, u.k.code) < u.had) for (const f of useWatch) f(u.k); };
+  const handWatch: Array<(i: 0 | 1) => void> = [];
   const inv = setupInventory({
     post: Api.post, get: Api.get, toast, message, onCash: () => undefined, who: () => ({ name, level }),
     onView: (v) => { view = v; consumed(v); if (v.other?.kind === "raid") for (const f of stashWatch) f(v.other.id, v.other.items.length); },
     // eating or bandaging up on a zombie run also heals you there (the server still takes the thing and heals as usual)
     onUse: (_it, k) => { if (k.use && !k.equip) using = { k, had: held(view, k.code) }; if (mode === "waves" && (k.health > 0 || k.restore > 0)) for (const f of healWatch) f(k); return false; },
     locked: () => (ending ? "the raid is over" : null),
+    onHand: (i) => { for (const f of handWatch) f(i); },   // (a tap on a weapon slot: the scene swaps)
   });
   void inv.peek();   // the hotbar, bottom middle
   const kg = (g: number): string => `${(g / 1000).toFixed(1).replace(/\.0$/, "")} kg`;
@@ -58,8 +60,6 @@ export function raidServer(name: string, level: number, mode: "raid" | "waves" =
       const c = (slot: number): number | undefined => view!.me.items.find((i) => i.slot === slot)?.cond;
       return { shirt: c(-2), pants: c(-3), shoes: c(-4) };
     },
-    // the found clothes you wear (091): the head's, body's, legs' and feet's wardrobe pieces
-    outfit: () => (view ? view.me.items.filter((i) => i.slot <= -1 && i.slot >= -4 && i.look).map((i) => i.look!) : []),
     // ---- a zombie run (088)
     money: () => view?.cash ?? null,
     holding: () => view?.me.items.find((i) => i.slot === -6)?.kind ?? null,
@@ -67,6 +67,13 @@ export function raidServer(name: string, level: number, mode: "raid" | "waves" =
     ammoHeld: () => (view ? view.me.items.filter((i) => i.kind === "ammo_9mm" && i.slot >= 0).reduce((t, i) => t + i.qty, 0) : 0),
     onHeal: (f) => { healWatch.push(f); },
     onConsume: (f) => { useWatch.push(f); },
+    // throwing (extract/game.ts): the picked hotbar thing, one of it onto the ground (it leaves your inventory), and back
+    selected: () => inv.selected(),
+    throwOne: (slot) => inv.dropOne(slot),
+    pickUp: (kind) => inv.pickUp(kind),
+    // the weapon slots beside the hotbar: which is in hand, the pistol's rounds; a tap on one
+    hands: (st) => inv.hands(st),
+    onHand: (f) => { handWatch.push(f); },
     kill: (id, wave) => raid<{ pay: number; cash: number }>({ action: "kill", raid: id, wave }),
     buy: async (id, code) => { const r = await raid<{ line: string; cash: number }>({ action: "buy", raid: id, code }); await inv.peek(); return r; },
     build: (id, kind) => raid<{ cash: number; price: number }>({ action: "build", raid: id, kind }),

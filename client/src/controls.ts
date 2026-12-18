@@ -3,7 +3,7 @@
 // A scene reads its keys through translate(): the key pressed becomes the default key of the action it is bound to, so
 // the game's own checks (keys.has("w"), k === "e"...) stay as they are. Arrow keys, Space, Escape, Tab and the hotbar
 // digits keep working as before.
-export type Action = "up" | "down" | "left" | "right" | "sprint" | "use" | "takeall" | "reload" | "rotate" | "inventory" | "swap" | "crouch" | "prone" | "dive" | "jump" | "pause" | "zoomin" | "zoomout";
+export type Action = "up" | "down" | "left" | "right" | "sprint" | "use" | "takeall" | "reload" | "rotate" | "inventory" | "swap" | "crouch" | "prone" | "dive" | "jump" | "throw" | "pause" | "zoomin" | "zoomout";
 export const ACTIONS: ReadonlyArray<{ a: Action; label: string; def: string }> = [
   { a: "up", label: "Move up", def: "w" }, { a: "down", label: "Move down", def: "s" },
   { a: "left", label: "Move left", def: "a" }, { a: "right", label: "Move right", def: "d" },
@@ -11,7 +11,8 @@ export const ACTIONS: ReadonlyArray<{ a: Action; label: string; def: string }> =
   { a: "takeall", label: "Take all (open stash)", def: "f" },
   { a: "reload", label: "Reload", def: "r" }, { a: "rotate", label: "Turn build", def: "t" }, { a: "inventory", label: "Inventory", def: "i" },
   { a: "swap", label: "Swap weapon", def: "g" }, { a: "crouch", label: "Crouch", def: "z" },
-  { a: "prone", label: "Prone / crawl", def: "x" }, { a: "dive", label: "Dive", def: "b" }, { a: "jump", label: "Jump", def: "j" }, { a: "pause", label: "Pause", def: "p" },
+  { a: "prone", label: "Prone / crawl", def: "x" }, { a: "dive", label: "Dive", def: "b" }, { a: "jump", label: "Jump", def: "j" },
+  { a: "throw", label: "Throw", def: "c" }, { a: "pause", label: "Pause", def: "p" },
   { a: "zoomin", label: "Zoom in", def: "=" }, { a: "zoomout", label: "Zoom out", def: "-" },
 ];
 // keys that cannot be given to an action (they close things, or are the hotbar)
@@ -22,10 +23,13 @@ let binds: Partial<Record<Action, string>> = (() => {
   try { return JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Record<Action, string>>; } catch { return {}; }
 })();
 // A player who had already given J to another action: the jump takes a spare key instead, so no key does two things
-if (!binds.jump && Object.values(binds).includes("j")) {
-  const used = new Set(ACTIONS.filter((a) => a.a !== "jump").map((a) => binds[a.a] ?? a.def));
+// (the same for the throw, added later on C: a player who had given C to something else gets a spare key for it)
+for (const late of ["jump", "throw"] as const) {
+  const def = ACTIONS.find((a) => a.a === late)!.def;
+  if (binds[late] || !Object.entries(binds).some(([a, k]) => a !== late && k === def)) continue;
+  const used = new Set(ACTIONS.filter((a) => a.a !== late).map((a) => binds[a.a] ?? a.def));
   const spare = [..."jkhlucvymn,./;"].find((k) => !used.has(k));
-  if (spare) binds.jump = spare;
+  if (spare) binds[late] = spare;
 }
 const save = (): void => { try { localStorage.setItem(KEY, JSON.stringify(binds)); } catch { /* private mode */ } };
 

@@ -1,4 +1,6 @@
 import { ItemFlight } from "./itemFlight.js";
+import { THROW, throwable, throwSpec } from "./throwables.js";
+import type { HandsState, Selected } from "../inventory.js";
 import { drawJump } from "./jumpPose.js";
 import { warmBaseJump } from "./baseJump.js";
 import { HandActions, requestThrow, type ThrowRequest } from "./handActions.js";
@@ -13,7 +15,7 @@ import { needSheet } from "./poseSheets.js";
 import { PROFILE, TYPES, HEADLESS_SECONDS, WAVE_FROM, resolveHeadshot, chooseZed, type ZedType } from "./zedTypes.js";
 import { rig, detach, type Injury } from "./zedRig.js";
 import { showLevelUp, type Unlock } from "../levelup.js";
-import { Gait, VisualGait, drawBodySheet, drawLayers, layers, playerAim, selectLayers, sideOf } from "./layers.js";
+import { Gait, VisualGait, drawBodySheet, drawLayers, layers, playerAim, selectLayers } from "./layers.js";
 // Extraction mode (owner, 2026-12-16: "i want to do an extraction, where the user can move with wasd", "improve
 // collisions, layers, and add more detail", "bigger map", "the items user finds from extraction they should have option
 // to keep or sell", "you see the inventory you have in the regular map thats the same inventory i want user to use",
@@ -33,7 +35,6 @@ import { dir8, pose, drawClip, CLIP_INFO, ensureClips, zombieSprites, setWear, t
 import { wearFromCondition, type Wear } from "../wear.js";
 import { loadCars, pickCar, drawCar } from "../carsprites.js";
 import { loadObjects, drawObject } from "../objects.js";
-import { loadWardrobe, npcLook, drawPerson, wardrobe, outfitOf, hasMotion, type NpcRole } from "../npclooks.js";
 import { play, soundState, setSfx, setMusic } from "../sound.js";
 import { Callouts } from "../callouts.js";
 import { drawLowPose, drawProne, lowPoseKey } from "./lowPose.js";
@@ -754,7 +755,6 @@ export interface RaidServer {
   body(raid: number, zombie: number): Promise<{ inv: number; count: number }>;   // a fallen zombie's pockets (087)
   icon(code: string): string;              // an inventory icon (svg)
   worn?(): { shirt?: number | undefined; pants?: number | undefined; shoes?: number | undefined } | null;   // what you wear: each thing's condition
-  outfit?(): string[];                     // the found clothes you wear (091): their wardrobe pieces
   // a zombie run (088): real cash for kills, the truck's real goods, ammo out of your pockets, healing from your hotbar
   mode?: "raid" | "waves";
   money?(): number | null; holding?(): string | null; second?(): string | null; ammoHeld?(): number; onHeal?(f: (k: { health: number; restore: number; code: string }) => void): void;
@@ -764,6 +764,11 @@ export interface RaidServer {
   build?(raid: number, kind: string): Promise<{ cash: number; price: number }>;
   repair?(raid: number, cost: number): Promise<{ cash: number; cost: number }>;
   load?(raid: number, n: number): Promise<{ used: number; ammo: number }>;
+  // throwing (C): the thing in the picked hotbar cell; one of it to the ground where you stand (it leaves the inventory:
+  // the ground's id); one of a kind back off that ground into your pockets
+  selected?(): Selected | null; throwOne?(slot: number): Promise<number | null>; pickUp?(kind: string): Promise<boolean>;
+  // the weapon slots beside the hotbar (inventory.ts): which hand is out and the pistol's rounds; a tap on one of them
+  hands?(s: HandsState): void; onHand?(f: (i: 0 | 1) => void): void;
 }
 export interface ExtractHooks { look: KianLook; name: string; onClose(): void; onDone?(result: { extracted: boolean; loot: Item[] }): void; server?: RaidServer | null; mode?: "raid" | "waves" | "duel"; sandbox?: boolean;
   // multiplayer (owner: "improve the multiplayer"): the live room this scene shares (room.ts), the yard's shared seed, your party
@@ -826,16 +831,6 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   MAP = hooks.district ? "district" : hooks.place ? "place" : hooks.map === "farm" ? "farm" : hooks.map === "arena" && hooks.mode === "waves" ? "arena" : "yard";
   if (hooks.place) PLACE = hooks.place;
   if (hooks.district) DISTRICT = hooks.district;
-  // people in a place or a neighbourhood wear their own clothes (npclooks.ts): the wardrobe loads with the scene
-  if (hooks.place || hooks.district) void loadWardrobe();
-  const looks = new Map<string, WardrobeLook>();
-  const lookOf = (key: string, role: NpcRole, seed: number): WardrobeLook | null => {
-    const w = wardrobe();
-    if (!w) return null;
-    let l = looks.get(key);
-    if (!l) { l = npcLook(w, role, seed); looks.set(key, l); }
-    return l;
-  };
   const seedOf = (t: string): number => { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return Math.abs(h) % 2 ** 31; };
   const { objs, stashes, zones, spawn, decor, doors } = buildYard(hooks.room ? seedOf(hooks.roomSeed ?? "yard") : Math.floor(Math.random() * 2 ** 31));
   // ---- zombie mode (owner, 2026-12-16: "do a zombie mode, where its endless zombie waves, where you can go to shop to buy
@@ -858,7 +853,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const builds: Build[] = [];
   const localMovement = true;   // (the motion pack's crouch and dive, in every mode: raids, zombie runs, co-op and duels; owner: "all modes")
   const K = (a: Action): string => keyLabel(keyOf(a));   // (the player's own keys, controls.ts)
-  const HELP = (localMovement ? `${K("crouch")} crouch · ${K("prone")} prone · ${K("dive")} dive · ${K("jump")} jump · ${waves ? `${K("swap")} swap · ` : ""}` : "") + (hooks.mode === "duel" ? "WASD move · Shift sprint · left click punch · right click kick · knock the others out" : waves ? "WASD move · Shift sprint · left click punch / shoot · right click kick · E search, shop, doors · 1-5 hotbar · R reload · I inventory"
+  const HELP = (localMovement ? `${K("crouch")} crouch · ${K("prone")} prone · ${K("dive")} dive · ${K("jump")} jump · ${hooks.server ? `${K("throw")} throw · ` : ""}${waves || hooks.server ? `${K("swap")} swap · ` : ""}` : "") + (hooks.mode === "duel" ? "WASD move · Shift sprint · left click punch · right click kick · knock the others out" : waves ? "WASD move · Shift sprint · left click punch / shoot · right click kick · E search, shop, doors · 1-5 hotbar · R reload · I inventory"
     : "WASD or arrows to move · Shift to sprint · E to search · left click to punch · right click to kick · find the way out before the clock runs out")   // what you have built: barricades (solid, zombies break them) and spike strips
   const solids = objs.filter((o) => o.solid && o.w > 0.01 && o.d > 0.01);
   const stashBox = (st: Stash): { x: number; y: number; w: number; d: number } => {
@@ -966,7 +961,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     <div class="xr-prompt" id="xr-prompt" hidden></div>
     <div class="xr-help${hooks.server || hooks.mode === "waves" ? " top" : ""}" id="xr-help">${HELP}</div>
     <div class="xr-loot" id="xr-loot" hidden></div>
-    <div class="xr-stick" id="xr-stick"><i></i></div><button type="button" class="xr-use" id="xr-use">E</button><button type="button" class="xr-fist" id="xr-fist" aria-label="Punch">👊</button><button type="button" class="xr-kick" id="xr-kick" aria-label="Kick">🦶</button><button type="button" class="xr-swap" id="xr-swap" aria-label="Swap weapon" hidden>⇄</button>
+    <div class="xr-stick" id="xr-stick"><i></i></div><button type="button" class="xr-use" id="xr-use">E</button><button type="button" class="xr-fist" id="xr-fist" aria-label="Punch">👊</button><button type="button" class="xr-kick" id="xr-kick" aria-label="Kick">🦶</button><button type="button" class="xr-swap" id="xr-swap" aria-label="Swap weapon" hidden>⇄</button><button type="button" class="xr-throw" id="xr-throw" aria-label="Throw"${hooks.server ? "" : " hidden"}>Throw</button>
     <div class="xr-zoom"><button type="button" id="xr-zin" aria-label="Zoom in">+</button><button type="button" id="xr-zout" aria-label="Zoom out">−</button></div>
     <div class="xr-hp" id="xr-hp"><span>Health</span><div><i></i></div><b></b></div><canvas class="xr-mini" id="xr-mini" width="150" height="150"></canvas>
     <div class="xr-over" id="xr-over" hidden></div><div class="xr-pause" id="xr-pausemenu" hidden></div>`;
@@ -1039,12 +1034,20 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // keeps its own, a little worse with every shove and dirtier wave by wave
   const runWear = { shirt: 0, pants: 0, shoes: 0, dirt: 0 };
   let wearAt = 0;
-  function dressMe(): void {
+  // (re-wearing the clothes recolours whole sheets and drops every cached cell: wear shows in steps, and a run of
+  // shoves is put on once, a moment later; owner: "the game lags")
+  const WEAR_STEP = 20, WEAR_WAIT = 1500;
+  const stepW = (v: number): number => Math.round(v / WEAR_STEP) * WEAR_STEP;
+  let dressTimer = 0, dressing = false, dressAgain = false;
+  function dressMe(now = false): void {
     if (!spr) return;
+    if (!now) { if (!dressTimer) dressTimer = window.setTimeout(() => { dressTimer = 0; dressMe(true); }, WEAR_WAIT); return; }
+    if (dressing) { dressAgain = true; return; }
     let w: Wear | null = null;
-    if (waves) w = { dirt: runWear.dirt, shirt: { damage: runWear.shirt }, pants: { damage: runWear.pants }, shoes: { damage: runWear.shoes } };
-    else { const c = srv?.worn?.(); if (c) w = wearFromCondition(c); }
-    void setWear(spr, w).catch(() => undefined);
+    if (waves) w = { dirt: stepW(runWear.dirt), shirt: { damage: stepW(runWear.shirt) }, pants: { damage: stepW(runWear.pants) }, shoes: { damage: stepW(runWear.shoes) } };
+    else { const c = srv?.worn?.(); if (c) { w = wearFromCondition(c); for (const k of ["shirt", "pants", "shoes"] as const) { const p = w?.[k]; if (p?.damage !== undefined) p.damage = stepW(p.damage); } } }
+    dressing = true;
+    void setWear(spr, w).catch(() => undefined).finally(() => { dressing = false; if (dressAgain) { dressAgain = false; dressMe(true); } });
   }
   // A prone player keeps the existing pistol, ammo, range, hit and cooldown logic.
   // During the dive and either posture transition no weapon action can begin.
@@ -1066,13 +1069,13 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   function loadItemClips(): Promise<void> {
     const s = spr;
     if (!s) return Promise.resolve();
-    return itemSheets ??= ensureClips(s, ITEM_SHEETS).then(() => { s.wearK = undefined; if (spr === s) dressMe(); }).catch(() => undefined);   // (and their wear masks)
+    return itemSheets ??= ensureClips(s, ITEM_SHEETS).then(() => { s.wearK = undefined; if (spr === s) dressMe(true); }).catch(() => undefined);   // (and their wear masks)
   }
   function useClip(code: string, use: string | null): string {
     const it = ITEM_CLIPS[code];
     const generic = it?.[1] ?? (use === "drink" ? "drink" : use === "eat" ? "eat" : "bandage");
     if (!it) return generic;
-    if ((myOutfit() && hasMotion(it[0])) || spr?.clips?.[it[0]]) return it[0];
+    if (spr?.clips?.[it[0]]) return it[0];
     void loadItemClips();   // (next time)
     return generic;
   }
@@ -1178,7 +1181,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     await ensureClips(s, [...layers, "run", "search", "shoved", "batswing", "pipeswing", "bandage", "drink", "eat", "walkx", "walkkick1", "walkkick5", "runkick1", "runkick5", "pistolwalk", "pistolrun", ...(hooks.mode === "waves" ? ["pistolhold", "pistolfire", "pistolreload", "pistolbash"] : [])]).catch(() => undefined);
     spr = s;
     warmBaseJump(s);
-    dressMe();
+    dressMe(true);
     warmHands(s, heldWeapon());
     warmHands(s, weapon.id);
     if (waves) warmHands(s, "pistol");
@@ -1260,6 +1263,8 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       else if (k === "g" && !e.ctrlKey && !e.altKey && !e.metaKey) toggleWeapon();
       else if (k === "escape") { if (placing) { placing = null; flash("Cancelled"); } else if (shopOpen()) closeShop(); }
     }
+    if (!waves && srv && down && !e.repeat && k === "g" && !e.ctrlKey && !e.altKey && !e.metaKey) swapHands();   // (a raid: the weapon slots too)
+    if (down && !e.repeat && k === "c" && !e.ctrlKey && !e.altKey && !e.metaKey) throwHeld();   // (the Throw key: one job, controls.ts)
     if (down && !e.repeat && k === "e") use();
     if (down && !e.repeat && (k === "i" || k === "tab") && srv && !over && !(waves && shopOpen())) { e.preventDefault(); if (srv.isOpen()) srv.close(); else void srv.open(); }
     if (down && k === "escape" && open) closeLoot();
@@ -1322,6 +1327,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (lowGunReady()) reload(); else punch(undefined, undefined, "kick");
   });
   $("xr-swap").addEventListener("pointerdown", (e) => { e.preventDefault(); toggleWeapon(); });
+  $("xr-throw").addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); throwHeld(); });
   // ---- the pause menu (owner: "add pause menu when user is playing solo"): Esc, P or the pause button. Alone, the world
   // stops (zombies, guards, your figure); a raid on the server keeps its clock (the server's), and says so. With
   // others in the scene it is a menu only: the game goes on.
@@ -1338,7 +1344,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       <div class="xr-prow"><span>Music</span><button type="button" class="xr-tog${snd.music ? " on" : ""}" data-p="music">${snd.music ? "On" : "Off"}</button></div>
       <div class="xr-prow"><span>Zoom</span><span class="xr-pz"><button type="button" data-p="zout" aria-label="Zoom out">−</button><b>${Math.round(zoomK * 100)}%</b><button type="button" data-p="zin" aria-label="Zoom in">+</button></span></div>
       <details class="xr-pkeys"${keysOpen ? " open" : ""}><summary>Controls</summary>
-        <p>Click a key, then press the one you want. Arrow keys, Space, Esc and 1-9 keep their jobs.</p>
+        <p>Click a key, then press the one you want. Arrow keys, Esc and 1-9 keep their jobs.</p>
         <div class="xr-binds">${ACTIONS.filter((x) => localMovement || (x.a !== "crouch" && x.a !== "dive" && x.a !== "jump" && x.a !== "prone")).map((x) => `<div class="xr-bind"><span>${x.label}</span><button type="button" data-bind="${x.a}" class="${binding === x.a ? "wait" : ""}">${binding === x.a ? "Press a key…" : keyLabel(keyOf(x.a))}</button></div>`).join("")}</div>
         <button type="button" class="xr-ghost xr-reset" data-p="resetkeys">Reset to defaults</button>
       </details>
@@ -1456,6 +1462,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   function use(): void {
     if (over || hp <= 0 || jump >= 0 || dive || ground) return;
     if (haulUse()) return;   // (a warehouse cart or forklift: take hold, let go)
+    if (pickLoose()) return;   // (a thrown thing that missed, lying here)
     if (nearNpc() && !searching && !srv?.isOpen()) { talk(); return; }
     const dn = nearDowned();
     if (dn) { reviving = { id: dn.id, t: 0 }; act("search", 8); play("open"); return; }
@@ -1565,7 +1572,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   function step(dt: number): void {
     if (over) return;
     if (waves) { if (guest()) { drawWaveHud(); drawBreak(); } else stepWaves(dt); if (live() && (syncT += dt) > 0.5) { syncT = 0; syncHeld(); } }
-    else if (!duel) { clock -= dt; if (clock <= 0) { clock = 0; timedOut = true; finish(false, MAP !== "place" && MAP !== "district"); return; } }   // (owner: "if time runs out they die. and lose everything")
+    else if (!duel) { if (srv?.holding && (syncT += dt) > 0.5) { syncT = 0; syncHeld(); } clock -= dt; if (clock <= 0) { clock = 0; timedOut = true; finish(false, MAP !== "place" && MAP !== "district"); return; } }   // (owner: "if time runs out they die. and lose everything")
     let sx = 0, sy = 0;
     if (keys.has("w") || keys.has("arrowup")) sy -= 1;
     if (keys.has("s") || keys.has("arrowdown")) sy += 1;
@@ -2268,16 +2275,26 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // two in the hands (089): the primary and the secondary; the swap key (G) swaps which one is out
   let useSecond = false, heldNames: [string, string] = ["", ""];
   function syncHeld(): void {
-    if (!live()) return;
+    if (!live() && !(srv?.holding && !waves)) return;   // (a raid too: the weapon slots beside the hotbar, melee only)
     const p = srv!.holding?.() ?? null, q = srv!.second?.() ?? null;   // (cash comes from the server's answers: the inventory's copy can be older)
     // (an empty slot is your bare hands: with no secondary, the swap key puts the primary away and you fight with your fists, owner)
     const h = useSecond ? q : p;
     ammo = srv!.ammoHeld?.() ?? 0;
-    hasGun = p === "pistol" || q === "pistol"; gunOut = h === "pistol";
+    hasGun = waves && (p === "pistol" || q === "pistol"); gunOut = waves && h === "pistol";
     weapon = WEAPONS.find((w) => w.id === (h ? HELD[h] : undefined)) ?? WEAPONS[0]!;
     const name = (c: string | null): string => c === "pistol" ? "Pistol" : c ? (WEAPONS.find((w) => w.id === HELD[c])?.label ?? c.replace(/_/g, " ")) : "Fists";
     heldNames = [name(p), name(q)];
+    syncHands();
   }
+  // the weapon slots beside the hotbar (inventory.ts): which one is out, the pistol's rounds (told when they change)
+  let handsSent = "";
+  function syncHands(): void {
+    if (!srv?.hands) return;
+    const st: HandsState = { active: useSecond ? 1 : 0, mag: waves ? mag : null, magMax: GUN.mag, reloading: performance.now() / 1000 < reloadUntil };
+    const key = `${st.active}|${st.mag}|${st.reloading}`;
+    if (key !== handsSent) { handsSent = key; srv.hands(st); }
+  }
+  srv?.onHand?.((i) => { if ((i === 1) !== useSecond) swapHands(); });
   function toggleWeapon(): void {
     if (jump >= 0) return;
     if (live()) swapHands();
@@ -2285,7 +2302,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   }
   function swapHands(): void {
     if (jump >= 0) return;
-    if (!live()) return;
+    if (!live() && !(srv?.holding && !waves)) return;
     const p = srv!.holding?.() ?? null, q = srv!.second?.() ?? null;
     if (!p && !q) { flash("Nothing in your hands: put weapons in Primary and Secondary (inventory)"); return; }
     useSecond = !useSecond; syncHeld(); play("click");
@@ -2855,7 +2872,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     let b = blends.get(who);
     if (!b) { b = new Blend(); blends.set(who, b); }
     const [px, py] = P(x, y), keep = ctx;
-    b.draw(keep, px, py, TW * 0.56 * 1.95, (c) => { ctx = c; try { draw(); } finally { ctx = keep; } return state; });
+    b.drawKnown(keep, px, py, TW * 0.56 * 1.95, state, (c) => { ctx = c; try { draw(); } finally { ctx = keep; } });
   }
   function peerState(pr: Peer, now: number): string {
     const t = now / 1000, a = pr.act && t >= pr.act.t0 && t - pr.act.t0 < pr.act.frames / pr.act.fps ? pr.act.clip : "";
@@ -2901,10 +2918,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }
     if (pr.dead || pr.down || !sp) figure(sp, px, py, h, pr.row, pr.walking && !pr.dead && !pr.down, pr.walked, now, -1, pr.dead || pr.down ? t - pr.deadT : -1, t - pr.hurtT, false);
     else if (a && t >= a.t0 && sp.clips?.[a.clip] && drawClip(ctx, sp, a.clip, a.row, (t - a.t0) * a.fps, px, top, h)) { /* drawn */ }
-    else if (pr.walking && pr.gun && sp.clips?.[pr.sprinting ? "pistolrun" : "pistolwalk"]) drawClip(ctx, sp, pr.sprinting ? "pistolrun" : "pistolwalk", pr.row, (pr.walked / (pr.sprinting ? 0.42 : 0.16)) % 8, px, top, h);
-    else if (pr.walking && pr.sprinting && sp.clips?.run) drawClip(ctx, sp, "run", pr.row, (pr.walked / 0.42) % 8, px, top, h);
-    else if (pr.walking && sp.clips?.walkx) drawClip(ctx, sp, "walkx", pr.row, (pr.walked / 0.16) % 8, px, top, h);
-    else if (pr.gun && sp.clips?.pistolhold) drawClip(ctx, sp, "pistolhold", pr.row, (t * 6) % 8, px, top, h);
+    else if (pr.walking && pr.gun && sp.clips?.[pr.sprinting ? "pistolrun" : "pistolwalk"]) drawClip(ctx, sp, pr.sprinting ? "pistolrun" : "pistolwalk", pr.row, (pr.walked / (pr.sprinting ? 0.42 : 0.16)) % 8, px, top, h, true);
+    else if (pr.walking && pr.sprinting && sp.clips?.run) drawClip(ctx, sp, "run", pr.row, (pr.walked / 0.42) % 8, px, top, h, true);
+    else if (pr.walking && sp.clips?.walkx) drawClip(ctx, sp, "walkx", pr.row, (pr.walked / 0.16) % 8, px, top, h, true);
+    else if (pr.gun && sp.clips?.pistolhold) drawClip(ctx, sp, "pistolhold", pr.row, (t * 6) % 8, px, top, h, true);
     else figure(sp, px, py, h, pr.row, false, pr.walked, now, -1, -1, t - pr.hurtT, false);
     nameTag();
     // the name: green for a friend, red for anyone who can hurt you; their health when it is down
@@ -3323,7 +3340,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const body = (): void => {
       if (spr && needSheet(spr, "cartpush")) {
         ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.22, TW * 0.11, 0, 0, Math.PI * 2); ctx.fill();
-        drawClip(ctx, spr, "cartpush", r, haul!.actor.moving || haul!.actor.distance % 56 > 1 ? (haul!.actor.distance / 56 * 8) % 8 : 0, px, py - h + TW * 0.03, h);
+        drawClip(ctx, spr, "cartpush", r, haul!.actor.moving || haul!.actor.distance % 56 > 1 ? (haul!.actor.distance / 56 * 8) % 8 : 0, px, py - h + TW * 0.03, h, true);
       } else drawMe(now);
     };
     const front = r === 0 || r === 1 || r === 7;   // (facing the camera: the cart is in front of you)
@@ -3343,7 +3360,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const planted = !!dive || !!ground || !!downedUntil || hp <= 0 || over || now/1000 < rootUntil || kb.t > 0;
       visual.step(dt, gaitState, me.walking, me.sprinting && crouch < .01, planted);
       if (flight && !flight.advance(dt)) flight = null;
+      stepThrows(dt);
       stepHands(dt, now / 1000);
+      syncHands();
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = "#07090c"; ctx.fillRect(0, 0, W, H);
@@ -3390,6 +3409,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       ctx.drawImage(im, -size / 2, -size / 2, size, size); ctx.restore();
       return true;
     };
+    drawLoose();
     for (const z of zs) if (z.state === "dead" && near(z.x, z.y)) decal(z.id % 2 ? "blood_pool" : "blood_spatter", z.x, z.y, 1.5, z.id % 4, Math.max(0, Math.min(1, z.t * 2, 1 - Math.max(0, z.t - (BODY_S - 2)) / 2)) * 0.8);
     if (MAP === "district") {
       const seg2 = (a: number, b: number, c: number, d: number, col: string, w: number, dash = 0): void => {
@@ -3532,6 +3552,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       ctx.save(); ctx.globalAlpha=outlineWeight; ctx.strokeStyle = "rgba(255,210,122,.7)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(mpx, mpy, TW * 0.26, TW * 0.13, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
     }
     if (flight) flight.draw(ctx, P, TW);
+    for (const j of thrown) j.flight?.draw(ctx, P, TW);
     // placing something: its outline where it would go, green if it can, red if not
     if (placing) {
       const b = placeBox();
@@ -3573,7 +3594,6 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const remoteProne = tr.pid && peers.get(tr.pid)?.prone?.stage === "prone";
       const offset = remoteProne ? proneMuzzle(tr.row, recoilPhase)
         : tr.pid || tr.zid ? { x: g0x / FIG_PX, y: -g0y / FIG_PX }
-        : fitFlash ? { x: fitFlash[0], y: fitFlash[1] }
         : ground?.stage === "prone" ? proneMuzzle(me.row, recoilPhase)
         : flashOffset(motion(now / 1000), crouch);
       const ax = fx0 + hh * offset.x, ay = fy0 + hh * offset.y;
@@ -4172,23 +4192,124 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       warmHands(spr, e.detail.kind);
     }
   }
-  // Renderer-space contacts are converted back to CSS pixels, before DPR scaling.
-  function renderHand(hand: HandPose, t: number, fit: WardrobeLook | null, px: number, py: number, h: number,
-                      paint: boolean): [number, number, number] | null {
-    const r = fit && wardrobe();
-    if (fit && r?.motions[hand.mode]) {
-      fitFrame.actionSocket = undefined;
-      r.animate(fitFrame, dressed(fit), (hand.row & 7) as WardrobeDirection, hand.mode, hand.phase, true, "auto", {
-        moving: visual.moving, travel: visual.footTravel, gait: visual.cycles, run: visual.speed,
-        stride: visual.legStride, breath: (t / 2.6) % 1,
-        low: crouch, lead: 1, distanceDriven: true, weapon: hand.weapon, item: hand.item, itemSize: 52
-      });
-      const scale = h / 428;
-      if (paint) ctx.drawImage(fitFrame, px - 294 * scale, py - 474 * scale, 588 * scale, 588 * scale);
-      const socket = fitFrame.actionSocket as [number, number, number] | undefined;
-      if (socket) return [px + (socket[0] - 294)*scale, py + (socket[1] - 474)*scale, socket[2]];
-      if (paint) return [px, py, 0];
+  // ---- throwing (owner: "how do i throw items"): the Throw key (C) throws one of what is in the picked hotbar cell, if
+  // it can be thrown (throwables.ts), at the crosshair: the throw animation (handActions.ts), the flight (itemFlight.ts).
+  // One leaves your inventory as it leaves the hand (the server's drop, or the guest's own ground); a hit on a zombie, a guard or a
+  // rival does a little damage and staggers them (the host decides for zombies: a guest sends it as any hit); a miss
+  // lies where it landed, to be picked up again (E).
+  interface Thrown { label: string; kind: string; img: HTMLImageElement; dmg: number; flight: ItemFlight | null; age: number; clock: number;
+    ex: number; ey: number; zed: Zed | null; foe: Peer | null; ok: boolean | null; why: string; landed: boolean }
+  interface Loose { x: number; y: number; kind: string; label: string; img: HTMLImageElement; t: number; busy?: boolean }
+  const thrown: Thrown[] = [], loose: Loose[] = [];
+  const throwPics = new Map<string, HTMLImageElement>();
+  function throwPic(src: string): HTMLImageElement {
+    let im = throwPics.get(src);
+    if (!im) { im = new Image(); im.decoding = "async"; im.src = new URL(src, document.baseURI).href; throwPics.set(src, im); }
+    return im;
+  }
+  let lastSel = "";
+  function warmThrow(): void {   // (the picked thing's picture, ready before the key is pressed)
+    const sel = srv?.selected?.();
+    if (sel?.src && sel.src !== lastSel) { lastSel = sel.src; throwPic(sel.src); }
+  }
+  function throwHeld(): void {
+    const server = srv;
+    if (!server?.selected || !server.throwOne) return;
+    const t = performance.now() / 1000;
+    if (handsBusy(t) || handsUI() || thrown.some((j) => !j.flight)) { play("no"); return; }   // (busy, a menu up, or one still in the hand)
+    const sel: Selected | null = server.selected();
+    if (!sel) { flash("Pick something in your hotbar to throw it"); play("no"); return; }
+    if (!throwable(sel) || !sel.src) { flash(`You can't throw the ${sel.label.toLowerCase()}`); play("no"); return; }
+    const img = throwPic(sel.src);
+    if (!img.complete || !img.naturalWidth) { flash("Getting ready to throw…"); return; }
+    const spec = throwSpec(sel);
+    // where: the crosshair's spot on the ground, no further than the arm throws it (nearer: there), else straight ahead
+    const v = aimVec() ?? facingVec();
+    let tx = me.x + v[0] * spec.range * .7, ty = me.y + v[1] * spec.range * .7;
+    if (mouseS && mouseW) {
+      const dx = mouseW[0] - me.x, dy = mouseW[1] - me.y, d = Math.hypot(dx, dy);
+      if (d > 1e-3) { const k = Math.max(THROW.minRange, Math.min(spec.range, d)) / d; tx = me.x + dx * k; ty = me.y + dy * k; }
     }
+    const job: Thrown = { label: sel.label, kind: sel.kind, img, dmg: spec.damage, flight: null, age: 0, clock: spec.anim === "toss" ? .55 : .82,
+      ex: tx, ey: ty, zed: null, foe: null, ok: null, why: "", landed: false };
+    const ok = requestThrow({ item: img, kind: spec.anim, onRelease: (r) => {
+      // what is in the way at the moment it leaves the hand: the first zombie, guard or rival near the line
+      const ax = r.playerX, ay = r.playerY, lx = job.ex - ax, ly = job.ey - ay, L = Math.max(1e-3, Math.hypot(lx, ly));
+      let bestT = 2;
+      const along = (x: number, y: number, rad: number): number | null => {
+        const u = ((x - ax) * lx + (y - ay) * ly) / (L * L);
+        if (u < 0 || u > 1.08) return null;
+        return Math.hypot(ax + lx * u - x, ay + ly * u - y) <= THROW.hitRadius + rad ? u : null;
+      };
+      for (const z of zs) { if (z.state === "dead") continue; const u = along(z.x, z.y, ZZ.r); if (u !== null && u < bestT) { bestT = u; job.zed = z; job.foe = null; } }
+      for (const pr of foes()) { const u = along(pr.x, pr.y, R); if (u !== null && u < bestT) { bestT = u; job.foe = pr; job.zed = null; } }
+      const hit = job.zed ?? job.foe;
+      if (hit) { job.ex = hit.x; job.ey = hit.y; job.clock *= Math.max(.35, Math.min(1, Math.hypot(hit.x - ax, hit.y - ay) / L)); }
+      job.flight = new ItemFlight(r, P, TW, job.ex, job.ey);
+      play("click");
+      // one of it leaves the inventory as it leaves the hand (signed in: the server's drop to the ground where you stand)
+      server.throwOne!(sel.slot).then(() => { job.ok = true; }, (e: unknown) => { job.ok = false; job.why = e instanceof Error ? e.message : String(e); });
+    }, onCancel: (released) => { if (!released) { const i = thrown.indexOf(job); if (i >= 0) thrown.splice(i, 1); } } });   // (stopped before it left the hand: nothing thrown, nothing taken)
+    if (!ok) { play("no"); return; }
+    thrown.push(job);
+  }
+  function stepThrows(dt: number): void {
+    for (let i = thrown.length - 1; i >= 0; i--) {
+      const j = thrown[i]!;
+      if (!j.flight) continue;
+      j.age += dt;
+      const alive = j.flight.advance(dt);
+      if (!j.landed && j.age >= j.clock && j.ok !== null) {
+        j.landed = true;
+        if (!j.ok) { flash(`Couldn't throw it: ${j.why}`); play("no"); thrown.splice(i, 1); continue; }
+        const z = j.zed && j.zed.state !== "dead" && Math.hypot(j.zed.x - j.ex, j.zed.y - j.ey) < THROW.hitRadius + ZZ.r + .4 ? j.zed : null;
+        const pr = !z && j.foe && !j.foe.dead && Math.hypot(j.foe.x - j.ex, j.foe.y - j.ey) < THROW.hitRadius + R + .4 ? j.foe : null;
+        if (z) { hitZed(z, j.dmg, THROW.shove, THROW.stagger, "#9fd8ff", .25); play("coin"); }
+        else if (pr) { const dx = pr.x - me.x, dy = pr.y - me.y, d = Math.max(1e-3, Math.hypot(dx, dy)); hurtPeer(pr, j.dmg, dx / d, dy / d, THROW.shove); play("coin"); }
+        else j.zed = j.foe = null;
+      }
+      // a miss settles on the ground once it has bounced, and lies there to be picked up
+      if (j.landed && !j.zed && !j.foe && j.age >= j.clock + .3) {
+        const [x, y] = resolve(j.ex, j.ey, 0.08);
+        loose.push({ x, y, kind: j.kind, label: j.label, img: j.img, t: performance.now() / 1000 });
+        thrown.splice(i, 1); continue;
+      }
+      if (!alive) thrown.splice(i, 1);
+    }
+    const now = performance.now() / 1000;
+    for (let i = loose.length - 1; i >= 0; i--) if (now - loose[i]!.t > THROW.groundSeconds) loose.splice(i, 1);
+    warmThrow();
+  }
+  function nearLoose(): Loose | null {
+    let best: Loose | null = null, bd = THROW.pickupReach;
+    for (const l of loose) { const d = Math.hypot(l.x - me.x, l.y - me.y); if (d < bd && !l.busy) { bd = d; best = l; } }
+    return best;
+  }
+  function pickLoose(): boolean {
+    const l = nearLoose();
+    if (!l || !srv?.pickUp || searching) return false;
+    l.busy = true; act("search", 8); play("open");
+    srv.pickUp(l.kind).then((got) => {
+      loose.splice(loose.indexOf(l), 1);
+      flash(got ? `Picked up the ${l.label.toLowerCase()}` : "Someone else picked that up");
+    }, (e: unknown) => { l.busy = false; flash(e instanceof Error ? e.message : String(e)); play("no"); });
+    return true;
+  }
+  function drawLoose(): void {
+    for (const l of loose) {
+      if (!near(l.x, l.y) || !l.img.naturalWidth) continue;
+      const [x, y] = P(l.x, l.y), iw = l.img.naturalWidth, ih = l.img.naturalHeight, k = .124 * TW / Math.max(1, iw, ih);
+      ctx.save();
+      ctx.fillStyle = "rgba(18,16,24,.42)"; ctx.beginPath(); ctx.ellipse(x, y, .07 * TW, .024 * TW, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.translate(x, y - ih * k * .38); ctx.rotate(((l.kind.length * 37) % 9 - 4) * .12);
+      ctx.drawImage(l.img, -iw * k / 2, -ih * k / 2, iw * k, ih * k);
+      ctx.restore();
+      if (nearLoose() === l) { ctx.save(); ctx.strokeStyle = "rgba(255,210,122,.75)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(x, y, TW * .16, TW * .08, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+    }
+  }
+  // Renderer-space contacts are converted back to CSS pixels, before DPR scaling.
+  function renderHand(hand: HandPose, t: number, px: number, py: number, h: number,
+                      paint: boolean): [number, number, number] | null {
     return spr && drawHands(paint ? ctx : null, spr, { ...motion(t), facing: hand.row },
       px, py - h + TW*.03, h, crouch, hand);
   }
@@ -4197,11 +4318,10 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (!spr || handsBusy(t)) { hands.reset(id); return; }
     if (handsUI()) return; // play inventory changes when the overlay is dismissed
     const actor = spr;
-    const fit = myOutfit();
     hands.step(dt, id, me.row, visual.moving ? visual.cycles : (t / 2.6) % 1, (hand) => {
       const [x, y] = P(me.x, me.y), h = TW * .56 * 1.95;
-      return renderHand(hand, t, fit, x, y, h, false) ?? [x, y - h*.56, 0];
-    }, me.x, me.y, (hand) => !!(fit && hasMotion(hand.mode)) || handReady(actor, hand));
+      return renderHand(hand, t, x, y, h, false) ?? [x, y - h*.56, 0];
+    }, me.x, me.y, (hand) => handReady(actor, hand));
   }
   function drawMe(now: number): void {
     // Downsample the entire outfit consistently, including the occlusion pass.
@@ -4216,9 +4336,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const h = TW * 0.56 * 1.95;
     const tn2 = now / 1000;
     if (meAct && tn2 - meAct.t0 >= meAct.frames / meAct.fps) meAct = null;
-    const fit = myOutfit();
     const prone = groundPose();
-    fitFlash = null;
     // drawn through a blend (blend.ts): a change of action or direction fades from the last frame instead of jumping
     let early = false;
     meBlend.draw(ctx, px, py, h, (c) => { const k = paintMe(c); mePose = k ?? ""; return k; });
@@ -4226,15 +4344,13 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       // a throw or a weapon swap (handActions.ts) has the hands: drawn first, through the same blend
       if (hands.pose && !handsBusy(tn2)) {
         const keep = ctx; ctx = c;
-        try { if (renderHand(hands.pose, tn2, fit, px, py, h, true)) return `hand-${hands.pose.mode}:${hands.pose.row}`; } finally { ctx = keep; }
+        try { if (renderHand(hands.pose, tn2, px, py, h, true)) return `hand-${hands.pose.mode}:${hands.pose.row}`; } finally { ctx = keep; }
       }
       // the jump (jumpPose.ts): the base character's jump layers; one pose a frame, with its own blend state
       if (hp > 0 && jump >= 0 && drawJump(c, spr, px, py, h, jump, me.row,
         visual.footTravel, visual.cycles, visual.moving, visual.speed, gunOut ? "pistol" : weapon.id)) {
         early = true; return `jump${gunOut ? "-gun" : ""}:${me.row}`;
       }
-      const fk = fit ? drawOutfit(fit, tn2, px, py, h, c) : null;
-      if (fk) return fk;   // (the wardrobe owns this pose)
       if (hp > 0 && spr) {
         const drawTop = py - h + TW * .03;
         if (prone && drawProne(c, spr, { ...motion(tn2), facing: me.row, held:weapon.id, full: true }, px, drawTop, h, prone.mode, prone.phase, prone.entry)) { early = true; return `prone-${prone.mode}${gunOut ? "-gun" : ""}${lowPoseKey() ? "-" + lowPoseKey() : ""}:${me.row}`; }
@@ -4250,9 +4366,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
             drawLayers(c,spr,motion(tn2),px,py-h+TW*.03,h)) { early = true; return `layers-${me.walking ? (me.sprinting ? "run" : "walk") : "stand"}${gunOut ? "-gun" : ""}:${me.row}`; }
         if (meAct && !(me.walking && split) && spr.clips?.[meAct.clip] && drawClip(c, spr, meAct.clip, split ? gunRow(me.row) : meAct.row, (tn2 - meAct.t0) * meAct.fps, px, py - h + TW * 0.03, h)) return `${meAct.clip}:${split ? gunRow(me.row) : meAct.row}`;
         if (me.walking && gunOut && spr.clips?.[me.sprinting ? "pistolrun" : "pistolwalk"]) { drawClip(c, spr, me.sprinting ? "pistolrun" : "pistolwalk", gunRow(me.row), gaitState.phase, px, py - h + TW * 0.03, h); return `${me.sprinting ? "pistolrun" : "pistolwalk"}:${gunRow(me.row)}`; }
-        if (me.walking && me.sprinting && spr.clips?.run && !(tn2 - punchT < 0.5) && !(tn2 - kickT < 0.75)) { drawClip(c, spr, "run", me.row, (me.walked / 0.42) % 8, px, py - h + TW * 0.03, h); return `run:${me.row}`; }
-        if (me.walking && !me.sprinting && spr.clips?.walkx && !(tn2 - punchT < 0.5) && !(tn2 - kickT < 0.75)) { drawClip(c, spr, "walkx", me.row, (me.walked / 0.16) % 8, px, py - h + TW * 0.03, h); return `walk:${me.row}`; }
-        if (gunOut && !me.walking && spr.clips?.pistolhold && !(tn2 - kickT < 0.75)) { drawClip(c, spr, "pistolhold", gunRow(me.row), (tn2 * 6) % 8, px, py - h + TW * 0.03, h); return `pistolhold:${gunRow(me.row)}`; }
+        if (me.walking && me.sprinting && spr.clips?.run && !(tn2 - punchT < 0.5) && !(tn2 - kickT < 0.75)) { drawClip(c, spr, "run", me.row, (me.walked / 0.42) % 8, px, py - h + TW * 0.03, h, true); return `run:${me.row}`; }
+        if (me.walking && !me.sprinting && spr.clips?.walkx && !(tn2 - punchT < 0.5) && !(tn2 - kickT < 0.75)) { drawClip(c, spr, "walkx", me.row, (me.walked / 0.16) % 8, px, py - h + TW * 0.03, h, true); return `walk:${me.row}`; }
+        if (gunOut && !me.walking && spr.clips?.pistolhold && !(tn2 - kickT < 0.75)) { drawClip(c, spr, "pistolhold", gunRow(me.row), (tn2 * 6) % 8, px, py - h + TW * 0.03, h, true); return `pistolhold:${gunRow(me.row)}`; }
         figure(spr, px, py, h, me.row, me.walking, me.walked, now, (tn2 - punchT), -1, tn2 - hurtT, false, tn2 - kickT, "", c);
         return `${tn2 - kickT < 0.75 ? "kick" : tn2 - punchT < 0.5 ? "punch" : tn2 - hurtT < 0.5 ? "hurt" : me.walking ? "walk" : "idle"}:${me.row}`;
       }
@@ -4262,73 +4378,6 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (early) return;
     // weighed down: a sweat drop over the head
     if (me.walking && (srv ? srv.speed() < 0.75 : loadFactor(bagKg()).label === "Overloaded")) { ctx.fillStyle = "#9fd0ff"; ctx.beginPath(); ctx.arc(px + TW * 0.14, py - h - 4 - (now / 60) % 6, 3, 0, Math.PI * 2); ctx.fill(); }
-  }
-  // Found clothes (091): when you wear any, you are drawn with the wardrobe (client/art/outfit8) in all of them, each
-  // action its own motion; until it is ready, or wearing none, as before. What you wear is checked once a second.
-  let fitIds: string[] = [], fitAt = -1e9;
-  function myOutfit(): WardrobeLook | null {
-    const t = performance.now();
-    if (t - fitAt > 1000) { fitAt = t; fitIds = srv?.outfit?.() ?? []; if (fitIds.length) void loadWardrobe(); }
-    const lk = hooks.look as { body?: number; skin?: number };
-    return outfitOf(fitIds, lk.body ?? 0, lk.skin ?? 0);
-  }
-  // One canvas per local player. Use the actual garment rig at the live gait
-  // phase, independently of the shooting, kick, reload or crouch clock.
-  const fitFrame = document.createElement("canvas") as HTMLCanvasElement & { wardrobeMuzzle?: [number,number] | null; actionSocket?: [number,number,number] | undefined };
-  let fitFlash: [number,number] | null = null;
-  function dressed(look: WardrobeLook) {
-    const wear = spr?.wear;
-    const level = (part: "shirt" | "pants" | "shoes"): number => {
-      const d = wear?.[part];
-      return Math.round(Math.max(d?.damage ?? wear?.damage ?? 0, .72 * (d?.dirt ?? wear?.dirt ?? 0)) * .03);
-    };
-    return wear ? { ...look, shirtWear: level("shirt"), pantsWear: level("pants"), shoeWear: level("shoes") } : look;
-  }
-  function drawOutfit(look: WardrobeLook, t: number, px: number, py: number, h: number, out: CanvasRenderingContext2D = ctx): string | null {
-    const renderer = wardrobe();
-    if (!renderer) return null;
-    const prone = groundPose(), raw = !!dive || !!prone || !!strike;
-    const moving = hp > 0 && (raw ? me.walking : visual.moving);
-    const gait = raw ? gaitState.cycles : visual.cycles;
-    let key = "idle", ph = (t / 2.6) % 1, row = me.row;
-    // walking one way and facing (aiming) another: the wardrobe's left, right and back motions (layers.ts sideOf)
-    const side = moving ? sideOf(gaitState.travel - me.row) : "";
-    if (hp <= 0) { key = "death"; ph = (t - deadT) / 1.1; }
-    else if (prone) { key = (gunOut ? "pistol" : "") + prone.mode; ph = prone.mode === "prone" ? (t / 2.2) % 1 : prone.phase; }
-    else if (dive) { key = gunOut ? "pistoldive" : "dive"; row = dive.row; ph = dive.t; }
-    else if (meAct && hasMotion(meAct.clip)) {
-      const firing = meAct.clip === "pistolfire" || meAct.clip === "pistolreload";
-      key = moving && meAct.clip === "pistolreload" ? (me.sprinting ? "pistolrunreload" : "pistolwalkreload") : meAct.clip;
-      ph = (t - meAct.t0) * meAct.fps / Math.max(1, meAct.frames - 1);
-      row = firing ? gunRow(me.row) : meAct.row;
-    } else if (strike && striking(t)) {
-      key = strike.gait + "kick"; row = strike.row;
-      ph = (t - strike.t0) * STRIKE_RATE[strike.gait] / 16;
-    } else if (t - kickT < .75 && !wasMovingKick) { key = "kick"; ph = (t - kickT) / .75; row = kickRow; }
-    else if (t - punchT < .5) { key = moving ? (me.sprinting ? "runpunch" : "walkpunch") : "punch"; ph = (t - punchT) / .5; row = face; }
-    else if (t - hurtT < .5) { key = "hurt"; ph = (t - hurtT) / .5; }
-    else if (crouch > 0) { key = (gunOut ? "pistol" : "") + (moving ? "crouchwalk" + side : "crouchidle"); ph = moving ? gait : ph; }
-    else if (moving) { key = (gunOut ? "pistol" : "") + (me.sprinting ? "run" : "walk") + side; ph = gait; }
-    else if (gunOut) key = "pistolhold";
-    // (a strafe or retreat the wardrobe lacks: the forward motion, whose legs still follow the travel)
-    if (side && key.endsWith(side) && !renderer.motions[key]) key = key.slice(0, -side.length);
-    if (!renderer.motions[key]) return null;
-    const outfit = dressed(look);
-    renderer.animate(fitFrame, outfit, (row & 7) as WardrobeDirection, key, Math.max(0, Math.min(ph, 1)), true, "auto", {
-      travel: raw ? gaitState.travel : visual.footTravel, moving, gait, run: raw ? Number(me.sprinting) : visual.speed,
-      ...(!raw ? { stride: visual.legStride, breath: (t / 2.6) % 1 } : {}),
-      lead: strike?.lead ?? 1, low: prone?.entry ?? crouch, distanceDriven: true,
-      ...(!gunOut ? { weapon:weapon.id } : {}),
-      ...(lowGunReady() && meAct?.clip === "pistolfire" ? { fire:Math.max(0,Math.min(1,(t-meAct.t0)*meAct.fps/8)) } : {}),
-      ...(lowGunReady() && meAct?.clip === "pistolreload" ? { reload:Math.max(0,Math.min(1,(t-meAct.t0)*meAct.fps/8)) } : {})
-    });
-    const scale = h / 428;
-    out.drawImage(fitFrame, px - 294 * scale, py - 474 * scale, 588 * scale, 588 * scale);
-    if (fitFrame.wardrobeMuzzle) {
-      const [mx,my] = fitFrame.wardrobeMuzzle;
-      fitFlash = [(mx - 294) / 428, (my - 474) / 428];
-    }
-    return `fit-${key}:${row & 7}`;
   }
   // a figure: the punch (its clip, or a lunge), the fall, a red flash when hurt; zombies tinted green and slumped
   const scratch = document.createElement("canvas"), sctx = scratch.getContext("2d")!;
@@ -4364,8 +4413,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const [px, py] = P(npc.x, npc.y), h = TW * 0.56 * 1.95, d = Math.hypot(me.x - npc.x, me.y - npc.y);
     if (d < 4) { const [mx, my] = P(me.x, me.y); npc.row = dir8(mx - px, my - py) ?? npc.row; }
     ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.22, TW * 0.11, 0, 0, Math.PI * 2); ctx.fill();
-    const nl = lookOf("npc", "civilian", (MAP === "district" ? districtSeed() : placeSeed()) ^ 0x5bd1e995);
-    if (!nl || !drawPerson(ctx, nl, "idle", npc.row, (now / 2600) % 1, px, py, h)) figure(npcSpr.s, px, py, h, npc.row, false, 0, now, -1, -1, -1, false);
+    figure(npcSpr.s, px, py, h, npc.row, false, 0, now, -1, -1, -1, false);
     const mark = npc.state === 0 ? "!" : npc.state === 2 ? "?" : npc.state === 1 ? "…" : "";
     if (mark) { ctx.font = `900 ${Math.max(14, TW * 0.26)}px system-ui`; ctx.textAlign = "center"; ctx.fillStyle = "#4fd1c5"; ctx.fillText(mark, px, py - h - 6 + Math.sin(now / 300) * 2); }
     label(px, py - h - (mark ? 26 : 10), npc.who, "#e8fbf8");
@@ -4411,22 +4459,15 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       const sp = guardSpr[z.id % 2] ?? null, h = TW * 0.56 * 1.95, moving = z.state === "chase" || (z.state === "wander" && (z.dir[0] || z.dir[1]) !== 0);
       ctx.save(); ctx.globalAlpha = z.state === "dead" ? Math.max(0, 1 - Math.max(0, z.t - (BODY_S - 2)) / 2) : 1;
       ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.22, TW * 0.11, 0, 0, Math.PI * 2); ctx.fill();
-      const role: NpcRole = MAP === "district" && z.x < N + 4 ? "police" : "guard";
-      const gl = lookOf(`g${z.id}`, role, (MAP === "district" ? districtSeed() : placeSeed()) ^ (z.id * 7919));
       const since = t - z.hitT, shove = t - (z.shoveT ?? -9);
-      const [key, ph] = z.state === "dead" ? ["death", Math.min(1, z.t / 1.1)] : z.state === "windup" ? ["punch", Math.min(0.45, (ZZ.windup - z.t) / ZZ.windup * 0.45)]
-        : shove < 0.4 ? ["punch", 0.45 + shove / 0.4 * 0.55] : since >= 0 && since < 0.5 ? ["hurt", since / 0.5]
-        : z.cuff ? ["pushlight", (t / 0.9) % 1] : t - (z.shotT ?? -9) < 0.3 ? ["pistolfire", (t - z.shotT!) / 0.3] : z.aim ? ["pistolhold", (t / 2) % 1]
-        : moving ? [z.state === "chase" ? "run" : "walk", (z.walked / (z.state === "chase" ? 2.6 : 1.3)) % 1] : ["idle", (t / 2.6) % 1];
-      // their gear (the wardrobe has no such motions: the body sheets, in the uniform's blue): a strike is a baton swing
+      // their gear (the body sheets, in the uniform's blue): a strike is a baton swing
       // (wound back through the wind-up, the blow as it lands), the taser held up close, the cuffs while arresting you
       const cop = isCop(z);
       const gear: [string, number] | null = z.state === "dead" ? null : z.state === "windup" ? ["baton", (ZZ.windup - z.t) / ZZ.windup * 3.5]
         : shove < 0.4 ? ["baton", 3.5 + shove / 0.4 * 5.4] : since >= 0 && since < 0.5 ? null
         : cop && z.cuff ? ["cuffs", Math.min(1, z.cuff / COP.cuffS) * 8.99] : cop && z.tase && (z.aim || t - (z.shotT ?? -9) < 0.3) ? ["taser", t - (z.shotT ?? -9) < 0.3 ? 4 + (t - z.shotT!) / 0.3 * 4.9 : (t * 3) % 4] : null;
       if (gear && sp?.clips?.[gear[0]]) gearClip(sp, gear[0], z.row, gear[1], px, py, h, z.id % 2);
-      else if (!gl || !drawPerson(ctx, gl, key as string, z.row, ph as number, px, py, h))
-        figure(sp, px, py, h, z.row, moving, z.walked, now, z.state === "windup" ? (ZZ.windup - z.t) * 0.6 : t - (z.shoveT ?? -9) < 0.4 ? t - z.shoveT! : -1, z.state === "dead" ? z.t : -1, t - z.hitT, false, -1, "rgba(20,40,130,.55)");   // (a uniform: a dark blue tint)
+      else figure(sp, px, py, h, z.row, moving, z.walked, now, z.state === "windup" ? (ZZ.windup - z.t) * 0.6 : t - (z.shoveT ?? -9) < 0.4 ? t - z.shoveT! : -1, z.state === "dead" ? z.t : -1, t - z.hitT, false, -1, "rgba(20,40,130,.55)");   // (a uniform: a dark blue tint)
       if (z.state !== "dead") {
         ctx.font = `800 ${Math.max(9, TW * 0.13)}px system-ui`; ctx.textAlign = "center"; ctx.fillStyle = "rgba(255,120,110,.95)"; ctx.fillText(MAP === "district" && z.x < N + 4 ? "POLICE" : "GUARD", px, py - h - 4);
         if (z.state === "chase" || z.state === "windup") { ctx.fillStyle = "#ff5a4e"; ctx.font = `900 ${Math.max(14, TW * 0.26)}px system-ui`; ctx.fillText("!", px, py - h - 18); }
@@ -4628,6 +4669,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       else if (downedUntil) { pr.hidden = false; pr.textContent = `You're down: a teammate can pick you up · ${Math.max(0, Math.ceil(downedUntil - performance.now() / 1000))} s`; }
       else if (reviving) { pr.hidden = false; pr.textContent = `Picking up ${peers.get(reviving.id)?.name ?? "them"}…`; }
       else if (nearDowned()) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> Pick up ${nearDowned()!.name}`; }
+      else if (nearLoose()) { pr.hidden = false; pr.innerHTML = `<kbd>${K("use")}</kbd> Pick up the ${esc(nearLoose()!.label.toLowerCase())}`; }
       else { const dr = nearDoor(), st2 = nearStash(), zb = nearBody();
         if (dr && (!st2 || Math.hypot(dr.x - me.x, dr.y - me.y) <= rectDist(stashBox(st2), me.x, me.y) + 0.35)) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> ${dr.label}`; }
         else if (st2) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> Search the ${st2.label.toLowerCase()}`; }
@@ -4649,6 +4691,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     else if (downedUntil) { pr.hidden = false; pr.textContent = `You're down: your party can pick you up · ${Math.max(0, Math.ceil(downedUntil - performance.now() / 1000))} s`; }
     else if (reviving) { pr.hidden = false; pr.textContent = `Picking up ${peers.get(reviving.id)?.name ?? "them"}…`; }
     else if (dn) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> Pick up ${dn.name}`; }
+    else if (nearLoose() && !srv?.isOpen()) { pr.hidden = false; pr.innerHTML = `<kbd>${K("use")}</kbd> Pick up the ${esc(nearLoose()!.label.toLowerCase())}`; }
     else if (haul?.active) { pr.hidden = false; pr.innerHTML = haul.active.kind === "lift" ? `<kbd>W</kbd><kbd>S</kbd> drive · <kbd>A</kbd><kbd>D</kbd> turn · <kbd>E</kbd> Climb out` : `<kbd>WASD</kbd> push · <kbd>E</kbd> Let go of the cart`; }
     else if (haulTarget() && !searching && !srv?.isOpen()) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> ${haulTarget()!.kind === "lift" ? "Drive the forklift" : "Push the cart"}`; }
     else if (nearNpc() && !searching && !srv?.isOpen()) { pr.hidden = false; pr.innerHTML = `<kbd>E</kbd> Talk to ${npc!.who}`; }
@@ -4772,7 +4815,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   drawBag();
   window.addEventListener("opendistrict:throw", throwItem);
   raf = requestAnimationFrame(frame);
-(root as HTMLElement & { state?: () => unknown }).state = () => ({ jump: jump >= 0 ? jump : null, crouch, prone: groundPose(), crawl: groundPose()?.mode === "crawl", crawlCycle, holdLanding, sprinting: me.sprinting, gunOut, dive: dive?.t ?? -1, kicking: !!strike, x: me.x, y: me.y, row: me.row, moveRow: gaitState.travel, legs: selectLayers(motion(performance.now() / 1000)).row, upper: selectLayers(motion(performance.now() / 1000)).upper, phase: gaitState.phase, aim: aimVec(), clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, raid: raidId, hp, zombies: zs.map((z) => ({ x: +z.x.toFixed(2), y: +z.y.toFixed(2), hp: z.hp, state: z.state, type: z.typeId, strike: z.strike, missing: z.missing ?? 0, headless: z.headless ?? 0 })), searching: !!searching, invOpen: !!srv?.isOpen(), speed: srv?.speed() ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0, act: meAct?.clip ?? null, kickT, shots: tracers.map((t) => +Math.hypot(t.x1 - t.x0, t.y1 - t.y0).toFixed(2)), peers: [...peers.values()].map((p) => ({ name: p.name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, dead: p.dead, jump: peerJump(p, performance.now() / 1000) })), host: !guest(), wave, kills, cash, waveLeft, downed: downedUntil > 0, knockouts, downs, roomName: room?.name ?? null });
+(root as HTMLElement & { state?: () => unknown }).state = () => ({ jump: jump >= 0 ? jump : null, crouch, prone: groundPose(), crawl: groundPose()?.mode === "crawl", crawlCycle, holdLanding, sprinting: me.sprinting, gunOut, dive: dive?.t ?? -1, kicking: !!strike, x: me.x, y: me.y, row: me.row, moveRow: gaitState.travel, legs: selectLayers(motion(performance.now() / 1000)).row, upper: selectLayers(motion(performance.now() / 1000)).upper, phase: gaitState.phase, aim: aimVec(), clock, bag: bag.length, kg: bagKg(), over, open: open?.st.label ?? null, raid: raidId, hp, zombies: zs.map((z) => ({ x: +z.x.toFixed(2), y: +z.y.toFixed(2), hp: z.hp, state: z.state, type: z.typeId, strike: z.strike, missing: z.missing ?? 0, headless: z.headless ?? 0 })), searching: !!searching, invOpen: !!srv?.isOpen(), speed: srv?.speed() ?? null, revealed: open?.st.revealed ?? 0, inZone: inZone?.t ?? 0, act: meAct?.clip ?? null, kickT, shots: tracers.map((t) => +Math.hypot(t.x1 - t.x0, t.y1 - t.y0).toFixed(2)), peers: [...peers.values()].map((p) => ({ name: p.name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, dead: p.dead, jump: peerJump(p, performance.now() / 1000) })), host: !guest(), wave, kills, cash, waveLeft, downed: downedUntil > 0, knockouts, downs, roomName: room?.name ?? null, thrown: thrown.length, loose: loose.map((l) => ({ kind: l.kind, x: +l.x.toFixed(2), y: +l.y.toFixed(2) })), useSecond, weapon: weapon.id, mag });
   (root as HTMLElement & { hurt?: (n: number) => void }).hurt = (n) => { hurtMe(0, 0, n); };   // (tests)
   (root as HTMLElement & { headshot?: () => void }).headshot = () => { const z = zs.find((q) => q.state !== "dead"); if (z) headshot(z); };   // (tests)
   (root as HTMLElement & { teleport?: (x: number, y: number) => void }).teleport = (x, y) => { [me.x, me.y] = resolve(x, y); };   // (tests)
@@ -4943,8 +4986,9 @@ function injectStyles(): void {
 .xr-kick, .xr-swap { position: absolute; border: 0; border-radius: 50%; display: none; color: #fff; }
 .xr-kick { right: 96px; bottom: 120px; width: 52px; height: 52px; background: #b4572f; font-size: 22px; }
 .xr-swap { right: 30px; bottom: 236px; width: 44px; height: 44px; background: rgba(255,255,255,.16); font: 800 20px system-ui; }
+.xr-throw { position: absolute; right: 172px; bottom: 64px; width: 54px; height: 54px; border: 0; border-radius: 50%; display: none; color: #fff; background: #3f7fa8; font: 800 12px system-ui; touch-action: none; z-index: 2; }
 .xr-test b i { font-style: normal; display: none; }
-@media (pointer: coarse) { .xr-kick { display: block; } .xr-swap:not([hidden]) { display: block; } }
+@media (pointer: coarse) { .xr-kick { display: block; } .xr-swap:not([hidden]) { display: block; } .xr-throw:not([hidden]) { display: block; } }
 /* a phone (owner: "to much going on mobile"): smaller, fewer, and nothing under the thumbs */
 @media (max-width: 600px) {
   .xr-top { padding: 6px 10px; gap: 8px; }
@@ -4973,9 +5017,14 @@ function injectStyles(): void {
   .xr-fist { right: 22px; bottom: 96px; width: 62px; height: 62px; }
   .xr-kick { right: 94px; bottom: 100px; width: 48px; height: 48px; font-size: 20px; }
   .xr-swap { right: 88px; bottom: 166px; width: 40px; height: 40px; font-size: 18px; }
+  .xr-throw { right: 146px; bottom: 150px; width: 46px; height: 46px; font-size: 11px; }
   body:has(.xr) #hotbar { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
   body:has(.xr) #vitals { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }   /* (above the hotbar, clear of the touch buttons on the right) */
   body:has(.xr) #hotbar .slot { width: 40px; height: 40px; }
+  /* (the weapon slots in the same row as the hotbar, under the touch buttons: a little smaller to fit a phone) */
+  body:has(.xr) #hotbar { left: 6px; right: 6px; }
+  body:has(.xr) #hotbar .slot { width: 36px; height: 36px; } body:has(.xr) #hotbar .grid.g { grid-template-columns: repeat(var(--cols), 36px); grid-auto-rows: 36px; }
+  body:has(.xr) #hotbar .hb-row { flex-wrap: nowrap; gap: 6px; } body:has(.xr) #hotbar .hb-hand { width: 38px; height: 36px; }
 }
 .xr-over { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(4,6,9,.6); z-index: 4; }
 .xr-overbox { width: min(90%, 420px); text-align: center; padding: 22px; border-radius: 18px; background: #14171d; border: 2px solid #5dff9a; }
@@ -5050,6 +5099,40 @@ function injectStyles(): void {
 .xr-bind button { min-width: 58px; padding: 5px 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.07); color: #fff; font: 700 12px system-ui, sans-serif; cursor: pointer; }
 .xr-bind button.wait { background: #ffd27a; color: #2a1e00; border-color: transparent; }
 .xr-reset { width: 100%; margin-top: 10px; padding: 8px; border-radius: 10px; font: 700 12px system-ui, sans-serif; cursor: pointer; }
+/* the HUD over the moving scene without a live blur (a backdrop blur is redone every frame over a canvas that changes
+   every frame: costly on many graphics chips; owner: "the game lags"); frosted-looking solid glass instead. Menus that
+   are opened over the paused or still scene keep the real blur. */
+.xr :is(.xr-clock, .xr-wave, .xr-test, .xr-zoom, .xr-radar, .xr-swap, .xr-hud, .xr-top),
+body:has(.xr) :is(#vitals, #hotbar .hb-slots, #hotbar .hb-hands) {
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  background: linear-gradient(160deg, rgba(40, 50, 64, .82), rgba(18, 24, 33, .86)) !important; }
+/* the pause menu in glass (owner: "upgrade the pause menu to be glass"): the game shows through, blurred, behind a
+   frosted panel with a light edge and a sheen; its rows, toggles and keys are glass too */
+.xr-pause { background: radial-gradient(120% 90% at 50% 40%, rgba(10, 14, 22, .18), rgba(4, 6, 10, .5));
+  -webkit-backdrop-filter: blur(10px) saturate(1.1); backdrop-filter: blur(10px) saturate(1.1); }
+.xr-pbox { position: relative; width: min(380px, calc(100% - 32px)); padding: 24px 22px 20px; border-radius: 26px; overflow: auto;
+  background: linear-gradient(155deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .05) 45%, rgba(255, 255, 255, .03));
+  border: 1px solid rgba(255, 255, 255, .26);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 -1px 0 rgba(255, 255, 255, .06);
+  -webkit-backdrop-filter: blur(28px) saturate(1.6); backdrop-filter: blur(28px) saturate(1.6); animation: xr-glass-in .22s cubic-bezier(.2, .9, .3, 1); }
+.xr-pbox::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(115deg, rgba(255, 255, 255, .14), transparent 32%, transparent 70%, rgba(255, 255, 255, .05)); }
+@keyframes xr-glass-in { from { opacity: 0; transform: translateY(8px) scale(.97); } }
+.xr-pbox h2 { text-shadow: 0 2px 14px rgba(0, 0, 0, .35); }
+.xr-pnote { color: rgba(236, 244, 250, .72); }
+.xr-prow { background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .12); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1); }
+.xr-pbox .xr-gold { box-shadow: 0 8px 24px rgba(212, 168, 67, .35), inset 0 1px 0 rgba(255, 255, 255, .45); }
+.xr-pbox .xr-ghost { background: rgba(255, 255, 255, .1) !important; border: 1px solid rgba(255, 255, 255, .22) !important; color: #f4f8fb;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18); }
+.xr-pbox .xr-ghost:hover, .xr-prow button:hover, .xr-bind button:hover { background: rgba(255, 255, 255, .18) !important; }
+.xr-tog, .xr-pz button, .xr-bind button { background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .22); color: #f4f8fb;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .15); }
+.xr-tog.on { background: rgba(79, 209, 197, .85); color: #062420; border-color: rgba(255, 255, 255, .3); }
+.xr-pkeys { color: rgba(236, 244, 250, .7); } .xr-pkeys summary { color: #f4f8fb; }
+.xr-pkeys[open] { padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .1); }
+.xr-bind { color: #eaf2f8; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .xr-pbox { background: rgba(28, 36, 48, .94); } }
+@media (prefers-reduced-transparency: reduce) { .xr-pbox { background: rgba(28, 36, 48, .96); } }
 .xr-zoom { position: absolute; right: 14px; bottom: 120px; z-index: 12; display: flex; flex-direction: column; border-radius: 12px; overflow: hidden;
   background: rgba(20,26,36,.72); border: 1px solid rgba(255,255,255,.12); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 .xr-zoom button { width: 40px; height: 40px; border: 0; background: none; color: #e8f3f2; font: 700 22px/1 system-ui, sans-serif; cursor: pointer; }
