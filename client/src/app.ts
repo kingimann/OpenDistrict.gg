@@ -31,6 +31,8 @@ import { initMapLive } from "./maplive.js";
 import { setRoomConfig } from "./room.js";
 import { setSafe, watchUpdates } from "./netupdate.js";
 import { initGuard, guardSignedIn, setAdmin, showSuspended } from "./guard.js";
+import { checkBanned, refreshMyStatus, refreshStaffList } from "./staff.js";
+import { initStaffPanel } from "./staffpanel.js";
 import { initTraining } from "./training.js";
 import { initEmpire } from "./empire.js";
 import { initSideRail } from "./siderail.js";
@@ -227,6 +229,7 @@ function showCash(cash: number): void {
 
 // ---- account
 
+let staffFor = 0;   // the player whose staff status was last read
 function showPlayer(p: Player | null): void {
   const channelChanged = (me ? me.channel : "") !== (p ? p.channel : "");
   me = p;
@@ -236,6 +239,9 @@ function showPlayer(p: Player | null): void {
   else inventory.hide();
   setAdmin(!!p && p.isAdmin);   // the anti-cheat review page (071)
   if (p) guardSignedIn(p.id);
+  // staff roles (104): the player's own role, mute and warnings; the badge list for everyone
+  if (p && p.id !== staffFor) { staffFor = p.id; void refreshMyStatus(toast); }
+  else if (!p) { staffFor = 0; void refreshMyStatus(); }
   $("stats").hidden = !p;
   $("btn-inv").hidden = !p;
   $("btn-signin").hidden = !!p;
@@ -1707,6 +1713,12 @@ $("errand-text").addEventListener("click", () => {
 initPhone({ toast, key: newKey, route: (d) => void openTravelSheet(d), refresh: () => void loadMe() });
 // friends and parties (client/src/social.ts): their own button, panel and a map layer for party members
 initGuard({ toast });
+// staff roles (server migration 104, client/src/staff.ts and staffpanel.ts): the staff panel in the game menu, badges
+// from the public staff list, and the ban screen for a page a ban signed out
+initStaffPanel({ toast });
+Api.onSessionRefused((old) => void checkBanned(old));
+void refreshStaffList();
+window.setInterval(() => { void refreshStaffList(); if (me) void refreshMyStatus(toast); }, 60000);
 initSocial({ toast, key: newKey, route: (d) => void openTravelSheet(d), refresh: () => void loadMe(),
   view: () => ({ lon: map.centre[0], lat: map.centre[1], zoom: map.currentZoom }), me: () => me?.id ?? 0, guest: () => !me || me.guest });
 // other players on the map, live (client/src/maplive.ts): their trips, names, chat bubbles and emotes

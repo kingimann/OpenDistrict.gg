@@ -10,6 +10,7 @@
 //   OPENWAR_RPC_KEY      its publishable (anon) key
 //   GAMESERVER_SECRET    the server credential for settlement (its SHA-256 goes in settings.gameserver.secret_sha256)
 //   ALLOWED_ORIGINS      comma-separated page origins allowed to connect (empty: any)
+//   GAMESERVER_DROP_POLL_MS  how often the database is asked which players staff kicked or banned (default 5000; 0: never)
 //   GAMESERVER_DEV=1     no API: players are admitted by a "dev:<id>:<name>" token and nothing is settled (tests only)
 import { Api } from "./api.ts";
 import { Lobby } from "./lobby.ts";
@@ -21,7 +22,7 @@ const api = new Api({ ...(env("OPENWAR_API") ? { base: env("OPENWAR_API") } : {}
 if (!dev && !api.configured) { console.error("set OPENWAR_API or OPENWAR_RPC_URL (or GAMESERVER_DEV=1 for a local test server)"); Deno.exit(2); }
 if (!dev && !env("GAMESERVER_SECRET")) console.warn("GAMESERVER_SECRET is not set: nothing can be settled into the game (kill pay, ammo, barricades)");
 const origins = env("ALLOWED_ORIGINS").split(",").map((s) => s.trim()).filter(Boolean);
-const lobby = new Lobby({ api: dev ? null : api, dev, log: (m) => console.log(new Date().toISOString(), m) });
+const lobby = new Lobby({ api: dev ? null : api, dev, log: (m) => console.log(new Date().toISOString(), m), dropPollMs: Number(env("GAMESERVER_DROP_POLL_MS", "5000")) });
 lobby.start();
 const mm = new Matchmaker({ api: dev ? null : api, dev, log: (m) => console.log(new Date().toISOString(), m) });
 mm.start();

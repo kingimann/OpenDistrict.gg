@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.15",
+    "date": "2026-12-18",
+    "title": "Moderators and admins",
+    "notes": [
+      "OpenDistrict now has a staff team: the owner, admins and mods. You will see a small Owner, Admin or Mod badge next to their names on the map, in chat and in your friends and party lists.",
+      "Badges come from the game itself, so nobody can fake one.",
+      "If someone is spamming, cheating or being abusive, tap their name and pick Report. A mod looks at every report.",
+      "Mods can warn, mute and kick players, and ban for up to 7 days. Admins can ban for longer. Every action needs a reason, and every action is written down.",
+      "If you are muted you can't chat for a while, and the game tells you for how long. If you are banned, the game shows you why and when the ban ends.",
+      "Staff can never give anyone money or items."
+    ]
+  },
+  {
     "version": "1.13",
     "date": "2026-12-18",
     "title": "Fair extraction raids",

@@ -32,6 +32,7 @@ const ICONS: Record<string, string> = {
   friends: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6",
   party: "M8 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 19a6 6 0 0 1 12 0M10 19a6 6 0 0 1 12 0",
   guard: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4",
+  mod: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM12 8v5M12 16h.01",
   fight: "M14.5 3.5l6 6-9 9-2.5-.5-.5-2.5 9-9M5 16l3 3M3 21l3-3M9.5 14.5l-3-3",
   extract: "M7 7a5 5 0 0 1 10 0v13H7zM9 12h6v4H9zM10 4V3h4v1",
   casino: "M5 4h10l4 4v12H5zM9 10l3-3 3 3-3 5zM8 17h8",
@@ -72,6 +73,7 @@ export const NAV: NavItem[] = [
   { id: "alliances", label: "Diplomacy", group: "Power" },
   { id: "friends", label: "Friends", group: "Social" },
   { id: "party", label: "Party", group: "Social" },
+  { id: "mod", label: "Staff panel", group: "Admin" },     // staff only: owner, admins and mods (body.is-staff; client/src/staffpanel.ts, migration 104)
   { id: "guard", label: "Anti-cheat", group: "Admin" },   // admins only (body.is-admin; client/src/guard.ts)
 ];
 const SUB: Record<string, string> = {
@@ -83,6 +85,7 @@ const SUB: Record<string, string> = {
   territory: "Influence and your organisation", alliances: "Pacts between organisations",
   friends: "Add friends, see who is online and message them", party: "Play together: meet up, chat, share and earn more",
   guard: "Players by risk, reports, bans and appeals",
+  mod: "Find players, warn, mute, kick and ban, the reports queue, the staff log and the team",
 };
 
 interface Root { el: HTMLElement; close: () => void; section: () => string }
