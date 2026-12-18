@@ -140,7 +140,12 @@ export function rigDraw(ctx: CanvasRenderingContext2D, look: WardrobeLook, dir: 
   g.imageSmoothingQuality = "medium";
   const frame: RigFrame & { getContext: () => CanvasRenderingContext2D } = { width: 0, height: 0, wardrobeMuzzle: null, actionSocket: null, feetX, feetY, getContext: () => g };
   if (!into) warmRig(w, look);
+  // The barrel is recorded on g.canvas in scaled pixels, not on the stand-in.
+  // Reset the reused surface before every pose and return full rig coordinates.
+  (cv as WardrobeFrame).wardrobeMuzzle = null;
   w.animate(frame as unknown as HTMLCanvasElement, look, ((Math.round(dir) % 8 + 8) % 8) as WardrobeDirection, key, phase, raw, expression, movement ?? null);
+  const tip = (cv as WardrobeFrame).wardrobeMuzzle;
+  if (tip) frame.wardrobeMuzzle = [tip[0] / sc, tip[1] / sc];
   ctx.drawImage(cv, 0, 0, cw, ch, px - feetX * k, py - feetY * k, cw / sc * k, ch / sc * k);
   kept?.(cw, ch, sc, feetX, feetY);
   return frame;

@@ -1,6 +1,6 @@
 [
   {
-    "version": "1.30",
+    "version": "1.31",
     "date": "2026-12-18",
     "title": "Fairer play: the server keeps everyone honest",
     "notes": [
@@ -10,6 +10,19 @@
       "Fights with money on them are checked by the game server, which plays your moves again to confirm who won. Win fair and your stake comes back as before.",
       "Players on the map and in live rooms are checked too: anyone pretending to be someone else shows as \"(unverified)\".",
       "The anti-cheat watches for bots and unusual money (far more than everyone else earns, or money funnelled in from other accounts). It never bans anyone for good on its own. At most it puts your earnings on hold while a moderator takes a look, and you can still play."
+    ]
+  },
+  {
+    "version": "1.30",
+    "date": "2026-12-18",
+    "title": "Crawling and weapon swings, redone",
+    "notes": [
+      "Lying down and crawling look new: you settle onto your forearms, pull yourself along with one arm and the other leg, and shift your weight before you get up.",
+      "You can crawl one way and shoot another. Your arms and legs keep crawling the way you are going while you aim the pistol wherever you point.",
+      "Each weapon has its own swing now, in all eight directions. The fire axe has a big overhand chop, the bat a level swing and the pipe a shorter one. Brass knuckles are worn on the punching hand.",
+      "The axe and the bat hit at the same moment of the swing as before. What changed is how each one looks.",
+      "Other players see exactly what you see: the weapon you are holding, your crawl and which way you are going, and your shots from the ground, even right after you switch weapons.",
+      "The pistol now sits properly in your hand while you crawl, and its shots come from the end of the barrel."
     ]
   },
   {
