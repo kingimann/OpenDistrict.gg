@@ -17,7 +17,7 @@
 import type { InvView, Inventory, InvItem, InvSection, ItemKind } from "./generated/messages.js";
 import { ask } from "./ui.js";
 import { createWardrobeBridge, type StyleProfile, type WardrobeHost } from "./wardrobeBridge.js";
-import { loadCatalog, pieceArt, loadWardrobe, wardrobe, drawPerson, wornPieces, setMyPieces, setMyBody } from "./npclooks.js";
+import { loadCatalog, loadPieceIcons, pieceArt, loadWardrobe, wardrobe, drawPerson, wornPieces, setMyPieces, setMyBody } from "./npclooks.js";
 import { Kian, CLIP_SECONDS, LOOK_PARTS, LOOK_TONES, LOOK_LABEL, PRESETS, cleanLook, randomLook, sameLook, myLook, loadMyLook,
   setMyLook, pose, type KianLook, type Sprites } from "./kian.js";
 import { spritesFor } from "./interior.js";
@@ -331,6 +331,7 @@ function condText(k: ItemKind, it: InvItem): string {
 export const iconSvg = (code: string): string => icon(code);
 export function setupInventory(deps: Deps): InvApi {
   // the wardrobe's catalogue (a small JSON file): the found clothes' pictures, and which pieces you wear
+  void loadPieceIcons().then(() => { if (view) { if (!root.hidden) render(); else renderBar(); } });
   void loadCatalog().then(() => { if (view) { setMyPieces(wornPieces(view.me.items)); if (!root.hidden) render(); else renderBar(); } });
   let kinds = new Map<string, ItemKind>();
   let view: InvView | null = null;
