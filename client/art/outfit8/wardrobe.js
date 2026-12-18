@@ -5150,6 +5150,8 @@ function animate(c,input,dir,mode,phase,raw=false,expression="auto",movement=nul
      movement={diveStride:1,diveRun:+cue.run,diveGait:cue.contact,distanceDriven:true,...movement}
    }
  }
+ // (the casino's seated clips: seatAnimate, beside the seat motion below)
+ if(Object.hasOwn(seatClipSet,mode))return seatAnimate(c,input,dir,mode,phase,raw,expression,movement)
  if(Object.hasOwn(layers,mode)){
    const action=layerAction(mode,clamp(phase,0,1),movement)
    mode=action.mode;phase=action.phase;movement=action.movement
@@ -5176,6 +5178,7 @@ function animate(c,input,dir,mode,phase,raw=false,expression="auto",movement=nul
  if(c.height!==height)c.height=height
  c.wardrobeMuzzle=null
  c.actionSocket=null
+ c.seatSocket=null;c.chipSocket=null
  const g=c.getContext('2d')
  if(g.canvas===c){
    if(g.reset)g.reset()
@@ -5312,6 +5315,167 @@ function layerAction(key,p,mv){
  }
  const run=stance==='run'
  return {mode:'pistol'+action,phase:p,movement:{moving,low:low?1:0,run:+run,stride:+moving,breath:dt*3/8,gait:dt*(run?13:9)/8,...mv}}
+}
+// ---- Seated at a casino table: the casino motion pack (OpenDistrict casino motion, frames/motion/actor.js) ----
+// Eight clips, 60 Hz: sit_down, seated_idle (loops), stand_up, place_bet, tap_table, wave_flat, small_cheer, slump
+// (ends lowered). seatTrack() is the pack's own pose(): for a clip and a normalised time, the turn (in 45 degree
+// steps), the hip's distance from the seat and its height, the trunk's bend, nod, roll, breath and shrug, and both
+// wrists, in the pack's units (pixels of its 672 x 1008 frame: X the actor's left, F toward the felt, Z up from the
+// floor under the seat). seatPose() puts that on this rig, in every outfit: hips and feet at half the pack's scale
+// (the pack's chair art drawn at half its size then has its gold seat marker on c.seatSocket), the knees solved for
+// this rig's thigh and shin, the trunk and head from the rig's own torso and face at the pack's bend, and the elbows
+// and wrists placed from the shoulders. The pack's five cameras are the rig's five drawn angles (front, three-quarter,
+// side, back three-quarter, back), its camera height too (the floor foreshortened to .24); the far side mirrors, as
+// every motion here. The frame's feet point (width / 2, 474) is the floor under the middle of the seat.
+const seatClips=['sit_down','seated_idle','stand_up','place_bet','tap_table','wave_flat','small_cheer','slump']
+const seatClipSet=Object.fromEntries(seatClips.map(k=>[k,1]))
+seatClips.forEach((k,i)=>clip(k,'Casino · '+['Sit down','Seated idle','Stand up','Place a bet','Tap the table','Wave flat','Small cheer','Disappointed slump'][i],[114,168,84,108,66,78,90,114][i],60,i===1))
+// half the pack's scale; the seat contact's height on that scale; the rig's hip height seated and standing; the floor's
+// foreshortening; the share of the pack's shoulder-to-hand offsets kept (across, forward, up: this rig's trunk is longer)
+const SEAT={k:.5,contact:85,sit:104,stand:169,depth:.24,arm:[.55,.56,.64]}
+function seatKeys(keys,t){
+ const mix=(a,b,f)=>a+(b-a)*f,sm=f=>(f=clamp(f,0,1),f*f*(3-2*f))
+ let i=1;while(i<keys.length-1&&t>keys[i][0])i++
+ const l=keys[Math.max(i-2,0)],a=keys[i-1],b=keys[i],r=keys[Math.min(i+1,keys.length-1)],d=b[0]-a[0],q=clamp((t-a[0])/d,0,1)
+ function slope(p,a,b,n){if(p===a||b===a)return 0;const x=(a[n]-p[n])/(a[0]-p[0]),y=(b[n]-a[n])/(b[0]-a[0]);return x*y>0?2*x*y/(x+y):0}
+ return a.slice(1).map((v,n)=>mix(v,b[n+1],sm(q))+d*q*(1-q)*((1-q)*slope(l,a,b,n+1)-q*slope(a,b,r,n+1)))
+}
+function seatTrack(action,phase){
+ const {sin,cos,PI}=Math,ramp=(t,a,b)=>ease((t-a)/(b-a))
+ let t=clamp(phase,0,1),angle=0,hip=0,h=205,bend=.075,nod=.02,roll=0,breath=0,shrug=0,grip=0,expr='neutral',tap=0
+ let L=[70,85,263],R=[-70,85,263],push=0,reach=0,palm=0
+ if(action===0||action===2){
+  if(action===0)[angle,hip,h,bend,nod,push]=seatKeys([[0,4,146,351,0,.055,0],[.2,2,146,347,.04,.045,.05],[.4,0,146,351,0,0,0],[.6,0,102,308,.32,.18,.55],[.8,0,34,236,.40,.23,1],[.923,0,0,205,.19,.11,.8],[1,0,0,205,.075,.02,0]],t)
+  else [hip,h,bend,nod,push]=seatKeys([[0,0,205,.075,.02,0],[.2,7,205,.31,.19,.83],[.4,43,231,.49,.28,1],[.6,109,292,.34,.12,.8],[.8,144,346,.055,-.02,.19],[1,146,351,0,0,0]],t)
+  const high=clamp((h-205)/146,0,1)
+  const hand=seatKeys([[0,70,85,263],[.3,81,120,257],[.65,101,166,276],[1,114,160,303]],high)
+  hand[1]+=push*18;hand[2]-=push*10;hand[0]-=push*7
+  L=hand.slice();R=[-hand[0],hand[1],hand[2]]
+  const step=sin(PI*angle/4)
+  L[1]+=32*step;R[1]-=43*step;roll=-.035*step
+  palm=high
+ }
+ if(action===1){
+  const u=t*2*PI;breath=3.2*sin(u);bend+=.012*sin(u);nod+=.037*sin(u);roll=.035*sin(u)*(1-cos(u));shrug=-1.7*sin(u)
+  if(t>.706&&t<.758)expr='blink'
+ }
+ if(action===3){
+  [bend,nod,...R]=seatKeys([[0,.075,.02,-70,85,263],[.25,.19,.15,-82,143,344],[.44,.34,.19,-71,249,332],[.5,.37,.19,-62,266,317],[.59,.37,.18,-62,266,317],[.75,.23,.12,-98,172,356],[1,.075,.02,-70,85,263]],t)
+  reach=ramp(t,.02,.43)-ramp(t,.6,.96)
+  grip=ramp(t,0,.13)-ramp(t,.48,.6)
+ }
+ if(action===4){
+  [bend,nod,...R]=seatKeys([[0,.075,.02,-70,85,263],[1/3,.225,.12,-93,196,359],[.57,.26,.17,-88,216,338],[2/3,.27,.18,-85,222,320],[.79,.22,.15,-90,199,348],[1,.075,.02,-70,85,263]],t)
+  tap=ramp(t,.23,.6)-ramp(t,.7,.97);reach=ramp(t,0,.31)-ramp(t,.77,1)
+ }
+ if(action===5){
+  [bend,nod,...R]=seatKeys([[0,.075,.02,-70,85,263],[.22,.175,.059,-132,170,337],[1/3,.21,.05,-141,201,346],[.5,.21,.037,-65,222,346],[2/3,.20,.042,32,218,346],[.82,.145,.065,-61,155,327],[1,.075,.02,-70,85,263]],t)
+  reach=ramp(t,.02,.25)-ramp(t,.72,.98)
+ }
+ if(action===6){
+  let x,f,z
+  ;[bend,nod,shrug,x,f,z]=seatKeys([[0,.075,.02,0,70,85,263],[.13,.16,.135,6,90,92,289],[1/3,-.085,-.125,16,152,109,420],[.48,-.05,-.085,11,142,104,380],[2/3,-.11,-.155,15,155,101,440],[.8,-.04,-.09,4,134,113,360],[1,.075,.02,0,70,85,263]],t)
+  const b=ramp(t,.06,.26)-ramp(t,.76,.99);L=[x,f,z];R=[-x,f+13*b,z-15*b];grip=b;roll=b*.047
+  if(b>.5)expr='happy'
+ }
+ if(action===7){
+  let x,f,z
+  ;[bend,nod,shrug,x,f,z]=seatKeys([[0,.075,.02,0,70,85,263],[.14,.022,-.022,5,73,86,264],[1/3,.205,.255,-7,83,107,263],[2/3,.48,.79,-16,85,150,242],[.85,.466,.748,-15,85,152,240],[1,.42,.70,-13,84,148,245]],t)
+  L=[x,f,z];R=[-x,f,z];palm=ramp(t,.31,.67)*.64;roll=-.09*ramp(t,.2,.75)
+  if(t>.2)expr='sad'
+ }
+ return {hip,h,angle,bend,nod,roll,shrug,L,R,breath,palm,reach,grip,expr,tap,action,t}
+}
+// j: the camera (0 front .. 4 back, already unmirrored by the caller). Returns the seat contact and the carried chip
+// stack's place (place_bet, until it is let go), in this frame's untransformed pixels.
+function seatPose(g,o,j,action,t,expression){
+ const {sin,cos,PI,abs,max,hypot,atan2,sqrt}=Math
+ const P=seatTrack(action,t)
+ // The body faces the camera's row plus the turn. A row past the back draws mirrored: the same scene seen from the
+ // other side (camera, turn and the actor's sides all mirrored), so the hand that bets stays the right one.
+ let cam=j*PI/4,A=P.angle,flip=false
+ const row=((Math.round(j+A)%8)+8)%8
+ if(row>4){flip=true;cam=-cam;A=-A}
+ const jb=flip?8-row:row,R=skeleton(o,jb),hs=flip?-1:1
+ g.save()
+ if(flip){g.translate(168,0);g.scale(-1,1);g.translate(-168,0)}
+ const D=SEAT.depth,th=cam+A*PI/4,cu=sin(th),cv=cos(th),ca=sin(cam),cb=cos(cam),vb=cos(jb*PI/4)
+ const scr=(X,F,Z)=>[168+X*cb+F*ca,474+D*(F*cb-X*ca)-Z]            // the floor under the seat at (168, 474)
+ const dsc=(x,f,z)=>[x*cv+f*cu,D*(f*cv-x*cu)-z]                     // a step in the body's own frame
+ const add=(a,b)=>[a[0]+b[0],a[1]+b[1]]
+ const k=SEAT.k,H=SEAT.sit+(P.h-205)*(SEAT.stand-SEAT.sit)/146,hipF=P.hip*k
+ const pivot=scr(0,hipF,H)
+ // the trunk: the rig's torso turned about the hips at the pack's bend, shortened as it leans toward the camera
+ const sb=sin(P.bend),cbn=cos(P.bend),sx=sb*cu,sy=D*sb*cv-cbn
+ const roll=atan2(sx,-sy),axial=hypot(sx,sy)*(1+(P.breath*.5+P.shrug*.27)/97)
+ const tor=(x,y)=>{const dx=x-168,dy=(y-305)*axial;return [pivot[0]+dx*cos(roll)-dy*sin(roll),pivot[1]+dx*sin(roll)+dy*cos(roll)]}
+ // the legs: thigh and shin solved in the body's own upright plane, the feet planted (the pack keeps both shoes down)
+ const ankleF=(146-P.hip)*k,dz=H-35,dd=max(1,hypot(ankleF,dz)),q=dd/2,y=sqrt(max(0,67*67-q*q))
+ const kneeF=(ankleF*q+dz*y)/dd,kneeZ=H+(-dz*q+ankleF*y)/dd
+ const high=clamp((P.h-205)/146,0,1)
+ function leg(s){
+  const qq=R.legParts[s<0?0:1],side=X=>[0,-D*X*cu]
+  const hip=add(add(pivot,[qq.ax-168,0]),side(s*20))
+  const knee=add(add(add(pivot,dsc(0,kneeF,kneeZ-H)),[(qq.knee-168)*(1.05+.08*sin(PI*high)),0]),side(s*23))
+  const ankle=add(add(add(pivot,dsc(0,ankleF,35-H)),[qq.footX-168,0]),side(s*24))
+  paintBentLeg(g,qq,hip,knee,ankle,0,jb===2,jb>=3,s!==(jb===3?1:-1),1-high)
+ }
+ const near=jb===3?1:-1
+ let chip=null
+ function arm(s){
+  // the pack's own side for this side of the (possibly mirrored) drawing, and its shoulder, elbow and wrist
+  const ps=s*hs,w=o.body?.91:1,hand=(ps===1?P.L:P.R).slice(),armReach=ps===1?0:P.reach
+  const Sp=[ps*77*w,P.hip+sin(P.bend)*156,P.h+cos(P.bend)*156+P.breath+P.shrug]
+  const Ep=[ps*(97*w+12*P.grip+14*(1-high)-18*armReach),
+   (P.hip-8+19*sin(P.bend))+((P.hip+hand[1])*.46-(P.hip-8+19*sin(P.bend)))*armReach+37*P.grip,
+   (P.h+57+4*high+P.shrug+P.breath*.5)+((hand[2]-10)-(P.h+57+4*high+P.shrug+P.breath*.5))*armReach+49*P.grip]
+  const M=SEAT.arm,rel=p=>dsc(hs*(p[0]-Sp[0])*M[0],(p[1]-Sp[1])*M[1],(p[2]-Sp[2])*M[2])
+  const shoulder=tor(168+s*(R.tw*.5+1)*vb,208)
+  shoulder[1]-=(P.shrug+P.breath)*.5
+  const elbow=add(shoulder,rel(Ep)),wrist=add(shoulder,rel(hand))
+  if(action===6){elbow[0]+=s*cv*9.5*P.grip;elbow[1]-=4.5*P.grip}
+  const sign=s*vb>0
+  dressedArm(g,R,shoulder,elbow,wrist,sign)
+  g.save();g.translate(...wrist);g.rotate(jointAngle(elbow,wrist));g.scale(sign?-1:1,1);g.drawImage(R.palm,-21,-20);g.restore()
+  // (place_bet: the stack rides under the betting hand until it is let go, as the pack's chips overlay)
+  if(action===3&&ps===-1&&t<.5){chip=[wrist[0]+16*cu,wrist[1]+13+3.8*cv,flip]}
+ }
+ if(jb===3||jb===4){leg(-1);leg(1)}else{leg(1);leg(-1)}
+ if(jb!==0)arm(-near)
+ if(jb===4)arm(near)
+ // the seat of the trousers, then the shirt over it
+ g.save();g.translate(pivot[0]-168,pivot[1]-305);g.beginPath();g.ellipse(168,297,R.tw*.49,19,0,0,6.29);g.clip()
+ g.drawImage(R.legs,65,279,205,36,65,279,205,36);g.restore()
+ g.save();g.translate(...pivot);g.rotate(roll);g.scale(1,axial);g.translate(-168,-305);g.drawImage(R.torso,0,0);g.restore()
+ // the head at the neck: the pack's nod and roll; a nod toward the camera dips and foreshortens it
+ const expr=expression!=='auto'&&expressions.includes(expression)?expression:P.expr
+ const neck=tor(R.neckX,178)
+ neck[1]-=(P.breath+P.shrug*.55)*.5-cv*max(0,P.nod)*20
+ g.save();g.translate(...neck);g.rotate(roll+P.nod*cu+P.roll*cv);g.scale(1,1-.2*abs(cv)*max(0,P.nod))
+ g.translate(-R.neckX,-178);g.drawImage(R.makeFace(expr),0,0);g.restore()
+ if(jb===0)arm(-near)
+ if(jb!==4)arm(near)
+ g.restore()
+ if(chip&&chip[2])chip[0]=336-chip[0]
+ return {seat:[168,474-SEAT.contact],chip:chip&&[chip[0],chip[1]],row:flip?8-jb:jb}
+}
+function seatAnimate(c,input,dir,mode,phase,raw=false,expression='auto',movement=null){
+ const o=clean(input),d=((dir%8)+8)%8,j=d>4?8-d:d,mirror=d>4
+ const width=raw?588:336,height=raw?588:504
+ if(c.width!==width)c.width=width
+ if(c.height!==height)c.height=height
+ c.wardrobeMuzzle=null;c.actionSocket=null;c.seatSocket=null;c.chipSocket=null
+ const g=c.getContext('2d')
+ if(g.canvas===c){if(g.reset)g.reset();else{g.resetTransform();g.clearRect(0,0,width,height)}}
+ const zoom=movement?.viewScale!=null?movement.viewScale:1
+ const T=(x,y)=>[width/2+(mirror?-1:1)*zoom*(x-168),474+zoom*(y-474)]
+ g.save();g.translate(width/2,474);g.scale((mirror?-1:1)*zoom,zoom);g.translate(-168,-474)
+ const out=seatPose(g,o,j,seatClips.indexOf(mode),clamp(mode==='seated_idle'?phase-Math.floor(phase):phase,0,1),expression)
+ g.restore()
+ // where the seat contact (the chair's gold marker) and the carried chips are, in this frame's own pixels
+ c.seatSocket=T(...out.seat)
+ if(out.chip)c.chipSocket=T(...out.chip)
+ return c
 }
 // All new player clips go through the same registration and rate checks.
 for(const pre of ['', 'pistol']){
@@ -18856,5 +19020,5 @@ function sheet(o,exp="auto"){
  for(let i=0;i<8;i++)g.drawImage(draw(temp,o,i,exp),0,i*252,168,252)
  return out
 }
-return {assertMotionRates,diveCue,renderFrame,motionPage,pageLayout,diveTrack,playbackFPS,playAt,sampleTime,timing,createPlayback,JUMP,jumpHeight,skeleton,bone,roles,uniform,drawKit,ready,draw,animate,expressions,pantry,portrait,motions,motionSheet,canRun:true,colors,clean,sheet,order,limits,catalog,equip,remove,restore,basics}
+return {seatTrack,seatClips,assertMotionRates,diveCue,renderFrame,motionPage,pageLayout,diveTrack,playbackFPS,playAt,sampleTime,timing,createPlayback,JUMP,jumpHeight,skeleton,bone,roles,uniform,drawKit,ready,draw,animate,expressions,pantry,portrait,motions,motionSheet,canRun:true,colors,clean,sheet,order,limits,catalog,equip,remove,restore,basics}
 })()

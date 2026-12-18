@@ -3,6 +3,7 @@
 // friends see your city) and Party (invites, members, chat, a shared meeting point, "meet up" routes, giving cash or a
 // thing in person). Party members and the meeting point are drawn over the map on a layer of their own, placed from the
 // map's centre and zoom. Every rule is the server's; this file only shows its answers.
+import { badgeFor, badgeForName, injectStaffStyles } from "./staff.js";   // staff badges from the server's list (104)
 import * as Api from "./api.js";
 import { injectGameStyles } from "./gamestyle.js";
 import { closeMenu, hostRoot, onPick, setActive, setBadge } from "./gamemenu.js";
@@ -66,6 +67,7 @@ function el<T extends HTMLElement = HTMLElement>(id: string): T {
 export function initSocial(h: SocialHooks): void {
   hooks = h;
   injectGameStyles();
+  injectStaffStyles();
   const box = document.createElement("div");
   box.id = "social";
   box.hidden = true;
@@ -162,7 +164,11 @@ async function call<T>(path: string, body: Record<string, unknown> = {}): Promis
   if (busy) return null;
   busy = true;
   try {
-    return await Api.post<T>(path, { key: hooks.key(), ...body });
+    const r = await Api.post<T>(path, { key: hooks.key(), ...body });
+    // a message the chat filter refused (server migration 109): the thread or the party comes back, with why
+    const blocked = (r as { blocked?: string } | null)?.blocked;
+    if (blocked) hooks.toast(blocked, true);
+    return r;
   } catch (err) {
     hooks.toast(err instanceof Error ? err.message : String(err), true);
     return null;
@@ -215,7 +221,7 @@ function friendsHtml(): string {
   const f = friends;
   if (!f) return `<p class="muted">Loading…</p>`;
   const row = (x: FriendsList["friends"][number]): string => `<li data-card="${x.id}"><i class="so-dot${x.online ? " on" : ""}"></i>
-      <div><b>${esc(x.name)}</b><small>level ${x.level} · ${x.online ? (x.area ? esc(x.area) : "online") : "seen " + ago(x.lastSeen)}${x.online && !x.area ? "" : ""}</small></div>
+      <div><b>${esc(x.name)}${badgeFor(x.id)}</b><small>level ${x.level} · ${x.online ? (x.area ? esc(x.area) : "online") : "seen " + ago(x.lastSeen)}${x.online && !x.area ? "" : ""}</small></div>
       ${x.unread ? `<b class="so-n">${x.unread}</b>` : ""}</li>`;
   return `<form class="so-add" id="so-add"><input id="so-name" placeholder="Add a friend by name" maxlength="20" autocomplete="off"><button type="submit" class="gold small">Add</button></form>
     ${f.incoming.length ? `<h4>Asking to be friends</h4><ul class="so-list">${f.incoming.map((r) => `<li><div><b>${esc(r.name)}</b><small>level ${r.level}</small></div>
@@ -234,7 +240,7 @@ function cardHtml(c: FriendProfile): string {
   const lead = party?.party?.leader === hooks.me() || !party?.party;
   return `<button type="button" class="ghost small so-back" data-back>‹ Back</button>
     <div class="so-card"><div class="so-avatar">${esc(c.name.slice(0, 2).toUpperCase())}</div>
-      <div><b>${esc(c.name)}</b><small><i class="so-dot${c.online ? " on" : ""}"></i>${c.online ? "online" : "seen " + ago(c.lastSeen)}${c.area ? " · " + esc(c.area) : ""}</small></div></div>
+      <div><b>${esc(c.name)}${badgeFor(c.id)}</b><small><i class="so-dot${c.online ? " on" : ""}"></i>${c.online ? "online" : "seen " + ago(c.lastSeen)}${c.area ? " · " + esc(c.area) : ""}</small></div></div>
     <dl class="so-kv"><dt>Level</dt><dd>${c.level}</dd><dt>Properties</dt><dd>${c.properties}</dd><dt>On the street</dt><dd>${esc(c.notoriety)}</dd>
       <dt>Friends in common</dt><dd>${c.mutual}</dd></dl>
     <div class="so-acts">
@@ -279,7 +285,7 @@ function partyHtml(): string {
   const dist = (m: (typeof p.members)[number]): string =>
     mine && mine.lon !== null && mine.lat !== null && m.lon !== null && m.lat !== null ? " · " + far(metres(mine as { lon: number; lat: number }, m as { lon: number; lat: number })) : "";
   return `<div class="so-cols"><section class="so-col">` + invites + bonus + crewHtml() + `<h4>Party (${p.members.length}/${p.max})</h4><ul class="so-list">${p.members.map((m) => `<li>
-      <i class="so-dot${m.online ? " on" : ""}"></i><div><b>${m.leader ? "★ " : ""}${esc(m.name)}${m.id === me ? " (you)" : ""}</b><small>level ${m.level}${m.id !== me ? dist(m) : ""}</small></div>
+      <i class="so-dot${m.online ? " on" : ""}"></i><div><b>${m.leader ? "★ " : ""}${esc(m.name)}${badgeFor(m.id)}${m.id === me ? " (you)" : ""}</b><small>level ${m.level}${m.id !== me ? dist(m) : ""}</small></div>
       ${m.id !== me ? `<span class="so-row-acts">${m.lon !== null ? `<button type="button" class="ghost small" data-meet="${m.id}">Meet</button>` : ""}
         <button type="button" class="ghost small" data-give="${m.id}">Give</button>
         ${lead ? `<button type="button" class="ghost small" data-lead="${m.id}">Lead</button><button type="button" class="ghost small bad" data-kick="${m.id}">Kick</button>` : ""}</span>` : ""}</li>`).join("")}
@@ -325,7 +331,7 @@ function crewHtml(): string {
 function partyChatHtml(): string {
   const p = party?.party;
   if (!p) return "";
-  return `<h4>Party chat</h4><div class="so-thread party">${p.chat.map((c) => c.name ? `<p class="so-msg${c.mine ? " mine" : ""}"><b>${esc(c.name)}</b> ${esc(c.body)}</p>` : `<p class="so-sys">${esc(c.body)}</p>`).join("") || '<p class="muted">Say hello to your party.</p>'}</div>
+  return `<h4>Party chat</h4><div class="so-thread party">${p.chat.map((c) => c.name ? `<p class="so-msg${c.mine ? " mine" : ""}"><b>${esc(c.name)}${badgeForName(c.name)}</b> ${esc(c.body)}</p>` : `<p class="so-sys">${esc(c.body)}</p>`).join("") || '<p class="muted">Say hello to your party.</p>'}</div>
     <form class="so-send" id="so-pchat"><input id="so-ptext" maxlength="300" placeholder="Party chat" autocomplete="off"><button type="submit" class="gold small">Send</button></form>`;
 }
 
@@ -341,7 +347,7 @@ function drawHud(): void {
   const me = hooks.me(), mine = p.members.find((m) => m.id === me), b = party?.bonus;
   const rows = p.members.filter((m) => m.id !== me).map((m) => {
     const d = mine && mine.lon !== null && mine.lat !== null && m.lon !== null && m.lat !== null ? far(metres(mine as { lon: number; lat: number }, m as { lon: number; lat: number })) : "";
-    return `<li data-hud-meet="${m.id}" title="Route to ${esc(m.name)}"><i class="so-dot${m.online ? " on" : ""}"></i><b>${m.leader ? "★ " : ""}${esc(m.name)}</b><small>${d}</small></li>`;
+    return `<li data-hud-meet="${m.id}" title="Route to ${esc(m.name)}"><i class="so-dot${m.online ? " on" : ""}"></i><b>${m.leader ? "★ " : ""}${esc(m.name)}${badgeFor(m.id)}</b><small>${d}</small></li>`;
   }).join("");
   hud.innerHTML = `<header><span>Party ${p.members.length}/${p.max}</span>${b && b.nearby ? `<em>+${pct(b.reward)} together</em>` : ""}</header>
     <ul>${rows || '<li class="muted">Invite friends to your party</li>'}</ul>`;

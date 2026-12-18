@@ -146,6 +146,7 @@ button.icon { padding: 8px; width: 40px; height: 40px; display: inline-flex; ali
 .badge.mine { border-color: var(--gold); color: var(--gold); background: var(--gold-soft); }
 .badge.taken { border-color: var(--blood); color: var(--red-text); }
 .badge.free { border-color: var(--ok); color: var(--green-text); }
+.badge.rent { border-color: #6c9be0; color: #9fc2f2; } .badge.none { border-color: var(--line); color: var(--muted); }
 .badge.guest { border-color: var(--line); color: var(--muted); background: var(--surface); padding: 6px 10px; }
 .cap { display: flex; gap: var(--s2); align-items: center; margin: var(--s2) 0 0; padding: var(--s3); border-radius: var(--r1);
   background: var(--gold-soft); color: var(--text); font-size: 14px; }
@@ -211,6 +212,9 @@ button.icon { padding: 8px; width: 40px; height: 40px; display: inline-flex; ali
 #legend .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
 #legend .sw.mine { background: #d4a843; } #legend .sw.buy { background: #2c5a44; border: 1px solid #4f9a74; }
 #legend .sw.free { background: #2a2e36; border: 1px solid #3c414b; } #legend .sw.rival { background: #8f2a24; }
+/* what is on the market (server migration 110): for rent only, a land plot (an empty lot, dashed edge), not available */
+#legend .sw.rent { background: #26406a; border: 1px solid #6c9be0; } #legend .sw.land { background: #4a4128; border: 1px dashed #e0c070; }
+#legend .sw.none { background: #1c1f24; border: 1px solid #2b2f36; }
 #placelegend .lg-sub { display: block; font-size: 13px; margin-bottom: 4px; }
 
 /* the hotbar: bottom middle, above the attribution line (and the iPhone's home bar) */
@@ -1022,7 +1026,9 @@ body:has(#inv .inv-body.two) { --iw: min(1760px, 92vw, calc(100vw - 32px - var(-
 }
 /* inside the game menu (the map): the window grows while the inventory is its section; less height to work with */
 #gm { --cellmax: clamp(56px, min(5.6vw, calc((100vh - 440px) / 5)), 100px); }
-html body #gm[data-section=inventory] .gm-win { width: min(1840px, calc(100vw - 32px)); top: 20px; bottom: 84px; }
+/* every section, not just the inventory: the window keeps one size as you switch (owner, 2026-12-18: "keep the size
+   inventory menu consistent. the size changes when i go to training, etc") */
+html body #gm .gm-win { width: min(1840px, calc(100vw - 32px)); top: 20px; bottom: 84px; }
 html body #gm .gm-content > #inv-ground { width: clamp(300px, calc(100vw - 1140px), 520px); }
 html body #gm .gm-content > #inv-ground.min { width: 124px; }
 /* a phone: as big as the screen allows (each grid fits its card), with tighter cards to give the cells the room */
@@ -1034,7 +1040,7 @@ html body #gm .gm-content > #inv-ground.min { width: 124px; }
   #inv .inv-sec.card h5 { margin: 0 -6px 6px; padding: 6px 8px; }
   #inv .doll-wrap { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   #inv .eqs .slot { width: auto; height: auto; }
-  html body #gm[data-section=inventory] .gm-win { width: 100%; top: 0; bottom: 0; }
+  html body #gm .gm-win { width: 100%; top: 0; bottom: 0; }
   html body #gm .gm-content > #inv-ground, html body #gm .gm-content > #inv-ground.min { width: auto; }
 }
 
@@ -1101,3 +1107,42 @@ body:has(canvas.cf-room) #vitals { -webkit-backdrop-filter: none !important; bac
 #zoombtns, #soundbtns button, #zoom-hint, .online-pill, #travelbar, #notoriety {
   -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
   background: linear-gradient(160deg, rgba(32, 40, 52, .9), rgba(20, 26, 35, .92)) !important; }
+/* The health, food, water and energy bars step aside while the inventory is open (owner, 2026-12-18: "hide the
+   health, hunger, thirst UI when inventory is open"), in every scene: the map, extraction, zombies, the casino. */
+body:has(#inv:not([hidden])) :is(#vitals, #xr-hp) { display: none !important; }   /* (and the raid's health bar) */
+
+/* ---- the property card (app.ts propertyHtml; owner, 2026-12-18: "can you improve the UI for when you click on
+   properties"): a compact top (drawing, name, chips, price, one main button, small buttons side by side) and three
+   tabs (Overview, Money, Building) */
+.prop-head .outline path.shape { fill: color-mix(in srgb, var(--cat, #d4a843) 52%, transparent); stroke: var(--cat, #d4a843); stroke-width: 1.6; }
+.prop-head .outline path.shade { fill: rgba(0, 0, 0, 0.38); stroke: none; }
+.prop-head .outline.land path.shape { fill: color-mix(in srgb, var(--cat, #e0c070) 22%, transparent); stroke-dasharray: 4 3; }
+.prop-head .outline text { font: 700 11px var(--sans); fill: var(--text); opacity: 0.85; }
+.prop-head .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.badge.lvl { border-color: var(--line); color: var(--muted); }
+.price b small { display: inline; font-size: 14px; color: var(--muted); font-family: var(--sans); margin-left: 2px; text-transform: none; letter-spacing: 0; }
+.actions.pc-main { margin-top: var(--s3); }
+.actions.pc-main button { width: 100%; }
+.actions.pc-small { margin-top: var(--s2); }
+.actions.pc-small button { flex: 1 1 auto; padding: 8px 12px; font-size: 13px; white-space: nowrap; }
+#panel-body .actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.pc-tabs { display: flex; gap: 4px; margin: var(--s4) 0 var(--s2); padding: 4px; border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.10); }
+.pc-tabs button { flex: 1; padding: 7px 6px; font-size: 13px; background: none; border: 0; color: var(--muted); border-radius: 10px; font-weight: 600; }
+.pc-tabs button.on { background: rgba(255, 255, 255, 0.10); color: var(--text); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); }
+.pc-pane > h3:first-child, .pc-pane > div > h3:first-child { margin-top: var(--s2); }
+.pc-empty { font-size: 14px; margin: var(--s2) 0; }
+/* the "Here for you" rows wrap on a phone instead of running into each other */
+.offer { flex-wrap: wrap; }
+.offer > div { flex: 1 1 140px; min-width: 0; }
+.offer > small { margin-left: auto; max-width: 100%; text-align: right; overflow-wrap: anywhere; }
+/* A cleaner top bar (owner, 2026-12-18: "get rid of the search bar its not needed really from the map", then "get rid
+   the other two except the level UI"): no map search, and of the three boxes only Level stays. Cash is still in the
+   game menu's header and the inventory; the map follows the character, so there is nothing to search for. */
+#hud #search { display: none !important; }
+#stats > .stat:is(#chip-cash, :has(#stat-income)) { display: none !important; }
+#stats > .stat:has(#stat-level) { flex: 0 0 auto !important; min-width: 0; }   /* (alone now: its own width, not the whole row) */
+
+/* no ☰ (owner, 2026-12-18: "Remove ☰ completely"): the game menu opens with its keys (I) and, on a phone, the tab bar;
+   its sidebar reaches every section, Settings (account, sign out) included */
+#hud #btn-menu { display: none !important; }

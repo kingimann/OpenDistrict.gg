@@ -1,7 +1,8 @@
 import {paintLift} from "./casinoLift.js";
-import { paintChair } from "./casinoChairs.js";
-import { SitFigure, SIT_SECONDS, feetAt } from "./casinoSit.js";
-import { spritesOf as castSprites, castPortrait } from "./casinoCast.js";
+import { paintChair, paintStool } from "./casinoChairs.js";
+import { SIT_DOWN_SECONDS, STAND_UP_SECONDS, IDLE_SECONDS, sitClip, drawSeated, standFeet, facingChair } from "./casinoSit.js";
+import { SitFigure, SIT_SECONDS } from "./casinoLounge.js";
+import { spritesOf as castSprites } from "./casinoCast.js";
 import { drawClip } from "./kian.js";
 import { paintWing } from "./casinoWing.js";
 import { paintTable } from "./casinoFurniture.js";
@@ -29,7 +30,7 @@ interface Guest extends Walker { tx: number; ty: number; rest: boolean; remote: 
 // Taking a stool at a table on the floor (casinoSit.ts): the last steps to the spot just past the stool, a turn to face
 // the table, then lowering onto it (k 0 to 1); getting up is k back to 0, then the steps back to where they came from.
 // (hold: the turn waits there, facing the table, until the server has said which seat is yours, at the latest by then)
-interface Perch { key: string; idx: number; stool: Pt; spot: Pt; k: number; phase: "walk" | "turn" | "sit" | "up" | "away"; since: number; back?: Pt | undefined; route?: Pt[]; hold?: number | undefined; fig: SitFigure; cv: HTMLCanvasElement }
+interface Perch { key: string; idx: number; stool: Pt; spot: Pt; k: number; phase: "walk" | "turn" | "sit" | "up" | "away"; since: number; back?: Pt | undefined; route?: Pt[]; hold?: number | undefined }
 export interface FloorHooks {
   playerReady?:Promise<void>;
   table(t: TableDef, watch?:boolean): void;                   // sit down at a table: its game opens (the floor hides itself first)
@@ -753,7 +754,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
       if (clock - r.seen > (hooks.room?.members.has(id) ? 20 : 12)) { guests.delete(id); continue; }
       const P = r.perch;
       if (P && (P.phase === "turn" || P.phase === "sit" || P.phase === "up")) {   // (on the stool: only the sitting moves)
-        [r.x, r.y] = P.spot; r.moving = false; r.dir = 3; stepPerch(P, dt);
+        [r.x, r.y] = P.spot; r.moving = false; r.dir = P.phase === "turn" ? facingChair(SEAT_ROW) : SEAT_ROW; stepPerch(P, dt);
         const gone = (P.phase as Perch["phase"]) === "away";   // (stepPerch moves it on)
         // (then they walk back round their stool and on to where they really are by now, legs moving)
         if (gone) { r.perch = null; r.catchUp = true; const at = r.track.at(t); r.via = approach(P, at.x, at.y).reverse(); }
@@ -787,24 +788,23 @@ export function mountFloor(hooks: FloorHooks): Floor {
     }
   }
   // ---- sitting down at a table and getting up (casinoSit.ts), for you and the others ----
-  const SEAT_FACE = .53, SEAT_SIZE = 92, SEAT_ROW = 3;
-  const SEAT_Q0 = 120 / (SEAT_SIZE / 175 * 228);   // (the figure starts as tall as it walks on the floor, 120)
-  // where the feet stand as the sitting starts, on the ground: just past the stool, so it hides the legs as they bend
+  const SEAT_FACE = .53, SEAT_SIZE = 92, SEAT_ROW = 3, SEAT_H = 120;   // (seated figures as tall as they walk, 120)
+  // where the feet stand as the sitting starts (and after the rise), on the ground: the casino motion pack's standing
+  // place, just in front of the stool toward the table, facing the stool (casinoSit.ts standFeet)
   function spotOf(stool: Pt): Pt {
-    const [cx, cy] = project(stool[0], stool[1], 36), [fx, fy] = feetAt(SEAT_FACE, SEAT_SIZE, 0, false);
+    const [cx, cy] = project(stool[0], stool[1], 36), [fx, fy] = standFeet(SEAT_ROW, SEAT_H);
     const a = (cx + fx) / U, b = (cy + fy) / V;
     return [(a + b) / 2, (b - a) / 2];
   }
   function perchAt(key: string, idx: number, k: number, phase: Perch["phase"]): Perch | null {
     const stool = TABLES.find((t) => t.key === key)?.seats[idx];
     if (!stool) return null;
-    const cv = document.createElement("canvas");
-    return { key, idx, stool, spot: spotOf(stool), k, phase, since: clock, fig: new SitFigure(), cv };
+    return { key, idx, stool, spot: spotOf(stool), k, phase, since: clock };
   }
   function stepPerch(P: Perch, dt: number): void {
     if (P.phase === "turn" && clock - P.since > .14 && !(P.hold && clock < P.hold)) P.phase = "sit";
-    else if (P.phase === "sit") P.k = reduce ? 1 : Math.min(1, P.k + dt / SIT_SECONDS);
-    else if (P.phase === "up") { P.k = reduce ? 0 : Math.max(0, P.k - dt / SIT_SECONDS); if (P.k <= 0) { P.phase = "away"; P.since = clock; } }
+    else if (P.phase === "sit") P.k = reduce ? 1 : Math.min(1, P.k + dt / SIT_DOWN_SECONDS);
+    else if (P.phase === "up") { P.k = reduce ? 0 : Math.max(0, P.k - dt / STAND_UP_SECONDS); if (P.k <= 0) { P.phase = "away"; P.since = clock; } }
   }
   // (the 3D figures and their crouch load ahead, so the sitting is there the first time: casinoCast.ts)
   const warm = (id: string | null): void => { const look = hooks.lookOf?.(id); if (look) castSprites({ id, ...look }); };
@@ -879,7 +879,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
         [hero.x, hero.y] = to;
         if (P.route?.length) { P.route.shift(); return; }
         hero.moving = false;
-        if (P.phase === "walk") { P.phase = "turn"; P.since = clock; hero.dir = SEAT_ROW; } else heroPerch = null;
+        if (P.phase === "walk") { P.phase = "turn"; P.since = clock; hero.dir = facingChair(SEAT_ROW); } else heroPerch = null;
       } else {
         // (the walk's own cycle, as you walk anywhere: the legs move, no sliding there; owner, "he slides")
         hero.x += dx / d * step; hero.y += dy / d * step; hero.moving = true; hero.dir = face(dx, dy, hero.dir); hero.phase += step / 72; heroCycle += step / 72;
@@ -887,10 +887,11 @@ export function mountFloor(hooks: FloorHooks): Floor {
       }
       return;
     }
-    [hero.x, hero.y] = P.spot; hero.moving = false; hero.dir = SEAT_ROW;
+    [hero.x, hero.y] = P.spot; hero.moving = false; hero.dir = P.phase === "turn" ? facingChair(SEAT_ROW) : SEAT_ROW;
     stepPerch(P, dt);
     if ((P.phase as Perch["phase"]) === "away" && !P.back) heroPerch = null;
-    if (pendingSit && P.phase === "sit" && P.k >= .45) { const q = pendingSit; pendingSit = null; hooks.table(q.tbl, q.watch); }
+    // (the table opens once the sit has played out on the floor: never cut away in the middle of it)
+    if (pendingSit && P.phase === "sit" && P.k >= 1) { const q = pendingSit; pendingSit = null; hooks.table(q.tbl, q.watch); }
   }
   const room = hooks.room;
   let netT = 0, lastSent = "", atTable = "", mySeat: number | null = null, lastPhase = "", lastAnnounce = 0;
@@ -1331,6 +1332,8 @@ export function mountFloor(hooks: FloorHooks): Floor {
   });
 
   // ---- painting ----
+  const standIns=new Map<string,object>();   // (a roster stand-in's kept pose, npclooks.ts)
+  const standInActor=(name:string):object=>{let o=standIns.get(name);if(!o){o={};standIns.set(name,o);}return o;};
   function oval(x: number, y: number, rx: number, ry: number, fill: string | null, edge?: string, lw = 1): void { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, TAU); if (fill) { g.fillStyle = fill; g.fill(); } if (edge) { g.strokeStyle = edge; g.lineWidth = lw; g.stroke(); } }
   function diamond(x: number, y: number, r: number, c: string): void { g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + 0.72 * r, y); g.lineTo(x, y + r); g.lineTo(x - 0.72 * r, y); g.closePath(); g.fillStyle = c; g.fill(); }
   // soft glows and shadows: each colour's radial gradient painted once into a small picture, then stretched where it
@@ -1547,13 +1550,17 @@ export function mountFloor(hooks: FloorHooks): Floor {
         if(fade<=0)return;
         g.save();g.translate(a,b);
         if(P&&!onStool(P)){g.globalAlpha*=fade;paintChair(g,I,SEAT_FACE,SEAT_SIZE,null,false,1,clock,0);g.restore();return;}
-        const look=P?hooks.lookOf?.(id??null):null,sp=look?castSprites({id:id??null,...look}):null;
-        let im:HTMLCanvasElement|undefined,move=null;
-        if(P&&sp){
-          im=castPortrait(P.cv,sp,SEAT_ROW,clock);
-          if(P.k<1)move=P.fig.move(sp,SEAT_FACE,SEAT_ROW,P.k,P.phase!=="up",false,clock,SEAT_Q0);
-        }else im=id?portrait(id,3):id===null?portrait(null,3):npcPortrait("guest:"+name,3);
-        paintChair(g,I,SEAT_FACE,SEAT_SIZE,name,false,1,clock,0,im,move);
+        // the seated figure on the live rig, in their own clothes, between the stool's cushion and its back: sitting
+        // down, seated (breathing), getting up (the casino motion pack, casinoSit.ts); a roster stand-in as one of the
+        // house's people; just the stool while their look loads
+        const lk=P||id!==undefined?hooks.lookOf?.(id??null):null;
+        const sp=P||id!==undefined?(lk?castSprites({id:id??null,...lk}):null):castSprites({npc:"guest:"+name});
+        const look=sp?.rig??null;
+        const c=P?sitClip(P.k,P.phase):{key:"seated_idle",phase:0};
+        if(c.key==="seated_idle")c.phase=(clock/IDLE_SECONDS+(x*.013))%1;
+        paintStool(g,SEAT_FACE,SEAT_SIZE,"base");
+        if(look)drawSeated(g,look,SEAT_ROW,c.key,c.phase,0,0,SEAT_H,P??standInActor(name));
+        paintStool(g,SEAT_FACE,SEAT_SIZE,"rail");
         g.restore();
       }});
     };

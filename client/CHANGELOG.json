@@ -1,6 +1,6 @@
 [
   {
-    "version": "1.16",
+    "version": "1.29",
     "date": "2026-12-18",
     "title": "Smoother frame rate",
     "notes": [
@@ -10,6 +10,155 @@
       "The city map does less work while your character stands or walks and the map stays still.",
       "The small panels over the city map, the street walk and raids (cash, vitals, hotbar, buttons) now use solid frosted glass instead of a live blur, which was slow to redraw every frame. Menus you open still blur the game behind them.",
       "The game art is the same, just as sharp, and animations are as smooth as before."
+    ]
+  },
+  {
+    "version": "1.28",
+    "date": "2026-12-18",
+    "title": "No more ☰ button",
+    "notes": [
+      "The ☰ button at the top right is gone. Open the game menu with I (or the tab bar on a phone). Settings, your account and Sign out are in its sidebar."
+    ]
+  },
+  {
+    "version": "1.27",
+    "date": "2026-12-18",
+    "title": "A better chat, and a safer one",
+    "notes": [
+      "Chat has its own panel now, on the map, in zombie runs and raids, and at the casino tables. Press Enter to chat and Esc to close it (at the casino, tap the chat button). While you type, your keys only go into the chat, never to your character.",
+      "Tabs for every kind of chat, each with a count of new messages: Local (players near you on the map), Party, Global (everyone online), your friends' messages, and the match or table you are in. Messages show the time and staff badges, and you can add emoji.",
+      "Tap a name to message that player, or to report the message. A report sends the staff the message and what was said before it.",
+      "The game now checks every message before anyone sees it. Slurs and hate, scams (like \"free money\" or anyone asking for your password), links to other sites and spam are not sent, and you are told why.",
+      "For your safety, phone numbers, email addresses and home addresses can't be shared in chat.",
+      "Swear words are shown as **** unless you turn on Show swear words in the chat settings (the gear button).",
+      "Sending blocked messages again and again gets you a short automatic mute, a little longer each time. If you are muted, the chat tells you for how many minutes.",
+      "Moderators can now remove a message for everyone at once, and mute players straight from the chat."
+    ]
+  },
+  {
+    "version": "1.26",
+    "date": "2026-12-18",
+    "title": "Homes for rent, land for sale, and a clearer property card",
+    "notes": [
+      "Some buildings in Port Calder are now for rent only: you can rent a flat there but not buy it. Others are not available at all. Plots of empty land are up for sale too.",
+      "On the map, buildings for rent are blue, buildings that are not available are darker, and land for sale shows as an empty lot with a dashed edge. The map key lists all three.",
+      "Land is priced by its size. Once you own a plot you can open a salvage yard, a chop shop or a still on it from your Empire.",
+      "Tapping a property now opens a shorter card: its status, its price or rent, and one main button that says what you can do, such as Buy, Rent, or the level you need first. Earnings and building details sit in Overview, Money and Building tabs, and the card remembers the tab you used last."
+    ]
+  },
+  {
+    "version": "1.25",
+    "date": "2026-12-18",
+    "title": "One menu",
+    "notes": [
+      "The ☰ button now opens the game menu. The old drop-down is gone.",
+      "My properties, Map key, Profile, Transactions, Leaderboard, What's new, Full screen and Sign out are now in the game menu, under Settings."
+    ]
+  },
+  {
+    "version": "1.24",
+    "date": "2026-12-18",
+    "title": "Sitting at the casino tables, for real",
+    "notes": [
+      "Taking a seat at blackjack or roulette now plays a proper sit-down: you turn, lower yourself onto the stool and settle, in whatever outfit you wear.",
+      "The table view opens once you have sat down, not halfway through, and shows you seated and breathing in a new velvet chair.",
+      "At the table your character reacts: placing a bet, tapping the felt for a hit, waving off a stand, a small cheer on a win and a slump on a loss.",
+      "Getting up plays the rise before you step away, and other players see you sit, react and get up too."
+    ]
+  },
+  {
+    "version": "1.23",
+    "date": "2026-12-18",
+    "title": "The game menu keeps one size",
+    "notes": [
+      "The game menu stays the same size when you switch between Inventory, Training and every other section."
+    ]
+  },
+  {
+    "version": "1.22",
+    "date": "2026-12-18",
+    "title": "Straight into Port Calder",
+    "notes": [
+      "New players start in Port Calder right away; there's no city to pick any more.",
+      "The sign-in screen no longer has \"Just look around\", and it now describes the game's own city."
+    ]
+  },
+  {
+    "version": "1.21",
+    "date": "2026-12-18",
+    "title": "A cleaner top bar",
+    "notes": [
+      "The map search and the Cash and Per hour boxes are gone from the top bar; only your level stays. Your cash is still shown in the game menu and the inventory."
+    ]
+  },
+  {
+    "version": "1.20",
+    "date": "2026-12-18",
+    "title": "Raid zones fit their city block",
+    "notes": [
+      "Each raid zone in Port Calder now covers its city block exactly, edge to edge with the streets around it. You're in the raid when you're on that block."
+    ]
+  },
+  {
+    "version": "1.19",
+    "date": "2026-12-18",
+    "title": "Square raid zones and a map that follows you",
+    "notes": [
+      "Raid zones are now squares, and in Port Calder only the hand-placed zones show, so there are fewer of them.",
+      "The map follows your character. Zoom with the mouse wheel (or pinch on a phone). Drag the map to look around, and press Locate to jump back.",
+      "The other buttons down the right of the map are gone. Inventory, training, your phone and the rest are in the game menu, the hotbar and on their keys."
+    ]
+  },
+  {
+    "version": "1.18",
+    "date": "2026-12-18",
+    "title": "The frame-rate setting now works on the live site",
+    "notes": [
+      "The steady frame rate for fast monitors (72 fps on 144 Hz) and the Settings choice now actually apply. A publishing mistake had kept them from loading."
+    ]
+  },
+  {
+    "version": "1.17",
+    "date": "2026-12-18",
+    "title": "Port Calder: a whole made-up city, ready at once",
+    "notes": [
+      "The game can now be played in Port Calder, a made-up city with a downtown, docks, an old town, a river with bridges, a big park and suburbs. Every street, address and building in it is fictional.",
+      "The whole city is there from the start: no more waiting for \"Loading this area\" when you walk somewhere new.",
+      "Every building in the city can be bought, with its own made-up street address and the same prices as before.",
+      "When the game moves to Port Calder, everything you own comes with you: each of your buildings moves to a lot of the same kind and size, keeping its upgrades, condition and value. Your home, your bank and your neighbourhood influence move too. Your cash, bank money and items do not change.",
+      "District names show on the map when you zoom out, and search finds the city's streets and districts.",
+      "The game's owner can now change the city: add roads, houses and other buildings, parks, water, squares, car parks, shops and other places, raid zones and districts. Changes show on everyone's map within moments, and a building a player owns is never removed."
+    ]
+  },
+  {
+    "version": "1.16",
+    "date": "2026-12-18",
+    "title": "A clearer inventory",
+    "notes": [
+      "The health, food, water and energy bars now step aside while your inventory is open, so nothing covers it. In raids the health bar does too. They come back when you close it."
+    ]
+  },
+  {
+    "version": "1.15",
+    "date": "2026-12-18",
+    "title": "Moderators and admins",
+    "notes": [
+      "OpenDistrict now has a staff team: the owner, admins and mods. You will see a small Owner, Admin or Mod badge next to their names on the map, in chat and in your friends and party lists.",
+      "Badges come from the game itself, so nobody can fake one.",
+      "If someone is spamming, cheating or being abusive, tap their name and pick Report. A mod looks at every report.",
+      "Mods can warn, mute and kick players, and ban for up to 7 days. Admins can ban for longer. Every action needs a reason, and every action is written down.",
+      "If you are muted you can't chat for a while, and the game tells you for how long. If you are banned, the game shows you why and when the ban ends.",
+      "Staff can never give anyone money or items."
+    ]
+  },
+  {
+    "version": "1.14",
+    "date": "2026-12-18",
+    "title": "Smoother on fast monitors: a frame-rate setting",
+    "notes": [
+      "On 120 and 144 Hz monitors the game used to try to draw every refresh and could stutter. It now picks a steady rate by itself: 72 fps on a 144 Hz screen, with every frame evenly spaced.",
+      "New in the game menu: Settings, where you can choose the frame rate: Auto, 60, 30 or Uncapped.",
+      "The choice is kept on your device and applies everywhere: the map, extraction, zombies, the casino and fights."
     ]
   },
   {

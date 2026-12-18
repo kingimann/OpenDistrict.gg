@@ -72,7 +72,7 @@ let b = null;
   await C.p.waitForSelector('#auth-error .ac-wait', { timeout: 15000 });
   console.log('appealed:', (await C.p.textContent('#auth-error .ac-wait')).trim());
   // the admin's page
-  PSQL(`UPDATE players SET is_admin = true WHERE id = ${A.id}`);
+  PSQL(`INSERT INTO staff_members (player_id, role) VALUES (${A.id}, 'admin')`);   // (an admin: staff roles, 104)
   await A.p.reload(); await A.p.waitForSelector('#stats:not([hidden])');
   await menu(A.p, 'guard'); await A.p.waitForSelector('#guard:not([hidden]) .ac-admin', { timeout: 10000 });
   console.log('admin page:', (await A.p.$$eval('#guard .ac-sec h3', (l) => l.map((x) => x.textContent + ' ' + x.nextElementSibling.querySelectorAll('li').length))).join(', '));

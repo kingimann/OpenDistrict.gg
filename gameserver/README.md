@@ -27,6 +27,22 @@ farm run on it (mode `waves` and mode `raid`).
   Migration `server/migrations/103_raid_authority.sql`; with `raid.server_authoritative = 1` a yard or farm raid can
   only be looted, ended as out or as a death, or have its bodies searched through the game server.
 
+* **Staff kicks and bans** (`server/migrations/104_staff_roles.sql`). Every `GAMESERVER_DROP_POLL_MS` (default 5000)
+  the lobby asks the API (`POST /api/ac/staff/gs_drops` with `GAMESERVER_SECRET`) which players in its matches a
+  moderator kicked or banned, drops them with the reason (`{t:"err", code:"kick"|"ban"}`) and refuses them at the door
+  until the kick ends. A joining player is checked once too. If the API cannot answer, nobody is dropped.
+
+* **Live chat** (`src/chat.ts`, `server/migrations/109_chat.sql`; WebSocket `/chat`, counts at `/chat/stats`). Who a
+  socket is comes from the session token (`POST /api/ac/chat/gs_hello` with `GAMESERVER_SECRET`), never from the page.
+  Each line is held to the limits here (a token bucket per channel kind; global is one line per
+  `chat.global_gap_seconds`; repeated flooding is a spam strike) and then judged by the database
+  (`gs_send`: the filter, mutes, strikes and automatic mutes, and the write kept for history and reports); only an
+  accepted line is fanned out, to the channel's members: global, local (by the database's positions, `gs_where`,
+  every 10 s; by room without one), a match on this server (read from the lobby), a casino table (`gs_member`), the
+  player's party and direct messages (sent through `/api/ac/chat/send` with the player's token). A moderator's delete
+  (`chat.delete`) goes through `/api/ac/staff/act` with their token and is taken off every page at once; deletes made
+  in the Staff panel are read from the staff log every 3 s (`gs_deleted`). Every limit is a `chat.*` setting.
+
 ## Run it locally
 
 ```sh

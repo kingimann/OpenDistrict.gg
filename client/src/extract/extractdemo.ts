@@ -19,6 +19,7 @@ import { Room, roomsAvailable, guestId } from "../room.js";
 import { chosenInAddress, showLobby } from "./zombielobby.js";
 import { matchmakerUrl } from "./matchmaking.js";
 import { ServerNet, gameServerUrl } from "./servernet.js";
+import { chatServerUrl, mountChat } from "../chat.js";
 
 async function main(): Promise<void> {
   const step = (t: string, pct: number): void => {
@@ -77,6 +78,9 @@ async function main(): Promise<void> {
   const lobby = (): void => { gs?.close(); location.href = new URL("extraction.html", document.baseURI).href; };
   const x = openExtraction(document.body, { look, name, onClose: () => { gs?.close(); back(); }, ...(duel || place || district ? {} : { onLobby: lobby }), server, room: mp.room, roomSeed: mp.seed, party: mp.party, map, gameserver: gs, ...(place ? { place } : {}), ...(district ? { district } : {}), ...(duel ? { mode: "duel" as const } : {}) });
   await x.ready;
+  // chat (client/src/chat.ts): the match's own channel when the game server runs it (only its players hear it), and
+  // Party, Global and DMs; Enter opens it, and no key typed in it reaches the game
+  if (gsUrl && Api.signedIn()) mountChat({ place: "match", primary: gs?.welcome ? { ch: `match:${gs.welcome.match}`, label: "Match" } : null, server: chatServerUrl({ gameserver: gsUrl }), enterKey: true });
   // counted in the zone on the city map (raidzones.ts: "N inside"), whether solo or with a party
   if (district && roomsAvailable()) new Room(`zc-${district.id}`, { id: myId ? `p${myId}` : guestId(), name });
   step("Go!", 100);

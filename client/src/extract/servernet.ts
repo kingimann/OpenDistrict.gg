@@ -72,7 +72,10 @@ export class ServerNet {
         this.seq = 0; this.unacked = []; this.sentUpTo = 0;   // (each connection numbers its inputs from 1: the server starts counting again)
         this.lastSnap = 0; this.setState("live");
         for (const f of this.welcomeWatch) f(w);
-      } else if (m.t === "err") { this.closed = true; fail(String(m.msg)); this.setState("closed"); }
+      } else if (m.t === "err") {
+        this.closed = true; fail(String(m.msg)); this.setState("closed");
+        if (m.code === "kick" || m.code === "ban") removedByStaff(String(m.msg));
+      }
     };
     ws.onclose = () => {
       if (this.ws !== ws) return;
@@ -145,4 +148,19 @@ export class ServerNet {
   pending(): number { return this.unacked.length; }
   // (for net.ts's netBadge, which reads a Room's state, rtt and onState)
   get alone(): boolean { return false; }
+}
+
+// Kicked or banned by staff mid-match (server migration 104; the game server drops the player and says why): the match
+// is over for this page, so it says so over the scene and offers the way back to the city.
+function removedByStaff(msg: string): void {
+  if (typeof document === "undefined" || document.getElementById("gs-removed")) return;
+  const el = document.createElement("div");
+  el.id = "gs-removed";
+  el.setAttribute("role", "alertdialog");
+  el.style.cssText = "position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:20px;background:rgba(6,7,9,.86);backdrop-filter:blur(4px);font-family:system-ui,sans-serif";
+  const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  el.innerHTML = `<div style="max-width:420px;padding:24px;border-radius:16px;text-align:center;color:#e9e2d0;background:linear-gradient(180deg,rgba(30,24,24,.97),rgba(18,16,18,.97));border:1px solid #5a2a24;box-shadow:0 30px 80px rgba(0,0,0,.7)">
+    <h2 style="margin:0 0 10px;font-weight:500;color:#f1b4a9">You were removed from this match</h2><p style="margin:0 0 16px">${esc(msg)}</p>
+    <a href="index.html" style="display:inline-block;padding:9px 18px;border-radius:10px;background:#d4a843;color:#1b1408;font-weight:700;text-decoration:none">Back to the city</a></div>`;
+  document.body.appendChild(el);
 }

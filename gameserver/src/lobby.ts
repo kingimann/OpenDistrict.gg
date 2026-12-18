@@ -10,7 +10,7 @@
 // raiders of the same party cannot hurt each other (match.ts friends).
 import { Match, Player, type Sock } from "./match.ts";
 import { PROTOCOL, TICK_HZ, RECONNECT_GRACE_S } from "../../client/src/sim/protocol.ts";
-import type { Api } from "./api.ts";
+import type { Api, Drop } from "./api.ts";
 import type { MapId } from "../../client/src/sim/world.ts";
 
 export interface WsLike { readyState: number; send(d: string): void; close(code?: number, reason?: string): void;
@@ -24,9 +24,19 @@ export class Lobby {
   private readonly where = new Map<string, Match>();   // player id -> their match
   private seq = 0;
   private timer = 0;
-  constructor(readonly opt: { api: Api | null; dev: boolean; log?: (m: string) => void; now?: () => number }) {}
+  // Staff kicks and bans (server/migrations/104_staff_roles.sql). The database says who must go; this server asks it
+  // every dropPollMs for the players in its matches (one call, the game server's secret), drops them with a message
+  // ({t:"err", code:"kick"|"ban"}), and keeps them out until the kick ends. A player asking to join is checked once at
+  // the door too, so a kick from before they came in counts. If the API cannot be reached nobody is dropped or kept
+  // out on its account: a broken link never stops a match.
+  private readonly kept = new Map<string, { until: number; msg: string; kind: string }>();
+  private dropTimer = 0;
+  private polling = false;
+  constructor(readonly opt: { api: Api | null; dev: boolean; log?: (m: string) => void; now?: () => number; dropPollMs?: number }) {}
   private log(m: string): void { this.opt.log?.(m); }
+  private clock(): number { return this.opt.now ? this.opt.now() * 1000 : Date.now(); }
   start(): void {
+    if (this.opt.api && (this.opt.dropPollMs ?? 5000) > 0) this.dropTimer = setInterval(() => void this.pollDrops(), this.opt.dropPollMs ?? 5000) as unknown as number;
     let last = performance.now(), acc = 0;
     const step = 1000 / TICK_HZ;
     this.timer = setInterval(() => {
@@ -35,7 +45,43 @@ export class Lobby {
       while (acc >= step) { acc -= step; this.step(); }
     }, 5) as unknown as number;
   }
-  stop(): void { clearInterval(this.timer); }
+  stop(): void { clearInterval(this.timer); clearInterval(this.dropTimer); }
+
+  /** Asks the database which players in a match must leave (kicked or banned) and drops them. */
+  async pollDrops(): Promise<number> {
+    if (!this.opt.api || this.polling) return 0;
+    const ids = [...this.where.entries()].filter(([id, m]) => { const p = m.players.get(id); return !m.ended && !!p && !p.over && (p.connected || p.goneAt > 0); }).map(([id]) => id);
+    if (!ids.length) return 0;
+    this.polling = true;
+    try {
+      const drops = await this.opt.api.drops(ids);
+      for (const d of drops) this.drop(d);
+      return drops.length;
+    } catch (e) { this.log(`staff drops: ${(e as Error).message}`); return 0; }
+    finally { this.polling = false; }
+  }
+  /** One player out: told why, their socket closed, out of their match for good, kept out until the kick ends. */
+  drop(d: Drop): void {
+    const until = d.until ? Date.parse(d.until) : NaN;
+    this.kept.set(d.id, { until: Number.isFinite(until) ? Math.min(until, this.clock() + 7 * 86400e3) : this.clock() + 10 * 60e3, msg: d.msg, kind: d.kind });
+    const m = this.where.get(d.id), p = m?.players.get(d.id);
+    if (m && p) {
+      const s = p.sock;
+      s?.send(JSON.stringify({ t: "err", code: d.kind, msg: d.msg }));
+      m.leave(p, true);
+      m.broadcast("msg", { text: `${p.name} was removed by a moderator` }, p.id);
+      if (s) setTimeout(() => s.close(4003, d.kind), 50);
+      this.log(`${d.id} dropped from match ${m.id} (${d.kind})`);
+    }
+    this.where.delete(d.id);
+  }
+  /** Why this player may not join now, or "". */
+  private keptOut(id: string): string {
+    const k = this.kept.get(id);
+    if (!k) return "";
+    if (k.until <= this.clock()) { this.kept.delete(id); return ""; }
+    return k.msg;
+  }
   step(): void {
     const now = performance.now() / 1000;
     for (const m of this.matches.values()) {
@@ -87,6 +133,12 @@ export class Lobby {
       id = `p${me.id}`; name = me.username;
       if (h.party || mode === "raid") { try { party = (await this.opt.api!.call<{ party: { id: number } | null }>("GET", "/api/party/status", undefined, token)).party?.id ?? 0; } catch { party = 0; } }
     }
+    // kicked or banned by staff: refused at the door (what this server already knows, else one question to the API)
+    let out = this.keptOut(id);
+    if (!out && !this.opt.dev && this.opt.api) {
+      try { const d = (await this.opt.api.drops([id])).find((x) => x.id === id); if (d) { this.drop(d); out = d.msg; } } catch { /* the API is down: let them play */ }
+    }
+    if (out) throw new Error(out);
     const together = h.party ? party : 0;   // (the match of your party only when asked; a raid knows your party anyway)
     const raid = Number.isSafeInteger(h.raid) && h.raid! > 0 ? h.raid! : 0;
     // back within the grace: the same match, the same player
