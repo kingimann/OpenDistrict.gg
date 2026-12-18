@@ -78,12 +78,8 @@ export function drawLowPose(
   // Crouch-walking, settled and with nothing else to do: one whole-body sheet for each way round the facing
   // (forward, back, the body's left and right; the pistol's own set when it is out). A shot, a reload or a jab
   // keeps the split layers below, which can aim the arms over the crouched legs.
-  if (m.full && d >= .99 && m.moving && !m.action && !(m.jab >= 0 && m.jab < .5)) {
-    const side = sideOf(m.gait.travel - m.facing);
-    const key = (m.armed ? "pistol" : "") + "crouchwalk" + side;
-    if (paint(g,s,key,m.facing,m.gait.cycles,x,top,h,true)) { extra = key; return true; }
-  }
-  if (m.full && d > 0) for (const n of ["","back","left","right"]) needSheet(s, (m.armed ? "pistol" : "") + "crouchwalk" + n);
+  // (the stock pack's crouch-walk sheets are gone: their figure was a different model from the game's own, owner:
+  // "the guy changes for a second"; the game's own crouch layers draw every crouch-walk)
   const split = m.armed || (m.jab >= 0 && m.jab < .5) || (m.moving && m.gait.row !== m.facing);
   if (split && splitCrouch(g,s,m,x,top,h,d,cycle)) return true;
   if (d < .99) {
@@ -106,11 +102,7 @@ export function drawProne(
   const carry = m.held && ["axe","bat","pipe","knuckles"].includes(m.held) ? m.held : "";
   // Getting up to standing: the pack's own get-up (off the front, through a knee, to the feet), the pistol's when it
   // is out. Getting up to a crouch keeps the knee-drop played backward. Loaded while lying down, ready to stand.
-  if (m.full) {
-    const up = m.armed ? "pistolgetup" : "getup";
-    if (mode === "getup" && entryCrouch < .5 && paint(g,s,up,m.facing,clamp(phase),x,top,h)) { extra = up; return true; }
-    if (mode === "prone" || mode === "crawl") needSheet(s, up);
-  }
+  // (no stock-pack get-up: a different model; the knee-drop played backward stands you up in the game's own figure)
   if (m.armed) {
     const ready = "pistolprone";
     const reached = moving || mode === "prone";
