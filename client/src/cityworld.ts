@@ -58,3 +58,21 @@ export function cityRaidZones(): RaidZone[] {
 export function showHit(lon: number, lat: number): boolean {
   return !isCity() || inPlay(lon, lat);
 }
+
+// Whether the signed-in player may edit the city (asked again after signing in: the first answer came before).
+export async function editorFlag(): Promise<boolean> {
+  try {
+    return !!(await Api.get<CityWorld>("/api/places/city/world")).editor;
+  } catch {
+    return false;
+  }
+}
+
+// The roles system's answer for the signed-in player (GET /api/ac/staff/status: role and perms); [] when not staff.
+export async function staffPerms(): Promise<string[]> {
+  try {
+    return (await Api.get<{ perms?: string[] }>("/api/ac/staff/status")).perms ?? [];
+  } catch {
+    return [];
+  }
+}

@@ -78,3 +78,34 @@ It refuses to load over a city that players already have things in.
   lots, the switch, start in the city, undo, live again.
 * `tests/browser/city.js`: a guest starts in the city on desktop and an iPhone; no map piece wanted, no loader call, no
   hint, streets drawn at once; search; screenshots.
+
+## The owner's editor (migration 107, `client/src/cityeditor.ts`)
+
+* **Who:** `staff_can(player, 'map.edit')`, the roles system's check (migration 104: the owner and admins; mods do not
+  have it). 106 creates a stub that answers false only if no `staff_can` exists yet, so it never replaces the real one.
+  The page shows the "Edit map" button when `/api/ac/staff/status` (or `/api/me`'s `staff.perms`) lists `map.edit`, or
+  when `GET /api/places/city/world` answers `editor: true` for the signed-in player. Every editor call checks again
+  and answers 403 to anyone else.
+* **Calls** (POST, through `places_request`, so neither server needed a code change): `/api/places/city/features
+  {bbox}`, `/api/places/city/edit {op, ...}`, `/api/places/city/undo`, `/api/places/city/redo`,
+  `/api/places/city/history`. Ops: `road.add|update|delete`, `building.add|update|delete` (with `move_to` for a held
+  building), `area.add|update|delete`, `place.add` (any `venue_kinds` code on a building, `raid` anywhere, `spawn` to
+  move the start point), `place.move` (raid zones), `place.delete`, `district.add|update|delete`.
+* **Checks:** valid shapes inside the city, at most `city.max_vertices` points; buildings `city.min_building_m2` to
+  `city.max_building_m2`, not on another building or a road; areas up to `city.max_area_m2`; roads up to
+  `city.max_road_m`; names up to 60 letters; fixed kind lists; `city.edits_per_minute` per editor. Road ends within
+  `city.snap_m` snap onto the road they meet and crossings get a shared vertex, so new roads join the network.
+* **Players' things:** a building that is owned, lived in, a business, an HQ, leased, on auction, worked in, or holds a
+  place with players' accounts is never removed; "Move its owner…" moves the property (id, owner, upgrades, value)
+  onto another free lot's place and removes that lot instead. Its kind and levels cannot change while held, and it can
+  be moved or turned but not resized (it keeps its `area_m2`, so its value does not move). Undo and redo run the same
+  checks: no undo removes a building bought since.
+* **Undo/redo:** every change is stored as row images (`city_edits.changes`), applied backwards or forwards.
+  Each change is also in `admin_audit`.
+* **Live:** each change inserts `map.tile` events for the zoom-16 pieces it touched (zoom 15 or less for big boxes, at
+  most 40); every open map refetches those pieces past its caches (the native server's block GET gets a `fresh`
+  parameter for that).
+* **Use:** tools Select (1), Road (2), Building (3: presets House, Shop, Apartments, Restaurant, Office tower,
+  Warehouse, or Draw; R turns), Area (4), Place (5), District (6); Enter finishes, Esc cancels, Backspace removes the
+  last point, Delete removes the selection, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y; drag empty map, the middle or right button
+  or Space to pan; wheel or two fingers zoom. On a phone the bar is at the bottom and the panel above it.

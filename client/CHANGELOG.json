@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.14",
+    "date": "2026-12-18",
+    "title": "Port Calder: a whole made-up city, ready at once",
+    "notes": [
+      "The game can now be played in Port Calder, a made-up city with a downtown, docks, an old town, a river with bridges, a big park and suburbs. Every street, address and building in it is fictional.",
+      "The whole city is there from the start: no more waiting for \"Loading this area\" when you walk somewhere new.",
+      "Every building in the city can be bought, with its own made-up street address and the same prices as before.",
+      "When the game moves to Port Calder, everything you own comes with you: each of your buildings moves to a lot of the same kind and size, keeping its upgrades, condition and value. Your home, your bank and your neighbourhood influence move too. Your cash, bank money and items do not change.",
+      "District names show on the map when you zoom out, and search finds the city's streets and districts.",
+      "The game's owner can now change the city: add roads, houses and other buildings, parks, water, squares, car parks, shops and other places, raid zones and districts. Changes show on everyone's map within moments, and a building a player owns is never removed."
+    ]
+  },
+  {
     "version": "1.12",
     "date": "2026-12-18",
     "title": "Casino seats: the right chair, and a real walk to it",

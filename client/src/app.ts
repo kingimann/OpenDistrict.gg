@@ -21,7 +21,8 @@ import { initSound, soundButtons, play as playSound } from "./sound.js";
 import { openWalk, walkOpen, closeWalk, SCENE_MODES, type WalkHooks } from "./walkgame.js";
 import { previewPerson } from "./person3d.js";
 import { inPlay, LOCKED_LINE } from "./playarea.js";
-import { loadWorld, isCity, currentWorld, cityRaidZones, showHit } from "./cityworld.js";
+import { loadWorld, isCity, currentWorld, cityRaidZones, showHit, editorFlag, staffPerms } from "./cityworld.js";
+import { CityEditor } from "./cityeditor.js";
 import { showLevelUp, showRoadmap, unlockedBetween, type Unlock } from "./levelup.js";
 import type { MapPlace } from "./map.js";
 import { findRoute, estimate, durationText, distanceText, metersBetween } from "./travel.js";
@@ -109,8 +110,10 @@ function hideSplash(): void {
   window.setTimeout(hideSplash, 15000);   // never in the way for long
 }
 const map = new GameMap($<HTMLCanvasElement>("map"));
+// the owner's map editor (cityeditor.ts, server migration 107): its button shows only to staff who may edit the city
+const cityEditor = new CityEditor(map);
 // ?routes=1 (watching how people move): the map is reachable from the browser's console and the browser tests
-if (new URLSearchParams(location.search).get("routes") === "1") (window as unknown as { openwarMap: GameMap }).openwarMap = map;
+if (["routes", "maptest"].some((k) => new URLSearchParams(location.search).get(k) === "1")) (window as unknown as { openwarMap: GameMap }).openwarMap = map;   // (browser tests)
 // Live events: Supabase Realtime when the page is configured for it (config.json, written when OpenWar is deployed on
 // Supabase), else the native server's SSE stream.
 let live: LiveEvents | RealtimeEvents = new LiveEvents();
@@ -236,6 +239,11 @@ function showPlayer(p: Player | null): void {
   if (p) void inventory.peek();
   else inventory.hide();
   setAdmin(!!p && p.isAdmin);   // the anti-cheat review page (071)
+  // the map editor: /api/me's staff.perms (the roles system), and the server's own answer for this player
+  const mePerms = p ? (p as unknown as { staff?: { perms?: string[] } }).staff?.perms ?? [] : [];
+  cityEditor.allowFromMe(mePerms);
+  if (p) void staffPerms().then((perms) => cityEditor.allowFromMe([...mePerms, ...perms]));
+  if (p && isCity()) void editorFlag().then((ok) => cityEditor.allowFromWorld(ok)); else cityEditor.allowFromWorld(false);
   if (p) guardSignedIn(p.id);
   $("stats").hidden = !p;
   $("btn-inv").hidden = !p;

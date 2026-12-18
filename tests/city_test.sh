@@ -98,6 +98,64 @@ CID=$(curl -s $B/api/travel/cities -H "$AC" | jq -r '.[0].id')
 ok "$(code /api/travel/start "$AC" "{\"city\":$CID}")|$(PSQL "SELECT ST_Intersects(loc, city_bounds()) FROM players WHERE id = (SELECT max(id) FROM players)")" "200|t" "a new player starts in the city, in a rented flat"
 ok "$(code /api/travel/place "$AC" '{"lon":-79.385,"lat":43.65}')" "403" "nobody can go back to the real map"
 
+
+# ---- the owner's editor (migration 107)
+echo "editor"
+TE=$(reg cityeditor1); AE="Authorization: Bearer $TE"; PE=$(PSQL "SELECT id FROM players WHERE username = 'cityeditor1'")
+ed() { curl -s -o /tmp/city_body.$$ -w "%{http_code}" -XPOST "$B/api/places/city/$1" -H "$J" -H "$2" -d "$3"; }
+ok "$(ed edit "$AB" '{"op":"road.add","pts":[-79.38,31.0,-79.379,31.0]}')" "403" "a player without map.edit: 403"
+ok "$(curl -s "$B/api/places/city/world" -H "$AE" | jq -r .editor)" "false" "and the page is told they may not edit"
+# (the roles migration's staff_can decides; the test grants it to this player only)
+PSQL "CREATE OR REPLACE FUNCTION staff_can(player bigint, perm text) RETURNS boolean LANGUAGE sql STABLE AS \$\$ SELECT player = $PE AND perm = 'map.edit' \$\$" >/dev/null
+ok "$(curl -s "$B/api/places/city/world" -H "$AE" | jq -r .editor)" "true" "with map.edit the page is told they may"
+PK=$(PSQL "SELECT round(ST_X(ST_PointOnSurface(geom))::numeric, 6) || ',' || round(ST_Y(ST_PointOnSurface(geom))::numeric, 6) FROM areas WHERE region_id = $R AND kind = 'park' ORDER BY area_m2 DESC LIMIT 1")
+X=${PK%,*}; Y=${PK#*,}
+# a clear spot in the park, away from its paths
+X1=$(echo "$X - 0.0025" | bc -l); X2=$(echo "$X - 0.0005" | bc -l); Y1=$(echo "$Y - 0.0018" | bc -l)
+ok "$(ed features "$AE" "{\"bbox\":[$X1,$Y1,$X2,$Y]}" )|$(jq '.kinds.roads | length' /tmp/city_body.$$)" "200|9" "features of a box, with the kinds the editor offers"
+EV0=$(PSQL "SELECT count(*) FROM events WHERE kind = 'map.tile'")
+ok "$(ed edit "$AE" "{\"op\":\"road.add\",\"kind\":\"residential\",\"name\":\"Ed Test Road\",\"pts\":[$X1,$Y1,$X2,$Y1]}")" "200" "a road is added"
+RD=$(jq -r '.changes[] | select(.was == "added") | .id' /tmp/city_body.$$)
+ok "$(PSQL "SELECT count(*) > 0 FROM events WHERE kind = 'map.tile'") $(( $(PSQL "SELECT count(*) FROM events WHERE kind = 'map.tile'") > EV0 ))" "t 1" "every open map is told to fetch those pieces again (map.tile events)"
+# a second road from the middle of the first: joined at a shared vertex
+XM=$(echo "($X1 + $X2) / 2 + 0.00001" | bc -l); Y2=$(echo "$Y1 - 0.0008" | bc -l)
+ed edit "$AE" "{\"op\":\"road.add\",\"kind\":\"service\",\"pts\":[$XM,$Y2,$XM,$Y1]}" >/dev/null
+RD2=$(jq -r '.changes[] | select(.was == "added") | .id' /tmp/city_body.$$)
+ok "$(PSQL "SELECT ST_Intersects(a.geom, b.geom) AND EXISTS (SELECT 1 FROM ST_DumpPoints(a.geom) v WHERE ST_Equals(v.geom, ST_EndPoint(b.geom))) FROM roads a, roads b WHERE a.id = $RD AND b.id = $RD2")" "t" "a road ending near another snaps onto it and both share the junction"
+BX=$(echo "$X1 + 0.0003" | bc -l); BY=$(echo "$Y1 + 0.0002" | bc -l); BX2=$(echo "$BX + 0.00012" | bc -l); BY2=$(echo "$BY + 0.0001" | bc -l)
+ok "$(ed edit "$AE" "{\"op\":\"building.add\",\"category\":\"house\",\"levels\":2,\"ring\":[$BX,$BY,$BX2,$BY,$BX2,$BY2,$BX,$BY2]}")" "200" "a house is added"
+HS=$(jq -r '.changes[0].id' /tmp/city_body.$$)
+ok "$(ed edit "$AE" "{\"op\":\"building.add\",\"category\":\"house\",\"ring\":[$BX,$BY,$BX2,$BY,$BX2,$BY2,$BX,$BY2]}")|$(jq -r .error /tmp/city_body.$$)" "409|that is on top of another building" "not on top of another building"
+ok "$(ed edit "$AE" "{\"op\":\"building.add\",\"category\":\"house\",\"ring\":[$X1,$Y1,$X2,$Y1,$X2,$Y]}")" "409" "not on a road (nor too big)"
+ok "$(ed edit "$AE" '{"op":"building.add","category":"house","ring":[-79.0,31.0,-79.0001,31.0,-79.0001,31.0001]}')|$(jq -r .error /tmp/city_body.$$)" "400|that goes outside the city" "not outside the city"
+ok "$(ed edit "$AE" "{\"op\":\"road.add\",\"kind\":\"rocket\",\"pts\":[$X1,$Y,$X2,$Y]}")" "400" "only the road kinds there are"
+ok "$(ed edit "$AE" "{\"op\":\"area.add\",\"kind\":\"water\",\"name\":\"Ed Pond\",\"rings\":[[$X1,$Y2,$XM,$Y2,$XM,$Y1]]}")" "200" "a pond (an area) is added"
+ok "$(ed edit "$AE" "{\"op\":\"place.add\",\"kind\":\"bank\",\"lon\":$BX,\"lat\":$BY}")|$(PSQL "SELECT kind FROM venues WHERE property_id = $HS")" "200|bank" "a bank is put in the house"
+ok "$(ed edit "$AE" "{\"op\":\"place.add\",\"kind\":\"raid\",\"name\":\"Ed Yards\",\"lon\":$X,\"lat\":$Y,\"rarity\":\"rare\"}")|$(curl -s "$B/api/places/city/world" | jq -r '.city.raids[] | select(.name == "Ed Yards") | .rarity')" "200|rare" "a raid zone is put down, and every page gets it"
+ok "$(ed undo "$AE" '{}')|$(curl -s "$B/api/places/city/world" | jq -r '[.city.raids[] | select(.name == "Ed Yards")] | length')" "200|0" "undo takes the raid zone away"
+ok "$(ed redo "$AE" '{}')|$(curl -s "$B/api/places/city/world" | jq -r '[.city.raids[] | select(.name == "Ed Yards")] | length')" "200|1" "redo puts it back"
+# a building a player owns
+code /api/properties/$HS/buy "$AB" >/dev/null
+ok "$(PSQL "SELECT owner_player_id FROM properties WHERE id = $HS")" "$PB" "a player buys the new house"
+ok "$(ed edit "$AE" "{\"op\":\"building.delete\",\"id\":$HS}")|$(jq -r .error /tmp/city_body.$$)" "409|that building cannot be removed: a player owns it (move its owner to another lot first)" "a player's building cannot be removed"
+ok "$(ed edit "$AE" "{\"op\":\"building.update\",\"id\":$HS,\"category\":\"casino\"}")" "409" "nor its kind changed"
+VAL=$(PSQL "SELECT property_list_value(p) FROM properties p WHERE id = $HS")
+SX=$(echo "$BX + 0.00005" | bc -l); SX2=$(echo "$BX2 + 0.00005" | bc -l)
+ok "$(ed edit "$AE" "{\"op\":\"building.update\",\"id\":$HS,\"ring\":[$SX,$BY,$SX2,$BY,$SX2,$BY2,$SX,$BY2]}")|$(PSQL "SELECT property_list_value(p) FROM properties p WHERE id = $HS")" "200|$VAL" "it can be moved; its value stays"
+ok "$(ed edit "$AE" "{\"op\":\"building.update\",\"id\":$HS,\"ring\":[$SX,$BY,$SX2,$BY,$SX2,$Y1,$SX,$Y1]}")" "409" "but not resized"
+LOT2=$(PSQL "SELECT id FROM properties p WHERE region_id = $R AND owner_player_id IS NULL AND category = 'house' AND city_property_held(p.id) IS NULL ORDER BY id LIMIT 1")
+L2=$(PSQL "SELECT ST_AsText(centroid) FROM properties WHERE id = $LOT2")
+ok "$(ed edit "$AE" "{\"op\":\"building.delete\",\"id\":$HS,\"move_to\":$LOT2}")|$(PSQL "SELECT owner_player_id || '|' || property_list_value(p) || '|' || (CASE WHEN ST_DWithin(centroid, ST_GeomFromText('$L2', 4326), 1e-7) THEN 't' ELSE 'f' END) FROM properties p WHERE id = $HS")|$(PSQL "SELECT count(*) FROM properties WHERE id = $LOT2")" "200|$PB|$VAL|t|0" "removing it with 'move its owner': the property takes the lot's place, same owner and value; the lot goes"
+ok "$(ed undo "$AE" '{}')|$(PSQL "SELECT count(*) FROM properties WHERE id = $LOT2")|$(PSQL "SELECT owner_player_id FROM properties WHERE id = $HS")" "200|1|$PB" "undo puts the lot back and the owner where they were"
+# undoing the house's creation now would remove a player's building: refused
+for i in 1 2 3 4 5 6; do ed undo "$AE" '{}' >/dev/null; done
+ok "$(PSQL "SELECT owner_player_id FROM properties WHERE id = $HS")" "$PB" "no undo ever removes a building a player owns"
+ok "$(PSQL "SELECT count(*) > 0 FROM admin_audit WHERE admin_id = $PE AND action LIKE 'map.%'")" "t" "every change is in the admin audit"
+PSQL "UPDATE settings SET value = '3' WHERE key = 'city.edits_per_minute'" >/dev/null
+for i in 1 2 3 4; do ed edit "$AE" '{"op":"road.delete","id":-1}' >/dev/null; done
+ok "$(ed edit "$AE" '{"op":"road.delete","id":-1}')" "429" "too many changes a minute: 429"
+PSQL "UPDATE settings SET value = '60' WHERE key = 'city.edits_per_minute'" >/dev/null
+
 # ---- and back
 BACK=$(PSQL "SELECT city_go_back()")
 ok "$(echo "$BACK" | jq -r '.world.source')|$(PSQL "SELECT owner_player_id || '|' || category || '|' || round(area_m2) || '|' || levels || '|' || condition || '|' || upgrade_level || '|' || property_list_value(p) FROM properties p WHERE id = $OSM")" "osm|$BEFORE" "city_go_back: the map is real again and the building is still theirs, as it was"
