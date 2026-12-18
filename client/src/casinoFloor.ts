@@ -1,9 +1,11 @@
+import {paintLift} from "./casinoLift.js";
+import { paintChair } from "./casinoChairs.js";
 import { paintWing } from "./casinoWing.js";
 import { paintTable } from "./casinoFurniture.js";
 import { paintCasinoProp } from "./casinoProps.js";
 import { CASINO_TIPS, rotateTips, stageHTML, startStage } from "./loadstage.js";
 import { pool } from "./sceneDepth.js";
-import { translate } from "./controls.js";
+import { ACTIONS, isKey, keyName, keyOf, type Action } from "./controls.js";
 import { buildLevels, LEVELS, BAND, composeFloor, elevator, type TableDef, type Level, type Listing } from "./casinoLevels.js";
 export type { TableDef, Listing } from "./casinoLevels.js";
 // Each level has its own geometry, navigation graph and guest list. The host keeps
@@ -17,10 +19,10 @@ interface Person { skin: string; x: number; y: number; dir: number; pose: string
 interface Area { id: string; title: string; action: string; tx: number; ty: number; fronts: number[][]; hit: number[][]; dir: number }
 interface Walker { x: number; y: number; dir: number; phase: number; moving?: boolean; skin: string }
 interface Patrol extends Walker { waypoints: Pt[]; step: number; wait: number; path: Pt[]; blocked?: number }
-interface Guest extends Walker { tx: number; ty: number; rest: boolean; remote: true; name: string; table: string; seen: number; sit?: boolean }
+interface Guest extends Walker { tx: number; ty: number; rest: boolean; remote: true; name: string; table: string; seen: number; sit?: boolean; watching?:string }
 export interface FloorHooks {
   playerReady?:Promise<void>;
-  table(t: TableDef): void;                   // sit down at a table: its game opens (the floor hides itself first)
+  table(t: TableDef, watch?:boolean): void;                   // sit down at a table: its game opens (the floor hides itself first)
   occupancy(t: TableDef): { names: string[]; max: number } | null;   // who sits there, from the server (for the sign over it)
   // draws a person in the game's own look (the player's character, or another player's from the live room); false:
   // not ready yet (the pack's figure is drawn meanwhile). id null: you.
@@ -34,7 +36,19 @@ export interface FloorHooks {
   name: string;
   room: Room | null;
 }
+export interface Bystander {
+  id:string; name:string; x:number; y:number; moving:boolean; phase:number; dir:number; table:string; watching:string;
+}
+export interface TableWorld {
+  floor:number; art:Record<string,HTMLImageElement>;
+  anchor:[number,number]; people:Bystander[]; portrait:(id:string|null,row:number)=>HTMLCanvasElement|undefined;
+  person:FloorHooks["paint"]; name:string;
+  // the house's people (dealers, guests, a seated player who is not in the live room), drawn like you: the game's
+  // characters in wardrobe outfits (owner: no pack stand-ins); false/undefined while not ready
+  npc?:FloorHooks["paintNpc"]; npcPortrait:(key:string,row:number)=>HTMLCanvasElement|undefined;
+}
 export interface Floor {
+  focus(key:string):Promise<void>; scene():TableWorld;
   directoryData(bj?: Listing[], roulette?: Listing[]): void;
   locate(key: string): void;
   show(): void; hide(): void; setCash(n: number): void; visible(): boolean; seat(n: number | null): void }
@@ -283,7 +297,13 @@ const SKINS = ["player", "lady", "silver", "gold", "violet", "ruby", "dealer"];
 const SEATED = ["player", "lady", "silver", "violet"];
 
 export function mountFloor(hooks: FloorHooks): Floor {
-  const st = document.createElement("style"); st.textContent = CSS; document.head.append(st);
+  const st = document.createElement("style"); st.textContent = CSS+`
+  #cf .cf-foot:has(.cf-watch:not([hidden])) {display:flex;flex-direction:row;align-items:center;justify-content:center;gap:8px}
+  #cf .cf-watch:not([hidden]){display:flex;align-items:center;pointer-events:auto;padding:11px 15px;gap:6px;min-height:45px;background:#21182bfa;border:1px solid #dfb571c7;color:#ffdd9b;font:700 14px system-ui;border-radius:18px;cursor:pointer}
+  #cf .cf-top,#cf .cf-floor,#cf .cf-foot {transition:opacity .2s}
+  #cf.cf-zooming :is(.cf-top,.cf-floor,.cf-foot,.cf-tip){opacity:0;pointer-events:none}
+  @media(max-width:590px){#cf .cf-watch kbd{display:none}#cf .cf-watch:not([hidden]){padding:6px 11px;font-size:12px;min-height:38px}}
+  @media(prefers-reduced-motion:reduce){#cf .cf-top,#cf .cf-floor,#cf .cf-foot{transition:none}}`; document.head.append(st);
   const host = document.createElement("div"); host.id = "cf";
   host.innerHTML = `<canvas class="cf-room" tabindex="0" aria-label="The casino floor: arrow keys or WASD to walk, E to use what is near, M for the directory"></canvas>
     <div class="cf-top"><div><button data-cf="map" aria-label="Back to the map"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span class="cf-label">Map</span></button></div>
@@ -292,7 +312,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
       <button class="round" data-cf="look" aria-label="Choose your look"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4.3"/><path d="M3 21a9 8 0 0 1 18 0Z"/></svg></button></div></div>
     <div class="cf-floor" role="status" aria-label="This floor" style="pointer-events:none"><span></span><b></b></div>
     <div class="cf-foot"><div class="cf-notice" role="status" hidden></div><button class="cf-prompt" hidden><kbd>E</kbd><span></span></button>
-      <div class="cf-line"><span class="cf-desk"><kbd>W A S D</kbd> move &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>E</kbd> use &nbsp; <kbd>I</kbd> inventory </span><span class="cf-mobile">Drag to walk · Tap the lens to zoom</span></div></div>
+      <button class="cf-watch" type="button" hidden><kbd>V</kbd> Watch</button><div class="cf-line"><span class="cf-desk"><kbd>W A S D</kbd> move &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>E</kbd> use &nbsp; <kbd>I</kbd> inventory </span><span class="cf-mobile">Drag to walk · Pinch to zoom</span></div></div>
     <div class="cf-tip"></div>
     <section class="cf-veil" role="dialog" aria-modal="true" aria-labelledby="cf-panel-title" hidden><div class="cf-box"><small class="cf-brand">OpenDistrict / Casino</small><h2 id="cf-panel-title"></h2><button class="cf-x" aria-label="Close">×</button><p></p><div class="cf-opts"></div></div></section>
     <div class="cf-boot" role="status"><div class="ls-casino"><div class="ls-title">CASINO</div><div class="ls-sub">Opening the floor…</div>${stageHTML("casino", "casino")}<div class="ls-line"><i></i></div><div class="ls-tip"></div></div></div>`;
@@ -311,6 +331,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
   let floorArt: HTMLCanvasElement | HTMLImageElement | undefined;
   let cachedGoal: Area | null = null, cachedRoute: Pt[] = [], cacheX = 0, cacheY = 0;
   let riding = false, arriveAt = -10, waypoint: Area | null = null;
+  const watchBtn=q<HTMLButtonElement>(".cf-watch");
   const liftHUD = q<HTMLButtonElement>(".cf-floor");
   function badge(): void {
     liftHUD.querySelector("span")!.textContent = String(index + 1).padStart(2, "0");
@@ -340,7 +361,54 @@ export function mountFloor(hooks: FloorHooks): Floor {
   // your own zoom on top of the view (owner: "allow user to zoom in and out"): the wheel, + and -, a pinch, the buttons
   let userZoom=1;
   const setZoom=(z:number):void=>{userZoom=Math.max(.55,Math.min(1.5,z));};   // (zoom in no further than half again the usual view)
+  let focusTarget:TableDef|undefined, returning=false;
+  let focusDone:(()=>void)|undefined, focusAt=0;
+  let focusFrom={x:0,y:0,k:1};
+  function focus(key:string):Promise<void>{
+    const t=TABLES.find(t=>t.key===key);
+    if(!t||!shown||!ready||reduce)return Promise.resolve();
+    focusTarget=t;focusAt=clock;focusFrom={...cam};riding=true;
+    keysOff();cancel();hero.moving=false;stand();waypoint=near=null;
+    host.classList.add("cf-zooming");
+    return new Promise(ok=>{focusDone=ok});
+  }
+  function pushIn():void {
+    if(!focusTarget)return;
+    const t=focusTarget;
+    const a=clamp((clock-focusAt)/.56,0,1), f=a*a*(3-2*a);
+    const [x,y]=project(t.x,t.y-48,66);
+    cam.k=focusFrom.k+(Math.min(w/436,h/280)-focusFrom.k)*f;
+    cam.x=focusFrom.x+(x-focusFrom.x)*f;cam.y=focusFrom.y+(y-focusFrom.y)*f;
+    if(a===1&&focusDone){const done=focusDone;focusDone=undefined;done();}
+  }
+  const portraits=new Map<string,{time:number;im:HTMLCanvasElement}>();
+  function portrait(id:string|null,row:number):HTMLCanvasElement|undefined{
+    const key=JSON.stringify([id,row]);
+    const saved=portraits.get(key);
+    if(saved&&clock-saved.time<3)return saved.im;
+    const im=document.createElement('canvas');im.width=168;im.height=252;
+    const c=im.getContext('2d')!;
+    if(!hooks.paint(c,id,84,237,row,false,0,228))return saved?.im;
+    if(portraits.size>48)portraits.delete(portraits.keys().next().value!);
+    portraits.set(key,{time:clock,im});return im;
+  }
+  function npcPortrait(skin:string,row:number):HTMLCanvasElement|undefined{
+    const key=JSON.stringify(["npc",skin,row]);
+    const saved=portraits.get(key);
+    if(saved)return saved.im;
+    const im=document.createElement('canvas');im.width=168;im.height=252;
+    if(!hooks.paintNpc?.(im.getContext('2d')!,skin,84,237,row,false,0,228))return undefined;
+    if(portraits.size>48)portraits.delete(portraits.keys().next().value!);
+    portraits.set(key,{time:clock,im});return im;
+  }
+  function scene():TableWorld {
+    const t=TABLES.find(t=>t.key===atTable);
+    const people=Array.from(guests,([id,n])=>({id,name:n.name,x:n.x,y:n.y,moving:!!n.moving,phase:n.phase,dir:n.dir,table:n.table,watching:n.watching??""}));
+    return {floor:index,anchor:t?[t.x,t.y]:[hero.x,hero.y],people,art:I,portrait,person:hooks.paint,name:hooks.name,npc:hooks.paintNpc,npcPortrait};
+  }
+
   function camera(dt: number, reset = false): void {
+    if(focusTarget){pushIn();return;}
     const roomH = Math.max(80,h-topSpace-bottomSpace);
     const rect=bounds(H);
     const fit=Math.max(.01,Math.min((w-10)/rect.width,roomH/rect.height));
@@ -501,7 +569,11 @@ export function mountFloor(hooks: FloorHooks): Floor {
   }
   // Crossfade two registered views. The old room stays at full opacity while the
   // next surface is built. One animation clock owns the ride and the opening.
-  let transition: {old: HTMLCanvasElement; elapsed:number; duration:number; onEnd:()=>void} | null = null;
+  const skip=document.createElement("button");
+  skip.type="button";skip.className="cf-skip";skip.textContent="Skip ride";skip.hidden=true;
+  skip.style.cssText="position:absolute;right:14px;bottom:18px;z-index:14;background:#120c19e8;color:#ffe4b2;border:1px solid #e9c471aa;border-radius:20px;padding:10px 17px;cursor:pointer;font:600 13px system-ui";
+  host.append(skip);skip.onclick=()=>{if(transition?.lift)finishBlend()};
+  let transition: {lift?:[number,number];old: HTMLCanvasElement; elapsed:number; duration:number; onEnd:()=>void} | null = null;
   function capture(): HTMLCanvasElement | null {
     if(!ready||!shown||reduce||!canvas.width||!canvas.height)return null;
     const old=document.createElement("canvas");
@@ -509,7 +581,9 @@ export function mountFloor(hooks: FloorHooks): Floor {
     old.getContext("2d",{alpha:false})!.drawImage(canvas,0,0);
     return old;
   }
+  let rideCanvas:HTMLCanvasElement|null=null;
   function finishBlend():void {
+    rideCanvas=null;
     const prev=transition; transition=null;
     if(prev){prev.old.width=prev.old.height=1;prev.onEnd()}
   }
@@ -523,11 +597,13 @@ export function mountFloor(hooks: FloorHooks): Floor {
     finishBlend();
     const old=capture();
     riding=true;keysOff();cancel();sfx("chip");hero.moving=false;noticeUntil=0;
-    prompt.hidden=line.hidden=notice.hidden=true;
-    chooseLevel(next); arriveAt=clock;
-    const done=()=>{riding=false;mark();sfx("cashier",.26);status()};
+    watchBtn.hidden=prompt.hidden=line.hidden=notice.hidden=true;
+    const from=index;
+    chooseLevel(next); arriveAt=clock+3.02;
+    const done=()=>{host.classList.remove("cf-zooming");skip.hidden=true;riding=false;arriveAt=Math.min(clock,arriveAt);mark();sfx("cashier",.26);status()};
     if(!old){done();return}
-    transition={old,elapsed:0,duration:.84,onEnd:done};
+    host.classList.add("cf-zooming");skip.hidden=false;
+    transition={lift:[from,next],old,elapsed:0,duration:3.25,onEnd:done};
   }
   function locate(key: string): void {
     const next=building.findIndex(b=>b.tables.some(t=>t.key===key));
@@ -572,6 +648,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
     let s = String(p.s ?? "player"); if (!SKINS.includes(s)) s = "player"; if (seat && !SEATED.includes(s)) s = "player";
     let dir = Number(p.d); if (!Number.isInteger(dir) || dir < 0 || dir > 7) dir = 0;
     const tbl = TABLES.find((t) => t.key === table), st = Number(p.st);
+    const watching=typeof p.watch==="string"&&TABLES.some(t=>t.key===p.watch)?p.watch:"";
     if (table && !tbl) { guests.delete(id); return; }
     if (seat) { x = 1274; y = low(946); }
     else if (tbl) {   // at a table: on their stool, facing the dealer (just behind the stool, so it hides their legs)
@@ -583,7 +660,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
     if (!r) { r = { x, y, phase: 0, remote: true, tx: x, ty: y, rest: false, dir, skin: s, name: "", table: "", seen: clock }; (r as Guest & { id: string }).id = id; guests.set(id, r); }
     if (seat || r.rest || Math.hypot(x - r.x, y - r.y) > 260) { r.x = x; r.y = y; }
     if (tbl && r.table !== table) { r.x = x; r.y = y; }   // (sitting down: straight onto the stool)
-    Object.assign(r, { skin: s, rest: seat, tx: x, ty: y, dir, table, sit: !!tbl, seen: clock, name: String(p.n ?? r.name).slice(0, 24) });
+    Object.assign(r, { skin: s, rest: seat, tx: x, ty: y, dir, table, watching, sit: !!tbl, seen: clock, name: String(p.n ?? r.name).slice(0, 24) });
     // the same account on another tab or device (an older copy of the game may join under another id): not a second you
     if (r.name && r.name === hooks.name) guests.delete(id);
   }
@@ -605,7 +682,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
   function announce(dt: number): void {
     if (!room) return;
     netT += dt;
-    const m = { level: level.id, x: Math.round(hero.x), y: Math.round(hero.y), d: hero.dir, s: hero.skin, seat: chair ? 1 : 0, t: atTable, st: mySeat ?? 0, n: hooks.name };
+    const m = { level: level.id, x: Math.round(hero.x), y: Math.round(hero.y), d: hero.dir, s: hero.skin, seat: chair ? 1 : 0, t: mySeat==null?"":atTable, watch:mySeat==null?atTable:"", st: mySeat ?? 0, n: hooks.name };
     const key = JSON.stringify(m);
     if ((key !== lastSent && netT >= 0.15) || netT >= 3) { room.send("pose", m); lastSent = key; netT = 0; }
   }
@@ -697,8 +774,13 @@ export function mountFloor(hooks: FloorHooks): Floor {
     npcClose = !near && !chair ? npcNear() : null;
     const show = !panelOpen && !!(chair || near || npcClose) && !target && !path.length;
     prompt.hidden = !show || clock < noticeUntil;
+    const table=TABLES.find(t=>t.key===near?.id);
+    const occ=table?hooks.occupancy(table):null;
+    const full=!!occ && occ.names.length>=occ.max;
+    watchBtn.hidden=prompt.hidden||!table||full;
     if (show) {
       let label = chair ? "Stand up" : near ? `${near.action}  ·  ${near.title}` : `Talk  ·  ${NPC_NAME[npcClose.skin] ?? "Guest"}`;
+      if(table&&full)label="Watch · "+table.name+" · Full";
       if (near?.id === "piano") label = soundOn ? "Pause music  ·  Grand piano" : "Play music  ·  Grand piano";
       const span = prompt.querySelector("span")!; if (span.textContent !== label) span.textContent = label;
     }
@@ -719,6 +801,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
       p.blocked = 0; move(p, dt, p.path, 60 + i * 4);
       if (!p.path.length) p.wait = 1.2 + ((p.step * 7 + i) % 4) * 0.76;
     });
+    if(focusTarget)pushIn();
     if (riding || hooks.busy() || panelOpen) { keysOff(); hero.moving = false; announce(dt); return; }
     const key = (a: string, b: string): number => +(pressed.has(a) || pressed.has(b));
     let mx = key("KeyD", "ArrowRight") - key("KeyA", "ArrowLeft"), my = key("KeyS", "ArrowDown") - key("KeyW", "ArrowUp");
@@ -793,17 +876,17 @@ export function mountFloor(hooks: FloorHooks): Floor {
       }
     });
   }
-  function interact(area: Area | null): void {
+  function interact(area: Area | null, watch=false): void {
     if (panelOpen || !shown || riding || hooks.busy()) return;
     if (chair) { stand(); return; }
-    if (!area) { const n = npcNear(); if (n) { talk(n); return; } toast("Walk closer, or pick a stop in the directory."); return; }
+    if (!area) { const n = npcNear(); if (n) { talk(n); return; } toast("Walk up to a table, the bar or the elevator, then press E."); return; }
     keysOff(); cancel(); noticeUntil = 0; hero.moving = false;
     const id = area.id;
     const tbl = TABLES.find((t) => t.key === id);
     if (tbl) {
       const o = hooks.occupancy(tbl);
-      if (o && o.names.length >= o.max) { toast(`${tbl.name} is full. Try another table.`); return; }
-      sfx("felt"); atTable = id; mySeat = null; lastSent = ""; announce(1); hooks.table(tbl);
+      if (o && o.names.length >= o.max) watch=true;
+      sfx("felt"); atTable = id; mySeat = null; lastSent = ""; announce(1); hooks.table(tbl,watch);
     }
     else if (id === "bar") panel("House drinks", "A drink on the house for your walk.", ([["Cherry fizz", "#f34754"], ["Citrus cooler", "#ffb931"], ["Mint spritz", "#6bf4cd"]] as Array<[string, string]>).map(([name, color]) => [name, "Order", () => { sfx("glass"); serving = { name, color, end: clock + 16 }; toast(`${name} served`); }]));
     else if (id === "cashier") { sfx("cashier"); directory("cashier"); }
@@ -867,24 +950,29 @@ export function mountFloor(hooks: FloorHooks): Floor {
     if (a === "map") hooks.map(); else if (a === "bag") { keysOff(); hooks.inventory(); } else if (a === "floors") lifts(); else if (a === "guide") directory(); else if (a === "sound") setSound(!soundOn); else if (a === "zoom") zoom(); else if (a === "zin") setZoom(userZoom * 1.25); else if (a === "zout") setZoom(userZoom / 1.25); else if (a === "look") look();
   });
   prompt.onclick = () => interact(near);
+  watchBtn.onclick = () => interact(near,true);
   veil.addEventListener("click", (e) => { if (e.target === veil) closePanel(); });
   (veil.querySelector(".cf-x") as HTMLElement).onclick = closePanel;
   const commands = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight"];
-  // the player's own key bindings (controls.ts), as in the other modes: the key pressed becomes the key the casino is
-  // written against (its action's default); a default key moved to another action does nothing here
-  const BOUND: Record<string, string> = { w: "KeyW", a: "KeyA", s: "KeyS", d: "KeyD", shift: "ShiftLeft", e: "KeyE", i: "KeyI", "=": "Equal", "-": "Minus" };
+  // the player's own key bindings (controls.ts), as in the other modes: each bound key does its one action (its code
+  // here is the default key's, which the casino is written against); a key bound to no action does nothing, but V
+  // (watch a table you stand at), Escape, Tab and Enter, when they are not bound to something else
+  const ACT: Array<[Action, string]> = [["up", "KeyW"], ["down", "KeyS"], ["left", "KeyA"], ["right", "KeyD"], ["sprint", "ShiftLeft"],
+    ["use", "KeyE"], ["inventory", "KeyI"], ["zoomin", "Equal"], ["zoomout", "Minus"]];
   const codeOf = (e: KeyboardEvent): string => {
-    if (e.code.startsWith("Arrow") || e.code === "Escape" || e.code === "Tab" || e.code === "Enter") return e.code;
-    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key.toLowerCase();
-    const t = translate(k === "+" ? "=" : k);
-    if (t === null) return "";
-    return BOUND[t] ?? (t === k ? e.code : "");
+    for (const [a, c] of ACT) if (isKey(e, a)) return c;
+    const k = keyName(e);
+    if (ACTIONS.some((x) => keyOf(x.a) === k)) return "";   // (bound to an action the casino has no use for)
+    if (k === "v") return "KeyV";
+    return e.code === "Escape" || e.code === "Tab" || e.code === "Enter" ? e.code : "";
   };
   addEventListener("keydown", (raw) => {
     const code = codeOf(raw);
     const e = { code, key: raw.key, repeat: raw.repeat, altKey: raw.altKey, metaKey: raw.metaKey, ctrlKey: raw.ctrlKey, shiftKey: raw.shiftKey, preventDefault: () => raw.preventDefault() } as unknown as KeyboardEvent;
+    if(shown&&transition?.lift&&(raw.key==="Escape"||raw.key==="Enter"||raw.code==="Space")&&!raw.repeat){raw.preventDefault();finishBlend();return;}
     if (!ready || !shown || riding || e.altKey || e.metaKey || e.ctrlKey) return;
     if (hooks.busy()) { keysOff(); return; }
+    if(e.code==="KeyV"&&!panelOpen&&!e.repeat&&!watchBtn.hidden){e.preventDefault();interact(near,true);return;}
     if (e.code === "KeyI" && !panelOpen && !e.repeat) { keysOff(); hooks.inventory(); return; }
     if (e.code === "Escape") { if (panelOpen) closePanel(); else { cancel(); stand(); waypoint=null; } return; }
 
@@ -902,7 +990,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
     if (commands.includes(e.code)) { e.preventDefault(); pressed.add(e.code); return; }
     if (e.repeat) return;
     if (e.code === "KeyE") interact(near);   // (the elevator: walk up to it and press E; no shortcut, owner)
-    else if (e.code === "Equal" || e.code === "NumpadAdd") setZoom(userZoom * 1.15); else if (e.code === "Minus" || e.code === "NumpadSubtract") setZoom(userZoom / 1.15);
+    else if (e.code === "Equal") setZoom(userZoom * 1.15); else if (e.code === "Minus") setZoom(userZoom / 1.15);
   });
   addEventListener("keyup", (e) => { pressed.delete(codeOf(e)); pressed.delete(e.code); }); addEventListener("blur", keysOff);
   document.addEventListener("visibilitychange", () => { was = 0; keysOff(); if (document.hidden) Object.values(sounds).forEach((a) => a.pause()); else if (soundOn && shown) setSound(true); });
@@ -1047,7 +1135,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
     return card?dest[card.key]:undefined;
   }
   function drawSigns():void {
-    signs.length=0;
+    signs.length=0;if(focusTarget)return;
     for(const t of TABLES){
       const focus=hover?.id===t.key||near?.id===t.key||waypoint?.id===t.key;
       if(!focus&&(cam.zoom===2&&cam.k<.29||cam.zoom!==2))continue;
@@ -1112,7 +1200,34 @@ export function mountFloor(hooks: FloorHooks): Floor {
       }
       return d;
     }
+    // Physical chairs and seated bodies share a single depth pass. The
+    // room pose takes precedence over the polling roster when both arrive.
+    const occupied=new Set<string>();
+    const stoolKey=(x:number,y:number)=>x+","+y;
+    const seatActor=(x:number,y:number,name:string,id?:string)=>{
+      const key=stoolKey(x,y);
+      if(occupied.has(key))return;
+      occupied.add(key);
+      const [a,b]=project(x,y,36);
+      layers.push({depth:depth(x,y),draw:()=>{
+        g.save();g.translate(a,b);
+        paintChair(g,I,.53,92,name,false,1,clock,0,id?portrait(id,3):npcPortrait("guest:"+name,3));
+        g.restore();
+      }});
+    };
+    for(const n of actors)if(n.sit&&n.table)seatActor(n.x,n.y+5,n.name,n.id);
+    for(const t of TABLES){
+      const names=hooks.occupancy(t)?.names??[];
+      const online=new Set(actors.filter(n=>n.sit&&n.table===t.key).map(n=>n.name));
+      let j=0;
+      for(const name of names){
+        if(online.has(name)||name===hooks.name)continue;
+        while(t.seats[j]&&occupied.has(stoolKey(...t.seats[j]!)))j++;
+        const spot=t.seats[j++];if(spot)seatActor(...spot,name);
+      }
+    }
     for(const n of actors){
+      if(n.sit&&n.table)continue;
       const [x,y]=project(n.x,n.y);
       if(n.pose!=="dealer"&&n.pose!=="seat"&&!(n===hero&&chair)&&!n.sit){
         pool(g,x+20,y+6,44,10,"9,4,24",.66,.26);
@@ -1125,6 +1240,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
     for(const p of world.props){
       const k=p.kind;
       if(k==="window"||k==="counter"||k==="pn"||k==="ls")continue;
+      if(k==="stool"&&occupied.has(stoolKey(p.x,p.y)))continue;
       const y0=centerY(p),[x,y]=project(p.x,y0);
       const d=depth(p.x,y0);
       layers.push({depth:d,draw:()=>{
@@ -1159,8 +1275,26 @@ export function mountFloor(hooks: FloorHooks): Floor {
     if(transition) {
       const {old,elapsed,duration}=transition;
       const a=clamp(elapsed/duration,0,1);
-      g.save();g.globalAlpha=1-a*a*(3-2*a);
-      g.drawImage(old,0,0,w,h);g.restore();
+      if(transition.lift){
+        if(a<.105)g.drawImage(old,0,0,w,h);
+        const m=clamp(Math.min(a,1-a)/.105,0,1);
+        // Fade the finished cabin as a single layer, including doors and avatar.
+        if(!rideCanvas||rideCanvas.width!==canvas.width||rideCanvas.height!==canvas.height){
+          rideCanvas=document.createElement("canvas");rideCanvas.width=canvas.width;rideCanvas.height=canvas.height;
+        }
+        const b=rideCanvas.getContext("2d")!;b.setTransform(dpr,0,0,dpr,0,0);b.imageSmoothingQuality="high";
+        paintLift(b,w,h,transition.lift[0],transition.lift[1],a,clock,I,(ctx,x,y,dir,walk,phase,height)=>{
+          if(!hooks.paint(ctx,null,x,y,dir,walk,phase,height)){
+            const img=I[hero.skin];
+            if(img){const f=walk?4+Math.floor(phase*8)%8:0,k=height/175;
+              ctx.drawImage(img,f*136,dir*208,136,208,x-68*k,y-192*k,136*k,208*k);}
+          }
+        });
+        g.save();g.globalAlpha=m*m*(3-2*m);g.drawImage(rideCanvas,0,0,w,h);g.restore();
+      }else{
+        g.save();g.globalAlpha=1-a*a*(3-2*a);
+        g.drawImage(old,0,0,w,h);g.restore();
+      }
     }
     if (stick) { const mag = Math.max(1, Math.hypot(stick.x, stick.y)); oval(stick.ox, stick.oy, 48, 48, "#0704115e", "#ffefc48a", 1.8); oval(stick.ox + 32 * stick.x / mag, stick.oy + 32 * stick.y / mag, 20, 20, "#fff1ccb3", "#ffffff", 1.5); }
   }
@@ -1173,6 +1307,8 @@ export function mountFloor(hooks: FloorHooks): Floor {
   // ---- loading ----
   const images = ["floor", "bets", "counter", "drinks", "lamp", "ls", "palm", "piano", "pn", "slots", "sofa", "window"]
     .map((k) => [k, `hall/${k}.webp`]).concat([...SKINS.map((k) => [k, `people/${k}.webp`]), ...SEATED.map((k) => [`seat-${k}`, `people/seat-${k}.webp`])]);
+  for(const c of ["red","navy","plum","gold"])images.push(["guest-"+c,"../anim/guests/"+c+".webp"]);
+  images.push(["mySeat","../anim/player.webp"]);
   images.push(["bjTop","../table.webp"],["rlTop","../roulette/table-base.webp"],["bowl","../roulette/wheel/bowl.webp"],["rotor","../roulette/wheel/rotor.webp"],["spindle","../roulette/wheel/spindle.webp"]);
   for (const k of ["cashier", "chip", "felt", "glass", "lounge", "payout", "step1", "step2"]) { const a = new Audio(art(`audio/${k}.mp3`)); a.preload = k === "lounge" ? "none" : "auto"; sounds[k] = a; }
   const loaded=Promise.all(images.map(([k, url]) => new Promise<void>((ok) => { const im = new Image(); im.onload = im.onerror = () => { if(im.naturalWidth) I[k!] = im; ok(); }; im.src = art(url!); })));
@@ -1199,17 +1335,22 @@ export function mountFloor(hooks: FloorHooks): Floor {
   requestAnimationFrame(tick);
 
   return {
-    directoryData, locate(key: string): void {pendingTable=key; locate(key);},
+    directoryData,focus,scene, locate(key: string): void {pendingTable=key; locate(key);},
     // back on the floor where you stood (in front of the table you left)
     show(): void {
+      returning=!!focusTarget;focusTarget=undefined;focusDone?.();focusDone=undefined;
+      riding=false;host.classList.remove("cf-zooming");
       pendingTable = ""; shown = true; host.hidden = false; atTable = ""; mySeat = null; lastSent = ""; keysOff(); cancel(); was = 0;
-      if (ready) { resize(); status(); }
+      if(ready){
+        const before={...cam};resize();status();
+        if(returning&&!reduce){Object.assign(cam,before);paint();}
+      }
       if (soundOn) setSound(true);
       canvas.focus({ preventScroll: true });
     },
     hide(): void { finishBlend(); shown = false; host.hidden = true; keysOff(); cancel(); Object.values(sounds).forEach((a) => a.pause()); },
     setCash(n: number): void { const el = host.querySelector("[data-cf-cash]"); if (el) el.textContent = `$${Math.round(n).toLocaleString("en-US")}`; },
     visible: () => shown,
-    seat(n: number | null): void { mySeat = n; lastSent = ""; },
+    seat(n:number|null):void{mySeat=n;lastSent="";announce(1)},
   };
 }

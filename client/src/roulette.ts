@@ -52,23 +52,37 @@ function sound(name: string, vol = 0.8): void {
   const c = a.cloneNode() as HTMLAudioElement; c.volume = vol; void c.play().catch(() => {});
 }
 
-export async function mountRoulette(root: HTMLElement, setCash: (n: number) => void, table?: { id: number; onSeat(n: number | null): void }): Promise<() => void> {
+// The server identifies the seat by account. Finish the last seat change
+// before the next join so an old exit cannot detach the new player.
+let seatQueue=Promise.resolve();
+function changeSeat<T>(work:()=>Promise<T>):Promise<T> {
+  const request=seatQueue.then(work);
+  seatQueue=request.then(()=>{},()=>{});
+  return request;
+}
+
+export async function mountRoulette(root: HTMLElement, setCash: (n: number) => void, table?: { id: number; onSeat(n: number | null): void; watch?:boolean }): Promise<() => void> {
   root.insertAdjacentHTML("beforeend", `<main class="rl-stage" id="rl-stage"><canvas id="rl-canvas"></canvas><div class="rl-banner" id="rl-banner"></div></main>
     <footer class="cs-bar" id="rl-bar"></footer>`);
   const stage = document.getElementById("rl-stage")!, cv = document.getElementById("rl-canvas") as HTMLCanvasElement, bar = document.getElementById("rl-bar")!;
   const banner = document.getElementById("rl-banner")!;
   const g = cv.getContext("2d")!;
   const load = (p: string): Promise<HTMLImageElement> => new Promise((ok) => { const im = new Image(); im.onload = im.onerror = () => ok(im); im.src = art(p); });
-  const [base, bowl, rotor, spindle, light, ball, glow, dealer, push, player, dolly, flash, board] = await Promise.all([
-    "table-base.webp", "wheel/bowl.webp", "wheel/rotor.webp", "wheel/spindle.webp", "wheel/light.webp", "wheel/ball.webp", "wheel/pocket-light.webp",
-    "cast/dealer-launch.webp", "cast/dealer-push.webp", "cast/player.webp", "props/dolly.webp", "props/number-glow.webp", "props/history.webp"].map(load));
-  const wheel: WheelImages = { bowl: bowl!, rotor: rotor!, spindle: spindle!, light: light!, ball: ball!, glow: glow! };
+  const [base, bowl, rotor, spindle, ball, dolly, board] = await Promise.all([
+    "table-base.webp", "wheel/bowl.webp", "wheel/rotor.webp", "wheel/spindle.webp", "wheel/ball.webp",
+    "props/dolly.webp", "props/history.webp"].map(load));
+  const wheel: WheelImages = { bowl: bowl!, rotor: rotor!, spindle: spindle!, ball: ball! };
   const chipIm = new Map<number, HTMLImageElement>(), tossIm = new Map<number, HTMLImageElement>();
   await Promise.all(CHIPS.map(async (v) => { chipIm.set(v, await load(`chips/${v}.webp`)); tossIm.set(v, await load(`chips/toss-${v}.webp`)); }));
   const colorIm = new Map<string, HTMLImageElement>();
   if (table) await Promise.all(COLORS.map(async (c) => { colorIm.set(c, await load(`chips/${c}.webp`)); }));
   let zones: Zone[] = [];
   try { zones = (await (await fetch(art("zones.json"))).json() as { zones: Zone[] }).zones; } catch { /* no betting without the layout */ }
+  if (!stage.isConnected) return ()=>{};
+  if(!zones.length || ![base,bowl,rotor,spindle,ball].every(im=>im?.naturalWidth)){
+    bar.textContent = "The roulette layout could not load. Reopen this table to try again.";
+    return ()=>{};
+  }
   const zoneById = new Map(zones.map((z) => [z.id, z]));
 
   // ---- the state ----
@@ -83,12 +97,44 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
   const total = (): number => [...bets.values()].reduce((a, b) => a + b, 0);
   const inAir = (spot: string): number => flying.filter((f) => f.spot === spot && !f.landed).reduce((a, f) => a + f.value, 0);
 
-  // ---- drawing ----
-  function resize(): void {
-    const r = stage.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
-    cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+  // The room renders upright players and the croupier in separate layers.
+  let entered=false, watching=!!table?.watch, raf=0, timer=0, lastZoom=0;
+  const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const cueRoom=(action:"launch"|"pay"|"bet"|"zoom",value=1):void=>{
+    if(alive&&stage.isConnected) root.dispatchEvent(new CustomEvent("od-play",{detail:{action,value}}));
+  };
+  const roster=(seats:TAnswer["seats"],own:number|null):void=>{
+    if(alive&&stage.isConnected) root.dispatchEvent(new CustomEvent("od-seats",{detail:{seats,own}}));
+  };
+  const seated=()=> !table || (!watching && tst?.seat!=null);
+  const leaveSeat=async():Promise<void>=>{
+    if(!entered)return;
+    entered=false;
+    await Api.post("/api/empire/rltable",{action:"leave"}).catch(()=>{});
+  };
+  function stop():void{
+    if(!alive)return;
+    alive=false;
+    cancelAnimationFrame(raf);
+    clearInterval(timer);
+
+    removeEventListener("keydown",onKey);
+    if(entered)void changeSeat(leaveSeat);
   }
-  new ResizeObserver(resize).observe(stage); resize();
+
+  // ---- drawing ----
+  // Keep the drawing buffer independent of the camera. Updating its size
+  // in a ResizeObserver clears the finished frame between RAF and paint.
+  function resize():void {
+    const span=Math.min(innerWidth*.784,innerHeight*1.24);
+    const px=Math.min(W,Math.max(1100,Math.round(span*1.2*Math.max(1.60,devicePixelRatio||1))));
+    if(cv.width!==px){cv.width=px;cv.height=Math.round(px*H/W);}
+  }
+  banner.style.pointerEvents="none";
+  const finishChip=(x:number,y:number,d:number):void=>{
+    g.beginPath();g.arc(x,y,d*.426,Math.PI*1.1,Math.PI*1.65);
+    g.strokeStyle="#fff6d7ba";g.lineWidth=2;g.stroke();
+  };
   const circle = (x: number, y: number, r: number, c: string): void => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = c; g.fill(); };
   function badge(n: number, x: number, y: number, size: number): void {
     g.save(); g.translate(x, y); g.scale(size / 96, size / 96);
@@ -102,13 +148,21 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
     g.save(); g.globalAlpha = alpha;
     chipDepth(g, x, y, d * 1.15);
     const col = owner ? colorIm.get(COLORS[(owner - 1) % COLORS.length]!) : undefined;
-    chipsOf(amount).forEach((v, k) => { circle(x + 2, y + 4 - k * 5, d * 0.47, "rgba(21,16,21,.55)"); g.drawImage(col ?? chipIm.get(v)!, x - d / 2, y - d / 2 - k * 5, d, d); });
+    const chips=chipsOf(amount);
+    chips.forEach((v,k)=>{
+      const cy=y-k*7,skin=col??chipIm.get(v)!;
+      circle(x+2,cy+6,d*.47,"#0b101db5");
+      if(skin.naturalWidth) g.drawImage(skin,x-d/2,cy-d/2,d,d);
+      else circle(x,cy,d*.46,"#ffe390");
+    });
+    finishChip(x,y-7*(chips.length-1),d);
     g.restore();
   }
   // everyone's chips on the felt at a table: yours as you place them (or as placed), the others' in their colours
   function feltLines(): FLine[] {
     const mine: FLine[] = [...bets.entries()].map(([sp, a]) => ({ spot: sp, amount: a, win: false, payout: 0, owner: 0 }));
     if (!tst?.round) return mine;
+    if (tst.round.phase!=="betting" && !spin) return [];
     const out: FLine[] = [];
     for (const p of tst.round.players) for (const l of p.bets) out.push({ ...l, win: false, payout: 0, owner: p.you ? 0 : p.seat });
     return [...out, ...(tst.round.players.some((p) => p.you) ? [] : mine)];
@@ -117,16 +171,21 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
 
   function draw(now: number): void {
     if (!alive) return;
-    requestAnimationFrame(draw);
+    if(!stage.isConnected){stop();return;}
+    raf=requestAnimationFrame(draw);
+    resize();
     const k = cv.width / W;
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
     g.setTransform(k, 0, 0, k, 0, 0);
     const t = spin ? (now - spin.t0) / 1000 : 0, el = t - LEAD;
     const zoom = spin ? smooth(LEAD + 0.54, LEAD + 2.14, t) * (1 - smooth(LEAD + 6.92, LEAD + 8.1, t)) : 0;
-    const S = mix(1, 1.94, zoom);
-    g.save(); g.translate(W / 2, H / 2); g.scale(S, S); g.translate(-mix(W / 2, X + 555, zoom), -mix(H / 2, Y + 560, zoom)); g.translate(X, Y);
-    pool(g, 1265, 784, 1350, 609, "3,6,12", 0.79);
-    g.drawImage(base!, 0, 0, 2400, 1120);
+    if(!reduced && zoom!==lastZoom) { lastZoom=zoom; cueRoom("zoom",zoom); }
+    g.save();g.translate(X,Y);
+    g.imageSmoothingQuality="medium";
+    g.drawImage(base!,0,0,2400,1120);
+    const sheen=g.createLinearGradient(1120,310,1790,970);
+    sheen.addColorStop(0,"#ffde8600");sheen.addColorStop(.47,"#ffefc00d");sheen.addColorStop(1,"#040e250d");
+    g.fillStyle=sheen;g.fillRect(1028,305,1260,620);
     // the wheel: spinning to the server's number, or at rest where it stopped
     if (spin) drawWheel(g, wheel, spin.number, el, 555, 560, 880.64, spin.from);
     else if (rest) drawWheel(g, wheel, rest.number, SPIN_SECONDS, 555, 560, 880.64, rest.from);
@@ -134,10 +193,12 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
     // the history board: the newest first
     const settled = spin && el >= SETTLE;
     const hist = table ? (spin && settled ? [spin.number, ...st.history] : st.history) : spin && !settled ? st.history.slice(1) : st.history;
-    g.drawImage(board!, 1428, -192, 924, 924 * board!.naturalHeight / Math.max(1, board!.naturalWidth));
-    hist.slice(0, 7).forEach((n, j) => badge(n, 1428 + (104.5 + j * 148) * 0.84, -111.36, settled && j === 0 ? 98 : 89));
+    // Keep the rail just above the chip tray, clear of the dealer's hands.
+    pool(g,1899,-46,513,107,"0,3,17",.62);
+    if(board!.naturalWidth)g.drawImage(board!,1450,-146,880,153.6);
+    hist.slice(0,7).forEach((n,j)=>badge(n,1450+(104.5+j*148)*.8,-69,settled&&j===0?95:83));
     // where the chip would go
-    if (!spin && hover && !closed) {
+    if (!spin && hover && !closed && seated() && (!table||tst?.can.bet)) {
       g.save(); g.fillStyle = "rgba(255,214,120,.26)"; g.strokeStyle = "rgba(255,226,150,.9)"; g.lineWidth = 4;
       for (const n of hover.numbers) { const [x, y, w, h] = cell(n); g.beginPath(); g.roundRect(x, y, w, h, 10); g.fill(); g.stroke(); }
       g.restore();
@@ -162,39 +223,46 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
     });
     // chips in the air, from your hand to the felt
     for (const f of flying) {
+      if(f.landed)continue;
       const z = zoneById.get(f.spot); if (!z) continue;
       const s = (now - f.start) / 1000;
       if (s > 0.75) { if (!f.landed) f.landed = true; continue; }
       if (s > 0.56 && !f.landed) { f.landed = true; sound(Math.random() < 0.5 ? "chip-1" : "chip-2", 0.7); }
-      const m = clamp(s / 0.58), prog = 1 - (1 - m) ** 1.58, lift = 145 * 4 * m * (1 - m);
-      const below = chipsOf(Math.max(5, (bets.get(f.spot) ?? 0) - inAir(f.spot))).length;
-      const x = mix(HAND[0], z.x, prog), y = mix(HAND[1], z.y - below * 5, prog), d = mix(92, 66, prog) + lift * 0.11;
+      const m=clamp(s/.56), prog=1-(1-m)**1.58, lift=192*4*m*(1-m);
+      const under=(bets.get(f.spot)??0)-inAir(f.spot);
+      const below=under>0?chipsOf(under).length:0;
+      const x = mix(HAND[0], z.x, prog), y = mix(HAND[1], z.y - below * 7, prog), d = mix(92, 66, prog) + lift * 0.11;
       pool(g, x + 3 + lift * 0.26, y + 4 + lift * 0.17, d * 0.55 + lift * 0.11, d * 0.52 + lift * 0.08, "3,7,19", 0.81 - lift * 0.003);
-      const fr = Math.min(23, Math.floor(s * 32));
-      g.drawImage(tossIm.get(f.value)!, (fr % 12) * 80, Math.floor(fr / 12) * 80, 80, 80, x - d / 2, y - d / 2 - lift, d, d);   // (the toss sheets: 12 x 2 frames of 80 px)
+      const fr=Math.min(23,Math.floor(m*24)),skin=tossIm.get(f.value)!;
+      g.save();g.translate(x,y-lift);g.rotate(Math.sin(m*Math.PI)*.23);
+      if(skin.naturalWidth)g.drawImage(skin,(fr%12)*80,Math.floor(fr/12)*80,80,80,-d/2,-d/2,d,d);
+      else if(chipIm.get(f.value)?.naturalWidth)g.drawImage(chipIm.get(f.value)!,-d/2,-d/2,d,d);
+      else circle(0,0,d*.47,"#ffcc73");
+      g.restore();
     }
-    for (let i = flying.length - 1; i >= 0; i--) if ((now - flying[i]!.start) / 1000 > 0.75) flying.splice(i, 1);
+    for(let j=flying.length-1;j>=0;j--) if(flying[j]!.landed)flying.splice(j,1);
     // the winning number marked once the ball has settled
     if (settled && spin) {
       const [nx, ny] = centerOf(spin.number), f = smooth(SETTLE, SETTLE + 0.27, el);
       g.save(); g.globalAlpha = f;
-      g.drawImage(flash!, nx - 45, ny - 63, 90, 126);
-      const d = 96 + 18 * (1 - f); g.drawImage(dolly!, nx - d / 2, ny - d / 2 - 33 * (1 - f), d, d);
+      pool(g,nx,ny,80,106,"255,199,54",.86);
+      g.strokeStyle="#ffeb94";g.lineWidth=5;
+      const [cx,cy,cw,ch]=cell(spin.number);
+      g.beginPath();g.roundRect(cx+2,cy+2,cw-4,ch-4,6);g.stroke();
+      const d = 96 + 18 * (1 - f); if(dolly!.naturalWidth)g.drawImage(dolly!, nx - d / 2, ny - d / 2 - 33 * (1 - f), d, d);
       g.restore();
     }
-    // the dealer: the launch (the ball leaves the hand on frame 17), across to the layout, the push when paying
-    const df = spin ? Math.round(clamp((t - LEAD + 17 / 30) * 30 / 35) * 35) : 0;
-    const track = spin ? smooth(LEAD + 3.62, LEAD + 5.5, t) - smooth(LEAD + 7.97, LEAD + 9.64, t) : 0;
-    const pushing = !!spin && spin.win && t >= LEAD + 6.8 && t <= LEAD + 7.97;
-    const pf = Math.round(clamp((t - (LEAD + 7.34) + 17 / 30) * 30 / 35) * 35), fr = pushing ? pf : df;
-    g.drawImage(pushing ? push! : dealer!, (fr % 6) * 192, Math.floor(fr / 6) * 252, 192, 252, 750 + 310 * track, -245 + 5 * Math.sin(track * Math.PI * 4), 440, 577.5);
-    // you, in front
-    g.drawImage(player!, 1543 - 230, 1238 - 230, 460, 460);
+    if(spin && !spin.cues.has("launch-action")){
+      spin.cues.add("launch-action");if(t<LEAD)cueRoom("launch");
+    }
+    if(spin && spin.lines.some(l=>l.win) && t>=LEAD+7.08 && !spin.cues.has("pay-action")){
+      spin.cues.add("pay-action");if(t<LEAD+8.22)cueRoom("pay");
+    }
     if (spin && zoom > 0.82 && settled) {
       g.save(); g.globalAlpha = smooth(SETTLE, SETTLE + 0.37, el) * smooth(0.82, 1, zoom);
-      g.beginPath(); g.roundRect(1041, 450, 169, 178, 26); g.fillStyle = "rgba(17,14,21,.93)"; g.fill(); g.strokeStyle = "#f9d082"; g.lineWidth = 3; g.stroke();
-      badge(spin.number, 1125, 518, 109);
-      g.fillStyle = "#fce7ac"; g.font = "bold 27px system-ui"; g.textAlign = "center"; g.fillText(colorOf(spin.number).toUpperCase(), 1125, 596, 132);
+      g.beginPath(); g.roundRect(466, 632, 178, 174, 26); g.fillStyle = "rgba(17,14,21,.93)"; g.fill(); g.strokeStyle = "#f9d082"; g.lineWidth = 3; g.stroke();
+      badge(spin.number, 555, 691, 109);
+      g.fillStyle = "#fce7ac"; g.font = "bold 27px system-ui"; g.textAlign = "center"; g.fillText(colorOf(spin.number).toUpperCase(), 555, 770, 150);
       g.restore();
     }
     g.restore();
@@ -206,7 +274,7 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
       if (t >= LEAD + 9.3) finish();
     }
   }
-  requestAnimationFrame(draw);
+  draw(performance.now());
 
   // ---- the bar ----
   function drawBar(): void {
@@ -227,8 +295,12 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
     const a = tst, r = a?.round, me = r?.players.find((p) => p.you);
     setCash((a?.cash ?? 0) - (spin && me ? me.payout : 0));
     const others = (a?.seats ?? []).filter((x) => !x.you).map((x) => esc(x.name));
-    const who = `<div class="cs-note">${others.length ? `At the table with you: ${others.join(", ")}` : "You have the table to yourself: the wheel spins as soon as you bet"}</div>`;
+    const who=others.length?`<div class="cs-note">${others.join(" · ")}</div>`:"";
     const left = `<span id="rl-left"></span>`;
+    if(a&&!seated()){
+      bar.innerHTML=`<div class="cs-wait">Watching · ${r?.phase==="spinning"||spin?"Wheel spinning":r?.phase==="done"?"Next round":"Bets open"}</div>${who}`;
+      return;
+    }
     if (!a || !r) { bar.innerHTML = `<div class="cs-wait">Sitting down…</div>`; return; }
     if (spin || r.phase === "spinning") { bar.innerHTML = `<div class="cs-wait">No more bets</div>${who}`; return; }
     if (r.phase === "done") { bar.innerHTML = `<div class="cs-wait">Next spin in ${left}</div>${who}`; tickLeft(); return; }
@@ -246,6 +318,10 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
   function tickLeft(): void { const el = document.getElementById("rl-left"); if (el) el.textContent = deadline ? `${Math.max(0, Math.ceil((deadline - performance.now()) / 1000))}s` : ""; }
   // a table's answer: who has bet, and when the spin comes, the ball's run (from where it is now, for a late arrival)
   function applyTable(a: TAnswer): void {
+    if(!alive || !stage.isConnected || (table && table.id!==a.table.id)) return;
+    const own=watching?null:a.seat;
+    if(!tst || own!==tst.seat)table?.onSeat(own);
+    roster(watching?a.seats.map(s=>({...s,you:false})):a.seats,own);
     tst = a; st = { ...st, cash: a.cash, history: a.history, limits: a.limits };
     deadline = a.round?.left != null ? performance.now() + a.round.left * 1000 : 0;
     const r = a.round;
@@ -264,9 +340,10 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
     drawBar();
   }
   async function placeBets(): Promise<void> {
-    if (!table || busy || spin || !bets.size) return;
+    if (!table || !seated() || !tst?.can.bet || busy || spin || !bets.size) return;
     busy = true; drawBar();
-    while (flying.some((f) => !f.landed)) await sleep(40);
+    while (alive&&flying.some(f=>!f.landed)) await sleep(40);
+    if(!alive||!stage.isConnected)return;
     try {
       const a = await Api.post<TAnswer>("/api/empire/rltable", { action: "bet", bets: [...bets.entries()].map(([spot, amount]) => ({ spot, amount })) });
       if (!alive) return;
@@ -281,11 +358,13 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
     if (total() + value > Math.min(st.limits.total, st.cash)) { say(total() + value > st.cash ? "Not enough cash on you" : `At most ${money(st.limits.total)} a spin`, "bad"); return; }
     if (rest && !bets.size) say("");
     bets.set(z.id, have + value); undo.push({ spot: z.id, amount: value });
+    cueRoom("bet");
     flying.push({ spot: z.id, value, start: performance.now(), landed: false });
     drawBar();
   }
   function finish(): void {
     if (!spin) return;
+    if(lastZoom){lastZoom=0;cueRoom("zoom",0);}
     if (table) {
       const s2 = spin; rest = { number: s2.number, from: s2.from }; angle = s2.from; spin = null; busy = false;
       const net = s2.payout - s2.total;
@@ -300,10 +379,12 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
     drawBar();
   }
   async function doSpin(): Promise<void> {
+    if(!alive||!seated()||!stage.isConnected||closed)return;
     if (table) { await placeBets(); return; }
     if (busy || spin || !bets.size) return;
     busy = true; drawBar();
-    while (flying.some((f) => !f.landed)) await sleep(40);
+    while (alive&&flying.some(f=>!f.landed)) await sleep(40);
+    if(!alive||!stage.isConnected)return;
     const sent: Array<[string, number]> = [...bets.entries()];
     try {
       const a = await Api.post<Answer>("/api/empire/roulette", { action: "spin", bets: sent.map(([spot, amount]) => ({ spot, amount })) });
@@ -328,18 +409,20 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
 
   // ---- input ----
   const toTable = (e: PointerEvent | MouseEvent): [number, number] => {
-    const r = cv.getBoundingClientRect();
-    return [(e.clientX - r.left) / r.width * W - X, (e.clientY - r.top) / r.height * H - Y];
+    // Browser hit testing already inverts the complete 3D transform for
+    // offsetX/Y. Bounding-box interpolation would shift bets along the rail.
+    return [e.offsetX / cv.clientWidth * W - X, e.offsetY / cv.clientHeight * H - Y];
   };
   const zoneAt = (x: number, y: number): Zone | null => zones.find(({ hit: r }) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h) ?? null;
-  cv.addEventListener("pointermove", (e) => { const [x, y] = toTable(e); hover = spin ? null : zoneAt(x, y); cv.style.cursor = hover ? "pointer" : "default"; });
+  cv.addEventListener("pointermove", (e) => { const [x, y] = toTable(e); hover = spin || busy || !seated() || (table&&!tst?.can.bet) ? null : zoneAt(x, y); cv.style.cursor = hover ? "pointer" : "default"; });
   cv.addEventListener("pointerleave", () => { hover = null; });
   cv.addEventListener("pointerdown", (e) => {
-    if (spin || busy || closed || (table && (!tst?.can.bet))) return;
+    if (!alive || !seated() || !e.isPrimary || e.button!==0 || spin || busy || closed || (table && (!tst?.can.bet))) return;
     const [x, y] = toTable(e), z = zoneAt(x, y);
     if (z) place(z, chip);
   });
   bar.addEventListener("click", (e) => {
+    if(!alive||!seated())return;
     const t = e.target as HTMLElement, c = t.closest<HTMLButtonElement>("[data-chip]"), b = t.closest<HTMLButtonElement>("[data-a]");
     if (c) { chip = Number(c.dataset.chip); drawBar(); return; }
     if (!b || b.disabled || busy || spin) return;
@@ -348,37 +431,66 @@ export async function mountRoulette(root: HTMLElement, setCash: (n: number) => v
       void (async () => { busy = true; drawBar(); try { applyTable(await Api.post<TAnswer>("/api/empire/rltable", { action: "unbet" })); } catch (err) { say(err instanceof Error ? err.message : String(err), "bad"); } busy = false; drawBar(); })();
       return;
     }
-    if (a === "undo") { const u = undo.pop(); if (u) { const v = (bets.get(u.spot) ?? 0) - u.amount; if (v > 0) bets.set(u.spot, v); else bets.delete(u.spot); } drawBar(); }
-    else if (a === "clear") { bets.clear(); undo.length = 0; drawBar(); }
+    if (a === "undo") { const u = undo.pop(); if (u) { const pending=flying.map(f=>f.spot).lastIndexOf(u.spot);if(pending>=0)flying.splice(pending,1); const v = (bets.get(u.spot) ?? 0) - u.amount; if (v > 0) bets.set(u.spot, v); else bets.delete(u.spot); } drawBar(); }
+    else if (a === "clear") { flying.length=0; bets.clear(); undo.length = 0; drawBar(); }
     else if (a === "rebet") {
       void (async () => {
         busy = true; drawBar();
-        for (const [s, v] of lastBets) { const z = zoneById.get(s); if (z) { busy = false; place(z, v); busy = true; await sleep(90); } }
+        for (const [s, v] of lastBets) { if(!alive||!stage.isConnected)return;const z = zoneById.get(s); if (z) { busy = false; place(z, v); busy = true; await sleep(90); } }
         busy = false; drawBar();
       })();
     }
     else if (a === "spin") void doSpin();
   });
-  const onKey = (e: KeyboardEvent): void => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); void doSpin(); } };
+  const onKey = (e: KeyboardEvent): void => { if (alive && stage.isConnected && !e.repeat && !(e.target instanceof Element && e.target.closest("button,input,select,textarea,a")) && (e.key === " " || e.key === "Enter")) { e.preventDefault(); void doSpin(); } };
   addEventListener("keydown", onKey);
 
   if (table) {
-    // sit down, then ask the table about once a second (the others' bets, the spin)
-    try { const a = await Api.post<TAnswer>("/api/empire/rltable", { action: "join", table: table.id }); table.onSeat(a.seat); applyTable(a); }
-    catch (e) { closed = true; say(e instanceof Error ? e.message : String(e), "bad"); bar.innerHTML = `<div class="cs-wait">${(e as { status?: number }).status === 404 ? "Roulette tables open soon." : esc(e instanceof Error ? e.message : String(e))}</div>`; }
-    const timer = window.setInterval(tickLeft, 250);
-    void (async () => {
-      while (alive && !closed) {
+    // Viewing a full table only reads public state. No seat is consumed.
+    const state=()=>Api.post<TAnswer>("/api/empire/rltable",{action:"state",table:table.id});
+    try {
+      const a=await changeSeat(async()=>{
+        if(!alive||!stage.isConnected)return null;
+        if(watching)return state();
+        try {
+          const joined=await Api.post<TAnswer>("/api/empire/rltable",{action:"join",table:table.id});
+          entered=joined.seat!=null;
+          if(!alive||!stage.isConnected){await leaveSeat();return null;}
+          return joined;
+        } catch(e){
+          if((e as {status?:number}).status!==409)throw e;
+          watching=true;
+          return state();
+        }
+      });
+      if(!a||!alive||!stage.isConnected){stop();return stop;}
+      if(a.table.id!==table.id)throw new Error("Leave the other roulette table before watching this one.");
+      applyTable(a);
+    } catch (e) {
+      if(!alive||!stage.isConnected){stop();return stop;}
+      closed=true;
+      bar.textContent=e instanceof Error?e.message:"Unable to open the table.";
+      return stop;
+    }
+    timer=window.setInterval(tickLeft,250);
+    void (async()=>{
+      while(alive&&!closed){
         await sleep(1000);
-        if (!alive || busy) continue;
-        try { const a = await Api.post<TAnswer>("/api/empire/rltable", { action: "state", table: table.id }); if (alive) applyTable(a); } catch { /* the next one */ }
+        if(!alive||!stage.isConnected){stop();break;}
+        if(busy)continue;
+        const previous:TAnswer|null=tst;
+        try{
+          const a=await state();
+          if(alive&&!busy&&previous===tst)applyTable(a);
+        } catch { /* wait for the next snapshot */ }
       }
     })();
-    return () => { alive = false; clearInterval(timer); removeEventListener("keydown", onKey); void Api.post("/api/empire/rltable", { action: "leave" }).catch(() => {}); };
+    return stop;
   }
+  roster([{seat:3,you:true,name:"You"}],3);
   try { st = await Api.post<Answer>("/api/empire/roulette", { action: "state" }); }
   catch (e) { if ((e as { status?: number }).status === 404 || /not found/i.test(String((e as Error)?.message))) closed = true; }
   drawBar();
-  return () => { alive = false; removeEventListener("keydown", onKey); };
+  return stop;
 }
 const sleep = (ms: number): Promise<void> => new Promise((ok) => window.setTimeout(ok, ms));

@@ -1,3 +1,4 @@
+import {openRoom,fractionAt,type TableRoom} from "./casinoRoom.js";
 // The casino (client/casino.html; owner, 2026-12-17: "make a casino section with blackjack for now. they can bet
 // money"), with the owner's casino art (client/art/casino: the overhead emerald table, a 52-card deck, chips) and their
 // animation pack (art/casino/anim, drawn by casinoStage.ts: the dealer, the player, the guests and the chips in motion).
@@ -22,6 +23,7 @@ import { spritesFor } from "./interior.js";
 import { pose, sideOfRow, cleanLook, type KianLook, type Sprites } from "./kian.js";
 import { loadWardrobe, outfitOf, drawPerson, npcLook, wardrobe } from "./npclooks.js";
 import { setupInventory } from "./inventory.js";
+import { previewLookOf } from "./outfitPresets.js";
 import { Room, loadRoomConfig, roomsAvailable, guestId } from "./room.js";
 
 type Result = "blackjack" | "win" | "push" | "lose" | "bust" | "surrender" | null;
@@ -203,15 +205,46 @@ async function main(): Promise<void> {
 
   // ---- the page's frame: the header, then the room ----
   let mode: "floor" | "lobby" | "solo" | "table" | "roulette" | "wheel" = "floor";
+  let roomView:TableRoom|null=null, closing=false, observing=false, visit=0;
+  const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let cover:HTMLCanvasElement|null=null;
+  function reveal(){
+    const c=cover;cover=null;if(!c)return;
+    const a=c.animate([{opacity:1,transform:"scale(1)"},{opacity:0,transform:"scale(1.18)"}],{duration:440,easing:"ease-in-out"});
+    a.onfinish=a.oncancel=()=>c.remove();
+  }
+  async function leaveRoom(){
+    if(closing||mode==="floor")return;
+    closing=true;visit++;
+    root.inert=true;
+    if(mode==="table"&&!observing)void Api.post("/api/empire/bjtable",{action:"leave"}).catch(()=>{});
+    leave?.();leave=null;
+    try{
+      if(roomView){
+        await roomView.exit();
+        floor.show();
+        if(!reduced)await root.animate([{opacity:1,transform:"scale(1)"},{opacity:0,transform:"scale(.88)"}],{duration:370,easing:"ease-in-out",fill:"forwards"}).finished.catch(()=>{});
+      }
+    }finally{
+      root.getAnimations().forEach(a=>a.cancel());
+      root.inert=false;closing=false;
+      home();
+    }
+  }
+  function view(key:string,take?:()=>void){
+    roomView?.destroy();
+    roomView=openRoom(root,floor,key,take);
+    reveal();
+  }
   let leave: (() => void) | null = null;   // ends the current room (its loops and keys)
   const $ = (id: string): HTMLElement => document.getElementById(id)!;
   function frame(title: string, sub: string, withLeave: boolean): void {
     root.innerHTML = `<header class="cs-top"><button class="cs-back" id="cs-back" aria-label="Back">←</button>
         <h1>${esc(title)}<small>${esc(sub)}</small></h1>${withLeave ? `<button class="cs-leave" id="cs-leave">Leave table</button>` : ""}
         <div class="cs-cash"><small>Cash on you</small><b id="cs-cash">…</b></div></header>`;
-    $("cs-back").addEventListener("click", () => { if (mode === "table") void Api.post("/api/empire/bjtable", { action: "leave" }).catch(() => {}); home(); });
+    $("cs-back").addEventListener("click",()=>{void leaveRoom();});
   }
-  addEventListener("keydown", (e) => { if (e.key === "Escape" && mode !== "floor") { if (mode === "table") void Api.post("/api/empire/bjtable", { action: "leave" }).catch(() => {}); home(); } });
+  addEventListener("keydown",(e)=>{if(e.key==="Escape"&&mode!=="floor"&&!e.repeat){e.preventDefault();void leaveRoom();}});
 
   // ---- the floor: where you walk in, and where every game puts you back (where you stood) ----
   const meP = await Api.get<{ id: number; username: string; cash: number }>("/api/me").catch(() => null);
@@ -274,6 +307,9 @@ async function main(): Promise<void> {
   function paintRaw(g: CanvasRenderingContext2D, id: string | null, x: number, y: number, dir: number, moving: boolean, phase: number, h: number): boolean {
     const who = looksOf(id);
     if (!who) return false;
+    // you, in a look previewed from the inventory's Style panel (outfitPresets.ts): only on your own screen
+    const pv = id === null ? previewLookOf(who.lk.body ?? 0, (who.lk as { skin?: number }).skin ?? 0) : null;
+    if (pv && drawPerson(g, pv, moving ? "walk" : "idle", dir, moving ? phase % 1 : (performance.now() / 2600) % 1, x, y, h)) return true;
     if (who.o.length) {
       const wl = outfitOf(who.o, who.lk.body ?? 0, (who.lk as { skin?: number }).skin ?? 0);
       if (wl && drawPerson(g, wl, moving ? "walk" : "idle", dir, moving ? phase % 1 : (performance.now() / 2600) % 1, x, y, h)) return true;
@@ -306,14 +342,16 @@ async function main(): Promise<void> {
     name: meP?.username ?? "Player", room: floorRoom,
     // the house's people, drawn with the game's own characters (the man or the woman, by who they are in the pack)
     paintNpc: (g, skin, x, y, dir, moving, phase, h) => {
-      const body = ["gold", "violet", "lady", "dealer"].includes(skin) ? 1 : 0;
+      let seed = 0; for (const c of skin) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
+      // (a seated player who is not in the live room, "guest:<name>": a guest of their own, the same each time)
+      const body = ["gold", "violet", "lady", "dealer"].includes(skin) ? 1 : skin.startsWith("guest:") ? (seed >>> 3) % 2 : 0;
       // dressed from the wardrobe (owner: outfits): the house staff in one uniform, each guest in their own clothes
       const wr = wardrobe();
+      if (!wr) void loadWardrobe();   // (still loading, or to try again)
       if (wr) {
         let look = npcLooks.get(skin);
         if (!look) {
           const staff = skin === "dealer" || skin === "ruby";
-          let seed = 0; for (const c of skin) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
           look = npcLook(wr, staff ? "staff" : "civilian", seed, body as 0 | 1);
           npcLooks.set(skin, look);
         }
@@ -328,7 +366,16 @@ async function main(): Promise<void> {
     heroReady: () => { const who = looksOf(null); return !!wardrobe() && !!spritesOf({ ...cleanLook({}), body: 0 } as KianLook) && !!spritesOf({ ...cleanLook({}), body: 1 } as KianLook) && !!mine && !!who && (who.o.length ? !!outfitOf(who.o, who.lk.body ?? 0, (who.lk as { skin?: number }).skin ?? 0) || !!spritesOf(who.lk) : !!spritesOf(who.lk)); },
     inventory: () => { if (inv.shown()) inv.close(); else void inv.open(); },
     busy: () => inv.shown(),
-    table: (t: TableDef) => { if (t.kind === "roulette") void roulette(t.id); else void table(t.id); },
+    table: async (t:TableDef,watch=false)=>{
+      await floor.focus(t.key);
+      const cv=document.querySelector<HTMLCanvasElement>("canvas.cf-room");
+      if(cv&&!reduced){
+        cover=document.createElement("canvas");cover.width=cv.width;cover.height=cv.height;
+        cover.style.cssText="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:10";
+        cover.getContext("2d")!.drawImage(cv,0,0);document.body.append(cover);
+      }
+      if(t.kind==="roulette")void roulette(t.id,watch);else void table(t.id,watch);
+    },
     occupancy: (t) => occ.get(t.key) ?? null,
     paint: paintPerson, playerReady,
     wheel: () => void prizeWheel(), map: toMap,
@@ -336,6 +383,7 @@ async function main(): Promise<void> {
   // a room opens over the floor (which waits, hidden), and closes back onto it
   function enter(): void { floor.hide(); root.hidden = false; }
   function home(): void {
+    visit++;roomView?.destroy();roomView=null;reveal();observing=false;
     leave?.(); leave = null; mode = "floor"; root.hidden = true; root.innerHTML = ""; root.className = "";
     history.replaceState(null, "", location.pathname + location.search);
     floor.show(); refreshCash();
@@ -392,10 +440,11 @@ async function main(): Promise<void> {
       <footer class="cs-bar" id="cs-bar"></footer>`);
     const tableEl = $("cs-table"), stage = new Stage(tableEl);
     let view: { id: number; dealer: string[]; seats: Map<Pos, string[][]> } | null = null;
-    const msg = (text: string, kind: string): void => { const el = $("cs-msg"); el.textContent = text; el.className = `cs-msg${text ? " on" : ""} ${kind}`; };
+    const msg = (text: string, kind: string): void => { if(!tableEl.isConnected)return; const el = $("cs-msg"); el.textContent = text; el.className = `cs-msg${text ? " on" : ""} ${kind}`; };
     const seatEl = (p: Pos): HTMLElement | null => tableEl.querySelector<HTMLElement>(`.cs-seat[data-pos="${p}"]`);
     const handCards = (p: Pos, i: number): HTMLElement => seatEl(p)!.children[i]!.querySelector<HTMLElement>(".cs-cards")!;
     function totals(): void {
+      if(!tableEl.isConnected)return;
       $("cs-dtotal").textContent = view && view.dealer.length ? String(count(view.dealer).total) : "";
       view?.seats.forEach((hs, p) => hs.forEach((cs, i) => {
         const el = seatEl(p)?.children[i]?.querySelector(".cs-total");
@@ -417,9 +466,11 @@ async function main(): Promise<void> {
     async function deal(into: HTMLElement, c: string, instant: boolean): Promise<void> {
       into.insertAdjacentHTML("beforeend", cardHtml(instant ? c : "??"));
       if (instant) return;
-      const el = into.lastElementChild as HTMLElement, r = el.getBoundingClientRect(), t = tableEl.getBoundingClientRect();
-      el.style.setProperty("--fx", `${t.left + SHOE[0] * t.width - (r.left + r.width / 2)}px`);
-      el.style.setProperty("--fy", `${t.top + SHOE[1] * t.height - (r.top + r.height / 2)}px`);
+      const el = into.lastElementChild as HTMLElement,r=el.getBoundingClientRect();
+      const [u,v]=fractionAt(tableEl,r.left+r.width/2,r.top+r.height/2);
+      root.dispatchEvent(new CustomEvent("od-play",{detail:{action:"deal",value:1}}));
+      el.style.setProperty("--fx", `${(SHOE[0]-u)*tableEl.clientWidth}px`);
+      el.style.setProperty("--fy", `${(SHOE[1]-v)*tableEl.clientHeight}px`);
       el.classList.add("deal"); play("click");
       await sleep(DEAL_MS);
       if (c !== "??") await turn(el, c);
@@ -430,6 +481,7 @@ async function main(): Promise<void> {
       await sleep(110); im.src = art(`cards/${c}.webp`); im.alt = c; await sleep(110);
     }
     async function present(v: View | null, instant: boolean): Promise<void> {
+      if(!tableEl.isConnected)return;
       if (!v) { clear(); return; }
       const order = [...v.seats].sort((a, b) => a.order - b.order);
       if (!view || view.id !== v.id) { clear(); view = { id: v.id, dealer: [], seats: new Map() }; }
@@ -441,12 +493,12 @@ async function main(): Promise<void> {
           for (const s of order) {
             const c = s.hands[0]?.cards[pass], hs = cur.seats.get(s.pos)!;
             if (!c || hs.length !== 1 || hs[0]!.length > pass) continue;
-            await deal(handCards(s.pos, 0), c, instant); hs[0]!.push(c); totals();
-            if (!instant) await sleep(DEAL_MS * 0.3);
+            await deal(handCards(s.pos, 0), c, instant); if(!tableEl.isConnected)return; hs[0]!.push(c); totals();
+            if (!instant) await sleep(DEAL_MS * 0.3); if(!tableEl.isConnected)return;
           }
           const c = pass === 0 ? v.dealer[0]! : (v.dealer[1] ?? "??");
-          await deal($("cs-dealer"), c, instant); cur.dealer.push(c); totals();
-          if (!instant) await sleep(DEAL_MS * 0.3);
+          await deal($("cs-dealer"), c, instant); if(!tableEl.isConnected)return; cur.dealer.push(c); totals();
+          if (!instant) await sleep(DEAL_MS * 0.3); if(!tableEl.isConnected)return;
         }
       }
       // splits (the pair parts into two hands) and every card since, seat by seat
@@ -456,11 +508,11 @@ async function main(): Promise<void> {
           const old = hs.map((h) => h.join());
           hs = s.hands.map((h, i) => (old.includes(h.cards.join()) ? [...h.cards] : hs.length === 1 && i === 0 && !hs[0]!.length ? [] : h.cards.slice(0, 1)));
           cur.seats.set(s.pos, hs); seatDom(s.pos, hs); totals();
-          if (!instant && hs.length > 1) { play("click"); await sleep(DEAL_MS); }
+          if (!instant && hs.length > 1) { play("click"); await sleep(DEAL_MS); if(!tableEl.isConnected)return; }
         }
         for (let i = 0; i < s.hands.length; i++) {
           const want = s.hands[i]!.cards, have = hs[i]!;
-          for (let k = have.length; k < want.length; k++) { await deal(handCards(s.pos, i), want[k]!, instant); have.push(want[k]!); totals(); if (!instant) await sleep(DEAL_MS * 0.3); }
+          for (let k = have.length; k < want.length; k++) { await deal(handCards(s.pos, i), want[k]!, instant); if(!tableEl.isConnected)return; have.push(want[k]!); totals(); if (!instant) await sleep(DEAL_MS * 0.3); if(!tableEl.isConnected)return; }
         }
       }
       // the dealer: the hole card turned over, then what they draw, one by one
@@ -468,12 +520,12 @@ async function main(): Promise<void> {
         const c = v.dealer[i]!;
         if (i < cur.dealer.length) {
           if (cur.dealer[i] === "??" && c !== "??") {
-            if (!instant) await sleep(DEAL_MS * 1.2);
+            if (!instant) await sleep(DEAL_MS * 1.2); if(!tableEl.isConnected)return;
             const el = $("cs-dealer").children[i] as HTMLElement;
-            if (instant) { el.querySelector<HTMLImageElement>("img")!.src = art(`cards/${c}.webp`); el.classList.remove("down"); } else await turn(el, c);
+            if (instant) { el.querySelector<HTMLImageElement>("img")!.src = art(`cards/${c}.webp`); el.classList.remove("down"); } else await turn(el, c); if(!tableEl.isConnected)return;
             cur.dealer[i] = c; totals();
           }
-        } else { if (!instant) await sleep(DEAL_MS * 1.4); await deal($("cs-dealer"), c, instant); cur.dealer.push(c); totals(); }
+        } else { if (!instant) await sleep(DEAL_MS * 1.4); if(!tableEl.isConnected)return; await deal($("cs-dealer"), c, instant); if(!tableEl.isConnected)return; cur.dealer.push(c); totals(); }
       }
       // whose hand is up, and each hand's result once the round is over
       for (const s of v.seats) {
@@ -496,6 +548,8 @@ async function main(): Promise<void> {
     leave?.(); leave = null; mode = "solo"; enter(); history.replaceState(null, "", "#solo");
     frame("BLACKJACK", "PLAYING ALONE", false);
     const f = felt(false);
+    view("bj:solo");
+    roomView?.roster([{seat:3,name:"You",you:true}],3);
     f.stage.seat([null, null, null, null, null], true);
     let st: Answer | null = null, bet = 0, lastBet = 0, busy = false, closed = false, alive = true, tossing = 0;
     const toView = (r: Round): View => ({ id: r.id, phase: r.phase, dealer: r.dealer, dealerTotal: r.dealerTotal, turn: r.phase === "playing" ? 2 : null,
@@ -599,16 +653,19 @@ async function main(): Promise<void> {
   }
 
   // ---- roulette ----
-  async function roulette(tableId?: number): Promise<void> {
+  async function roulette(tableId?: number,watch=false): Promise<void> {
+    observing=watch;
     leave?.(); leave = null; mode = "roulette"; enter(); history.replaceState(null, "", tableId ? `#roulette=${tableId}` : "#roulette");
     if (tableId) floor.locate("rl:" + tableId);
     frame("ROULETTE", tableId === 3 || tableId === 6 ? "HIGH STAKES · SINGLE ZERO" : "EUROPEAN · SINGLE ZERO", false);
-    if (tableId) void Api.post("/api/empire/bjtable", { action: "leave" }).catch(() => {});   // (one table at a time)
+    if (tableId&&!watch) void Api.post("/api/empire/bjtable", { action: "leave" }).catch(() => {});   // (one table at a time)
     root.classList.add("rl");
+    view("rl:"+(tableId??"solo"),tableId?()=>{void roulette(tableId,false);}:undefined);
+    if(!tableId)roomView?.roster([{name:"You",seat:3,you:true}],3);
     let stop: (() => void) | null = null, gone = false;
     leave = () => { gone = true; stop?.(); root.classList.remove("rl"); };
     const s = await mountRoulette(root, (n) => { const el = document.getElementById("cs-cash"); if (el) el.textContent = money(n); },
-      tableId ? { id: tableId, onSeat: (n) => floor.seat(n) } : undefined);
+      tableId ? { id: tableId,watch, onSeat: (n) => {if(!gone){observing=n===null;floor.seat(n);}} } : undefined);
     if (gone) s(); else stop = s;
   }
 
@@ -625,19 +682,35 @@ async function main(): Promise<void> {
   }
 
   // ---- a shared table ----
-  async function table(id: number): Promise<void> {
-    leave?.(); leave = null; mode = "table"; enter();
-    let st: TAnswer;
-    try { st = await Api.post<TAnswer>("/api/empire/bjtable", { action: "join", table: id }); }
-    catch (e) { home(); say(e instanceof Error ? e.message : String(e), "bad"); return; }
-    void Api.post("/api/empire/rltable", { action: "leave" }).catch(() => {});   // (one table at a time)
+  async function table(id:number,watch=false):Promise<void>{
+    const serial=++visit;
+    leave?.();leave=null;mode="table";enter();observing=watch;
+    let st:TAnswer;
+    try{
+      if(watch)st=await Api.post<TAnswer>("/api/empire/bjtable",{action:"state",table:id});
+      else{
+        try{st=await Api.post<TAnswer>("/api/empire/bjtable",{action:"join",table:id});}
+        catch(e){
+          if((e as {status?:number}).status!==409)throw e;
+          st=await Api.post<TAnswer>("/api/empire/bjtable",{action:"state",table:id});
+        }
+      }
+      if(st.table.id!==id)throw new Error("Leave your other blackjack table first.");
+    }catch(e){
+      if(serial===visit){home();say(e instanceof Error?e.message:String(e),"bad");}
+      return;
+    }
+    if(serial!==visit)return;
+    observing=st.seat===null;
+    if(!observing)void Api.post("/api/empire/rltable",{action:"leave"}).catch(()=>{});
     floor.locate("bj:" + id); floor.seat(st.seat);
     history.replaceState(null, "", `#table=${id}`);
     frame("BLACKJACK", st.table.name.toUpperCase(), true);
     const f = felt(true);
+    view("bj:"+id,()=>{void table(id,false);});
     let alive = true, busy = false, bet = 0, lastBet = 0, deadline = 0, shownRound = 0, settled = 0, tossing = 0;
     const placed = new Map<number, number>();   // what the stage shows at each seat number this round
-    $("cs-leave").addEventListener("click", () => { void Api.post("/api/empire/bjtable", { action: "leave" }).catch(() => {}); home(); });
+    $("cs-leave").addEventListener("click",()=>{void leaveRoom();});
     // the seats as seen from your chair: you in the middle, the others around you in seat order
     const posOf = (seat: number): Pos => ((((2 + seat - (st.seat ?? 3)) % 5) + 5) % 5) as Pos;
     const betOf = (p: TSeat): number => (p.hands.length ? staked(p.hands) : p.bet);
@@ -647,6 +720,8 @@ async function main(): Promise<void> {
       seats: a.round.players.filter((p) => p.hands.length).map((p) => ({ pos: posOf(p.seat), order: p.seat, hands: p.hands, active: p.active })) } : null;
     // the name tags under the betting circles, and the guests' figures in the seats taken
     function tags(): void {
+      roomView?.roster(st.seats,st.seat);
+      if(observing!==(st.seat==null)){observing=st.seat==null;floor.seat(st.seat);}
       const r = st.round, sitting = new Map(st.seats.map((s) => [s.seat, s]));
       const bets = new Map((r?.players ?? []).map((p) => [p.seat, p]));
       const seats = [...new Set([...sitting.keys(), ...bets.keys()])];
@@ -663,7 +738,7 @@ async function main(): Promise<void> {
       const r = st.round, can = st.can, cash = st.cash, lim = st.limits, mine = r?.players.find((p) => p.you), off = busy;
       $("cs-cash").textContent = money(cash);
       const left = `<span id="cs-left"></span>`;
-      if (st.seat == null) $("cs-bar").innerHTML = `<div class="cs-wait">You're watching: every seat is taken.</div>`;
+      if (st.seat == null) $("cs-bar").innerHTML = `<div class="cs-wait">Watching · ${r?.phase==="playing"?"Hand in play":r?.phase==="done"?"Next round":"Bets open"}</div>`;
       else if (!r || r.phase === "betting") {
         if (can.bet) {
           $("cs-bar").innerHTML = chipBar(bet, cash, lim, off,
@@ -711,7 +786,9 @@ async function main(): Promise<void> {
         if (quiet || (p.you && had === 0)) { if (!(p.you && had === 0 && f.stage.amount(2) === want)) f.stage.set(posOf(p.seat), want); }
         else for (const v of chipsOf(want - had).slice(0, 5)) { void f.stage.toss(posOf(p.seat), v); await sleep(100); }
       }
+      if(!alive)return;
       await f.present(toView(a), quiet);
+      if(!alive)return;
       if (done && settled !== r.id && !instant) {
         settled = r.id;
         await sleep(250);
@@ -727,7 +804,7 @@ async function main(): Promise<void> {
       } else if (done && instant) settled = r.id;
     }
     async function send(action: string, extra: Record<string, unknown> = {}): Promise<void> {
-      if (busy) return;
+      if (busy||!alive||st.seat===null) return;
       busy = true; drawBar();
       try {
         const a = await Api.post<TAnswer>("/api/empire/bjtable", { action, ...extra });
@@ -738,7 +815,7 @@ async function main(): Promise<void> {
       finally { busy = false; drawBar(); }
     }
     $("cs-bar").addEventListener("click", (e) => {
-      if (busy) return;
+      if (busy||!alive||st.seat===null) return;
       const t = e.target as HTMLElement, chip = t.closest<HTMLButtonElement>("[data-chip]"), btn = t.closest<HTMLButtonElement>("[data-a]");
       if (chip && !chip.disabled) {
         if (st.round?.phase === "done") return;
@@ -757,7 +834,7 @@ async function main(): Promise<void> {
       else void send(a);
     });
     const onKey = (e: KeyboardEvent): void => {
-      if (busy || e.repeat) return;
+      if (busy||!alive||st.seat===null||e.repeat) return;
       const k = ({ h: "hit", s: "stand", d: "double", p: "split", r: "surrender" } as Record<string, keyof Can>)[e.key.toLowerCase()];
       if (k && st.can[k]) void send(k);
       else if (e.key === "Enter" && st.can.bet && bet >= st.limits.min && !tossing) void send("bet", { amount: bet });
