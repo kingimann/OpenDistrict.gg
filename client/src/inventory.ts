@@ -371,8 +371,8 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
     const k = shownKind(it ? kinds.get(it.kind) : undefined, it);
     const money = !!it && isMoney(it.kind);
     const tip = k ? (money ? `${k.label}: $${it!.qty.toLocaleString("en-US")}` : `${k.label}${it!.qty > 1 ? ` × ${it!.qty}` : ""} · ${kg(k.weightG * it!.qty)}${it!.price != null ? ` · $${it!.price}` : ""}`) : label;
-    return `<div class="slot${slot < 0 ? " eq" : ""}${it ? " full" : ""}" data-inv="${inv.kind === "player" ? "me" : inv.id}" data-slot="${slot}" data-label="${esc(label)}" title="${esc(tip)}">
-      ${it && k ? `<div class="thing${money ? " money" : ""}" data-tier="${tierOf(k)}" data-kind="${it.kind}" data-inv="${inv.kind === "player" ? "me" : inv.id}" data-slot="${slot}" data-w="${it.w}" data-h="${it.h}" data-rot="${it.rot ? 1 : 0}" title="${esc(k.label + condText(k, it))}">${icon(k.icon, k.code)}${money ? `<b>${amount(it.qty)}</b>` : it.qty > 1 ? `<b>${it.qty}</b>` : ""}${it.price != null ? `<i>$${it.price}</i>` : ""}${condBar(k, it)}</div>`
+    return `<div class="slot${slot < 0 ? " eq" : ""}${it ? " full" : ""}" data-inv="${inv.kind === "player" ? "me" : inv.id}" data-slot="${slot}" data-label="${esc(label)}"${it ? ` aria-label="${esc(tip)}"` : ` title="${esc(tip)}"`}>
+      ${it && k ? `<div class="thing${money ? " money" : ""}" data-tier="${tierOf(k)}" data-kind="${it.kind}" data-inv="${inv.kind === "player" ? "me" : inv.id}" data-slot="${slot}" data-w="${it.w}" data-h="${it.h}" data-rot="${it.rot ? 1 : 0}">${icon(k.icon, k.code)}${money ? `<b>${amount(it.qty)}</b>` : it.qty > 1 ? `<b>${it.qty}</b>` : ""}${it.price != null ? `<i>$${it.price}</i>` : ""}${condBar(k, it)}</div>`
         : `<span>${esc(label)}</span>`}</div>`;
   }
 
@@ -395,7 +395,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
       const tip = money ? `${k.label}: $${it.qty.toLocaleString("en-US")}` : `${k.label}${it.qty > 1 ? ` × ${it.qty}` : ""} · ${kg(k.weightG * it.qty)} · ${it.w}×${it.h}${it.price != null ? ` · $${it.price}` : ""}${condText(k, it)}`;
       const pick = hotbar && picked >= i && picked < i + w ? " picked" : "";
       html += `<div class="thing${money ? " money" : ""}${w > 1 || h > 1 ? " big" : ""}${it.rot && w !== h ? " rot" : ""}${pick}" data-kind="${it.kind}" data-inv="${key}" data-slot="${it.slot}" data-tier="${tierOf(k)}"
-        data-w="${it.w}" data-h="${it.h}" data-rot="${it.rot ? 1 : 0}" title="${esc(tip)}" style="grid-column:${c + 1} / span ${w};grid-row:${r + 1} / span ${h}">${hotbar || (w * h === 1 && k.label.length > 12) ? "" : `<em class="nm">${esc(k.label)}</em>`}${icon(k.icon, k.code)}${money ? `<b>${amount(it.qty)}</b>` : it.qty > 1 ? `<b>${it.qty}</b>` : ""}${it.price != null ? `<i>$${it.price}</i>` : ""}${condBar(k, it)}</div>`;
+        data-w="${it.w}" data-h="${it.h}" data-rot="${it.rot ? 1 : 0}" aria-label="${esc(tip)}" style="grid-column:${c + 1} / span ${w};grid-row:${r + 1} / span ${h}">${hotbar || (w * h === 1 && k.label.length > 12) ? "" : `<em class="nm">${esc(k.label)}</em>`}${icon(k.icon, k.code)}${money ? `<b>${amount(it.qty)}</b>` : it.qty > 1 ? `<b>${it.qty}</b>` : ""}${it.price != null ? `<i>$${it.price}</i>` : ""}${condBar(k, it)}</div>`;
     }
     return `<div class="grid g" data-inv="${key}" data-off="${sec.offset}" data-cols="${sec.cols}" data-rows="${sec.rows}" style="--cols:${sec.cols}">${html}</div>`;
   }
@@ -1141,6 +1141,84 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
   root.addEventListener("pointerleave", () => { hovered = null; });
   gp.addEventListener("pointerover", (e) => { hovered = (e.target as HTMLElement).closest<HTMLElement>(".thing[data-inv]"); });
   gp.addEventListener("pointerleave", () => { hovered = null; });
+  // ---- the hover card: what a thing is, before you pick it up (mouse and pen; a finger gets the long-press menu)
+  const tipEl = document.createElement("div");
+  tipEl.className = "inv-tip-card"; tipEl.hidden = true; tipEl.setAttribute("role", "tooltip");
+  document.body.appendChild(tipEl);
+  let tipFor: HTMLElement | null = null, tipTimer = 0;
+  const TIER_NAME: Record<string, string> = { common: "Common", uncommon: "Uncommon", rare: "Rare", epic: "Epic", cash: "Money" };
+  const WORN: Record<string, string> = { head: "Head", hat: "Head", top: "Body", body: "Body", legs: "Legs", bottom: "Legs", feet: "Feet", shoes: "Feet", back: "Back", bag: "Back", hand: "Hand", hands: "Hands" };
+  const kindLine = (k: Shown, it: InvItem): string => isMoney(it.kind) ? (it.kind === "dirty_cash" ? "Dirty · launder it before you spend it" : "Clean · spend it anywhere")
+    : k.use === "eat" ? "Food" : k.use === "drink" ? "Drink" : k.health > 0 ? "Medical" : k.use ? `Usable · ${k.use}`
+    : k.carryG > 0 ? "Bag" : k.equip ? `Wearable · ${WORN[k.equip] ?? k.equip}` : k.pockets > 0 ? "Bag" : "Item";
+  function tipHtml(thing: HTMLElement): string | null {
+    const key = thing.dataset.inv!, inv = invOf(key), slot = Number(thing.dataset.slot);
+    const it = inv?.items.find((i) => i.slot === slot), k = shownKind(it ? kinds.get(it.kind) : undefined, it);
+    if (!inv || !it || !k) return null;
+    const tier = tierOf(k), money = isMoney(it.kind);
+    const rows: Array<[string, string]> = [];
+    if (money) rows.push(["Amount", `$${it.qty.toLocaleString("en-US")}`]);
+    else {
+      if (it.qty > 1) rows.push(["Stack", `${it.qty}${k.stackMax > 1 ? ` of ${k.stackMax}` : ""}`]);
+      rows.push(["Weight", it.qty > 1 ? `${kg(k.weightG * it.qty)} (${kg(k.weightG)} each)` : kg(k.weightG)]);
+      rows.push(["Size", `${it.w}×${it.h}`]);
+    }
+    const fx: string[] = [];
+    if (k.hunger > 0) fx.push(`<span class="fx hunger">+${k.hunger} hunger</span>`);
+    if (k.thirst > 0) fx.push(`<span class="fx thirst">+${k.thirst} thirst</span>`);
+    if (k.health > 0) fx.push(`<span class="fx health">+${k.health} health</span>`);
+    if (!fx.length && k.restore > 0) fx.push(`<span class="fx">+${k.restore} ${k.use === "drink" ? "thirst" : k.use === "eat" ? "hunger" : "energy"}</span>`);
+    if (k.pockets > 0) fx.push(`<span class="fx">+${k.pockets} pocket slots</span>`);
+    if (k.carryG > 0) fx.push(`<span class="fx">Carry +${kg(k.carryG)}</span>`);
+    if (k.equip && it.cond != null && it.cond < 100) rows.push(["Condition", it.cond <= 0 ? `<span class="bad">Broken</span>` : `${it.cond}%`]);
+    if (it.price != null) rows.push(["Price", `$${it.price.toLocaleString("en-US")}`]);
+    else if (!money && k.price > 0) rows.push(["Value", `$${(k.price * it.qty).toLocaleString("en-US")}${it.qty > 1 ? ` ($${k.price} each)` : ""}`]);
+    const mine = key === "me", shop = inv.kind === "shop";
+    const hint = shop ? "Drag to you or right-click to buy" : mine && slot >= 0 && k.use ? `Right-click to ${k.use} · drag to move` : mine && k.equip && slot >= 0 ? "Drag onto your body to wear · right-click for more" : mine && slot < 0 ? "Worn · drag it off to take it off" : "Drag to move · right-click for more";
+    return `<header data-tier="${tier}"><b>${esc(k.label)}</b><small><i>${TIER_NAME[tier] ?? tier}</i> · ${esc(kindLine(k, it))}</small></header>
+      ${fx.length ? `<div class="fxs">${fx.join("")}</div>` : ""}
+      <dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>
+      <p class="hint">${hint}</p>`;
+  }
+  function tipPlace(x: number, y: number): void {
+    const r = tipEl.getBoundingClientRect(), pad = 14;
+    let left = x + pad, top = y + pad;
+    if (left + r.width > innerWidth - 6) left = x - r.width - pad;
+    if (top + r.height > innerHeight - 6) top = y - r.height - pad;
+    tipEl.style.left = `${Math.max(6, left)}px`; tipEl.style.top = `${Math.max(6, top)}px`;
+  }
+  function tipHide(): void { clearTimeout(tipTimer); tipFor = null; tipEl.hidden = true; }
+  const tipZones = [root, gp, bar];
+  for (const z of tipZones) {
+    z.addEventListener("pointerover", (e) => {
+      if (e.pointerType === "touch") return;
+      const t = (e.target as HTMLElement).closest<HTMLElement>(".thing[data-inv]");
+      if (t === tipFor) return;
+      tipHide();
+      if (!t || dragging() || menu) return;
+      tipFor = t;
+      const x = e.clientX, y = e.clientY;
+      tipTimer = window.setTimeout(() => {
+        if (tipFor !== t || !t.isConnected || dragging() || menu) return;
+        const html = tipHtml(t);
+        if (!html) return;
+        tipEl.innerHTML = html; tipEl.hidden = false; tipPlace(x, y);
+      }, 220);
+    });
+    z.addEventListener("pointermove", (e) => {
+      if (!tipFor) return;
+      if (dragging() || menu) { tipHide(); return; }
+      if (!tipEl.hidden) tipPlace(e.clientX, e.clientY);
+    });
+    z.addEventListener("pointerout", (e) => {
+      const to = (e.relatedTarget as HTMLElement | null)?.closest?.(".thing[data-inv]");
+      if (tipFor && to !== tipFor) tipHide();
+    });
+    z.addEventListener("pointerdown", tipHide);
+    z.addEventListener("contextmenu", tipHide);
+  }
+  window.addEventListener("wheel", tipHide, { passive: true });
+  window.addEventListener("keydown", tipHide);
   gp.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     if (t.closest("#gp-toggle")) { groundWant = groundMin(); renderGround(); }
@@ -1193,6 +1271,7 @@ export function setupInventory(deps: Deps): { open: (target?: { inv?: number; ve
   phone.addEventListener("change", () => renderBar());
 
   function close(): void {
+    tipHide();
     root.hidden = true;
     gp.hidden = true;
     end();
