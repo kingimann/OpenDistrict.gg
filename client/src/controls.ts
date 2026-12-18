@@ -3,13 +3,13 @@
 // A scene reads its keys through translate(): the key pressed becomes the default key of the action it is bound to, so
 // the game's own checks (keys.has("w"), k === "e"...) stay as they are. Arrow keys, Space, Escape, Tab and the hotbar
 // digits keep working as before.
-export type Action = "up" | "down" | "left" | "right" | "sprint" | "use" | "punch" | "kick" | "reload" | "inventory" | "swap" | "crouch" | "prone" | "dive" | "pause" | "zoomin" | "zoomout";
+export type Action = "up" | "down" | "left" | "right" | "sprint" | "use" | "takeall" | "reload" | "rotate" | "inventory" | "swap" | "crouch" | "prone" | "dive" | "pause" | "zoomin" | "zoomout";
 export const ACTIONS: ReadonlyArray<{ a: Action; label: string; def: string }> = [
   { a: "up", label: "Move up", def: "w" }, { a: "down", label: "Move down", def: "s" },
   { a: "left", label: "Move left", def: "a" }, { a: "right", label: "Move right", def: "d" },
   { a: "sprint", label: "Sprint", def: "shift" }, { a: "use", label: "Search, use, doors", def: "e" },
-  { a: "punch", label: "Punch / shoot", def: "f" }, { a: "kick", label: "Kick", def: "q" },
-  { a: "reload", label: "Reload", def: "r" }, { a: "inventory", label: "Inventory", def: "i" },
+  { a: "takeall", label: "Take all (open stash)", def: "f" },
+  { a: "reload", label: "Reload", def: "r" }, { a: "rotate", label: "Turn build", def: "t" }, { a: "inventory", label: "Inventory", def: "i" },
   { a: "swap", label: "Swap weapon", def: "g" }, { a: "crouch", label: "Crouch", def: "z" },
   { a: "prone", label: "Prone / crawl", def: "x" }, { a: "dive", label: "Dive", def: "b" }, { a: "pause", label: "Pause", def: "p" },
   { a: "zoomin", label: "Zoom in", def: "=" }, { a: "zoomout", label: "Zoom out", def: "-" },

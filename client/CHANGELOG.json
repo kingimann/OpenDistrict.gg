@@ -1,5 +1,32 @@
 [
   {
+    "version": "0.83",
+    "date": "2026-12-18",
+    "title": "One job per key; punch and kick on the mouse only",
+    "notes": [
+      "Punch and kick are no longer key bindings. Left click punches, or shoots when the gun is out; right click kicks, or swings the gun butt.",
+      "F only takes everything from an open stash, and Q does nothing unless you bind it.",
+      "Turning a build before you place it now has its own key, T by default, so R only reloads.",
+      "Every key in the controls menu does exactly one thing."
+    ]
+  },
+  {
+    "version": "0.82",
+    "date": "2026-12-18",
+    "title": "Six kinds of infected, a crosshair, a radar and new map colours",
+    "notes": [
+      "Zombies now come in six kinds, each with its own clothes, attack, speed and toughness: walkers shove, runners rake fast, brutes in riot armour slam overhead, workers in hard hats swing wide, hooded stalkers lunge at you and crawlers grab low.",
+      "Zombie waves start with walkers and workers. Crawlers join from wave 2, stalkers from wave 3, runners from wave 4 and brutes from wave 6. Extraction can have all six.",
+      "Shooting or hitting an arm or leg knocks it off, and a zombie missing limbs attacks and moves differently.",
+      "A headshot usually kills, but now and then a zombie keeps going without its head for up to five seconds. Finish it or wait it out: you still get the kill.",
+      "Zombies and extraction now have a crosshair where your shots go. It opens up while you walk, sprint or just after firing, tightens when you stand still, crouch or lie down, and turns red over an enemy in range.",
+      "Hits show quick markers: white for a hit, red for a kill and gold for a head hit, each with a short tick sound.",
+      "The square minimap is now a round radar centred on you. It shows zombies and rivals as red dots, teammates as blue, unsearched stashes, the exit and the supply truck, with an arrow on the rim when they are off the radar.",
+      "The main map has a new night look: dark land, darker water, light-grey streets and amber main roads. Your marker is a gold arrow that points the way you last moved.",
+      "Your character now strafes and walks backward while aiming, shoots and reloads on the move, crouch-walks in every direction, and plays a proper get-up from lying down."
+    ]
+  },
+  {
     "version": "0.81",
     "date": "2026-12-18",
     "title": "Loading screens keep moving",
