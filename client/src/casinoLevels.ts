@@ -21,7 +21,7 @@ export const LEVELS: Level[] = [
   { id: "crown", name: "Crown Salon", suit: "♠", accent: "#d6b2ff", carpet: [0.56, 0.23, 0.8], feature: "lounge",
     pairs: [{ bj: 3, rl: 3 }, { bj: 6, rl: 6, mirror: true }] },
 ];
-export const BAND = 360;
+export const BAND = 512;
 const fallback: Record<string, [string, number, number]> = {
   "bj:1": ["Corner table", 5, 500], "bj:2": ["Main floor", 25, 2500], "bj:3": ["High rollers", 100, 5000],
   "rl:1": ["Roulette", 5, 5000], "rl:2": ["Roulette", 5, 5000], "rl:3": ["High stakes roulette", 100, 25000],
@@ -128,4 +128,45 @@ export function elevator(g: CanvasRenderingContext2D, level: Level, floor: numbe
   g.textAlign="center";g.textBaseline="middle";g.font="bold 13px system-ui";g.fillStyle=level.accent;
   g.fillText("▲   E L E V A T O R   ▼",0,122);
   g.restore();
+}
+// The side rugs finish near y=775, but the centre runner has a second medallion
+// down to y=923. Splice the two regions in their own clear stretches. Build a
+// single opaque surface so fractional zoom cannot reveal canvas seams.
+export function composeFloor(source: HTMLImageElement, level: Level, rows: number): HTMLCanvasElement | HTMLImageElement {
+  const art = floorTextile(source, level);
+  if (rows <= 1) return art;
+  const height = 1200 + (rows - 1) * BAND;
+  const scale = Math.min(source.naturalWidth/1600, 4096/height);
+  const out = document.createElement("canvas");
+  out.width = Math.round(1600*scale); out.height = Math.round(height*scale);
+  const ctx = out.getContext("2d", {alpha:false})!;
+  const sx = source.naturalWidth/1600, sy = source.naturalHeight/1200;
+  const xx = (x:number) => Math.round(x*out.width/1600);
+  const yy = (y:number) => Math.round(y*out.height/height);
+  ctx.imageSmoothingQuality="high";
+  function strip(left:number,right:number,end:number) {
+    const x = xx(left), width=xx(right)-x;
+    const copy=(y:number,h:number,at:number) => {
+      ctx.drawImage(art, left*sx,y*sy,(right-left)*sx,h*sy,x,yy(at),width,yy(at+h)-yy(at));
+    };
+    copy(0,end,0);
+    for(let row=1;row<rows;row++){
+      const top=end+(row-1)*BAND;
+      copy(end-BAND,BAND,top);
+      // Feather only the bare marble or the empty weave, never a gold motif.
+      const feather=10;
+      for(let j=-feather;j<feather;j++){
+        ctx.globalAlpha=1;
+        copy(end+j,1,top+j);
+        ctx.globalAlpha=(j+feather+.5)/(2*feather);
+        copy(end-BAND+j,1,top+j);
+      }
+      ctx.globalAlpha=1;
+    }
+    copy(end,1200-end,end+(rows-1)*BAND);
+  }
+  strip(0,618,796);
+  strip(618,982,938);
+  strip(982,1600,796);
+  return out;
 }

@@ -40,8 +40,9 @@ export class Blend {
     if (state === null) return false;
     const box: Box = { ox, oy, w, h: hh };
     if (state !== this.state) {
-      if (this.state) {
-        // the frame on screen until now fades out
+      // the frame on screen until now fades out; but a change that comes while a fade is still young (turning
+      // through several directions, a stride that flips state) keeps the fade it has, so nothing restarts and flickers
+      if (this.state && (this.fadeFrom < 0 || now - this.fadeFrom > this.fadeLen * 0.6)) {
         [this.prev, this.cur] = [this.cur, this.prev];
         this.prevBox = this.curBox;
         this.fadeFrom = now;
@@ -55,13 +56,14 @@ export class Blend {
     const k = this.fadeFrom < 0 ? 1 : Math.min(1, (now - this.fadeFrom) / this.fadeLen);
     const keep = ctx.globalAlpha;
     if (k < 1) {
+      // the old frame fades out behind the new one (only where the new pose does not cover it); the new one is always
+      // drawn solid, so the character never dims or flickers (owner: "the character is flashy and flickery")
       const b = this.prevBox;
-      ctx.globalAlpha = keep * (1 - k) * (1 - k);
+      ctx.globalAlpha = keep * (1 - k) * 0.7;
       ctx.drawImage(this.prev, x - b.ox, y - b.oy, b.w, b.h);
-      ctx.globalAlpha = keep * Math.min(1, 0.4 + k);   // (the new one comes in quickly: the body never looks see-through)
+      ctx.globalAlpha = keep;
     }
     ctx.drawImage(this.cur, x - ox, y - oy, w, hh);
-    ctx.globalAlpha = keep;
     return true;
   }
 
