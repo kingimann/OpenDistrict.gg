@@ -28,7 +28,7 @@ export class Blend {
   draw(ctx: CanvasRenderingContext2D, x: number, y: number, h: number, paint: (c: CanvasRenderingContext2D) => string | null): boolean {
     const now = performance.now() / 1000;
     // the scene's scale (device pixels and zoom), so the little canvas is as sharp as the scene
-    const m = ctx.getTransform(), s = Math.min(4, Math.max(0.25, Math.hypot(m.a, m.b)));
+    const m = ctx.getTransform(), s = Math.min(2, Math.max(0.25, Math.hypot(m.a, m.b)));   // (at most twice the scene unit: zoomed in on a sharp screen it was up to 4x, 16 times the pixels for every character, owner: "the game lags")
     const w = Math.ceil(h * 2.2), hh = Math.ceil(h * 1.7), ox = w / 2, oy = hh - h * 0.35;   // (room for a lunge, a fall, a gun)
     const pw = Math.ceil(w * s), ph = Math.ceil(hh * s);
     if (this.next.width !== pw || this.next.height !== ph) { this.next.width = pw; this.next.height = ph; }
@@ -81,6 +81,18 @@ export class Blend {
     }
     ctx.drawImage(this.cur, x - ox, y - oy, w, hh);
     return true;
+  }
+
+  private tick = 0;
+  /** For a character whose state is known before it is drawn (zombies): while nothing is changing it is painted straight
+   *  onto the scene, and only every third frame through the little canvas (which keeps the snapshot a change fades
+   *  from, at most two frames old); a change and its fade go the full way. Saves a canvas clear and copy per character
+   *  per frame (owner: "the game lags"). */
+  drawKnown(ctx: CanvasRenderingContext2D, x: number, y: number, h: number, state: string, paint: (c: CanvasRenderingContext2D) => void): boolean {
+    const now = performance.now() / 1000;
+    const settled = state === this.state && (this.fadeFrom < 0 || now - this.fadeFrom >= this.fadeLen);
+    if (settled && (++this.tick % 3) !== 0) { paint(ctx); return true; }
+    return this.draw(ctx, x, y, h, (c) => { paint(c); return state; });
   }
 
   /** Forget the last frame (a teleport, a new scene): the next change does not fade. */
