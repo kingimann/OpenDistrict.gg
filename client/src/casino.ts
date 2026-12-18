@@ -10,6 +10,7 @@
 // Roulette (100, roulette.ts, the owner's roulette pack), and the daily prize wheel (prizewheel.ts, moved here from the
 // empire's Daily tab). The server deals and keeps the money; this page shows the table and plays the cards out one at a time (owner: "i
 // dont want it to be instant"), with every button locked while a card or a chip is moving (no spamming Deal).
+import { Blend } from "./blend.js";
 import * as Api from "./api.js";
 import { reloadIfStale } from "./updater.js";
 import { play } from "./sound.js";
@@ -246,7 +247,7 @@ async function main(): Promise<void> {
     return sprites.get(key) ?? null;
   }
   function looksOf(id: string | null): Looks | null {
-    if (id === null) return mine;
+    if (id === null) return mine ?? { lk: cleanLook({}), o: [] };   // (your look not loaded yet: the game's default character)
     const m = floorRoom?.members.get(id) as { lk?: unknown; o?: unknown } | undefined;
     // (a player whose look has not come through yet, or an older copy of the game that sends none: the game's own default
     // character, never the floor pack's stand-in, so nobody shows up as "the old character")
@@ -255,7 +256,15 @@ async function main(): Promise<void> {
     if (o.length) void loadWardrobe();
     return { lk: cleanLook(m.lk), o };
   }
+  // each person on the floor (you and the others) blends from one action or direction to the next (blend.ts)
+  const blends = new Map<string, Blend>();
   function paintPerson(g: CanvasRenderingContext2D, id: string | null, x: number, y: number, dir: number, moving: boolean, phase: number, h: number): boolean {
+    const k = id ?? "me";
+    let b = blends.get(k);
+    if (!b) { b = new Blend(); blends.set(k, b); }
+    return b.draw(g, x, y, h, (c) => (paintRaw(c, id, x, y, dir, moving, phase, h) ? `${moving ? "walk" : "idle"}:${dir}` : null));
+  }
+  function paintRaw(g: CanvasRenderingContext2D, id: string | null, x: number, y: number, dir: number, moving: boolean, phase: number, h: number): boolean {
     const who = looksOf(id);
     if (!who) return false;
     if (who.o.length) {
@@ -280,6 +289,7 @@ async function main(): Promise<void> {
   void pollTables(); window.setInterval(() => { if (mode === "floor" && !document.hidden) void pollTables(); }, 3000);
   const floor: Floor = mountFloor({
     name: meP?.username ?? "Player", room: floorRoom,
+    heroReady: () => { const who = looksOf(null); return !!mine && !!who && (who.o.length ? !!outfitOf(who.o, who.lk.body ?? 0, (who.lk as { skin?: number }).skin ?? 0) || !!spritesOf(who.lk) : !!spritesOf(who.lk)); },
     inventory: () => { if (inv.shown()) inv.close(); else void inv.open(); },
     busy: () => inv.shown(),
     table: (t: TableDef) => { if (t.kind === "roulette") void roulette(t.id); else void table(t.id); },

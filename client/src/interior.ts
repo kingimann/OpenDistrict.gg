@@ -1,3 +1,4 @@
+import { Blend } from "./blend.js";
 import { cast, footLight, pool, sunPanes, wallShade } from "./sceneDepth.js";
 // Inside a place, in 2.5D: an isometric room drawn on a canvas (floor, two back walls, furniture as solid boxes), the
 // player's own character walking where they tap (around the furniture), staff behind the counters, and things to use
@@ -740,14 +741,19 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
   }
 
   type Item = { x: number; y: number; w: number; d: number; z: number; draw: () => void };
+  // each person blends from one action or direction to the next (blend.ts)
+  const blends = new WeakMap<Body, Blend>();
   function drawBody(b: Body, now: number): void {
     const [sx, sy] = P(b.x, b.y);
     const s = b.spr;
     if (!s) return;
     const h = ZH * 1.95, top = sy - h + TH * 0.06;
-    const { img, w: wi } = pose(s, b.path.length > 0 || !!b.moving, b.row, b.side, b.walked / 0.16, now / 1000 + b.phase, h);
+    const walking = b.path.length > 0 || !!b.moving;
+    const { img, w: wi } = pose(s, walking, b.row, b.side, b.walked / 0.16, now / 1000 + b.phase, h);
     const w = h * s.w / s.h;   // (the body's own width, for the badge and the tap box)
-    ctx.drawImage(img, sx - wi / 2, top, wi, h);
+    let bl = blends.get(b);
+    if (!bl) { bl = new Blend(); blends.set(b, bl); }
+    bl.draw(ctx, sx, sy, h, (c) => { c.drawImage(img, sx - wi / 2, top, wi, h); return `${walking ? "walk" : "idle"}:${b.row}`; });
     b.hit = [sx - w * 0.32, top + h * 0.04, w * 0.64, h * 0.96];
     if (b.badge) {   // a name badge on the chest, and a lanyard
       const bw = Math.max(10, h * 0.11), bh = bw * 0.62, bx = sx + w * 0.06, by = top + h * 0.4;
