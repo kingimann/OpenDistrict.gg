@@ -75,3 +75,12 @@ From the **repository root** (the image needs `client/src/sim` as well as `games
 
 Matches live in the machine's memory: a deploy or restart ends the matches in progress (players reconnect into new
 ones, their runs are settled as they were left by the API's own run timeout).
+
+## Render (where it runs now)
+
+The live game server is the Render web service `opendistrict-gg` (Docker, Ohio, Starter plan: always on; the free plan
+sleeps after 15 minutes and would end matches), at `wss://opendistrict-gg-jfr7.onrender.com`. It builds
+`gameserver/Dockerfile` with the repository root as the build context, from the default branch, and redeploys on each
+push. Health check: `/health`. Environment: `OPENWAR_API` (the pages' API, `https://<project>.supabase.co/functions/v1/openwar`),
+`GAMESERVER_SECRET` (its SHA-256 is `settings.gameserver.secret_sha256`), `ALLOWED_ORIGINS=https://kingimann.github.io`,
+`PORT=8080`. The pages find it through `deploy/pages-config.json` ("gameserver").

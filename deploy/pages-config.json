@@ -9,5 +9,5 @@
     "key": "sb_publishable_VYrh0rGNcTNTJRe1CovsoA_sP9ia4yn"
   },
   "mapLoader": "https://tgthoueacrlanpojxoen.supabase.co/functions/v1/openwar-map",
-  "gameserver": "wss://opendistrict-gg.fly.dev"
+  "gameserver": "wss://opendistrict-gg-jfr7.onrender.com"
 }
