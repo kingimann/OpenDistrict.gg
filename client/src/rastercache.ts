@@ -57,6 +57,9 @@ export class RasterCache {
 
   constructor(private readonly render: StaticRender, private readonly background: string) {}
 
+  // A count that moves on whenever the data under any tile changes (a frame kept from before is stale then).
+  get dataVersion(): number { return this.version; }
+
   // The data under world box `box` changed (null: everywhere, e.g. colours by owner).
   invalidate(box: Box | null = null): void {
     this.version++;

@@ -254,7 +254,7 @@ export function paintTable(g:CanvasRenderingContext2D,kind:string,art:Record<str
   g.translate(casinoWheelX*S,casinoWheelX*S/2-casinoZ*79);
   g.save();g.transform(S,S/2,-S,S/2,0,0);
   g.rotate(-clock*1.16);
-  if(art.rotor?.naturalWidth)g.drawImage(art.rotor,-63,-63,126,126);
+  if(art.rotor?.naturalWidth)drawSpun(g,art.rotor,63);
   g.restore();
   const a=clock*2.61;
   const x=49*Math.cos(a), y=24.5*Math.sin(a);
@@ -262,6 +262,41 @@ export function paintTable(g:CanvasRenderingContext2D,kind:string,art:Record<str
   g.fillStyle="#fff3d7";g.beginPath();g.arc(x,y-1,2.25,0,Math.PI*2);g.fill();
   g.fillStyle="#ca7c31";g.fillRect(-3,-8,6,8);g.fillStyle="#ffdd76";g.fillRect(-2.4,-8,1.6,7);
   g.translate(0,-7);g.transform(S,S/2,-S,S/2,0,0);g.rotate(-clock*1.16);
-  if(art.spindle?.naturalWidth)g.drawImage(art.spindle,-62,-62,124,124);
+  if(art.spindle?.naturalWidth)drawSpun(g,art.spindle,62);
   g.restore();
+}
+// The wheel's rotor and spindle turn every frame: drawn from their 768 px pictures, each frame resampled them from
+// 768 px to about 100 (owner: "i lag a lot in it"). Now from a copy made once at about the size they are shown on the
+// canvas, turned like the picture was. While the zoom moves the copy it has is drawn (scaled a little for a moment); a
+// copy at the new size is made once the size has held for a moment, not on every step of a zoom.
+const spunCache=new WeakMap<HTMLImageElement,{q:number;cv:HTMLCanvasElement;want:number;since:number}>();
+const SPUN_SETTLE_MS=180;
+function spunCopy(im:HTMLImageElement,q:number):HTMLCanvasElement|null{
+  const side=Math.min(im.naturalWidth,Math.ceil(Math.pow(1.04,q)));
+  const cv=document.createElement("canvas");cv.width=cv.height=side;
+  const c=cv.getContext("2d");
+  if(!c)return null;
+  c.imageSmoothingQuality="high";
+  // (halved in steps from the full picture: a single big step down drops detail)
+  let src:CanvasImageSource=im, sw=im.naturalWidth;
+  while(sw/2>side*1.5){const h=Math.ceil(sw/2),t=document.createElement("canvas");t.width=t.height=h;const tc=t.getContext("2d")!;tc.imageSmoothingQuality="high";tc.drawImage(src,0,0,h,h);src=t;sw=h;}
+  c.drawImage(src,0,0,side,side);
+  return cv;
+}
+function drawSpun(g:CanvasRenderingContext2D,im:HTMLImageElement,r:number):void{
+  // (its largest stretch on the canvas: the same whichever way it has turned)
+  const m=g.getTransform(), T=m.a*m.a+m.b*m.b+m.c*m.c+m.d*m.d, D=m.a*m.d-m.b*m.c;
+  const px=2*r*Math.sqrt((T+Math.sqrt(Math.max(0,T*T-4*D*D)))/2);
+  // (a few per cent steps, never below the shown size: drawn a little smaller, as sharp as before)
+  const q=Math.ceil(Math.log(Math.max(8,px))/Math.log(1.04)), now=performance.now();
+  let e=spunCache.get(im);
+  if(!e){
+    const cv=spunCopy(im,q);
+    if(!cv){g.drawImage(im,-r,-r,2*r,2*r);return;}
+    e={q,cv,want:q,since:now};spunCache.set(im,e);
+  }else if(e.q!==q){
+    if(e.want!==q){e.want=q;e.since=now;}
+    else if(now-e.since>=SPUN_SETTLE_MS){const cv=spunCopy(im,q);if(cv){e.cv=cv;e.q=q;}}
+  }else e.want=q;
+  g.drawImage(e.cv,-r,-r,2*r,2*r);
 }

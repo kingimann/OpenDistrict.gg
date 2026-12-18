@@ -1092,3 +1092,12 @@ body:has(#inv:not([hidden])) #vitals, body:has(.cf-veil:not([hidden])) #vitals, 
    other scenes */
 body:has(canvas.cf-room) #vitals { -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
   background: linear-gradient(160deg, rgba(40, 50, 64, .82), rgba(18, 24, 33, .86)) !important; }
+
+/* the city map's always-on HUD chips without a live blur: the map is redrawn every frame while it pans, zooms, the
+   character walks or people are out on the street, and every backdrop blur over it is redone each of those frames
+   (owner: "low frame rate everywhere"). Frosted-looking solid glass instead, as in the other scenes. Panels and menus
+   opened over the map keep the real blur. */
+#search input, #stats, #hotbar .hb-slots, #vitals, #btn-inv, #btn-home, #btn-findme, #btn-legend, #btn-phone, #btn-train,
+#zoombtns, #soundbtns button, #zoom-hint, .online-pill, #travelbar, #notoriety {
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  background: linear-gradient(160deg, rgba(32, 40, 52, .9), rgba(20, 26, 35, .92)) !important; }
