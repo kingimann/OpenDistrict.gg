@@ -213,6 +213,7 @@ async function zombies(b) {
     const a = await zs(newHost), c = await zs(other);
     const moved = c.zombies.some((z, i) => before[i] && Math.hypot(z.x - before[i][0], z.y - before[i][1]) > 0.3);
     ok(a.wave === waveBefore && c.wave === a.wave, `the wave goes on under the new host (wave ${waveBefore} -> ${a.wave} / ${c.wave})`);
+    if (Math.abs(alive(a) - alive(c)) > 2) console.log('   new host', a.host, a.roomName, 'other host', c.host, 'zombies', a.zombies.length, c.zombies.length);
     ok(moved && alive(a) > 0 && Math.abs(alive(a) - alive(c)) <= 2, `zombies keep going under the new host (${alive(a)} vs ${alive(c)} alive, moving on the guest: ${moved})`);
     ok(spread(a, c) < 2.5, `the guest follows the new host (median ${spread(a, c).toFixed(2)} tiles)`);
     await other.screenshot({ path: SH + 'zed-after-migration.png' });

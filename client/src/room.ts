@@ -81,6 +81,7 @@ export class Room {
   private readonly seenRel = new Map<string, Set<number>>(); // from -> reliable seqs already delivered
   private readonly offsets = new Map<string, { min: number; at: number; smooth: number; used: number }>();
   private readonly pending: Pending[] = [];
+  private readonly leftAt = new Map<string, number>();   // who left, when: their late messages are not a return
   private acks = new Map<string, number[]>();         // to -> seqs to ack
   private readonly waiting = new Map<string, Record<string, unknown>>();   // over budget: event -> newest payload
   private readonly waitingRel: Array<{ event: string; payload: Record<string, unknown> }> = [];
@@ -255,6 +256,9 @@ export class Room {
       const p = msg.payload as { event?: string; payload?: Record<string, unknown> };
       const body = p.payload, from = typeof body?._f === "string" ? body._f : "";
       if (!p.event || !body || !from || from === this.me.id) return;
+      // (a message still on its way when its sender left: dropped, or it would bring them back as a ghost)
+      const left = this.leftAt.get(from);
+      if (left !== undefined) { if (now() - left < 8000) return; this.leftAt.delete(from); }
       this.stats.received++;
       this.clockFrom(from, body);
       if (p.event === "_ak") { this.acked(from, body); return; }
@@ -276,7 +280,7 @@ export class Room {
     }
   }
   private gone(k: string): void {
-    this.members.delete(k); this.missing.delete(k); this.offsets.delete(k);
+    this.members.delete(k); this.missing.delete(k); this.offsets.delete(k); this.leftAt.set(k, now());
     for (const [key] of this.lastSeq) if (key.startsWith(k + "|")) this.lastSeq.delete(key);
     for (const q of this.pending) q.need.delete(k);
     for (const f of this.leaveWatch) { try { f(k); } catch (e) { console.error(e); } }
@@ -325,7 +329,7 @@ export class Room {
     if (!meta) return;
     const m: RoomMember = { ...(meta as RoomMember), id: key, name: String(meta.name ?? "Player") };
     const fresh = !this.members.has(key) && !quiet;
-    this.members.set(key, m);
+    this.members.set(key, m); this.leftAt.delete(key);
     this.missing.delete(key);
     if (fresh) for (const f of this.joinWatch) { try { f(m); } catch (e) { console.error(e); } }
   }
