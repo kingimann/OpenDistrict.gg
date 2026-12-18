@@ -242,7 +242,7 @@ function showPlayer(p: Player | null): void {
   // the map editor: /api/me's staff.perms (the roles system), and the server's own answer for this player
   const mePerms = p ? (p as unknown as { staff?: { perms?: string[] } }).staff?.perms ?? [] : [];
   cityEditor.allowFromMe(mePerms);
-  if (p) void staffPerms().then((perms) => cityEditor.allowFromMe([...mePerms, ...perms]));
+  if (p && isCity()) void staffPerms().then((perms) => cityEditor.allowFromMe([...mePerms, ...perms]));   // (the editor is for the city only)
   if (p && isCity()) void editorFlag().then((ok) => cityEditor.allowFromWorld(ok)); else cityEditor.allowFromWorld(false);
   if (p) guardSignedIn(p.id);
   $("stats").hidden = !p;
