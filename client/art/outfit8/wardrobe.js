@@ -4145,7 +4145,7 @@ function skeleton(o,j){
    return n?'rgb('+[r,g,b].map(a=>Math.round(a/n)).join(',')+')':skin
  }
  const fore=dyeAt(wx,275),upperShade=dyeAt(sx,219)
- const result={seam:fitArm(upperTex,palm,o.top,o.gloves,sx,ex,wx),slim:[1,3,5,6,8,12].includes(o.top),fore,upperShade,makeFace,lips,torso,legs,flat,arm:upperTex,palm,sx,ex,wx,tw,legParts,neckX,skin}
+ const result={hasPack:!!o.bag,seam:fitArm(upperTex,palm,o.top,o.gloves,sx,ex,wx),slim:[1,3,5,6,8,12].includes(o.top),fore,upperShade,makeFace,lips,torso,legs,flat,arm:upperTex,palm,sx,ex,wx,tw,legParts,neckX,skin}
  if(rigs.size>=12)rigs.delete(rigs.keys().next().value)
  rigs.set(hash,result);return result
 }
@@ -4386,6 +4386,38 @@ function lowWeapon(g,weapon,j,p,turn,upright=false){
  }
  g.restore()
 }
+// Draw the hem and sock in their own limb frames. A small fabric swatch
+// under each joint closes the inside of a deeply bent knee or ankle.
+function groundLeg(g,q,hip,knee,ankle,pitch,j,weight,shoe){
+ const wide=j===2, art=q.layer
+ function section(A,B,x0,y0,x1,y1,thigh){
+   const d=Math.hypot(B[0]-A[0],B[1]-A[1])
+   const top=thigh?12:5,bot=3,w=thigh?(wide?30:26):21
+   g.save();g.translate(...A);g.rotate(jointAngle(A,B))
+   g.beginPath();g.roundRect(-w,-top,2*w,d+top+bot,[Math.min(14,(d+top+bot)*.35),Math.min(14,(d+top+bot)*.35),Math.min(9,d*.35),Math.min(9,d*.35)]);g.clip()
+   g.scale(1,Math.max(.14,d/Math.hypot(x1-x0,y1-y0)))
+   g.rotate(Math.atan2(x1-x0,y1-y0));g.translate(-x0,-y0)
+   const y=thigh?280:369
+   g.drawImage(art,0,y,336,thigh?101:67,0,y,336,thigh?101:67)
+   g.restore()
+ }
+ function join(C,x,y,r){
+   g.save();g.translate(...C)
+   g.beginPath();g.arc(0,0,r,0,Math.PI*2);g.clip()
+   g.drawImage(art,x-9,y-3,18,6,-r,-r,r*2,r*2)
+   g.restore()
+ }
+ join(hip,q.ax,318,wide?27:22)
+ join(knee,q.knee,379,wide?18:17)
+ join(ankle,q.footX,420,14)
+ section(knee,ankle,q.knee,372,q.footX,439,false)
+ section(hip,knee,q.ax,305,q.knee,372,true)
+ g.save();g.translate(...ankle);g.rotate(pitch)
+ g.scale(1,1-.13*weight*Math.abs(Math.cos(j*Math.PI/4)))
+ const toeWidth=[24,47,55,49,24][j]
+ g.drawImage(shoe.layer,shoe.footX-23,433,toeWidth+23,46,-23,-6,toeWidth+23,46)
+ g.restore()
+}
 function divePose(g,R,j,p,expr,armed,breath,crawl=null,movement=null){
  const a=j*Math.PI/4,u=Math.sin(a),v=Math.cos(a),side=Math.abs(v),near=j===3?1:-1
  const keys=diveKeys8
@@ -4403,7 +4435,7 @@ function divePose(g,R,j,p,expr,armed,breath,crawl=null,movement=null){
  const band=(a,b,c,d)=>rangeEase(p,a,b)-rangeEase(p,c,d)
  const fold=band(.09,.36,.698,.946),speed=band(.15,.304,.44,.565),reach=band(.11,.32,.73,.953)
  const set=band(.016,.107,.881,.995),recover=band(.67,.795,.814,.899),plant=band(.46,.527,.725,.854)
- const prop=bladeNames.includes(movement?.weapon)?movement.weapon:armed?'pistol':(['axe','knuckles','pipe','bat'].includes(movement?.weapon)?movement.weapon:null)
+ const prop=armed?'pistol':carried(movement?.weapon)?movement.weapon:null
  const down=band(.484,.587,.669,.799)
  const reload=armed&&Number.isFinite(movement?.reload)?clamp(movement.reload,0,1):0
  const fire=armed&&!reload&&Number.isFinite(movement?.fire)?clamp(movement.fire,0,1):0
@@ -4420,17 +4452,31 @@ function divePose(g,R,j,p,expr,armed,breath,crawl=null,movement=null){
  // The pelvis path stays local. Only the controller translates the root.
  const flight=band(.144,.302,.382,.493)
  const reachOut=band(.149,.29,.414,.503)
- const h=at(1)+flight*18+breath*1.6+pull*pull*4,angle=at(2)-breath*.022-.028*wave*wave,center=at(3)+3*wave-3*kick
- function drawStroke(point,advance,raise=0){
-  const d=project(advance,raise),z=project(0,0)
-  point[0]+=(d[0]-z[0])*gain;point[1]+=(d[1]-z[1])*gain
+ // Keep the landing, hold, crawl and both sides of the get-up on one set
+ // of contacts. The map moves the body. A planted limb cancels that exact
+ // projected travel until its own eased, lifted return stroke.
+ const prone=band(.492,.599,.656,.79)
+ const cycle=crawl??0
+ const travel=(movement?.travel??j)*Math.PI/4
+ const tx=Math.sin(travel),ty=Math.cos(travel),norm=Math.hypot(tx,2*ty)
+ const sway=gain*Math.sin(cycle*2*Math.PI-.3)
+ const inhale=crawl==null?breath:(1-gain)*Math.sin((movement?.breath??0)*Math.PI*2)
+ const shift=3*wave-3*kick
+ const h=at(1)+flight*18+prone*(-4+1.35*inhale+3*wave*wave+11*Math.max(0,v)**4)
+ const angle=at(2)-prone*(.274-.135*side+.024*inhale-.032*pull*pull)
+ const center=at(3)+shift
+ function stroke(which){
+   const beat=lowStep(cycle,which),d=beat.offset*(128/strideLength)
+   return {x:gain*d*tx/norm,y:gain*d*ty/norm,z:gain*beat.lift,
+           draw:gain*(.5+d*Math.cos(travel-a)/76)}
  }
  const endView=side**6
- const depth=.32+.29*fold+(.095-.035*v)*endView*fold
+ const depth=.32+.29*fold+(.095-.035*v)*endView*fold-prone*(.116+.32*Math.max(0,-v)**5)
  const project=(f,z)=>[168+u*f,474-z+depth*v*f]
  const entry=movement?.entry,blend=entry?rangeEase(p,0,.17):1
  const pair=(dst,src,w)=>{for(let n=0;n<2;n++)dst[n]=mix(src[n],dst[n],w)}
  const pelvis=project(center,h)
+ pelvis[0]+=5*sway*v;pelvis[1]+=sway*u*1.5
  if(entry){
    pair(pelvis,entry.pelvis,blend)
    // Momentum carries the hips forward while the support knee compresses.
@@ -4454,18 +4500,22 @@ function divePose(g,R,j,p,expr,armed,breath,crawl=null,movement=null){
    g.translate(0,57*(projected-axialScale));g.scale(1,projected);g.translate(-168,-292)
    g.save();g.beginPath();g.ellipse(168,294,R.tw*.49,20,0,0,6.29);g.clip()
    g.drawImage(R.legs,75,281,190,38,75,281,190,38);g.restore()
+   if(j===3&&prone>0&&!R.hasPack){
+     // Hide the sliver of the standing arm at the back of the original tee.
+     g.beginPath();g.rect(168-R.tw*.5+4*prone,0,250,294);g.clip()
+   }
    g.drawImage(R.torso,0,0);g.restore()
  }
  function head(){
    const brace=band(.432,.522,.536,.599)
    g.save()
    const from=movement?.fromCrouch||0
-   const headPitch=mix(entry?entry.roll+entry.head:0,u*(angle*.37+.19*brace-.075*plant),blend)
+   const headPitch=mix(entry?entry.roll+entry.head:0,u*(angle*.37+.19*brace-.075*plant-prone*(.17+.015*inhale+.018*wave)),blend)
    const lean=u*(armed?.29:.395),nx=R.neckX-168
    const x0=168-27*u+Math.cos(lean)*nx+Math.sin(lean)*114
    const y0=292+61+3*side+Math.sin(lean)*nx-Math.cos(lean)*114
-   g.translate(mix(collar[0],x0,from),mix(collar[1]+Math.max(v,0)*fold*34+8*brace,y0,from))
-   g.rotate(mix(headPitch,lean-u*(armed?.265:.34),from));g.scale(1,1-.022*fold)
+   g.translate(mix(collar[0]+prone*(9*u+2*pull*v),x0,from),mix(collar[1]+Math.max(v,0)*fold*34+8*brace+prone*(5-11*v+26*Math.max(0,v)**6),y0,from))
+   g.rotate(mix(headPitch,lean-u*(armed?.265:.34),from));g.scale(1,1-.022*fold-prone*(.215*side+.018))
    g.translate(-R.neckX,-178);g.drawImage(R.makeFace(expr),0,0);g.restore()
  }
  function leg(which){
@@ -4474,13 +4524,6 @@ function divePose(g,R,j,p,expr,armed,breath,crawl=null,movement=null){
    const bend=band(.011,.111,.128,.191)+band(.82,.889,.899,.995)
    const knee=project(at(4)+adj*(6*speed+15*recover+3*bend),at(5)+adj*(10*speed+10*recover+4*bend)+7*plant)
    const ankle=project(at(6)+adj*(7*speed+24*recover-12*bend),at(7)+adj*(19*lift+8*band(.46,.51,.514,.58))+16*plant*u)
-   if(crawl!=null){
-    const beat=lowStep(crawl,-which)
-    const tuck=(beat.offset+51)/102
-    drawStroke(knee,tuck*52,3+beat.lift*.32)
-    drawStroke(ankle,beat.offset*.58+17,beat.lift*.53)
-    knee[0]+=which*tuck*28*side*gain;knee[1]+=adj*7*tuck*gain
-   }
    const hip=project(center,h-13+13*fold)
    hip[0]+=q.ax-168
    knee[0]+=mix(q.knee-168,which*(R.tw*.246+4)*side,set)+which*side*(11*bend+6*recover)
@@ -4488,6 +4531,22 @@ function divePose(g,R,j,p,expr,armed,breath,crawl=null,movement=null){
    hip[1]+=adj*5*u*set;knee[1]+=adj*8*u*set;ankle[1]+=adj*6*u*set
    const toe=band(.145,.34,.72,.91)
    let pitch=u*(1.11*toe+.24*speed+.20*recover)-which*Math.max(0,v)**3*fold*.72+which*Math.max(0,-v)**3*fold*.52
+   if(prone>0){
+     const step=stroke(-which)
+     // The inside knee folds out, the opposite foot pushes off the toe.
+     const legWidth=(j===2?0:side)*(R.tw*.21)
+     const hx=pelvis[0]-7*u+which*legWidth,hy=pelvis[1]+adj*8*u
+     const kx=168-66*u+which*side*(39+step.draw*29)+step.x
+     const ky=474-28-v*36+adj*u*(9+step.draw*7)+step.y-step.z*.35
+     const ax=168-130*u+which*side*(46+step.draw*14)+step.x+(j===2?adj*9:0)
+     const ay=474-45-v*71+adj*10*u+step.y-step.z*.68-13*u**6
+     // Keep the raised knee outside the hip silhouette when viewed diagonally.
+     const bow=(j===1||j===3)?adj*step.draw:0
+     pair(hip,[hx,hy],1-prone)
+     pair(knee,[kx-which*side*6*step.draw,ky+bow*16],1-prone)
+     pair(ankle,[ax,ay+bow*7],1-prone)
+     pitch=mix(pitch,[-which*1.74,1.3,1.43,.84,-which*.88][j]+u*step.z*.009,prone)
+   }
    g.save()
    const source=entry?.legs[which]
    if(source){
@@ -4505,17 +4564,17 @@ function divePose(g,R,j,p,expr,armed,breath,crawl=null,movement=null){
      if(!foot)ankle[1]-=push*(9+9*entry.speed)
      pitch=mix(source.pitch,pitch,footMix)+u*push*(foot?.12:.31)
    }
-   bone(g,q.layer,[q.ax,305],[q.knee,372],hip,knee,mix(8,13,blend),mix(12,13,blend),j===2?mix(39,38,blend):mix(33,34,blend))
-   bone(g,q.layer,[q.knee,372],[q.footX,439],knee,ankle,mix(14,15,blend),mix(7,8,blend),j===2?mix(39,38,blend):mix(33,34,blend))
    if(j===0)ankle[1]-=fold*6
-   g.translate(...ankle);g.rotate(pitch);g.scale(1,1-.25*fold*side);g.drawImage(q.layer,q.footX-71,431,142,51,-71,-8,142,51)
+   // The far shoe in a standing diagonal is occluded by the other foot.
+   // Reuse the full shoe from the same pair once they separate.
+   groundLeg(g,q,hip,knee,ankle,pitch,j,fold,(j===1||j===3)&&fold>.05?R.legParts[1]:q)
    g.restore()
  }
  // One solved pivot for the firing hand and magazine well, also while crawling.
  const aimTurn=u*(.13*speed+.34*v*down-.34*kick+.05*settle-.49*draw-.05*insert)
- const gunX=168+u*(202+5*wave-12*kick-20*draw)+[-45,8,0,45,82][j]
- const gunY=474+v*77-30+2*wave-6*kick+1.2*settle-12*draw-3*insert-12*Math.max(0,-v)
- function arm(which){
+ const gunX=168+u*(202+5*wave-12*kick-20*draw)+[-45,8,0,45,82][j]+prone*[-5,-5,-9,-11,5][j]
+ const gunY=474+v*77-30+2*wave-6*kick+1.2*settle-12*draw-3*insert-12*Math.max(0,-v)+prone*[13,6,0,3,0][j]
+ function arm(which,sleeveOnly=false,handOnly=false){
    const other=which!==near,sign=which*v>0
    const lateral=which*(j===3?mix(v,-v,reach):v)
    const shoulder=spine(lateral*(R.tw*.5+1),-84)
@@ -4531,7 +4590,7 @@ function divePose(g,R,j,p,expr,armed,breath,crawl=null,movement=null){
    w[1]+=reach*(Math.max(0,v)*(12-28*band(.43,.477,.512,.551))-Math.max(0,-v)*48)
    if(v<-.99){
      // Foreshorten the projected reach rather than cropping wrists on takeoff.
-     const cap=armed?55:26
+     const cap=armed?55:prop&&!other&&bladeNames.includes(prop)?86:26
      w[1]=cap+Math.log1p(Math.exp((w[1]-cap)/10))*10
      e[1]-=flight*6
    }
@@ -4542,11 +4601,20 @@ function divePose(g,R,j,p,expr,armed,breath,crawl=null,movement=null){
     e[1]+=17*stretch
     w[1]+=22*stretch
    }
-   if(crawl!=null){
-    const beat=lowStep(crawl,which)
-    const reachDist=beat.offset*(128/184)
-    drawStroke(e,.73*reachDist-8,.52*beat.lift)
-    drawStroke(w,reachDist-9-(j===0?14:0),.61*beat.lift+(j===0?6:0))
+   if(prone>0){
+     const armSide=j===4?-which:which,step=stroke(armSide)
+     const ex=168+84*u+armSide*side*(j===4?98:90)
+     const ey=474-24+v*30+(other?-1:1)*u*9
+     const wx=168+155*u+armSide*side*(j===4?79:66)
+     const wy=474-24+v*82+(other?-1:1)*u*8-(j===4?25:0)
+     const brace=armed&&!other
+     const stride=brace ? .20 : 1
+     const load=(other?-1:1)*pull
+     const sx=pelvis[0]+u*(76+7*load)+armSide*side*R.tw*.44
+     const sy=pelvis[1]-30+v*40+u*(other?-8:8)+load*4+prone*(j===4?37:0)
+     pair(shoulder,[sx,sy],1-prone)
+     pair(e,[ex+stride*step.x,ey+stride*(step.y-.52*step.z)],1-prone)
+     pair(w,[wx+step.x,wy+step.y-.88*step.z],1-prone)
    }
    if(armed){
     const ready=1-band(.038,.242,.754,.972)
@@ -4557,29 +4625,45 @@ function divePose(g,R,j,p,expr,armed,breath,crawl=null,movement=null){
    if(armed){
      if(!other){
        w[0]=mix(w[0],gunX,down);w[1]=mix(w[1],gunY,down)
-       e[0]+=down*(u*(11-10*kick-15*draw)+[4,38,0,8,8][j])
+       e[0]+=down*(u*(11-10*kick-15*draw)+[4,38,0,8,8][j])+prone*[0,-4,12,-11,0][j]
        e[1]-=down*(2*kick+3*draw)
      }else{
        // Brace between steps. During a reload the free hand pulls the
        // magazine down and in, then reseats it at the moving grip.
-       const brace=(mix(j===0||j===4?.29:.56,.16,gain))*down
+       const brace=(mix(j===0||j===4?.29:.56,0,gain))*down
        w[0]=mix(w[0],gunX-10*u+near*v*5,brace)
        w[1]=mix(w[1],gunY+8,brace)
-       const mx=gunX-24*Math.sin(aimTurn)-45*u*dropMag+58*v*dropMag
+       const mx=gunX-24*Math.sin(aimTurn)-45*u*dropMag+36*v*dropMag
        const my=gunY+23*Math.cos(aimTurn)+13*dropMag-6*insert
        w[0]=mix(w[0],mx,reachMag);w[1]=mix(w[1],my,reachMag)
-       e[0]+=reachMag*(15*u+15*v+[-42,0,0,0,67][j]);e[1]+=reachMag*4
+       e[0]+=reachMag*(15*u+15*v+[-45,0,0,0,30][j]);e[1]+=reachMag*4
      }
    }else if(prop&&!other){
      w[0]=mix(w[0],168+u*(164+7*wave)+[-83,0,0,46,80][j],down*.8)
      w[1]=mix(w[1],474+v*66-24,down*.8)
+     // Fold the lead elbow in flight to keep long tools clear of the landing
+     // hand. Reserve room beyond the wrist for the entire head or blade.
+     if(prop!=='knuckles'){
+       const limit=prop==='sling'?404:377
+       const bend=8*Math.log1p(Math.exp((w[0]-limit)/8))
+       w[0]-=bend
+       e[0]-=.48*bend
+       e[1]+=.18*bend
+     }
    }
    g.save();g.lineCap='round'
    if(entry){
      const arm=entry.arms[which],a=rangeEase(p,0,armed?.174:.154)
      pair(shoulder,arm.shoulder,blend);pair(e,arm.e,a);pair(w,arm.w,a)
    }
-   dressedArm(g,R,shoulder,e,w,sign)
+   if(!handOnly){
+     if(prone>0){
+       g.save();g.translate(...e);g.rotate(jointAngle(e,w));g.beginPath();g.arc(0,0,R.slim?13:15,0,Math.PI*2);g.clip()
+       g.drawImage(R.seam,10,66,32,5,-16,-16,32,32);g.restore()
+     }
+     dressedArm(g,R,shoulder,e,w,sign)
+   }
+   if(sleeveOnly){g.restore();return}
    g.translate(...w)
    if(armed&&other&&reload>.18&&reload<.74){
      g.save();g.rotate(aimTurn-.26*u*dropMag)
@@ -4591,20 +4675,29 @@ function divePose(g,R,j,p,expr,armed,breath,crawl=null,movement=null){
    if(prop&&!other){
      if(bladeNames.includes(prop)){
        g.save();g.rotate([2.83,.25,-.12,-.37,-.4][j]);g.scale(.78,.85);paintKnife(g,prop);g.restore()
-     }else lowWeapon(g,prop,j,p,entry&&armed?mix(entry.roll,aimTurn,blend):aimTurn)
+     }else if(prop!=='knuckles')lowWeapon(g,prop,j,p,entry&&armed?mix(entry.roll,aimTurn,blend):aimTurn)
    }
    const hand=jointAngle(e,w)
-   g.rotate(hand);g.scale(sign?-1:1,1);g.drawImage(R.palm,-21,-20);g.restore()
+   g.rotate(hand);g.scale(sign?-1:1,1);g.drawImage(R.palm,-21,-20)
+   if(!other&&prop==='knuckles')ringGrip(g)
+   g.restore()
  }
+ // From behind, the far elbow can pass the waist on a deep pull.
+ const elbowBehind=j===3&&p>.45&&p<.855
+ if(elbowBehind)arm(-near)
  if(j===4&&entry){leg(-1);leg(1)}else{leg(-near);leg(near)}
- if(j!==0)arm(-near)
+ if(j!==0&&!elbowBehind)arm(-near)
  const behind=j===3&&entry&&armed&&p<.147
  if(j===4||behind)arm(near)
  torso()
  if(j===3&&!behind)arm(near)
+ // Both shoulders live under the head. Preserve foreground grips and pistols.
+ const under=p>.45&&p<.855
+ if(under&&j===0)arm(-near)
+ if(under&&j<3)arm(near,!!prop)
  head()
- if(j===0)arm(-near)
- if(j<3)arm(near)
+ if(!under&&j===0)arm(-near)
+ if(j<3&&(!under||prop))arm(near,false,under)
 }
 
 // These upper-body clips keep the same distance-driven gait as the other actions.
@@ -4613,6 +4706,49 @@ function divePose(g,R,j,p,expr,armed,breath,crawl=null,movement=null){
 clip("stow","Stow weapon",10,30)
 clip("draw","Draw weapon",11,30)
 clip("carry","Carry weapon",12,12,true)
+clip("axeswing","Fire axe · Overhand",30,60)
+clip("knucklepunch","Brass knuckles · Jab",26,60)
+const handWeapons=['knuckles','bat','pipe','axe','sling']
+function carried(id){return handWeapons.includes(id)||bladeNames.includes(id)}
+// Reach is measured from the shoulder. Pelvis and travel are left on the
+// existing gait clock. The active arm returns to the same grip it started in.
+const strokes={
+ // phase / forward / lateral / wrist Y / pitch / torso weight
+ bat:[[0,67,54,255,1.03,0],[.19,7,84,205,-.49,-.1],[.32,-20,84,187,-1.26,-.14],[.5,91,36,207,1.31,.16],[.65,78,-12,233,2.05,.13],[.82,69,23,260,1.68,.035],[1,67,54,255,1.03,0]],
+ axe:[[0,67,54,255,1.03,0],[.14,49,77,206,.46,-.05],[.30,15,90,142,-.51,-.15],[.39,55,83,148,.13,-.08],[.5,96,56,208,1.26,.16],[.59,88,52,260,1.92,.215],[.75,71,55,273,1.64,.10],[1,67,54,255,1.03,0]],
+ pipe:[[0,67,54,255,1.03,0],[.20,-6,63,258,-.83,-.08],[.35,9,81,237,-.09,-.12],[.5,101,46,220,1.49,.14],[.63,94,19,200,1.76,.11],[.78,66,27,218,1.29,.05],[1,67,54,255,1.03,0]],
+ knuckles:[[0,61,39,218,0,0],[.24,23,56,225,0,-.09],[.48,101,26,201,0,.16],[.55,101,25,201,0,.14],[.76,44,42,221,0,.02],[1,61,39,218,0,0]],
+ sling:[[0,67,54,255,1.03,0],[.19,78,44,212,.18,.03],[.43,97,34,201,.02,-.02],[.55,100,33,199,0,.015],[.63,94,37,205,.1,.02],[1,67,54,255,1.03,0]]
+}
+function ringGrip(g,amount=1){
+ if(amount<=0)return
+ g.save();g.globalAlpha*=amount;g.lineWidth=4;g.lineCap="round"
+ g.translate(0,6);g.strokeStyle='#7c441c';g.beginPath();g.moveTo(-13,-4);g.lineTo(13,-4);g.stroke()
+ for(let x=-11.4;x<=12;x+=7.6){
+   g.beginPath();g.arc(x,0,4,0,Math.PI*2);g.lineWidth=3.7;g.strokeStyle='#835221';g.stroke()
+   g.lineWidth=2.1;g.strokeStyle='#e9ac4e';g.stroke()
+   g.beginPath();g.arc(x,0,4,3.8,5.75);g.strokeStyle='#fff0a6';g.lineWidth=1.1;g.stroke()
+ }
+ g.restore()
+}
+function weaponStroke(id,p,j,s,near,job,depth){
+ const [_,forward,out,y,turn]=actionSample(strokes[id],p)
+ const a=j*Math.PI/4,u=Math.sin(a),v=Math.cos(a),lead=near===s
+ const weight=rangeEase(p,0,.22)-rangeEase(p,.73,1)
+ const target=[168+s*out*v+u*forward,y+v*(forward-60)*.22-6*depth]
+ let rot=(j===0?-1:1)*turn*(.53+.47*u)+s*v*.22
+ if(!lead){
+   // The free arm counterbalances, or pulls and releases the sling pouch.
+   if(id==='sling'){
+    const draw=rangeEase(p,.08,.46)-rangeEase(p,.50,.59)
+    target[0]=168+v*s*(16+17*draw)+u*(forward-12-71*draw)
+    target[1]=y-27+9*draw
+   }else{target[0]=168+s*46*v+u*(27-20*weight);target[1]=219+24*depth}
+ }
+ const elbowSide=s*(63+9*weight)*v
+ const ex=168+elbowSide+u*(lead?forward*.43-9:6),ey=(208+target[1])*.5+Math.max(6,34-.26*Math.max(0,forward-18))
+ return {xy:job.xy.map((x,k)=>x+([ex,ey,...target][k]-x)*weight),turn:job.turn+(rot-job.turn)*weight}
+}
 clip("overthrow","Overhand throw",26,30)
 clip("toss","Underhand toss",21,30)
 const actionTracks=(()=>{
@@ -4754,7 +4890,7 @@ function actionProp(g,act,mv,j,turn,p){
    if(act.weapon==='pistol'){
      recordGripMuzzle(g,j);drawToy(g,'pistol',j,p)
    }else if(act.weapon==='knuckles'){
-     lowWeapon(g,'knuckles',j,p,0)
+     // Brass is painted over the fingers after the palm.
    }else if(act.weapon==='axe'){
      lowWeapon(g,'axe',j,p,0,true)
    }else drawToy(g,act.weapon,j,p)
@@ -4763,7 +4899,11 @@ function actionProp(g,act,mv,j,turn,p){
 }
 
 function pose(g,o,j,mode,p,expression,movement=null,capture=null){
- const blade=knifePoseAt(mode,p,movement,j)
+ const active=mode==='axeswing'?'axe':mode==='knucklepunch'?'knuckles':mode==='slingshot'?'sling':movement?.weapon
+ const strike=mode==='batswing'?(active==='axe'?'axe':'bat'):mode==='pipeswing'?'pipe':mode==='axeswing'?'axe':
+   mode==='slingshot'?'sling':mode.endsWith('punch')&&active==='knuckles'?'knuckles':null
+ const held=carried(active)&&/^(stand|idle|walk|run|crouch|kick|strafe|retreat)/.test(mode)&&!mode.endsWith('punch')
+ const blade=knifePoseAt(held?'carry':mode,p,movement,j)
  const jump=mode.endsWith('jump')?jumpSample(mode,p,j,movement):null
  if(jump){
    const gun=jump.weapon==='pistol'
@@ -4775,7 +4915,8 @@ function pose(g,o,j,mode,p,expression,movement=null,capture=null){
    g.translate(0,-jump.lift)
    movement={...movement,moving:jump.moving,run:jump.run,low:0,weapon:jump.weapon}
  }
- const act=blade?null:actionAt(jump&&jump.weapon!=='fists'&&jump.weapon!=='pistol'?'carry':mode,p,movement,j)
+ const act=blade?null:actionAt(strike||held||jump&&jump.weapon!=='fists'&&jump.weapon!=='pistol'?'carry':mode,p,strike?{...movement,weapon:strike}:movement,j)
+ if(strike)act.lean+=actionSample(strokes[strike],p)[5]*Math.sin(j*Math.PI/4)
  const food=intake(mode,p),expr=expressionAt(mode,p,expression,food)
  const R=skeleton(o,j),a=j*Math.PI/4,u=Math.sin(a),v=Math.cos(a)
  const low=mode.includes('crouch')
@@ -4789,7 +4930,7 @@ function pose(g,o,j,mode,p,expression,movement=null,capture=null){
  if(mode.endsWith('lowdown')||mode.endsWith('getup')){
    const k=mode.endsWith('getup')?1-p:p
    if(k<=.00001&&bladeNames.includes(movement?.weapon))return pose(g,o,j,'knifeready',0,expression,movement)
-   if(k<=.00001)return pose(g,o,j,depth?(ready?'pistolcrouchidle':'crouchidle'):(ready?'pistolhold':'stand'),0,expression,{low:depth,gait:0,moving:false})
+   if(k<=.00001)return pose(g,o,j,depth?(ready?'pistolcrouchidle':'crouchidle'):(ready?'pistolhold':'stand'),0,expression,{...movement,low:depth,gait:0,moving:false})
    const start=1-.12*depth
    return divePose(g,R,j,start+(.615-start)*ease(k),expr,ready,0,null,{...movement,fromCrouch:depth*(1-rangeEase(k,0,.42))})
  }
@@ -4812,10 +4953,10 @@ function pose(g,o,j,mode,p,expression,movement=null,capture=null){
    const down=clamp(movement.low,0,1)
    const enter=p/.105
    if(bladeNames.includes(movement.weapon))return pose(g,o,j,'knifeready',0,expression,{...movement,low:down+(1-down)*ease(enter)})
-   return pose(g,o,j,ready?'pistolcrouchidle':'crouchidle',0,expression,{low:down+(1-down)*ease(enter),gait:0,moving:false})
+   return pose(g,o,j,ready?'pistolcrouchidle':'crouchidle',0,expression,{...movement,low:down+(1-down)*ease(enter),gait:0,moving:false})
   }
   if(!prone&&(p===0||p===1)&&bladeNames.includes(movement?.weapon))return pose(g,o,j,'knifeready',0,expression,movement)
-  if(!prone&&(p===0||p===1))return pose(g,o,j,ready?'pistolhold':'stand',0,expression)
+  if(!prone&&(p===0||p===1))return pose(g,o,j,ready?'pistolhold':'stand',0,expression,movement)
   return divePose(g,R,j,prone?.615:p,expr,ready,prone?Math.sin(p*tau):0,null,movement)
  }
  const lead=movement?.lead===5?1:-1
@@ -4854,7 +4995,7 @@ function pose(g,o,j,mode,p,expression,movement=null,capture=null){
   dip=(food.drink?-1:4)*a+(food.drink?-1.65*swallow:1.3*food.hold*Math.sin(p*49))
   lean=u*lift*.47*a
  }
- if(fist||swing)lean+=u*(.13*thrust-.12*wind)
+ if(!strike&&(fist||swing))lean+=u*(.13*thrust-.12*wind)
  if(kick)lean-=u*(.095*chamber+.135*extend)
  if(movingKick){
    // Transfer the weight to the kick. Do not add the sprint's vertical
@@ -5027,7 +5168,7 @@ function pose(g,o,j,mode,p,expression,movement=null,capture=null){
      ex+=(168+s*58*v+2*u-ex)*depth;ey+=(252-ey)*depth
      wx+=(168+s*40*v+56*u-wx)*depth;wy+=(253+(s!==(j===3?1:-1)?12:0)-wy)*depth
    }
-   if(fist||kick||swing||sling){
+   if(!strike&&(fist||kick||swing||sling)){
      let push=thrust*(other?.25:1),guard=Math.min(1,rise+thrust)
      if(!other&&(swing||sling))item=sling?'sling':mode==='batswing'?'bat':'pipe'
      ex=ex*(1-guard)+(168+s*46*v+42*u*push)*guard
@@ -5054,7 +5195,8 @@ function pose(g,o,j,mode,p,expression,movement=null,capture=null){
      propAngle=(reload*.4-fire*.23)*u
    }
    if(act){
-     const job=actionPose(act,s,near,j,shoulder,[ex,ey,wx,wy],sn*gaitGain,walk,depth)
+     let job=actionPose(act,s,near,j,shoulder,[ex,ey,wx,wy],sn*gaitGain,walk,depth)
+     if(strike)job=weaponStroke(strike,p,j,s,near,job,depth)
      ;[ex,ey,wx,wy]=job.xy;propAngle=job.turn
    }
    if(blade){
@@ -5109,6 +5251,12 @@ function pose(g,o,j,mode,p,expression,movement=null,capture=null){
    if(blade&&!other)blade.paint(g)
    g.restore()
    if(act&&!other){
+     if(strike==='sling'){
+       const draw=rangeEase(p,.08,.46)-rangeEase(p,.50,.59)
+       const endX=168-v*s*(16+17*draw)+u*(actionSample(strokes.sling,p)[1]-12-71*draw)
+       g.save();g.globalAlpha=rangeEase(p,0,.20)-rangeEase(p,.62,.92);g.strokeStyle='#7e4534';g.lineWidth=2.6
+       for(const dx of [-14,14]){g.beginPath();g.moveTo(wx+dx,wy-34);g.lineTo(endX,wy-27+9*draw);g.stroke()}g.restore()
+     }
      g.save();g.translate(wx,wy);actionProp(g,act,movement,j,propAngle,p);g.restore()
    }
    if(mealProp){
@@ -5116,7 +5264,9 @@ function pose(g,o,j,mode,p,expression,movement=null,capture=null){
      g.save();g.translate(wx,wy);g.rotate(turn);g.globalAlpha*=show
      g.translate(0,-grip);drawMeal(g,code,p,j);g.restore()
    }
-   g.translate(wx,wy);if(food)g.scale(.87,.87);g.rotate(jointAngle(elbow,wrist));g.scale(sign?-1:1,1);g.drawImage(R.palm,-21,-20);g.restore()
+   g.translate(wx,wy);if(food)g.scale(.87,.87);g.rotate(jointAngle(elbow,wrist));g.scale(sign?-1:1,1);g.drawImage(R.palm,-21,-20)
+   if(act?.weapon==='knuckles'&&!other)ringGrip(g,1-rangeEase(act.stow,.54,.91))
+   g.restore()
  }
  if(capture){
    capture.pelvis=[168+sway,292+dip];capture.roll=lean;capture.head=head

@@ -21,7 +21,7 @@ import { WEAPONS, GOODS, GUN, SPAWN, WAVE_BREAK_S, FIRST_BREAK_S, KILL_CASH, BOD
 import { resolveIn, shotReach, stashBox, type Box, type Scene } from "../../client/src/sim/collide.ts";
 import { NavField } from "../../client/src/sim/nav.ts";
 import { stepZeds, newZombie, dir8, ZSTATE, type SimZed, type Target, type ZedTuning } from "../../client/src/sim/zeds.ts";
-import { applyHit, meleeAssist, meleeHits, shotPick } from "../../client/src/sim/combat.ts";
+import { applyHit, JAB_IMPACT, meleeAssist, meleeHits, meleeSwing, shotPick, SWING_IMPACT } from "../../client/src/sim/combat.ts";
 import { groundDir, stepDistance, walkFrom, rowVector, divePath, DIVE } from "../../client/src/sim/player.ts";
 import { chooseZed, TYPES, PROFILE } from "../../client/src/sim/zedTypes.ts";
 import { PROTOCOL, TICK_HZ, SNAP_HZ, MATCH_CAP, RAID_CAP, MAX_INPUT_DT, RECONNECT_GRACE_S, F, type Input, type Action, type PlayerRow, type YouState } from "../../client/src/sim/protocol.ts";
@@ -446,9 +446,9 @@ export class Match {
     if (p.pt - p.punchT < PUNCH.cooldown - 1e-3 || p.pt - p.kickT < (kind === "kick" ? KICK.cooldown : 0.45) - 1e-3 || p.pt < p.rootUntil) { p.rejected.fire++; return; }
     const best = this.withRewind(p, () => meleeAssist(this.zs, p.x, p.y, aim, A.reach, this.ZZ.r));
     if (best) { const [bx, by] = this.rewound(p)(best), dx = bx - p.x, dy = by - p.y, m = Math.hypot(dx, dy); if (m > 1e-6) aim = [dx / m, dy / m]; }
-    const swing = kind === "punch" && w.id !== "fists" && w.id !== "knuckles";
+    const swing = meleeSwing(kind, w.id) !== null;
     if (kind === "kick") p.kickT = p.pt; else if (swing) { p.punchT = p.pt - 1; p.rootUntil = p.pt + ROOT; } else p.punchT = p.pt;
-    const impact = swing ? 4 / 12 : kind === "punch" ? 4 / 18 : A.impact;
+    const impact = swing ? SWING_IMPACT : kind === "punch" ? JAB_IMPACT : A.impact;
     this.later(impact, () => {
       if (!p.alive) return;
       const hits = this.withRewind(p, () => meleeHits(this.zs.filter((z) => z.state !== "dead"), p.x, p.y, aim, A.reach, A.arc, this.ZZ.r));
