@@ -8,10 +8,15 @@ import { cast, footLight, pool } from "./sceneDepth.js";
 // dropped cash, a lost wallet to hand in, a tourist who needs directions, a dog to pet (the server checks each and
 // pays it: POST /api/travel/claim), and dodges puddles and road works. (Bikes and umbrellas wait for their own art.)
 import { P, setView, box, poly, shade, disc, cyl, leaves, line, ft, fy, fx, spritesFor, type Thing } from "./interior.js";
-import { dir8, sideOfRow, pose, type KianLook, type Sprites } from "./kian.js";
+import { dir8, sideOfRow, pose, npcSprites, type KianLook, type Sprites } from "./kian.js";
 import * as Art from "./streetart.js";
 import { loadObjects, drawObject, objectDef, preloadObjects, pixelsPerMetre, PLAYER_HEIGHT } from "./objects.js";
 import { loadCars, pickCar, drawCar } from "./carsprites.js";
+import { preloadFleet, preloadWrecks, carScale, drawSedan, drawEnter, drawBike, drawWreck, ENTER_FRAMES, ENTER_FPS, type Outfit } from "./fleet.js";
+
+// The trips the scene shows: on foot, and (owner: "apply all" of the unused animations) at the wheel of a car or on a
+// bicycle (fleet.ts): the same street and camera, the vehicle steered down the road with the same keys.
+export const SCENE_MODES = new Set(["walk", "car", "bicycle"]);
 
 export interface WalkHooks {
   get<T>(path: string): Promise<T>;
@@ -121,6 +126,12 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   const depart = recv + (Date.parse(w.departAt) - Date.parse(w.now)), arrive = recv + (Date.parse(w.arriveAt) - Date.parse(w.now));
   const progress = (): number => Math.max(0, Math.min(1, (performance.now() - depart) / Math.max(1, arrive - depart)));
 
+  // by car or by bicycle: the player rides (no finds to pick up on the way: the server only has them for a walk)
+  const ride: "car" | "bicycle" | null = w.mode === "car" ? "car" : w.mode === "bicycle" ? "bicycle" : null;
+  const outfit: Outfit = h.look().body === 1 ? "bomber" : "varsity";   // (the driver who looks most like the player)
+  if (ride) preloadFleet(ride, outfit);
+  preloadWrecks();
+
   // ---- the pop-up
   const root = document.createElement("div");
   root.id = "walkgame";
@@ -128,13 +139,13 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   // thats how i want it"): the street fills the screen, the camera on the player, the HUD in glass over it
   root.innerHTML = `<div class="wg-box" role="dialog" aria-label="Walking">
     <div class="wg-stage" id="wg-stage">
-      <header class="wg-head"><div class="wg-title"><b>${w.mode === "walk" ? "Walking" : "On the way"}</b><span>to ${esc(w.to)}</span><small id="wg-sub"></small></div>
+      <header class="wg-head"><div class="wg-title"><b>${w.mode === "walk" ? "Walking" : w.mode === "car" ? "Driving" : w.mode === "bicycle" ? "Cycling" : "On the way"}</b><span>to ${esc(w.to)}</span><small id="wg-sub"></small></div>
         <div class="wg-clock" id="wg-clock">0:00</div>
         <button type="button" class="wg-x" id="wg-close" aria-label="Close" title="Close (you keep walking)">×</button></header>
-      <div class="wg-keys"><b>WASD</b> move · <b>Shift</b> sprint · <b>E</b> pick up, talk · scroll zoom · <b>Esc</b> close</div>
-      <div class="wg-touchkeys">Drag to walk (further to run) · tap the prompt to pick up or talk</div>
+      <div class="wg-keys">${ride ? `<b>WASD</b> steer · <b>Shift</b> ${ride === "car" ? "put your foot down" : "pedal hard"} · scroll zoom · <b>Esc</b> close` : `<b>WASD</b> move · <b>Shift</b> sprint · <b>E</b> pick up, talk · scroll zoom · <b>Esc</b> close`}</div>
+      <div class="wg-touchkeys">${ride ? "Drag to steer (further to go faster)" : "Drag to walk (further to run) · tap the prompt to pick up or talk"}</div>
       <div class="wg-sign" id="wg-sign"></div>
-      <div class="wg-panel"><b>The walk</b><div class="wg-bar"><i id="wg-bar"></i></div><div class="wg-score" id="wg-score"></div></div>
+      <div class="wg-panel"><b>${ride === "car" ? "The drive" : ride === "bicycle" ? "The ride" : "The walk"}</b><div class="wg-bar"><i id="wg-bar"></i></div><div class="wg-score" id="wg-score"></div></div>
       <div class="wg-toast" id="wg-toast"></div>
       <div class="wg-prompt" id="wg-prompt" hidden></div>
       <div class="wg-zoom"><button type="button" id="wg-zin" aria-label="Zoom in" title="Zoom in">+</button><button type="button" id="wg-zout" aria-label="Zoom out" title="Zoom out">−</button></div></div>
@@ -148,7 +159,8 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   const R = rng(w.seed);
   const hour = h.hour?.() ?? new Date().getHours();
   const night = hour < 6 || hour >= 20, dusk = !night && (hour >= 18 || hour < 7);
-  const L = Math.max(60, Math.min(320, w.length / 7));   // the street's length in metres (a stage, not the real trip)
+  // the street's length in metres (a stage, not the real trip): longer for a car or a bike, which go further in a minute
+  const L = ride === "car" ? Math.max(240, Math.min(1400, w.length / 3)) : ride === "bicycle" ? Math.max(160, Math.min(800, w.length / 5)) : Math.max(60, Math.min(320, w.length / 7));
   const xOf = (p: number): number => 3 + p * (L - 6);
 
   // ---- the street, made once from the trip's seed
@@ -215,21 +227,40 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   }
   const manholes: Array<[number, number]> = [];
   for (let x = -20; x < L + 20; x += 8 + R() * 14) manholes.push([x, Y_ROAD0 + 3 + R() * 5.5]);
-  interface Parked { x: number; col: string; kind: "car" | "van" | "taxi" }
+  interface Parked { x: number; col: string; kind: "car" | "van" | "taxi"; wreck?: "burnt" | "crashed" }
   const parked: Parked[] = [];
   for (let x = -20; x < L + 20; x += 6 + R() * 2) {   // bays of 6 m; none by a crossing
     if (crossings.some((c) => Math.abs(c - x) < 7) || R() < 0.55) continue;
     parked.push({ x, col: CAR_COLS[Math.floor(R() * CAR_COLS.length)]!, kind: R() < 0.15 ? "van" : R() < 0.08 ? "taxi" : "car" });
   }
+  // now and then a wreck at the kerb (fleet.ts): burnt out and smoking, or crashed with glass on the road (from a
+  // stream of its own, so the rest of the street is as it was for the trip)
+  {
+    const RW = rng(w.seed ^ 0x5eed);
+    for (let k = 0; k < Math.max(1, Math.round(L / 300)); k++) {
+      if (RW() < 0.45 || !parked.length) continue;
+      const pc = parked[Math.floor(RW() * parked.length)]!;
+      if (pc.x > xOf(0) + 12) { pc.kind = "car"; pc.wreck = RW() < 0.5 ? "burnt" : "crashed"; }
+    }
+  }
+  // (for tests: where the wrecks are)
+  const wreckAt = (): string => JSON.stringify(parked.filter((pc) => pc.wreck).map((pc) => ({ x: +pc.x.toFixed(1), kind: pc.wreck })));
+  // a car trip starts at the kerb, in a bay of its own
+  if (ride === "car") for (let k = parked.length - 1; k >= 0; k--) if (Math.abs(parked[k]!.x - xOf(0)) < 7) parked.splice(k, 1);
   // traffic: cars, taxis, vans, buses and bikes on the road
   interface Car { x: number; dir: 1 | -1; speed: number; col: string; bus: boolean; kind: "car" | "taxi" | "van" | "bus"; spr: number }
   const cars: Car[] = [];
   interface Ped { x: number; y: number; dir: 1 | -1; speed: number; spr: Sprites | null; walked: number; umbrella: string | null; sprK: number; dog: string | null;
-    stopUntil: number; said: string; saidAt: number; hit: [number, number, number, number] | null }
+    stopUntil: number; said: string; saidAt: number; hit: [number, number, number, number] | null; shop?: boolean }
   const peds: Ped[] = [];
-  const pedSprites: Array<Sprites | null> = [null, null];
+  // the passers-by: the two bodies, a man in a varsity jacket and a woman in a bomber jacket (kian.ts npcSprites; she
+  // only has side steps, so she is window shopping: slowly along the shop fronts, facing them)
+  const pedSprites: Array<Sprites | null> = [null, null, null, null];
   void spritesFor({ body: 0 }).then((s) => { pedSprites[0] = s; }).catch(() => undefined);
   void spritesFor({ body: 1 }).then((s) => { pedSprites[1] = s; }).catch(() => undefined);
+  void npcSprites("varsity-male", 220).then((s) => { pedSprites[2] = s; }).catch(() => undefined);
+  void npcSprites("bomber-female", 220).then((s) => { pedSprites[3] = s; }).catch(() => undefined);
+  const SHOPPER = 3;
   let mySpr: Sprites | null = null;
   void spritesFor(h.look()).then((s) => { mySpr = s; }).catch(() => undefined);
 
@@ -243,6 +274,13 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   // As in the other modes (extraction, zombies, the casino floor): WASD or the arrows walk, Shift runs, E uses what is
   // in reach; on a touch screen a drag is the stick (further to run). No tap or click to walk.
   const me = { x: xOf(0), y: LANE.right, walked: 0, face: 0, row: 0, moving: false, running: false };
+  // the vehicle, when riding: its heading (radians on the ground: 0 along the street), speed (m/s, back is negative),
+  // the time it was got into (a car: the Drivers pack's getting in, then the keys), the pedals' turns, the last bump
+  const veh = { head: 0, v: 0, enterAt: 0, exitAt: 0, pedal: 0, bumpAt: 0 };
+  const VEH = ride === "car" ? { len: 4.2, wid: 1.8, top: 13, boost: 19, acc: 5, brake: 9, turn: 1.9 }
+    : { len: 1.7, wid: 0.6, top: 5.5, boost: 8, acc: 2.6, brake: 5, turn: 3.2 };
+  if (ride === "car") { me.y = Y_LANE1 - 0.6; veh.head = Math.PI / 2; me.row = 7; }   // pulled out of its bay, nosed into the road (heading SW, as it is got into)
+  else if (ride === "bicycle") { me.y = Y_ROAD0 + 2.75; me.row = 1; }        // just outside the parked cars, along the street
   const WALK = 2.8, RUN = 5.2;   // m/s: walking as indoors, running as in the yard (the server's walk.max_speed is above both)
   const pressed = new Set<string>();
   let press: { id: number; x: number; y: number } | null = null, stick: { x: number; y: number; run: boolean; ox: number; oy: number } | null = null;
@@ -271,8 +309,10 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   }
   function newPed(x: number): Ped {
     const dir: 1 | -1 = Math.random() < 0.6 ? -1 : 1;
-    return { x, y: (Math.random() < 0.5 ? LANE.left - 0.25 : LANE.right + 0.3) + (Math.random() - 0.5) * 0.2, dir, speed: 1.1 + Math.random() * 0.5,
-      spr: null, sprK: Math.floor(Math.random() * 2), walked: Math.random() * 3,
+    const sprK = Math.floor(Math.random() * 4), shopper = sprK === SHOPPER;
+    return { x, y: shopper ? LANE.left - 0.4 : (Math.random() < 0.5 ? LANE.left - 0.25 : LANE.right + 0.3) + (Math.random() - 0.5) * 0.2, dir,
+      speed: shopper ? 0.55 + Math.random() * 0.2 : 1.1 + Math.random() * 0.5,
+      spr: null, sprK, walked: Math.random() * 3,
       umbrella: null,   // (umbrellas wait for their own art)
       dog: Math.random() < 0.18 ? DOG_COLS[Math.floor(Math.random() * DOG_COLS.length)]! : null, stopUntil: 0, said: "", saidAt: 0, hit: null };
   }
@@ -339,9 +379,12 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   // the camera follows the player, centred, easing after them as in zombie mode
   const cam = { x: NaN, y: NaN };
   const camera = (dt = 0): void => {
-    if (Number.isNaN(cam.x)) { cam.x = me.x; cam.y = me.y; }
-    const k = dt ? 1 - Math.exp(-dt * 8) : 1;
-    cam.x += (me.x - cam.x) * k; cam.y += (me.y - cam.y) * k;
+    // (riding, it looks ahead of the vehicle, the further the faster)
+    const lead = ride ? Math.min(1, W / 900) : 0;   // (less on a narrow screen)
+    const tx = me.x + Math.cos(veh.head) * veh.v * 0.45 * lead, ty = me.y + Math.sin(veh.head) * veh.v * 0.2 * lead;
+    if (Number.isNaN(cam.x)) { cam.x = tx; cam.y = ty; }
+    const k = dt ? 1 - Math.exp(-dt * (ride ? 4 : 8)) : 1;
+    cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k;
     const cx = cam.x, cy = cam.y;
     OX = W * 0.5 - (cx - cy) * TW / 2; OY = H * 0.56 - (cx + cy) * TH / 2;
     setView(TW, TH, ZH, OX, OY);
@@ -371,10 +414,11 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   function talk(q: Ped): void {
     turn(q.x - me.x, q.y - me.y);
     q.dir = q.x > me.x ? -1 : 1;
-    q.said = PED_LINES[Math.floor(Math.random() * PED_LINES.length)]!; q.saidAt = performance.now();
+    q.said = PED_LINES[Math.floor(Math.random() * PED_LINES.length)]!; q.saidAt = performance.now(); q.shop = false;
     q.stopUntil = performance.now() + 3500;
   }
   function interact(): void {
+    if (ride) return;   // (nothing to pick up from the road)
     const n = near ?? nearest();
     if (!n) return;
     if (n.kind === "ped") talk(n.q); else { turn(n.e.x - me.x, n.e.y - me.y); void use(n.e); }
@@ -389,6 +433,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   }
   // a click or tap on something in reach uses it (a shortcut for E); anything further off: walk up to it first
   function tapAt(x: number, y: number): void {
+    if (ride) return;
     for (const hh of hits) if (Math.hypot(x - hh.x, y - hh.y) < hh.r) { if (Math.hypot(hh.e.x - me.x, hh.e.y - me.y) <= REACH) void use(hh.e); else toast("Walk up to it first (E to use)", false); return; }
     const q = pedAt(x, y);
     if (q && Math.hypot(q.x - me.x, q.y - me.y) <= 1.5) talk(q);
@@ -856,6 +901,11 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     const id = carArt(kind, spr, col);
     return sharp(id) ? objectDef(id)!.footprint[0] : (kind === "bus" ? 3.4 : kind === "van" ? 2.1 : 1.75) * VK;
   };
+  const vbox = (kind: string, spr: number, col: string): [number, number] => {
+    const d = objectDef(carArt(kind, spr, col));
+    if (kind === "car" || kind === "taxi") return [PIC_L, PIC_W];
+    return d && sharp(carArt(kind, spr, col)) ? [d.footprint[0], d.footprint[1]] : [carLen(kind, spr, col), 0.95 * VK];
+  };
   function vehicle(x: number, y: number, dir: number, kind: string, col: string, moving: boolean, spr: number, now: number): void {
     const pic = picFor(kind, col, dir);
     if (pic && drawCar(ctx, pic, x - PIC_L / 2, y - PIC_W / 2, x + PIC_L / 2, y + PIC_W / 2)) return;
@@ -946,12 +996,102 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     if (me.x === ox && me.y === oy) me.moving = false;
   }
 
+  // ---- riding: the vehicle on the road, steered toward where the keys (or the stick) point on the screen
+  // its footprint on the ground, as a box along the street or across it (by its heading)
+  // (the box round it turned: continuous as it turns)
+  const vehBox = (x: number, y: number, head = veh.head): [number, number, number, number] => {
+    const c = Math.abs(Math.cos(head)), si = Math.abs(Math.sin(head));
+    const hx = (c * VEH.len + si * VEH.wid) / 2, hy = (si * VEH.len + c * VEH.wid) / 2;
+    return [x - hx, x + hx, y - hy, y + hy];
+  };
+  // how far a footprint is over the kerbs (a car starts nosed out of its bay, over the kerb: it may only get better)
+  const overKerb = (b0: number, b1: number): number => Math.max(0, Y_ROAD0 + 0.15 - b0) + Math.max(0, b1 - (Y_ROAD1 - 0.15));
+  // what a vehicle may not drive into: the kerbs, the parked cars, the traffic (its footprint at x, y)
+  function rideFree(x: number, y: number): boolean {
+    const [a0, a1, b0, b1] = vehBox(x, y), [, , c0, c1] = vehBox(me.x, me.y);
+    if (a0 < -20 || a1 > L + 20 || overKerb(b0, b1) > overKerb(c0, c1) + 1e-6) return false;
+    const hit = (cx: number, cy: number, len: number, wd: number): boolean => a1 > cx - len / 2 && a0 < cx + len / 2 && b1 > cy - wd / 2 && b0 < cy + wd / 2;
+    for (const pc of parked) if (Math.abs(pc.x - x) < 8 && hit(pc.x, Y_PARK, ...vbox(pc.kind, 0, pc.col))) return false;
+    for (const c of cars) if (Math.abs(c.x - x) < 10 && hit(c.x, c.spr % 2 ? Y_LANE2 : Y_LANE1, ...vbox(c.kind, c.spr, c.col))) return false;
+    return true;
+  }
+  // (getting in waits for its picture: 4 s at most)
+  const entering = (now: number): boolean => ride === "car" && (veh.enterAt ? now - veh.enterAt < ENTER_FRAMES / ENTER_FPS * 1000 + 150 : now - recv < 4000);
+  function rideMove(dt: number, now: number): void {
+    if (!ride) return;
+    if (veh.exitAt || entering(now)) { veh.v = 0; me.moving = false; return; }
+    // the keys steer by the road: D on down the street, A back, W and S across it (to the shops' side and the far side);
+    // the drag stick by the screen, as walking does (the screen's step turned into metres)
+    let gx = down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft"), gy = down("KeyS", "ArrowDown") - down("KeyW", "ArrowUp");
+    if (stick) { gx = (stick.x + 2 * stick.y) / 2; gy = (2 * stick.y - stick.x) / 2; }
+    const mag = Math.min(1, Math.hypot(gx, gy)), boost = !!down("ShiftLeft", "ShiftRight") || !!stick?.run;
+    if (mag > 0.15) {
+      const want = Math.atan2(gy, gx);
+      let diff = want - veh.head;
+      while (diff > Math.PI) diff -= 2 * Math.PI;
+      while (diff < -Math.PI) diff += 2 * Math.PI;
+      // pointing back the way it goes: brake (and once stopped, back up); else steer that way and go
+      if (Math.abs(diff) > 2.3) veh.v = veh.v > 0.3 ? Math.max(0, veh.v - VEH.brake * dt) : Math.max(-3, veh.v - VEH.acc * 0.6 * dt);
+      else {
+        // (a car turns with its speed, as a car does; a bike turns where it stands)
+        const rate = VEH.turn * (ride === "car" ? Math.min(1, 0.45 + Math.abs(veh.v) / 5) : 1);
+        veh.head += Math.max(-rate * dt, Math.min(rate * dt, diff));
+        const top = (boost ? VEH.boost : VEH.top) * mag * Math.max(0.35, Math.cos(diff));
+        veh.v = veh.v < top ? Math.min(top, veh.v + VEH.acc * dt) : Math.max(top, veh.v - VEH.brake * 0.5 * dt);
+      }
+    } else veh.v = Math.sign(veh.v) * Math.max(0, Math.abs(veh.v) - VEH.brake * 0.45 * dt);   // rolling to a stop
+    const dx = Math.cos(veh.head) * veh.v * dt, dy = Math.sin(veh.head) * veh.v * dt;
+    const ox = me.x, oy = me.y;
+    if (rideFree(me.x + dx, me.y + dy)) { me.x += dx; me.y += dy; }
+    else if (rideFree(me.x + dx, me.y)) { me.x += dx; veh.head *= 0.9; }   // (scraping along the kerb: straightens up)
+    else {
+      if (Math.abs(veh.v) > 2.5 && now - veh.bumpAt > 1200) { veh.bumpAt = now; bumps++; score(); say(ride === "car" ? "Whoa!" : "Oof!"); }
+      veh.v = 0;
+    }
+    const d = Math.hypot(me.x - ox, me.y - oy);
+    me.walked += d; veh.pedal += d / 2.1;   // (a turn of the pedals: about 2 m)
+    me.moving = d > 1e-4;
+    // the picture's direction: the heading as a step on the 2:1 screen
+    const r = dir8(Math.cos(veh.head) - Math.sin(veh.head), (Math.cos(veh.head) + Math.sin(veh.head)) / 2);
+    if (r !== null) me.row = r;
+  }
+
+  // the player's car or bike (fleet.ts), its ground point where the player is: getting in, then at the wheel
+  function rideArt(now: number): void {
+    const [mx, my] = sx(me.x, me.y);
+    // a soft shadow on the road under it, and the gold ring that marks the player
+    ctx.save();
+    ctx.globalAlpha = 0.28; ctx.fillStyle = "#000";
+    const rw = ride === "car" ? TW * 1.2 : TW * 0.45;
+    ctx.beginPath(); ctx.ellipse(mx, my, rw, rw * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = "rgba(232,207,122,.75)"; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.ellipse(mx, my, rw * 1.08, rw * 0.46, 0, 0, Math.PI * 2); ctx.stroke();
+    let drawn = false;
+    if (ride === "car") {
+      const k = carScale(TW, VEH.len);
+      if (veh.exitAt) drawn = drawEnter(ctx, outfit, ENTER_FRAMES - 1 - (now - veh.exitAt) / 1000 * ENTER_FPS, mx, my, k);   // getting out: backwards
+      else if (entering(now)) {
+        if (!veh.enterAt) { if (drawEnter(ctx, outfit, 0, mx, my, k)) { veh.enterAt = now + 450; drawn = true; } }
+        else drawn = drawEnter(ctx, outfit, Math.max(0, (now - veh.enterAt) / 1000 * ENTER_FPS), mx, my, k);
+      }
+      if (!drawn) drawn = drawSedan(ctx, outfit, me.row, mx, my, k, now / 1000, me.moving);
+      if (!drawn) vehicle(me.x, me.y, Math.cos(veh.head) >= 0 ? 1 : -1, "car", "#ecf0f1", me.moving, 0, now);   // (until the pictures load)
+    } else {
+      // the bike's rider stands about as tall as the people on the pavement (the sheet's 235 px figure)
+      drawn = drawBike(ctx, outfit, me.row, mx, my, ZH * PLAYER_HEIGHT * 1.02 / 235, me.moving ? veh.pedal : 0);
+      if (!drawn) person(me.x, me.y, mySpr, me.moving, me.face, me.walked, now, 1, me.row, me);
+    }
+    const [tx, ty] = sx(me.x, me.y, (ride === "car" ? 2.7 : 2.0) + Math.sin(now / 300) * 0.05);
+    ctx.fillStyle = "#e8cf7a"; ctx.beginPath(); ctx.moveTo(tx - 6, ty - 8); ctx.lineTo(tx + 6, ty - 8); ctx.lineTo(tx, ty); ctx.closePath(); ctx.fill();
+  }
+
   function frame(now: number): void {
     if (!alive) return;
     const dt = Math.min(0.1, (now - last) / 1000);   // (a slow frame still moves the player the right distance)
     last = now;
     const p = progress();
-    move(dt);
+    if (ride) rideMove(dt, now); else move(dt);
     // traffic and passers-by, made as the view moves along
     spawn(dt);
     // each car keeps its distance from the one ahead in its lane (slowing to its pace)
@@ -964,8 +1104,14 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       }
       const need = (carLen(c.kind, c.spr, c.col) + (ahead ? carLen(ahead.kind, ahead.spr, ahead.col) : 0)) / 2 + 2;   // 2 m bumper to bumper
       let v = ahead && gap < need + 4 ? Math.min(c.speed, gap < need ? 0 : ahead.speed) : c.speed;
+      // the player's car or bike in its lane, ahead of it: it waits behind (or slows to its pace)
+      if (ride) {
+        const [a0, a1, b0, b1] = vehBox(me.x, me.y), ly = c.spr % 2 ? Y_LANE2 : Y_LANE1, wd = vbox(c.kind, c.spr, c.col)[1] / 2;
+        const d = (c.dir > 0 ? a0 : -a1) - c.dir * c.x - carLen(c.kind, c.spr, c.col) / 2;   // its nose to the vehicle's tail
+        if (b1 > ly - wd && b0 < ly + wd && d > -1 && d < 8) v = Math.min(v, d < 2 ? 0 : Math.max(0, veh.v * c.dir));
+      }
       // at a red (or amber) light, or for the player on the crossing, stop before it
-      const onRoad = me.y > Y_KERB && me.y < Y_ROAD1;
+      const onRoad = !ride && me.y > Y_KERB && me.y < Y_ROAD1;
       for (const cx of crossings) {
         if (!(lights && roadLight(now) !== "green") && !(onRoad && Math.abs(me.x - cx) < 3)) continue;
         const half = carLen(c.kind, c.spr, c.col) / 2, stopAt = cx - c.dir * 3, d = (stopAt - c.x) * c.dir;   // its nose 3 m short
@@ -973,7 +1119,11 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       }
       c.x += c.dir * v * dt;
     }
-    for (const q of peds) if (now > q.stopUntil) { q.x += q.dir * q.speed * dt; q.walked += q.speed * dt; }
+    for (const q of peds) {
+      if (now <= q.stopUntil) continue;
+      q.x += q.dir * q.speed * dt; q.walked += q.speed * dt;
+      if (q.sprK === SHOPPER && Math.random() < dt * 0.12) { q.stopUntil = now + 1800 + Math.random() * 2600; q.shop = true; }   // a look in a window
+    }
     for (let k = cars.length - 1; k >= 0; k--) if (Math.abs(cars[k]!.x - me.x) > 46 / Math.min(1, zoom)) cars.splice(k, 1);
     for (let k = peds.length - 1; k >= 0; k--) if (peds[k]!.x < me.x - 26 / Math.min(1, zoom) || peds[k]!.x > me.x + 40 / Math.min(1, zoom)) peds.splice(k, 1);
     // a puddle walked through splashes (once); walked round, it counts as dodged once the player is past it
@@ -1016,7 +1166,8 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     }
     for (const q of peds) {
       add(q.x - 0.18, q.x + 0.18, q.y - 0.18, q.y + 0.18, () => {
-        person(q.x, q.y, pedSprites[q.sprK] ?? null, now > q.stopUntil, q.dir > 0 ? 0 : 1, q.walked, now, 1, now > q.stopUntil ? (q.dir > 0 ? 1 : 5) : 0, q);
+        // (stopped: facing the player who spoke to them, or the shop window they are looking in)
+        person(q.x, q.y, pedSprites[q.sprK] ?? null, now > q.stopUntil, q.dir > 0 ? 0 : 1, q.walked, now, 1, now > q.stopUntil ? (q.dir > 0 ? 1 : 5) : q.shop ? 3 : 0, q);
         const [qx, qy] = sx(q.x, q.y), hh = ZH * PLAYER_HEIGHT;
         q.hit = [qx - hh * 0.25, qy - hh, hh * 0.5, hh];
         if (q.said && now - q.saidAt < 3200) { const [bx, by] = sx(q.x, q.y, 2.3); bubble(bx, by, q.said); }
@@ -1036,22 +1187,23 @@ export async function openWalk(h: WalkHooks): Promise<void> {
         });
       }
     }
-    // vehicles: their footprints from the art, centred on the parking lane or their traffic lane
-    const vbox = (kind: string, spr: number, col: string): [number, number] => {
-      const d = objectDef(carArt(kind, spr, col));
-      if (kind === "car" || kind === "taxi") return [PIC_L, PIC_W];
-      return d && sharp(carArt(kind, spr, col)) ? [d.footprint[0], d.footprint[1]] : [carLen(kind, spr, col), 0.95 * VK];
-    };
+    // vehicles: their footprints from the art (vbox), centred on the parking lane or their traffic lane
     for (const pc of parked) if (pc.x > x0 - 12 && pc.x < x1 + 12) {
       const [len, wd] = vbox(pc.kind, 0, pc.col);
       const pd = (Math.floor(pc.x * 7) % 2) ? 1 : -1;   // parked either way round
-      add(pc.x - len / 2, pc.x + len / 2, Y_PARK - wd / 2, Y_PARK + wd / 2, () => vehicle(pc.x, Y_PARK, pd, pc.kind, pc.col, false, 0, now));
+      add(pc.x - len / 2, pc.x + len / 2, Y_PARK - wd / 2, Y_PARK + wd / 2, () => {
+        if (pc.wreck && drawWreck(ctx, pc.wreck, pd > 0 ? 1 : 5, ...sx(pc.x, Y_PARK), carScale(TW, PIC_L), now / 1000)) return;
+        vehicle(pc.x, Y_PARK, pd, pc.kind, pc.col, false, 0, now);
+      });
     }
     for (const c of cars) {
       const [len, wd] = vbox(c.kind, c.spr, c.col), y = c.spr % 2 ? Y_LANE2 : Y_LANE1;   // the near lane +x, the far lane -x
       add(c.x - len / 2, c.x + len / 2, y - wd / 2, y + wd / 2, () => vehicle(c.x, y, c.dir, c.kind, c.col, true, c.spr, now));
     }
-    add(me.x - 0.2, me.x + 0.2, me.y - 0.2, me.y + 0.2, () => {
+    if (ride) {
+      const [b0x, b1x, b0y, b1y] = vehBox(me.x, me.y);
+      add(b0x, b1x, b0y, b1y, () => rideArt(now));
+    } else add(me.x - 0.2, me.x + 0.2, me.y - 0.2, me.y + 0.2, () => {
       // the player: a gold ring at the feet and a marker overhead, so they stand out in a crowd
       const [mx, my] = sx(me.x, me.y);
       ctx.strokeStyle = "rgba(232,207,122,.9)"; ctx.lineWidth = 2.5;
@@ -1062,9 +1214,9 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     });
     for (const it of depthOrder(items)) it.d();
     weather(now);
-    if (said && now - saidAt < 2200) { const [bx, by] = sx(me.x, me.y, 2.4); bubble(bx, by, said); }
+    if (said && now - saidAt < 2200) { const [bx, by] = sx(me.x, me.y, ride === "car" ? 2.2 : 2.4); bubble(bx, by, said); }
     // what is in reach: the E prompt (tap it on a touch screen)
-    near = nearest();
+    near = ride ? null : nearest();
     const ptxt = near ? (near.kind === "ped" ? "Talk" : LABEL[near.e.kind] ?? "Use") : "";
     if (promptEl.dataset.t !== ptxt) { promptEl.dataset.t = ptxt; promptEl.innerHTML = ptxt ? `<kbd>E</kbd> ${esc(ptxt)}` : ""; promptEl.hidden = !ptxt; }
     if (stick) {   // the drag stick
@@ -1089,13 +1241,18 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     if (Math.floor(now / 150) !== Math.floor((now - dt * 1000) / 150)) {
       stage.dataset.events = JSON.stringify(hits.map((hh) => ({ i: hh.e.i, kind: hh.e.kind, x: Math.round(hh.x), y: Math.round(hh.y) })));
       const [msx, msy] = sx(me.x, me.y);
-      stage.dataset.me = JSON.stringify({ x: +me.x.toFixed(2), y: +me.y.toFixed(2), sx: Math.round(msx), sy: Math.round(msy), p: +p.toFixed(3), walking: me.moving, near: near ? (near.kind === "ev" ? near.e.kind : "person") : null });
+      stage.dataset.me = JSON.stringify({ x: +me.x.toFixed(2), y: +me.y.toFixed(2), sx: Math.round(msx), sy: Math.round(msy), p: +p.toFixed(3), walking: me.moving, near: near ? (near.kind === "ev" ? near.e.kind : "person") : null,
+        ride, speed: +veh.v.toFixed(1), row: me.row, entering: entering(now) });
       // (for tests: where on the screen a spot 8 m further along the pavement is)
       const [ax, ay] = sx(me.x + 8, LANE.right);
       stage.dataset.ahead = JSON.stringify({ x: Math.round(ax), y: Math.round(ay) });
+      if (!stage.dataset.wrecks) stage.dataset.wrecks = wreckAt();
     }
     if (p >= 1) {
-      if (!arrivedAt) { arrivedAt = now; say("Made it!"); toast(`You arrived at ${w.to}.`); }
+      if (!arrivedAt) {
+        arrivedAt = now; say("Made it!"); toast(`You arrived at ${w.to}.`);
+        if (ride === "car" && !entering(now)) { veh.exitAt = now; veh.v = 0; me.row = 7; }   // getting out (the getting in, backwards)
+      }
       else if (now - arrivedAt > 2500) { close(); return; }
     }
     raf = requestAnimationFrame(frame);

@@ -15,15 +15,15 @@ function pick<T>(a: T[]): T { return a[Math.floor(Math.random() * a.length)]!; }
 interface DemoEvent { i: number; kind: string; at: number; side: "left" | "right"; amount: number }
 interface DemoWalk { events: DemoEvent[] }
 
-function makeWalk(minutes: number, style: number, weather: string): DemoWalk & Record<string, unknown> {
-  const now = Date.now(), n = 10 + Math.floor(minutes * 5);
+function makeWalk(minutes: number, style: number, weather: string, mode: string): DemoWalk & Record<string, unknown> {
+  const now = Date.now(), n = mode === "walk" ? 10 + Math.floor(minutes * 5) : 0;   // (finds on foot only, as the server)
   const events: DemoEvent[] = Array.from({ length: n }, (_, i) => ({
     i, kind: pick(KINDS), at: 0.04 + ((i + Math.random() * 0.6) / n) * 0.9, side: Math.random() < 0.5 ? "left" : "right",
     amount: 1 + Math.floor(Math.random() * 20),
   }));
   const a = Math.floor(Math.random() * STREETS.length);
   return {
-    trip: ++round, mode: "walk", to: "the Corner Store", length: Math.round(minutes * 900),   // a street about as long as the walk
+    trip: ++round, mode, to: "the Corner Store", length: Math.round(minutes * (mode === "car" ? 3600 : mode === "bicycle" ? 1800 : 900)),   // a street about as long as the walk
     departAt: new Date(now).toISOString(), arriveAt: new Date(now + minutes * 60000).toISOString(), now: new Date(now).toISOString(),
     style: style < 0 ? Math.floor(Math.random() * 6) : style,
     weather: weather === "any" ? pick(["clear", "clear", "rain", "fog"]) : weather,
@@ -54,7 +54,7 @@ function claim(i: number): { line: string; cash: number; item?: string | null } 
 function start(): void {
   if (walkOpen()) return;
   const time = val("time");
-  const walk = makeWalk(Number(val("len")), Number(val("style")), val("weather"));
+  const walk = makeWalk(Number(val("len")), Number(val("style")), val("weather"), $("mode") ? val("mode") : "walk");
   current = walk;
   void openWalk({
     get: async <T>() => walk as unknown as T,

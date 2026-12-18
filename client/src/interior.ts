@@ -4,7 +4,7 @@ import { cast, footLight, pool, sunPanes, wallShade } from "./sceneDepth.js";
 // player's own character walking where they tap (around the furniture), staff behind the counters, and things to use
 // (a counter, an ATM, a desk) that the character walks up to first. The rooms are drawn here, from shapes: no pictures
 // of real places. What happens at each thing is the caller's (onUse): the server decides everything, as before.
-import { sprites, dir8, sideOfRow, pose, type KianLook, type Sprites } from "./kian.js";
+import { sprites, npcSprites, dir8, sideOfRow, pose, type KianLook, type NpcBody, type Sprites } from "./kian.js";
 
 // ---- a room: its size in floor tiles, what stands in it, who works there, and what can be used
 export interface Thing {
@@ -328,6 +328,12 @@ export function spritesFor(look: KianLook): Promise<Sprites> {
   if (!p) { p = sprites(look, 220); spriteCache.set(key, p); p.catch(() => spriteCache.delete(key)); }
   return p;
 }
+// The two passers-by in their own jackets (kian.ts npcSprites), at the same size as spritesFor's people.
+export const npcSpritesFor = (name: NpcBody): Promise<Sprites> => npcSprites(name, 220);
+// About a third of the customers (by their name: the same ones every visit) wear one of them, a man the varsity
+// jacket and a woman the bomber jacket; the rest look as the room has them.
+const visitorBody = (v: Visitor): NpcBody | null =>
+  [...v.name].reduce((t, c) => (t * 31 + c.charCodeAt(0)) >>> 0, 7) % 3 === 0 ? (v.look.body === 1 ? "bomber-female" : "varsity-male") : null;
 
 interface Body {
   x: number; y: number; side: number; row: number; path: Array<[number, number]>; walked: number; spr: Sprites | null;
@@ -342,16 +348,16 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
   host.appendChild(cv);
   const ctx = cv.getContext("2d")!;
   const grid = blocked(room);
-  const body = (x: number, y: number, look: KianLook, extra: Partial<Body> = {}): Body => {
+  const body = (x: number, y: number, look: KianLook, extra: Partial<Body> = {}, alt: NpcBody | null = null): Body => {
     const b: Body = { x, y, side: 0, row: 0, path: [], walked: 0, spr: null, phase: Math.random() * 10, speed: 2.8, ...extra };
-    void spritesFor(look).then((s) => { b.spr = s; }).catch(() => undefined);
+    void (alt ? npcSpritesFor(alt) : spritesFor(look)).then((s) => { b.spr = s; }).catch(() => undefined);
     return b;
   };
   const me = body(room.start?.[0] ?? room.door[0], room.start?.[1] ?? room.door[1] - 0.7, hooks.look);
   let goal: Thing | null = null, talkTo: Body | null = null;
   const staff = room.staff.map((s, i) => body(s.x, s.y, s.look, { badge: s.badge, badgeCol: s.badgeCol, stand: s.stand, who: { kind: "staff", index: i, name: s.name, role: s.role } }));
   const visitors = (room.visitors ?? []).map((v, i) => {
-    const b = body(v.stops[0]![0], v.stops[0]![1], v.look, { stops: v.stops, stop: 0, wait: v.wait, speed: 1.6, who: { kind: "visitor", index: i, name: v.name, role: "Customer" } });
+    const b = body(v.stops[0]![0], v.stops[0]![1], v.look, { stops: v.stops, stop: 0, wait: v.wait, speed: 1.6, who: { kind: "visitor", index: i, name: v.name, role: "Customer" } }, visitorBody(v));
     b.waitUntil = performance.now() + 1500 + i * 2500;
     return b;
   });

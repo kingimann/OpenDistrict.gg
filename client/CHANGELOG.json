@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.78",
+    "date": "2026-12-18",
+    "title": "Drive and cycle on trips, new faces on the street",
+    "notes": [
+      "Car and bicycle trips now open the street scene with you behind the wheel or on the bike. You get into the car at the start and climb out when you arrive. D drives on, A brakes and reverses, W and S change lanes, and Shift goes faster.",
+      "New passers-by in varsity and bomber jackets walk the streets, and shops have new customers in them too.",
+      "Now and then a burnt-out or crashed car sits at the kerb."
+    ]
+  },
+  {
     "version": "0.77",
     "date": "2026-12-18",
     "title": "Eat and drink each thing for real",
