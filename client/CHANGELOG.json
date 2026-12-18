@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.21",
+    "date": "2026-12-18",
+    "title": "A cleaner top bar",
+    "notes": [
+      "The map search and the Cash and Per hour boxes are gone from the top bar; only your level stays. Your cash is still shown in the game menu and the inventory."
+    ]
+  },
+  {
     "version": "1.20",
     "date": "2026-12-18",
     "title": "Raid zones fit their city block",
