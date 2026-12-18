@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.34",
+    "date": "2026-12-18",
+    "title": "The new look reaches every screen",
+    "notes": [
+      "The cards for places and people, the map key and every screen of the game menu (daily rewards, goals, training, jobs, market, friends and the rest) have the new look.",
+      "The raid and zombie screens and the casino have the new look too.",
+      "Drawn icons replace the last emoji on the map: locked, police, phone and people.",
+      "On a phone, your health bars no longer cover the cards for places and people, or the minimap in a raid. On a computer they no longer cover the game menu's side list."
+    ]
+  },
+  {
     "version": "1.33",
     "date": "2026-12-18",
     "title": "A new look for the whole game screen",
@@ -10,7 +21,6 @@
       "The things you carry now show as light cards in your inventory, with a coloured strip along the bottom for how rare each one is.",
       "Pop-up messages no longer cover the chat button and your health: on a computer they show above the hotbar, and on a phone along the top of the screen.",
       "New lettering for the game's name and headings, and drawn icons in place of the emoji on the chat buttons.",
-      "The cards for places and people, the map key, every screen of the game menu, the raid and zombie screens and the casino have the new look too, with drawn icons in place of the last emoji on the map.",
       "Prefer the old look? Open the game with ?ui=v1 at the end of the address. ?ui=v2 brings the new one back."
     ]
   },
