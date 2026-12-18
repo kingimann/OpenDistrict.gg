@@ -37,7 +37,7 @@ const ACTS: Record<string, { label: string; tone?: string; minutes?: "mute" | "b
   ban_temp: { label: "Ban…", tone: "bad", minutes: "ban_temp", help: "Signed out everywhere until it ends. They see the reason." },
   ban: { label: "Ban for good", tone: "bad", help: "Signed out for good. They see the reason and can appeal." },
   unban: { label: "Unban", help: "Lifts every ban they have now." },
-  // (migration 109) any request that would pay them is refused until it ends; everything else works
+  // (migration 116) any request that would pay them is refused until it ends; everything else works
   freeze: { label: "Freeze earnings…", tone: "warn", minutes: "freeze", help: "Nothing pays them until it ends (pending review); they can still play." },
   unfreeze: { label: "Unfreeze", help: "They can earn again at once." },
 };

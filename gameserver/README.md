@@ -37,7 +37,7 @@ farm run on it (mode `waves` and mode `raid`).
   (`client/src/combat/setup.ts`, `sim.ts`, `ai.ts`) and settles the replay's result, blows and hits (`gs_end`). A
   claimed win the moves do not give, moves that break the rules, or a fight left unfinished is a loss. With
   `fight.server_authoritative = 1` a page's own "won" is refused.
-* **Anti-cheat evidence** (`server/migrations/109_anticheat_detect.sql`). Every `GAMESERVER_SIGNAL_MS` (default 30000)
+* **Anti-cheat evidence** (`server/migrations/116_anticheat_detect.sql`). Every `GAMESERVER_SIGNAL_MS` (default 30000)
   the lobby sends the inputs it refused since the last report, per player (moving faster than real time, firing faster
   than the gun, reaching what is out of reach), to `POST /api/ac/gs_signals` with `GAMESERVER_SECRET`; the database
   records them as `ServerSpeed`, `ServerFire` and `ServerReach` evidence from a few refusals up (lag makes one or two).

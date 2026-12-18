@@ -32,7 +32,7 @@ export class Lobby {
   private readonly kept = new Map<string, { until: number; msg: string; kind: string }>();
   private dropTimer = 0;
   private polling = false;
-  // OkayGuard's game-server evidence (server/migrations/109_anticheat_detect.sql): every signalPollMs the inputs each
+  // OkayGuard's game-server evidence (server/migrations/116_anticheat_detect.sql): every signalPollMs the inputs each
   // player had refused since the last report (moving faster than real time, firing faster than the gun, reaching what
   // is out of reach: match.ts counts them) go to the database in one call with the secret, which records them as
   // ServerSpeed, ServerFire and ServerReach evidence from a few refusals up (lag makes one or two). A report that cannot

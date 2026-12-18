@@ -48,7 +48,7 @@ export class Api {
     const r = await this.call<{ drop?: Drop[] }>("POST", "/api/ac/staff/gs_drops", { gs: this.cfg.secret, ids }, "");
     return Array.isArray(r?.drop) ? r.drop : [];
   }
-  /** The inputs this server refused since its last report, per player (server/migrations/109_anticheat_detect.sql:
+  /** The inputs this server refused since its last report, per player (server/migrations/116_anticheat_detect.sql:
    *  ServerSpeed, ServerFire, ServerReach evidence), with the game server's secret and no player token. */
   async signals(reports: SignalReport[]): Promise<number> {
     if (!reports.length) return 0;

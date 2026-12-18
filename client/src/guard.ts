@@ -4,9 +4,9 @@
 //   * lets a player report a cheater from their profile card;
 //   * shows a suspended account its suspension on the sign-in screen and lets it appeal;
 //   * gives admins (players.is_admin) the review page: players by risk with their evidence, reports, bans, appeals.
-//   * tells the server which browser this is, as two hashes (server migration 109: a random id this page keeps, and
+//   * tells the server which browser this is, as two hashes (server migration 116: a random id this page keeps, and
 //     what the browser is). The server keys them again before keeping them; staff see only which accounts share one.
-//   * the review page (109) also has the review queue the system fills, and for each player their risk over the week,
+//   * the review page (116) also has the review queue the system fills, and for each player their risk over the week,
 //     the evidence, the accounts linked to them (a device, a network, money), their money over the week, and the
 //     staff actions with a reason: warn, mute, freeze earnings, ban (each the staff system's own, POST /api/ac/staff/act).
 import * as Api from "./api.js";

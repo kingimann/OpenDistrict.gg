@@ -1,7 +1,7 @@
--- 109: OkayGuard sees more, acts on its own within limits, and shows staff what it saw (owner, 2026-12-18: "I want the
+-- 116: OkayGuard sees more, acts on its own within limits, and shows staff what it saw (owner, 2026-12-18: "I want the
 -- server to have final say on everything"). Builds on 020 and 071 (evidence, risk, the ladder, bans, appeals) and 104
--- (staff roles, staff_log, player_sanctions). 106 and 107 are held for a city change; 108 closed the holes the page
--- could still decide. Every threshold and window here is a setting; every detector writes ordinary ac_evidence rows,
+-- (staff roles, staff_log, player_sanctions), and runs after 109 (chat on the game server), 110 and 115; 108 closed the
+-- holes the page could still decide. Every threshold and window here is a setting; every detector writes ordinary ac_evidence rows,
 -- so the risk, the ladder and the review page take them like any other.
 --
 -- The answer keys (hole 3). A pickpocket's windows, a mugging's moves and an errand's game reach the page before the

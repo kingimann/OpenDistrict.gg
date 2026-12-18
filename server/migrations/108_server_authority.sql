@@ -1,6 +1,6 @@
 -- 108: the server has the final say on the last things the page still decided (owner, 2026-12-18: "I want the server
--- to have final say on everything"). Migrations 106 and 107 are held for a city change that is not merged yet; this
--- one and 109 (the detectors) start at 108 so they never collide with it.
+-- to have final say on everything"). 108 was free; the detectors are 116 (106, 107, 109, 110 and 115 are the city,
+-- chat and raid-block migrations), and run after all of those.
 --
 -- An audit found six places where a page could still say what happened and be believed. Each is closed here, in the
 -- database, so it holds whichever server the request came through (the OkayScript server and the SQL API both forward
@@ -66,7 +66,7 @@
 --    that copies someone's id shares their verified mark until it is caught by its missing token in presence. Chat is
 --    left to its own work (104 and the chat change): nothing here touches it.
 --
--- Hole 3 (the answer keys in the pickpocket, mugging and errand games) and the new detectors are in 109.
+-- Hole 3 (the answer keys in the pickpocket, mugging and errand games) and the new detectors are in 116.
 
 INSERT INTO settings (key, value) VALUES
     ('street.mood_block_s', '1800'),        -- a local's mood holds this long; a remembered mood goes back after it

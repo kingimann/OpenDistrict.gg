@@ -4,7 +4,7 @@
 // the report and the players by risk on the Anti-cheat page and accepts the appeal, which lets the player back in;
 // a player who is not an admin has no Anti-cheat page. Screenshots go to the folder given. Fails on any page error.
 //
-// Then the anti-cheat's newer parts (server migrations 108 and 109): the page tells the server its browser (a second
+// Then the anti-cheat's newer parts (server migrations 108 and 116): the page tells the server its browser (a second
 // account made in the same browser shows up as linked by the device); two guest accounts on that browser feeding the
 // cheater are an AltFarm; the admin's player page shows the risk this week, the evidence, the linked accounts and the
 // money, and freezes the cheater's earnings with a reason from there (one click through the staff system); the review
@@ -111,7 +111,7 @@ let b = null;
   await C.p.click('#auth-submit'); await C.p.waitForSelector('#stats:not([hidden])', { timeout: 15000 });
   console.log('signed in again');
 
-  // ---- 109: the browser, linked accounts, the player page, a freeze from there, the review queue ----
+  // ---- 116: the browser, linked accounts, the player page, a freeze from there, the review queue ----
   await C.p.waitForTimeout(1500);
   const dev = PSQL(`SELECT count(*) FROM ac_devices WHERE player_id = ${C.id}`);
   console.log('the cheater\'s browser, as keyed hashes:', dev);

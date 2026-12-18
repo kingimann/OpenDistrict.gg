@@ -1,4 +1,4 @@
-// The game server's part in the anti-cheat (server/migrations/108 and 109): it replays fights with money on them from
+// The game server's part in the anti-cheat (server/migrations/108 and 116): it replays fights with money on them from
 // the database's facts and the player's moves and settles only what the replay says; and it reports the inputs it
 // refused, per player, in batches. The API is a stand-in that records what it was asked.
 import { Lobby, type WsLike } from "../src/lobby.ts";

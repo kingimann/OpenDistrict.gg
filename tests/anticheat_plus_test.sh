@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The server's final say (server/migrations/108_server_authority.sql) and the anti-cheat's new eyes and hands
-# (109_anticheat_detect.sql), through the API the page uses (the OkayScript server) and, for the game server's part,
+# (116_anticheat_detect.sql), through the API the page uses (the OkayScript server) and, for the game server's part,
 # the Deno game server:
 #   * every hole is closed: the push mini-games are gone; a person's mood, name and whether they are police are the
 #     server's (a forged mood, name or {as: "police"} changes nothing); made-up people are capped; the same person is

@@ -1305,7 +1305,7 @@ PSQL "SELECT cash_dirty_add($SID, 500); UPDATE players SET jailed_until = now() 
 ok "$(PSQL "SELECT dirty_cash FROM players WHERE id = $SID")" "0" "so does being jailed, whatever the way"
 PSQL "UPDATE players SET jailed_until = NULL, wanted = 0 WHERE id = $SID" >/dev/null
 # a robbery pays dirty cash (the street's loot, turned dirty by the wrapper)
-# (109 wraps it to keep each answer's timing: the paying one is street_resolve_040 then)
+# (116 wraps it to keep each answer's timing: the paying one is street_resolve_040 then)
 ok "$(PSQL "SELECT bool_or(prosrc LIKE '%dirty_cash = dirty_cash + loot%') FROM pg_proc WHERE proname IN ('street_resolve', 'street_resolve_040') AND pronamespace = 'openwar'::regnamespace")" "t" "street_resolve pays its loot as dirty cash"
 # moving in from before: every player's cash into stacks, nothing gained or lost
 PSQL "SELECT set_config('openwar.cash_sync', 'on', false); DELETE FROM inv_items i USING inventories v WHERE v.id = i.inventory_id AND v.player_id IN ($SID, $NID) AND i.kind = 'cash'; UPDATE players SET cash = 900000 WHERE id = $SID; SELECT set_config('openwar.cash_sync', 'off', false)" >/dev/null

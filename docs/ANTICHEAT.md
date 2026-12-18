@@ -192,10 +192,10 @@ Still to come:
 * item hand-overs (only cash gifts and rigged market trades are checked);
 * a public transparency count of bans.
 
-## Phase D: the server's final say, more detectors, acting within limits (108, 109)
+## Phase D: the server's final say, more detectors, acting within limits (108, 116)
 
-Owner, 2026-12-18: "I want the server to have final say on everything". Migrations 106 and 107 are held for a city
-change, so these are 108 (`108_server_authority.sql`) and 109 (`109_anticheat_detect.sql`). Every threshold is a
+Owner, 2026-12-18: "I want the server to have final say on everything". These are migrations 108
+(`108_server_authority.sql`) and 116 (`116_anticheat_detect.sql`, after the city, chat and raid-block migrations). Every threshold is a
 setting.
 
 **Holes closed (108):**
@@ -215,7 +215,7 @@ script would still be faster. So the server watches the answers instead: reactio
 (`ac.react_sd_ms`) or repeat to the 5 ms (`ac.react_repeat`) are `BotTiming`, and near-perfect win rates over many tries
 (`ac.win_*`) are `WinRate`.
 
-**New evidence (109):** `EarnRate` (a ledger kind far above the population: `ac.earn_*`), `WealthJump` (`ac.jump_*`),
+**New evidence (116):** `EarnRate` (a ledger kind far above the population: `ac.earn_*`), `WealthJump` (`ac.jump_*`),
 `MoneyFlow` (many new or guest accounts funnelling to one, gifts and rigged trades: `ac.flow_*`), `AltFarm` (guests or
 new accounts on the same device or network feeding one: `ac.farm_*`), `Impossible` (street earnings in jail, or while
 in a zombie match: `ac.parallel_s`), `NoSleep` (`ac.nosleep_*`), `WinRate`, and the game server's own refusals in
