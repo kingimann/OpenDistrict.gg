@@ -1309,9 +1309,13 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     for (const key of ["z", "x", "b", "j"] as const) {
       const button = document.createElement("button"); button.type = "button";
       button.textContent = key === "z" ? "Crouch" : key === "x" ? "Prone" : key === "j" ? "Jump" : "Dive";
-      button.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); posture(key); });
+      button.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); posture(key); controls.classList.remove("open"); });
       controls.append(button);
     }
+    // (on a phone the four fold into one button, owner: "majority of that screen is ui")
+    const more = document.createElement("button"); more.type = "button"; more.className = "xr-pmore"; more.textContent = "Moves"; more.setAttribute("aria-label", "Crouch, prone, dive, jump");
+    more.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); controls.classList.toggle("open"); });
+    controls.prepend(more);
     root.append(controls);
   }
   const onKey = (e: KeyboardEvent, down: boolean): void => {
@@ -4372,6 +4376,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   function warmThrow(): void {   // (the picked thing's picture, ready before the key is pressed)
     const sel = srv?.selected?.();
     if (sel?.src && sel.src !== lastSel) { lastSel = sel.src; throwPic(sel.src); }
+    root.classList.toggle("xr-canthrow", !!sel && throwable(sel));   // (the Throw button shows only for something you can throw)
   }
   function throwHeld(): void {
     const server = srv;
@@ -5424,6 +5429,28 @@ body:has(.xr) :is(#vitals, #hotbar .hb-slots, #hotbar .hb-hands) {
   body:has(.xr) #vitals .hb-vital b { display: none; }
   body:has(.xr) #hotbar .grid.g { grid-template-columns: repeat(var(--cols), 36px) !important; grid-auto-rows: 36px !important; gap: 3px !important; }
   body:has(.xr) #hotbar .hb-hands .hb-hand { width: 38px !important; height: 38px !important; }
+}
+/* minimal phone HUD: the scene first */
+.xr-pmore { display: none; }
+@media (pointer: coarse) and (max-width: 600px) {
+  .xr .xr-pmore { display: block; grid-column: 1 / -1; }
+  .xr .xr-posture:not(.open) button:not(.xr-pmore) { display: none; }
+  .xr .xr-posture { bottom: 186px; }
+  .xr .xr-posture.open .xr-pmore { opacity: .75; }
+  .xr:not(.xr-canthrow) .xr-throw { display: none !important; }
+  .xr:has(#xr-prompt[hidden]) .xr-use { display: none !important; }
+  .xr .xr-top { padding-top: 6px; padding-bottom: 6px; }
+  .xr .xr-title b { display: none; }
+  .xr .xr-mini { width: 70px; height: 70px; top: 66px; opacity: .8; }
+  .xr .xr-wave { max-width: 132px; padding: 4px 8px; background: rgba(14, 16, 21, .6) !important; }
+  .xr .xr-wave small, .xr .xr-wave .xr-cash + small { display: none; }
+  .xr .xr-wave b { font-size: 12px; } .xr .xr-wave span { font-size: 10px; } .xr .xr-wave .xr-cash { font-size: 13px; }
+  body:has(.xr) #vitals { right: auto !important; left: 12px !important; top: 142px !important; width: 70px !important; padding: 3px 5px !important; gap: 2px !important;
+    background: rgba(14, 16, 21, .45) !important; border-color: transparent !important; }
+  body:has(.xr) #vitals .hb-vital svg, body:has(.xr) #vitals .hb-vital > :first-child:not(.bar) { width: 8px !important; height: 8px !important; }
+  body:has(.xr) #vitals .bar { height: 3px !important; }
+  body:has(.xr) #hotbar { background: rgba(13, 15, 18, .55) !important; }
+  .xr .xr-test { top: 196px !important; }
 }
 @media (pointer: coarse) and (max-width: 380px) {
   body:has(.xr) #hotbar .grid.g { grid-template-columns: repeat(var(--cols), 31px) !important; grid-auto-rows: 31px !important; gap: 2px !important; }
