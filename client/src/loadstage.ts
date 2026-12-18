@@ -10,15 +10,15 @@
 // own (dist/loadscreen.js) long before the game's code arrives.
 
 type Cast = "stroll" | "solo" | "chase" | "horde" | "fight" | "casino";
-interface Sheet { url: string; cw: number; ch: number; fx: number; fy: number; fig: number }
+interface Sheet { url: string; cw: number; ch: number; fx: number; fy: number; fig: number; cols: number }
 
 const SHEETS = {
-  walk: (body: string): Sheet => ({ url: `art/people/${body}-walk.webp`, cw: 168, ch: 252, fx: 84, fy: 236.9, fig: 215 }),
-  stand: (body: string): Sheet => ({ url: `art/people/${body}-stand.webp`, cw: 168, ch: 252, fx: 84, fy: 236.9, fig: 215 }),
-  punch: (body: string): Sheet => ({ url: `art/people/${body}-punch.webp`, cw: 294, ch: 294, fx: 147, fy: 236.9, fig: 215 }),
-  shamble: (): Sheet => ({ url: "art/people/zombie-shamble.webp", cw: 294, ch: 294, fx: 147, fy: 236.9, fig: 215 }),
+  walk: (body: string): Sheet => ({ url: `art/people/${body}-walk.webp`, cw: 168, ch: 252, fx: 84, fy: 236.9, fig: 215, cols: 8 }),
+  stand: (body: string): Sheet => ({ url: `art/people/${body}-stand.webp`, cw: 168, ch: 252, fx: 84, fy: 236.9, fig: 215, cols: 1 }),
+  punch: (body: string): Sheet => ({ url: `art/people/${body}-punch.webp`, cw: 294, ch: 294, fx: 147, fy: 236.9, fig: 215, cols: 9 }),
+  shamble: (): Sheet => ({ url: "art/people/zombie-shamble.webp", cw: 294, ch: 294, fx: 147, fy: 236.9, fig: 215, cols: 8 }),
   // the casino floor's people (casinoFloor.ts): 12 columns (4 idle, then 8 of the walk) by 8 directions
-  floor: (skin: string): Sheet => ({ url: `art/casino/floor/people/${skin}.webp`, cw: 136, ch: 208, fx: 68, fy: 191, fig: 176 }),
+  floor: (skin: string): Sheet => ({ url: `art/casino/floor/people/${skin}.webp`, cw: 136, ch: 208, fx: 68, fy: 191, fig: 176, cols: 12 }),
 };
 
 // The player's body (0 the man, 1 the woman), remembered on this device by kian.ts when their look loads or changes,
@@ -54,8 +54,6 @@ const W = 400, H = 280, CX = 200, CY = 190;
 const at = (u: number, v: number): [number, number] => [CX + u - v, CY + (u + v) / 2];
 const rowOf = (dx: number, dy: number, keep: number): number => (Math.abs(dx) + Math.abs(dy) < 1e-6 ? keep : (Math.round(Math.atan2(dx, dy) / (Math.PI / 4)) + 8) % 8);
 
-interface Actor { sheet: Sheet; img: HTMLImageElement | null; x: number; y: number; row: number; col: number; h: number }
-
 const running = new WeakSet<HTMLElement>();
 
 // Starts (or keeps) a stage's characters going; a second call for the same stage does nothing.
@@ -64,8 +62,6 @@ export function startStage(el: HTMLElement): void {
   running.add(el);
   const cast = (el.dataset["cast"] ?? "stroll") as Cast;
   const body = myBody(), me = body === 1 ? "female" : "male", other = body === 1 ? "male" : "female";
-  let skin = body === 1 ? "lady" : "player";
-  try { const v = localStorage.getItem("od.casino.look"); if (v === "player" || v === "lady") skin = v; } catch { /* default */ }
   const want: Record<string, Sheet> =
     cast === "solo" ? { me: SHEETS.walk(me) }
     : cast === "stroll" ? { me: SHEETS.walk(me), friend: SHEETS.stand(other) }
@@ -77,80 +73,101 @@ export function startStage(el: HTMLElement): void {
     void picture(s.url).then((im) => { got[k] = im; if (im && k === "me") el.classList.add("live"); });
   }
 
-  let canvas = el.querySelector("canvas");
-  if (!canvas) { canvas = document.createElement("canvas"); el.append(canvas); }
-  const g = canvas.getContext("2d")!;
-  const t0 = performance.now();
   const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;   // (a single pose, no motion)
-
-  const draw = (a: Actor): void => {
-    if (!a.img) return;
-    const k = a.h / a.sheet.fig, s = a.sheet;
-    // the soft shadow under the feet, then the figure
-    const r = 34 * a.h / 120;
-    const sh = g.createRadialGradient(a.x, a.y, 0, a.x, a.y, r);
-    sh.addColorStop(0, "rgba(0,0,0,.62)"); sh.addColorStop(0.55, "rgba(0,0,0,.3)"); sh.addColorStop(1, "rgba(0,0,0,0)");
-    g.save(); g.translate(a.x, a.y); g.scale(1, 0.42); g.translate(-a.x, -a.y);
-    g.fillStyle = sh; g.beginPath(); g.arc(a.x, a.y, r, 0, Math.PI * 2); g.fill(); g.restore();
-    g.drawImage(a.img, a.col * s.cw, a.row * s.ch, s.cw, s.ch, a.x - s.fx * k, a.y - s.fy * k, s.cw * k, s.ch * k);
+  // The characters are DOM sprites moved only by CSS animations made here once (transforms, stepped through the
+  // sheet's frames), so the browser's compositor keeps them walking while the game's code is still loading and the
+  // page's own thread is busy (owner, 2026-12-18: the canvas loop froze during those long tasks: "the animations dont run").
+  const id = `ls${++stageCount}`;
+  const layer = document.createElement("div");
+  layer.className = `ls-sprites${still ? " still" : ""}`;
+  el.append(layer);
+  const fit = (): void => { const w = el.clientWidth; if (w) layer.style.transform = `scale(${w / W})`; };
+  fit();
+  if (typeof ResizeObserver === "function") new ResizeObserver(fit).observe(el); else window.addEventListener("resize", fit);
+  const css: string[] = [];
+  let n = 0;
+  const px = (v: number): string => `${Math.round(v * 100) / 100}px`;
+  const pct = (f: number): string => `${Math.round(f * 10000) / 100}%`;
+  // one character: its shadow, then its window on the sheet; returns the names to animate
+  const sprite = (sheet: Sheet, h: number, pos: string, rows: string, cols: string, z: string): HTMLElement => {
+    const k = h / sheet.fig, a = document.createElement("div"), r = 34 * h / 120;
+    a.className = "ls-a";
+    a.style.animation = `${pos}${z ? `, ${z}` : ""}`;
+    a.innerHTML = `<i class="ls-sh" style="left:${px(-r)};top:${px(-r * 0.42)};width:${px(r * 2)};height:${px(r * 0.84)}"></i>`
+      + `<div class="ls-w" style="left:${px(-sheet.fx * k)};top:${px(-sheet.fy * k)};width:${px(sheet.cw * k)};height:${px(sheet.ch * k)}">`
+      + `<div class="ls-r" style="animation:${rows}"><img alt="" draggable="false" decoding="async" src="${new URL(sheet.url, document.baseURI).href}"`
+      + ` style="width:${px(sheet.cols * sheet.cw * k)};height:${px(8 * sheet.ch * k)};animation:${cols}"></div></div>`;
+    layer.append(a);
+    return a;
   };
-  // a walker on a circle of radius R about the plinth's centre, `lag` radians behind the leader
-  const walker = (sheet: Sheet, img: HTMLImageElement | null, t: number, R: number, lag: number, speed: number, stride: number, frames: number, col0: number, h: number): Actor => {
-    const th = t * speed - lag, [x, y] = at(R * Math.cos(th), R * Math.sin(th));
-    const [x2, y2] = at(R * Math.cos(th + 0.01), R * Math.sin(th + 0.01));
-    const dist = t * speed * R * Math.SQRT2;   // (roughly the distance walked on the screen)
-    return { sheet, img, x, y, row: rowOf(x2 - x, y2 - y, 0), col: col0 + Math.floor(dist / stride * frames) % frames, h };
+  const kf = (frames: Array<[number, string]>): string => {
+    const name = `${id}-${++n}`;
+    css.push(`@keyframes ${name}{${frames.map(([f, v]) => `${pct(f)}{${v}}`).join("")}}`);
+    return name;
   };
-
-  const frame = (now: number): void => {
-    const t = still ? 1.3 : (now - t0) / 1000;
-    const dpr = Math.min(2, window.devicePixelRatio || 1), cw = canvas!.clientWidth, ch = canvas!.clientHeight;
-    if (canvas!.width !== Math.round(cw * dpr) || canvas!.height !== Math.round(ch * dpr)) { canvas!.width = Math.round(cw * dpr); canvas!.height = Math.round(ch * dpr); }
-    g.setTransform(canvas!.width / W, 0, 0, canvas!.height / H, 0, 0);
-    g.clearRect(0, 0, W, H);
-    g.imageSmoothingQuality = "high";
-    const actors: Actor[] = [];
-    if (cast === "solo" || cast === "stroll") {
-      const m = walker(want["me"]!, got["me"] ?? null, t, 62, 0, 0.75, 84, 8, 0, 128);
-      actors.push(m);
-      if (want["friend"]) {
-        // the friend stands in the middle and turns to keep the walker in view
-        const [fx, fy] = at(-6, -6);
-        actors.push({ sheet: want["friend"]!, img: got["friend"] ?? null, x: fx, y: fy, row: rowOf(m.x - fx, m.y - fy, 0), col: 0, h: 124 });
-      }
-    } else if (cast === "chase" || cast === "horde") {
-      actors.push(walker(want["me"]!, got["me"] ?? null, t, 64, 0, 0.62, 84, 8, 0, 124));
-      actors.push(walker(want["zed"]!, got["zed"] ?? null, t, 64, 1.15, 0.62, 62, 8, 0, 120));
-      if (cast === "horde") actors.push(walker(want["zed"]!, got["zed"] ?? null, t + 0.37, 64, 2.25, 0.62, 62, 8, 0, 116));
-    } else if (cast === "fight") {
-      // a sparring round: one jabs, a beat, the other answers (the punch: 9 frames at 12 a second)
-      const cyc = t % 2.6, A = cyc < 0.75 ? Math.floor(cyc * 12) : 0, B = cyc >= 1.3 && cyc < 2.05 ? Math.floor((cyc - 1.3) * 12) : 0;
-      const bob = (p: number): number => Math.sin(t * 5 + p) * 1.2;
-      const [ax, ay] = at(-2, 46), [bx, by] = at(26, -22);
-      actors.push({ sheet: want["me"]!, img: got["me"] ?? null, x: ax, y: ay + bob(0), row: 3, col: Math.min(8, A), h: 132 });
-      actors.push({ sheet: want["foe"]!, img: got["foe"] ?? null, x: bx, y: by + bob(2), row: 7, col: Math.min(8, B), h: 132 });
-      const hit = A === 4 ? [bx - 6, by - 82] : B === 4 ? [ax + 6, ay - 82] : null;
-      if (hit) {   // the blow lands: a small burst
-        g.save(); g.translate(hit[0]!, hit[1]!); g.fillStyle = "rgba(255,240,190,.9)"; g.beginPath();
-        for (let i = 0; i < 16; i++) { const r = i % 2 ? 5 : 13, a = i * Math.PI / 8; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
-        g.fill(); g.restore();
-      }
-    } else {
-      // the casino: you stroll the carpet, on your own
-      actors.push(walker(want["me"]!, got["me"] ?? null, t, 64, 0, 0.55, 84, 8, 0, 128));
+  const still1 = (v: string): string => `${kf([[0, v], [1, v]])} 1s step-end infinite`;
+  const rowY = (sheet: Sheet, h: number, row: number): string => `transform:translateY(${px(-row * sheet.ch * h / sheet.fig)})`;
+  // the walk cycle: every column in turn, `cycle` seconds a stride
+  const strideCols = (sheet: Sheet, h: number, cycle: number): string =>
+    `${kf([[0, "transform:translateX(0)"], [1, `transform:translateX(${px(-sheet.cols * sheet.cw * h / sheet.fig)})`]])} ${cycle}s steps(${sheet.cols}) infinite`;
+  // a walker on a circle of radius R about the plinth's centre (as before: `lag` radians behind the leader)
+  const SAMPLES = 72;
+  const walker = (sheet: Sheet, R: number, lag: number, speed: number, stride: number, h: number): { el: HTMLElement; xy: (f: number) => [number, number] } => {
+    const lap = (Math.PI * 2) / speed;
+    const xy = (f: number): [number, number] => { const th = f * Math.PI * 2; return at(R * Math.cos(th), R * Math.sin(th)); };
+    const pos: Array<[number, string]> = [], rows: Array<[number, string]> = [], zs: Array<[number, string]> = [];
+    for (let i = 0; i <= SAMPLES; i++) {
+      const f = i / SAMPLES, [x, y] = xy(f), [x2, y2] = xy(f + 0.002);
+      pos.push([f, `transform:translate(${px(x)},${px(y)})`]);
+      rows.push([f, rowY(sheet, h, rowOf(x2 - x, y2 - y, 0))]);
+      zs.push([f, `z-index:${Math.round(y)}`]);
     }
-    actors.sort((a, b) => a.y - b.y);
-    for (const a of actors) draw(a);
+    const delay = -((((-lag) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / speed;
+    const cycle = stride / (speed * R * Math.SQRT2);
+    const el = sprite(sheet, h, `${kf(pos)} ${lap}s linear ${delay}s infinite`, `${kf(rows)} ${lap}s step-end ${delay}s infinite`,
+      strideCols(sheet, h, cycle), `${kf(zs)} ${lap}s step-end ${delay}s infinite`);
+    return { el, xy: (f: number) => xy((f + 1 - (((-delay) / lap) % 1)) % 1) };
   };
+  const stand = (sheet: Sheet, x: number, y: number, h: number, rows: string, cols: string): HTMLElement =>
+    sprite(sheet, h, still1(`transform:translate(${px(x)},${px(y)})`), rows, cols, still1(`z-index:${Math.round(y)}`));
 
-  const tick = (now: number): void => {
-    if (!el.isConnected) { running.delete(el); return; }
-    if (document.hidden || el.getClientRects().length === 0) { window.setTimeout(() => requestAnimationFrame(tick), 300); return; }
-    frame(now);
-    requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
+  if (cast === "solo" || cast === "stroll" || cast === "casino") {
+    const speed = cast === "casino" ? 0.55 : 0.75, R = cast === "casino" ? 64 : 62;
+    const m = walker(want["me"]!, R, 0, speed, 84, 128);
+    if (want["friend"]) {
+      // the friend stands in the middle and turns to keep the walker in view
+      const [fx, fy] = at(-6, -6), lap = (Math.PI * 2) / speed, s = want["friend"]!, rows: Array<[number, string]> = [];
+      for (let i = 0; i <= SAMPLES; i++) { const [x, y] = m.xy(i / SAMPLES); rows.push([i / SAMPLES, rowY(s, 124, rowOf(x - fx, y - fy, 0))]); }
+      stand(s, fx, fy, 124, `${kf(rows)} ${lap}s step-end infinite`, "none");
+    }
+  } else if (cast === "chase" || cast === "horde") {
+    walker(want["me"]!, 64, 0, 0.62, 84, 124);
+    walker(want["zed"]!, 64, 1.15, 0.62, 62, 120);
+    if (cast === "horde") walker(want["zed"]!, 64, 2.25 - 0.37 * 0.62, 0.62, 62, 116);
+  } else if (cast === "fight") {
+    // a sparring round: one jabs, a beat, the other answers (the punch: 9 frames at 12 a second), a burst as each lands
+    const CYC = 2.6, s1 = want["me"]!, s2 = want["foe"]!;
+    const jab = (s: Sheet, h: number, start: number): string => {
+      const w = s.cw * h / s.fig, fr: Array<[number, string]> = [[0, "transform:translateX(0)"]];
+      for (let f = 0; f < 9; f++) fr.push([(start + f / 12) / CYC, `transform:translateX(${px(-f * w)})`]);
+      fr.push([(start + 0.75) / CYC, "transform:translateX(0)"], [1, "transform:translateX(0)"]);
+      return `${kf(fr)} ${CYC}s step-end infinite`;
+    };
+    const [ax, ay] = at(-2, 46), [bx, by] = at(26, -22);
+    stand(s1, ax, ay, 132, still1(rowY(s1, 132, 3)), jab(s1, 132, 0));
+    stand(s2, bx, by, 132, still1(rowY(s2, 132, 7)), jab(s2, 132, 1.3));
+    for (const [x, y, t] of [[bx - 6, by - 82, 4 / 12], [ax + 6, ay - 82, 1.3 + 4 / 12]] as Array<[number, number, number]>) {
+      const b = document.createElement("i");
+      b.className = "ls-burst";
+      b.style.cssText = `left:${px(x - 13)};top:${px(y - 13)};z-index:999;animation:${kf([[0, "opacity:0"], [t / CYC, "opacity:1"], [(t + 1 / 12) / CYC, "opacity:0"], [1, "opacity:0"]])} ${CYC}s step-end infinite`;
+      layer.append(b);
+    }
+  }
+  const style = document.createElement("style");
+  style.textContent = css.join("\n");
+  layer.prepend(style);
 }
+let stageCount = 0;
 
 // The casino's loading tips (casino.html #cs-loading and the floor's own boot screen).
 export const CASINO_TIPS = [
