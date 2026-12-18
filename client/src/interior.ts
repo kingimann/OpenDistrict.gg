@@ -1,3 +1,4 @@
+import { boundCode } from "./controls.js";
 import { Blend } from "./blend.js";
 import { cast, footLight, pool, sunPanes, wallShade } from "./sceneDepth.js";
 // Inside a place, in 2.5D: an isometric room drawn on a canvas (floor, two back walls, furniture as solid boxes), the
@@ -548,14 +549,15 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
     press = stick = null;
   });
   cv.addEventListener("pointercancel", () => { press = stick = null; });
-  const MOVE_KEYS = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight"];
+  const MOVE_KEYS = ["KeyW", "KeyA", "KeyS", "KeyD", "ShiftLeft"];
   const typing = (e: KeyboardEvent): boolean => { const t = e.target as HTMLElement | null; return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable); };
   const onKey = (e: KeyboardEvent): void => {
     if (!alive || e.altKey || e.metaKey || e.ctrlKey || typing(e) || !cv.isConnected || !cv.offsetParent) return;
-    if (MOVE_KEYS.includes(e.code)) { e.preventDefault(); pressed.add(e.code); return; }
-    if (e.code === "KeyE" && !e.repeat) { e.preventDefault(); interact(); }
+    const code = boundCode(e);   // (the player's own keys: controls.ts)
+    if (MOVE_KEYS.includes(code)) { e.preventDefault(); pressed.add(code); return; }
+    if (code === "KeyE" && !e.repeat) { e.preventDefault(); interact(); }
   };
-  const onKeyUp = (e: KeyboardEvent): void => { pressed.delete(e.code); };
+  const onKeyUp = (e: KeyboardEvent): void => { pressed.delete(boundCode(e)); };
   const keysOff = (): void => { pressed.clear(); press = stick = null; };
   document.addEventListener("keydown", onKey);
   document.addEventListener("keyup", onKeyUp);

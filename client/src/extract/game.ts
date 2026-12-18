@@ -35,7 +35,7 @@ import { play, soundState, setSfx, setMusic } from "../sound.js";
 import { Callouts } from "../callouts.js";
 import { drawLowPose, drawProne } from "./lowPose.js";
 import { drawMovingKick } from "./kickPose.js";
-import { ACTIONS, keyLabel, keyOf, reserved, resetKeys, setKey, translate, type Action } from "../controls.js";
+import { ACTIONS, keyLabel, keyName, keyOf, reserved, resetKeys, setKey, translate, type Action } from "../controls.js";
 import type { Room as LiveRoom } from "../room.js";
 
 const N = 44;                 // the yard: N x N tiles
@@ -1207,13 +1207,13 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     root.append(controls);
   }
   const onKey = (e: KeyboardEvent, down: boolean): void => {
-    const tk = translate(e.key.toLowerCase());   // (the player's own keys: controls.ts)
+    const tk = translate(keyName(e));   // (the player's own keys: controls.ts)
     if (tk === null) return;
     const k = tk;
     if (localMovement && down && (k === "z" || k === "x" || k === "b") && !e.ctrlKey && !e.altKey && !e.metaKey && !menuOpen) { e.preventDefault(); if (!e.repeat) posture(k); return; }
     if (menuOpen) { if (down && !e.repeat && (k === "escape" || k === "p")) closeMenu(); e.preventDefault(); return; }
     if (down && !e.repeat && !over && (k === "p" || (k === "escape" && !open && !placing && !(waves && shopOpen()) && !srv?.isOpen()))) { e.preventDefault(); openMenu(); return; }
-    if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift", "e", "escape", "f", "q", " "].includes(k)) e.preventDefault();
+    if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift", "e", "escape", "f", "q"].includes(k) || (tk !== e.key.toLowerCase() && !reserved(k))) e.preventDefault();
     if (down) keys.add(k); else keys.delete(k);
     if (waves && down && !e.repeat) {
       if (srv && /^[1-9]$/.test(k)) { /* (signed in: the shared hotbar's own keys) */ }
@@ -1232,7 +1232,6 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (down && k === "escape" && open) closeLoot();
     if (down && !e.repeat && k === "f" && open) takeAll();
     else if (down && !e.repeat && k === "f" && !open) punch();
-    else if (down && !e.repeat && k === " " ) { e.preventDefault(); punch(); }
     else if (down && !e.repeat && k === "q") punch(undefined, undefined, "kick");
   };
   // ---- zoom (owner: "allow user to zoom in and out too", "while playing zombie mode and the other modes"): the wheel,
@@ -1261,7 +1260,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   $("xr-zout").addEventListener("click", () => setZoom(zoomK / 1.2));
   const zoomKeys = (e: KeyboardEvent): void => {
     if ((e.target as HTMLElement)?.closest?.("input, textarea") || menuOpen) return;
-    const zk = translate(e.key.toLowerCase());
+    const zk = translate(keyName(e));
     if (zk === "+" || zk === "=") setZoom(zoomK * 1.15);
     else if (zk === "-" || zk === "_") setZoom(zoomK / 1.15);
   };
@@ -1320,7 +1319,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   const catchKey = (e: KeyboardEvent): void => {
     if (!binding) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    const k = e.key.toLowerCase();
+    const k = keyName(e);
     if (k !== "escape") {
       if (reserved(k)) { flash(`${keyLabel(k)} is kept for the game`); return; }
       setKey(binding, k);
