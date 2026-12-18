@@ -61,7 +61,8 @@ const features = async (tok, box) => (await api('POST', '/api/places/city/featur
   const b = await chromium.launch({ args: ['--disable-features=LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessChecks'] });
   try {
     const owner = await player(false), other = await player(true);
-    psql(`CREATE OR REPLACE FUNCTION staff_can(player bigint, perm text) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT player = ${owner.id} AND perm = 'map.edit' $$`);
+    // the map editor's gate is the roles system's staff_can (migration 104): admins (and the owner) have map.edit
+    psql(`INSERT INTO staff_members (player_id, role) VALUES (${owner.id}, 'admin') ON CONFLICT (player_id) DO UPDATE SET role = 'admin'`);
     const world = (await api('GET', '/api/places/city/world', owner.token)).body;
     ok(world.editor === true, 'the server says the owner may edit');
     ok((await api('GET', '/api/places/city/world', other.token)).body.editor === false, '... and the other player may not');
