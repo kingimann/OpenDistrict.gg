@@ -1,0 +1,40 @@
+// OpenDistrict's game server: live matches where the server has the final word (owner, 2026-12-18). Deno, no
+// dependencies. HTTP: GET /health (the platform's check), GET /lobby (the matches running), GET /ws (the WebSocket
+// players play through; protocol: client/src/sim/protocol.ts). Run: deno task start (gameserver/deno.json).
+//
+// Environment:
+//   PORT                 listen port (default 8080)
+//   OPENWAR_API          the game API's base URL (the OkayScript server, e.g. https://api.example), or
+//   OPENWAR_RPC_URL      Supabase's RPC endpoint (https://<project>.supabase.co/rest/v1/rpc/openwar_api) and
+//   OPENWAR_RPC_KEY      its publishable (anon) key
+//   GAMESERVER_SECRET    the server credential for settlement (its SHA-256 goes in settings.gameserver.secret_sha256)
+//   ALLOWED_ORIGINS      comma-separated page origins allowed to connect (empty: any)
+//   GAMESERVER_DEV=1     no API: players are admitted by a "dev:<id>:<name>" token and nothing is settled (tests only)
+import { Api } from "./api.ts";
+import { Lobby } from "./lobby.ts";
+
+const env = (k: string, d = ""): string => Deno.env.get(k) ?? d;
+const dev = env("GAMESERVER_DEV") === "1";
+const api = new Api({ ...(env("OPENWAR_API") ? { base: env("OPENWAR_API") } : {}), ...(env("OPENWAR_RPC_URL") ? { rpcUrl: env("OPENWAR_RPC_URL"), rpcKey: env("OPENWAR_RPC_KEY") } : {}), secret: env("GAMESERVER_SECRET") });
+if (!dev && !api.configured) { console.error("set OPENWAR_API or OPENWAR_RPC_URL (or GAMESERVER_DEV=1 for a local test server)"); Deno.exit(2); }
+if (!dev && !env("GAMESERVER_SECRET")) console.warn("GAMESERVER_SECRET is not set: nothing can be settled into the game (kill pay, ammo, barricades)");
+const origins = env("ALLOWED_ORIGINS").split(",").map((s) => s.trim()).filter(Boolean);
+const lobby = new Lobby({ api: dev ? null : api, dev, log: (m) => console.log(new Date().toISOString(), m) });
+lobby.start();
+
+const cors = { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" };
+Deno.serve({ port: Number(env("PORT", "8080")), hostname: env("HOST", "0.0.0.0"), onListen: ({ hostname, port }) => console.log(`game server on ${hostname}:${port}${dev ? " (dev: no API)" : ""}`) }, (req) => {
+  const url = new URL(req.url);
+  if (url.pathname === "/health") return new Response("ok", { headers: cors });
+  if (url.pathname === "/lobby") return Response.json(lobby.list(), { headers: cors });
+  if (url.pathname === "/stats" && (dev || url.searchParams.get("key") === env("GAMESERVER_SECRET"))) return Response.json(lobby.stats(), { headers: cors });
+  if (url.pathname === "/ws") {
+    if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") return new Response("a WebSocket", { status: 426 });
+    const origin = req.headers.get("origin") ?? "";
+    if (origins.length && !origins.includes(origin)) return new Response("not from here", { status: 403 });
+    const { socket, response } = Deno.upgradeWebSocket(req, { idleTimeout: 20 });
+    lobby.connect(socket);
+    return response;
+  }
+  return new Response("OpenDistrict game server", { headers: cors });
+});

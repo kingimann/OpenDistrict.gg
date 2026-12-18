@@ -1,0 +1,44 @@
+// The game API, as the game server calls it: the OkayScript server's REST paths (OPENWAR_API) or Supabase's single
+// RPC function (OPENWAR_RPC_URL + OPENWAR_RPC_KEY), the same two ways the page reaches it (client/src/api.ts). Calls
+// are made with the player's own session token; settlement calls also carry the game server's secret
+// (GAMESERVER_SECRET), which the database checks (server/migrations/102_gameserver.sql).
+export interface ApiConfig { base?: string; rpcUrl?: string; rpcKey?: string; secret: string; timeoutMs?: number }
+export class ApiError extends Error { constructor(readonly status: number, message: string) { super(message); } }
+
+export class Api {
+  constructor(readonly cfg: ApiConfig) {}
+  get configured(): boolean { return !!(this.cfg.base || this.cfg.rpcUrl); }
+  async call<T>(method: string, path: string, body: unknown, token: string): Promise<T> {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), this.cfg.timeoutMs ?? 8000);
+    try {
+      if (this.cfg.rpcUrl) {
+        const res = await fetch(this.cfg.rpcUrl, { method: "POST", signal: ctl.signal,
+          headers: { apikey: this.cfg.rpcKey ?? "", "Content-Type": "application/json" },
+          body: JSON.stringify({ method, path, query: {}, body: body ?? {}, token }) });
+        const reply = await res.json().catch(() => null) as { status?: number; body?: unknown } | null;
+        if (!res.ok || typeof reply?.status !== "number") throw new ApiError(res.ok ? 500 : res.status, "the API did not answer");
+        if (reply.status >= 400) throw new ApiError(reply.status, errText(reply.body));
+        return reply.body as T;
+      }
+      const headers: Record<string, string> = { Authorization: "Bearer " + token };
+      if (body !== undefined) headers["Content-Type"] = "application/json";
+      const res = await fetch(this.cfg.base!.replace(/\/+$/, "") + path, { method, headers, signal: ctl.signal, body: body === undefined ? null : JSON.stringify(body) });
+      const data = await res.json().catch(() => null);
+      if (res.status >= 400) throw new ApiError(res.status, errText(data));
+      return data as T;
+    } finally { clearTimeout(timer); }
+  }
+  /** Who a session token belongs to (null: not signed in). */
+  async me(token: string): Promise<{ id: number; username: string; level?: number } | null> {
+    try { const r = await this.call<{ id?: number; username?: string; level?: number }>("GET", "/api/me", undefined, token); return r?.id ? { id: r.id, username: r.username ?? "Player", ...(r.level ? { level: r.level } : {}) } : null; }
+    catch (e) { if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return null; throw e; }
+  }
+  /** A settlement on a zombie run, as the game server (action gs_<act>). */
+  settle<T>(token: string, act: "kill" | "ammo" | "build" | "repair" | "body" | "end", body: Record<string, unknown>): Promise<T> {
+    return this.call<T>("POST", "/api/empire/raid", { ...body, action: "gs_" + act, gs: this.cfg.secret }, token);
+  }
+}
+function errText(b: unknown): string {
+  if (b && typeof b === "object" && "error" in b) return String((b as { error: unknown }).error);
+  return typeof b === "string" ? b : "refused";
+}
