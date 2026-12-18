@@ -2,7 +2,7 @@ import type { Floor, TableWorld } from "./casinoFloor.js";
 import { paintInterior } from "./casinoInterior.js";
 import { paintChair } from "./casinoChairs.js";
 import { pool } from "./sceneDepth.js";
-import { paintCast, castPortrait, spritesOf as castSprites, actEnd, type Act, type Who } from "./casinoCast.js";
+import { paintCast, castPortrait, spritesOf as castSprites, paintDressed, dressedPortrait, actEnd, type Act, type Who } from "./casinoCast.js";
 
 type Pen=CanvasRenderingContext2D;
 type XY=[number,number];
@@ -82,11 +82,13 @@ function plinth(g:Pen,r:Geometry,rl:boolean){
 // cues (dealing, paying, sweeping, the ball's launch), else standing. Drawn once, on the back layer, so the felt and the
 // rail stand in front of her. (Owner, 2026-12-18: no drawn arms, the same dealer at blackjack and roulette.)
 function dealer(g:Pen,r:Geometry,t:number,act:Act|null){
-  const sp=castSprites({npc:"dealer"});
-  if(!sp)return;
   const [x,y]=at(r,.5,.095),s=r.u/735;
+  // (in the wardrobe's house uniform while you are dressed by it: casinoCast.ts paintDressed)
   g.save();g.translate(x,y);g.scale(s,s);
-  paintCast(g,sp,0,0,74,206,t,act);
+  if(!paintDressed(g,{npc:"dealer"},0,0,74,206,t,act)){
+    const sp=castSprites({npc:"dealer"});
+    if(sp)paintCast(g,sp,0,0,74,206,t,act);
+  }
   g.restore();
 }
 function patrons(g:Pen,s:TableWorld,key:string,w:number,h:number,time:number){
@@ -320,8 +322,13 @@ export function openRoom(root:HTMLElement,floor:Floor,key:string,join?:()=>void)
       if(who){
         const look=id===undefined?null:s.lookOf?.(id);
         const cast:Who|null=id===undefined?{npc:"guest:"+who.name}:look?{id,...look}:null;
-        const sp=cast?castSprites(cast):null;
-        if(sp){
+        const k0=who.name+":"+(who.you?1:0);
+        let dcv=figures.get(k0);
+        if(!dcv){dcv=document.createElement("canvas");figures.set(k0,dcv);}
+        const dressedFig=cast?dressedPortrait(dcv,cast,row,t,who.act):undefined;
+        const sp=dressedFig||!cast?null:castSprites(cast);
+        if(dressedFig)portrait=dressedFig;
+        else if(sp){
           const k=who.name+":"+(who.you?1:0);
           let cv=figures.get(k);
           if(!cv){cv=document.createElement("canvas");figures.set(k,cv);}

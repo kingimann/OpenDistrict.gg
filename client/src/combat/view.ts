@@ -7,6 +7,8 @@ import { cast, actorShadow, paintAlley, packingCrate } from "../extract/sceneDep
 // they return, so the same battle could be run by the server later and only watched here.
 import { setView, P, box, ft, fx, fy, cyl, disc, poly, spritesFor, type Thing } from "../interior.js";
 import { pose, drawClip, CLIP_INFO, ensureClips, setWear, type Sprites } from "../kian.js";
+import { loadWardrobe, wardrobe, drawPerson, hasMotion, lookOf, wornPieces, loadCatalog } from "../npclooks.js";
+import { stockArt } from "../wardrobeBridge.js";
 import { wearFromCondition } from "../wear.js";
 // Every clip a fight plays (the owner's art: the first combat pack and the action pack, tools/assets/action_sprites.py):
 // its frames, its fps, the frame the blow lands on, and whether it is held on its last frame.
@@ -139,6 +141,21 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     looks.set(u.id, l);
     loading.push(spritesFor(u.look).then(async (s) => { l.spr = s; drawCards(); await ensureClips(s, FIGHT_CLIPS).catch(() => undefined); await dressWear(u).catch(() => undefined); }).catch(() => undefined));
   }
+  // The wardrobe's live rig (the OD Wardrobe pack, npclooks.ts): every fighter is drawn on it once it is in, a new pose
+  // every display frame, with the battle's own clip timing and hit events (CLIPS); nothing until then. What they wear is
+  // their equipped stock gear's stand-in (wardrobeBridge.ts stockArt) on their own body.
+  loading.push(loadWardrobe().then(() => loadCatalog()).catch(() => undefined));
+  const fitLooks = new Map<string, WardrobeLook | null>();
+  function fitOf(u: Unit): WardrobeLook | null {
+    if (!wardrobe()) return null;
+    if (!fitLooks.has(u.id)) {
+      const ids = u.spec.equipped.flatMap((c) => { const slot = ({ head: -1, body: -2, legs: -3, feet: -4, back: -5 } as Record<string, number>)[data.items[c]?.slot ?? ""]; return slot !== undefined && stockArt[c] ? [{ slot, kind: c }] : []; });
+      fitLooks.set(u.id, lookOf(wornPieces(ids), (u.look as { body?: number }).body ?? 0));
+    }
+    return fitLooks.get(u.id) ?? null;
+  }
+  // a fighter can play a motion: on the rig (or with an older character's clip)
+  const can = (l: Look | undefined, kind: string): boolean => !!l?.spr?.clips?.[kind] || (!!wardrobe() && hasMotion(kind));
   const mine = (u: Unit): boolean => u.control === "player";
   const myTeam = (): number => b.units.find(mine)?.team ?? 0;
   let mode: Mode = "idle", selected = (b.units.find(mine) ?? b.units[0]!).id, busy = false, alive = true;
@@ -322,6 +339,19 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
     let bl = blends.get(u.id);
     if (!bl) { bl = new Blend(); blends.set(u.id, bl); }
     bl.draw(ctx, px, py, h, (g) => {
+      const fit = fitOf(u);
+      if (fit) {
+        // the clip at the battle's own timing (held ones stay on their last pose), the fall, the step, else breathing
+        let key = l.walking ? "walk" : "idle", ph = l.walking ? (l.walked / 0.96) % 1 : ((now / 1000 + u.team) / 2.6) % 1;
+        if (l.clip) {
+          const c = CLIPS[l.clip.kind] ?? { frames: 9, fps: 12, event: 4 }, f = (now - l.clip.t0) / 1000 * c.fps;
+          if (!c.hold && f >= c.frames) l.clip = null;
+          else if (l.clip.kind === "block" && !u.defending) l.clip = null;
+          else if (hasMotion(l.clip.kind)) { key = l.clip.kind; ph = Math.min(1, f / Math.max(1, c.frames - 1)); }
+        }
+        if (!l.clip && l.fall) { key = "death"; ph = l.fall; }
+        if (drawPerson(g, fit, key, u.facing, ph, px, py + TH * 0.05, h * 0.97)) return `fit-${key}:${u.facing}`;
+      }
       let clipped = false;
       if (l.spr && l.clip) {
         const c = CLIPS[l.clip.kind] ?? { frames: 9, fps: 12, event: 4 }, f = (now - l.clip.t0) / 1000 * c.fps;
@@ -588,13 +618,13 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
         // the swing for what is in their hands (bat, pipe, slingshot), else the punch; the blow lands on its event
         // frame; with no art, a lunge
         const held = u.spec.equipped.includes("baseball_bat") ? "batswing" : u.spec.equipped.includes("pipe") ? "pipeswing" : u.spec.equipped.includes("slingshot") ? "slingshot" : "punch";
-        const kind = lu.spr?.clips?.[held] ? held : "punch", cc = CLIPS[kind]!;
-        const clip = !!lu.spr?.clips?.[kind];
+        const kind = can(lu, held) ? held : "punch", cc = CLIPS[kind]!;
+        const clip = !!can(lu, kind);
         if (clip) { lu.clip = { kind, t0: performance.now() }; await sleep(cc.event / cc.fps * 1000); }
         else await tween(160, (k) => { lu.lunge = k; });
         play("no");
         // the hit reaction when they stay up and the body has it; else a shake
-        const hurtClip = !e.killed && !!lt.spr?.clips?.hurt;
+        const hurtClip = !e.killed && !!can(lt, "hurt");
         void dressWear(t).catch(() => undefined);
         if (hurtClip) lt.clip = { kind: "hurt", t0: performance.now() }; else lt.shake = 1;
         if (e.toHealth) float(t, `-${e.toHealth}`, "#ff6b5e", true);
@@ -607,7 +637,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
         if (clip || hurtClip) await sleep(Math.max(0, Math.max(clip ? (cc.frames - cc.event) / cc.fps * 1000 : 0, hurtClip ? CLIPS.hurt!.frames / CLIPS.hurt!.fps * 1000 : 0) - 200));
         if (e.killed) {
           // the fall clip, held on its last frame; else a tilt
-          if (lt.spr?.clips?.death) { lt.clip = { kind: "death", t0: performance.now() }; await sleep(CLIP_INFO.death.frames / CLIP_INFO.death.fps * 1000); }
+          if (can(lt, "death")) { lt.clip = { kind: "death", t0: performance.now() }; await sleep(CLIP_INFO.death.frames / CLIP_INFO.death.fps * 1000); }
           else await tween(500, (k) => { lt.fall = k; });
           float(t, "KO", "#ffffff", true);
         }
@@ -616,10 +646,10 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
         const u = unit(b, e.unit), t = unit(b, e.target), lu = looks.get(u.id)!, lt = looks.get(t.id)!;
         // the push for its strength (light, medium, heavy), the blow on its event frame; the one pushed staggers back
         const pk = e.tiles >= 3 ? "pushheavy" : e.tiles === 2 ? "pushmedium" : "pushlight", pc = CLIPS[pk]!;
-        const clip = !!lu.spr?.clips?.[pk];
+        const clip = !!can(lu, pk);
         if (clip) { lu.clip = { kind: pk, t0: performance.now() }; await sleep(pc.event / pc.fps * 1000); }
         else await tween(160, (k) => { lu.lunge = k; });
-        if (lt.spr?.clips?.shoved) lt.clip = { kind: "shoved", t0: performance.now() };
+        if (can(lt, "shoved")) lt.clip = { kind: "shoved", t0: performance.now() };
         play(e.slam ? "no" : "click");
         if (e.to) {
           const sx = lt.x, sy = lt.y, [tx, ty] = e.to;
@@ -634,7 +664,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
           await tween(260, (k) => { lt.shake = 1 - k; lu.lunge = clip ? 0 : 1 - k; });
           lt.shake = 0;
           if (e.killed) {
-            if (lt.spr?.clips?.death) { lt.clip = { kind: "death", t0: performance.now() }; await sleep(CLIP_INFO.death.frames / CLIP_INFO.death.fps * 1000); }
+            if (can(lt, "death")) { lt.clip = { kind: "death", t0: performance.now() }; await sleep(CLIP_INFO.death.frames / CLIP_INFO.death.fps * 1000); }
             else await tween(500, (k) => { lt.fall = k; });
             float(t, "KO", "#ffffff", true);
           }
@@ -644,14 +674,14 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
         await sleep(clip ? Math.max(200, (pc.frames - pc.event) / pc.fps * 1000 - 300) : 200);
       } else if (e.t === "rest") {
         play("ok");
-        { const l = looks.get(e.unit); if (l?.spr?.clips?.rest) { l.clip = { kind: "rest", t0: performance.now() }; await sleep(900); } }
+        { const l = looks.get(e.unit); if (l && can(l, "rest")) { l.clip = { kind: "rest", t0: performance.now() }; await sleep(900); } }
         float(unit(b, e.unit), `+${e.energy} energy`, "#ecc865", true);
         refresh();
         await sleep(600);
       } else if (e.t === "defend") {
         play("ok");
         float(unit(b, e.unit), "Defending", "#8fc3ff");
-        { const l = looks.get(e.unit); if (l?.spr?.clips?.block) l.clip = { kind: "block", t0: performance.now() }; }   // (held while they defend)
+        { const l = looks.get(e.unit); if (l && can(l, "block")) l.clip = { kind: "block", t0: performance.now() }; }   // (held while they defend)
         refresh();
         await sleep(500);
       } else if (e.t === "item") {
@@ -659,7 +689,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
         const u = unit(b, e.unit);
         // bandaging, drinking or eating, the effect shown on its event frame
         { const l = looks.get(e.unit), ik = MEDS.has(e.code) ? "bandage" : DRINKS.has(e.code) ? "drink" : "eat", ic = CLIPS[ik]!;
-          if (l?.spr?.clips?.[ik]) { l.clip = { kind: ik, t0: performance.now() }; await sleep(ic.event / ic.fps * 1000); } }
+          if (l && can(l, ik)) { l.clip = { kind: ik, t0: performance.now() }; await sleep(ic.event / ic.fps * 1000); } }
         if (e.heal) float(u, `+${e.heal}`, "#6fe08a", true);
         if (e.stamina) float(u, `+${e.stamina} energy`, "#ecc865", false, 150);
         refresh();
@@ -676,7 +706,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
         let anim = false;
         for (const u of b.units) if (u.surrendered) {
           const l = looks.get(u.id)!;
-          if (l.spr?.clips?.surrender) { l.clip = { kind: "surrender", t0: now0 }; anim = true; }
+          if (can(l, "surrender")) { l.clip = { kind: "surrender", t0: now0 }; anim = true; }
           float(u, "Gave up", "#ffffff", true);
         }
         refresh();
@@ -691,7 +721,7 @@ export function openBattle(host: HTMLElement, data: CombatData, specs: FighterSp
           const l = looks.get(u.id)!;
           if (!u.alive || u.surrendered) continue;
           const kind = u.team === e.winner ? "victory" : "defeat";
-          if (l.spr?.clips?.[kind]) { l.clip = { kind, t0 }; anim = true; }
+          if (can(l, kind)) { l.clip = { kind, t0 }; anim = true; }
         }
         await sleep(anim ? CLIP_INFO.victory.frames / CLIP_INFO.victory.fps * 1000 + 300 : 400);
       }

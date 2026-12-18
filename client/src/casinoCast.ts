@@ -9,6 +9,7 @@
 // frame where the pack's dealer track starts moving and lasts as long as it did (35 frames at 30 fps).
 import { spritesFor, npcSpritesFor } from "./interior.js";
 import { ensureClips, drawClip, cleanLook, type KianLook, type NpcBody, type Sprites } from "./kian.js";
+import { drawPerson, houseLook, dressedScene, lookOf, hasMotion } from "./npclooks.js";
 
 const CELL = 294;   // the action sheets' cells (kian.ts drawClip)
 const CLIPS = ["pushlight", "pushmedium", "pushheavy", "surrender", "victory", "defeat"];
@@ -18,7 +19,8 @@ export interface Act { clip: string; start: number; span: number; hold?: number;
 export const actEnd = (a: Act): number => a.start + a.span + (a.hold ?? 0) + (a.back ?? 0);
 
 // Who a figure is: a player (you: id null) in their own look, or one of the house's people by key.
-export type Who = { id: string | null; lk: KianLook; dressed: boolean } | { npc: string };
+// dressed: wearing clothes the wardrobe draws (o: their art IDs), then they are drawn in the wardrobe (paintDressed).
+export type Who = { id: string | null; lk: KianLook; dressed: boolean; o?: string[] } | { npc: string };
 
 const hash = (s: string): number => [...s].reduce((t, c) => (t * 31 + c.charCodeAt(0)) >>> 0, 0);
 // The house's people: the dealer is the woman; a seated guest who is not in the live room is a man or a woman by
@@ -80,4 +82,35 @@ export function castPortrait(into: HTMLCanvasElement, s: Sprites, row: number, t
   const c = into.getContext("2d")!;
   c.imageSmoothingQuality = "high";
   return paintCast(c, s, row, 84, 237, 228, t, act) ? into : undefined;
+}
+
+// ---- the wardrobe (the OD Wardrobe pack, npclooks.ts): a player who wears clothes it draws is drawn in them, and while
+// you are, so are the house's people (the dealer in the house uniform, a seated guest in their own clothes): one model
+// for you and the people around you. Its motions have the same names as the 3D clips (pushlight, pushmedium,
+// pushheavy, surrender, victory, defeat) and play at the act's own timing, a new pose every display frame.
+function actPhase(a: Act | null | undefined, t: number): number | null {
+  if (!a || t < a.start || t >= actEnd(a)) return null;
+  const u = t - a.start, hold = a.hold ?? 0, back = a.back ?? 0;
+  if (u < a.span) return u / a.span;
+  if (u < a.span + hold) return 1;
+  return Math.max(0, 1 - (u - a.span - hold) / Math.max(back, 1e-3));
+}
+export function paintDressed(g: CanvasRenderingContext2D, who: Who, row: number, x: number, y: number, h: number, t: number, act?: Act | null): boolean {
+  let look: WardrobeLook | null = null;
+  if ("npc" in who) {
+    if (!dressedScene()) return false;
+    const m = npcModel(who.npc);
+    look = houseLook("cast:" + who.npc, who.npc === "dealer" ? "staff" : "civilian", hash(who.npc), m.body);
+  } else if (who.dressed) look = lookOf(who.o ?? [], cleanLook(who.lk).body ?? 0);
+  if (!look) return false;
+  const ph = actPhase(act, t);
+  if (ph !== null && act && hasMotion(act.clip) && drawPerson(g, look, act.clip, row, ph, x, y, h)) return true;
+  return drawPerson(g, look, "idle", row, (t / 2.6 + x * .001) % 1, x, y, h);
+}
+// The same, into a 168 x 252 picture with the feet at (84, 237), 228 tall (castPortrait's frame).
+export function dressedPortrait(into: HTMLCanvasElement, who: Who, row: number, t: number, act?: Act | null): HTMLCanvasElement | undefined {
+  into.width = 168; into.height = 252;
+  const c = into.getContext("2d")!;
+  c.imageSmoothingQuality = "high";
+  return paintDressed(c, who, row, 84, 237, 228, t, act) ? into : undefined;
 }

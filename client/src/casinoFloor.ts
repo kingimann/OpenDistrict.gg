@@ -27,7 +27,7 @@ export interface FloorHooks {
   occupancy(t: TableDef): { names: string[]; max: number } | null;   // who sits there, from the server (for the sign over it)
   // draws a person in the game's own look (the player's character, or another player's from the live room); false:
   // not ready yet (the pack's figure is drawn meanwhile). id null: you.
-  paint(g: CanvasRenderingContext2D, id: string | null, x: number, y: number, dir: number, moving: boolean, phase: number, h: number): boolean;
+  paint(g: CanvasRenderingContext2D, id: string | null, x: number, y: number, dir: number, moving: boolean, phase: number, h: number, running?: boolean): boolean;
   wheel(): void;                              // the prize wheel
   map(): void;                                // leave the casino
   inventory(): void;                          // open your inventory (I, or the bag button)
@@ -37,7 +37,7 @@ export interface FloorHooks {
   name: string;
   room: Room | null;
   // a player's own look (id null: you), for the table's 3D figures (casinoCast.ts); dressed: wearing found clothes
-  lookOf?(id: string | null): { lk: KianLook; dressed: boolean } | null;
+  lookOf?(id: string | null): { lk: KianLook; dressed: boolean; o?: string[] } | null;
 }
 export interface Bystander {
   id:string; name:string; x:number; y:number; moving:boolean; phase:number; dir:number; table:string; watching:string;
@@ -347,6 +347,9 @@ export function mountFloor(hooks: FloorHooks): Floor {
   const I: Record<string, HTMLImageElement> = {}, sounds: Record<string, HTMLAudioElement> = {}, pressed = new Set<string>();
   let skin = "player";
   try { const v = localStorage.getItem("od.casino.look"); if (v && ["player", "lady"].includes(v)) skin = v; } catch { /* default */ }
+  // The local rig has a longer stride at sprint speed (casino-expanded-playback). Leave the host's original step sounds,
+  // network updates and guest movement untouched.
+  let heroSprint = false, heroCycle = 0;
   const hero = { x: SPAWN[0], y: SPAWN[1], skin, dir: 0, phase: 0, moving: false };
   const cam = { x: 800, y: 0, k: 1, zoom: 0 };   // (opens close on you, following you, as the other modes do; Z or the zoom for the whole floor)
   const spawnGuests = (): Patrol[] => world.patrols.map(({ skin: s, waypoints }, i) => ({ skin: s, waypoints, x: waypoints[0]![0], y: waypoints[0]![1], dir: i * 2, phase: 0, step: 0, wait: i * 0.81 + 0.3, path: [] }));
@@ -735,6 +738,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
     const dx = p.x - ox, dy = p.y - oy, d = Math.hypot(dx, dy);
     p.moving = d > 1e-4;
     if (p.moving) {
+      if (p === hero) heroCycle += d / (heroSprint ? 123 : 72);
       p.dir = face(dx,dy,p.dir); p.phase += d / 72;
       if (p === hero) { moved = true; if (Math.floor(p.phase * 2) !== lastTick) { lastTick = Math.floor(p.phase * 2); sfx("step" + (lastTick % 2 + 1), 0.18); } }
     }
@@ -810,6 +814,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
     let mx = key("KeyD", "ArrowRight") - key("KeyA", "ArrowLeft"), my = key("KeyS", "ArrowDown") - key("KeyW", "ArrowUp");
     if (stick) { mx = stick.x; my = stick.y; }
     const running = !!key("ShiftLeft", "ShiftRight") || !!stick?.run;
+    heroSprint = running;
     if (mx || my) { stand(); cancel(); }
     if (!chair) move(hero, dt, path, running ? 269 : 156, mx, my);
     if (target && !path.length) { const a = target; target = null; hero.moving = false; hero.dir = a.dir; if (Math.hypot(hero.x - a.tx, hero.y - a.ty) < 3) interact(a); }
@@ -1067,7 +1072,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
     g.save();
     if (!me && pose !== "staff" && Math.abs(hero.x - x) < 44 && y > hero.y && y - hero.y < 72) g.globalAlpha = 0.52;
     const own = me || n.remote;   // (you and the other players: the game's own characters, as on the map and in raids)
-    if (own && !relax && hooks.paint(g, me ? null : n.id, x, y, dir, walking, n.phase, n.sit ? 104 : 120)) { /* drawn */ }
+    if (own && !relax && hooks.paint(g, me ? null : n.id, x, y, dir, walking, me ? heroCycle : n.phase, n.sit ? 104 : 120, me && heroSprint)) { /* drawn */ }
     else if (own && relax && hooks.paint(g, me ? null : n.id, x, y - 40, 0, false, 0, 112)) { /* on the sofa */ }
     // (the house's people on a sofa or a seat: the game's own 3D character, as you sit there; nothing while it loads,
     // never the old pack's figures, which are gone: owner, 2026-12-18, "delete all old 2d assets")

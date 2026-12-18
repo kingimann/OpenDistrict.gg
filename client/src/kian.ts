@@ -18,6 +18,7 @@ export { LOOK_PARTS, LOOK_TONES, LOOK_LABEL, PRESETS };
 export type KianLook = Look;
 import { applyWear, worn, wearKey, type Wear } from "./wear.js";
 import { rememberBody } from "./loadstage.js";
+import { loadWardrobe, wardrobe, houseLook, hasMotion, rigDraw } from "./npclooks.js";
 export const cleanLook = (x: unknown): KianLook => clean(x);
 export function randomLook(): KianLook {
   const out: KianLook = {};
@@ -30,7 +31,7 @@ const TAU = 2 * Math.PI;
 function layer(w: number, h: number): HTMLCanvasElement { return Object.assign(document.createElement("canvas"), { width: w, height: h }); }
 
 // The pictures, loaded once: for each body, its still and its idle sheet.
-interface Art { front: HTMLImageElement; idle: HTMLImageElement }
+interface Art { front: HTMLCanvasElement; idle: HTMLCanvasElement }
 let art: Promise<Art[]> | null = null;
 function picture(name: string): Promise<HTMLImageElement> {
   const im = new Image();
@@ -41,11 +42,24 @@ function picture(name: string): Promise<HTMLImageElement> {
     return im;
   });
 }
+// (the wardrobe's live rig, the OD Wardrobe pack: the still and the idle loop rendered from it once, in this canvas's
+// layout: 320 x 640 frames, feet at (160, 614), the figure 586 tall)
 function loadArt(): Promise<Art[]> {
-  art ??= Promise.all(["male", "female"].map(async (n) => {
-    const [front, idle] = await Promise.all([picture(`${n}-front`), picture(`${n}-idle`)]);
-    return { front, idle };
-  }));
+  art ??= loadWardrobe().then((w) => {
+    if (!w) throw new Error("no wardrobe");
+    return [0, 1].map((body) => {
+      const look = w.basics(body as 0 | 1), tmp = document.createElement("canvas"), k = 586 / 428;
+      const put = (c: CanvasRenderingContext2D, phase: number, ox: number, oy: number): void => {
+        w.animate(tmp, look, 0, "idle", phase, false);
+        c.drawImage(tmp, ox + FEET_X - 168 * k, oy + FEET_Y - 474 * k, tmp.width * k, tmp.height * k);
+      };
+      const front = layer(FRAME_W, FRAME_H), idle = layer(FRAME_W * COLS, FRAME_H * Math.ceil(FRAMES / COLS));
+      put(front.getContext("2d")!, 0, 0, 0);
+      const ic = idle.getContext("2d")!;
+      for (let f = 0; f < FRAMES; f++) put(ic, f / FRAMES, (f % COLS) * FRAME_W, Math.floor(f / COLS) * FRAME_H);
+      return { front, idle };
+    });
+  });
   art.catch(() => { art = null; });   // try again next time
   return art;
 }
@@ -190,6 +204,7 @@ export function clipMeta(): Promise<Record<string, Record<string, ClipMeta>>> {
   return metaP;
 }
 export async function ensureClips(s: Sprites, names: string[]): Promise<void> {
+  if (s.rig) { await rigClips(s, names); return; }
   const body = s.body ?? "male";
   const got = await Promise.all(names.map((n) => loadClip(body, n)));
   s.clips ??= {};
@@ -217,6 +232,7 @@ export interface Sprites {
   walk8?: HTMLCanvasElement[][] | undefined; stand8?: HTMLCanvasElement[] | undefined; w8?: number | undefined;
   clips?: Partial<Record<string, HTMLImageElement>> | undefined;   // the combat and action sheets loaded for this body
   body?: string | undefined;                                         // "male", "female" or "zombie" (which sheets)
+  rig?: WardrobeLook | undefined;                                    // a person on the wardrobe's live rig (no sheets)
   // the clothes' wear (wear.ts): masks by clip, the wear and its cache key; the walk's source sheets, to cut again
   wear?: Wear | null | undefined; wearK?: string | undefined; masks?: Partial<Record<string, HTMLImageElement>> | undefined;
   src8?: { walk: HTMLImageElement | HTMLCanvasElement; stand: HTMLImageElement | HTMLCanvasElement; walk0: HTMLImageElement; stand0: HTMLImageElement; h: number } | undefined;
@@ -258,6 +274,7 @@ function wornSheet(im: HTMLImageElement, mask: HTMLImageElement, w: Wear): HTMLC
 // again from worn sheets; the clips are worn as they are drawn.
 export async function setWear(s: Sprites, w: Wear | null): Promise<void> {
   if (s.body === "zombie" || s.body === "goblin") return;  // Creature clothing is baked into the model.
+  if (s.rig) { s.wear = worn(w) ? w : null; s.wearK = s.wear ? wearKey(s.wear) : undefined; return; }   // (the rig wears it itself)
   if (!worn(w)) { if (s.wear && s.src8) slice8(s, s.src8.walk0, s.src8.stand0); s.wear = null; s.wearK = undefined; return; }
   const k = wearKey(w!);
   if (k === s.wearK) return;
@@ -296,14 +313,12 @@ export function npcSprites(name: NpcBody, h: number): Promise<Sprites> {
   const key = `${name}:${h}`;
   let p = npcCache.get(key);
   if (!p) {
-    p = Promise.all([picture(`npc/${name}-walk`), picture(`npc/${name}-stand`)]).then(([walk, stand]) => {
-      const out: Sprites = { walk: [[], []], idle: [[], []], still: [], h, w: 1, idleFps: FPS, body: name };
-      out.src8 = { walk, stand, walk0: walk, stand0: stand, h };
-      slice8(out, walk, stand);
-      // (facing the camera at rest, pose() draws the idle loop: here the standing pose, at the 8-way width)
-      out.w = out.w8!;
-      for (const side of [0, 1]) { out.idle[side] = [out.stand8![0]!]; out.still[side] = out.stand8![0]!; out.walk[side] = out.walk8![0]!; }
-      return out;
+    // (on the wardrobe's live rig: a man and a woman in everyday clothes from its catalogue, the same each time)
+    p = loadWardrobe().then((w) => {
+      if (!w) throw new Error("no wardrobe");
+      const body = name === "bomber-female" ? 1 : 0;
+      const look = houseLook("npcbody:" + name, "civilian", body ? 7717 : 3313, body as 0 | 1) ?? w.basics(body as 0 | 1);
+      return rigSprites(look, h, name);
     });
     npcCache.set(key, p);
     p.catch(() => npcCache.delete(key));
@@ -319,6 +334,7 @@ export function npcSprites(name: NpcBody, h: number): Promise<Sprites> {
 export let FRAME_BLEND = (() => { try { return localStorage.getItem("od.frameblend") !== "0"; } catch { return true; } })();
 export function setFrameBlend(on: boolean): void { FRAME_BLEND = on; try { localStorage.setItem("od.frameblend", on ? "1" : "0"); } catch { /* private */ } }
 export function drawClip(ctx: CanvasRenderingContext2D, s: Sprites, clip: string, row: number, frame: number, cx: number, top: number, h: number, loop = false): boolean {
+  if (s.rig) return rigClip(ctx, s, clip, row, frame, cx, top, h, loop);
   const im = s.clips?.[clip];
   if (!im || !im.naturalWidth) return false;
   const n = Math.max(1, Math.round(im.naturalWidth / C8_CELL));   // (each sheet has its own number of frames)
@@ -340,56 +356,89 @@ export function drawClip(ctx: CanvasRenderingContext2D, s: Sprites, clip: string
   ctx.globalAlpha = keep;
   return true;
 }
-export async function sprites(look: KianLook, h: number, frames = 8): Promise<Sprites> {
-  const k = new Kian();
-  try {
-    await k.ready();
-    const w = Math.round(h * FIGURE_BOX.w / FIGURE_BOX.h);
-    const snap = (): HTMLCanvasElement => {
-      const cv = layer(w, h), cx = cv.getContext("2d")!;
-      cx.imageSmoothingQuality = "high";
-      cx.drawImage(k.canvas, FIGURE_BOX.x, FIGURE_BOX.y, FIGURE_BOX.w, FIGURE_BOX.h, 0, 0, w, h);
-      return cv;
-    };
-    const out: Sprites = { walk: [[], []], idle: [[], []], still: [], h, w, idleFps: FPS, body: look.body === 1 ? "female" : "male" };
-    for (const [side, facing] of [[0, 1], [1, -1]] as Array<[number, number]>) {
-      k.facing = facing;
-      k.set(look, "still"); k.render(0); out.still[side] = snap();
-      k.set(look, "walk");
-      for (let i = 0; i < frames; i++) { k.render(i / frames); out.walk[side]!.push(snap()); }
-      k.set(look, "idle");
-      for (let i = 0; i < FRAMES; i++) { k.render(i / FRAMES); out.idle[side]!.push(snap()); }
-    }
-    {
-      const body = look.body === 1 ? "female" : "male";
-      const names: string[] = ["punch", "death", "hurt", "surrender", "victory", "defeat", "kick"];
-      const got = await Promise.all(names.map((n) => loadClip(body, n)));
-      out.clips = {};
-      names.forEach((n, i) => { if (got[i]) out.clips![n] = got[i]!; });
-      const a = await loadWalk8(body).catch(() => null);
-      if (a) out.src8 = { walk: a.walk, stand: a.stand, walk0: a.walk, stand0: a.stand, h };
-      if (a) {
-        // the same scale and feet as the snaps: feet (FEET_Y - box top) down an h-tall picture, centred
-        const sc = h / FIGURE_BOX.h, kk = OLD_FIGURE * sc / W8_FIGURE, w8 = Math.round(W8_CELL_W * kk);
-        const feetY = (FEET_Y - FIGURE_BOX.y) * sc;
-        const cell = (im: HTMLImageElement, col: number, row: number): HTMLCanvasElement => {
-          const cv = layer(w8, h), cx = cv.getContext("2d")!;
-          cx.imageSmoothingQuality = "high";
-          cx.drawImage(im, col * W8_CELL_W, row * W8_CELL_H, W8_CELL_W, W8_CELL_H,
-            w8 / 2 - W8_FEET_X * kk, feetY - W8_FEET_Y * kk, W8_CELL_W * kk, W8_CELL_H * kk);
-          return cv;
-        };
-        out.walk8 = []; out.stand8 = []; out.w8 = w8;
-        for (let r = 0; r < 8; r++) {
-          out.walk8.push(Array.from({ length: 8 }, (_, c) => cell(a.walk, c, r)));
-          out.stand8.push(cell(a.stand, 0, r));
-        }
-      }
-    }
-    return out;
-  } finally {
-    k.destroy();
+// A person's pictures, h tall: on the wardrobe's live rig (the OD Wardrobe pack), their body's basics. The 8-way walk
+// and standing poses are rendered from the rig once (the pose() helpers and portraits); every clip is drawn live from
+// the rig each frame (drawClip). Scenes draw their actors on the rig directly (npclooks.ts drawPerson); this is the
+// shared form the older helpers read.
+export async function sprites(look: KianLook, h: number, _frames = 8): Promise<Sprites> {
+  const w = await loadWardrobe();
+  if (!w) throw new Error("no wardrobe");
+  const body = look.body === 1 ? 1 : 0;
+  return rigSprites(w.basics(body as 0 | 1), h, body ? "female" : "male");
+}
+const rigCache = new Map<string, Sprites>();
+export function rigSprites(look: WardrobeLook, h: number, name: string): Sprites {
+  const w = wardrobe()!;
+  const key = `${name}|${h}|${JSON.stringify(look)}`;
+  const hit = rigCache.get(key);
+  if (hit) return { ...hit, clips: { ...hit.clips } };
+  const sc = h / FIGURE_BOX.h, kk = OLD_FIGURE * sc / W8_FIGURE, w8 = Math.round(W8_CELL_W * kk);
+  const feetY = (FEET_Y - FIGURE_BOX.y) * sc, rs = kk * W8_FIGURE / 428, tmp = document.createElement("canvas");
+  const cell = (key: string, dir: number, phase: number): HTMLCanvasElement => {
+    w.animate(tmp, look, dir as WardrobeDirection, key, phase, false);
+    const cv = layer(w8, h), cx = cv.getContext("2d")!;
+    cx.imageSmoothingQuality = "high";
+    cx.drawImage(tmp, w8 / 2 - 168 * rs, feetY - 474 * rs, tmp.width * rs, tmp.height * rs);
+    return cv;
+  };
+  const out: Sprites = { walk: [[], []], idle: [[], []], still: [], h, w: w8, idleFps: 8 / w.timing("idle").seconds, body: name, rig: look, clips: {} };
+  out.stand8 = []; out.walk8 = []; out.w8 = w8;
+  for (let r = 0; r < 8; r++) {
+    out.stand8.push(cell("idle", r, 0));
+    out.walk8.push(Array.from({ length: 8 }, (_, c) => cell("walk", r, c / 8)));
   }
+  const idle = Array.from({ length: 8 }, (_, i) => cell("idle", 0, i / 8));
+  for (const side of [0, 1]) { out.idle[side] = idle; out.still[side] = out.stand8[0]!; out.walk[side] = out.walk8[side ? 6 : 2]!; }
+  if (rigCache.size > 24) rigCache.delete(rigCache.keys().next().value!);
+  rigCache.set(key, out);
+  return { ...out, clips: {} };
+}
+// The older sheets' names, as the rig's motions (the sheets' variants by lead foot, weapon or layer are one motion on the
+// rig). A name with no motion here (layer, hand, jump-layer and mask sheets) is not given: the older code that would
+// composite it is skipped and the rig draws the whole pose.
+const RIG_KEY: Record<string, string> = {
+  walkx: "walk", stand: "idle", front: "idle", walkkick1: "walkkick", walkkick5: "walkkick", runkick1: "runkick", runkick5: "runkick",
+  walkpunch1: "walkpunch", walkpunch5: "walkpunch", runpunch1: "runpunch", runpunch5: "runpunch", baton: "batswing",
+  cuffs: "pushlight", taser: "pistolhold", tocrouch: "crouch", toprone: "lowdown", crouchtoprone: "lowdown",
+  pistolcrouchdown: "pistolcrouch", cartpush: "pushmedium", duck: "crouchidle", drive: "idle", walkreload: "pistolwalkreload",
+  runreload: "pistolrunreload", walkshoot: "pistolwalk", runshoot: "pistolrun", strafeleft: "walkleft", straferight: "walkright",
+  runstrafeleft: "runleft", runstraferight: "runright", knuckles: "punch", axeprone: "prone", batprone: "prone",
+  knucklesprone: "prone", pipeprone: "prone", axecrawl: "crawl", batcrawl: "crawl", knucklescrawl: "crawl", pipecrawl: "crawl",
+  pronefire: "pistolprone", pronereload: "pistolprone",
+};
+export const rigKeyOf = (clip: string): string | null => {
+  const k = RIG_KEY[clip] ?? clip;
+  return hasMotion(k) ? k : null;
+};
+// A clip on the rig: a 1 x 1 stand-in picture carrying its motion and its frame count (the older sheets' timing, from
+// clips.json, so the game's own clocks and hit frames are kept); naturalWidth says how many frames, as a sheet would.
+type RigClip = HTMLCanvasElement & { rigKey: string; frames: number; naturalWidth: number };
+async function rigClips(s: Sprites, names: string[]): Promise<void> {
+  const meta = await clipMeta();
+  s.clips ??= {};
+  for (const n of names) {
+    const key = rigKeyOf(n);
+    if (!key) continue;
+    const frames = meta[s.body === "female" ? "female" : "male"]?.[n]?.frames ?? (CLIP_INFO as Record<string, { frames: number }>)[n]?.frames ?? 9;
+    const c = layer(1, 1) as RigClip;
+    c.rigKey = key; c.frames = frames;
+    Object.defineProperty(c, "naturalWidth", { value: frames * C8_CELL });
+    s.clips[n] = c as unknown as HTMLImageElement;
+  }
+}
+let rigFrameC: HTMLCanvasElement | null = null;
+function rigClip(ctx: CanvasRenderingContext2D, s: Sprites, clip: string, row: number, frame: number, cx: number, top: number, h: number, loop: boolean): boolean {
+  const w = wardrobe(), c = s.clips?.[clip] as unknown as RigClip | undefined;
+  const rigFrame = rigFrameC ??= document.createElement("canvas");
+  const key = c?.rigKey ?? rigKeyOf(clip);
+  if (!w || !s.rig || !key) return false;
+  const n = Math.max(1, c?.frames ?? 9);
+  const phase = loop ? ((frame / n) % 1 + 1) % 1 : Math.max(0, Math.min(1, frame / Math.max(1, n - 1)));
+  const wear = s.wear, lvl = (part: "shirt" | "pants" | "shoes"): number => Math.round(Math.max(wear?.[part]?.damage ?? wear?.damage ?? 0, .72 * (wear?.[part]?.dirt ?? wear?.dirt ?? 0)) * .03);
+  const look = wear ? { ...s.rig, shirtWear: lvl("shirt"), pantsWear: lvl("pants"), shoeWear: lvl("shoes") } : s.rig;
+  void rigFrame;
+  const k = OLD_FIGURE * h / (FIGURE_BOX.h * W8_FIGURE), feetY = top + (FEET_Y - FIGURE_BOX.y) * h / FIGURE_BOX.h;
+  return !!rigDraw(ctx, look, row, key, phase, true, null, cx, feetY, k * W8_FIGURE);
 }
 
 // The frames of one loop (facing as drawn, or mirrored), `h` pixels tall: for scenes that need more than walking.
