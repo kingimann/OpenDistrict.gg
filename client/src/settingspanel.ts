@@ -16,6 +16,9 @@ export function openSettings(): void {
     el!.innerHTML = `<div class="ods-card"><header><h2>Settings</h2><button type="button" class="ods-x" data-close aria-label="Close">✕</button></header>
       <h3>Frame rate</h3>
       <div class="ods-row">${FPS_CHOICES.map((o) => `<button type="button" class="ods-opt${o.id === c ? " on" : ""}" data-fps="${o.id}">${o.label}</button>`).join("")}</div>
+      <h3>Account</h3>
+      <div class="ods-list">${[["properties", "My properties"], ["legend", "Map key"], ["profile", "Profile"], ["ledger", "Transactions"], ["leaderboard", "Leaderboard"], ["news", "What's new"], ["fullscreen", document.fullscreenElement ? "Exit full screen" : "Full screen"], ["signout", "Sign out"]]
+        .map(([v, l]) => `<button type="button" class="ods-item${v === "signout" ? " out" : ""}" data-menu="${v}">${l}</button>`).join("")}</div>
       <p class="ods-note">Now ${i.fps} fps on your ${i.hz} Hz screen. Auto picks a steady rate that divides your screen's refresh evenly (72 fps on 144 Hz), which feels smoother than chasing every refresh.</p></div>`;
   };
   render();
@@ -23,6 +26,9 @@ export function openSettings(): void {
     const t = e.target as HTMLElement;
     const f = t.closest<HTMLElement>("[data-fps]")?.dataset.fps;
     if (f) { setFpsChoice(f as Parameters<typeof setFpsChoice>[0]); render(); return; }
+    // (the old ☰ dropdown's items: app.ts runs them; owner, 2026-12-18: "i want this menu removed too")
+    const v = t.closest<HTMLElement>("[data-menu]")?.dataset.menu;
+    if (v) { el?.remove(); el = null; window.dispatchEvent(new CustomEvent("od-menu", { detail: v })); return; }
     if (t.closest("[data-close]") || t === el) { el?.remove(); el = null; }
   });
   addEventListener("keydown", function esc(e) { if (e.key === "Escape" && el) { el.remove(); el = null; removeEventListener("keydown", esc); } });
@@ -44,6 +50,9 @@ function styles(): void {
 .ods-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .ods-opt { min-height: 42px; border-radius: 999px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.08); color: #f2efe8; font: 700 14px system-ui, sans-serif; cursor: pointer; }
 .ods-opt.on { background: #4fd1c5; color: #052a26; border-color: #4fd1c5; }
+.ods-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.ods-item { min-height: 40px; border-radius: 12px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.06); color: #f2efe8; font: 600 14px system-ui, sans-serif; text-align: left; padding: 0 14px; cursor: pointer; }
+.ods-item:hover { background: rgba(255,255,255,.12); } .ods-item.out { color: #ffb4a8; }
 .ods-note { color: #a7a39b; font-size: 13px; margin: 12px 0 0; }
 @media (max-width: 480px) { .ods-row { grid-template-columns: repeat(2, 1fr); } }
 `;

@@ -1026,7 +1026,9 @@ body:has(#inv .inv-body.two) { --iw: min(1760px, 92vw, calc(100vw - 32px - var(-
 }
 /* inside the game menu (the map): the window grows while the inventory is its section; less height to work with */
 #gm { --cellmax: clamp(56px, min(5.6vw, calc((100vh - 440px) / 5)), 100px); }
-html body #gm[data-section=inventory] .gm-win { width: min(1840px, calc(100vw - 32px)); top: 20px; bottom: 84px; }
+/* every section, not just the inventory: the window keeps one size as you switch (owner, 2026-12-18: "keep the size
+   inventory menu consistent. the size changes when i go to training, etc") */
+html body #gm .gm-win { width: min(1840px, calc(100vw - 32px)); top: 20px; bottom: 84px; }
 html body #gm .gm-content > #inv-ground { width: clamp(300px, calc(100vw - 1140px), 520px); }
 html body #gm .gm-content > #inv-ground.min { width: 124px; }
 /* a phone: as big as the screen allows (each grid fits its card), with tighter cards to give the cells the room */
@@ -1038,7 +1040,7 @@ html body #gm .gm-content > #inv-ground.min { width: 124px; }
   #inv .inv-sec.card h5 { margin: 0 -6px 6px; padding: 6px 8px; }
   #inv .doll-wrap { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   #inv .eqs .slot { width: auto; height: auto; }
-  html body #gm[data-section=inventory] .gm-win { width: 100%; top: 0; bottom: 0; }
+  html body #gm .gm-win { width: 100%; top: 0; bottom: 0; }
   html body #gm .gm-content > #inv-ground, html body #gm .gm-content > #inv-ground.min { width: auto; }
 }
 
@@ -1126,3 +1128,9 @@ body:has(#inv:not([hidden])) :is(#vitals, #xr-hp) { display: none !important; } 
 .offer { flex-wrap: wrap; }
 .offer > div { flex: 1 1 140px; min-width: 0; }
 .offer > small { margin-left: auto; max-width: 100%; text-align: right; overflow-wrap: anywhere; }
+/* A cleaner top bar (owner, 2026-12-18: "get rid of the search bar its not needed really from the map", then "get rid
+   the other two except the level UI"): no map search, and of the three boxes only Level stays. Cash is still in the
+   game menu's header and the inventory; the map follows the character, so there is nothing to search for. */
+#hud #search { display: none !important; }
+#stats > .stat:is(#chip-cash, :has(#stat-income)) { display: none !important; }
+#stats > .stat:has(#stat-level) { flex: 0 0 auto !important; min-width: 0; }   /* (alone now: its own width, not the whole row) */

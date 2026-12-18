@@ -1,9 +1,8 @@
 import type { Floor, TableWorld } from "./casinoFloor.js";
 import { paintInterior } from "./casinoInterior.js";
-import { paintChair } from "./casinoChairs.js";
 import { pool } from "./sceneDepth.js";
-import { paintCast, castPortrait, spritesOf as castSprites, paintDressed, dressedPortrait, actEnd, type Act, type Who } from "./casinoCast.js";
-import { SitFigure, SIT_SECONDS } from "./casinoSit.js";
+import { paintCast, spritesOf as castSprites, paintDressed, actEnd, type Act, type Who } from "./casinoCast.js";
+import { SIT_DOWN_SECONDS, STAND_UP_SECONDS, SEAT_ACT_SECONDS, IDLE_SECONDS, sitClip, drawSeated, paintSeatChair, paintCarriedChips, nearEdgeBehind, warmSeatArt } from "./casinoSit.js";
 
 type Pen=CanvasRenderingContext2D;
 type XY=[number,number];
@@ -38,6 +37,14 @@ function label(g:Pen,x:number,y:number,name:string,col:string,size:number){
   g.fillStyle="#0d0917e8";g.strokeStyle=col+"78";g.lineWidth=1;
   g.beginPath();g.roundRect(x-width/2,y-size*.9,width,1.8*size,size*.85);g.fill();g.stroke();
   g.fillStyle=col;g.fillText(name,x,y,10*size);g.restore();
+}
+// an act's phase at t (0 .. 1, held, then back to 0), or null when it is not playing
+function seatPhase(a:Act,t:number):number|null{
+  if(t<a.start||t>=actEnd(a))return null;
+  const u=t-a.start,hold=a.hold??0,back=a.back??0;
+  if(u<a.span)return u/a.span;
+  if(u<a.span+hold)return 1;
+  return Math.max(0,1-(u-a.span-hold)/Math.max(back,1e-3));
 }
 function plinth(g:Pen,r:Geometry,rl:boolean){
   const {x,y,u}=r;
@@ -207,8 +214,9 @@ export function openRoom(root:HTMLElement,floor:Floor,key:string,join?:()=>void)
   let raf=0,begin=0,last=0,w=0,h=0,dpr=0,zoom=0,tableZoom=0,desired=0,depart=0,off=false;
   let finish:(()=>void)|undefined;
   let dealerAct:Act|null=null,seatNo:number|null=null;
-  const figures=new Map<string,HTMLCanvasElement>();
-  const sitters=new Map<string,SitFigure>();   // (each seat's figure sitting down or getting up, casinoSit.ts)
+  const spots=new Map<number,[number,number,number]>();   // (each chair's seat contact and figure height, for the tests)
+  const actors=new Map<string,object>();   // (each seat's figure's kept pose, npclooks.ts)
+  warmSeatArt();
   const people=new Map<number,Participant>();
   const updateBtn=()=>{closer.textContent=desired?"Table view":rl?"Betting layout":"Cards up close";closer.setAttribute("aria-pressed",String(!!desired));};
   closer.onclick=()=>{desired=1-desired;updateBtn();};updateBtn();
@@ -227,7 +235,7 @@ export function openRoom(root:HTMLElement,floor:Floor,key:string,join?:()=>void)
       if(!Number.isInteger(k)||k<0||k>=count)continue;
       const guest=people.get(k);
       if(guest?.name===a.name){guest.leaving=false;guest.you=own===a.seat;continue;}
-      people.set(k,{...a,you:own===a.seat,leaving:false,sat:reduce||(!a.you&&last-begin<.9)?1:0,reach:-10});
+      people.set(k,{...a,you:own===a.seat,leaving:false,sat:reduce||own===a.seat||last-begin<.9?1:0,reach:-10});
     }
   }
   const listen=(e:Event)=>{
@@ -239,9 +247,14 @@ export function openRoom(root:HTMLElement,floor:Floor,key:string,join?:()=>void)
     // (blackjack: timed to the chip clip of art/casino/anim/motion.json that plays at the same moment, 30 frames a
     // second: the dealer's reach starts on frame 2 of a win, 11 of a loss, 42 of a surrender, and lasts 35 frames)
     const reach=(clip:string,frame:number):Act=>({clip,start:last+frame/30,span:35/30});
-    if(m.action==="bet"&&guest){guest.reach=last;guest.act={clip:"pushlight",start:last,span:.8};}
+    // the seated player's own motion, from the casino motion pack (casinoSit.ts): a bet going down: place_bet; a hit:
+    // tap_table; a stand: wave_flat; a win: small_cheer; a loss or a surrender: slump (held, then back up)
+    const seated=(clip:string,delay=0):Act=>clip==="slump"?{clip,start:last+delay,span:SEAT_ACT_SECONDS.slump!,hold:1.1,back:.8}:{clip,start:last+delay,span:SEAT_ACT_SECONDS[clip]!};
+    if(m.action==="bet"&&guest){guest.reach=last;guest.act=seated("place_bet");}
+    if(m.action==="hit"&&guest)guest.act=seated("tap_table");
+    if(m.action==="stand"&&guest)guest.act=seated("wave_flat");
     if(m.action==="surrender"){
-      if(guest){guest.reach=last;guest.act={clip:"surrender",start:last+2/30,span:34/30,hold:1.25,back:.45};}
+      if(guest){guest.reach=last;guest.act=seated("slump",2/30);}
       dealerAct=reach("pushheavy",42);
     }
     if(m.action==="deal"&&!(dealerAct?.clip==="pushlight"&&last<actEnd(dealerAct)))dealerAct={clip:"pushlight",start:last,span:.62};
@@ -251,13 +264,12 @@ export function openRoom(root:HTMLElement,floor:Floor,key:string,join?:()=>void)
       if(rl){
         // (the cue comes as the camera leaves the wheel: she moves once the table is back in view, a second later)
         dealerAct={clip:m.value?"pushmedium":"pushheavy",start:last+1,span:1.17};
-        if(m.value&&guest)guest.act={clip:"victory",start:last+1.2,span:.9,hold:.9,back:.5};
+        if(guest)guest.act=seated(m.value?"small_cheer":"slump",1.2);
       }else{
         if(m.result==="win")dealerAct=reach("pushmedium",2);
         else if(m.result==="loss")dealerAct=reach("pushheavy",11);
         else if(m.result==="part")dealerAct=reach("pushheavy",42);
-        if(guest&&(m.result==="win"||m.result==="loss"))
-          guest.act={clip:m.result==="win"?"victory":"defeat",start:last+.15,span:.9,hold:.9,back:.5};
+        if(guest&&(m.result==="win"||m.result==="loss"))guest.act=seated(m.result==="win"?"small_cheer":"slump",.15);
       }
     }
   };
@@ -279,7 +291,7 @@ export function openRoom(root:HTMLElement,floor:Floor,key:string,join?:()=>void)
     paintInterior(g,w,h,a,s.floor,reduce?0:t);
     if(!begin)begin=performance.now()/1000;
     const entry=reduce?1:smooth((t-begin)/.75);
-    const exit=depart?smooth((t-depart-SIT_SECONDS*.8)/.36):0;   // (the table goes once you are up and stepping away)
+    const exit=depart?smooth((t-depart)/.36):0;   // (you get up on the floor, after the table has gone: casinoFloor.ts)
     const main=entry*(1-exit);
     const time=reduce?0:t;
     patrons(g,s,key,w,h,time);
@@ -313,67 +325,50 @@ export function openRoom(root:HTMLElement,floor:Floor,key:string,join?:()=>void)
       const y=cy+unit*(side?.194:rl?.459:.456);
       const person=people.get(i);
       if(person){
-        const leave=person.leaving||(!!depart&&person.you);
-        // (you sit down once the table has started to come into view, and get up before it leaves: casinoSit.ts)
-        const maySit=!person.you||t-begin>.3;
-        if(leave||maySit)person.sat=reduce?(leave?0:1):clamp(person.sat+(leave?-1:1)*dt/SIT_SECONDS);
-        if(leave&&!person.sat&&!depart)people.delete(i);
+        const leave=person.leaving;
+        if(leave)person.sat=reduce?0:clamp(person.sat-dt/STAND_UP_SECONDS);
+        else person.sat=reduce?1:clamp(person.sat+dt/SIT_DOWN_SECONDS);
+        if(leave&&!person.sat)people.delete(i);
       }
       const who=people.get(i);
       const row=side?(face>0?2:6):Math.abs(face)>.24?(face>0?3:5):4;
       // (a player in the live room is their own figure even before their pose says which table they sit at)
       const id=who?.you?null:(s.people.find(n=>n.name===who?.name&&n.table===key)??s.people.find(n=>n.name===who?.name))?.id;
-      // One figure a seat, the game's 3D character: you and the players in the room in their own look, a seated guest
-      // who is not in the room as one of the house's people, all on the live rig (their clothes included), as on the floor.
-      let portrait:HTMLCanvasElement|undefined,move=null as ReturnType<SitFigure["move"]>;
+      // One figure a seat, on the wardrobe's live rig in their own clothes (you and the players in the room; a seated
+      // guest not in the room as one of the house's people), in the pack's chair: seated, sitting down, getting up,
+      // or in a seated action (casinoSit.ts). Nothing but the chair while their look loads.
+      const H=unit*1.15;
+      spots.set(i,[Math.round(x),Math.round(y),Math.round(H)]);
+      let look:WardrobeLook|null=null;
       if(who){
-        const look=id===undefined?null:s.lookOf?.(id);
-        const cast:Who|null=id===undefined?{npc:"guest:"+who.name}:look?{id,...look}:null;
-        // (on the live rig, as the floor draws the seated: the seated portrait in its act, a new pose each frame; the sit
-        // and the rise from the same rig. The wardrobe's own drawing only while the rig's pictures load: owner, the
-        // figure stood at the stool instead of sitting on it)
-        const sp=cast?castSprites(cast):null;
-        let dressedFig:HTMLCanvasElement|undefined;
-        if(!sp&&cast){
-          const k0=who.name+":"+(who.you?1:0);
-          let dcv=figures.get(k0);
-          if(!dcv){dcv=document.createElement("canvas");figures.set(k0,dcv);}
-          dressedFig=dressedPortrait(dcv,cast,row,t,who.act);
-        }
-        if(sp||dressedFig){
-          const k=who.name+":"+(who.you?1:0);
-          if(dressedFig)portrait=dressedFig;
-          else{
-            let cv=figures.get(k+":3d");
-            if(!cv){cv=document.createElement("canvas");figures.set(k+":3d",cv);}
-            portrait=castPortrait(cv,sp!,row,t,who.act);
-          }
-          // walking up to the chair and lowering onto it, or rising and stepping away (owner: "the animation where
-          // player sits down and gets up at the casino table isnt there")
-          if(who.sat<1&&!reduce&&sp){
-            let fig=sitters.get(k);
-            if(!fig){fig=new SitFigure();sitters.set(k,fig);}
-            move=fig.move(sp,face,row,who.sat,!(who.leaving||(!!depart&&who.you)),true,t);
-          }else sitters.delete(k);
-        }else if(id!==undefined)portrait=s.portrait(id,row);
+        const lk=id===undefined?null:s.lookOf?.(id);
+        const cast:Who|null=id===undefined?{npc:"guest:"+who.name}:lk?{id,...lk}:null;
+        look=(cast?castSprites(cast):null)?.rig??null;
       }
-      const sit=who?smooth(who.sat):1;
-      const reach=who&&!reduce?Math.sin(Math.PI*clamp((t-who.reach)/.53)):0;
-      p.save();p.translate(x,y);
-      // (no yellow glow or ring marks you: owner, "remove the yellow glowing thing following my character")
-      paintChair(p,a,face,unit,who?.name??null,!!who?.you,sit,time,reach,portrait,move);
-      p.restore();
+      let clip="seated_idle",phase=(time/IDLE_SECONDS+i*.37)%1;
+      if(who&&who.sat<1){const c=sitClip(who.sat,who.leaving?"up":"sit");clip=c.key;phase=c.phase;}
+      else if(who?.act&&!reduce){const ph=seatPhase(who.act,t);if(ph!==null){clip=who.act.clip;phase=ph;}}
+      paintSeatChair(p,row,"shadow",x,y,H);paintSeatChair(p,row,"behind",x,y,H);
+      const edge=nearEdgeBehind(clip,phase,row);
+      if(edge)paintSeatChair(p,row,"foreground",x,y,H);
+      if(who&&look){
+        const k0=who.name+":"+(who.you?1:0);
+        let actor=actors.get(k0);if(!actor){actor={};actors.set(k0,actor);}
+        const drew=drawSeated(p,look,row,clip,phase,x,y,H,actor);
+        if(drew&&drew.chip)paintCarriedChips(p,drew.chip[0],drew.chip[1],H);
+      }
+      if(!edge)paintSeatChair(p,row,"foreground",x,y,H);
       if(who&&rl&&!zoom&&detail<.2&&y+unit*.43<h-(short?46:91)){
         label(p,x,y+unit*.415,who.you?"You":who.name,who.you?"#ffd073":"#ffefd2",clamp(unit*.078,9,13));
       }
     }
-    if(depart&&t-depart>SIT_SECONDS*.8+.34){finish?.();finish=undefined;}
+    if(depart&&t-depart>.4){finish?.();finish=undefined;}
     raf=requestAnimationFrame(repaint);
   }
   repaint(performance.now());
   // who sits in which chair here, for the browser tests (tests/browser/casino_seat.js): chair i is the floor's stool i
   (root as HTMLElement&{roomState?:()=>unknown}).roomState=()=>({count,seat:seatNo,
-    chairs:[...people].map(([i,a])=>({i,seat:a.seat,name:a.name,you:a.you,sat:+a.sat.toFixed(2),sitting:!!sitters.get(a.name+":"+(a.you?1:0))}))});
+    chairs:[...people].map(([i,a])=>({i,seat:a.seat,name:a.name,you:a.you,sat:+a.sat.toFixed(2),sitting:a.sat<1,act:a.act&&seatPhase(a.act,last)!==null?a.act.clip:null,at:spots.get(i)??null}))});
   return {roster,exit(){
     if(reduce||off||seatNo===null)return Promise.resolve();
     desired=0;zoom=0;depart=performance.now()/1000;

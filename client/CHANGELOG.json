@@ -1,6 +1,6 @@
 [
   {
-    "version": "1.20",
+    "version": "1.26",
     "date": "2026-12-18",
     "title": "Homes for rent, land for sale, and a clearer property card",
     "notes": [
@@ -8,6 +8,59 @@
       "On the map, buildings for rent are blue, buildings that are not available are darker, and land for sale shows as an empty lot with a dashed edge. The map key lists all three.",
       "Land is priced by its size. Once you own a plot you can open a salvage yard, a chop shop or a still on it from your Empire.",
       "Tapping a property now opens a shorter card: its status, its price or rent, and one main button that says what you can do, such as Buy, Rent, or the level you need first. Earnings and building details sit in Overview, Money and Building tabs, and the card remembers the tab you used last."
+    ]
+  },
+  {
+    "version": "1.25",
+    "date": "2026-12-18",
+    "title": "One menu",
+    "notes": [
+      "The ☰ button now opens the game menu. The old drop-down is gone.",
+      "My properties, Map key, Profile, Transactions, Leaderboard, What's new, Full screen and Sign out are now in the game menu, under Settings."
+    ]
+  },
+  {
+    "version": "1.24",
+    "date": "2026-12-18",
+    "title": "Sitting at the casino tables, for real",
+    "notes": [
+      "Taking a seat at blackjack or roulette now plays a proper sit-down: you turn, lower yourself onto the stool and settle, in whatever outfit you wear.",
+      "The table view opens once you have sat down, not halfway through, and shows you seated and breathing in a new velvet chair.",
+      "At the table your character reacts: placing a bet, tapping the felt for a hit, waving off a stand, a small cheer on a win and a slump on a loss.",
+      "Getting up plays the rise before you step away, and other players see you sit, react and get up too."
+    ]
+  },
+  {
+    "version": "1.23",
+    "date": "2026-12-18",
+    "title": "The game menu keeps one size",
+    "notes": [
+      "The game menu stays the same size when you switch between Inventory, Training and every other section."
+    ]
+  },
+  {
+    "version": "1.22",
+    "date": "2026-12-18",
+    "title": "Straight into Port Calder",
+    "notes": [
+      "New players start in Port Calder right away; there's no city to pick any more.",
+      "The sign-in screen no longer has \"Just look around\", and it now describes the game's own city."
+    ]
+  },
+  {
+    "version": "1.21",
+    "date": "2026-12-18",
+    "title": "A cleaner top bar",
+    "notes": [
+      "The map search and the Cash and Per hour boxes are gone from the top bar; only your level stays. Your cash is still shown in the game menu and the inventory."
+    ]
+  },
+  {
+    "version": "1.20",
+    "date": "2026-12-18",
+    "title": "Raid zones fit their city block",
+    "notes": [
+      "Each raid zone in Port Calder now covers its city block exactly, edge to edge with the streets around it. You're in the raid when you're on that block."
     ]
   },
   {

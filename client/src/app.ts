@@ -3,7 +3,7 @@
 // messages generated from the OkayScript server.
 import { stageHTML, startStage } from "./loadstage.js";
 import { Room, roomsAvailable, guestId } from "./room.js";
-import { zonesNear, metresTo, RARITY, type RaidZone } from "./raidzones.js";
+import { zonesNear, metresTo, insideZone, RARITY, type RaidZone } from "./raidzones.js";
 import * as Api from "./api.js";
 import * as Email from "./emailauth.js";
 import { GameMap } from "./map.js";
@@ -39,7 +39,7 @@ import { initTraining } from "./training.js";
 import { initEmpire } from "./empire.js";
 import { initSideRail } from "./siderail.js";
 import { initTabBar } from "./tabbar.js";
-import { hostRoot, onPick, select as selectMenu } from "./gamemenu.js";
+import { hostRoot, onPick, select as selectMenu, closeMenu } from "./gamemenu.js";
 import { myWardrobeLook } from "./npclooks.js";
 import type {
   ActionReply, Credentials, GameEvent, Inspection, PlaceOffer, PropertyBills, StartCity, TravelMode, TravelState, TileLoaded, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
@@ -2189,6 +2189,9 @@ async function openStart(): Promise<void> {
     $("startpick").hidden = false;   // no city loaded: the older "tap a street" start
     return;
   }
+  // the made-up city (or a single city): no choice to make, start there at once (owner, 2026-12-18: "remove what city
+  // they want. since its a custom map now")
+  if (isCity() || cities.length === 1) { await startIn(cities[0]!.id); return; }
   const best = guessCity(cities);
   $("start-suggest").innerHTML = best ? `<div class="sugg">${icon("map")}<div><b>${esc(best.name)}</b><small>Suggested: it looks like you are near here</small></div>
     <button class="gold small" data-city="${best.id}">Start here</button></div>` : "";
@@ -2306,9 +2309,18 @@ $("menu-fullscreen").hidden = !fullscreenSupported();
 document.addEventListener("fullscreenchange", () => {
   $("menu-fullscreen").querySelector("span")!.textContent = document.fullscreenElement ? "Exit full screen" : "Full screen";
 });
+// ☰ opens the game menu (owner, 2026-12-18: "i want this menu removed too", the old dropdown). Its items (profile,
+// transactions, leaderboard, what's new, full screen, sign out) moved to the game menu's Settings, which asks for them
+// with an "od-menu" event; the dropdown stays in the page, hidden, so its handlers below do the work.
 $("btn-menu").addEventListener("click", (e) => {
   e.stopPropagation();
-  $("menu").hidden = !$("menu").hidden;
+  selectMenu("overview");
+});
+window.addEventListener("od-menu", (e) => {
+  const view = (e as CustomEvent<string>).detail;
+  closeMenu();
+  if (view === "legend") { $("btn-legend").click(); return; }   // (the map key: its button left the map with the side rail)
+  document.querySelector<HTMLButtonElement>(`#menu button[data-view="${view}"]`)?.click();
 });
 document.addEventListener("click", (e) => {
   if (!$("menu").contains(e.target as Node)) $("menu").hidden = true;
@@ -2837,7 +2849,7 @@ function zoneActs(): void {
   // (square zones: inside when within `radius` metres of the centre on both axes; the distance is to the nearest side)
   const at = map.characterAt();
   const ex = at ? metresTo([at[0], z.lat], [z.lon, z.lat]) : 0, ey = at ? metresTo([z.lon, at[1]], [z.lon, z.lat]) : 0;
-  const d = at ? Math.max(ex, ey) : null, inside = d !== null && d <= z.radius;
+  const d = at ? Math.max(ex, ey) : null, inside = !!at && insideZone(z, at);   // (a city zone: its block exactly)
   const hrs = Math.max(1, Math.round((z.ends - Date.now()) / 3600000));
   $("pc-hours").textContent = `${RARITY[z.rarity].label} raid · danger ${"★".repeat(z.danger)}${"☆".repeat(3 - z.danger)} · gone in ${hrs} h`;
   $("pc-hours").className = "";
