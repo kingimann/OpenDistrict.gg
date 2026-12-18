@@ -232,15 +232,18 @@ async function main(): Promise<void> {
   // each other player's, from what they tell the live room (their look, and the clothes they found and wear)
   interface Looks { lk: KianLook; o: string[] }
   let mine: Looks | null = null;
-  void (async () => {
+  const sprites = new Map<string, Sprites | null>();
+  const playerReady=(async () => {
     const [l, v] = await Promise.allSettled([Api.get<{ look: unknown }>("/api/empire/look"), Api.post<{ me: { items: Array<{ slot: number; look?: string | null }> } }>("/api/inv/me", {})]);
     const lk = cleanLook(l.status === "fulfilled" ? l.value.look : {});
     const o = v.status === "fulfilled" ? v.value.me.items.filter((i) => i.slot <= -1 && i.slot >= -4 && i.look).map((i) => i.look!) : [];
     mine = { lk, o };
-    if (o.length) void loadWardrobe();
     floorRoom?.track({ lk, o });
-  })();
-  const sprites = new Map<string, Sprites | null>();
+    // Start the avatar in parallel with the room textures. Avoid showing a
+    // different body while the first walks and the wardrobe are decoding.
+    const [sp]=await Promise.all([spritesFor(lk),o.length?loadWardrobe():null]);
+    sprites.set(JSON.stringify(lk),sp);
+  })().catch(()=>{});
   function spritesOf(lk: KianLook): Sprites | null {
     const key = JSON.stringify(lk);
     if (!sprites.has(key)) { sprites.set(key, null); void spritesFor(lk).then((sp) => sprites.set(key, sp)).catch(() => sprites.delete(key)); }
@@ -273,7 +276,14 @@ async function main(): Promise<void> {
     }
     const sp = spritesOf(who.lk);
     if (!sp) return false;
-    const { img, w } = pose(sp, moving, dir, sideOfRow(dir, 0), phase * 8, performance.now() / 1000, h);
+    const t=performance.now()/1000;
+    if (!moving && sp.stand8?.[dir] && sp.w8) {
+      const width=h*sp.w8/sp.h;
+      const height=h*(1+.003*Math.sin(t*2.42));
+      g.drawImage(sp.stand8[dir]!, x-width/2, y-height, width, height);
+      return true;
+    }
+    const { img, w } = pose(sp, moving, dir, sideOfRow(dir, 0), phase * 8, t, h);
     g.drawImage(img, x - w / 2, y - h, w, h);
     return true;
   }
@@ -295,7 +305,7 @@ async function main(): Promise<void> {
     busy: () => inv.shown(),
     table: (t: TableDef) => { if (t.kind === "roulette") void roulette(t.id); else void table(t.id); },
     occupancy: (t) => occ.get(t.key) ?? null,
-    paint: paintPerson,
+    paint: paintPerson, playerReady,
     wheel: () => void prizeWheel(), map: toMap,
   });
   // a room opens over the floor (which waits, hidden), and closes back onto it

@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.71",
+    "date": "2026-12-18",
+    "title": "The casino in 3D",
+    "notes": [
+      "The casino is now drawn in the same angled 3D view as extraction and zombie mode. Walls, tables, slot machines, the piano, the lounges and the elevator all have real depth and lighting.",
+      "Each of the three floors fits on screen as a whole room. Press Z to zoom in and follow your character, and tap a table or its sign to walk to it.",
+      "Steadier character in extraction and zombie mode: your aim no longer shifts while you move, and your character no longer flickers between two facing directions."
+    ]
+  },
+  {
     "version": "0.70",
     "date": "2026-12-18",
     "title": "No more flicker, and a casino that fits on screen",

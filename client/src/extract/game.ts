@@ -8,7 +8,7 @@ import { cast, pool, actorShadow, hazard, panes, packingCrate } from "./sceneDep
 import { PLATE, PLATE_W, PLATE_D, PLATE_SPOTS, plateColliders, plateProject, preloadPlate, plateReady, drawPlate, occluded, type PlateView } from "./warehousePlate.js";
 import { rig, detach, type Injury } from "./zedRig.js";
 import { showLevelUp, type Unlock } from "../levelup.js";
-import { Gait, VisualGait, drawLayers, layers, pointer, selectLayers } from "./layers.js";
+import { Gait, VisualGait, drawLayers, layers, playerAim, selectLayers } from "./layers.js";
 // Extraction mode (owner, 2026-12-16: "i want to do an extraction, where the user can move with wasd", "improve
 // collisions, layers, and add more detail", "bigger map", "the items user finds from extraction they should have option
 // to keep or sell", "you see the inventory you have in the regular map thats the same inventory i want user to use",
@@ -1009,10 +1009,12 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // character has to stop and shoot"): you face the pointer while WASD moves you; with no mouse (touch, keys only),
   // the way you walk
   let mouseS: [number, number] | null = null;
+  let pointerRow: number | undefined;
   function mouseAim() {
     if (!mouseS) return null;
-    const [px, py] = P(me.x, me.y, lowGunReady() ? .22 : .6);
-    return pointer(mouseS[0]-px, mouseS[1]-py);
+    const sample=playerAim(mouseS[0],mouseS[1],W,H,TW,lowGunReady() ? .22 : .6,pointerRow);
+    if(sample)pointerRow=sample.row;
+    return sample;
   }
   const aimVec = () => mouseAim()?.vector ?? null;
   const aimRow = () => mouseAim()?.row ?? null;
@@ -2721,7 +2723,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       if (ang < bestA) { bestA = ang; best = z; }
     }
     if (best && !target) { const dx = best.x - me.x, dy = best.y - me.y; am = Math.hypot(dx, dy); aim = [dx / am, dy / am]; }
-    const r = dir8(aim[0] - aim[1], (aim[0] + aim[1]) / 2); if (r !== null) me.row = r;
+    const r = target ? aimRow() : dir8(aim[0] - aim[1], (aim[0] + aim[1]) / 2); if (r !== null) me.row = r;
     face = me.row;
     const swing = kind === "punch" && weapon.id !== "fists" && weapon.id !== "knuckles" && spr?.clips?.[weapon.id === "pipe" ? "pipeswing" : "batswing"] ? (weapon.id === "pipe" ? "pipeswing" : "batswing") : null;
     const gait: "walk" | "run" = me.sprinting ? "run" : "walk";
@@ -2763,7 +2765,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     mouseW = groundAtScreen(e.clientX - r.left, e.clientY - r.top);
     if (e.pointerType === "mouse") mouseS = [e.clientX - r.left, e.clientY - r.top];
   });
-  cv.addEventListener("pointerleave", () => { mouseS = null; });
+  cv.addEventListener("pointerleave", () => { mouseS = null; pointerRow=undefined; });
   cv.addEventListener("pointerdown", (e) => {
     if (placing) {
       const r = cv.getBoundingClientRect(); mouseW = groundAtScreen(e.clientX - r.left, e.clientY - r.top);
@@ -2796,7 +2798,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     if (performance.now() - tap.at > 450 || !lowGunReady() || !pistolAllowed()) return;
     const box = cv.getBoundingClientRect();
     mouseS = [e.clientX-box.left, e.clientY-box.top];
-    try { punch(); } finally { mouseS = null; }
+    try { punch(); } finally { mouseS = null; pointerRow=undefined; }
   });
   cv.addEventListener("contextmenu", (e) => e.preventDefault());
 
@@ -2804,7 +2806,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const r = root.getBoundingClientRect();
     dpr = Math.min(2, window.devicePixelRatio || 1);
     W = r.width; H = r.height;
-    if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     TW = Math.max(54, Math.min(96, Math.min(W, H * 1.6) / 11)) * zoomK;
     setView(TW, TW / 2, TW * 0.56, W / 2 - (me.x - me.y) * TW / 2, H * 0.56 - (me.x + me.y) * TW / 4);
   }
@@ -2823,7 +2825,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // fading what is in front of you: how far round you to keep clear (tiles across, in front), how faint, how quick
   const SEE = { side: 1.3, front: 0.9, alpha: 0.22, speed: 7 };
   const seeFade = new Map<object, number>();
-  let seeAt = 0;
+  let seeAt = 0, outlineWeight = 0;
   function overlapsScreen(i: Drawn, sx0: number, sy0: number, sx1: number, sy1: number): boolean {
     const h = i.h ?? 0;
     const pts = [P(i.x0, i.y0, 0), P(i.x1, i.y0, 0), P(i.x0, i.y1, 0), P(i.x1, i.y1, 0), P(i.x0, i.y0, h), P(i.x1, i.y0, h), P(i.x0, i.y1, h), P(i.x1, i.y1, h)];
@@ -3133,9 +3135,11 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     // hidden behind something tall drawn after you: your outline shows through
     const after = sorted.slice(sorted.indexOf(meItem) + 1);
     const [mpx, mpy] = P(me.x, me.y), mh = TW * 0.56 * 1.95;
-    if (after.some((i) => i.tall && overlapsScreen(i, mpx - TW * 0.2, mpy - mh, mpx + TW * 0.2, mpy))) {
-      ctx.save(); ctx.globalAlpha = 0.38; drawMe(now); ctx.restore();
-      ctx.save(); ctx.strokeStyle = "rgba(255,210,122,.7)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(mpx, mpy, TW * 0.26, TW * 0.13, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    const covered=after.some((i) => i.tall && overlapsScreen(i, mpx - TW * 0.2, mpy - mh, mpx + TW * 0.2, mpy));
+    outlineWeight+=(Number(covered)-outlineWeight)*(1-Math.exp(-18*dt));
+    if (outlineWeight>.012) {
+      ctx.save(); ctx.globalAlpha = 0.38*outlineWeight; drawMe(now); ctx.restore();
+      ctx.save(); ctx.globalAlpha=outlineWeight; ctx.strokeStyle = "rgba(255,210,122,.7)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(mpx, mpy, TW * 0.26, TW * 0.13, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
     }
     if (flight) flight.draw(ctx, P, TW);
     // placing something: its outline where it would go, green if it can, red if not
@@ -3799,6 +3803,13 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     }, me.x, me.y, (hand) => !!(fit && hasMotion(hand.mode)) || handReady(actor, hand));
   }
   function drawMe(now: number): void {
+    // Downsample the entire outfit consistently, including the occlusion pass.
+    ctx.save();
+    ctx.imageSmoothingEnabled=true;
+    ctx.imageSmoothingQuality="medium";
+    try { drawPlayerPose(now); } finally { ctx.restore(); }
+  }
+  function drawPlayerPose(now: number): void {
     const [px, py] = P(me.x, me.y);
     ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.22, TW * 0.11, 0, 0, Math.PI * 2); ctx.fill();
     const h = TW * 0.56 * 1.95;

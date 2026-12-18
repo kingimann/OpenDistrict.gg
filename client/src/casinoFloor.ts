@@ -1,3 +1,6 @@
+import { paintWing } from "./casinoWing.js";
+import { paintTable } from "./casinoFurniture.js";
+import { paintCasinoProp } from "./casinoProps.js";
 import { CASINO_TIPS, rotateTips, stageHTML, startStage } from "./loadstage.js";
 import { pool } from "./sceneDepth.js";
 import { buildLevels, LEVELS, BAND, composeFloor, elevator, type TableDef, type Level, type Listing } from "./casinoLevels.js";
@@ -15,6 +18,7 @@ interface Walker { x: number; y: number; dir: number; phase: number; moving?: bo
 interface Patrol extends Walker { waypoints: Pt[]; step: number; wait: number; path: Pt[]; blocked?: number }
 interface Guest extends Walker { tx: number; ty: number; rest: boolean; remote: true; name: string; table: string; seen: number; sit?: boolean }
 export interface FloorHooks {
+  playerReady?:Promise<void>;
   table(t: TableDef): void;                   // sit down at a table: its game opens (the floor hides itself first)
   occupancy(t: TableDef): { names: string[]; max: number } | null;   // who sits there, from the server (for the sign over it)
   // draws a person in the game's own look (the player's character, or another player's from the live room); false:
@@ -36,13 +40,27 @@ export interface Floor {
 const art = (p: string): string => new URL(`art/casino/floor/${p}`, document.baseURI).href;
 const TAU = Math.PI * 2, clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(v, b));
 const W = 1600, SPAWN: Pt = [800, 586];
+// The simulation and room messages always use ground coordinates. Only the
+// camera, depth ordering, directional rows and pointer conversion use projection.
+const U=Math.SQRT1_2, V=U/2, Z=Math.sqrt(.75), BACK=268;
+const project=(x:number,y:number,z=0):Pt=>[(x-y)*U,(x+y)*V-z*Z];
+function bounds(height:number){
+  const left=(-height-52)*U, right=(W-BACK+52)*U;
+  const top=(BACK-55)*V-300*Z-18, bottom=(W+height+55)*V+70*Z+12;
+  return {left,top,width:right-left,height:bottom-top};
+}
+const tableKind=(k:string)=>k==="blackjack"||k==="roulette";
+const centerY=(p:Prop)=>p.y-(tableKind(p.kind)?59:({slots:17,sofa:37,drinks:15,piano:60} as Record<string,number>)[p.kind]??0);
+function backPlane(g:CanvasRenderingContext2D){
+  g.transform(U,V,0,300*Z/BACK,-BACK*U,BACK*V-300*Z);
+}
 function buildWorld(TABLES: TableDef[], ROWS: number, level: Level) {
   const low = (y: number): number => y > 650 ? y + (ROWS - 1) * BAND : y;
   const props: Prop[] = [], obstacles: number[][] = [], people: Person[] = [], areas: Area[] = [];
   const solid = (x: number, y: number, hx: number, hy: number): void => { obstacles.push([x, y, hx, hy]); };
   const prop = (kind: string, x: number, y: number, w: number, h: number, hx = 0, hy = 0, dy = 0, z = y): void => { props.push({ kind, x, y, w, h, z }); if (hx) solid(x, y + dy, hx, hy); };
   const person = (skin: string, x: number, y: number, dir: number, pose = "", id = 0): void => { people.push({ skin, x, y, dir, pose, id }); };
-  const zone = (id: string, title: string, action: string, tx: number, ty: number, fronts: number[][], hit: number[][], dir = 4): void => { areas.push({ id, title, action, tx, ty, fronts, hit, dir }); };
+  const zone = (id: string, title: string, action: string, tx: number, ty: number, fronts: number[][], hit: number[][], dir = 4): void => { areas.push({ id, title, action, tx, ty, fronts, hit, dir:dir===4?3:7 }); };
   [71, 516, 1084, 1529].forEach((x) => prop("palm", x, 294, 138, 155, 26, 14, -5));
   person("dealer", 274, 232, 0, "staff"); person("ruby", 1324, 232, 0, "staff");
   prop("window", 275.5, 268, 413, 68, 0, 0, 0, 263); prop("counter", 1324.5, 268, 413, 68, 0, 0, 0, 263);
@@ -52,7 +70,7 @@ function buildWorld(TABLES: TableDef[], ROWS: number, level: Level) {
   for (const t of TABLES) {
     const side = t.kind === "roulette" ? 1 : 0, { x, y } = t;
     prop(t.kind, x, y, side ? 326 : 296, side ? 156 : 164, side ? 155 : 139, 49, -59, y - 11);
-    person("dealer", x, y - 132, 0, "dealer", side); solid(x, y - 120, 26, 18);
+    person("dealer", x, y - 153, 7, "dealer", side); solid(x, y - 148, 23, 14);
     for (const [X, Y] of t.seats) prop("stool", X, Y, 46, 52, 17, 9, -6);
     zone(t.key, `${t.name} · ${t.stakes}`, "Sit down", x, y + 65, [[x, y + 62, side ? 220 : 200, 62], [x + (x > 800 ? -1 : 1) * 175, y - 20, 60, 70]], [[x - (side ? 164 : 149), y - 168, side ? 328 : 298, 225]]);
   }
@@ -84,7 +102,7 @@ function buildWorld(TABLES: TableDef[], ROWS: number, level: Level) {
   prop("sofa", 1274, low(953), 224, 159, 102, 32, -37, low(944)); prop("drinks", 1274, low(1049), 83, 85, 34, 21, -18);
   zone("lounge", "Cocktail lounge", "Sit down", 1274, low(970), [[1274, low(936), 156, 111]], [[1160, low(795), 230, 169], [1230, low(965), 88, 88], [1197, low(1077), 205, 36]]);
   prop("pn", 301, low(1113), 195, 36); prop("ls", 1299, low(1113), 195, 36);
-  person("gold", 1418, 329, 4, "still"); person("violet", 356, 317, 4, "still");
+  person("gold", 1418, 329, 3, "still"); person("violet", 356, 317, 3, "still");
   if (level.feature === "garden") {
     for (const x of [233,1367]) for (let k=0;k<ROWS;k++)
       prop("palm", x, 626 + k*BAND, 115, 129, 18, 14, -2);
@@ -130,7 +148,7 @@ function navigation(obstacles: number[][], people: Person[], height: number) {
     const x = b[(i & 1) ? 2 : 0]! + ((i & 1) ? 2 : -2), y = b[(i & 2) ? 3 : 1]! + ((i & 2) ? 2 : -2);
     if (allowed(x, y)) nodes.push([x, y]);
   }
-  const dist = (p: Pt, q: Pt): number => Math.hypot(p[0] - q[0], (p[1] - q[1]) / 0.72);
+  const dist = (p: Pt, q: Pt): number => Math.hypot(p[0] - q[0], (p[1] - q[1]));
   const links = nodes.map((p) => nodes.map((q) => (clear(p[0], p[1], q[0], q[1]) ? dist(p, q) : Infinity)));
   function route(x: number, y: number, tx: number, ty: number): Pt[] {
     tx = clamp(tx, left, right); ty = clamp(ty, top, bottom);
@@ -275,7 +293,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
       <button class="round" data-cf="look" aria-label="Choose your look"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4.3"/><path d="M3 21a9 8 0 0 1 18 0Z"/></svg></button></div></div>
     <button class="cf-floor" data-cf="floors" aria-label="Choose floor (L)"><span></span><b></b><svg viewBox="0 0 20 20"><path d="M4 8l6-5 6 5M4 12l6 5 6-5"/></svg></button>
     <div class="cf-foot"><div class="cf-notice" role="status" hidden></div><button class="cf-prompt" hidden><kbd>E</kbd><span></span></button>
-      <div class="cf-line"><span class="cf-desk"><kbd>W A S D</kbd> move &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>E</kbd> use &nbsp; <kbd>I</kbd> inventory &nbsp; <kbd>M</kbd> tables &nbsp; <kbd>L</kbd> elevator</span><span class="cf-mobile">Drag to walk</span></div></div>
+      <div class="cf-line"><span class="cf-desk"><kbd>W A S D</kbd> move &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>E</kbd> use &nbsp; <kbd>I</kbd> inventory &nbsp; <kbd>M</kbd> tables &nbsp; <kbd>L</kbd> elevator &nbsp; <kbd>Z</kbd> zoom</span><span class="cf-mobile">Drag to walk · Tap the lens to zoom</span></div></div>
     <div class="cf-tip"></div>
     <section class="cf-veil" role="dialog" aria-modal="true" aria-labelledby="cf-panel-title" hidden><div class="cf-box"><small class="cf-brand">OpenDistrict / Casino</small><h2 id="cf-panel-title"></h2><button class="cf-x" aria-label="Close">×</button><p></p><div class="cf-opts"></div></div></section>
     <div class="cf-boot" role="status"><div class="ls-casino"><div class="ls-title">CASINO</div><div class="ls-sub">Opening the floor…</div>${stageHTML("casino", "casino")}<div class="ls-line"><i></i></div><div class="ls-tip"></div></div></div>`;
@@ -322,17 +340,17 @@ export function mountFloor(hooks: FloorHooks): Floor {
   let topSpace=70, bottomSpace=74;
   function camera(dt: number, reset = false): void {
     const roomH = Math.max(80,h-topSpace-bottomSpace);
-    const fit = Math.max(.01,Math.min((w-16)/(W+32),roomH/(H+28)));
-    const base = Math.max(fit,Math.min(Math.max(w/1600,h/1040),Math.max(w/682,h/1330),h/474));
-    const want = [base,base*1.37,fit][cam.zoom]!;
-    const follow = reset || reduce ? 1 : 1 - Math.exp(-9*dt);
-    cam.k += (want-cam.k)*follow;
-    if (Math.abs(want-cam.k)<1e-5) cam.k=want;
-    const a=w/(2*want), b=roomH/(2*want);
-    const centerX=a>=W/2?W/2:clamp(hero.x,a,W-a);
-    const centerY=b>=H/2?H/2:clamp(hero.y-Math.min(cam.zoom===0?115:50,b*.29),b,H-b);
-    cam.x+=(centerX-cam.x)*follow;
-    cam.y+=(centerY+(bottomSpace-topSpace)/(2*want)-cam.y)*follow;
+    const rect=bounds(H);
+    const fit=Math.max(.01,Math.min((w-10)/rect.width,roomH/rect.height));
+    const base=Math.max(fit*1.65,Math.min(Math.max(w/1260,h/1020),h/550));
+    const want=[base,base*1.48,fit][cam.zoom]!;
+    const follow=reset||reduce?1:1-Math.exp(-8*dt);
+    cam.k+=(want-cam.k)*follow;
+    const [a,b]=project(hero.x,hero.y,60);
+    const cx=cam.zoom===2?rect.left+rect.width/2:a;
+    const cy=cam.zoom===2?rect.top+rect.height/2:b;
+    cam.x+=(cx-cam.x)*follow;
+    cam.y+=(cy+(bottomSpace-topSpace)/(2*want)-cam.y)*follow;
   }
   function resize(): void {
     if(transition&&(w!==innerWidth||h!==innerHeight))finishBlend();
@@ -345,7 +363,10 @@ export function mountFloor(hooks: FloorHooks): Floor {
     camera(0,true);
     if(ready&&shown)paint();
   }
-  const worldPoint = (x: number, y: number): Pt => [(x - w / 2) / cam.k + cam.x, (y - h / 2) / cam.k + cam.y];
+  const worldPoint = (x:number,y:number,z=0):Pt=>{
+    const a=(x-w/2)/cam.k+cam.x,b=(y-h/2)/cam.k+cam.y+z*Z;
+    return [(a+2*b)*U,(2*b-a)*U];
+  };
   function toast(m: string, sec = 2.3): void { notice.textContent = m; noticeUntil = clock + sec; notice.hidden = false; }
   function sfx(name: string, v = 0.4): void { const a = sounds[name]; if (!soundOn || !a) return; a.volume = v; a.currentTime = 0; void a.play().catch(() => {}); }
   function setSound(on: boolean): void {
@@ -358,13 +379,100 @@ export function mountFloor(hooks: FloorHooks): Floor {
 
   // Cache at most one surface per level in the current three-level building.
   // On a return ride the simulator never needs to re-tint 4.3 million pixels.
-  const surfaces=new Map<string,{rows:number,art:HTMLCanvasElement|HTMLImageElement}>();
-  function surface(l:Level=level,rows=ROWS):HTMLCanvasElement|HTMLImageElement {
+  const surfaces=new Map<string,{key:string,art:HTMLCanvasElement}>();
+  // The floor, its lighting, the building shell and solid cast shadows are
+  // static. Bake them into one high-density surface per occupied level.
+  function surface(l:Level=level,rows=ROWS):HTMLCanvasElement {
     const hit=surfaces.get(l.id);
-    if(hit?.rows===rows)return hit.art;
-    const art=composeFloor(I.floor!,l,rows);
-    if(surfaces.size>=3 && !hit) surfaces.delete(surfaces.keys().next().value!);
-    surfaces.set(l.id,{rows,art});
+    const tables=building.find(b=>b.level===l)!.tables;
+    const key=rows+"|"+tables.map(t=>t.key+"@"+t.x+"x"+t.y+"/"+t.seats.length).join("|");
+    if(hit?.key===key)return hit.art;
+    const src=composeFloor(I.floor!,l,rows),height=1200+(rows-1)*BAND,rect=bounds(height);
+    const scene=buildWorld(tables,rows,l);
+    const scale=Math.min(1.6,4000/rect.width,3400/rect.height);
+    const art=document.createElement("canvas");
+    art.width=Math.ceil(scale*rect.width);art.height=Math.ceil(scale*rect.height);
+    const c=art.getContext("2d")!;
+    c.scale(art.width/rect.width,art.height/rect.height);c.translate(-rect.left,-rect.top);
+    c.imageSmoothingQuality="high";
+    const ratio=src.width/W;
+    c.save();c.transform(U,V,-U,V,0,0);
+    c.beginPath();c.rect(0,BACK,W,height-BACK);c.clip();
+    c.drawImage(src,0,BACK*ratio,src.width,src.height-BACK*ratio,0,BACK,W,height-BACK);
+    for(const [ax,ay,bx,by] of [[0,0,190,0],[0,BACK,0,420],[W,0,W-138,0],[0,height,0,height-100]] as const){
+      const d=c.createLinearGradient(ax,ay,bx,by);
+      d.addColorStop(0,"#040118a3");d.addColorStop(.32,"#09051a4b");d.addColorStop(1,"#12052100");
+      c.fillStyle=d;c.fillRect(0,BACK,W,height-BACK);
+    }
+    for(let j=BACK+100;j<height;j+=336)pool(c,40,j,480,185,"84,141,248",.19,-.28);
+    for(const x of [41,514,1086,1559]){
+      pool(c,x,307,110,243,"255,166,55",.32);
+      pool(c,x,292,25,140,"255,242,169",.38);
+    }
+    for(const p of scene.props){
+      const {x,kind:k,w:width}=p,y=centerY(p);
+      if(k==="pn"||k==="ls"){if(I[k])c.drawImage(I[k]!,x-width/2,y-p.h,width,p.h);continue;}
+      if(k==="window"||k==="counter")continue;
+      if(tableKind(k))pool(c,x-37,y,320,226,"255,191,98",.23);
+      if(k==="lamp")pool(c,x,y,177,162,"255,175,54",.45);
+      if(k==="slots")pool(c,x,y+44,160,118,"255,100,106",.36);
+      const w0=width*(k==="palm"?.25:.58),h0=tableKind(k)?85:k==="sofa"||k==="piano"?62:k==="slots"?39:width*.23;
+      pool(c,x+15,y+11,w0*1.28,h0*1.48,"8,1,19",.86,.1);
+      pool(c,x,y,w0,h0,"8,1,16",.88);
+      if(k==="lamp"||k==="palm")pool(c,x+40,y+10,86,18,"7,1,17",.73,.25);
+    }
+    c.restore();
+    paintWing(c,height,l.accent);
+    // Rear arcade, projected onto a vertical plane with actual returns on the
+    // cornice, column capitals, and the ends of both service counters.
+    const face=(x:number,y:number,z:number,w:number,h:number,ink:string)=>{
+      c.save();c.transform(U,V,0,Z,...project(x,y,z));c.fillStyle=ink;c.fillRect(0,0,w,h);c.restore();
+    };
+    const end=(x:number,y:number,z:number,w:number,h:number,ink:string)=>{
+      c.save();c.transform(-U,V,0,Z,...project(x,y,z));c.fillStyle=ink;c.fillRect(0,0,w,h);c.restore();
+    };
+    const cap=(x:number,y:number,z:number,w:number,d:number,ink:string)=>{
+      c.save();c.transform(U,V,-U,V,...project(x,y,z));c.fillStyle=ink;c.fillRect(0,0,w,d);c.restore();
+    };
+    c.save();backPlane(c);
+    c.drawImage(src,0,0,src.width,BACK*ratio,0,0,W,BACK);
+    c.restore();
+    end(W,BACK-30,300,31,300,"#241327");
+    for(const x of [0,9,24])end(W,BACK-30+x,300,2,300,"#c17931");
+    cap(-8,BACK-36,300,W+17,45,"#754529");
+    cap(-8,BACK-33,300,W+17,35,"#241727");
+    cap(-8,BACK-14,300,W+17,4,"#b6834a");
+    face(-8,BACK+9,300,W+17,8,"#5d321c");
+    face(-8,BACK+9,300,W+17,2,"#ffe498");
+    face(-8,BACK+9,294,W+17,2,"#ffb93d");
+    for(const x of [40,514,1086,1560]){
+      end(x+29,BACK,287,16,287,"#683118");
+      end(x+29,BACK+7,287,2,287,"#d98126");
+      c.save();c.translate(-16*U,16*V);backPlane(c);
+      c.drawImage(src,(x-29)*ratio,0,58*ratio,BACK*ratio,x-29,0,58,BACK);
+      c.restore();
+      cap(x-29,BACK+1,300,58,15,"#764627");
+      cap(x-29,BACK+11,300,58,4,"#ffe694");
+      const [px,py]=project(x,BACK+22,163);
+      pool(c,px,py,86,119,"255,185,51",.3);
+      pool(c,px,py,26,54,"255,232,149",.67);
+    }
+    for(const [x,skin,k] of [[275,"dealer","window"],[1325,"ruby","counter"]] as const){
+      const [u,v]=project(x,276,28);
+      const staff=I[skin];
+      if(staff)c.drawImage(staff,0,7*208,136,208,u-36,v-101,72,109);
+      end(x+205,268,64,32,64,"#4c1d19");
+      face(x-205,300,64,410,64,"#341418");
+      c.save();c.transform(U,V,0,Z,...project(x-205,300,64));
+      if(I[k])c.drawImage(I[k]!,0,0,410,64);
+      c.restore();
+      cap(x-207,270,64,414,33,"#ae6b2c");
+      cap(x-204,271,64,408,29,"#301526");
+      cap(x-207,301,64,414,3,"#ffc56e");
+      for(const dx of [-146,128])cap(x+dx,279,65,33,13,"#b58754");
+    }
+    if(surfaces.size>=3&&!hit)surfaces.delete(surfaces.keys().next().value!);
+    surfaces.set(l.id,{key,art});
     return art;
   }
   function chooseLevel(next: number, preserve = false): void {
@@ -372,7 +480,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
     const src = building[next]!;
     index = next; level = src.level; TABLES = src.tables; ROWS = src.rows;
     SHIFT = (ROWS - 1) * BAND; H = 1200 + SHIFT;
-    stand(); keysOff(); cancel(); hero.moving = false; slotId = null; waypoint = near = hover = null;
+    stand(); keysOff(); cancel(); lastStride.delete(hero); turnState.delete(hero); hero.moving = false; slotId = null; waypoint = near = hover = null;
     world = buildWorld(TABLES, ROWS, level); nav = navigation(world.obstacles, world.people, H);
     patrols = spawnGuests();
     dest = Object.fromEntries(world.areas.map(a => [a.id, a]));
@@ -464,7 +572,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
     if (seat) { x = 1274; y = low(946); }
     else if (tbl) {   // at a table: on their stool, facing the dealer (just behind the stool, so it hides their legs)
       const at = tbl.seats[Math.max(0, Math.min(tbl.seats.length - 1, (Number.isInteger(st) && st > 0 ? st : 1) - 1))]!;
-      x = at[0]; y = at[1] - 5; dir = 4;
+      x = at[0]; y = at[1] - 5; dir = 3;
     }
     else if (!nav.allowed(x, y)) return;
     let r = guests.get(id);
@@ -480,7 +588,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
       if (clock - r.seen > 12) { guests.delete(id); continue; }   // (no word for a while: gone)
       const f = 1 - Math.exp(-21 * dt), dx = (r.tx - r.x) * f, dy = (r.ty - r.y) * f;
       if (r.table || nav.clear(r.x, r.y, r.x + dx, r.y + dy)) { r.x += dx; r.y += dy; } else { r.x = r.tx; r.y = r.ty; }
-      const d = Math.hypot(dx, dy / 0.72); r.moving = !r.rest && d > 0.12; r.phase += d / 72;
+      const d = Math.hypot(dx, dy); r.moving = !r.rest && d > 0.12; r.phase += d / 72;
     }
   }
   const room = hooks.room;
@@ -498,21 +606,52 @@ export function mountFloor(hooks: FloorHooks): Floor {
     if ((key !== lastSent && netT >= 0.15) || netT >= 3) { room.send("pose", m); lastSent = key; netT = 0; }
   }
 
-  const face = (dx: number, dy: number): number => (Math.round(Math.atan2(dx, dy / 0.72) * 4 / Math.PI) + 8) % 8;
+  function face(dx:number,dy:number,previous:number):number {
+    const angle=Math.atan2(dx-dy,(dx+dy)*.5)*4/Math.PI;
+    const delta=(angle-previous+12)%8-4;
+    return Math.abs(delta)<.5+4/45?previous:(Math.round(angle)+8)%8;
+  }
+  // Avoid an idle flash when keyboard, joystick, or remote samples briefly
+  // produce zero displacement. This grace period never advances the feet.
+  const lastStride=new WeakMap<Walker,number>();
+  const turnState=new WeakMap<Walker,{row:number;pending:number;since:number}>();
+  function drawRow(n:Walker,walking:boolean):number {
+    const s=turnState.get(n);
+    if(!walking||!s){
+      if(walking)turnState.set(n,{row:n.dir,pending:n.dir,since:clock});
+      else turnState.delete(n);
+      return n.dir;
+    }
+    // A released chord must not commit an unfinished turn during idle grace.
+    if(!n.moving){s.pending=s.row;s.since=clock;return s.row;}
+    if(s.pending!==n.dir){s.pending=n.dir;s.since=clock;}
+    // Key chords rarely change atomically. Ignore fleeting intermediate
+    // diagonals in the display only, without delaying motion or networking.
+    if(clock-s.since>=.036)s.row=n.dir;
+    return s.row;
+  }
+  function isWalking(n:Walker):boolean {
+    if(n.moving){lastStride.set(n,clock);return true;}
+    return clock-(lastStride.get(n)??-1)<.078;
+  }
   function move(p: Walker, dt: number, steps: Pt[], speed: number, mx = 0, my = 0): void {
     const ox = p.x, oy = p.y;
-    if (mx || my) { const mag = Math.max(1, Math.hypot(mx, my)); nav.advance(p, mx / mag * speed * dt, my / mag * speed * dt * 0.72); }
+    if (mx || my) {
+      const a=mx+2*my,b=2*my-mx;
+      const step=speed*dt*Math.min(1,Math.hypot(mx,my))/Math.hypot(a,b);
+      nav.advance(p,a*step,b*step);
+    }
     else if (steps.length) {
       let left = speed * dt;
       while (steps.length && left > 1e-6) {
-        const [tx, ty] = steps[0]!, dx = tx - p.x, dy = ty - p.y, dist = Math.hypot(dx, dy / 0.72);
+        const [tx, ty] = steps[0]!, dx = tx - p.x, dy = ty - p.y, dist = Math.hypot(dx, dy);
         if (dist <= left + 1e-5) { p.x = tx; p.y = ty; left -= dist; steps.shift(); } else { p.x += dx / dist * left; p.y += dy / dist * left; left = 0; }
       }
     }
-    const dx = p.x - ox, dy = p.y - oy, d = Math.hypot(dx, dy / 0.72);
+    const dx = p.x - ox, dy = p.y - oy, d = Math.hypot(dx, dy);
     p.moving = d > 1e-4;
     if (p.moving) {
-      p.dir = face(dx, dy); p.phase += d / 72;
+      p.dir = face(dx,dy,p.dir); p.phase += d / 72;
       if (p === hero) { moved = true; if (Math.floor(p.phase * 2) !== lastTick) { lastTick = Math.floor(p.phase * 2); sfx("step" + (lastTick % 2 + 1), 0.18); } }
     }
   }
@@ -562,7 +701,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
     camera(dt); status(); announce(dt);
   }
   function go(area: Area | null, x = area?.tx ?? hero.x, y = area?.ty ?? hero.y): void {
-    stand(); keysOff(); path = nav.route(hero.x, hero.y, x, y); target = path.length ? area : null;
+    stand(); keysOff(); waypoint=null; path = nav.route(hero.x, hero.y, x, y); target = path.length ? area : null;
     if (area && !path.length && Math.hypot(hero.x - area.tx, hero.y - area.ty) < 3) interact(area);
     noticeUntil = 0; hover = null; tip.style.display = "none";
   }
@@ -640,10 +779,47 @@ export function mountFloor(hooks: FloorHooks): Floor {
     else if (id === "lounge") {
       if (Math.abs(hero.x - area.tx) > 22 || Math.abs(hero.y - area.ty) > 32) { toast("Walk up to the sofa first."); return; }
       chair = { x: hero.x, y: hero.y, dir: hero.dir }; hero.x = 1274; hero.y = low(946); hero.dir = 0; sfx("felt");
-    } else if (id.startsWith("slots")) { if (slotId === id && clock - slotTime < 2.2) return; slotId = id; slotTime = clock; hero.dir = 4; sfx("cashier"); }
+    } else if (id.startsWith("slots")) { if (slotId === id && clock - slotTime < 2.2) return; slotId = id; slotTime = clock; hero.dir = 3; sfx("cashier"); }
     status();
   }
-  const pick = (x: number, y: number): Area | undefined => world.areas.find((a) => a.hit.some(([X, Y, Wd, Ht]) => x >= X! && x <= X! + Wd! && y >= Y! && y <= Y! + Ht!));
+  function pick(sx:number,sy:number):Area|undefined {
+    // Pick the raised planes first. A point on a tabletop is never treated as
+    // a click on the exposed carpet behind it.
+    for(const t of TABLES){
+      for(const z of [72,49,22,0]){
+        const [x,y]=worldPoint(sx,sy,z);
+        if(Math.abs(x-t.x)<(t.kind==="roulette"?166:152)&&Math.abs(y-t.y+59)<(z<40?49:74))return dest[t.key];
+      }
+      for(const [x,y] of t.seats){
+        const [u,v]=worldPoint(sx,sy,35);
+        if(Math.hypot(u-x,v-y)<28)return dest[t.key];
+      }
+    }
+    const [x,y]=worldPoint(sx,sy);
+    const wallX=x-y+BACK,wallZ=(BACK-y)*U/Z;
+    if(wallZ>=-20 && wallZ<301){
+      if(wallX>580 && wallX<1020)return dest.lift;
+      if(wallX>58 && wallX<492)return dest.cashier;
+      if(wallX>1108 && wallX<1542)return dest.bar;
+    }
+    for(const p of world.props){
+      const k=p.kind;
+      if(k!=="slots"&&k!=="piano"&&k!=="sofa"&&k!=="drinks")continue;
+      const slot=k==="slots";
+      if(k==="sofa" && p.w<200 || k==="drinks" && p.w<80)continue;
+      for(let z=0;z<=(slot?154:k==="piano"?116:78);z+=18){
+        const [a,b]=worldPoint(sx,sy,z);
+        if(Math.abs(a-p.x)<p.w/2+3 && Math.abs(b-centerY(p))<(slot?30:60))
+          return slot?dest["slots"+(2*Math.round((p.y-481)/BAND)+(p.x>800?1:0))]:dest[k==="piano"?k:"lounge"];
+      }
+    }
+    if(y>=BACK && y<317){
+      if(Math.abs(x-800)<155)return dest.lift;
+      if(Math.abs(x-275)<208)return dest.cashier;
+      if(Math.abs(x-1325)<208)return dest.bar;
+    }
+    return y>H-92&&y<=H&&Math.abs(x-800)<133?dest.entrance:undefined;
+  }
   function look(): void {
     panel("Your look", "How the others see you on the floor.", ([["Teal jacket", "player"], ["Red blazer", "lady"]] as Array<[string, string]>).map(([name, id]) => [name, hero.skin === id ? "Wearing" : "Choose", () => {
       hero.skin = id; lastSent = ""; try { localStorage.setItem("od.casino.look", id); } catch { /* fine */ }
@@ -692,7 +868,7 @@ export function mountFloor(hooks: FloorHooks): Floor {
       return;
     }
     if (e.pointerType !== "mouse") return;
-    const pt = worldPoint(e.clientX, e.clientY); hover = signAt(e.clientX,e.clientY) ?? pick(pt[0],pt[1]) ?? null;
+    hover = signAt(e.clientX,e.clientY) ?? pick(e.clientX,e.clientY) ?? null;
     canvas.style.cursor = hover ? "pointer" : "default"; tip.style.display = hover && !signAt(e.clientX,e.clientY) ? "block" : "none";
     if (hover) { tip.textContent = hover.title; tip.style.left = `${Math.max(8, Math.min(w - tip.offsetWidth - 8, e.clientX + 14))}px`; tip.style.top = `${Math.max(8, e.clientY - 42)}px`; }
   };
@@ -703,13 +879,18 @@ export function mountFloor(hooks: FloorHooks): Floor {
       const point = press.pt;
       press = stick = null;
       if(tap && !panelOpen && !riding && !hooks.busy()){
-        const area=signAt(e.clientX,e.clientY)??pick(...point);
+        const area=signAt(e.clientX,e.clientY)??pick(e.clientX,e.clientY);
         if(area?.id==="lift") lifts();
         else if(area && near===area) interact(area);
-        else if(!area && (point[0]<0||point[0]>W||point[1]<0||point[1]>H)) return;
+        else if(!area && (point[0]<0||point[0]>W||point[1]<BACK||point[1]>H)) return;
+        else if(area) go(area);
+        else go(null,...point);
       }
     }
   };
+  // pointerup may open an overlay under the finger. Consume the duplicate
+  // synthesized touch click so it cannot also activate a destination.
+  canvas.addEventListener("touchend",e=>{if(e.cancelable)e.preventDefault();},{passive:false});
   canvas.onpointercancel = keysOff;
   let resizeFrame=0;
   addEventListener("resize",()=>{
@@ -735,19 +916,21 @@ export function mountFloor(hooks: FloorHooks): Floor {
   const rig = (n: { skin: string; dir: number }, x: number, y: number, s: number, f: number): void => { const im = I[n.skin]; if (im) g.drawImage(im, f * 136, n.dir * 208, 136, 208, x - 34 * s, y - 96 * s, 68 * s, 104 * s); };
   function actor(n: any): void {
     const { x, y, pose } = n, me = n === hero, relax = (me && chair) || n.rest;
-    const phase = n.moving ? 4 + (Math.floor(n.phase * 8) % 8) : Math.floor(clock * 2 + x % 3) % 4;
-    const s = me ? 1.15 : pose === "staff" ? 0.95 : 1.025;
+    const walking=!relax&&!n.sit&&isWalking(n);
+    const dir=drawRow(n,walking);
+    const phase = walking ? 4 + (Math.floor(n.phase * 8) % 8) : Math.floor(clock * 2 + x % 3) % 4;
+    const s = me ? 1.15 : pose === "dealer" ? 1.16 : 1.025;
     if (n.remote && !relax) oval(x, y, 23, 10, "#66f6e71c", "#85e4d6", 1.5);
     // (no glow, ring or marker follows you: owner, "remove the yellow glowing thing following my character")
     g.save();
     if (!me && pose !== "staff" && Math.abs(hero.x - x) < 44 && y > hero.y && y - hero.y < 72) g.globalAlpha = 0.52;
     const own = me || n.remote;   // (you and the other players: the game's own characters, as on the map and in raids)
-    if (own && !relax && hooks.paint(g, me ? null : n.id, x, y, n.dir, !!n.moving, n.phase, n.sit ? 104 : 120)) { /* drawn */ }
+    if (own && !relax && hooks.paint(g, me ? null : n.id, x, y, dir, walking, n.phase, n.sit ? 104 : 120)) { /* drawn */ }
     else if (own && relax && hooks.paint(g, me ? null : n.id, x, y - 40, 0, false, 0, 112)) { /* on the sofa */ }
     else if (pose === "seat" || relax) {
       const scale = relax ? 1.15 : 0.95, seatY = relax ? y - 65 : y - 44, sprite = I["seat-" + n.skin];
       if (sprite) g.drawImage(sprite, x - 42 * scale, seatY - 72 * scale, 84 * scale, 108 * scale); else rig(n, x, y - 8, 0.95, phase);
-    } else if (!n.remote && !me) rig(n, x, y, s, phase);   // (another player whose picture is still loading: nothing, not the pack's stand-in)
+    } else if (!n.remote && !me) rig({skin:n.skin,dir}, x, pose==="dealer"?y-18:y, s, phase);   // (another player whose picture is still loading, or you: nothing, never the pack's stand-in)
     g.restore();
     if (n.remote && n.name) {
       const top = y - (relax ? 160 : 118);
@@ -765,41 +948,6 @@ export function mountFloor(hooks: FloorHooks): Floor {
       }
     }
   }
-  function reel(x: number, y: number, wd: number, ht: number): void {
-    const id = "slots" + (2 * Math.round((y - 481) / BAND) + (x > 800 ? 1 : 0)), t = id === slotId ? clock - slotTime : 100;
-    for (let i = 0; i < 3; i++) {
-      const cx = x + (i - 1) * wd * 0.305, cy = y - ht * 0.51, fade = (1 + Math.sin(clock * 3.5 + x + y + i * 2)) * 0.5;
-      halo(cx, y - ht * 0.84, 22 + fade * 7, "#ffab344e", 0.85); oval(cx, y - ht * 0.7, 1.9, 1.8, fade > 0.5 ? "#fff9a5" : "#e3348d");
-      if (t < 2.45 && I.slots) {
-        const stop = 1.32 + i * 0.36, r = 12, ry = 26;
-        g.save(); g.beginPath(); g.rect(cx - 17, cy - 11, 34, 22); g.clip();
-        for (let j = 0; j < 3; j++) {
-          const m = clamp(t / stop, 0, 1), o = (Math.round(9 + 2 * i + j) * (1 - (1 - m) ** 1.47)) % 1;
-          for (let a = -1; a < 2; a++) g.drawImage(I.slots, ((j + 1) % 3) * 139 + 92, 153, 30, 56, cx - 17 + j * 11.5, cy - ry / 2 + ry * (o + a), r, ry);
-        }
-        g.restore();
-      }
-    }
-  }
-  function furniture(p: Prop): void {
-    const { x, y, w: wd, h: ht, kind: k } = p, im = I[k];
-    g.save();
-    if (y > hero.y && Math.abs(x - hero.x) < wd * 0.52 + 10 && y - ht < hero.y - 22 && k !== "window" && k !== "counter" && !chair) g.globalAlpha = 0.53;
-    if (k === "lamp") halo(x, y - ht + 25, 120, "#ffc44944");
-    if (k === "brass" && y < low(1159)) for (const [col, size, off] of [["#3c1020", 9, 2], ["#a11429", 6, 0], ["#eb6457", 1.5, -2]] as Array<[string, number, number]>) {
-      g.strokeStyle = col; g.lineWidth = size; g.beginPath(); g.moveTo(x, y - 43 + off); g.bezierCurveTo(x - 17, y + 12 + off, x - 17, y + 43 + off, x, y + 80 + off); g.stroke();
-    }
-    if (im) g.drawImage(im, x - wd / 2, y - ht, wd, ht);
-    if (k === "blackjack" && I.bets) g.drawImage(I.bets, x - 117, y - ht + 7, 234, 73);
-    if (k === "roulette") { const a = clock * 1.97, cx = x - wd * 0.276, cy = y - ht + 31.4, px = cx + 46 * Math.sin(a), py = cy - 23 * Math.cos(a); oval(px, py + 1, 3.2, 2.3, "#1c0c19"); oval(px, py, 2.4, 2.15, "#fff5dc"); }
-    if (k === "slots") reel(x, y, wd, ht);
-    if (k === "piano" && soundOn) for (let j = 0; j < 3; j++) {
-      const t = (clock * 0.57 + j * 0.35) % 1, X = x + 45 + 15 * Math.sin(5 * t + j), Y = y - 130 - 77 * t;
-      g.globalAlpha = Math.sin(Math.PI * t); oval(X, Y, 5, 3, "#ffdc72"); g.fillStyle = "#ffdc72"; g.fillRect(X + 3, Y - 16, 2, 16); g.fillRect(X + 3, Y - 16, 8, 3);
-    }
-    g.restore();
-  }
-  const flat = new Set(["bj", "rt", "pn", "ls"]);
   let backdrop:HTMLCanvasElement|null=null;
   // Cache the dark patterned surround. Only the floor and the live signs animate.
   function surround():void{
@@ -810,10 +958,10 @@ export function mountFloor(hooks: FloorHooks): Floor {
       b.scale(dpr,dpr);
       const size=Math.max(w,h)*.67;
       const vignette=b.createRadialGradient(w/2,h*.46,0,w/2,h*.46,size);
-      vignette.addColorStop(0,"#283032");vignette.addColorStop(.5,"#102024");vignette.addColorStop(1,"#070c12");
+      vignette.addColorStop(0,"#292037");vignette.addColorStop(.5,"#141325");vignette.addColorStop(1,"#070916");
       b.fillStyle=vignette;b.fillRect(0,0,w+1,h+1);
       const d=66;
-      b.strokeStyle="#e9c08410";b.lineWidth=.8;
+      b.strokeStyle="#b2a1bd0b";b.lineWidth=.8;
       b.beginPath();
       for(let j=-1;j<=h/d+1;j++)for(let i=-1;i<=w/(d*2)+1;i++){
         const x=i*2*d+(j%2)*d, y=j*d;
@@ -825,159 +973,127 @@ export function mountFloor(hooks: FloorHooks): Floor {
       for(const k of [-1,1]){
         const x=w/2+k*w*.365;
         const gold=b.createRadialGradient(x,0,0,x,0,h*.89);
-        gold.addColorStop(0,"#e9ac5650");gold.addColorStop(.31,"#ecc06f14");gold.addColorStop(1,"#ecc06f00");
+        gold.addColorStop(0,"#d78a5929");gold.addColorStop(.31,"#ecc06f0c");gold.addColorStop(1,"#ecc06f00");
         b.fillStyle=gold;b.fillRect(0,0,w+1,h+1);
       }
     }
     g.drawImage(backdrop,0,0,w,h);
   }
-  function rim(left:number,top:number,width:number,height:number):void{
-    g.save();
-    const gold=g.createLinearGradient(0,top,0,top+height);
-    for(const [t,c] of [[0,"#ffde95"],[.08,"#885937"],[.5,"#eac37c"],[.86,"#724a2d"],[1,"#ffda91"]] as const)gold.addColorStop(t,c);
-    g.lineWidth=1.3;g.strokeStyle=gold;
-    g.strokeRect(left-3,top-3,width+6,height+6);
-    g.lineWidth=.7;g.strokeStyle="#b68b5577";g.strokeRect(left-6,top-6,width+12,height+12);
-    for(const x of [left-3,left+width+3])for(const y of [top-3,top+height+3]){
-      diamond(x,y,6,"#daba7f");diamond(x,y,3,"#5e351a");
-    }
-    g.restore();
-  }
-
-  // The overview uses the unused margins for the same table names and limits.
-  // In follow mode the existing labels stay above their tables.
   const signs:Array<{x:number;y:number;hw:number;hh:number;key:string}>=[];
   function signAt(px:number,py:number):Area|undefined {
     const card=signs.find(s=>Math.abs(px-s.x)<=s.hw && Math.abs(py-s.y)<=s.hh);
     return card?dest[card.key]:undefined;
   }
-  function signsLayout(){
-    const width=W*cam.k,height=H*cam.k;
-    const left=w/2-cam.x*cam.k,top=h/2-cam.y*cam.k;
-    const roomX=Math.min(left,w-left-width),roomY=Math.min(top-topSpace,h-bottomSpace-top-height);
-    const wide=roomX>=195 && BAND*cam.k>=76;
-    const tall=!wide&&roomY>86&&ROWS<=2&&w>=305;
-    return {width,height,left,top,wide,tall};
-  }
-  function drawSigns(layout:ReturnType<typeof signsLayout>):void{
+  function drawSigns():void {
     signs.length=0;
-    const {wide,tall,left,top,width,height}=layout;
-    if(!wide&&!tall)return;
-    for(const table of TABLES){
-      const side=table.x<800?-1:1, first=table.y<604+BAND;
-      const edge=side<0?left:left+width,margin=side<0?edge:w-edge;
-      const x=wide?edge+side*margin*.50:w*(side<0?.25:.75);
-      const y=wide?top+(table.y-64)*cam.k:first?(topSpace+top)/2:(h-bottomSpace+top+height)/2;
-      const hw=wide?Math.min(156,margin*.398):Math.min(w*.25-7,133);
-      const hh=wide?Math.min(62,BAND*cam.k*.415):33;
-      const active=hover?.id===table.key||waypoint?.id===table.key||near?.id===table.key;
-      const taken=hooks.occupancy(table), max=taken?.max??table.seats.length, seated=taken?.names.length??0;
-      const accent=active?"#fff0bc":level.accent, isFull=seated>=max;
-      const small=tall||hh<53;
-      const scale=small?1:Math.min(1.12,hw/116);
-      g.save();g.translate(x,y);
-      if(wide){
-        const stop=edge-x+side*12;
-        const a=-side*hw;
-        g.beginPath();g.moveTo(a,0);g.lineTo(stop,0);
-        g.lineWidth=1;g.strokeStyle=accent+"82";g.stroke();
-        diamond(stop,0,5,accent);
+    for(const t of TABLES){
+      const focus=hover?.id===t.key||near?.id===t.key||waypoint?.id===t.key;
+      if(!focus&&(cam.zoom===2&&cam.k<.29||cam.zoom!==2))continue;
+      const [u,v]=project(t.x,t.y-145,141);
+      const x=w/2+(u-cam.x)*cam.k,y=h/2+(v-cam.y)*cam.k-15;
+      const occupied=hooks.occupancy(t), n=occupied?.names.length??0, max=occupied?.max??t.seats.length;
+      const sz=focus?13:clamp(cam.k*23,10,12),hh=focus?21:11;
+      g.font="600 "+sz+"px system-ui,sans-serif";
+      const hw=Math.min(Math.max(g.measureText(t.name).width/2+12,focus?88:0),110);
+      if(x<hw||x>w-hw||y<hh||y>h-hh)continue;
+      g.save();g.textAlign="center";g.textBaseline="middle";
+      g.fillStyle="#100e1bf2";g.strokeStyle=n>=max?"#ef7860":n?"#74e9db":level.accent;g.lineWidth=1.15;
+      g.beginPath();g.roundRect(x-hw,y-hh,2*hw,hh*2,8);g.fill();g.stroke();
+      g.fillStyle="#fff0ce";g.fillText(t.name,x,y-(focus?8:0),hw*2-12);
+      if(focus){
+        g.font="11px system-ui,sans-serif";g.fillStyle=level.accent;
+        g.fillText(t.stakes+" · "+(occupied?n+"/"+max+" seated":"checking"),x,y+9,hw*2-10);
       }
-      const inset=small?8:13;
-      g.beginPath();
-      g.moveTo(-hw+inset,-hh); g.lineTo(hw-inset,-hh); g.lineTo(hw,-hh+inset);
-      g.lineTo(hw,hh-inset);g.lineTo(hw-inset,hh);g.lineTo(-hw+inset,hh);g.lineTo(-hw,hh-inset);g.lineTo(-hw,-hh+inset);g.closePath();
-      g.fillStyle=active?"#223138f5":"#081217d8";g.fill();
-      g.lineWidth=active?1.6:1;g.strokeStyle=accent+(active?"ff":"82");g.stroke();
-      g.textAlign="center";g.textBaseline="middle";
-      const text=(s:string,y:number,font:string,color:string)=>{
-        g.fillStyle=color;g.font=font;g.fillText(s,0,y,2*hw-14);
-      };
-      const game=table.kind==="roulette"?"ROULETTE":"BLACKJACK";
-      const title=table.name;
-      const available=taken ? isFull?"Full":(max-seated)+" open" : "Checking";
-      const price=table.stakes.replace(" to "," – ").replace(" a spot"," / spot").replace(" a spin"," / spin");
-      if(small){
-        text(game+"   ·   "+available,-18,"600 10px system-ui",isFull?"#ff8a7e":accent);
-        text(title,0,"bold 15px Georgia,serif","#fff3d9");
-        text(price,18,"12px system-ui","#e2ded0");
-      }else{
-        text(game,-hh*.64,"600 "+(11*scale)+"px system-ui",accent);
-        text(title,-hh*.19,"bold "+(21*scale)+"px Georgia,serif","#fff2d6");
-        text(price,hh*.235,"500 "+(13*scale)+"px system-ui","#dfdfda");
-        text(available,hh*.664,"600 "+(11*scale)+"px system-ui",isFull?"#ff9182":"#98d9bf");
-        for(const side of [-1,1])diamond(side*hw*.83,0,4.5,accent);
-      }
-      g.restore();signs.push({x,y,hw,hh,key:table.key});
+      signs.push({x,y,hw,hh,key:t.key});g.restore();
     }
   }
+  const fade=new WeakMap<Prop,number>();
+  let lastPaint=0;
   function paint(): void {
+    const ease=reduce?1:1-Math.exp(-15*Math.max(0,clock-lastPaint));
+    lastPaint=clock;
     g.setTransform(dpr,0,0,dpr,0,0);
     surround();
-    const layout=signsLayout();
-    rim(layout.left,layout.top,layout.width,layout.height);
     g.imageSmoothingQuality="high";
-    g.save(); g.translate(w / 2, h / 2); g.scale(cam.k, cam.k); g.translate(-cam.x, -cam.y);
-    g.beginPath();g.rect(0,0,W,H);g.clip();
-    if(floorArt)g.drawImage(floorArt,0,0,W,H);
+    g.save();g.translate(w/2,h/2);g.scale(cam.k,cam.k);g.translate(-cam.x,-cam.y);
+    const r=bounds(H);
+    if(floorArt)g.drawImage(floorArt,r.left,r.top,r.width,r.height);
     const tDoor=clamp(1-(clock-arriveAt-.31)/.69,0,1);
-    elevator(g,level,index,reduce?0:tDoor*tDoor*(3-2*tDoor));
-    // The room's illumination stays fixed to the floor, even while panning between table rows.
-    const walls = g.createLinearGradient(0, 0, 1600, 0);
-    walls.addColorStop(0, "#090a204a"); walls.addColorStop(0.18, "#090a2000");
-    walls.addColorStop(0.5, "#e8ab570c"); walls.addColorStop(0.82, "#090a2000"); walls.addColorStop(1, "#090a204a");
-    g.fillStyle = walls; g.fillRect(0, 0, 1600, 1200 + SHIFT);
-    for (const x of [39, 514, 1086, 1560]) {
-      halo(x, 117, 98, "#ffe49823", 1.23);
-      pool(g, x, 276, 116, 55, "255,188,96", 0.23);
+    g.save();backPlane(g);g.beginPath();g.rect(590,160,420,108);g.clip();
+    elevator(g,level,index,reduce?0:tDoor*tDoor*(3-2*tDoor));g.restore();
+    if(waypoint&&(cachedGoal!==waypoint||Math.hypot(cacheX-hero.x,cacheY-hero.y)>10)){
+      cachedGoal=waypoint;cacheX=hero.x;cacheY=hero.y;
+      cachedRoute=nav.route(hero.x,hero.y,waypoint.tx,waypoint.ty);
     }
-    for (const t of TABLES) {
-      pool(g, t.x - 14, t.y - 32, 252, 152, "255,183,73", 0.18);
-      pool(g, t.x + 26, t.y - 16, 219, 85, "12,5,22", 0.78);
+    const guide=waypoint?cachedRoute:path;
+    if(guide.length){
+      g.save();g.beginPath();g.moveTo(...project(hero.x,hero.y));
+      for(const [x,y] of guide)g.lineTo(...project(x,y));
+      g.lineWidth=3.2/cam.k;g.setLineDash([1,11/cam.k]);g.lineCap="round";
+      g.lineDashOffset=reduce?0:-clock*18;g.strokeStyle="#ffdf83f0";g.stroke();g.restore();
+      const [x,y]=project(...guide[guide.length-1]!), d=3*Math.sin(6*clock);
+      oval(x,y,18+d,9+d/2,"#f6da8533","#ffe59e",1.9);diamond(x,y-3,6,"#ffeca8");
     }
-    const actors: any[] = [...world.people, ...patrols, ...guests.values(), hero];
-    for (const p of world.props) {
-      const { kind: k, x, y, w: wd, h: ht } = p;
-      if (flat.has(k)) { if (I[k]) g.drawImage(I[k]!, x - wd / 2, y - ht, wd, ht); continue; }
-      if (k === "counter" || k === "window") continue;
-      const a = ({ roulette: 37, blackjack: 38, slots: 11, palm: 7, lamp: 7, brass: 7, piano: 24, sofa: 22 } as Record<string, number>)[k] ?? 6;
-      shadow(x + 2, y - a, wd * (k === "palm" ? 0.25 : 0.56), a * 1.53 + 6);
-      if (k === "lamp") halo(x, y - 6, 91, "#ffba4358", 0.55);
-      if (k === "slots") {
-        const pulse = 0.86 + Math.sin(clock * 3.5 + x + y) * 0.14;
-        pool(g, x - 46, y + 16, 72, 39, "237,62,132", 0.28 * pulse);
-        pool(g, x + 38, y + 16, 80, 41, "255,167,68", 0.28 * pulse);
+    const actors:any[]=[...world.people.filter(n=>n.pose!=="staff"),...patrols,...guests.values(),hero];
+    const [hx,hy]=project(hero.x,hero.y);
+    const layers:{depth:number;draw:()=>void}[]=[];
+    // The far end of a long table may be farther from the camera than the
+    // person behind it. Resolve by footprint before sorting by ground depth.
+    function depth(x:number,y:number){
+      let d=x+y;
+      for(const t of TABLES){
+        const cy=t.y-59;
+        if(Math.abs(x-t.x)<(t.kind==="roulette"?171:157)&&Math.abs(y-cy)<225){
+          if(y>cy+40)d=Math.max(d,t.x+cy+1);
+          if(y<cy-40)d=Math.min(d,t.x+cy-1);
+        }
       }
+      return d;
     }
-
-    if (waypoint && (cachedGoal !== waypoint || Math.hypot(cacheX - hero.x, cacheY - hero.y) > 10)) {
-      cachedGoal = waypoint; cacheX = hero.x; cacheY = hero.y;
-      cachedRoute = nav.route(hero.x, hero.y, waypoint.tx, waypoint.ty);
+    for(const n of actors){
+      const [x,y]=project(n.x,n.y);
+      if(n.pose!=="dealer"&&n.pose!=="seat"&&!(n===hero&&chair)&&!n.sit){
+        pool(g,x+20,y+6,44,10,"9,4,24",.66,.26);
+        shadow(x,y+1,26,9);
+      }
+      layers.push({depth:depth(n.x,n.y),draw:()=>{
+        g.save();g.translate(x-n.x,y-n.y);actor(n);g.restore();
+      }});
     }
-    const guide = waypoint ? cachedRoute : path;
-    if (guide.length) {
-      g.save(); g.beginPath(); g.moveTo(hero.x, hero.y); for (const [x, y] of guide) g.lineTo(x, y);
-      g.lineWidth = 3.2 / cam.k; g.setLineDash([1, 11 / cam.k]); g.lineCap = "round"; g.lineDashOffset = reduce ? 0 : -clock * 18; g.strokeStyle = "#ffdf83f0"; g.stroke(); g.restore();
-      const [x, y] = guide[guide.length - 1]!, d = 3 * Math.sin(6 * clock); oval(x, y, 18 + d, 9 + d / 2, "#f6da8533", "#ffe59e", 1.9); diamond(x, y - 3, 6, "#ffeca8");
+    for(const p of world.props){
+      const k=p.kind;
+      if(k==="window"||k==="counter"||k==="pn"||k==="ls")continue;
+      const y0=centerY(p),[x,y]=project(p.x,y0);
+      const d=depth(p.x,y0);
+      layers.push({depth:d,draw:()=>{
+        g.save();g.translate(x,y);
+        const blocks=!chair&&d>depth(hero.x,hero.y)&&Math.abs(x-hx)<p.w*.38+8&&
+          y-hy<(tableKind(k)?52:p.h-58)&&y>hy-13&&k!=="stool";
+        const old=fade.get(p)??1,a=old+((blocks ? .65 : 1)-old)*ease;
+        fade.set(p,a);g.globalAlpha=a>.995?1:a;
+        if(tableKind(k)||k==="stool"||k==="drinks"){
+          paintTable(g,k,I,reduce?0:clock);
+        }else if(k==="lamp"||k==="palm"){
+          if(k==="lamp")halo(0,-p.h+24,108,"#ffbd464d");
+          if(I[k])g.drawImage(I[k]!,-p.w/2,-p.h,p.w,p.h);
+        }else{
+          if(k==="sofa")g.scale(p.w/224,p.w/224);
+          if(k==="brass"&&p.y<low(1159))paintCasinoProp(g,"rope",I,clock,100);
+          const slot="slots"+(2*Math.round((p.y-481)/BAND)+(p.x>800?1:0));
+          paintCasinoProp(g,k,I,reduce?0:clock,slot===slotId?clock-slotTime:100);
+          if(k==="piano"&&soundOn&&!reduce){
+            for(let j=0;j<3;j++){
+              const a=(clock*.57+j*.35)%1;
+              g.globalAlpha=Math.sin(Math.PI*a);g.fillStyle="#ffdc72";g.font="23px Georgia";
+              g.fillText("♫",38+15*Math.sin(5*a+j),-120-77*a);
+            }
+          }
+        }
+        g.restore();
+      }});
     }
-    for (const n of actors) if (n.pose !== "staff" && n.pose !== "seat" && !(n === hero && chair)) {
-      pool(g, n.x + 18, n.y + 6, 42, 11, "12,5,26", 0.53, 0.26);
-      shadow(n.x, n.y + 1, 26, 9);
-    }
-    const layers: any[] = (world.props.filter((p) => !flat.has(p.kind)) as any[]).concat(actors)
-      .sort((a, b) => (a.z ?? (a.pose === "seat" ? a.y + 8 : a.y)) - (b.z ?? (b.pose === "seat" ? b.y + 8 : b.y)));
-    for (const l of layers) if (l.kind) furniture(l); else actor(l);
-    if(!layout.wide&&!layout.tall) for (const t of TABLES) {
-      const o = hooks.occupancy(t), n = o?.names.length ?? 0, max = o?.max ?? t.seats.length, top = t.y - 236;
-      g.font = "700 15px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-      const a = t.name, b2 = `${t.stakes} · ${n ? `${n}/${max} seated` : o ? "empty" : "checking"}`, tw = Math.max(g.measureText(a).width, g.measureText(b2).width * 0.86) + 24;
-      g.fillStyle = "rgba(10,12,16,.82)"; g.strokeStyle = n >= max ? "#e0584c" : n ? "#4fd1c5" : "#d4a843"; g.lineWidth = 2;
-      g.beginPath(); g.roundRect(t.x - tw / 2, top - 22, tw, 44, 12); g.fill(); g.stroke();
-      g.fillStyle = "#ffe0a3"; g.fillText(a, t.x, top - 8);
-      g.font = "600 13px system-ui, sans-serif"; g.fillStyle = n >= max ? "#ff9f93" : n ? "#9fe9dc" : "#d8cfbf"; g.fillText(b2, t.x, top + 10);
-    }
-    g.restore();
-    drawSigns(layout);
+    layers.sort((a,b)=>a.depth-b.depth);for(const l of layers)l.draw();
+    g.restore();drawSigns();
     if(transition) {
       const {old,elapsed,duration}=transition;
       const a=clamp(elapsed/duration,0,1);
@@ -993,10 +1109,13 @@ export function mountFloor(hooks: FloorHooks): Floor {
     requestAnimationFrame(tick);
   }
   // ---- loading ----
-  const images = ["floor", "bets", "bj", "blackjack", "brass", "counter", "drinks", "lamp", "ls", "palm", "piano", "pn", "roulette", "rt", "slots", "sofa", "stool", "window"]
+  const images = ["floor", "bets", "counter", "drinks", "lamp", "ls", "palm", "piano", "pn", "slots", "sofa", "window"]
     .map((k) => [k, `hall/${k}.webp`]).concat([...SKINS.map((k) => [k, `people/${k}.webp`]), ...SEATED.map((k) => [`seat-${k}`, `people/seat-${k}.webp`])]);
+  images.push(["bjTop","../table.webp"],["rlTop","../roulette/table-base.webp"],["bowl","../roulette/wheel/bowl.webp"],["rotor","../roulette/wheel/rotor.webp"],["spindle","../roulette/wheel/spindle.webp"]);
   for (const k of ["cashier", "chip", "felt", "glass", "lounge", "payout", "step1", "step2"]) { const a = new Audio(art(`audio/${k}.mp3`)); a.preload = k === "lounge" ? "none" : "auto"; sounds[k] = a; }
-  void Promise.all(images.map(([k, url]) => new Promise<void>((ok) => { const im = new Image(); im.onload = im.onerror = () => { I[k!] = im; ok(); }; im.src = art(url!); }))).then(async () => {
+  const loaded=Promise.all(images.map(([k, url]) => new Promise<void>((ok) => { const im = new Image(); im.onload = im.onerror = () => { if(im.naturalWidth) I[k!] = im; ok(); }; im.src = art(url!); })));
+  const dressed=hooks.playerReady?Promise.race([hooks.playerReady.catch(()=>{}),new Promise<void>(ok=>setTimeout(ok,3600))]):null;
+  void Promise.all([loaded,dressed]).then(async () => {
     if(I.floor?.naturalWidth) floorArt = surface();
     // (the floor opens once your own character can be drawn, so you never appear first as the pack's stand-in; at
     // most 6 s, then it opens anyway)
