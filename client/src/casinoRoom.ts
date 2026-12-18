@@ -3,6 +3,7 @@ import { paintInterior } from "./casinoInterior.js";
 import { paintChair } from "./casinoChairs.js";
 import { pool } from "./sceneDepth.js";
 import { paintCast, castPortrait, spritesOf as castSprites, actEnd, type Act, type Who } from "./casinoCast.js";
+import { SitFigure, SIT_SECONDS } from "./casinoSit.js";
 
 type Pen=CanvasRenderingContext2D;
 type XY=[number,number];
@@ -205,6 +206,7 @@ export function openRoom(root:HTMLElement,floor:Floor,key:string,join?:()=>void)
   let finish:(()=>void)|undefined;
   let dealerAct:Act|null=null,seatNo:number|null=null;
   const figures=new Map<string,HTMLCanvasElement>();
+  const sitters=new Map<string,SitFigure>();   // (each seat's figure sitting down or getting up, casinoSit.ts)
   const people=new Map<number,Participant>();
   const updateBtn=()=>{closer.textContent=desired?"Table view":rl?"Betting layout":"Cards up close";closer.setAttribute("aria-pressed",String(!!desired));};
   closer.onclick=()=>{desired=1-desired;updateBtn();};updateBtn();
@@ -272,7 +274,7 @@ export function openRoom(root:HTMLElement,floor:Floor,key:string,join?:()=>void)
     paintInterior(g,w,h,a,s.floor,reduce?0:t);
     if(!begin)begin=performance.now()/1000;
     const entry=reduce?1:smooth((t-begin)/.75);
-    const exit=depart?smooth((t-depart-.36)/.39):0;
+    const exit=depart?smooth((t-depart-SIT_SECONDS*.8)/.36):0;   // (the table goes once you are up and stepping away)
     const main=entry*(1-exit);
     const time=reduce?0:t;
     patrons(g,s,key,w,h,time);
@@ -307,8 +309,9 @@ export function openRoom(root:HTMLElement,floor:Floor,key:string,join?:()=>void)
       const person=people.get(i);
       if(person){
         const leave=person.leaving||(!!depart&&person.you);
-        const maySit=!person.you||t-begin>.12;
-        if(leave||maySit)person.sat=reduce?(leave?0:1):clamp(person.sat+(leave?-1:1)*dt/.66);
+        // (you sit down once the table has started to come into view, and get up before it leaves: casinoSit.ts)
+        const maySit=!person.you||t-begin>.3;
+        if(leave||maySit)person.sat=reduce?(leave?0:1):clamp(person.sat+(leave?-1:1)*dt/SIT_SECONDS);
         if(leave&&!person.sat&&!depart)people.delete(i);
       }
       const who=people.get(i);
@@ -316,7 +319,7 @@ export function openRoom(root:HTMLElement,floor:Floor,key:string,join?:()=>void)
       const id=who?.you?null:s.people.find(n=>n.name===who?.name&&n.table===key)?.id;
       // One figure a seat, the game's 3D character: you and the players in the room in their own look, a seated guest
       // who is not in the room as one of the house's people. Found clothes are the wardrobe's drawing (no clips).
-      let portrait:HTMLCanvasElement|undefined;
+      let portrait:HTMLCanvasElement|undefined,move=null as ReturnType<SitFigure["move"]>;
       if(who){
         const look=id===undefined?null:s.lookOf?.(id);
         const cast:Who|null=id===undefined?{npc:"guest:"+who.name}:look?{id,...look}:null;
@@ -326,19 +329,26 @@ export function openRoom(root:HTMLElement,floor:Floor,key:string,join?:()=>void)
           let cv=figures.get(k);
           if(!cv){cv=document.createElement("canvas");figures.set(k,cv);}
           portrait=castPortrait(cv,sp,row,t,who.act);
+          // walking up to the chair and lowering onto it, or rising and stepping away (owner: "the animation where
+          // player sits down and gets up at the casino table isnt there")
+          if(who.sat<1&&!reduce){
+            let fig=sitters.get(k);
+            if(!fig){fig=new SitFigure();sitters.set(k,fig);}
+            move=fig.move(sp,face,row,who.sat,!(who.leaving||(!!depart&&who.you)),true,t);
+          }else sitters.delete(k);
         }else if(id!==undefined)portrait=s.portrait(id,row);
       }
       const sit=who?smooth(who.sat):1;
       const reach=who&&!reduce?Math.sin(Math.PI*clamp((t-who.reach)/.53)):0;
       p.save();p.translate(x,y);
       // (no yellow glow or ring marks you: owner, "remove the yellow glowing thing following my character")
-      paintChair(p,a,face,unit,who?.name??null,!!who?.you,sit,time,reach,portrait);
+      paintChair(p,a,face,unit,who?.name??null,!!who?.you,sit,time,reach,portrait,move);
       p.restore();
       if(who&&rl&&!zoom&&detail<.2&&y+unit*.43<h-(short?46:91)){
         label(p,x,y+unit*.415,who.you?"You":who.name,who.you?"#ffd073":"#ffefd2",clamp(unit*.078,9,13));
       }
     }
-    if(depart&&t-depart>.73){finish?.();finish=undefined;}
+    if(depart&&t-depart>SIT_SECONDS*.8+.34){finish?.();finish=undefined;}
     raf=requestAnimationFrame(repaint);
   }
   repaint(performance.now());

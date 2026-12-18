@@ -11,7 +11,7 @@ import { spritesFor, npcSpritesFor } from "./interior.js";
 import { ensureClips, drawClip, cleanLook, type KianLook, type NpcBody, type Sprites } from "./kian.js";
 
 const CELL = 294;   // the action sheets' cells (kian.ts drawClip)
-const CLIPS = ["pushlight", "pushmedium", "pushheavy", "surrender", "victory", "defeat"];
+const CLIPS = ["pushlight", "pushmedium", "pushheavy", "surrender", "victory", "defeat", "tocrouch"];   // (tocrouch: sitting down, casinoSit.ts)
 // One motion: a clip from `start` (seconds), its frames spread over `span`, the last frame held for `hold`, then played
 // back to the first over `back` (clips that end standing come back on their own: hold and back 0).
 export interface Act { clip: string; start: number; span: number; hold?: number; back?: number }
