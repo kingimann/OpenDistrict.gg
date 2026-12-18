@@ -1,0 +1,2270 @@
+{
+ "version": 2,
+ "order": [
+  "S",
+  "SE",
+  "E",
+  "NE",
+  "N",
+  "NW",
+  "W",
+  "SW"
+ ],
+ "cols": 4,
+ "rows": 2,
+ "elevation": 30,
+ "units": "centimeters",
+ "shadow": {
+  "cellScale": 0.5,
+  "worldScale": 3,
+  "anchor": "center"
+ },
+ "registry": {
+  "vehicles.sedan": "sedan",
+  "vehicles.suv": "suv",
+  "vehicles.taxi": "taxi",
+  "vehicles.van": "van",
+  "vehicles.box_truck": "box_truck",
+  "vehicles.pickup": "pickup",
+  "vehicles.ambulance": "ambulance",
+  "city.forklift": "forklift",
+  "city.burnt_car": "sedan",
+  "city.police_car": "police_car",
+  "city.sports_car": "sports_car",
+  "city.bus": "bus",
+  "city.taxi": "taxi",
+  "city.van": "van",
+  "city.pickup_truck": "pickup",
+  "city.motorbike": "motorbike",
+  "district.digger": "digger",
+  "district.fishing-boat": "fishing_boat",
+  "district.jeep": "jeep",
+  "district.rowboat": "rowboat",
+  "district.speedboat": "speedboat",
+  "district.tractor": "tractor"
+ },
+ "assets": {
+  "ambulance": {
+   "group": "trucks",
+   "category": "vehicle",
+   "width": 512,
+   "height": 448,
+   "scale": 0.804816067,
+   "pivot": [
+    256,
+    310.834595
+   ],
+   "bounds": [
+    [
+     -129,
+     -299,
+     0
+    ],
+    [
+     129,
+     299,
+     242.5
+    ]
+   ],
+   "rig": {
+    "wheels": [
+     [
+      -90,
+      -191,
+      36
+     ],
+     [
+      -90,
+      165,
+      36
+     ],
+     [
+      90,
+      -191,
+      36
+     ],
+     [
+      90,
+      165,
+      36
+     ]
+    ],
+    "lights": [
+     [
+      -69,
+      -299,
+      85
+     ],
+     [
+      69,
+      -299,
+      85
+     ]
+    ],
+    "engine": [
+     0,
+     -241.84,
+     118
+    ],
+    "exhaust": [
+     -77,
+     287,
+     34
+    ],
+    "driver": [
+     46.35,
+     -117,
+     100
+    ],
+    "beacon": [
+     0,
+     -127,
+     236
+    ]
+   },
+   "key": "ambulance",
+   "file": "sheets/ambulance.webp",
+   "shadow": "shadows/ambulance.webp",
+   "model": "models/ambulance.glb",
+   "clip": "Roll",
+   "triangles": 14206
+  },
+  "armored_van": {
+   "group": "trucks",
+   "category": "vehicle",
+   "width": 512,
+   "height": 448,
+   "scale": 0.742716074,
+   "pivot": [
+    256,
+    307.350464
+   ],
+   "bounds": [
+    [
+     -135.5,
+     -324,
+     0
+    ],
+    [
+     135.5,
+     306,
+     254
+    ]
+   ],
+   "rig": {
+    "wheels": [
+     [
+      -96.5,
+      -193,
+      40
+     ],
+     [
+      -96.5,
+      169,
+      40
+     ],
+     [
+      96.5,
+      -193,
+      40
+     ],
+     [
+      96.5,
+      169,
+      40
+     ]
+    ],
+    "lights": [
+     [
+      -75.5,
+      -307,
+      85
+     ],
+     [
+      75.5,
+      -307,
+      85
+     ]
+    ],
+    "engine": [
+     0,
+     -248.28,
+     127
+    ],
+    "exhaust": [
+     -83.5,
+     295,
+     34
+    ],
+    "driver": [
+     49.275,
+     -122,
+     109
+    ]
+   },
+   "key": "armored_van",
+   "file": "sheets/armored_van.webp",
+   "shadow": "shadows/armored_van.webp",
+   "model": "models/armored_van.glb",
+   "clip": "Roll",
+   "triangles": 13358
+  },
+  "bicycle": {
+   "group": "specialty",
+   "category": "vehicle",
+   "width": 512,
+   "height": 448,
+   "scale": 1.7748079299926758,
+   "pivot": [
+    256,
+    326.9689025878906
+   ],
+   "bounds": [
+    [
+     -35.41719436645508,
+     -88,
+     0
+    ],
+    [
+     35.41719436645508,
+     88,
+     105.94999694824219
+    ]
+   ],
+   "rig": {
+    "driver": [
+     0,
+     20,
+     99
+    ],
+    "wheels": [
+     [
+      0,
+      -54,
+      34
+     ],
+     [
+      0,
+      54,
+      34
+     ]
+    ],
+    "lights": [
+     [
+      0,
+      -44,
+      99
+     ]
+    ],
+    "engine": [
+     0,
+     15,
+     45
+    ],
+    "hands": [
+     [
+      -28,
+      -26,
+      103
+     ],
+     [
+      28,
+      -26,
+      103
+     ]
+    ],
+    "feet": [
+     [
+      -14,
+      7,
+      23
+     ],
+     [
+      14,
+      7,
+      53
+     ]
+    ],
+    "pedalCenter": [
+     0,
+     7,
+     31
+    ],
+    "pedalRadius": 15
+   },
+   "key": "bicycle",
+   "file": "sheets/bicycle.webp",
+   "shadow": "shadows/bicycle.webp",
+   "model": "models/bicycle.glb",
+   "clip": "Pedal",
+   "triangles": 9004
+  },
+  "box_truck": {
+   "group": "trucks",
+   "category": "vehicle",
+   "width": 512,
+   "height": 448,
+   "scale": 0.623419642,
+   "pivot": [
+    256,
+    311.400696
+   ],
+   "bounds": [
+    [
+     -137.5,
+     -379,
+     0
+    ],
+    [
+     137.5,
+     386,
+     296.5
+    ]
+   ],
+   "rig": {
+    "wheels": [
+     [
+      -98.5,
+      -260,
+      39
+     ],
+     [
+      -98.5,
+      210,
+      39
+     ],
+     [
+      98.5,
+      -260,
+      39
+     ],
+     [
+      98.5,
+      210,
+      39
+     ]
+    ],
+    "lights": [
+     [
+      -77.5,
+      -379,
+      92
+     ],
+     [
+      77.5,
+      -379,
+      92
+     ]
+    ],
+    "engine": [
+     0,
+     -323,
+     140
+    ],
+    "exhaust": [
+     -85.5,
+     367,
+     34
+    ],
+    "driver": [
+     50.175000000000004,
+     -280,
+     122
+    ]
+   },
+   "key": "box_truck",
+   "file": "sheets/box_truck.webp",
+   "shadow": "shadows/box_truck.webp",
+   "model": "models/box_truck.glb",
+   "clip": "Roll",
+   "triangles": 12182
+  },
+  "bus": {
+   "group": "trucks",
+   "category": "vehicle",
+   "width": 512,
+   "height": 448,
+   "scale": 0.479840487,
+   "pivot": [
+    256,
+    287.647217
+   ],
+   "bounds": [
+    [
+     -141.5,
+     -501.5,
+     0
+    ],
+    [
+     141.5,
+     498.5,
+     304.5
+    ]
+   ],
+   "rig": {
+    "wheels": [
+     [
+      -102.5,
+      -320.5,
+      41
+     ],
+     [
+      -102.5,
+      274.5,
+      41
+     ],
+     [
+      102.5,
+      -320.5,
+      41
+     ],
+     [
+      102.5,
+      274.5,
+      41
+     ]
+    ],
+    "lights": [
+     [
+      -81.5,
+      -501.5,
+      92
+     ],
+     [
+      81.5,
+      -501.5,
+      92
+     ]
+    ],
+    "engine": [
+     0,
+     -445.5,
+     127
+    ],
+    "exhaust": [
+     -89.5,
+     489.5,
+     34
+    ],
+    "driver": [
+     51.975,
+     -402.5,
+     109
+    ]
+   },
+   "key": "bus",
+   "file": "sheets/bus.webp",
+   "shadow": "shadows/bus.webp",
+   "model": "models/bus.glb",
+   "clip": "Roll",
+   "triangles": 14954
+  },
+  "digger": {
+   "group": "specialty",
+   "category": "vehicle",
+   "width": 512,
+   "height": 448,
+   "scale": 1.03952157,
+   "pivot": [
+    256,
+    309.030518
+   ],
+   "bounds": [
+    [
+     -89,
+     -231.49110412597656,
+     -0.13168680667877197
+    ],
+    [
+     89,
+     181.66758728027344,
+     268.5
+    ]
+   ],
+   "rig": {
+    "driver": [
+     -42,
+     44,
+     146
+    ],
+    "wheels": [],
+    "lights": [
+     [
+      -66,
+      -33,
+      236
+     ],
+     [
+      -18,
+      -33,
+      236
+     ]
+    ],
+    "beacon": [
+     -42,
+     45,
+     261
+    ],
+    "engine": [
+     26,
+     117,
+     156
+    ],
+    "exhaust": [
+     59,
+     134,
+     192
+    ],
+    "hands": [
+     [
+      -62,
+      1,
+      166
+     ],
+     [
+      -22,
+      1,
+      166
+     ]
+    ],
+    "feet": [
+     [
+      -56,
+      1,
+      121
+     ],
+     [
+      -28,
+      1,
+      121
+     ]
+    ]
+   },
+   "key": "digger",
+   "file": "sheets/digger.webp",
+   "shadow": "shadows/digger.webp",
+   "model": "models/digger.glb",
+   "clip": "Roll",
+   "triangles": 11516
+  },
+  "fire_engine": {
+   "group": "trucks",
+   "category": "vehicle",
+   "width": 512,
+   "height": 448,
+   "scale": 0.646013439,
+   "pivot": [
+    256,
+    307.381165
+   ],
+   "bounds": [
+    [
+     -135,
+     -372.5,
+     0
+    ],
+    [
+     135,
+     371.5,
+     276
+    ]
+   ],
+   "rig": {
+    "wheels": [
+     [
+      -96,
+      -263,
+      40
+     ],
+     [
+      -96,
+      198,
+      40
+     ],
+     [
+      96,
+      -263,
+      40
+     ],
+     [
+      96,
+      198,
+      40
+     ]
+    ],
+    "lights": [
+     [
+      -75,
+      -372,
+      92
+     ],
+     [
+      75,
+      -372,
+      92
+     ]
+    ],
+    "engine": [
+     0,
+     -316,
+     133
+    ],
+    "exhaust": [
+     -83,
+     360,
+     34
+    ],
+    "driver": [
+     49.050000000000004,
+     -273,
+     115
+    ],
+    "beacon": [
+     0,
+     -297,
+     257
+    ]
+   },
+   "key": "fire_engine",
+   "file": "sheets/fire_engine.webp",
+   "shadow": "shadows/fire_engine.webp",
+   "model": "models/fire_engine.glb",
+   "clip": "Roll",
+   "triangles": 14602
+  },
+  "fishing_boat": {
+   "group": "specialty",
+   "category": "vehicle",
+   "width": 512,
+   "height": 448,
+   "scale": 0.817138016,
+   "pivot": [
+    256,
+    322.749481
+   ],
+   "bounds": [
+    [
+     -132.7899932861328,
+     -232.8236541748047,
+     0.5149999856948853
+    ],
+    [
+     132.7899932861328,
+     242,
+     338
+    ]
+   ],
+   "rig": {
+    "driver": [
+     0,
+     23,
+     163
+    ],
+    "hands": [
+     [
+      -17,
+      -24,
+      187
+     ],
+     [
+      17,
+      -24,
+      187
+     ]
+    ],
+    "feet": [
+     [
+      -16,
+      -19,
+      150
+     ],
+     [
+      16,
+      -19,
+      150
+     ]
+    ],
+    "wheels": [],
+    "lights": [
+     [
+      -54,
+      -104,
+      241
+     ],
+     [
+      54,
+      -104,
+      241
+     ]
+    ],
+    "beacon": [
+     0,
+     -17,
+     336
+    ],
+    "engine": [
+     8,
+     169,
+     81
+    ],
+    "exhaust": [
+     0,
+     218,
+     25
+    ]
+   },
+   "key": "fishing_boat",
+   "file": "sheets/fishing_boat.webp",
+   "shadow": "shadows/fishing_boat.webp",
+   "model": "models/fishing_boat.glb",
+   "clip": "Float",
+   "triangles": 8946
+  },
+  "forklift": {
+   "group": "specialty",
+   "category": "vehicle",
+   "width": 512,
+   "height": 448,
+   "scale": 1.16539884,
+   "pivot": [
+    256,
+    332.064331
+   ],
+   "bounds": [
+    [
+     -59.94260025024414,
+     -181.38999938964844,
+     0.08458910137414932
+    ],
+    [
+     59.94260025024414,
+     128.21400451660156,
+     268.78399658203125
+    ]
+   ],
+   "rig": {
+    "driver": [
+     0,
+     30.560000000000002,
+     108.33
+    ],
+    "wheels": [
+     [
+      47.1,
+      88.65,
+      24.649
+     ],
+     [
+      47.1,
+      -41.660000000000004,
+      31.714
+     ],
+     [
+      -47.1,
+      88.65,
+      24.649
+     ],
+     [
+      -47.1,
+      -41.660000000000004,
+      31.714
+     ]
+    ],
+    "lights": [
+     [
+      42.39,
+      -52.650000000000006,
+      226.08
+     ],
+     [
+      -42.39,
+      -52.650000000000006,
+      226.08
+     ]
+    ],
+    "beacon": [
+     37.68,
+     58.82,
+     262.19
+    ],
+    "exhaust": [
+     0,
+     124.76,
+     64.37
+    ],
+    "engine": [
+     0,
+     91.79,
+     91.06
+    ],
+    "hands": [
+     [
+      -16,
+      -14,
+      125
+     ],
+     [
+      16,
+      -14,
+      125
+     ]
+    ],
+    "feet": [
+     [
+      -14,
+      -11,
+      60
+     ],
+     [
+      14,
+      -11,
+      60
+     ]
+    ]
+   },
+   "key": "forklift",
+   "file": "sheets/forklift.webp",
+   "shadow": "shadows/forklift.webp",
+   "model": "models/forklift.glb",
+   "clip": "Roll",
+   "triangles": 15136
+  },
+  "hatchback": {
+   "group": "cars",
+   "category": "vehicle",
+   "width": 512,
+   "height": 448,
+   "scale": 1.22619104,
+   "pivot": [
+    256,
+    304.178467
+   ],
+   "bounds": [
+    [
+     -106,
+     -196.25,
+     -3
+    ],
+    [
+     106,
+     196.25,
+     157.5
+    ]
+   ],
+   "rig": {
+    "driver": [
+     40,
+     -28,
+     58
+    ],
+    "wheels": [
+     [
+      -73,
+      -121,
+      31
+     ],
+     [
+      -73,
+      119,
+      31
+     ],
+     [
+      73,
+      -121,
+      31
+     ],
+     [
+      73,
+      119,
+      31
+     ]
+    ],
+    "lights": [
+     [
+      -60.55199999999999,
+      -193,
+      65
+     ],
+     [
+      60.55199999999999,
+      -193,
+      65
+     ]
+    ],
+    "exhaust": [
+     -56.550000000000004,
+     191,
+     21
+    ],
+    "engine": [
+     0,
+     -142.17000000000002,
+     92
+    ]
+   },
+   "key": "hatchback",
+   "file": "sheets/hatchback.webp",
+   "shadow": "shadows/hatchback.webp",
+   "model": "models/hatchback.glb",
+   "clip": "Roll",
+   "triangles": 12848
+  },
+  "jeep": {
+   "group": "cars",
+   "category": "vehicle",
+   "width": 512,
+   "height": 448,
+   "scale": 1.03278971,
+   "pivot": [
+    256,
+    297.59375
+   ],
+   "bounds": [
+    [
+     -111.0999984741211,
+     -205.25,
+     -3
+    ],
+    [
+     111.0999984741211,
+     233,
+     193.7063446044922
+    ]
+   ],
+   "rig": {
+    "driver": [
+     40,
+     -59,
+     85
+    ],
+    "wheels": [
+     [
+      -78,
+      -128,
+      40
+     ],
+     [
+      -78,
+      126,
+      40
+     ],
+     [
+      78,
+      -128,
+      40
+     ],
+     [
+      78,
+      126,
+      40
+     ]
+    ],
+    "lights": [
+     [
+      -64.032,
+      -202,
+      92
+     ],
+     [
+      64.032,
+      -202,
+      92
+     ]
+    ],
+    "exhaust": [
+     -59.800000000000004,
+     200,
+     39
+    ],
+    "engine": [
+     0,
+     -143.65,
+     119
+    ]
+   },
+   "key": "jeep",
+   "file": "sheets/jeep.webp",
+   "shadow": "shadows/jeep.webp",
+   "model": "models/jeep.glb",
+   "clip": "Roll",
+   "triangles": 15966
+  },
+  "motorbike": {
+   "group": "specialty",
+   "category": "vehicle",
+   "width": 512,
+   "height": 448,
+   "scale": 1.7809765338897705,
+   "pivot": [
+    256,
+    311.7613525390625
+   ],
+   "bounds": [
+    [
+     -39,
+     -100.40092468261719,
+     0
+    ],
+    [
+     39,
+     101.06062316894531,
+     120.69999694824219
+    ]
+   ],
+   "rig": {
+    "driver": [
+     0,
+     14,
+     85
+    ],
+    "wheels": [
+     [
+      0,
+      -68,
+      31
+     ],
+     [
+      0,
+      68,
+      31
+     ]
+    ],
+    "lights": [
+     [
+      0,
+      -70,
+      94
+     ]
+    ],
+    "engine": [
+     0,
+     15,
+     45
+    ],
+    "hands": [
+     [
+      -28,
+      -40,
+      101
+     ],
+     [
+      28,
+      -40,
+      101
+     ]
+    ],
+    "feet": [
+     [
+      -25,
+      3,
+      36
+     ],
+     [
+      25,
+      3,
+      36
+     ]
+    ],
+    "exhaust": [
+     20,
+     80,
+     40
+    ]
+   },
+   "key": "motorbike",
+   "file": "sheets/motorbike.webp",
+   "shadow": "shadows/motorbike.webp",
+   "model": "models/motorbike.glb",
+   "clip": "Roll",
+   "triangles": 13324
+  },
+  "pickup": {
+   "group": "cars",
+   "category": "vehicle",
+   "width": 512,
+   "height": 448,
+   "scale": 0.843610883,
+   "pivot": [
+    256,
+    286.399658
+   ],
+   "bounds": [
+    [
+     -121,
+     -285.25,
+     -3
+    ],
+    [
+     121,
+     285.25,
+     188
+    ]
+   ],
+   "rig": {
+    "driver": [
+     40,
+     -44,
+     84
+    ],
+    "wheels": [
+     [
+      -88,
+      -178,
+      40
+     ],
+     [
+      -88,
+      182,
+      40
+     ],
+     [
+      88,
+      -178,
+      40
+     ],
+     [
+      88,
+      182,
+      40
+     ]
+    ],
+    "lights": [
+     [
+      -70.99199999999999,
+      -282,
+      91
+     ],
+     [
+      70.99199999999999,
+      -282,
+      91
+     ]
+    ],
+    "exhaust": [
+     -66.3,
+     280,
+     33
+    ],
+    "engine": [
+     0,
+     -196.86,
+     118
+    ]
+   },
+   "key": "pickup",
+   "file": "sheets/pickup.webp",
+   "shadow": "shadows/pickup.webp",
+   "model": "models/pickup.glb",
+   "clip": "Roll",
+   "triangles": 13948
+  },
+  "police_car": {
+   "group": "cars",
+   "category": "vehicle",
+   "width": 512,
+   "height": 448,
+   "scale": 0.938167632,
+   "pivot": [
+    256,
+    285.671478
+   ],
+   "bounds": [
+    [
+     -116,
+     -256.5,
+     -3
+    ],
+    [
+     116,
+     248.25,
+     186.5
+    ]
+   ],
+   "rig": {
+    "driver": [
+     40,
+     -39,
+     68
+    ],
+    "wheels": [
+     [
+      -83,
+      -152,
+      35
+     ],
+     [
+      -83,
+      151,
+      35
+     ],
+     [
+      83,
+      -152,
+      35
+     ],
+     [
+      83,
+      151,
+      35
+     ]
+    ],
+    "lights": [
+     [
+      -67.512,
+      -245,
+      75
+     ],
+     [
+      67.512,
+      -245,
+      75
+     ]
+    ],
+    "exhaust": [
+     -63.050000000000004,
+     243,
+     26
+    ],
+    "engine": [
+     0,
+     -173.49,
+     102
+    ],
+    "beacon": [
+     0,
+     23,
+     186
+    ]
+   },
+   "key": "police_car",
+   "file": "sheets/police_car.webp",
+   "shadow": "shadows/police_car.webp",
+   "model": "models/police_car.glb",
+   "clip": "Roll",
+   "triangles": 13724
+  },
+  "rowboat": {
+   "group": "specialty",
+   "category": "vehicle",
+   "width": 512,
+   "height": 448,
+   "scale": 1.15395296,
+   "pivot": [
+    256,
+    265.759827
+   ],
+   "bounds": [
+    [
+     -177.47691345214844,
+     -174.88995361328125,
+     0.28999999165534973
+    ],
+    [
+     177.47691345214844,
+     173.16656494140625,
+     93.25688171386719
+    ]
+   ],
+   "rig": {
+    "driver": [
+     0,
+     30,
+     60
+    ],
+    "wheels": [],
+    "lights": [],
+    "engine": [
+     0,
+     150,
+     70
+    ],
+    "hands": [
+     [
+      -27,
+      -12,
+      86
+     ],
+     [
+      27,
+      -12,
+      86
+     ]
+    ],
+    "feet": [
+     [
+      -15,
+      -14,
+      31
+     ],
+     [
+      15,
+      -14,
+      31
+     ]
+    ]
+   },
+   "key": "rowboat",
+   "file": "sheets/rowboat.webp",
+   "shadow": "shadows/rowboat.webp",
+   "model": "models/rowboat.glb",
+   "clip": "Float",
+   "triangles": 3992
+  },
+  "scooter": {
+   "group": "specialty",
+   "category": "vehicle",
+   "width": 512,
+   "height": 448,
+   "scale": 1.8559627532958984,
+   "pivot": [
+    256,
+    321.4061584472656
+   ],
+   "bounds": [
+    [
+     -39,
+     -87.40074920654297,
+     0
+    ],
+    [
+     39,
+     87.93828582763672,
+     127.69999694824219
+    ]
+   ],
+   "rig": {
+    "driver": [
+     0,
+     19,
+     82
+    ],
+    "wheels": [
+     [
+      0,
+      -61,
+      24
+     ],
+     [
+      0,
+      61,
+      24
+     ]
+    ],
+    "lights": [
+     [
+      0,
+      -55,
+      106
+     ]
+    ],
+    "engine": [
+     0,
+     15,
+     45
+    ],
+    "hands": [
+     [
+      -28,
+      -33,
+      108
+     ],
+     [
+      28,
+      -33,
+      108
+     ]
+    ],
+    "feet": [
+     [
+      -14,
+      -8,
+      36
+     ],
+     [
+      14,
+      -8,
+      36
+     ]
+    ],
+    "exhaust": [
+     20,
+     80,
+     40
+    ]
+   },
+   "key": "scooter",
+   "file": "sheets/scooter.webp",
+   "shadow": "shadows/scooter.webp",
+   "model": "models/scooter.glb",
+   "clip": "Roll",
+   "triangles": 12228
+  },
+  "sedan": {
+   "group": "cars",
+   "category": "vehicle",
+   "width": 512,
+   "height": 448,
+   "scale": 1.00580978,
+   "pivot": [
+    256,
+    270.123779
+   ],
+   "bounds": [
+    [
+     -110,
+     -239.25,
+     -3
+    ],
+    [
+     110,
+     239.25,
+     156
+    ]
+   ],
+   "rig": {
+    "driver": [
+     40,
+     -32,
+     63
+    ],
+    "wheels": [
+     [
+      -77,
+      -144,
+      33
+     ],
+     [
+      -77,
+      143,
+      33
+     ],
+     [
+      77,
+      -144,
+      33
+     ],
+     [
+      77,
+      143,
+      33
+     ]
+    ],
+    "lights": [
+     [
+      -63.336,
+      -236,
+      70
+     ],
+     [
+      63.336,
+      -236,
+      70
+     ]
+    ],
+    "exhaust": [
+     -59.15,
+     234,
+     23
+    ],
+    "engine": [
+     0,
+     -166.84,
+     97
+    ]
+   },
+   "key": "sedan",
+   "file": "sheets/sedan.webp",
+   "shadow": "shadows/sedan.webp",
+   "model": "models/sedan.glb",
+   "clip": "Roll",
+   "triangles": 15408
+  },
+  "sedan_blue": {
+   "group": "cars",
+   "category": "vehicle",
+   "width": 512,
+   "height": 448,
+   "scale": 1.00580978,
+   "pivot": [
+    256,
+    270.123779
+   ],
+   "bounds": [
+    [
+     -110,
+     -239.25,
+     -3
+    ],
+    [
+     110,
+     239.25,
+     156
+    ]
+   ],
+   "rig": {
+    "driver": [
+     40,
+     -32,
+     63
+    ],
+    "wheels": [
+     [
+      -77,
+      -144,
+      33
+     ],
+     [
+      -77,
+      143,
+      33
+     ],
+     [
+      77,
+      -144,
+      33
+     ],
+     [
+      77,
+      143,
+      33
+     ]
+    ],
+    "lights": [
+     [
+      -63.336,
+      -236,
+      70
+     ],
+     [
+      63.336,
+      -236,
+      70
+     ]
+    ],
+    "exhaust": [
+     -59.15,
+     234,
+     23
+    ],
+    "engine": [
+     0,
+     -166.84,
+     97
+    ]
+   },
+   "key": "sedan_blue",
+   "file": "sheets/sedan_blue.webp",
+   "shadow": "shadows/sedan_blue.webp",
+   "model": "models/sedan_blue.glb",
+   "clip": "Roll",
+   "triangles": 15408
+  },
+  "semi": {
+   "group": "trucks",
+   "category": "vehicle",
+   "width": 512,
+   "height": 448,
+   "scale": 0.417777777,
+   "pivot": [
+    256,
+    293.786621
+   ],
+   "bounds": [
+    [
+     -148,
+     -569,
+     0
+    ],
+    [
+     148,
+     576,
+     358.5
+    ]
+   ],
+   "rig": {
+    "wheels": [
+     [
+      -109,
+      -454,
+      44
+     ],
+     [
+      -109,
+      -255,
+      44
+     ],
+     [
+      -109,
+      -155,
+      44
+     ],
+     [
+      -109,
+      306,
+      44
+     ],
+     [
+      -109,
+      405,
+      44
+     ],
+     [
+      109,
+      -454,
+      44
+     ],
+     [
+      109,
+      -255,
+      44
+     ],
+     [
+      109,
+      -155,
+      44
+     ],
+     [
+      109,
+      306,
+      44
+     ],
+     [
+      109,
+      405,
+      44
+     ]
+    ],
+    "lights": [
+     [
+      -88,
+      -569,
+      92
+     ],
+     [
+      88,
+      -569,
+      92
+     ]
+    ],
+    "engine": [
+     0,
+     -513,
+     157
+    ],
+    "exhaust": [
+     -96,
+     557,
+     34
+    ],
+    "driver": [
+     54.9,
+     -470,
+     139
+    ]
+   },
+   "key": "semi",
+   "file": "sheets/semi.webp",
+   "shadow": "shadows/semi.webp",
+   "model": "models/semi.glb",
+   "clip": "Roll",
+   "triangles": 21190
+  },
+  "speedboat": {
+   "group": "specialty",
+   "category": "vehicle",
+   "width": 512,
+   "height": 448,
+   "scale": 0.746083796,
+   "pivot": [
+    256,
+    266.179901
+   ],
+   "bounds": [
+    [
+     -102.10098266601562,
+     -225.71224975585938,
+     0.41999998688697815
+    ],
+    [
+     102.30000305175781,
+     274.5,
+     139.21124267578125
+    ]
+   ],
+   "rig": {
+    "driver": [
+     42,
+     40,
+     83
+    ],
+    "hands": [
+     [
+      28,
+      -3,
+      103
+     ],
+     [
+      56,
+      -3,
+      103
+     ]
+    ],
+    "feet": [
+     [
+      29,
+      1,
+      42
+     ],
+     [
+      55,
+      1,
+      42
+     ]
+    ],
+    "wheels": [],
+    "lights": [
+     [
+      -51,
+      -171,
+      96
+     ],
+     [
+      51,
+      -171,
+      96
+     ]
+    ],
+    "engine": [
+     0,
+     252,
+     114
+    ],
+    "exhaust": [
+     0,
+     263,
+     28
+    ]
+   },
+   "key": "speedboat",
+   "file": "sheets/speedboat.webp",
+   "shadow": "shadows/speedboat.webp",
+   "model": "models/speedboat.glb",
+   "clip": "Float",
+   "triangles": 5692
+  },
+  "sports_car": {
+   "group": "cars",
+   "category": "vehicle",
+   "width": 512,
+   "height": 448,
+   "scale": 0.974251032,
+   "pivot": [
+    256,
+    274.359039
+   ],
+   "bounds": [
+    [
+     -115,
+     -247,
+     -3
+    ],
+    [
+     115,
+     245,
+     143.8000030517578
+    ]
+   ],
+   "rig": {
+    "driver": [
+     40,
+     -30,
+     59
+    ],
+    "wheels": [
+     [
+      -82,
+      -147,
+      36
+     ],
+     [
+      -82,
+      143,
+      36
+     ],
+     [
+      82,
+      -147,
+      36
+     ],
+     [
+      82,
+      143,
+      36
+     ]
+    ],
+    "lights": [
+     [
+      -66.816,
+      -239,
+      66
+     ],
+     [
+      66.816,
+      -239,
+      66
+     ]
+    ],
+    "exhaust": [
+     -62.400000000000006,
+     237,
+     17
+    ],
+    "engine": [
+     0,
+     -174.54000000000002,
+     93
+    ]
+   },
+   "key": "sports_car",
+   "file": "sheets/sports_car.webp",
+   "shadow": "shadows/sports_car.webp",
+   "model": "models/sports_car.glb",
+   "clip": "Roll",
+   "triangles": 14112
+  },
+  "suv": {
+   "group": "cars",
+   "category": "vehicle",
+   "width": 512,
+   "height": 448,
+   "scale": 0.946470022,
+   "pivot": [
+    256,
+    302.519775
+   ],
+   "bounds": [
+    [
+     -119,
+     -254.25,
+     -3
+    ],
+    [
+     119,
+     254.25,
+     198.5
+    ]
+   ],
+   "rig": {
+    "driver": [
+     40,
+     -39,
+     80
+    ],
+    "wheels": [
+     [
+      -86,
+      -150,
+      39
+     ],
+     [
+      -86,
+      159,
+      39
+     ],
+     [
+      86,
+      -150,
+      39
+     ],
+     [
+      86,
+      159,
+      39
+     ]
+    ],
+    "lights": [
+     [
+      -69.6,
+      -251,
+      87
+     ],
+     [
+      69.6,
+      -251,
+      87
+     ]
+    ],
+    "exhaust": [
+     -65,
+     249,
+     32
+    ],
+    "engine": [
+     0,
+     -180.43,
+     114
+    ]
+   },
+   "key": "suv",
+   "file": "sheets/suv.webp",
+   "shadow": "shadows/suv.webp",
+   "model": "models/suv.glb",
+   "clip": "Roll",
+   "triangles": 13552
+  },
+  "taxi": {
+   "group": "cars",
+   "category": "vehicle",
+   "width": 512,
+   "height": 448,
+   "scale": 1.02291179,
+   "pivot": [
+    256,
+    271.930939
+   ],
+   "bounds": [
+    [
+     -110,
+     -235.25,
+     -3
+    ],
+    [
+     110,
+     235.25,
+     176.5
+    ]
+   ],
+   "rig": {
+    "driver": [
+     40,
+     -32,
+     63
+    ],
+    "wheels": [
+     [
+      -77,
+      -144,
+      33
+     ],
+     [
+      -77,
+      143,
+      33
+     ],
+     [
+      77,
+      -144,
+      33
+     ],
+     [
+      77,
+      143,
+      33
+     ]
+    ],
+    "lights": [
+     [
+      -63.336,
+      -232,
+      70
+     ],
+     [
+      63.336,
+      -232,
+      70
+     ]
+    ],
+    "exhaust": [
+     -59.15,
+     230,
+     23
+    ],
+    "engine": [
+     0,
+     -164.72,
+     97
+    ]
+   },
+   "key": "taxi",
+   "file": "sheets/taxi.webp",
+   "shadow": "shadows/taxi.webp",
+   "model": "models/taxi.glb",
+   "clip": "Roll",
+   "triangles": 13760
+  },
+  "tow_truck": {
+   "group": "trucks",
+   "category": "vehicle",
+   "width": 512,
+   "height": 448,
+   "scale": 0.668444455,
+   "pivot": [
+    256,
+    292.115417
+   ],
+   "bounds": [
+    [
+     -131.5,
+     -316,
+     0
+    ],
+    [
+     131.5,
+     360,
+     277
+    ]
+   ],
+   "rig": {
+    "wheels": [
+     [
+      -92.5,
+      -210,
+      38
+     ],
+     [
+      -92.5,
+      168,
+      38
+     ],
+     [
+      92.5,
+      -210,
+      38
+     ],
+     [
+      92.5,
+      168,
+      38
+     ]
+    ],
+    "lights": [
+     [
+      -71.5,
+      -316,
+      85
+     ],
+     [
+      71.5,
+      -316,
+      85
+     ]
+    ],
+    "engine": [
+     0,
+     -251.04,
+     122
+    ],
+    "exhaust": [
+     -79.5,
+     304,
+     34
+    ],
+    "driver": [
+     47.475,
+     -119,
+     104
+    ],
+    "beacon": [
+     0,
+     -129,
+     233
+    ]
+   },
+   "key": "tow_truck",
+   "file": "sheets/tow_truck.webp",
+   "shadow": "shadows/tow_truck.webp",
+   "model": "models/tow_truck.glb",
+   "clip": "Roll",
+   "triangles": 11214
+  },
+  "tractor": {
+   "group": "specialty",
+   "category": "vehicle",
+   "width": 512,
+   "height": 448,
+   "scale": 1.05683184,
+   "pivot": [
+    256,
+    329.319702
+   ],
+   "bounds": [
+    [
+     -104.83000183105469,
+     -173,
+     -1.1968629360198975
+    ],
+    [
+     105.01000213623047,
+     155,
+     252
+    ]
+   ],
+   "rig": {
+    "driver": [
+     0,
+     60,
+     119
+    ],
+    "wheels": [
+     [
+      -79,
+      80,
+      62
+     ],
+     [
+      79,
+      80,
+      62
+     ],
+     [
+      -79,
+      -103,
+      39
+     ],
+     [
+      79,
+      -103,
+      39
+     ]
+    ],
+    "lights": [
+     [
+      -45,
+      -162,
+      111
+     ],
+     [
+      45,
+      -162,
+      111
+     ]
+    ],
+    "engine": [
+     0,
+     -92,
+     136
+    ],
+    "beacon": [
+     41,
+     95,
+     247
+    ],
+    "exhaust": [
+     30,
+     -58,
+     199
+    ],
+    "hands": [
+     [
+      -15,
+      15,
+      142
+     ],
+     [
+      15,
+      15,
+      142
+     ]
+    ],
+    "feet": [
+     [
+      -16,
+      10,
+      94
+     ],
+     [
+      16,
+      10,
+      94
+     ]
+    ]
+   },
+   "key": "tractor",
+   "file": "sheets/tractor.webp",
+   "shadow": "shadows/tractor.webp",
+   "model": "models/tractor.glb",
+   "clip": "Roll",
+   "triangles": 22864
+  },
+  "van": {
+   "group": "cars",
+   "category": "vehicle",
+   "width": 512,
+   "height": 448,
+   "scale": 0.921110034,
+   "pivot": [
+    256,
+    310.884186
+   ],
+   "bounds": [
+    [
+     -119,
+     -261.25,
+     -3
+    ],
+    [
+     119,
+     261.25,
+     208.5
+    ]
+   ],
+   "rig": {
+    "driver": [
+     40,
+     -58,
+     80
+    ],
+    "wheels": [
+     [
+      -86,
+      -169,
+      37
+     ],
+     [
+      -86,
+      158,
+      37
+     ],
+     [
+      86,
+      -169,
+      37
+     ],
+     [
+      86,
+      158,
+      37
+     ]
+    ],
+    "lights": [
+     [
+      -69.6,
+      -258,
+      87
+     ],
+     [
+      69.6,
+      -258,
+      87
+     ]
+    ],
+    "exhaust": [
+     -65,
+     256,
+     29
+    ],
+    "engine": [
+     0,
+     -195.42000000000002,
+     114
+    ]
+   },
+   "key": "van",
+   "file": "sheets/van.webp",
+   "shadow": "shadows/van.webp",
+   "model": "models/van.glb",
+   "clip": "Roll",
+   "triangles": 13784
+  }
+ }
+}

@@ -22,22 +22,34 @@ export class Track {
   /** The newest snapshot's time (0: none). */
   get last(): number { return this.snaps.at(-1)?.t ?? 0; }
   /** A snapshot sent at `t` (seconds, this page's clock). Older than the newest: ignored. */
+  // the network's jitter, measured: how unevenly snapshots arrive against when they were sent (seconds)
+  private lag = NaN; private jitter = 0;
+  private drawn: { tx: number; ty: number; vx: number; vy: number; ox: number; oy: number; at: number } | null = null;
+  /** How far in the past it is drawn now: at least `delay`, more on an uneven connection (at most 0.35 s). */
+  get delayNow(): number { return Math.min(0.35, Math.max(this.delay, this.jitter * 2.5 + 0.04)); }
   push(t: number, x: number, y: number): void {
     const s = this.snaps, l = s.at(-1);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    const lagNow = performance.now() / 1000 - t;
+    if (Number.isFinite(lagNow)) {
+      if (!Number.isFinite(this.lag)) this.lag = lagNow;
+      const dev = Math.abs(lagNow - this.lag);
+      this.lag += (lagNow - this.lag) * 0.1;
+      this.jitter += (dev - this.jitter) * (dev > this.jitter ? 0.25 : 0.05);
+    }
     if (l && t <= l.t) { if (t > l.t - 1e-4) { l.x = x; l.y = y; } return; }
     if (!l) { this.x = x; this.y = y; }
-    else if (Math.hypot(x - l.x, y - l.y) > this.snapAt) { this.snaps = []; this.x = x; this.y = y; this.vx = this.vy = 0; }
+    else if (Math.hypot(x - l.x, y - l.y) > this.snapAt) { this.snaps = []; this.x = x; this.y = y; this.vx = this.vy = 0; this.drawn = null; }
     this.snaps.push({ t, x, y });
     if (this.snaps.length > 32) this.snaps.splice(0, this.snaps.length - 32);
   }
   /** Jump straight to a place (a reset): no sliding. `t` on the same clock as the snapshots. */
-  reset(x: number, y: number, t: number): void { this.snaps = [{ t, x, y }]; this.x = x; this.y = y; this.vx = this.vy = 0; }
+  reset(x: number, y: number, t: number): void { this.snaps = [{ t, x, y }]; this.x = x; this.y = y; this.vx = this.vy = 0; this.drawn = null; }
   /** Where to draw it at `now` (seconds, this page's clock). */
   at(now: number): { x: number; y: number } {
     const s = this.snaps;
     if (!s.length) return { x: this.x, y: this.y };
-    const rt = now - this.delay;
+    const rt = now - this.delayNow;
     let x: number, y: number;
     if (rt <= s[0]!.t) { x = s[0]!.x; y = s[0]!.y; this.vx = this.vy = 0; }
     else {
@@ -50,10 +62,10 @@ export class Track {
         let vx = a && dt > 1e-3 ? (b.x - a.x) / dt : 0, vy = a && dt > 1e-3 ? (b.y - a.y) / dt : 0;
         const sp = Math.hypot(vx, vy); if (sp > this.maxSpeed) { vx *= this.maxSpeed / sp; vy *= this.maxSpeed / sp; }
         const ahead = Math.min(rt - b.t, this.extrapolate);
-        // (standing still for a while: no velocity to carry)
-        const still = dt > 0.6 || ahead >= this.extrapolate;
+        // (stood still for a while: no velocity to carry; past the limit it holds where it got to, never back)
+        const still = dt > 0.6;
         x = b.x + (still ? 0 : vx * ahead); y = b.y + (still ? 0 : vy * ahead);
-        this.vx = still ? 0 : vx; this.vy = still ? 0 : vy;
+        this.vx = still || ahead >= this.extrapolate ? 0 : vx; this.vy = still || ahead >= this.extrapolate ? 0 : vy;
       } else {
         const a = s[i - 1]!, k = (rt - a.t) / Math.max(1e-4, b.t - a.t);
         x = a.x + (b.x - a.x) * k; y = a.y + (b.y - a.y) * k;
@@ -61,6 +73,18 @@ export class Track {
         while (s.length > 2 && s[1]!.t < rt) s.shift();
       }
     }
+    // what is drawn eases to where it should be when a late snapshot moves the target, instead of jumping (a real
+    // jump, past snapAt, was handled in push)
+    // (only the jump is eased: ordinary movement is not delayed)
+    const d = this.drawn;
+    if (d && now > d.at) {
+      const dt = now - d.at, ex = d.tx + d.vx * dt, ey = d.ty + d.vy * dt, jx = x - ex, jy = y - ey, jump = Math.hypot(jx, jy);
+      let ox = d.ox, oy = d.oy;
+      if (jump > 1e-3 && jump < this.snapAt) { ox -= jx; oy -= jy; }
+      const k = Math.exp(-dt * 14); ox *= k; oy *= k;
+      this.drawn = { tx: x, ty: y, vx: this.vx, vy: this.vy, ox, oy, at: now };
+      x += ox; y += oy;
+    } else this.drawn = { tx: x, ty: y, vx: this.vx, vy: this.vy, ox: 0, oy: 0, at: now };
     this.x = x; this.y = y;
     return { x, y };
   }

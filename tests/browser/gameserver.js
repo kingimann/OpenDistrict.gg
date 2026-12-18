@@ -11,6 +11,7 @@ const BASE = process.env.BASE || 'http://127.0.0.1:18301/', GS = process.env.GS 
 const STATS = process.env.STATS || 'http://127.0.0.1:18311/stats?key=' + (process.env.SECRET || 'local-test-secret');
 const SECRET = process.env.SECRET || 'local-test-secret';
 const SH = (process.argv[2] || '.') + '/';
+const CLIENT = process.env.CLIENT || require('node:path').join(__dirname, '../../client');
 const PSQL = ['-h', '127.0.0.1', '-U', 'openwar', '-d', process.env.DB || 'openwar_test', '-tAc'];
 const sql = (q) => execFileSync('psql', [...PSQL, q], { env: { ...process.env, PGPASSWORD: process.env.PGPASSWORD || 'openwar_dev' } }).toString().trim();
 let fail = 0, pass = 0;
@@ -32,6 +33,13 @@ const lossy = (loss) => `(() => { const W = window.WebSocket; window.__ws = []; 
 async function player(b, tag, loss = 0) {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
   await ctx.addInitScript(lossy(loss));
+  // page files straight from disk (the local API's per-address limit counts them, and the live rig loads hundreds;
+  // in production GitHub Pages serves them): only /api goes to the server
+  await ctx.route((u) => u.href.startsWith(BASE) && !new URL(u.href).pathname.startsWith('/api/'), (r) => {
+    let f = decodeURIComponent(new URL(r.request().url()).pathname); if (f.endsWith('/')) f += 'index.html';
+    const file = require('node:path').join(CLIENT, f);
+    return require('node:fs').existsSync(file) ? r.fulfill({ path: file }) : r.continue();
+  });
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(tag + ': ' + e.message));
   await p.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 120000 });
@@ -67,7 +75,7 @@ async function cheater(token) {
 }
 
 (async () => {
-  const b = await chromium.launch();
+  const b = await chromium.launch({ args: ['--disable-features=LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessChecks'] }); // the pages come from disk (above): let them reach the local game server
   let A, B;
   try {
     console.log('game server: two players in one match (B behind a link dropping 60% both ways)');

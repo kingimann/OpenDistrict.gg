@@ -29,12 +29,14 @@ import { initPhone } from "./phone.js";
 import { initSocial, partyIds } from "./social.js";
 import { initMapLive } from "./maplive.js";
 import { setRoomConfig } from "./room.js";
+import { setSafe, watchUpdates } from "./netupdate.js";
 import { initGuard, guardSignedIn, setAdmin, showSuspended } from "./guard.js";
 import { initTraining } from "./training.js";
 import { initEmpire } from "./empire.js";
 import { initSideRail } from "./siderail.js";
 import { initTabBar } from "./tabbar.js";
 import { hostRoot, onPick, select as selectMenu } from "./gamemenu.js";
+import { myWardrobeLook } from "./npclooks.js";
 import type {
   ActionReply, Credentials, GameEvent, Inspection, PlaceOffer, PropertyBills, StartCity, TravelMode, TravelState, TileLoaded, LeaderRow, LedgerEntry, OkReply, OwnedProperty, OwnerChange, Player, Property,
   Region, SearchHit, TokenReply, StreetChallenge, StreetContact, StreetGangs, StreetLook, StreetOutcome, PoliceAnswer, PlaceKinds, PlaceNearest, PlaceUse, Places, StreetPlace, StreetReply, StreetStatus,
@@ -1084,6 +1086,9 @@ const walkHooks: WalkHooks = {
   get: Api.get,
   post: Api.post,
   look: () => myLook() ?? { body: 0 },
+  // at the wheel or on the bike: the same confirmed look the player walks in (the accepted inventory's clothes, cached
+  // by npclooks; null until the wardrobe is in, then the walk falls back to the body)
+  rideLook: () => myWardrobeLook(myLook()?.body ?? 0),
   onCash: (cash) => { if (me && me.cash !== cash) showPlayer({ ...me, cash }); },
   message,
 };
@@ -2509,6 +2514,9 @@ const updater = new Updater(() => {
   $("update").hidden = false;
 });
 $("update-reload").addEventListener("click", () => updater.reload());
+// (and on its own, at a calm moment: nobody keeps playing an old build next to new ones, netupdate.ts)
+setSafe(() => !document.querySelector("input:focus, textarea:focus, dialog[open]"));
+watchUpdates();
 $("update-notes").addEventListener("click", async () => {
   const list = await changelog();
   openPanel(`<h2>What's new</h2>` + (list ? changelogHtml(list, esc, updater.currentVersion) : `<p class="muted">The update notes could not be loaded.</p>`));

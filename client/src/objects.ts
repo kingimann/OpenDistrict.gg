@@ -1,4 +1,5 @@
 import { pool } from "./sceneDepth.js";
+import { drawCell } from "./sheetcache.js";
 // The game's object art (client/art/objects, from the OpenDistrict asset library; docs/ASSETS.md): a registry of
 // sprites with their foot anchor, scale, footprint (floor tiles: what they cover, for collision and depth order), what
 // can be done with them and where they belong; and one way to place them in any 2.5D scene (the street, the walk, a
@@ -24,6 +25,11 @@ export interface ObjectDef {
   faces: string;                          // which way the picture looks (camera directions)
   views: string[];                        // the directions there is art for (no faked views)
   flags: string[];                        // what the art cannot do
+  // a vehicle's eight directions (the Garage pack's volume sheets, art/volume): a cols x 2 sheet of w x h cells, rows
+  // S, SE, E, NE, N, NW, W, SW; `pivot` is the ground point under the vehicle in a cell, `anchor` where the single
+  // picture's foot point falls in the SE cell (so the SE view stands exactly where the picture stood), `shadow` the
+  // matching sheet of shadows (half-size cells, drawn 3x round the footprint's middle, as `cast`). Drawn in place of `file`.
+  sheet?: { file: string; shadow?: string; w: number; h: number; cols: number; pivot: [number, number]; anchor: [number, number] };
 }
 export interface View { TW: number; TH: number; ZH: number }
 export interface Box { x0: number; x1: number; y0: number; y1: number }
@@ -79,11 +85,13 @@ export function pixelsPerMetre(d: ObjectDef): number {
 }
 
 // Draws object `id` standing centred on floor point (x, y), at its own size (never stretched), with a soft contact
-// shadow on the ground under it. False when it is not known or its picture has not loaded yet.
+// shadow on the ground under it. False when it is not known or its picture has not loaded yet. A vehicle with a sheet
+// can face any of its eight `row`s (default SE, as its single picture; `flip` is its mirror row).
 export function drawObject(ctx: CanvasRenderingContext2D, id: string, x: number, y: number, v: View,
-  opt: { flip?: boolean; alpha?: number; shadow?: boolean } = {}): boolean {
+  opt: { flip?: boolean; alpha?: number; shadow?: boolean; row?: number } = {}): boolean {
   const d = objectDef(id);
   if (!d) return false;
+  if (d.sheet) return drawSheetObject(ctx, d, d.sheet, x, y, v, opt);
   const im = picture(d);
   if (!im) return false;
   const [fw, fd] = d.ground;
@@ -129,7 +137,36 @@ export function drawObject(ctx: CanvasRenderingContext2D, id: string, x: number,
   return true;
 }
 
+function drawSheetObject(ctx: CanvasRenderingContext2D, d: ObjectDef, sh: NonNullable<ObjectDef["sheet"]>, x: number, y: number, v: View,
+  opt: { flip?: boolean; alpha?: number; shadow?: boolean; row?: number }): boolean {
+  const im = picture(sh);
+  if (!im) return false;
+  let row = (((opt.row ?? 1) % 8) + 8) % 8;
+  if (opt.flip) row = (8 - row) % 8;
+  const s = scaleOf(d, v), [fw, fd] = d.ground, col = row % sh.cols, r = Math.floor(row / sh.cols);
+  const alpha = opt.alpha ?? 1;
+  const [cx, cy] = P(x, y);
+  const shadow = opt.shadow !== false && sh.shadow ? picture({ file: sh.shadow }) : null;
+  if (shadow) {
+    const cw = sh.w / 2, ch = sh.h / 2;
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    drawCell(ctx, shadow, col * cw, r * ch, cw, ch, cx - cw * 1.5 * s, cy - ch * 1.5 * s, cw * 3 * s, ch * 3 * s);
+    ctx.restore();
+  }
+  // the ground pivot: where the SE cell's foot point lands on the ground diamond's front corner (as the picture's did)
+  const [fx, fy] = P(x + fw / 2, y + fd / 2);
+  const gx = fx - (sh.anchor[0] - sh.pivot[0]) * s, gy = fy - (sh.anchor[1] - sh.pivot[1]) * s;
+  ctx.save();
+  if (alpha !== 1) ctx.globalAlpha *= alpha;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  drawCell(ctx, im, col * sh.w, r * sh.h, sh.w, sh.h, gx - sh.pivot[0] * s, gy - sh.pivot[1] * s, sh.w * s, sh.h * s);
+  ctx.restore();
+  return true;
+}
+
 // Every picture of the objects for a place, started loading (so a scene opens with them ready).
 export function preloadObjects(place: string): void {
-  for (const id of objectIds(place)) if (!id.startsWith("city.") && !id.startsWith("props.rs_") && !id.startsWith("district.")) picture(defs![id]!);   // (not the packs: 160+ pictures)
+  for (const id of objectIds(place)) if (!id.startsWith("city.") && !id.startsWith("props.rs_") && !id.startsWith("district.")) { const d = defs![id]!; picture(d.sheet ?? d); }   // (not the packs: 160+ pictures)
 }

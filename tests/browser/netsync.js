@@ -15,9 +15,11 @@ const errors = [];
 let fail = 0, pass = 0;
 const ok = (cond, what) => { if (cond) { pass++; console.log('  pass ', what); } else { fail++; console.log('  FAIL ', what); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function page(b, tag, url, signIn) {
+async function page(b, tag, url, signIn, old = false) {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
   await useRelay(ctx, tag);
+  // an older client: the same page announcing the protocol before this one (room.ts reads __odNetVersion)
+  if (old) await ctx.addInitScript(() => { globalThis.__odNetVersion = 2; });
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(tag + ': ' + e.message));
   p.on('dialog', (d) => { errors.push(tag + ': dialog ' + d.message()); d.dismiss(); });
@@ -52,6 +54,25 @@ async function envelope(b) {
   ok(poses.every((n, i) => i === 0 || n > poses[i - 1]), `latest-wins: ${poses.length} poses applied, never an older one after a newer (${40 - poses.length} lost or stale)`);
   const st = await A.evaluate(() => window.__r.stats);
   console.log('   sender stats', JSON.stringify(st));
+  // 60% loss and the receiver cut off for 10 s in the middle: every reliable event still arrives, exactly once
+  await B.evaluate(() => { window.__got = []; });
+  setNet('*', { loss: 0.6, delay: 60, jitter: 260 });
+  await A.evaluate(async () => { for (let n = 100; n < 130; n++) { window.__r.sendReliable('rel', { n }); await new Promise((r) => setTimeout(r, 60)); } });
+  cut('e2', 10000);
+  await A.evaluate(async () => { for (let n = 130; n < 150; n++) { window.__r.sendReliable('rel', { n }); await new Promise((r) => setTimeout(r, 60)); } });
+  const drained = await until(() => A.evaluate(() => window.__r.unacked === 0), 90000, 500);
+  await sleep(1500);
+  const got2 = await B.evaluate(() => window.__got), u2 = new Set(got2);
+  ok(!!drained && u2.size === 50 && got2.length === 50, `reliable through 60% loss and a 10 s outage: ${u2.size}/50 arrived, ${got2.length - u2.size} duplicates, ${await A.evaluate(() => window.__r.unacked)} still unacked`);
+  // coalescing: many updates of one entity while the receiver is away leave one event owed, the latest
+  cut('e2', 4000); await sleep(300);
+  await B.evaluate(() => { window.__got = []; });
+  await A.evaluate(() => { for (let n = 200; n < 260; n++) window.__r.sendReliable('rel', { n }, undefined, 'seat-1'); });
+  const owed = await A.evaluate(() => window.__r.unacked);
+  await until(() => A.evaluate(() => window.__r.unacked === 0), 60000, 500); await sleep(1000);
+  const got3 = await B.evaluate(() => window.__got);
+  ok(owed <= 1 && got3.includes(259), `coalesced per entity: ${owed} owed for 60 updates, the latest (259) arrived (${got3.length} delivered)`);
+  console.log('   sender stats', JSON.stringify(await A.evaluate(() => window.__r.stats)));
   setNet('*', { loss: 0, delay: 0, jitter: 0 });
   await A.context().close(); await B.context().close();
 }
@@ -156,8 +177,8 @@ async function casino(b) {
 
 // ---- 3. zombie co-op ----
 const zs = (p) => p.evaluate(() => document.querySelector('.xr').state());
-async function zombie(b, tag, room) {
-  const p = await page(b, tag, `zombies.html?test=1&room=${room}`);
+async function zombie(b, tag, room, old = false) {
+  const p = await page(b, tag, `zombies.html?test=1&room=${room}`, false, old);
   await p.waitForFunction(() => document.querySelector('.xr')?.state, null, { timeout: 150000 });
   await until(async () => !(await p.evaluate(() => document.getElementById('bd-loading'))), 30000, 300);
   // can't die (the test zone's switch), so a run is never over
@@ -222,12 +243,62 @@ async function zombies(b) {
   for (const p of left) await p.context().close();
 }
 
+// ---- 4. versions: an older client is never the zombie host, and is told to update ----
+async function versions(b) {
+  console.log('versions: an older client in the room');
+  const room = 'nv' + Math.random().toString(36).slice(2, 7);
+  setNet('*', { loss: 0.1, delay: 80, jitter: 80 });
+  const O = await zombie(b, 'O', room, true);   // (first in: by tenure it would be the host)
+  await sleep(6000);
+  let navs = 0; O.on('framenavigated', (f) => { if (f === O.mainFrame()) navs++; });
+  const oId = await O.evaluate(() => document.querySelector('.xr').state().myId);
+  const N1 = await zombie(b, 'N1', room);
+  let worst = '';
+  for (let i = 0; i < 20; i++) { const s = await zs(N1).catch(() => null); if (s && s.hostId === oId) worst = 'N1 took the old client as host'; await sleep(500); }
+  const N2 = await zombie(b, 'N2', room);
+  for (let i = 0; i < 16; i++) { for (const p of [N1, N2]) { const s = await zs(p); if (s.hostId === oId) worst = 'a new client took the old client as host'; } await sleep(500); }
+  const s1 = await zs(N1), s2 = await zs(N2);
+  ok(!worst && s1.hostId === s2.hostId && s1.hostId !== oId && [s1.myId, s2.myId].includes(s1.hostId), `the new clients agree on a new host (${s1.hostId}), never the older client (${oId}) ${worst}`);
+  await O.waitForSelector('.od-update', { timeout: 20000 }).catch(() => null);
+  const bar = await O.evaluate(() => document.querySelector('.od-update')?.textContent || '').catch(() => '');
+  ok(/Update ready/.test(bar) && navs >= 1, `the older client shows "${bar.replace('Reload now', '').trim()}" and reloaded itself (${navs} reload)`);
+  await O.screenshot({ path: SH + 'ver-old-client.png' });
+  const nb = await N1.evaluate(() => document.querySelector('.od-update')?.textContent || '');
+  ok(!nb, 'the new clients show no update bar');
+  setNet('*', { loss: 0, delay: 0, jitter: 0 });
+  for (const p of [O, N1, N2]) await p.context().close();
+}
+
+// ---- 5. a guest who missed events converges to the host's snapshot ----
+async function converge(b) {
+  console.log('snapshots: a guest that missed 10 s of events converges');
+  const room = 'cv' + Math.random().toString(36).slice(2, 7);
+  setNet('*', { loss: 0.2, delay: 150, jitter: 150 });
+  const Z1 = await zombie(b, 'C1', room), Z2 = await zombie(b, 'C2', room);
+  await until(async () => (await zs(Z1)).peers.length === 1 && (await zs(Z2)).peers.length === 1, 15000);
+  const [H, G] = (await zs(Z1)).host ? [Z1, Z2] : [Z2, Z1];
+  const gTag = G === Z1 ? 'C1' : 'C2';
+  await test(H, 'Next wave'); await sleep(3000);
+  cut(gTag, 10000);
+  await sleep(500);
+  await test(H, 'Kill all'); await sleep(800); await test(H, '+5 zombies'); await sleep(1200); await test(H, '+1 zombie');
+  await sleep(9000);
+  const key = (s) => JSON.stringify(s.zids.map(([id, hp, m]) => [id, hp, m]).sort((a, b) => a[0] - b[0]));
+  const same = await until(async () => { const h = await zs(H), g = await zs(G); return h.zids.length && key(h) === key(g) && h.wave === g.wave; }, 15000, 300);
+  const h = await zs(H), g = await zs(G);
+  ok(!!same, `after 10 s away the guest has the host's zombies exactly (ids, health, limbs): host [${h.zids.map((z) => z[0]).join(',')}], guest [${g.zids.map((z) => z[0]).join(',')}], wave ${h.wave}/${g.wave}`);
+  setNet('*', { loss: 0, delay: 0, jitter: 0 });
+  for (const p of [Z1, Z2]) await p.context().close();
+}
+
 (async () => {
   const b = await chromium.launch();
   try {
     if (!only || only.includes('envelope')) await envelope(b);
     if (!only || only.includes('casino')) await casino(b);
     if (!only || only.includes('zombies')) await zombies(b);
+    if (!only || only.includes('versions')) await versions(b);
+    if (!only || only.includes('converge')) await converge(b);
   } catch (e) { console.error('FAIL', e); fail++; }
   console.log(`${pass} passed, ${fail} failed`);
   console.log('ERRORS', errors.length ? errors : 'none');
