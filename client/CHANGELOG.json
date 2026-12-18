@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.28",
+    "date": "2026-12-18",
+    "title": "No more ☰ button",
+    "notes": [
+      "The ☰ button at the top right is gone. Open the game menu with I (or the tab bar on a phone). Settings, your account and Sign out are in its sidebar."
+    ]
+  },
+  {
     "version": "1.27",
     "date": "2026-12-18",
     "title": "A better chat, and a safer one",
