@@ -1,10 +1,8 @@
 // Run after compiling client/src with tsc. No server required.
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
 import { Gait, layers, pointer, selectLayers, wrap } from "../client/dist/extract/layers.js";
 assert.equal(pointer(0,0),null);
-for (const body of ["male","female"]) for (const name of layers) for (const suffix of ["","-wear"])
-  assert(existsSync(new URL("../client/art/people/"+body+"-"+name+suffix+".webp",import.meta.url)));
+// (the layer sheets were the older human art: every person is drawn on the wardrobe's live rig now)
 for(let degree=0;degree<360;degree++){
   const a=degree*Math.PI/180;
   const {row,vector:[x,y]}=pointer(100*Math.sin(a),100*Math.cos(a));

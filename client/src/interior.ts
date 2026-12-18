@@ -6,6 +6,7 @@ import { cast, footLight, pool, sunPanes, wallShade } from "./sceneDepth.js";
 // (a counter, an ATM, a desk) that the character walks up to first. The rooms are drawn here, from shapes: no pictures
 // of real places. What happens at each thing is the caller's (onUse): the server decides everything, as before.
 import { sprites, npcSprites, dir8, sideOfRow, pose, type KianLook, type NpcBody, type Sprites } from "./kian.js";
+import { drawWalker, houseLook, myWardrobeLook, loadWardrobe } from "./npclooks.js";
 
 // ---- a room: its size in floor tiles, what stands in it, who works there, and what can be used
 export interface Thing {
@@ -313,6 +314,8 @@ export interface Scene {
   walkTo?(t: Thing): void;   // walk the player up to a thing and use it there, as a tap on it does
 }
 export interface SceneHooks {
+  // a confirmed full outfit (synchronous); without it, the outfit the page's inventory says you wear (npclooks.ts)
+  wardrobeLook?(): WardrobeLook;
   look: KianLook;
   onUse(code: string, thing: Thing): void;
   onTalk(who: Who): void;
@@ -337,6 +340,7 @@ const visitorBody = (v: Visitor): NpcBody | null =>
   [...v.name].reduce((t, c) => (t * 31 + c.charCodeAt(0)) >>> 0, 7) % 3 === 0 ? (v.look.body === 1 ? "bomber-female" : "varsity-male") : null;
 
 interface Body {
+  cycle?: number; running?: boolean;   // (strides walked, a walk stride 1.28 and a sprint 3.36; sprinting: the live rig's poses)
   x: number; y: number; side: number; row: number; path: Array<[number, number]>; walked: number; spr: Sprites | null;
   phase: number; moving?: boolean; said?: string; saidAt?: number; badge?: string | undefined; badgeCol?: string | undefined; speed: number;
   stops?: Array<[number, number]>; stop?: number; waitUntil?: number; wait?: [number, number];
@@ -349,6 +353,7 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
   host.appendChild(cv);
   const ctx = cv.getContext("2d")!;
   const grid = blocked(room);
+  void loadWardrobe();   // (the live rig: everyone in the wardrobe once it is in, scene-playback)
   const body = (x: number, y: number, look: KianLook, extra: Partial<Body> = {}, alt: NpcBody | null = null): Body => {
     const b: Body = { x, y, side: 0, row: 0, path: [], walked: 0, spr: null, phase: Math.random() * 10, speed: 2.8, ...extra };
     void (alt ? npcSpritesFor(alt) : spritesFor(look)).then((s) => { b.spr = s; }).catch(() => undefined);
@@ -568,7 +573,7 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
     let sx = down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft"), sy = down("KeyS", "ArrowDown") - down("KeyW", "ArrowUp");
     if (stick) { sx = stick.x; sy = stick.y; }
     const mag = Math.hypot(sx, sy);
-    me.moving = false;
+    me.moving = false; me.running = false;
     if (mag < 0.15) return false;
     me.path = []; goal = null; talkTo = null; follow = true;
     // a step on the 2:1 screen back to the floor: x = (u + 2v) / 2, y = (2v - u) / 2
@@ -584,7 +589,10 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
       if (!a && freeAt(me.x + dx, me.y) && Math.abs(dx) > Math.abs(dy) * 0.5) { me.x += dx; break; }
       if (!a && freeAt(me.x, me.y + dy) && Math.abs(dy) > Math.abs(dx) * 0.5) { me.y += dy; break; }
     }
-    me.walked += Math.hypot(me.x - ox, me.y - oy) * (run ? 1.1 : 1);
+    const travelled = Math.hypot(me.x - ox, me.y - oy);
+    me.walked += travelled * (run ? 1.1 : 1);
+    me.running = run;
+    me.cycle = (me.cycle ?? 0) + travelled / (run ? 3.36 : 1.28);
     me.moving = me.x !== ox || me.y !== oy;
     if (me.y > room.d + 0.3) { keysOff(); hooks.onLeave(); }   // walked out of the door
     return true;
@@ -602,6 +610,7 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
       const [tx, ty] = b.path[0]!;
       const dx = tx - b.x, dy = ty - b.y, d = Math.hypot(dx, dy);
       if (d > 0.01) face(b, dx, dy);
+      b.cycle = (b.cycle ?? 0) + Math.min(d, left) / 1.28;
       if (d <= left) { b.x = tx; b.y = ty; b.path.shift(); left -= d; } else { b.x += dx / d * left; b.y += dy / d * left; left = 0; }
       b.walked += b.speed * dt;
     }
@@ -751,6 +760,18 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
   type Item = { x: number; y: number; w: number; d: number; z: number; draw: () => void };
   // each person blends from one action or direction to the next (blend.ts)
   const blends = new WeakMap<Body, Blend>();
+  // The wardrobe (npclooks.ts, the OD Wardrobe pack): once its live rig is in, you are drawn in what you wear (a host
+  // look first, else the inventory's), the staff in the house uniform and the customers in their own clothes, on live
+  // walk, sprint and idle poses; until then everyone is the 3D character.
+  function fitOf(b: Body): WardrobeLook | null {
+    const mine = hooks.wardrobeLook?.() ?? myWardrobeLook(hooks.look.body ?? 0);
+    if (!mine) return null;
+    if (b === me) return mine;
+    const w = b.who;
+    if (!w) return null;
+    const seed = [...(room.name + ":" + w.name)].reduce((t, c) => (t * 31 + c.charCodeAt(0)) >>> 0, 7);
+    return houseLook(`in:${room.name}:${w.kind}:${w.index}`, w.kind === "staff" ? "staff" : "civilian", seed);
+  }
   function drawBody(b: Body, now: number): void {
     const [sx, sy] = P(b.x, b.y);
     const s = b.spr;
@@ -761,7 +782,11 @@ export function openScene(host: HTMLElement, room: Room, hooks: SceneHooks): Sce
     const w = h * s.w / s.h;   // (the body's own width, for the badge and the tap box)
     let bl = blends.get(b);
     if (!bl) { bl = new Blend(); blends.set(b, bl); }
-    bl.draw(ctx, sx, sy, h, (c) => { c.drawImage(img, sx - wi / 2, top, wi, h); return `${walking ? "walk" : "idle"}:${b.row}`; });
+    const fit = fitOf(b);
+    bl.draw(ctx, sx, sy, h, (c) => {
+      if (fit && drawWalker(c, fit, b.row, walking, !!b.running, b.cycle ?? 0, now / 1000 + b.phase, sx, sy, h * 0.97, b === me ? undefined : b)) return `fit-${walking ? (b.running ? "run" : "walk") : "idle"}:${b.row}`;
+      c.drawImage(img, sx - wi / 2, top, wi, h); return `${walking ? "walk" : "idle"}:${b.row}`;
+    });
     b.hit = [sx - w * 0.32, top + h * 0.04, w * 0.64, h * 0.96];
     if (b.badge) {   // a name badge on the chest, and a lanyard
       const bw = Math.max(10, h * 0.11), bh = bw * 0.62, bx = sx + w * 0.06, by = top + h * 0.4;

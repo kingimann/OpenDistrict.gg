@@ -8,6 +8,7 @@
 // Extraction has the same lobby (owner: "combine the extraction", "like zombie mode"): the map, then who you raid with
 // (alone, your party, the open yard with whoever is there, or a private match), its ways out and clock in place of a
 // best wave; extraction.html and joinroom.ts read the same address (map, solo, party, open, room).
+import { loadWardrobe, drawPerson } from "../npclooks.js";
 export type LobbyKind = "zombies" | "extract";
 export interface LobbyChoice { map: "yard" | "farm" | "arena"; practice: boolean; play: "solo" | "party" | "room" | "open"; room: string }
 export interface LobbyPlayer { name: string; level: number; body: number; signedIn: boolean; party: Array<{ name: string }> }
@@ -79,11 +80,14 @@ export function showLobby(me: LobbyPlayer, kind: LobbyKind = "zombies"): Promise
           <div class="zl-map"><small>${m.tag}</small><h3>${m.name}</h3><p>${m.about}</p>
             <ul>${(X ? m.raid : m.intel).map((t) => `<li>${t}</li>`).join("")}</ul>
             <div class="zl-stat">${X ? "<span>Clock</span><b>6:00</b>" : `<span>Best wave</span><b>${bestOn(m.id)}</b>`}</div></div>
-          <div class="zl-squad"><img src="art/people/${me.body === 1 ? "female" : "male"}-front.webp" alt="" width="160" height="320"><ol>${slots.join("")}</ol></div>
+          <div class="zl-squad"><canvas class="zl-me" width="160" height="320" aria-hidden="true"></canvas><ol>${slots.join("")}</ol></div>
         </section>
         <footer class="zl-foot"><span><kbd>Esc</kbd> Back</span><span><kbd>Enter</kbd> Start</span>
           <button type="button" class="zl-go" data-go>${X ? "Start raid" : "Start match"}</button></footer>
       </div>`;
+    // you, on the wardrobe's live rig (the OD Wardrobe pack): standing, facing you, once it is in
+    const cv = document.querySelector<HTMLCanvasElement>(".zl-me");
+    if (cv) void loadWardrobe().then((w) => { if (!w || !cv.isConnected) return; const g = cv.getContext("2d")!; g.clearRect(0, 0, 160, 320); drawPerson(g, w.basics(me.body === 1 ? 1 : 0), "stand", 0, 0, 80, 306, 280); });
   };
   render();
   return new Promise((done) => {

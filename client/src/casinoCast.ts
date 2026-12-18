@@ -8,7 +8,8 @@
 // The blackjack timings follow the chip clips in art/casino/anim/motion.json: the dealer's reach starts on the clip's
 // frame where the pack's dealer track starts moving and lasts as long as it did (35 frames at 30 fps).
 import { spritesFor, npcSpritesFor } from "./interior.js";
-import { ensureClips, drawClip, cleanLook, type KianLook, type NpcBody, type Sprites } from "./kian.js";
+import { ensureClips, drawClip, cleanLook, rigSprites, type KianLook, type NpcBody, type Sprites } from "./kian.js";
+import { drawPerson, houseLook, dressedScene, lookOf, hasMotion, wardrobe } from "./npclooks.js";
 
 const CELL = 294;   // the action sheets' cells (kian.ts drawClip)
 const CLIPS = ["pushlight", "pushmedium", "pushheavy", "surrender", "victory", "defeat", "tocrouch"];   // (tocrouch: sitting down, casinoSit.ts)
@@ -18,7 +19,8 @@ export interface Act { clip: string; start: number; span: number; hold?: number;
 export const actEnd = (a: Act): number => a.start + a.span + (a.hold ?? 0) + (a.back ?? 0);
 
 // Who a figure is: a player (you: id null) in their own look, or one of the house's people by key.
-export type Who = { id: string | null; lk: KianLook; dressed: boolean } | { npc: string };
+// dressed: wearing clothes the wardrobe draws (o: their art IDs), then they are drawn in the wardrobe (paintDressed).
+export type Who = { id: string | null; lk: KianLook; dressed: boolean; o?: string[] } | { npc: string };
 
 const hash = (s: string): number => [...s].reduce((t, c) => (t * 31 + c.charCodeAt(0)) >>> 0, 0);
 // The house's people: the dealer is the woman; a seated guest who is not in the live room is a man or a woman by
@@ -34,20 +36,23 @@ function load(key: string, make: () => Promise<Sprites>): Sprites | null {
   if (!cache.has(key)) {
     cache.set(key, null);
     void make().then(async (s) => {
-      if (s.body === "male" || s.body === "female") await ensureClips(s, CLIPS).catch(() => undefined);
+      if (s.body === "male" || s.body === "female") await ensureClips(s, [...CLIPS, "tocrouch"]).catch(() => undefined);
       cache.set(key, s);
     }).catch(() => cache.delete(key));
   }
   return cache.get(key) ?? null;
 }
 // The pictures for someone, or null while they load (or when a player's clothes are drawn by the wardrobe instead).
+// (on the wardrobe's live rig: the house's people in their outfits, a player in what they wear; kian.ts rigSprites)
 export function spritesOf(who: Who): Sprites | null {
+  const w = wardrobe();
   if ("npc" in who) {
-    const m = npcModel(who.npc);
+    const m = npcModel(who.npc), look = w ? houseLook("cast:" + who.npc, who.npc === "dealer" ? "staff" : "civilian", hash(who.npc), m.body) : null;
+    if (look) return load("rig:" + who.npc, () => Promise.resolve(rigSprites(look, 220, m.body ? "female" : "male")));
     return m.alt ? load("alt:" + m.alt, () => npcSpritesFor(m.alt!)) : load("body:" + m.body, () => spritesFor({ ...cleanLook({}), body: m.body } as KianLook));
   }
-  if (who.dressed) return null;
-  const lk = cleanLook(who.lk);
+  const lk = cleanLook(who.lk), look = w ? lookOf(who.o ?? [], lk.body ?? 0) : null;
+  if (look) return load("rig:" + JSON.stringify(look), () => Promise.resolve(rigSprites(look, 220, lk.body ? "female" : "male")));
   return load(JSON.stringify(lk), () => spritesFor(lk));
 }
 
@@ -80,4 +85,37 @@ export function castPortrait(into: HTMLCanvasElement, s: Sprites, row: number, t
   const c = into.getContext("2d")!;
   c.imageSmoothingQuality = "high";
   return paintCast(c, s, row, 84, 237, 228, t, act) ? into : undefined;
+}
+
+// ---- the wardrobe (the OD Wardrobe pack, npclooks.ts): a player who wears clothes it draws is drawn in them, and while
+// you are, so are the house's people (the dealer in the house uniform, a seated guest in their own clothes): one model
+// for you and the people around you. Its motions have the same names as the 3D clips (pushlight, pushmedium,
+// pushheavy, surrender, victory, defeat) and play at the act's own timing, a new pose every display frame.
+const actors = new Map<string, object>();
+const actorOf = (k: string): object => { let o = actors.get(k); if (!o) { o = {}; actors.set(k, o); } return o; };
+function actPhase(a: Act | null | undefined, t: number): number | null {
+  if (!a || t < a.start || t >= actEnd(a)) return null;
+  const u = t - a.start, hold = a.hold ?? 0, back = a.back ?? 0;
+  if (u < a.span) return u / a.span;
+  if (u < a.span + hold) return 1;
+  return Math.max(0, 1 - (u - a.span - hold) / Math.max(back, 1e-3));
+}
+export function paintDressed(g: CanvasRenderingContext2D, who: Who, row: number, x: number, y: number, h: number, t: number, act?: Act | null): boolean {
+  let look: WardrobeLook | null = null;
+  if ("npc" in who) {
+    if (!dressedScene()) return false;
+    const m = npcModel(who.npc);
+    look = houseLook("cast:" + who.npc, who.npc === "dealer" ? "staff" : "civilian", hash(who.npc), m.body);
+  } else if (who.dressed) look = lookOf(who.o ?? [], cleanLook(who.lk).body ?? 0);
+  if (!look) return false;
+  const ph = actPhase(act, t), actor = actorOf("npc" in who ? "n:" + who.npc : "p:" + who.id);
+  if (ph !== null && act && hasMotion(act.clip) && drawPerson(g, look, act.clip, row, ph, x, y, h, false, undefined, actor)) return true;
+  return drawPerson(g, look, "idle", row, (t / 2.6 + x * .001) % 1, x, y, h, false, undefined, actor);
+}
+// The same, into a 168 x 252 picture with the feet at (84, 237), 228 tall (castPortrait's frame).
+export function dressedPortrait(into: HTMLCanvasElement, who: Who, row: number, t: number, act?: Act | null): HTMLCanvasElement | undefined {
+  into.width = 168; into.height = 252;
+  const c = into.getContext("2d")!;
+  c.imageSmoothingQuality = "high";
+  return paintDressed(c, who, row, 84, 237, 228, t, act) ? into : undefined;
 }

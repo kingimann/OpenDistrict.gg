@@ -1,0 +1,5924 @@
+[
+ {
+  "id": "district-velvet-rope",
+  "name": "Velvet Rope",
+  "category": "Casino",
+  "items": [
+   "top-district-satin-tuxedo-plum",
+   "legs-district-satin-seam-trousers-ink",
+   "shoes-district-penny-loafers-ink",
+   "head-district-quiff-bun-bordeaux",
+   "glasses-district-round-frames-rose-quartz",
+   "gloves-district-piped-gloves-ink"
+  ]
+ },
+ {
+  "id": "district-champagne-room",
+  "name": "Champagne Room",
+  "category": "Casino",
+  "items": [
+   "top-district-satin-tuxedo-ivory",
+   "legs-district-satin-seam-trousers-marine",
+   "shoes-district-spats-marine",
+   "head-district-curls-ponytail-midnight"
+  ]
+ },
+ {
+  "id": "district-house-edge",
+  "name": "House Edge",
+  "category": "Casino",
+  "items": [
+   "top-district-croupier-vest-pine",
+   "legs-district-pinstripe-slacks-ink",
+   "shoes-district-penny-loafers-ink",
+   "head-district-undercut-pixie-midnight",
+   "glasses-district-square-frames-jade-mirror",
+   "gloves-district-piped-gloves-ivory"
+  ]
+ },
+ {
+  "id": "district-cherry-royale",
+  "name": "Cherry Royale",
+  "category": "Casino",
+  "items": [
+   "top-district-croupier-vest-cherry",
+   "legs-district-satin-seam-trousers-ink",
+   "shoes-district-spats-ink",
+   "head-district-spikes-double-buns-bordeaux"
+  ]
+ },
+ {
+  "id": "district-blue-note",
+  "name": "Blue Note",
+  "category": "Casino",
+  "items": [
+   "top-district-pinstripe-suit-marine",
+   "legs-district-pinstripe-slacks-marine",
+   "shoes-district-spats-ivory",
+   "head-district-quiff-bun-lilac",
+   "glasses-district-aviators-polar-blue",
+   "bag-district-brass-crossbody-marine"
+  ]
+ },
+ {
+  "id": "district-pine-reserve",
+  "name": "Pine Reserve",
+  "category": "Casino",
+  "items": [
+   "top-district-pinstripe-suit-pine",
+   "legs-district-pinstripe-slacks-pine",
+   "shoes-district-penny-loafers-ivory",
+   "head-district-curls-ponytail-bordeaux",
+   "hat-district-crest-cap-pine",
+   "glasses-district-round-frames-amber-smoke",
+   "gloves-district-driving-gloves-cocoa"
+  ]
+ },
+ {
+  "id": "district-varsity-red",
+  "name": "Varsity Red",
+  "category": "Streetwear",
+  "items": [
+   "top-district-letterman-jacket-cherry",
+   "legs-district-selvedge-denim-marine",
+   "shoes-district-basketball-highs-cherry",
+   "head-district-spikes-double-buns-midnight",
+   "hat-district-crest-snapback-cherry"
+  ]
+ },
+ {
+  "id": "district-campus-green",
+  "name": "Campus Green",
+  "category": "Streetwear",
+  "items": [
+   "top-district-letterman-jacket-pine",
+   "legs-district-cuffed-chinos-wheat",
+   "shoes-district-tennis-trainers-ivory",
+   "head-district-curls-ponytail-seafoam",
+   "glasses-district-square-frames-jade-mirror",
+   "bag-district-brass-daypack-cocoa"
+  ]
+ },
+ {
+  "id": "district-bubblegum",
+  "name": "Bubblegum",
+  "category": "Streetwear",
+  "items": [
+   "top-district-split-hoodie-rose",
+   "legs-district-patchwork-denim-indigo",
+   "shoes-district-checker-high-tops-plum",
+   "head-district-undercut-pixie-lilac",
+   "hat-district-alpine-beanie-rose",
+   "glasses-district-round-frames-rose-quartz",
+   "bag-district-glacier-sling-rose"
+  ]
+ },
+ {
+  "id": "district-sunset-arcade",
+  "name": "Sunset Arcade",
+  "category": "Streetwear",
+  "items": [
+   "top-district-split-hoodie-gold",
+   "legs-district-moto-pants-ink",
+   "shoes-district-basketball-highs-gold",
+   "head-district-quiff-bun-midnight",
+   "hat-district-reflective-snapback-ink",
+   "gloves-district-cycle-mitts-gold"
+  ]
+ },
+ {
+  "id": "district-half-pipe",
+  "name": "Half Pipe",
+  "category": "Streetwear",
+  "items": [
+   "top-district-checker-tee-ink",
+   "legs-district-patchwork-denim-ink",
+   "shoes-district-checker-high-tops-ink",
+   "head-district-curls-ponytail-bordeaux",
+   "hat-district-pit-lane-cap-ink",
+   "bag-district-glacier-sling-cherry"
+  ]
+ },
+ {
+  "id": "district-violet-district",
+  "name": "Violet District",
+  "category": "Streetwear",
+  "items": [
+   "top-district-checker-tee-violet",
+   "legs-district-selvedge-denim-indigo",
+   "shoes-district-checker-high-tops-indigo",
+   "head-district-spikes-double-buns-lilac",
+   "glasses-district-shades-polar-blue"
+  ]
+ },
+ {
+  "id": "district-night-shift",
+  "name": "Night Shift",
+  "category": "Workwear",
+  "items": [
+   "top-district-signal-jacket-ink",
+   "legs-district-signal-cargos-ink",
+   "shoes-district-signal-boots-ink",
+   "head-district-undercut-pixie-bordeaux",
+   "hat-district-rescue-helmet-ink",
+   "gloves-district-rigger-gloves-ink",
+   "bag-district-field-pack-ink"
+  ]
+ },
+ {
+  "id": "district-harbor-patrol",
+  "name": "Harbor Patrol",
+  "category": "Workwear",
+  "items": [
+   "top-district-signal-jacket-marine",
+   "legs-district-signal-cargos-graphite",
+   "shoes-district-signal-boots-graphite",
+   "head-district-quiff-bun-midnight",
+   "hat-district-reflective-beanie-graphite",
+   "glasses-district-aviators-polar-blue",
+   "gloves-district-rescue-gloves-marine",
+   "bag-district-signal-medic-pack-marine"
+  ]
+ },
+ {
+  "id": "district-copper-works",
+  "name": "Copper Works",
+  "category": "Workwear",
+  "items": [
+   "top-district-workshop-overalls-rust",
+   "legs-district-tool-trousers-cocoa",
+   "shoes-district-steel-toe-boots-cocoa",
+   "head-district-curls-ponytail-bordeaux",
+   "hat-district-pit-lane-cap-rust",
+   "gloves-district-rigger-gloves-wheat"
+  ]
+ },
+ {
+  "id": "district-workshop-blue",
+  "name": "Workshop Blue",
+  "category": "Workwear",
+  "items": [
+   "top-district-workshop-overalls-marine",
+   "legs-district-tool-trousers-marine",
+   "shoes-district-steel-toe-boots-wheat",
+   "head-district-undercut-pixie-lilac",
+   "glasses-district-square-frames-polar-blue",
+   "gloves-district-rigger-gloves-graphite",
+   "bag-district-brass-daypack-wheat"
+  ]
+ },
+ {
+  "id": "district-field-station",
+  "name": "Field Station",
+  "category": "Workwear",
+  "items": [
+   "top-district-utility-harness-olive",
+   "legs-district-tool-trousers-olive",
+   "shoes-district-ranger-boots-olive",
+   "head-district-spikes-double-buns-seafoam",
+   "hat-district-crest-bucket-olive",
+   "gloves-district-rigger-gloves-olive",
+   "bag-district-field-pack-olive"
+  ]
+ },
+ {
+  "id": "district-rapid-response",
+  "name": "Rapid Response",
+  "category": "Workwear",
+  "items": [
+   "top-district-utility-harness-rust",
+   "legs-district-signal-cargos-ink",
+   "shoes-district-signal-boots-ink",
+   "head-district-quiff-bun-bordeaux",
+   "hat-district-rescue-helmet-graphite",
+   "glasses-district-shades-amber-smoke",
+   "gloves-district-rescue-gloves-rust",
+   "bag-district-signal-medic-pack-rust"
+  ]
+ },
+ {
+  "id": "district-relay-team",
+  "name": "Relay Team",
+  "category": "Club sport",
+  "items": [
+   "top-district-track-jacket-cherry",
+   "legs-district-twin-stripe-joggers-cherry",
+   "shoes-district-dash-runners-cherry",
+   "head-district-curls-ponytail-midnight",
+   "hat-district-pit-lane-cap-cherry",
+   "gloves-district-cycle-mitts-cherry"
+  ]
+ },
+ {
+  "id": "district-poolside-sprint",
+  "name": "Poolside Sprint",
+  "category": "Club sport",
+  "items": [
+   "top-district-track-jacket-mint",
+   "legs-district-twin-stripe-joggers-teal",
+   "shoes-district-dash-runners-teal",
+   "head-district-undercut-pixie-seafoam",
+   "glasses-district-shades-jade-mirror",
+   "bag-district-ice-hydration-pack-teal"
+  ]
+ },
+ {
+  "id": "district-home-court",
+  "name": "Home Court",
+  "category": "Club sport",
+  "items": [
+   "top-district-courtside-jersey-marine",
+   "legs-district-courtside-shorts-marine",
+   "shoes-district-basketball-highs-marine",
+   "head-district-spikes-double-buns-midnight",
+   "bag-district-club-duffel-sky"
+  ]
+ },
+ {
+  "id": "district-fast-break",
+  "name": "Fast Break",
+  "category": "Club sport",
+  "items": [
+   "top-district-courtside-jersey-gold",
+   "legs-district-courtside-shorts-ink",
+   "shoes-district-basketball-highs-gold",
+   "head-district-undercut-pixie-bordeaux",
+   "hat-district-crest-snapback-gold",
+   "glasses-district-shades-amber-smoke"
+  ]
+ },
+ {
+  "id": "district-match-day",
+  "name": "Match Day",
+  "category": "Club sport",
+  "items": [
+   "top-district-rugby-shirt-pine",
+   "legs-district-trail-shorts-ivory",
+   "shoes-district-court-classics-mint",
+   "head-district-quiff-bun-seafoam"
+  ]
+ },
+ {
+  "id": "district-club-captain",
+  "name": "Club Captain",
+  "category": "Club sport",
+  "items": [
+   "top-district-rugby-shirt-plum",
+   "legs-district-courtside-shorts-plum",
+   "shoes-district-tennis-trainers-ivory",
+   "head-district-curls-ponytail-lilac",
+   "hat-district-crest-cap-plum",
+   "bag-district-club-duffel-rose"
+  ]
+ },
+ {
+  "id": "district-indigo-mill",
+  "name": "Indigo Mill",
+  "category": "Heritage",
+  "items": [
+   "top-district-fleece-lined-denim-marine",
+   "legs-district-selvedge-denim-ink",
+   "shoes-district-steel-toe-boots-cocoa",
+   "head-district-curls-ponytail-midnight",
+   "hat-district-alpine-beanie-ivory",
+   "bag-district-brass-daypack-cocoa"
+  ]
+ },
+ {
+  "id": "district-rust-belt",
+  "name": "Rust Belt",
+  "category": "Heritage",
+  "items": [
+   "top-district-fleece-lined-denim-rust",
+   "legs-district-cuffed-chinos-sand",
+   "shoes-district-buckle-boots-ink",
+   "head-district-undercut-pixie-bordeaux",
+   "glasses-district-aviators-amber-smoke",
+   "gloves-district-driving-gloves-cocoa"
+  ]
+ },
+ {
+  "id": "district-cedar-lodge",
+  "name": "Cedar Lodge",
+  "category": "Heritage",
+  "items": [
+   "top-district-lumberjack-plaid-pine",
+   "legs-district-selvedge-denim-marine",
+   "shoes-district-steel-toe-boots-wheat",
+   "head-district-quiff-bun-bordeaux",
+   "hat-district-crest-bucket-cocoa",
+   "gloves-district-driving-gloves-wheat",
+   "bag-district-trail-pack-olive"
+  ]
+ },
+ {
+  "id": "district-orchard-road",
+  "name": "Orchard Road",
+  "category": "Heritage",
+  "items": [
+   "top-district-lumberjack-plaid-rust",
+   "legs-district-cuffed-chinos-cocoa",
+   "shoes-district-penny-loafers-ivory",
+   "head-district-spikes-double-buns-midnight",
+   "glasses-district-round-frames-amber-smoke"
+  ]
+ },
+ {
+  "id": "district-tea-garden",
+  "name": "Tea Garden",
+  "category": "Heritage",
+  "items": [
+   "top-district-diamond-knit-mint",
+   "legs-district-cuffed-chinos-sand",
+   "shoes-district-tennis-trainers-mint",
+   "head-district-curls-ponytail-seafoam",
+   "glasses-district-round-frames-jade-mirror",
+   "bag-district-brass-crossbody-ivory"
+  ]
+ },
+ {
+  "id": "district-mulberry",
+  "name": "Mulberry",
+  "category": "Heritage",
+  "items": [
+   "top-district-diamond-knit-plum",
+   "legs-district-pinstripe-slacks-plum",
+   "shoes-district-buckle-boots-plum",
+   "head-district-quiff-bun-lilac",
+   "hat-district-alpine-beanie-rose",
+   "gloves-district-piped-gloves-plum"
+  ]
+ },
+ {
+  "id": "district-saltwater",
+  "name": "Saltwater",
+  "category": "Coast",
+  "items": [
+   "top-district-mariner-tee-ivory",
+   "legs-district-wave-shorts-sky",
+   "shoes-district-court-classics-sky",
+   "head-district-curls-ponytail-midnight",
+   "hat-district-track-bucket-sky",
+   "glasses-district-aviators-polar-blue"
+  ]
+ },
+ {
+  "id": "district-sail-club",
+  "name": "Sail Club",
+  "category": "Coast",
+  "items": [
+   "top-district-mariner-tee-sky",
+   "legs-district-cuffed-chinos-sand",
+   "shoes-district-penny-loafers-marine",
+   "head-district-quiff-bun-lilac",
+   "bag-district-brass-crossbody-marine"
+  ]
+ },
+ {
+  "id": "district-coral-bay",
+  "name": "Coral Bay",
+  "category": "Coast",
+  "items": [
+   "top-district-palm-tank-rose",
+   "legs-district-wave-shorts-mint",
+   "shoes-district-tennis-trainers-rose",
+   "head-district-spikes-double-buns-seafoam",
+   "glasses-district-shades-rose-quartz",
+   "bag-district-club-duffel-rose"
+  ]
+ },
+ {
+  "id": "district-lagoon",
+  "name": "Lagoon",
+  "category": "Coast",
+  "items": [
+   "top-district-palm-tank-teal",
+   "legs-district-trail-shorts-sand",
+   "shoes-district-court-classics-teal",
+   "head-district-undercut-pixie-midnight",
+   "hat-district-crest-bucket-wheat",
+   "glasses-district-aviators-jade-mirror"
+  ]
+ },
+ {
+  "id": "district-island-time",
+  "name": "Island Time",
+  "category": "Coast",
+  "items": [
+   "top-district-resort-polo-violet",
+   "legs-district-trail-shorts-ivory",
+   "shoes-district-tennis-trainers-ivory",
+   "head-district-quiff-bun-lilac",
+   "hat-district-track-bucket-rose"
+  ]
+ },
+ {
+  "id": "district-dune-walk",
+  "name": "Dune Walk",
+  "category": "Coast",
+  "items": [
+   "top-district-resort-polo-sand",
+   "legs-district-trail-shorts-mint",
+   "shoes-district-trail-runners-wheat",
+   "head-district-curls-ponytail-seafoam",
+   "glasses-district-round-frames-amber-smoke",
+   "bag-district-brass-daypack-wheat"
+  ]
+ },
+ {
+  "id": "district-glacier-trail",
+  "name": "Glacier Trail",
+  "category": "All weather",
+  "items": [
+   "top-district-quilted-parka-fog",
+   "legs-district-alpine-trousers-marine",
+   "shoes-district-trail-runners-graphite",
+   "head-district-undercut-pixie-midnight",
+   "hat-district-alpine-beanie-sky",
+   "glasses-district-shades-polar-blue",
+   "gloves-district-rigger-gloves-graphite",
+   "bag-district-ice-hydration-pack-indigo"
+  ]
+ },
+ {
+  "id": "district-tree-line",
+  "name": "Tree Line",
+  "category": "All weather",
+  "items": [
+   "top-district-quilted-parka-pine",
+   "legs-district-alpine-trousers-olive",
+   "shoes-district-ranger-boots-wheat",
+   "head-district-curls-ponytail-bordeaux",
+   "hat-district-alpine-beanie-ivory",
+   "gloves-district-driving-gloves-cocoa",
+   "bag-district-trail-pack-pine"
+  ]
+ },
+ {
+  "id": "district-rain-check",
+  "name": "Rain Check",
+  "category": "All weather",
+  "items": [
+   "top-district-storm-shell-gold",
+   "legs-district-alpine-trousers-ink",
+   "shoes-district-signal-boots-ink",
+   "head-district-spikes-double-buns-bordeaux",
+   "hat-district-reflective-beanie-ink",
+   "gloves-district-rescue-gloves-gold"
+  ]
+ },
+ {
+  "id": "district-cloudburst",
+  "name": "Cloudburst",
+  "category": "All weather",
+  "items": [
+   "top-district-storm-shell-sky",
+   "legs-district-twin-stripe-joggers-indigo",
+   "shoes-district-dash-runners-sky",
+   "head-district-quiff-bun-lilac",
+   "glasses-district-square-frames-polar-blue",
+   "gloves-district-cycle-mitts-sky",
+   "bag-district-ice-hydration-pack-indigo"
+  ]
+ },
+ {
+  "id": "district-air-mail",
+  "name": "Air Mail",
+  "category": "All weather",
+  "items": [
+   "top-district-flight-jacket-cocoa",
+   "legs-district-flight-pants-sand",
+   "shoes-district-ranger-boots-wheat",
+   "head-district-undercut-pixie-bordeaux",
+   "hat-district-pilot-helmet-rust",
+   "glasses-district-aviators-amber-smoke",
+   "gloves-district-driving-gloves-cocoa"
+  ]
+ },
+ {
+  "id": "district-night-flight",
+  "name": "Night Flight",
+  "category": "All weather",
+  "items": [
+   "top-district-flight-jacket-ink",
+   "legs-district-flight-pants-ink",
+   "shoes-district-buckle-boots-ink",
+   "head-district-curls-ponytail-midnight",
+   "glasses-district-aviators-polar-blue",
+   "gloves-district-driving-gloves-pine",
+   "bag-district-field-pack-ink"
+  ]
+ },
+ {
+  "id": "district-redline",
+  "name": "Redline",
+  "category": "After dark",
+  "items": [
+   "top-district-moto-leathers-cherry",
+   "legs-district-moto-pants-ink",
+   "shoes-district-buckle-boots-cherry",
+   "head-district-undercut-pixie-bordeaux",
+   "hat-district-pilot-helmet-cherry",
+   "gloves-district-stunt-mitts-cherry"
+  ]
+ },
+ {
+  "id": "district-carbon",
+  "name": "Carbon",
+  "category": "After dark",
+  "items": [
+   "top-district-moto-leathers-ink",
+   "legs-district-moto-pants-graphite",
+   "shoes-district-buckle-boots-ink",
+   "head-district-quiff-bun-midnight",
+   "glasses-district-aviators-amber-smoke",
+   "gloves-district-driving-gloves-cocoa",
+   "bag-district-brass-crossbody-ink"
+  ]
+ },
+ {
+  "id": "district-electric-plum",
+  "name": "Electric Plum",
+  "category": "After dark",
+  "items": [
+   "top-district-asymmetric-jacket-plum",
+   "legs-district-moto-pants-plum",
+   "shoes-district-checker-high-tops-plum",
+   "head-district-spikes-double-buns-lilac",
+   "hat-district-reflective-snapback-plum",
+   "glasses-district-square-frames-rose-quartz"
+  ]
+ },
+ {
+  "id": "district-cold-front",
+  "name": "Cold Front",
+  "category": "After dark",
+  "items": [
+   "top-district-asymmetric-jacket-sky",
+   "legs-district-patchwork-denim-ink",
+   "shoes-district-checker-high-tops-graphite",
+   "head-district-curls-ponytail-midnight",
+   "glasses-district-shades-polar-blue",
+   "gloves-district-stunt-mitts-graphite",
+   "bag-district-glacier-sling-sky"
+  ]
+ },
+ {
+  "id": "district-night-circuit",
+  "name": "Night Circuit",
+  "category": "After dark",
+  "items": [
+   "top-district-neon-rig-teal",
+   "legs-district-flight-pants-ink",
+   "shoes-district-signal-boots-ink",
+   "head-district-undercut-pixie-seafoam",
+   "hat-district-reflective-beanie-teal",
+   "glasses-district-shades-jade-mirror",
+   "gloves-district-stunt-mitts-teal",
+   "bag-district-ice-hydration-pack-teal"
+  ]
+ },
+ {
+  "id": "district-ultraviolet",
+  "name": "Ultraviolet",
+  "category": "After dark",
+  "items": [
+   "top-district-neon-rig-violet",
+   "legs-district-moto-pants-indigo",
+   "shoes-district-checker-high-tops-indigo",
+   "head-district-spikes-double-buns-lilac",
+   "glasses-district-round-frames-rose-quartz",
+   "gloves-district-stunt-mitts-indigo",
+   "bag-district-glacier-sling-rose"
+  ]
+ },
+ {
+  "id": "district-city-police",
+  "name": "City Police",
+  "category": "Uniforms",
+  "items": [
+   "top-9-original",
+   "legs-9-original",
+   "shoes-8-jet",
+   "head-4-espresso",
+   "hat-6-original",
+   "glasses-4-aviator",
+   "gloves-district-piped-gloves-ink"
+  ]
+ },
+ {
+  "id": "district-ambulance-crew",
+  "name": "Ambulance Crew",
+  "category": "Uniforms",
+  "items": [
+   "top-10-original",
+   "legs-10-original",
+   "shoes-district-signal-boots-graphite",
+   "head-2-raven",
+   "hat-7-original",
+   "gloves-district-rescue-gloves-marine",
+   "bag-district-signal-medic-pack-cherry"
+  ]
+ },
+ {
+  "id": "district-engine-crew",
+  "name": "Engine Crew",
+  "category": "Uniforms",
+  "items": [
+   "top-11-original",
+   "legs-11-original",
+   "shoes-district-signal-boots-ink",
+   "head-1-copper",
+   "hat-8-original",
+   "gloves-district-rescue-gloves-gold"
+  ]
+ },
+ {
+  "id": "district-contender",
+  "name": "Contender",
+  "category": "Uniforms",
+  "items": [
+   "top-12-original",
+   "legs-12-original",
+   "shoes-district-basketball-highs-cherry",
+   "head-5-raven",
+   "hat-9-original",
+   "bag-district-club-duffel-cherry"
+  ]
+ },
+ {
+  "id": "district-early-train",
+  "name": "Early Train",
+  "category": "City casual",
+  "items": [
+   "top-0-night-shift",
+   "legs-district-cuffed-chinos-sand",
+   "shoes-district-tennis-trainers-ivory",
+   "head-2-golden",
+   "glasses-1-round",
+   "bag-district-brass-crossbody-ink"
+  ]
+ },
+ {
+  "id": "district-sunday-market",
+  "name": "Sunday Market",
+  "category": "City casual",
+  "items": [
+   "top-district-diamond-knit-mint",
+   "legs-0-indigo",
+   "shoes-district-tennis-trainers-mint",
+   "head-4-copper",
+   "hat-district-alpine-beanie-ivory",
+   "bag-3-clay"
+  ]
+ },
+ {
+  "id": "district-park-bench",
+  "name": "Park Bench",
+  "category": "City casual",
+  "items": [
+   "top-1-original",
+   "legs-district-patchwork-denim-marine",
+   "shoes-1-original",
+   "head-district-spikes-double-buns-seafoam",
+   "hat-district-crest-cap-marine",
+   "glasses-district-square-frames-polar-blue"
+  ]
+ },
+ {
+  "id": "district-college-radio",
+  "name": "College Radio",
+  "category": "City casual",
+  "items": [
+   "top-district-letterman-jacket-sky",
+   "legs-4-granite",
+   "shoes-district-checker-high-tops-graphite",
+   "head-2-espresso",
+   "hat-5-jet",
+   "glasses-2-square",
+   "bag-1-cobalt"
+  ]
+ },
+ {
+  "id": "district-shop-window",
+  "name": "Shop Window",
+  "category": "City casual",
+  "items": [
+   "top-district-diamond-knit-rose",
+   "legs-4-indigo",
+   "shoes-district-tennis-trainers-rose",
+   "head-1-silver",
+   "glasses-district-round-frames-rose-quartz",
+   "bag-3-jet"
+  ]
+ },
+ {
+  "id": "district-sidewalk-cafe",
+  "name": "Sidewalk Cafe",
+  "category": "City casual",
+  "items": [
+   "top-district-mariner-tee-ivory",
+   "legs-0-midnight",
+   "shoes-district-penny-loafers-ivory",
+   "head-2-raven",
+   "hat-3-jet",
+   "glasses-district-shades-amber-smoke"
+  ]
+ },
+ {
+  "id": "district-lunch-break",
+  "name": "Lunch Break",
+  "category": "City casual",
+  "items": [
+   "top-1-night-shift",
+   "legs-district-cuffed-chinos-olive",
+   "shoes-6-original",
+   "head-1-espresso",
+   "hat-district-crest-bucket-cocoa",
+   "bag-district-brass-daypack-rust"
+  ]
+ },
+ {
+  "id": "district-station-steps",
+  "name": "Station Steps",
+  "category": "City casual",
+  "items": [
+   "top-2-ash-fleck",
+   "legs-district-selvedge-denim-marine",
+   "shoes-district-dash-runners-sky",
+   "head-4-silver",
+   "hat-2-jet",
+   "bag-4-ocean"
+  ]
+ },
+ {
+  "id": "district-piano-bar",
+  "name": "Piano Bar",
+  "category": "Night out",
+  "items": [
+   "top-district-pinstripe-suit-ink",
+   "legs-0-midnight",
+   "shoes-district-spats-ink",
+   "head-2-silver",
+   "glasses-2-square"
+  ]
+ },
+ {
+  "id": "district-first-date",
+  "name": "First Date",
+  "category": "Night out",
+  "items": [
+   "top-4-night-shift",
+   "legs-district-cuffed-chinos-marine",
+   "shoes-district-penny-loafers-ink",
+   "head-1-golden",
+   "glasses-district-round-frames-polar-blue"
+  ]
+ },
+ {
+  "id": "district-front-row",
+  "name": "Front Row",
+  "category": "Night out",
+  "items": [
+   "top-district-satin-tuxedo-cherry",
+   "legs-4-midnight",
+   "shoes-5-jet",
+   "head-5-espresso",
+   "glasses-district-aviators-amber-smoke",
+   "gloves-2-jet"
+  ]
+ },
+ {
+  "id": "district-private-booth",
+  "name": "Private Booth",
+  "category": "Night out",
+  "items": [
+   "top-district-croupier-vest-graphite",
+   "legs-0-midnight",
+   "shoes-district-penny-loafers-ink",
+   "head-4-silver",
+   "glasses-1-round",
+   "bag-district-brass-crossbody-ink"
+  ]
+ },
+ {
+  "id": "district-blue-hour",
+  "name": "Blue Hour",
+  "category": "Night out",
+  "items": [
+   "top-0-sea-spray",
+   "legs-district-pinstripe-slacks-marine",
+   "shoes-district-penny-loafers-marine",
+   "head-1-raven",
+   "glasses-district-shades-polar-blue"
+  ]
+ },
+ {
+  "id": "district-supper-club",
+  "name": "Supper Club",
+  "category": "Night out",
+  "items": [
+   "top-district-diamond-knit-sand",
+   "legs-3-midnight",
+   "shoes-district-buckle-boots-ink",
+   "head-district-curls-ponytail-bordeaux",
+   "glasses-district-round-frames-amber-smoke",
+   "gloves-2-clay"
+  ]
+ },
+ {
+  "id": "district-night-porter",
+  "name": "Night Porter",
+  "category": "Night out",
+  "items": [
+   "top-7-night-shift",
+   "legs-district-satin-seam-trousers-graphite",
+   "shoes-district-penny-loafers-ink",
+   "head-1-copper",
+   "hat-district-crest-cap-ink",
+   "glasses-2-square",
+   "gloves-district-piped-gloves-ivory"
+  ]
+ },
+ {
+  "id": "district-last-call",
+  "name": "Last Call",
+  "category": "Night out",
+  "items": [
+   "top-4-cherry-check",
+   "legs-district-pinstripe-slacks-ink",
+   "shoes-district-buckle-boots-cherry",
+   "head-4-raven",
+   "glasses-3-shades",
+   "bag-district-brass-crossbody-plum"
+  ]
+ },
+ {
+  "id": "district-garage-band",
+  "name": "Garage Band",
+  "category": "Underground",
+  "items": [
+   "top-3-cherry-check",
+   "legs-district-patchwork-denim-ink",
+   "shoes-5-jet",
+   "head-5-raven",
+   "hat-2-jet",
+   "gloves-1-jet"
+  ]
+ },
+ {
+  "id": "district-neon-alley",
+  "name": "Neon Alley",
+  "category": "Underground",
+  "items": [
+   "top-2-wildflower",
+   "legs-district-moto-pants-plum",
+   "shoes-district-checker-high-tops-plum",
+   "head-2-orchid",
+   "hat-district-reflective-beanie-plum",
+   "glasses-district-square-frames-rose-quartz",
+   "bag-4-jet"
+  ]
+ },
+ {
+  "id": "district-basement-show",
+  "name": "Basement Show",
+  "category": "Underground",
+  "items": [
+   "top-district-checker-tee-ink",
+   "legs-4-midnight",
+   "shoes-3-jet",
+   "head-district-undercut-pixie-bordeaux",
+   "glasses-3-shades",
+   "gloves-district-stunt-mitts-ink"
+  ]
+ },
+ {
+  "id": "district-sound-check",
+  "name": "Sound Check",
+  "category": "Underground",
+  "items": [
+   "top-0-ash-fleck",
+   "legs-district-patchwork-denim-indigo",
+   "shoes-district-checker-high-tops-indigo",
+   "head-5-silver",
+   "hat-5-jet",
+   "bag-district-glacier-sling-sky"
+  ]
+ },
+ {
+  "id": "district-street-artist",
+  "name": "Street Artist",
+  "category": "Underground",
+  "items": [
+   "top-2-cherry-check",
+   "legs-district-tool-trousers-marine",
+   "shoes-3-wine",
+   "head-2-espresso",
+   "hat-district-track-bucket-cherry",
+   "glasses-district-square-frames-amber-smoke",
+   "gloves-1-jet",
+   "bag-1-jet"
+  ]
+ },
+ {
+  "id": "district-late-set",
+  "name": "Late Set",
+  "category": "Underground",
+  "items": [
+   "top-district-asymmetric-jacket-gold",
+   "legs-4-granite",
+   "shoes-district-checker-high-tops-ink",
+   "head-4-raven",
+   "hat-district-reflective-snapback-ink",
+   "glasses-3-shades"
+  ]
+ },
+ {
+  "id": "district-backstage",
+  "name": "Backstage",
+  "category": "Underground",
+  "items": [
+   "top-4-night-shift",
+   "legs-district-selvedge-denim-ink",
+   "shoes-district-buckle-boots-ink",
+   "head-2-silver",
+   "glasses-district-aviators-rose-quartz",
+   "gloves-2-jet",
+   "bag-3-jet"
+  ]
+ },
+ {
+  "id": "district-breakbeat",
+  "name": "Breakbeat",
+  "category": "Underground",
+  "items": [
+   "top-5-sea-spray",
+   "legs-district-twin-stripe-joggers-teal",
+   "shoes-district-court-classics-teal",
+   "head-5-espresso",
+   "hat-5-ocean",
+   "gloves-district-cycle-mitts-teal"
+  ]
+ },
+ {
+  "id": "district-tunnel-run",
+  "name": "Tunnel Run",
+  "category": "Riders",
+  "items": [
+   "top-4-night-shift",
+   "legs-district-moto-pants-ink",
+   "shoes-5-jet",
+   "head-4-copper",
+   "hat-district-pilot-helmet-ink",
+   "glasses-3-shades",
+   "gloves-district-driving-gloves-cocoa"
+  ]
+ },
+ {
+  "id": "district-motor-club",
+  "name": "Motor Club",
+  "category": "Riders",
+  "items": [
+   "top-district-moto-leathers-cherry",
+   "legs-3-midnight",
+   "shoes-5-wine",
+   "head-2-raven",
+   "glasses-4-aviator",
+   "gloves-district-stunt-mitts-cherry"
+  ]
+ },
+ {
+  "id": "district-parcel-run",
+  "name": "Parcel Run",
+  "category": "Riders",
+  "items": [
+   "top-7-ash-fleck",
+   "legs-district-signal-cargos-graphite",
+   "shoes-district-dash-runners-gold",
+   "head-4-raven",
+   "hat-district-pit-lane-cap-ink",
+   "gloves-district-cycle-mitts-gold",
+   "bag-1-jet"
+  ]
+ },
+ {
+  "id": "district-road-captain",
+  "name": "Road Captain",
+  "category": "Riders",
+  "items": [
+   "top-4-brush-camo",
+   "legs-district-selvedge-denim-marine",
+   "shoes-district-steel-toe-boots-cocoa",
+   "head-1-silver",
+   "glasses-district-aviators-amber-smoke",
+   "gloves-2-clay"
+  ]
+ },
+ {
+  "id": "district-cycle-lane",
+  "name": "Cycle Lane",
+  "category": "Riders",
+  "items": [
+   "top-district-track-jacket-sky",
+   "legs-1-midnight",
+   "shoes-2-original",
+   "head-5-raven",
+   "hat-district-crest-cap-marine",
+   "glasses-district-square-frames-polar-blue",
+   "gloves-district-cycle-mitts-sky",
+   "bag-8-ocean"
+  ]
+ },
+ {
+  "id": "district-pit-crew",
+  "name": "Pit Crew",
+  "category": "Riders",
+  "items": [
+   "top-district-workshop-overalls-rust",
+   "legs-7-midnight",
+   "shoes-district-steel-toe-boots-rust",
+   "head-4-espresso",
+   "hat-district-pit-lane-cap-rust",
+   "gloves-3-jet"
+  ]
+ },
+ {
+  "id": "district-midnight-courier",
+  "name": "Midnight Courier",
+  "category": "Riders",
+  "items": [
+   "top-2-night-shift",
+   "legs-district-moto-pants-graphite",
+   "shoes-2-jet",
+   "head-district-curls-ponytail-seafoam",
+   "hat-district-reflective-beanie-teal",
+   "glasses-district-shades-jade-mirror",
+   "gloves-district-cycle-mitts-teal",
+   "bag-district-ice-hydration-pack-teal"
+  ]
+ },
+ {
+  "id": "district-grandstand",
+  "name": "Grandstand",
+  "category": "Riders",
+  "items": [
+   "top-0-cherry-check",
+   "legs-district-cuffed-chinos-sand",
+   "shoes-district-basketball-highs-cherry",
+   "head-1-copper",
+   "hat-district-pit-lane-cap-cherry",
+   "glasses-4-aviator",
+   "bag-4-jet"
+  ]
+ },
+ {
+  "id": "district-north-shore",
+  "name": "North Shore",
+  "category": "Expedition",
+  "items": [
+   "top-3-original",
+   "legs-district-alpine-trousers-olive",
+   "shoes-district-ranger-boots-olive",
+   "head-2-espresso",
+   "hat-2-wine",
+   "gloves-district-rigger-gloves-olive",
+   "bag-2-clay"
+  ]
+ },
+ {
+  "id": "district-backcountry",
+  "name": "Backcountry",
+  "category": "Expedition",
+  "items": [
+   "top-district-quilted-parka-wheat",
+   "legs-6-woodland",
+   "shoes-7-ranger",
+   "head-1-raven",
+   "hat-district-alpine-beanie-sand",
+   "glasses-district-aviators-amber-smoke",
+   "gloves-3-clay",
+   "bag-district-trail-pack-olive"
+  ]
+ },
+ {
+  "id": "district-fire-lookout",
+  "name": "Fire Lookout",
+  "category": "Expedition",
+  "items": [
+   "top-7-cherry-check",
+   "legs-district-flight-pants-ink",
+   "shoes-district-ranger-boots-ink",
+   "head-4-golden",
+   "hat-district-reflective-beanie-ink",
+   "gloves-3-jet",
+   "bag-2-jet"
+  ]
+ },
+ {
+  "id": "district-cliff-trail",
+  "name": "Cliff Trail",
+  "category": "Expedition",
+  "items": [
+   "top-1-brush-camo",
+   "legs-district-trail-shorts-sand",
+   "shoes-district-trail-runners-olive",
+   "head-2-copper",
+   "hat-3-ranger",
+   "glasses-district-shades-amber-smoke",
+   "gloves-1-clay",
+   "bag-district-brass-daypack-cocoa"
+  ]
+ },
+ {
+  "id": "district-outrider",
+  "name": "Outrider",
+  "category": "Expedition",
+  "items": [
+   "top-6-brush-camo",
+   "legs-district-signal-cargos-olive",
+   "shoes-7-jet",
+   "head-4-raven",
+   "hat-4-ranger",
+   "glasses-3-shades",
+   "gloves-district-rigger-gloves-olive",
+   "bag-district-field-pack-olive"
+  ]
+ },
+ {
+  "id": "district-search-party",
+  "name": "Search Party",
+  "category": "Expedition",
+  "items": [
+   "top-district-signal-jacket-gold",
+   "legs-6-midnight",
+   "shoes-district-signal-boots-ink",
+   "head-1-espresso",
+   "hat-district-rescue-helmet-ink",
+   "glasses-4-aviator",
+   "gloves-3-jet",
+   "bag-6-jet"
+  ]
+ },
+ {
+  "id": "district-ridge-patrol",
+  "name": "Ridge Patrol",
+  "category": "Expedition",
+  "items": [
+   "top-6-night-shift",
+   "legs-district-flight-pants-graphite",
+   "shoes-7-jet",
+   "head-2-silver",
+   "hat-4-jet",
+   "glasses-district-aviators-polar-blue",
+   "gloves-district-stunt-mitts-ink",
+   "bag-5-jet"
+  ]
+ },
+ {
+  "id": "district-forest-cabin",
+  "name": "Forest Cabin",
+  "category": "Expedition",
+  "items": [
+   "top-district-lumberjack-plaid-olive",
+   "legs-3-original",
+   "shoes-4-clay",
+   "head-5-copper",
+   "hat-2-clay",
+   "gloves-district-driving-gloves-wheat",
+   "bag-district-brass-daypack-olive"
+  ]
+ },
+ {
+  "id": "district-skate-park",
+  "name": "Skate Park",
+  "category": "Recreation",
+  "items": [
+   "top-5-night-shift",
+   "legs-district-patchwork-denim-plum",
+   "shoes-district-checker-high-tops-plum",
+   "head-4-orchid",
+   "hat-5-jet",
+   "gloves-1-jet"
+  ]
+ },
+ {
+  "id": "district-rec-league",
+  "name": "Rec League",
+  "category": "Recreation",
+  "items": [
+   "top-district-courtside-jersey-marine",
+   "legs-5-indigo",
+   "shoes-district-basketball-highs-marine",
+   "head-1-raven",
+   "bag-7-cobalt"
+  ]
+ },
+ {
+  "id": "district-weight-room",
+  "name": "Weight Room",
+  "category": "Recreation",
+  "items": [
+   "top-5-cherry-check",
+   "legs-district-courtside-shorts-cherry",
+   "shoes-6-jet",
+   "head-5-espresso",
+   "gloves-1-jet",
+   "bag-district-club-duffel-cherry"
+  ]
+ },
+ {
+  "id": "district-morning-run",
+  "name": "Morning Run",
+  "category": "Recreation",
+  "items": [
+   "top-2-ash-fleck",
+   "legs-district-twin-stripe-joggers-rose",
+   "shoes-district-dash-runners-rose",
+   "head-2-espresso",
+   "hat-1-jet",
+   "bag-8-jet"
+  ]
+ },
+ {
+  "id": "district-beach-court",
+  "name": "Beach Court",
+  "category": "Recreation",
+  "items": [
+   "top-district-palm-tank-gold",
+   "legs-5-midnight",
+   "shoes-district-tennis-trainers-ivory",
+   "head-4-silver",
+   "hat-district-track-bucket-gold",
+   "glasses-3-shades"
+  ]
+ },
+ {
+  "id": "district-boardwalk",
+  "name": "Boardwalk",
+  "category": "Recreation",
+  "items": [
+   "top-1-sea-spray",
+   "legs-district-wave-shorts-teal",
+   "shoes-district-court-classics-teal",
+   "head-1-golden",
+   "hat-3-ocean",
+   "glasses-district-aviators-polar-blue",
+   "bag-4-original"
+  ]
+ },
+ {
+  "id": "district-trail-race",
+  "name": "Trail Race",
+  "category": "Recreation",
+  "items": [
+   "top-district-track-jacket-cherry",
+   "legs-1-midnight",
+   "shoes-district-trail-runners-ink",
+   "head-2-copper",
+   "hat-1-jet",
+   "glasses-district-square-frames-amber-smoke",
+   "gloves-district-cycle-mitts-cherry",
+   "bag-8-jet"
+  ]
+ },
+ {
+  "id": "district-away-game",
+  "name": "Away Game",
+  "category": "Recreation",
+  "items": [
+   "top-0-original",
+   "legs-district-courtside-shorts-pine",
+   "shoes-district-basketball-highs-pine",
+   "head-5-raven",
+   "hat-district-crest-cap-pine",
+   "bag-7-ranger"
+  ]
+ },
+ {
+  "id": "od2-rattlebones",
+  "name": "Rattlebones",
+  "category": "Studio",
+  "items": [
+   "top-studio-35-1",
+   "legs-studio-23-1",
+   "shoes-district-basketball-highs-ink",
+   "gloves-studio-1-4"
+  ]
+ },
+ {
+  "id": "od2-pole-position",
+  "name": "Pole Position",
+  "category": "Studio",
+  "items": [
+   "top-studio-36-7",
+   "legs-studio-24-7",
+   "shoes-5-jet",
+   "gloves-studio-2-7"
+  ]
+ },
+ {
+  "id": "od2-paper-crane",
+  "name": "Paper Crane",
+  "category": "Studio",
+  "items": [
+   "top-studio-32-15",
+   "legs-district-cuffed-chinos-sand",
+   "shoes-district-basketball-highs-marine"
+  ]
+ },
+ {
+  "id": "od2-blue-ice",
+  "name": "Blue Ice",
+  "category": "Studio",
+  "items": [
+   "top-studio-33-14",
+   "legs-district-alpine-trousers-graphite",
+   "shoes-district-trail-runners-graphite",
+   "gloves-studio-3-2"
+  ]
+ },
+ {
+  "id": "od2-flagship",
+  "name": "Flagship",
+  "category": "Studio",
+  "items": [
+   "top-studio-34-15",
+   "legs-studio-22-15",
+   "shoes-district-buckle-boots-ink"
+  ]
+ },
+ {
+  "id": "od2-desert-rose",
+  "name": "Desert Rose",
+  "category": "Studio",
+  "items": [
+   "top-studio-37-19",
+   "legs-studio-25-19",
+   "shoes-district-steel-toe-boots-wheat",
+   "gloves-studio-2-6"
+  ]
+ },
+ {
+  "id": "od2-sunset-swell",
+  "name": "Sunset Swell",
+  "category": "Studio",
+  "items": [
+   "top-studio-38-13",
+   "legs-district-wave-shorts-gold",
+   "shoes-district-court-classics-teal"
+  ]
+ },
+ {
+  "id": "od2-shore-leave",
+  "name": "Shore Leave",
+  "category": "Studio",
+  "items": [
+   "top-studio-39-4",
+   "legs-district-selvedge-denim-marine",
+   "shoes-district-court-classics-cherry"
+  ]
+ },
+ {
+  "id": "od2-ghost-train",
+  "name": "Ghost Train",
+  "category": "Studio",
+  "items": [
+   "top-studio-35-18",
+   "legs-1-midnight",
+   "shoes-district-checker-high-tops-plum"
+  ]
+ },
+ {
+  "id": "od2-number-eight",
+  "name": "Number Eight",
+  "category": "Studio",
+  "items": [
+   "top-studio-36-9",
+   "legs-studio-24-1",
+   "shoes-district-checker-high-tops-ink",
+   "gloves-studio-1-1"
+  ]
+ },
+ {
+  "id": "od2-silk-blossom",
+  "name": "Silk Blossom",
+  "category": "Studio",
+  "items": [
+   "top-studio-32-7",
+   "legs-district-satin-seam-trousers-ink",
+   "shoes-district-penny-loafers-cherry"
+  ]
+ },
+ {
+  "id": "od2-summit-flare",
+  "name": "Summit Flare",
+  "category": "Studio",
+  "items": [
+   "top-studio-33-6",
+   "legs-district-alpine-trousers-ink",
+   "shoes-district-steel-toe-boots-rust",
+   "gloves-studio-3-6",
+   "hat-district-alpine-beanie-ivory"
+  ]
+ },
+ {
+  "id": "od2-fleet-week",
+  "name": "Fleet Week",
+  "category": "Studio",
+  "items": [
+   "top-studio-34-4",
+   "legs-studio-22-1",
+   "shoes-district-spats-ink",
+   "gloves-studio-2-4"
+  ]
+ },
+ {
+  "id": "od2-timber-creek",
+  "name": "Timber Creek",
+  "category": "Studio",
+  "items": [
+   "top-studio-37-11",
+   "legs-studio-25-15",
+   "shoes-district-steel-toe-boots-cocoa",
+   "gloves-studio-2-11"
+  ]
+ },
+ {
+  "id": "od2-pink-tide",
+  "name": "Pink Tide",
+  "category": "Studio",
+  "items": [
+   "top-studio-38-17",
+   "legs-district-wave-shorts-rose",
+   "shoes-district-tennis-trainers-rose",
+   "glasses-district-shades-rose-quartz"
+  ]
+ },
+ {
+  "id": "od2-sea-glass",
+  "name": "Sea Glass",
+  "category": "Studio",
+  "items": [
+   "top-studio-39-12",
+   "legs-district-trail-shorts-sand",
+   "shoes-district-court-classics-mint"
+  ]
+ },
+ {
+  "id": "od2-gold-rush",
+  "name": "Gold Rush",
+  "category": "Street",
+  "items": [
+   "top-district-letterman-jacket-gold",
+   "legs-district-patchwork-denim-ink",
+   "shoes-district-basketball-highs-gold",
+   "hat-district-reflective-snapback-ink"
+  ]
+ },
+ {
+  "id": "od2-fresh-mint",
+  "name": "Fresh Mint",
+  "category": "Street",
+  "items": [
+   "top-district-split-hoodie-mint",
+   "legs-district-selvedge-denim-marine",
+   "shoes-district-court-classics-mint",
+   "hat-district-alpine-beanie-mint"
+  ]
+ },
+ {
+  "id": "od2-record-fair",
+  "name": "Record Fair",
+  "category": "Street",
+  "items": [
+   "top-district-lumberjack-plaid-marine",
+   "legs-district-cuffed-chinos-sand",
+   "shoes-1-clay",
+   "bag-3-clay",
+   "glasses-district-round-frames-amber-smoke"
+  ]
+ },
+ {
+  "id": "od2-kickflip",
+  "name": "Kickflip",
+  "category": "Street",
+  "items": [
+   "top-district-checker-tee-cherry",
+   "legs-7-midnight",
+   "shoes-district-checker-high-tops-cherry"
+  ]
+ },
+ {
+  "id": "od2-pine-street",
+  "name": "Pine Street",
+  "category": "Street",
+  "items": [
+   "top-district-asymmetric-jacket-pine",
+   "legs-4-granite",
+   "shoes-district-basketball-highs-pine",
+   "glasses-district-aviators-jade-mirror"
+  ]
+ },
+ {
+  "id": "od2-rooftop",
+  "name": "Rooftop",
+  "category": "Street",
+  "items": [
+   "top-district-diamond-knit-sky",
+   "legs-3-midnight",
+   "shoes-district-tennis-trainers-sky",
+   "glasses-district-square-frames-polar-blue"
+  ]
+ },
+ {
+  "id": "od2-freight-yard",
+  "name": "Freight Yard",
+  "category": "Street",
+  "items": [
+   "top-7-original",
+   "legs-district-selvedge-denim-rust",
+   "shoes-4-jet",
+   "bag-district-brass-crossbody-marine"
+  ]
+ },
+ {
+  "id": "od2-plum-soda",
+  "name": "Plum Soda",
+  "category": "Street",
+  "items": [
+   "top-district-mariner-tee-plum",
+   "legs-district-trail-shorts-fog",
+   "shoes-1-wine",
+   "hat-3-wine",
+   "glasses-3-shades"
+  ]
+ },
+ {
+  "id": "od2-buzzer-beater",
+  "name": "Buzzer Beater",
+  "category": "Sport",
+  "items": [
+   "top-district-courtside-jersey-ink",
+   "legs-district-courtside-shorts-gold",
+   "shoes-district-basketball-highs-ink",
+   "bag-district-club-duffel-gold"
+  ]
+ },
+ {
+  "id": "od2-grass-court",
+  "name": "Grass Court",
+  "category": "Sport",
+  "items": [
+   "top-district-resort-polo-mint",
+   "legs-district-trail-shorts-ivory",
+   "shoes-district-tennis-trainers-mint",
+   "hat-district-pit-lane-cap-pine"
+  ]
+ },
+ {
+  "id": "od2-beach-volley",
+  "name": "Beach Volley",
+  "category": "Sport",
+  "items": [
+   "top-district-palm-tank-violet",
+   "legs-district-wave-shorts-violet",
+   "shoes-district-tennis-trainers-rose",
+   "glasses-district-shades-rose-quartz"
+  ]
+ },
+ {
+  "id": "od2-warmup-lap",
+  "name": "Warmup Lap",
+  "category": "Sport",
+  "items": [
+   "top-district-track-jacket-violet",
+   "legs-district-twin-stripe-joggers-violet",
+   "shoes-district-tennis-trainers-ivory"
+  ]
+ },
+ {
+  "id": "od2-pickup-game",
+  "name": "Pickup Game",
+  "category": "Sport",
+  "items": [
+   "top-5-original",
+   "legs-5-original",
+   "shoes-district-court-classics-cherry",
+   "hat-5-jet"
+  ]
+ },
+ {
+  "id": "od2-touchline",
+  "name": "Touchline",
+  "category": "Sport",
+  "items": [
+   "top-district-rugby-shirt-ivory",
+   "legs-district-courtside-shorts-marine",
+   "shoes-district-dash-runners-cherry",
+   "bag-district-club-duffel-cherry"
+  ]
+ },
+ {
+  "id": "od2-river-run",
+  "name": "River Run",
+  "category": "Sport",
+  "items": [
+   "top-district-storm-shell-teal",
+   "legs-district-trail-shorts-ink",
+   "shoes-district-dash-runners-teal",
+   "bag-district-ice-hydration-pack-teal",
+   "glasses-district-shades-jade-mirror"
+  ]
+ },
+ {
+  "id": "od2-blue-streak",
+  "name": "Blue Streak",
+  "category": "Sport",
+  "items": [
+   "top-1-speedway",
+   "legs-district-twin-stripe-joggers-sky",
+   "shoes-6-cobalt",
+   "hat-district-crest-snapback-sky"
+  ]
+ },
+ {
+  "id": "od2-dead-drop",
+  "name": "Dead Drop",
+  "category": "Extraction",
+  "items": [
+   "top-district-utility-harness-wheat",
+   "legs-district-signal-cargos-graphite",
+   "shoes-district-ranger-boots-graphite",
+   "gloves-district-rigger-gloves-wheat",
+   "bag-district-field-pack-olive",
+   "glasses-district-shades-amber-smoke"
+  ]
+ },
+ {
+  "id": "od2-flood-tunnel",
+  "name": "Flood Tunnel",
+  "category": "Extraction",
+  "items": [
+   "top-district-storm-shell-teal",
+   "legs-6-midnight",
+   "shoes-district-ranger-boots-ink",
+   "hat-district-reflective-beanie-ink",
+   "gloves-district-stunt-mitts-teal",
+   "bag-district-ice-hydration-pack-ink"
+  ]
+ },
+ {
+  "id": "od2-last-train",
+  "name": "Last Train",
+  "category": "Extraction",
+  "items": [
+   "top-6-brush-camo",
+   "legs-7-midnight",
+   "shoes-7-original",
+   "hat-4-jet",
+   "gloves-district-rigger-gloves-ink",
+   "bag-6-jet"
+  ]
+ },
+ {
+  "id": "od2-rooftop-relay",
+  "name": "Rooftop Relay",
+  "category": "Extraction",
+  "items": [
+   "top-district-neon-rig-graphite",
+   "legs-district-flight-pants-marine",
+   "shoes-district-trail-runners-sand",
+   "gloves-district-stunt-mitts-graphite",
+   "bag-district-ice-hydration-pack-teal"
+  ]
+ },
+ {
+  "id": "od2-ashfall",
+  "name": "Ashfall",
+  "category": "Extraction",
+  "items": [
+   "top-district-quilted-parka-rust",
+   "legs-district-flight-pants-ink",
+   "shoes-district-buckle-boots-ink",
+   "hat-2-jet",
+   "gloves-2-jet",
+   "bag-district-trail-pack-graphite"
+  ]
+ },
+ {
+  "id": "od2-cold-storage",
+  "name": "Cold Storage",
+  "category": "Extraction",
+  "items": [
+   "top-district-flight-jacket-plum",
+   "legs-district-alpine-trousers-sand",
+   "shoes-district-ranger-boots-sand",
+   "gloves-district-rigger-gloves-sand",
+   "bag-district-signal-medic-pack-marine"
+  ]
+ },
+ {
+  "id": "od2-graveyard-shift",
+  "name": "Graveyard Shift",
+  "category": "Extraction",
+  "items": [
+   "top-district-lumberjack-plaid-rust",
+   "legs-district-alpine-trousers-ink",
+   "shoes-district-steel-toe-boots-cocoa",
+   "hat-2-amber",
+   "gloves-3-jet",
+   "bag-5-jet"
+  ]
+ },
+ {
+  "id": "od2-safehouse",
+  "name": "Safehouse",
+  "category": "Extraction",
+  "items": [
+   "top-district-fleece-lined-denim-pine",
+   "legs-7-granite",
+   "shoes-5-jet",
+   "glasses-district-aviators-amber-smoke",
+   "gloves-district-driving-gloves-cocoa",
+   "bag-district-brass-daypack-rust"
+  ]
+ },
+ {
+  "id": "od2-heavy-tow",
+  "name": "Heavy Tow",
+  "category": "Garage",
+  "items": [
+   "top-district-signal-jacket-rust",
+   "legs-district-tool-trousers-marine",
+   "shoes-district-steel-toe-boots-wheat",
+   "hat-district-pit-lane-cap-ink",
+   "gloves-district-rigger-gloves-wheat"
+  ]
+ },
+ {
+  "id": "od2-oil-change",
+  "name": "Oil Change",
+  "category": "Garage",
+  "items": [
+   "top-district-workshop-overalls-wheat",
+   "legs-district-tool-trousers-wheat",
+   "shoes-4-jet",
+   "glasses-district-square-frames-polar-blue",
+   "gloves-3-jet"
+  ]
+ },
+ {
+  "id": "od2-hairpin-turn",
+  "name": "Hairpin Turn",
+  "category": "Garage",
+  "items": [
+   "top-district-moto-leathers-teal",
+   "legs-district-moto-pants-ink",
+   "shoes-district-buckle-boots-ink",
+   "hat-district-pilot-helmet-ink",
+   "gloves-district-stunt-mitts-teal"
+  ]
+ },
+ {
+  "id": "od2-scrambler",
+  "name": "Scrambler",
+  "category": "Garage",
+  "items": [
+   "top-4-night-shift",
+   "legs-district-selvedge-denim-marine",
+   "shoes-5-original",
+   "glasses-district-aviators-amber-smoke",
+   "gloves-district-driving-gloves-cocoa"
+  ]
+ },
+ {
+  "id": "od2-spray-booth",
+  "name": "Spray Booth",
+  "category": "Garage",
+  "items": [
+   "top-district-split-hoodie-violet",
+   "legs-district-patchwork-denim-ink",
+   "shoes-district-checker-high-tops-graphite",
+   "gloves-2-jet",
+   "glasses-district-shades-polar-blue"
+  ]
+ },
+ {
+  "id": "od2-spark-plug",
+  "name": "Spark Plug",
+  "category": "Garage",
+  "items": [
+   "top-7-original",
+   "legs-district-tool-trousers-cocoa",
+   "shoes-district-steel-toe-boots-sand",
+   "hat-1-amber",
+   "gloves-3-amber"
+  ]
+ },
+ {
+  "id": "od2-photo-finish",
+  "name": "Photo Finish",
+  "category": "Garage",
+  "items": [
+   "top-district-checker-tee-cherry",
+   "legs-district-moto-pants-graphite",
+   "shoes-district-dash-runners-cherry",
+   "hat-district-reflective-snapback-ink",
+   "gloves-district-stunt-mitts-cherry"
+  ]
+ },
+ {
+  "id": "od2-rat-rod",
+  "name": "Rat Rod",
+  "category": "Garage",
+  "items": [
+   "top-3-night-shift",
+   "legs-district-selvedge-denim-ink",
+   "shoes-district-buckle-boots-cherry",
+   "gloves-1-jet",
+   "glasses-district-aviators-rose-quartz"
+  ]
+ },
+ {
+  "id": "od2-edition-0-11",
+  "name": "Pine High Flight",
+  "category": "Editions",
+  "items": [
+   "top-studio-32-11",
+   "legs-district-selvedge-denim-ink",
+   "shoes-district-basketball-highs-marine"
+  ]
+ },
+ {
+  "id": "od2-edition-0-1",
+  "name": "Ink High Flight",
+  "category": "Editions",
+  "items": [
+   "top-studio-32-1",
+   "legs-district-selvedge-denim-indigo",
+   "shoes-district-basketball-highs-cherry",
+   "glasses-district-round-frames-polar-blue"
+  ]
+ },
+ {
+  "id": "od2-edition-0-13",
+  "name": "Teal High Flight",
+  "category": "Editions",
+  "items": [
+   "top-studio-32-13",
+   "legs-district-selvedge-denim-marine",
+   "shoes-district-basketball-highs-pine"
+  ]
+ },
+ {
+  "id": "od2-edition-0-18",
+  "name": "Plum High Flight",
+  "category": "Editions",
+  "items": [
+   "top-studio-32-18",
+   "legs-district-selvedge-denim-plum",
+   "shoes-district-basketball-highs-rust"
+  ]
+ },
+ {
+  "id": "od2-edition-0-16",
+  "name": "Indigo High Flight",
+  "category": "Editions",
+  "items": [
+   "top-studio-32-16",
+   "legs-district-selvedge-denim-pine",
+   "shoes-district-basketball-highs-ink",
+   "glasses-district-round-frames-amber-smoke"
+  ]
+ },
+ {
+  "id": "od2-edition-0-19",
+  "name": "Cocoa High Flight",
+  "category": "Editions",
+  "items": [
+   "top-studio-32-19",
+   "legs-district-selvedge-denim-rust",
+   "shoes-district-basketball-highs-gold",
+   "glasses-district-round-frames-jade-mirror"
+  ]
+ },
+ {
+  "id": "od2-edition-1-9",
+  "name": "Gold Icefield",
+  "category": "Editions",
+  "items": [
+   "top-studio-33-9",
+   "legs-district-alpine-trousers-graphite",
+   "shoes-district-trail-runners-wheat",
+   "gloves-studio-3-1"
+  ]
+ },
+ {
+  "id": "od2-edition-1-13",
+  "name": "Teal Icefield",
+  "category": "Editions",
+  "items": [
+   "top-studio-33-13",
+   "legs-district-alpine-trousers-ink",
+   "shoes-district-trail-runners-pine",
+   "glasses-district-shades-polar-blue",
+   "gloves-studio-3-13"
+  ]
+ },
+ {
+  "id": "od2-edition-1-7",
+  "name": "Cherry Icefield",
+  "category": "Editions",
+  "items": [
+   "top-studio-33-7",
+   "legs-district-alpine-trousers-sand",
+   "shoes-district-trail-runners-graphite",
+   "gloves-studio-3-7"
+  ]
+ },
+ {
+  "id": "od2-edition-1-12",
+  "name": "Mint Icefield",
+  "category": "Editions",
+  "items": [
+   "top-studio-33-12",
+   "legs-district-alpine-trousers-marine",
+   "shoes-district-trail-runners-ink",
+   "gloves-studio-3-1"
+  ]
+ },
+ {
+  "id": "od2-edition-1-17",
+  "name": "Violet Icefield",
+  "category": "Editions",
+  "items": [
+   "top-studio-33-17",
+   "legs-district-alpine-trousers-olive",
+   "shoes-district-trail-runners-sand",
+   "glasses-district-shades-amber-smoke",
+   "gloves-studio-3-1"
+  ]
+ },
+ {
+  "id": "od2-edition-1-3",
+  "name": "Fog Icefield",
+  "category": "Editions",
+  "items": [
+   "top-studio-33-3",
+   "legs-district-alpine-trousers-fog",
+   "shoes-district-trail-runners-olive",
+   "glasses-district-shades-jade-mirror",
+   "gloves-studio-3-1"
+  ]
+ },
+ {
+  "id": "od2-edition-2-1",
+  "name": "Ink Commodore",
+  "category": "Editions",
+  "items": [
+   "top-studio-34-1",
+   "legs-studio-22-1",
+   "shoes-district-buckle-boots-ivory"
+  ]
+ },
+ {
+  "id": "od2-edition-2-7",
+  "name": "Cherry Commodore",
+  "category": "Editions",
+  "items": [
+   "top-studio-34-7",
+   "legs-studio-22-7",
+   "shoes-district-buckle-boots-plum",
+   "glasses-district-aviators-polar-blue"
+  ]
+ },
+ {
+  "id": "od2-edition-2-11",
+  "name": "Pine Commodore",
+  "category": "Editions",
+  "items": [
+   "top-studio-34-11",
+   "legs-studio-22-11",
+   "shoes-district-buckle-boots-pine"
+  ]
+ },
+ {
+  "id": "od2-edition-2-18",
+  "name": "Plum Commodore",
+  "category": "Editions",
+  "items": [
+   "top-studio-34-18",
+   "legs-studio-22-18",
+   "shoes-district-buckle-boots-cherry"
+  ]
+ },
+ {
+  "id": "od2-edition-2-2",
+  "name": "Graphite Commodore",
+  "category": "Editions",
+  "items": [
+   "top-studio-34-2",
+   "legs-studio-22-2",
+   "shoes-district-buckle-boots-ink",
+   "glasses-district-aviators-amber-smoke"
+  ]
+ },
+ {
+  "id": "od2-edition-2-19",
+  "name": "Cocoa Commodore",
+  "category": "Editions",
+  "items": [
+   "top-studio-34-19",
+   "legs-studio-22-19",
+   "shoes-district-buckle-boots-marine",
+   "glasses-district-aviators-jade-mirror"
+  ]
+ },
+ {
+  "id": "od2-edition-3-16",
+  "name": "Indigo Graveyard",
+  "category": "Editions",
+  "items": [
+   "top-studio-35-16",
+   "legs-studio-23-16",
+   "shoes-district-checker-high-tops-graphite",
+   "gloves-studio-1-1"
+  ]
+ },
+ {
+  "id": "od2-edition-3-11",
+  "name": "Pine Graveyard",
+  "category": "Editions",
+  "items": [
+   "top-studio-35-11",
+   "legs-studio-23-11",
+   "shoes-district-checker-high-tops-teal",
+   "glasses-district-square-frames-polar-blue",
+   "gloves-studio-1-11"
+  ]
+ },
+ {
+  "id": "od2-edition-3-15",
+  "name": "Marine Graveyard",
+  "category": "Editions",
+  "items": [
+   "top-studio-35-15",
+   "legs-studio-23-15",
+   "shoes-district-checker-high-tops-cherry",
+   "gloves-studio-1-15"
+  ]
+ },
+ {
+  "id": "od2-edition-3-7",
+  "name": "Cherry Graveyard",
+  "category": "Editions",
+  "items": [
+   "top-studio-35-7",
+   "legs-studio-23-7",
+   "shoes-district-checker-high-tops-ink",
+   "gloves-studio-1-7"
+  ]
+ },
+ {
+  "id": "od2-edition-3-2",
+  "name": "Graphite Graveyard",
+  "category": "Editions",
+  "items": [
+   "top-studio-35-2",
+   "legs-studio-23-2",
+   "shoes-district-checker-high-tops-indigo",
+   "glasses-district-square-frames-amber-smoke",
+   "gloves-studio-1-2"
+  ]
+ },
+ {
+  "id": "od2-edition-3-17",
+  "name": "Violet Graveyard",
+  "category": "Editions",
+  "items": [
+   "top-studio-35-17",
+   "legs-studio-23-17",
+   "shoes-district-checker-high-tops-plum",
+   "glasses-district-square-frames-jade-mirror",
+   "gloves-studio-1-1"
+  ]
+ },
+ {
+  "id": "od2-edition-4-6",
+  "name": "Rust Podium",
+  "category": "Editions",
+  "items": [
+   "top-studio-36-6",
+   "legs-studio-24-6",
+   "shoes-district-ranger-boots-ink",
+   "gloves-studio-2-6"
+  ]
+ },
+ {
+  "id": "od2-edition-4-15",
+  "name": "Marine Podium",
+  "category": "Editions",
+  "items": [
+   "top-studio-36-15",
+   "legs-studio-24-15",
+   "shoes-district-ranger-boots-sand",
+   "glasses-district-aviators-polar-blue",
+   "gloves-studio-2-15"
+  ]
+ },
+ {
+  "id": "od2-edition-4-13",
+  "name": "Teal Podium",
+  "category": "Editions",
+  "items": [
+   "top-studio-36-13",
+   "legs-studio-24-13",
+   "shoes-district-ranger-boots-olive",
+   "gloves-studio-2-13"
+  ]
+ },
+ {
+  "id": "od2-edition-4-11",
+  "name": "Pine Podium",
+  "category": "Editions",
+  "items": [
+   "top-studio-36-11",
+   "legs-studio-24-11",
+   "shoes-district-ranger-boots-wheat",
+   "gloves-studio-2-11"
+  ]
+ },
+ {
+  "id": "od2-edition-4-16",
+  "name": "Indigo Podium",
+  "category": "Editions",
+  "items": [
+   "top-studio-36-16",
+   "legs-studio-24-16",
+   "shoes-district-ranger-boots-pine",
+   "glasses-district-aviators-amber-smoke",
+   "gloves-studio-2-1"
+  ]
+ },
+ {
+  "id": "od2-edition-4-1",
+  "name": "Ink Podium",
+  "category": "Editions",
+  "items": [
+   "top-studio-36-1",
+   "legs-studio-24-1",
+   "shoes-district-ranger-boots-graphite",
+   "glasses-district-aviators-jade-mirror",
+   "gloves-studio-2-1"
+  ]
+ },
+ {
+  "id": "od2-edition-5-15",
+  "name": "Marine Trail Ride",
+  "category": "Editions",
+  "items": [
+   "top-studio-37-15",
+   "legs-studio-25-15",
+   "shoes-district-steel-toe-boots-sand",
+   "gloves-studio-3-15"
+  ]
+ },
+ {
+  "id": "od2-edition-5-7",
+  "name": "Cherry Trail Ride",
+  "category": "Editions",
+  "items": [
+   "top-studio-37-7",
+   "legs-studio-25-7",
+   "shoes-district-steel-toe-boots-cocoa",
+   "glasses-district-shades-polar-blue",
+   "gloves-studio-3-7"
+  ]
+ },
+ {
+  "id": "od2-edition-5-13",
+  "name": "Teal Trail Ride",
+  "category": "Editions",
+  "items": [
+   "top-studio-37-13",
+   "legs-studio-25-13",
+   "shoes-district-steel-toe-boots-rust",
+   "gloves-studio-3-13"
+  ]
+ },
+ {
+  "id": "od2-edition-5-1",
+  "name": "Ink Trail Ride",
+  "category": "Editions",
+  "items": [
+   "top-studio-37-1",
+   "legs-studio-25-1",
+   "shoes-district-steel-toe-boots-olive",
+   "gloves-studio-3-1"
+  ]
+ },
+ {
+  "id": "od2-edition-5-18",
+  "name": "Plum Trail Ride",
+  "category": "Editions",
+  "items": [
+   "top-studio-37-18",
+   "legs-studio-25-18",
+   "shoes-district-steel-toe-boots-pine",
+   "glasses-district-shades-amber-smoke",
+   "gloves-studio-3-1"
+  ]
+ },
+ {
+  "id": "od2-edition-5-6",
+  "name": "Rust Trail Ride",
+  "category": "Editions",
+  "items": [
+   "top-studio-37-6",
+   "legs-studio-25-6",
+   "shoes-district-steel-toe-boots-wheat",
+   "glasses-district-shades-jade-mirror",
+   "gloves-studio-3-6"
+  ]
+ },
+ {
+  "id": "od2-edition-6-15",
+  "name": "Marine Offshore",
+  "category": "Editions",
+  "items": [
+   "top-studio-38-15",
+   "legs-district-wave-shorts-cherry",
+   "shoes-district-court-classics-cherry"
+  ]
+ },
+ {
+  "id": "od2-edition-6-18",
+  "name": "Plum Offshore",
+  "category": "Editions",
+  "items": [
+   "top-studio-38-18",
+   "legs-district-wave-shorts-mint",
+   "shoes-district-court-classics-teal",
+   "glasses-district-shades-polar-blue"
+  ]
+ },
+ {
+  "id": "od2-edition-6-16",
+  "name": "Indigo Offshore",
+  "category": "Editions",
+  "items": [
+   "top-studio-38-16",
+   "legs-district-wave-shorts-indigo",
+   "shoes-district-court-classics-sky"
+  ]
+ },
+ {
+  "id": "od2-edition-6-1",
+  "name": "Ink Offshore",
+  "category": "Editions",
+  "items": [
+   "top-studio-38-1",
+   "legs-district-wave-shorts-teal",
+   "shoes-district-court-classics-rose"
+  ]
+ },
+ {
+  "id": "od2-edition-6-11",
+  "name": "Pine Offshore",
+  "category": "Editions",
+  "items": [
+   "top-studio-38-11",
+   "legs-district-wave-shorts-sky",
+   "shoes-district-court-classics-gold",
+   "glasses-district-shades-amber-smoke"
+  ]
+ },
+ {
+  "id": "od2-edition-6-2",
+  "name": "Graphite Offshore",
+  "category": "Editions",
+  "items": [
+   "top-studio-38-2",
+   "legs-district-wave-shorts-gold",
+   "shoes-district-court-classics-mint",
+   "glasses-district-shades-jade-mirror"
+  ]
+ },
+ {
+  "id": "od2-edition-7-14",
+  "name": "Sky Marina",
+  "category": "Editions",
+  "items": [
+   "top-studio-39-14",
+   "legs-district-cuffed-chinos-sand",
+   "shoes-district-penny-loafers-marine"
+  ]
+ },
+ {
+  "id": "od2-edition-7-8",
+  "name": "Rose Marina",
+  "category": "Editions",
+  "items": [
+   "top-studio-39-8",
+   "legs-district-cuffed-chinos-marine",
+   "shoes-district-penny-loafers-ivory",
+   "glasses-district-round-frames-polar-blue"
+  ]
+ },
+ {
+  "id": "od2-edition-7-3",
+  "name": "Fog Marina",
+  "category": "Editions",
+  "items": [
+   "top-studio-39-3",
+   "legs-district-cuffed-chinos-pine",
+   "shoes-district-penny-loafers-plum"
+  ]
+ },
+ {
+  "id": "od2-edition-7-20",
+  "name": "Sand Marina",
+  "category": "Editions",
+  "items": [
+   "top-studio-39-20",
+   "legs-district-cuffed-chinos-wheat",
+   "shoes-district-penny-loafers-pine"
+  ]
+ },
+ {
+  "id": "od2-edition-7-9",
+  "name": "Gold Marina",
+  "category": "Editions",
+  "items": [
+   "top-studio-39-9",
+   "legs-district-cuffed-chinos-cocoa",
+   "shoes-district-penny-loafers-cherry",
+   "glasses-district-round-frames-amber-smoke"
+  ]
+ },
+ {
+  "id": "od2-edition-7-13",
+  "name": "Teal Marina",
+  "category": "Editions",
+  "items": [
+   "top-studio-39-13",
+   "legs-district-cuffed-chinos-rust",
+   "shoes-district-penny-loafers-ink",
+   "glasses-district-round-frames-jade-mirror"
+  ]
+ },
+ {
+  "id": "od2-collection-black-belt",
+  "name": "Black Belt",
+  "category": "Collection",
+  "items": [
+   "top-studio-40-4",
+   "legs-studio-26-4",
+   "shoes-district-tennis-trainers-ivory",
+   "gloves-studio-1-1"
+  ]
+ },
+ {
+  "id": "od2-collection-chefs-table",
+  "name": "Chef’s Table",
+  "category": "Collection",
+  "items": [
+   "top-studio-41-4",
+   "legs-studio-27-4",
+   "shoes-4-jet"
+  ]
+ },
+ {
+  "id": "od2-collection-mars-landing",
+  "name": "Mars Landing",
+  "category": "Collection",
+  "items": [
+   "top-studio-42-6",
+   "legs-studio-28-6",
+   "shoes-district-steel-toe-boots-rust",
+   "hat-district-rescue-helmet-ink",
+   "gloves-studio-2-2",
+   "bag-district-field-pack-graphite"
+  ]
+ },
+ {
+  "id": "od2-collection-dugout",
+  "name": "Dugout",
+  "category": "Collection",
+  "items": [
+   "top-studio-43-15",
+   "legs-studio-29-15",
+   "shoes-6-cobalt",
+   "gloves-studio-1-15",
+   "bag-district-club-duffel-sky"
+  ]
+ },
+ {
+  "id": "od2-collection-barnstormer",
+  "name": "Barnstormer",
+  "category": "Collection",
+  "items": [
+   "top-studio-44-19",
+   "legs-studio-26-19",
+   "shoes-district-steel-toe-boots-wheat",
+   "gloves-district-driving-gloves-wheat"
+  ]
+ },
+ {
+  "id": "od2-collection-king-of-hearts",
+  "name": "King of Hearts",
+  "category": "Collection",
+  "items": [
+   "top-studio-45-7",
+   "legs-district-pinstripe-slacks-ink",
+   "shoes-district-spats-ink",
+   "gloves-district-piped-gloves-ivory"
+  ]
+ },
+ {
+  "id": "od2-collection-tiger-stripe",
+  "name": "Tiger Stripe",
+  "category": "Collection",
+  "items": [
+   "top-studio-46-1",
+   "legs-studio-29-9",
+   "shoes-district-basketball-highs-gold",
+   "gloves-1-amber"
+  ]
+ },
+ {
+  "id": "od2-collection-synth-pop",
+  "name": "Synth Pop",
+  "category": "Collection",
+  "items": [
+   "top-studio-47-16",
+   "legs-studio-26-16",
+   "shoes-3-cobalt",
+   "hat-district-reflective-beanie-indigo",
+   "bag-4-cobalt"
+  ]
+ },
+ {
+  "id": "od2-collection-shadow-form",
+  "name": "Shadow Form",
+  "category": "Collection",
+  "items": [
+   "top-studio-40-1",
+   "legs-studio-26-1",
+   "shoes-1-jet",
+   "gloves-studio-1-4"
+  ]
+ },
+ {
+  "id": "od2-collection-midnight-menu",
+  "name": "Midnight Menu",
+  "category": "Collection",
+  "items": [
+   "top-studio-41-1",
+   "legs-studio-27-1",
+   "shoes-district-penny-loafers-ink",
+   "glasses-2-square"
+  ]
+ },
+ {
+  "id": "od2-collection-moonwalk",
+  "name": "Moonwalk",
+  "category": "Collection",
+  "items": [
+   "top-studio-42-4",
+   "legs-studio-28-4",
+   "shoes-district-buckle-boots-ivory",
+   "gloves-studio-3-15",
+   "bag-2-cobalt"
+  ]
+ },
+ {
+  "id": "od2-collection-southpaw",
+  "name": "Southpaw",
+  "category": "Collection",
+  "items": [
+   "top-studio-43-7",
+   "legs-studio-29-7",
+   "shoes-district-basketball-highs-ink",
+   "hat-1-jet",
+   "gloves-studio-1-7"
+  ]
+ },
+ {
+  "id": "od2-collection-copper-canyon",
+  "name": "Copper Canyon",
+  "category": "Collection",
+  "items": [
+   "top-studio-44-6",
+   "legs-district-selvedge-denim-marine",
+   "shoes-5-clay",
+   "glasses-district-aviators-amber-smoke",
+   "gloves-district-driving-gloves-rust"
+  ]
+ },
+ {
+  "id": "od2-collection-ace-of-spades",
+  "name": "Ace of Spades",
+  "category": "Collection",
+  "items": [
+   "top-studio-45-1",
+   "legs-studio-22-4",
+   "shoes-district-spats-ivory",
+   "gloves-district-piped-gloves-ink"
+  ]
+ },
+ {
+  "id": "od2-collection-honeycomb",
+  "name": "Honeycomb",
+  "category": "Collection",
+  "items": [
+   "top-studio-46-9",
+   "legs-7-midnight",
+   "shoes-district-dash-runners-gold",
+   "hat-district-reflective-snapback-ink",
+   "bag-4-amber"
+  ]
+ },
+ {
+  "id": "od2-collection-amp-stack",
+  "name": "Amp Stack",
+  "category": "Collection",
+  "items": [
+   "top-studio-47-1",
+   "legs-district-moto-pants-teal",
+   "shoes-3-ocean",
+   "gloves-district-stunt-mitts-teal"
+  ]
+ },
+ {
+  "id": "od2-collection-tide-breaker",
+  "name": "Tide Breaker",
+  "category": "Collection",
+  "items": [
+   "top-studio-40-15",
+   "legs-studio-26-15",
+   "shoes-district-basketball-highs-marine",
+   "bag-7-cobalt"
+  ]
+ },
+ {
+  "id": "od2-collection-hot-pepper",
+  "name": "Hot Pepper",
+  "category": "Collection",
+  "items": [
+   "top-studio-41-7",
+   "legs-studio-27-7",
+   "shoes-district-penny-loafers-cherry",
+   "hat-2-original"
+  ]
+ },
+ {
+  "id": "od2-collection-dark-matter",
+  "name": "Dark Matter",
+  "category": "Collection",
+  "items": [
+   "top-studio-42-1",
+   "legs-studio-28-1",
+   "shoes-district-signal-boots-ink",
+   "hat-district-reflective-beanie-ink",
+   "gloves-studio-3-1"
+  ]
+ },
+ {
+  "id": "od2-collection-grand-slam",
+  "name": "Grand Slam",
+  "category": "Collection",
+  "items": [
+   "top-studio-43-4",
+   "legs-studio-29-4",
+   "shoes-district-basketball-highs-cherry",
+   "hat-district-pit-lane-cap-cherry"
+  ]
+ },
+ {
+  "id": "od2-collection-blacktop",
+  "name": "Blacktop",
+  "category": "Collection",
+  "items": [
+   "top-studio-44-1",
+   "legs-district-moto-pants-ink",
+   "shoes-5-jet",
+   "hat-2-jet",
+   "gloves-studio-2-1"
+  ]
+ },
+ {
+  "id": "od2-collection-lucky-clover",
+  "name": "Lucky Clover",
+  "category": "Collection",
+  "items": [
+   "top-studio-45-11",
+   "legs-studio-22-11",
+   "shoes-district-penny-loafers-pine",
+   "glasses-district-round-frames-jade-mirror"
+  ]
+ },
+ {
+  "id": "od2-collection-orange-crush",
+  "name": "Orange Crush",
+  "category": "Collection",
+  "items": [
+   "top-studio-46-6",
+   "legs-studio-24-1",
+   "shoes-district-basketball-highs-rust",
+   "gloves-studio-1-6"
+  ]
+ },
+ {
+  "id": "od2-collection-beach-stage",
+  "name": "Beach Stage",
+  "category": "Collection",
+  "items": [
+   "top-studio-47-15",
+   "legs-district-trail-shorts-sky",
+   "shoes-district-dash-runners-sky",
+   "hat-3-cobalt",
+   "glasses-district-square-frames-polar-blue"
+  ]
+ },
+ {
+  "id": "od2-collection-red-dragon",
+  "name": "Red Dragon",
+  "category": "Collection",
+  "items": [
+   "top-studio-40-7",
+   "legs-studio-26-7",
+   "shoes-district-court-classics-cherry",
+   "gloves-1-jet"
+  ]
+ },
+ {
+  "id": "od2-collection-mint-sauce",
+  "name": "Mint Sauce",
+  "category": "Collection",
+  "items": [
+   "top-studio-41-13",
+   "legs-district-satin-seam-trousers-ink",
+   "shoes-1-ocean",
+   "glasses-district-square-frames-jade-mirror"
+  ]
+ },
+ {
+  "id": "od2-collection-blue-planet",
+  "name": "Blue Planet",
+  "category": "Collection",
+  "items": [
+   "top-studio-42-14",
+   "legs-studio-28-14",
+   "shoes-district-ranger-boots-graphite",
+   "glasses-district-aviators-polar-blue",
+   "gloves-studio-2-4"
+  ]
+ },
+ {
+  "id": "od2-collection-double-play",
+  "name": "Double Play",
+  "category": "Collection",
+  "items": [
+   "top-studio-43-11",
+   "legs-studio-29-11",
+   "shoes-district-basketball-highs-pine",
+   "hat-district-pit-lane-cap-pine"
+  ]
+ },
+ {
+  "id": "od2-collection-timberline",
+  "name": "Timberline",
+  "category": "Collection",
+  "items": [
+   "top-studio-44-11",
+   "legs-district-cuffed-chinos-olive",
+   "shoes-district-ranger-boots-pine",
+   "hat-district-crest-bucket-cocoa",
+   "bag-district-trail-pack-pine"
+  ]
+ },
+ {
+  "id": "od2-collection-royal-flush",
+  "name": "Royal Flush",
+  "category": "Collection",
+  "items": [
+   "top-studio-45-18",
+   "legs-district-satin-seam-trousers-plum",
+   "shoes-district-spats-plum",
+   "bag-district-brass-crossbody-plum"
+  ]
+ },
+ {
+  "id": "od2-collection-jungle-gym",
+  "name": "Jungle Gym",
+  "category": "Collection",
+  "items": [
+   "top-studio-46-11",
+   "legs-district-trail-shorts-fog",
+   "shoes-district-trail-runners-pine",
+   "hat-3-ranger",
+   "bag-7-ranger"
+  ]
+ },
+ {
+  "id": "od2-collection-glam-rock",
+  "name": "Glam Rock",
+  "category": "Collection",
+  "items": [
+   "top-studio-47-18",
+   "legs-district-pinstripe-slacks-plum",
+   "shoes-3-wine",
+   "glasses-district-shades-rose-quartz"
+  ]
+ },
+ {
+  "id": "od2-collection-bamboo-grove",
+  "name": "Bamboo Grove",
+  "category": "Collection",
+  "items": [
+   "top-studio-40-11",
+   "legs-studio-26-11",
+   "shoes-1-ranger"
+  ]
+ },
+ {
+  "id": "od2-collection-quayside-grill",
+  "name": "Quayside Grill",
+  "category": "Collection",
+  "items": [
+   "top-studio-41-15",
+   "legs-district-cuffed-chinos-sand",
+   "shoes-district-penny-loafers-marine",
+   "hat-district-crest-cap-marine"
+  ]
+ },
+ {
+  "id": "od2-collection-splashdown",
+  "name": "Splashdown",
+  "category": "Collection",
+  "items": [
+   "top-studio-42-13",
+   "legs-district-flight-pants-ink",
+   "shoes-5-ocean",
+   "gloves-studio-2-13",
+   "bag-district-ice-hydration-pack-teal"
+  ]
+ },
+ {
+  "id": "od2-collection-spring-training",
+  "name": "Spring Training",
+  "category": "Collection",
+  "items": [
+   "top-studio-43-14",
+   "legs-district-trail-shorts-ivory",
+   "shoes-district-court-classics-sky",
+   "hat-district-crest-snapback-sky",
+   "glasses-district-shades-polar-blue"
+  ]
+ },
+ {
+  "id": "od2-collection-flight-club",
+  "name": "Flight Club",
+  "category": "Collection",
+  "items": [
+   "top-studio-44-15",
+   "legs-studio-28-15",
+   "shoes-4-cobalt",
+   "hat-district-pilot-helmet-pine",
+   "gloves-studio-2-15"
+  ]
+ },
+ {
+  "id": "od2-collection-riverboat",
+  "name": "Riverboat",
+  "category": "Collection",
+  "items": [
+   "top-studio-45-15",
+   "legs-studio-27-15",
+   "shoes-district-spats-marine",
+   "hat-district-crest-cap-ivory",
+   "gloves-district-piped-gloves-marine"
+  ]
+ },
+ {
+  "id": "od2-collection-skyline",
+  "name": "Skyline",
+  "category": "Collection",
+  "items": [
+   "top-studio-46-15",
+   "legs-studio-29-14",
+   "shoes-district-tennis-trainers-sky",
+   "hat-district-alpine-beanie-sky"
+  ]
+ },
+ {
+  "id": "od2-collection-festival-field",
+  "name": "Festival Field",
+  "category": "Collection",
+  "items": [
+   "top-studio-47-11",
+   "legs-district-patchwork-denim-pine",
+   "shoes-4-ranger",
+   "hat-2-cobalt",
+   "bag-district-brass-daypack-olive"
+  ]
+ },
+ {
+  "id": "od2-collection-stone-garden",
+  "name": "Stone Garden",
+  "category": "Collection",
+  "items": [
+   "top-studio-40-3",
+   "legs-district-alpine-trousers-graphite",
+   "shoes-district-tennis-trainers-fog",
+   "hat-district-reflective-beanie-graphite",
+   "bag-8-jet"
+  ]
+ },
+ {
+  "id": "od2-collection-pesto",
+  "name": "Pesto",
+  "category": "Collection",
+  "items": [
+   "top-studio-41-11",
+   "legs-studio-27-11",
+   "shoes-district-steel-toe-boots-pine",
+   "bag-district-brass-daypack-pine"
+  ]
+ },
+ {
+  "id": "od2-collection-starboard",
+  "name": "Starboard",
+  "category": "Collection",
+  "items": [
+   "top-studio-42-15",
+   "legs-district-flight-pants-fog",
+   "shoes-district-buckle-boots-marine",
+   "hat-district-pilot-helmet-marine",
+   "gloves-district-rescue-gloves-marine"
+  ]
+ },
+ {
+  "id": "od2-collection-seventh-inning",
+  "name": "Seventh Inning",
+  "category": "Collection",
+  "items": [
+   "top-studio-43-9",
+   "legs-district-courtside-shorts-ink",
+   "shoes-district-court-classics-gold",
+   "hat-5-amber",
+   "bag-district-club-duffel-gold"
+  ]
+ },
+ {
+  "id": "od2-collection-winter-wine",
+  "name": "Winter Wine",
+  "category": "Collection",
+  "items": [
+   "top-studio-44-18",
+   "legs-studio-27-18",
+   "shoes-district-buckle-boots-plum",
+   "hat-2-wine"
+  ]
+ },
+ {
+  "id": "od2-collection-wild-card",
+  "name": "Wild Card",
+  "category": "Collection",
+  "items": [
+   "top-studio-45-16",
+   "legs-district-satin-seam-trousers-indigo",
+   "shoes-district-buckle-boots-ink",
+   "glasses-district-aviators-rose-quartz"
+  ]
+ },
+ {
+  "id": "od2-collection-night-prowl",
+  "name": "Night Prowl",
+  "category": "Collection",
+  "items": [
+   "top-studio-46-18",
+   "legs-district-patchwork-denim-plum",
+   "shoes-district-checker-high-tops-plum",
+   "hat-district-reflective-snapback-plum",
+   "bag-district-ice-hydration-pack-plum"
+  ]
+ },
+ {
+  "id": "od2-collection-stage-dive",
+  "name": "Stage Dive",
+  "category": "Collection",
+  "items": [
+   "top-studio-47-7",
+   "legs-studio-23-1",
+   "shoes-district-checker-high-tops-cherry",
+   "hat-5-jet",
+   "gloves-district-stunt-mitts-cherry"
+  ]
+ },
+ {
+  "id": "od2-collection-open-mat",
+  "name": "Open Mat",
+  "category": "Collection",
+  "items": [
+   "top-studio-40-16",
+   "legs-district-courtside-shorts-indigo",
+   "shoes-district-checker-high-tops-indigo",
+   "gloves-district-stunt-mitts-indigo",
+   "bag-7-jet"
+  ]
+ },
+ {
+  "id": "od2-collection-smokehouse",
+  "name": "Smokehouse",
+  "category": "Collection",
+  "items": [
+   "top-studio-41-19",
+   "legs-district-tool-trousers-cocoa",
+   "shoes-district-steel-toe-boots-cocoa",
+   "gloves-district-driving-gloves-cocoa"
+  ]
+ },
+ {
+  "id": "od2-collection-deep-space",
+  "name": "Deep Space",
+  "category": "Collection",
+  "items": [
+   "top-studio-42-16",
+   "legs-studio-28-16",
+   "shoes-district-signal-boots-graphite",
+   "hat-district-reflective-snapback-indigo",
+   "bag-district-ice-hydration-pack-indigo"
+  ]
+ },
+ {
+  "id": "od2-collection-night-game",
+  "name": "Night Game",
+  "category": "Collection",
+  "items": [
+   "top-studio-43-1",
+   "legs-studio-29-1",
+   "shoes-district-checker-high-tops-ink",
+   "hat-district-crest-snapback-cherry",
+   "gloves-district-stunt-mitts-ink"
+  ]
+ },
+ {
+  "id": "od2-collection-sandstorm",
+  "name": "Sandstorm",
+  "category": "Collection",
+  "items": [
+   "top-studio-44-5",
+   "legs-studio-25-19",
+   "shoes-district-steel-toe-boots-sand",
+   "glasses-district-shades-amber-smoke",
+   "bag-district-brass-daypack-wheat"
+  ]
+ },
+ {
+  "id": "od2-collection-cut-the-deck",
+  "name": "Cut the Deck",
+  "category": "Collection",
+  "items": [
+   "top-studio-45-13",
+   "legs-studio-27-13",
+   "shoes-district-penny-loafers-ivory",
+   "bag-district-brass-crossbody-ivory"
+  ]
+ },
+ {
+  "id": "od2-collection-reef-runner",
+  "name": "Reef Runner",
+  "category": "Collection",
+  "items": [
+   "top-studio-46-13",
+   "legs-studio-28-13",
+   "shoes-district-checker-high-tops-teal",
+   "hat-district-reflective-beanie-teal",
+   "gloves-studio-1-13"
+  ]
+ },
+ {
+  "id": "od2-collection-sound-wave",
+  "name": "Sound Wave",
+  "category": "Collection",
+  "items": [
+   "top-studio-47-13",
+   "legs-studio-29-13",
+   "shoes-district-court-classics-teal",
+   "glasses-district-shades-jade-mirror",
+   "bag-district-glacier-sling-teal"
+  ]
+ },
+ {
+  "id": "od2-collection-tea-house",
+  "name": "Tea House",
+  "category": "Collection",
+  "items": [
+   "top-studio-40-19",
+   "legs-district-cuffed-chinos-wheat",
+   "shoes-district-tennis-trainers-sand",
+   "glasses-district-round-frames-amber-smoke"
+  ]
+ },
+ {
+  "id": "od2-collection-fig-tart",
+  "name": "Fig Tart",
+  "category": "Collection",
+  "items": [
+   "top-studio-41-18",
+   "legs-district-pinstripe-slacks-graphite",
+   "shoes-district-penny-loafers-plum",
+   "glasses-district-square-frames-rose-quartz"
+  ]
+ },
+ {
+  "id": "od2-collection-solar-flare",
+  "name": "Solar Flare",
+  "category": "Collection",
+  "items": [
+   "top-studio-42-9",
+   "legs-studio-28-9",
+   "shoes-district-signal-boots-wheat",
+   "hat-district-pilot-helmet-ink",
+   "gloves-district-rescue-gloves-gold",
+   "bag-2-amber"
+  ]
+ },
+ {
+  "id": "od2-collection-bay-league",
+  "name": "Bay League",
+  "category": "Collection",
+  "items": [
+   "top-studio-43-13",
+   "legs-district-twin-stripe-joggers-teal",
+   "shoes-district-dash-runners-teal",
+   "hat-1-ocean",
+   "gloves-district-cycle-mitts-teal"
+  ]
+ },
+ {
+  "id": "od2-collection-fox-hunt",
+  "name": "Fox Hunt",
+  "category": "Collection",
+  "items": [
+   "top-studio-44-7",
+   "legs-district-patchwork-denim-ink",
+   "shoes-district-buckle-boots-cherry",
+   "gloves-2-jet",
+   "bag-district-glacier-sling-cherry"
+  ]
+ },
+ {
+  "id": "od2-collection-chips-and-dice",
+  "name": "Chips and Dice",
+  "category": "Collection",
+  "items": [
+   "top-studio-45-19",
+   "legs-studio-27-19",
+   "shoes-4-clay",
+   "glasses-district-square-frames-amber-smoke",
+   "gloves-district-driving-gloves-sand"
+  ]
+ },
+ {
+  "id": "od2-collection-snow-leopard",
+  "name": "Snow Leopard",
+  "category": "Collection",
+  "items": [
+   "top-studio-46-4",
+   "legs-studio-26-3",
+   "shoes-district-checker-high-tops-graphite",
+   "hat-district-alpine-beanie-ivory"
+  ]
+ },
+ {
+  "id": "od2-collection-static-shock",
+  "name": "Static Shock",
+  "category": "Collection",
+  "items": [
+   "top-studio-47-2",
+   "legs-4-midnight",
+   "shoes-3-jet",
+   "hat-district-reflective-snapback-graphite",
+   "gloves-district-stunt-mitts-graphite",
+   "bag-1-jet"
+  ]
+ },
+ {
+  "id": "od2-city-gilded-invitation",
+  "name": "Gilded Invitation",
+  "category": "Gala nights",
+  "items": [
+   "top-district-satin-tuxedo-gold",
+   "legs-district-satin-seam-trousers-ink",
+   "shoes-district-spats-ink",
+   "gloves-district-piped-gloves-ivory"
+  ]
+ },
+ {
+  "id": "od2-city-orchestra-box",
+  "name": "Orchestra Box",
+  "category": "Gala nights",
+  "items": [
+   "top-district-pinstripe-suit-plum",
+   "legs-studio-22-2",
+   "shoes-district-penny-loafers-plum",
+   "glasses-district-round-frames-rose-quartz"
+  ]
+ },
+ {
+  "id": "od2-city-black-tie-optional",
+  "name": "Black Tie Optional",
+  "category": "Gala nights",
+  "items": [
+   "top-district-satin-tuxedo-ink",
+   "legs-district-satin-seam-trousers-ivory",
+   "shoes-district-spats-ink"
+  ]
+ },
+ {
+  "id": "od2-city-garden-ball",
+  "name": "Garden Ball",
+  "category": "Gala nights",
+  "items": [
+   "top-district-croupier-vest-pine",
+   "legs-district-pinstripe-slacks-ivory",
+   "shoes-district-penny-loafers-pine"
+  ]
+ },
+ {
+  "id": "od2-city-flashbulbs",
+  "name": "Flashbulbs",
+  "category": "Gala nights",
+  "items": [
+   "top-district-pinstripe-suit-ivory",
+   "legs-district-satin-seam-trousers-graphite",
+   "shoes-district-buckle-boots-ivory",
+   "glasses-3-shades"
+  ]
+ },
+ {
+  "id": "od2-city-scarlet-staircase",
+  "name": "Scarlet Staircase",
+  "category": "Gala nights",
+  "items": [
+   "top-district-satin-tuxedo-cherry",
+   "legs-studio-22-1",
+   "shoes-district-penny-loafers-ink",
+   "gloves-district-piped-gloves-cherry"
+  ]
+ },
+ {
+  "id": "od2-city-the-benefactor",
+  "name": "The Benefactor",
+  "category": "Gala nights",
+  "items": [
+   "top-district-pinstripe-suit-cocoa",
+   "legs-district-satin-seam-trousers-pine",
+   "shoes-district-penny-loafers-pine",
+   "glasses-1-round"
+  ]
+ },
+ {
+  "id": "od2-city-champagne-toast",
+  "name": "Champagne Toast",
+  "category": "Gala nights",
+  "items": [
+   "top-district-croupier-vest-gold",
+   "legs-district-satin-seam-trousers-plum",
+   "shoes-district-spats-plum"
+  ]
+ },
+ {
+  "id": "od2-city-silk-lapels",
+  "name": "Silk Lapels",
+  "category": "Gala nights",
+  "items": [
+   "top-district-satin-tuxedo-marine",
+   "legs-district-pinstripe-slacks-marine",
+   "shoes-district-spats-ivory",
+   "gloves-district-piped-gloves-marine"
+  ]
+ },
+ {
+  "id": "od2-city-closing-waltz",
+  "name": "Closing Waltz",
+  "category": "Gala nights",
+  "items": [
+   "top-district-croupier-vest-indigo",
+   "legs-studio-22-4",
+   "shoes-district-penny-loafers-marine",
+   "glasses-district-square-frames-polar-blue"
+  ]
+ },
+ {
+  "id": "od2-city-mirrorball",
+  "name": "Mirrorball",
+  "category": "Dance floor",
+  "items": [
+   "top-district-asymmetric-jacket-ivory",
+   "legs-district-moto-pants-graphite",
+   "shoes-district-buckle-boots-ivory",
+   "glasses-district-shades-polar-blue"
+  ]
+ },
+ {
+  "id": "od2-city-plum-punch",
+  "name": "Plum Punch",
+  "category": "Dance floor",
+  "items": [
+   "top-district-neon-rig-plum",
+   "legs-district-satin-seam-trousers-ink",
+   "shoes-district-checker-high-tops-plum",
+   "gloves-district-stunt-mitts-ink"
+  ]
+ },
+ {
+  "id": "od2-city-laser-garden",
+  "name": "Laser Garden",
+  "category": "Dance floor",
+  "items": [
+   "top-district-moto-leathers-pine",
+   "legs-district-moto-pants-ink",
+   "shoes-district-buckle-boots-pine",
+   "glasses-district-aviators-jade-mirror"
+  ]
+ },
+ {
+  "id": "od2-city-platform-nine",
+  "name": "Platform Nine",
+  "category": "Dance floor",
+  "items": [
+   "top-district-asymmetric-jacket-gold",
+   "legs-district-pinstripe-slacks-ink",
+   "shoes-district-spats-ink"
+  ]
+ },
+ {
+  "id": "od2-city-bubble-machine",
+  "name": "Bubble Machine",
+  "category": "Dance floor",
+  "items": [
+   "top-district-split-hoodie-rose",
+   "legs-district-twin-stripe-joggers-violet",
+   "shoes-district-dash-runners-rose",
+   "hat-district-crest-snapback-rose"
+  ]
+ },
+ {
+  "id": "od2-city-fever-pitch",
+  "name": "Fever Pitch",
+  "category": "Dance floor",
+  "items": [
+   "top-studio-32-7",
+   "legs-district-satin-seam-trousers-ink",
+   "shoes-district-buckle-boots-cherry"
+  ]
+ },
+ {
+  "id": "od2-city-limelight",
+  "name": "Limelight",
+  "category": "Dance floor",
+  "items": [
+   "top-district-track-jacket-mint",
+   "legs-district-moto-pants-graphite",
+   "shoes-district-court-classics-mint",
+   "glasses-district-shades-jade-mirror"
+  ]
+ },
+ {
+  "id": "od2-city-glitter-cannon",
+  "name": "Glitter Cannon",
+  "category": "Dance floor",
+  "items": [
+   "top-district-neon-rig-violet",
+   "legs-studio-23-1",
+   "shoes-3-wine",
+   "hat-district-reflective-snapback-ink"
+  ]
+ },
+ {
+  "id": "od2-city-bamboo-lounge",
+  "name": "Bamboo Lounge",
+  "category": "Dance floor",
+  "items": [
+   "top-district-palm-tank-gold",
+   "legs-district-cuffed-chinos-marine",
+   "shoes-district-basketball-highs-gold",
+   "glasses-district-round-frames-amber-smoke"
+  ]
+ },
+ {
+  "id": "od2-city-dance-partner",
+  "name": "Dance Partner",
+  "category": "Dance floor",
+  "items": [
+   "top-district-croupier-vest-cherry",
+   "legs-district-satin-seam-trousers-ivory",
+   "shoes-district-spats-cherry"
+  ]
+ },
+ {
+  "id": "od2-city-runway-call",
+  "name": "Runway Call",
+  "category": "Fashion week",
+  "items": [
+   "top-studio-34-4",
+   "legs-studio-22-19",
+   "shoes-district-buckle-boots-ivory",
+   "bag-district-brass-crossbody-ivory"
+  ]
+ },
+ {
+  "id": "od2-city-cut-on-the-bias",
+  "name": "Cut on the Bias",
+  "category": "Fashion week",
+  "items": [
+   "top-district-asymmetric-jacket-plum",
+   "legs-district-pinstripe-slacks-graphite",
+   "shoes-district-penny-loafers-plum",
+   "glasses-district-shades-rose-quartz"
+  ]
+ },
+ {
+  "id": "od2-city-sample-sale",
+  "name": "Sample Sale",
+  "category": "Fashion week",
+  "items": [
+   "top-district-diamond-knit-fog",
+   "legs-district-cuffed-chinos-rust",
+   "shoes-district-tennis-trainers-fog",
+   "bag-district-brass-crossbody-ink"
+  ]
+ },
+ {
+  "id": "od2-city-street-casting",
+  "name": "Street Casting",
+  "category": "Fashion week",
+  "items": [
+   "top-studio-32-13",
+   "legs-studio-22-2",
+   "shoes-district-checker-high-tops-teal",
+   "hat-district-reflective-beanie-graphite"
+  ]
+ },
+ {
+  "id": "od2-city-front-cover",
+  "name": "Front Cover",
+  "category": "Fashion week",
+  "items": [
+   "top-district-pinstripe-suit-cherry",
+   "legs-district-satin-seam-trousers-cherry",
+   "shoes-district-spats-ivory",
+   "glasses-3-shades"
+  ]
+ },
+ {
+  "id": "od2-city-in-the-fitting",
+  "name": "In the Fitting",
+  "category": "Fashion week",
+  "items": [
+   "top-studio-39-8",
+   "legs-studio-22-18",
+   "shoes-district-tennis-trainers-rose"
+  ]
+ },
+ {
+  "id": "od2-city-gloss-finish",
+  "name": "Gloss Finish",
+  "category": "Fashion week",
+  "items": [
+   "top-district-moto-leathers-fog",
+   "legs-studio-24-1",
+   "shoes-district-buckle-boots-ink",
+   "glasses-district-aviators-polar-blue"
+  ]
+ },
+ {
+  "id": "od2-city-sculpture-garden",
+  "name": "Sculpture Garden",
+  "category": "Fashion week",
+  "items": [
+   "top-studio-34-11",
+   "legs-district-pinstripe-slacks-ink",
+   "shoes-district-penny-loafers-pine",
+   "gloves-district-piped-gloves-ink"
+  ]
+ },
+ {
+  "id": "od2-city-silk-screen",
+  "name": "Silk Screen",
+  "category": "Fashion week",
+  "items": [
+   "top-district-asymmetric-jacket-sky",
+   "legs-district-satin-seam-trousers-ivory",
+   "shoes-district-penny-loafers-marine",
+   "bag-district-brass-crossbody-marine"
+  ]
+ },
+ {
+  "id": "od2-city-velvet-cuffs",
+  "name": "Velvet Cuffs",
+  "category": "Fashion week",
+  "items": [
+   "top-district-diamond-knit-ink",
+   "legs-district-satin-seam-trousers-plum",
+   "shoes-district-buckle-boots-plum",
+   "glasses-district-square-frames-rose-quartz"
+  ]
+ },
+ {
+  "id": "od2-city-needle-drop",
+  "name": "Needle Drop",
+  "category": "Vinyl room",
+  "items": [
+   "top-studio-32-19",
+   "legs-district-selvedge-denim-ink",
+   "shoes-1-amber",
+   "glasses-district-round-frames-amber-smoke"
+  ]
+ },
+ {
+  "id": "od2-city-b-side",
+  "name": "B Side",
+  "category": "Vinyl room",
+  "items": [
+   "top-3-cherry-check",
+   "legs-0-midnight",
+   "shoes-3-jet",
+   "hat-2-jet"
+  ]
+ },
+ {
+  "id": "od2-city-wax-cylinder",
+  "name": "Wax Cylinder",
+  "category": "Vinyl room",
+  "items": [
+   "top-district-diamond-knit-plum",
+   "legs-district-cuffed-chinos-wheat",
+   "shoes-district-penny-loafers-plum"
+  ]
+ },
+ {
+  "id": "od2-city-record-sleeve",
+  "name": "Record Sleeve",
+  "category": "Vinyl room",
+  "items": [
+   "top-studio-39-9",
+   "legs-district-selvedge-denim-marine",
+   "shoes-1-cobalt",
+   "hat-district-crest-cap-marine"
+  ]
+ },
+ {
+  "id": "od2-city-dub-plate",
+  "name": "Dub Plate",
+  "category": "Vinyl room",
+  "items": [
+   "top-district-rugby-shirt-pine",
+   "legs-district-patchwork-denim-gold",
+   "shoes-district-basketball-highs-pine",
+   "hat-district-crest-snapback-gold"
+  ]
+ },
+ {
+  "id": "od2-city-hi-fidelity",
+  "name": "Hi Fidelity",
+  "category": "Vinyl room",
+  "items": [
+   "top-district-fleece-lined-denim-indigo",
+   "legs-district-cuffed-chinos-sand",
+   "shoes-district-ranger-boots-wheat",
+   "bag-district-brass-daypack-cocoa"
+  ]
+ },
+ {
+  "id": "od2-city-rare-pressing",
+  "name": "Rare Pressing",
+  "category": "Vinyl room",
+  "items": [
+   "top-studio-37-1",
+   "legs-district-pinstripe-slacks-marine",
+   "shoes-district-buckle-boots-ink",
+   "glasses-1-round"
+  ]
+ },
+ {
+  "id": "od2-city-listening-booth",
+  "name": "Listening Booth",
+  "category": "Vinyl room",
+  "items": [
+   "top-district-mariner-tee-fog",
+   "legs-studio-25-19",
+   "shoes-district-tennis-trainers-sand",
+   "bag-district-brass-crossbody-ink"
+  ]
+ },
+ {
+  "id": "od2-city-tape-loop",
+  "name": "Tape Loop",
+  "category": "Vinyl room",
+  "items": [
+   "top-0-ash-fleck",
+   "legs-4-indigo",
+   "shoes-3-cobalt",
+   "hat-district-reflective-snapback-graphite"
+  ]
+ },
+ {
+  "id": "od2-city-soul-revival",
+  "name": "Soul Revival",
+  "category": "Vinyl room",
+  "items": [
+   "top-district-croupier-vest-cocoa",
+   "legs-studio-22-4",
+   "shoes-district-penny-loafers-cherry",
+   "glasses-district-aviators-amber-smoke"
+  ]
+ },
+ {
+  "id": "od2-city-lead-guitar",
+  "name": "Lead Guitar",
+  "category": "Live set",
+  "items": [
+   "top-4-night-shift",
+   "legs-4-midnight",
+   "shoes-5-wine",
+   "gloves-1-jet"
+  ]
+ },
+ {
+  "id": "od2-city-drum-solo",
+  "name": "Drum Solo",
+  "category": "Live set",
+  "items": [
+   "top-studio-35-7",
+   "legs-district-moto-pants-graphite",
+   "shoes-district-checker-high-tops-cherry"
+  ]
+ },
+ {
+  "id": "od2-city-bass-line",
+  "name": "Bass Line",
+  "category": "Live set",
+  "items": [
+   "top-district-moto-leathers-ink",
+   "legs-district-patchwork-denim-rust",
+   "shoes-district-buckle-boots-ink",
+   "hat-1-jet"
+  ]
+ },
+ {
+  "id": "od2-city-feedback",
+  "name": "Feedback",
+  "category": "Live set",
+  "items": [
+   "top-district-checker-tee-violet",
+   "legs-studio-23-2",
+   "shoes-3-jet",
+   "gloves-district-stunt-mitts-plum"
+  ]
+ },
+ {
+  "id": "od2-city-power-chord",
+  "name": "Power Chord",
+  "category": "Live set",
+  "items": [
+   "top-district-fleece-lined-denim-cherry",
+   "legs-4-granite",
+   "shoes-5-jet"
+  ]
+ },
+ {
+  "id": "od2-city-tour-van",
+  "name": "Tour Van",
+  "category": "Live set",
+  "items": [
+   "top-3-brush-camo",
+   "legs-district-selvedge-denim-ink",
+   "shoes-district-ranger-boots-olive",
+   "hat-2-jet"
+  ]
+ },
+ {
+  "id": "od2-city-kick-drum",
+  "name": "Kick Drum",
+  "category": "Live set",
+  "items": [
+   "top-studio-35-1",
+   "legs-studio-24-7",
+   "shoes-district-basketball-highs-ink",
+   "gloves-studio-1-7"
+  ]
+ },
+ {
+  "id": "od2-city-house-lights",
+  "name": "House Lights",
+  "category": "Live set",
+  "items": [
+   "top-district-asymmetric-jacket-indigo",
+   "legs-district-moto-pants-plum",
+   "shoes-district-buckle-boots-plum",
+   "glasses-district-square-frames-rose-quartz"
+  ]
+ },
+ {
+  "id": "od2-city-encore",
+  "name": "Encore",
+  "category": "Live set",
+  "items": [
+   "top-studio-36-9",
+   "legs-district-moto-pants-ink",
+   "shoes-district-basketball-highs-gold"
+  ]
+ },
+ {
+  "id": "od2-city-fuzz-pedal",
+  "name": "Fuzz Pedal",
+  "category": "Live set",
+  "items": [
+   "top-0-wildflower",
+   "legs-0-granite",
+   "shoes-district-checker-high-tops-plum",
+   "hat-district-reflective-beanie-plum"
+  ]
+ },
+ {
+  "id": "od2-city-subwoofer",
+  "name": "Subwoofer",
+  "category": "Warehouse party",
+  "items": [
+   "top-district-neon-rig-ink",
+   "legs-district-twin-stripe-joggers-teal",
+   "shoes-district-checker-high-tops-teal",
+   "hat-district-reflective-snapback-teal"
+  ]
+ },
+ {
+  "id": "od2-city-ultrasonic",
+  "name": "Ultrasonic",
+  "category": "Warehouse party",
+  "items": [
+   "top-district-utility-harness-fog",
+   "legs-studio-23-1",
+   "shoes-district-signal-boots-graphite",
+   "gloves-district-stunt-mitts-ink"
+  ]
+ },
+ {
+  "id": "od2-city-strobe-light",
+  "name": "Strobe Light",
+  "category": "Warehouse party",
+  "items": [
+   "top-studio-33-17",
+   "legs-studio-24-1",
+   "shoes-3-jet",
+   "glasses-district-shades-polar-blue"
+  ]
+ },
+ {
+  "id": "od2-city-fog-machine",
+  "name": "Fog Machine",
+  "category": "Warehouse party",
+  "items": [
+   "top-studio-35-2",
+   "legs-district-signal-cargos-fog",
+   "shoes-district-trail-runners-graphite",
+   "hat-district-reflective-beanie-ink"
+  ]
+ },
+ {
+  "id": "od2-city-out-of-phase",
+  "name": "Out of Phase",
+  "category": "Warehouse party",
+  "items": [
+   "top-district-neon-rig-teal",
+   "legs-district-flight-pants-graphite",
+   "shoes-district-court-classics-teal",
+   "bag-district-ice-hydration-pack-graphite"
+  ]
+ },
+ {
+  "id": "od2-city-breakdown",
+  "name": "Breakdown",
+  "category": "Warehouse party",
+  "items": [
+   "top-district-storm-shell-gold",
+   "legs-district-moto-pants-graphite",
+   "shoes-district-dash-runners-gold",
+   "hat-district-reflective-snapback-ink"
+  ]
+ },
+ {
+  "id": "od2-city-glitch-art",
+  "name": "Glitch Art",
+  "category": "Warehouse party",
+  "items": [
+   "top-district-split-hoodie-indigo",
+   "legs-studio-23-17",
+   "shoes-district-checker-high-tops-indigo",
+   "gloves-district-cycle-mitts-sky"
+  ]
+ },
+ {
+  "id": "od2-city-night-bus",
+  "name": "Night Bus",
+  "category": "Warehouse party",
+  "items": [
+   "top-district-flight-jacket-ink",
+   "legs-district-twin-stripe-joggers-rose",
+   "shoes-3-jet",
+   "bag-district-glacier-sling-rose"
+  ]
+ },
+ {
+  "id": "od2-city-flash-dance",
+  "name": "Flash Dance",
+  "category": "Warehouse party",
+  "items": [
+   "top-district-track-jacket-cherry",
+   "legs-studio-24-15",
+   "shoes-district-court-classics-cherry",
+   "hat-district-pit-lane-cap-marine"
+  ]
+ },
+ {
+  "id": "od2-city-second-wind",
+  "name": "Second Wind",
+  "category": "Warehouse party",
+  "items": [
+   "top-district-neon-rig-pine",
+   "legs-district-signal-cargos-ink",
+   "shoes-district-basketball-highs-pine",
+   "glasses-district-aviators-jade-mirror"
+  ]
+ },
+ {
+  "id": "od2-city-front-stoop",
+  "name": "Front Stoop",
+  "category": "Block party",
+  "items": [
+   "top-district-letterman-jacket-gold",
+   "legs-district-selvedge-denim-indigo",
+   "shoes-district-basketball-highs-gold",
+   "hat-district-crest-cap-marine"
+  ]
+ },
+ {
+  "id": "od2-city-sidewalk-chalk",
+  "name": "Sidewalk Chalk",
+  "category": "Block party",
+  "items": [
+   "top-district-checker-tee-fog",
+   "legs-district-patchwork-denim-cherry",
+   "shoes-district-basketball-highs-cherry"
+  ]
+ },
+ {
+  "id": "od2-city-jump-rope",
+  "name": "Jump Rope",
+  "category": "Block party",
+  "items": [
+   "top-district-courtside-jersey-plum",
+   "legs-district-courtside-shorts-ink",
+   "shoes-district-checker-high-tops-plum",
+   "hat-5-jet"
+  ]
+ },
+ {
+  "id": "od2-city-block-captain",
+  "name": "Block Captain",
+  "category": "Block party",
+  "items": [
+   "top-0-speedway",
+   "legs-0-indigo",
+   "shoes-1-cobalt",
+   "glasses-district-shades-amber-smoke"
+  ]
+ },
+ {
+  "id": "od2-city-boom-box",
+  "name": "Boom Box",
+  "category": "Block party",
+  "items": [
+   "top-district-split-hoodie-sky",
+   "legs-district-twin-stripe-joggers-gold",
+   "shoes-district-dash-runners-sky",
+   "hat-district-crest-snapback-gold"
+  ]
+ },
+ {
+  "id": "od2-city-open-hydrant",
+  "name": "Open Hydrant",
+  "category": "Block party",
+  "items": [
+   "top-1-sea-spray",
+   "legs-1-midnight",
+   "shoes-1-ocean",
+   "hat-3-jet"
+  ]
+ },
+ {
+  "id": "od2-city-grill-master",
+  "name": "Grill Master",
+  "category": "Block party",
+  "items": [
+   "top-district-workshop-overalls-rust",
+   "legs-district-tool-trousers-sand",
+   "shoes-district-steel-toe-boots-cocoa"
+  ]
+ },
+ {
+  "id": "od2-city-bottle-caps",
+  "name": "Bottle Caps",
+  "category": "Block party",
+  "items": [
+   "top-district-rugby-shirt-cherry",
+   "legs-district-courtside-shorts-marine",
+   "shoes-district-court-classics-cherry",
+   "hat-district-pit-lane-cap-marine"
+  ]
+ },
+ {
+  "id": "od2-city-fire-escape",
+  "name": "Fire Escape",
+  "category": "Block party",
+  "items": [
+   "top-2-ash-fleck",
+   "legs-4-midnight",
+   "shoes-3-jet",
+   "bag-district-glacier-sling-gold"
+  ]
+ },
+ {
+  "id": "od2-city-sunset-parade",
+  "name": "Sunset Parade",
+  "category": "Block party",
+  "items": [
+   "top-studio-39-13",
+   "legs-district-trail-shorts-ivory",
+   "shoes-district-tennis-trainers-ivory",
+   "hat-district-track-bucket-teal"
+  ]
+ },
+ {
+  "id": "od2-city-curb-cut",
+  "name": "Curb Cut",
+  "category": "Skate crew",
+  "items": [
+   "top-studio-35-16",
+   "legs-district-patchwork-denim-ink",
+   "shoes-district-checker-high-tops-indigo"
+  ]
+ },
+ {
+  "id": "od2-city-grip-tape",
+  "name": "Grip Tape",
+  "category": "Skate crew",
+  "items": [
+   "top-district-checker-tee-ink",
+   "legs-0-tattersall",
+   "shoes-3-jet",
+   "hat-1-jet"
+  ]
+ },
+ {
+  "id": "od2-city-goofy-foot",
+  "name": "Goofy Foot",
+  "category": "Skate crew",
+  "items": [
+   "top-district-split-hoodie-teal",
+   "legs-4-midnight",
+   "shoes-1-ocean",
+   "hat-district-reflective-snapback-teal"
+  ]
+ },
+ {
+  "id": "od2-city-manual-mode",
+  "name": "Manual Mode",
+  "category": "Skate crew",
+  "items": [
+   "top-district-letterman-jacket-pine",
+   "legs-district-cuffed-chinos-wheat",
+   "shoes-district-basketball-highs-pine",
+   "bag-district-brass-daypack-pine"
+  ]
+ },
+ {
+  "id": "od2-city-rail-slide",
+  "name": "Rail Slide",
+  "category": "Skate crew",
+  "items": [
+   "top-0-cherry-check",
+   "legs-0-midnight",
+   "shoes-3-jet",
+   "hat-5-jet"
+  ]
+ },
+ {
+  "id": "od2-city-bank-shot",
+  "name": "Bank Shot",
+  "category": "Skate crew",
+  "items": [
+   "top-district-courtside-jersey-sky",
+   "legs-district-courtside-shorts-indigo",
+   "shoes-district-court-classics-sky",
+   "hat-district-crest-snapback-sky"
+  ]
+ },
+ {
+  "id": "od2-city-full-cab",
+  "name": "Full Cab",
+  "category": "Skate crew",
+  "items": [
+   "top-2-wildflower",
+   "legs-district-patchwork-denim-marine",
+   "shoes-3-wine",
+   "hat-2-wine"
+  ]
+ },
+ {
+  "id": "od2-city-bowl-session",
+  "name": "Bowl Session",
+  "category": "Skate crew",
+  "items": [
+   "top-1-night-shift",
+   "legs-district-trail-shorts-sand",
+   "shoes-district-checker-high-tops-ink"
+  ]
+ },
+ {
+  "id": "od2-city-fresh-deck",
+  "name": "Fresh Deck",
+  "category": "Skate crew",
+  "items": [
+   "top-district-checker-tee-cherry",
+   "legs-1-midnight",
+   "shoes-district-basketball-highs-cherry",
+   "hat-district-reflective-snapback-ink"
+  ]
+ },
+ {
+  "id": "od2-city-front-truck",
+  "name": "Front Truck",
+  "category": "Skate crew",
+  "items": [
+   "top-district-track-jacket-indigo",
+   "legs-7-granite",
+   "shoes-3-cobalt",
+   "bag-4-cobalt"
+  ]
+ },
+ {
+  "id": "od2-city-pineapple-ice",
+  "name": "Pineapple Ice",
+  "category": "Pool party",
+  "items": [
+   "top-district-palm-tank-ivory",
+   "legs-district-wave-shorts-gold",
+   "shoes-district-tennis-trainers-ivory",
+   "hat-district-track-bucket-gold"
+  ]
+ },
+ {
+  "id": "od2-city-high-dive",
+  "name": "High Dive",
+  "category": "Pool party",
+  "items": [
+   "top-studio-38-13",
+   "legs-district-trail-shorts-sky",
+   "shoes-district-dash-runners-teal",
+   "glasses-district-shades-polar-blue"
+  ]
+ },
+ {
+  "id": "od2-city-fruit-float",
+  "name": "Fruit Float",
+  "category": "Pool party",
+  "items": [
+   "top-district-resort-polo-rose",
+   "legs-district-wave-shorts-mint",
+   "shoes-district-tennis-trainers-rose"
+  ]
+ },
+ {
+  "id": "od2-city-sun-deck",
+  "name": "Sun Deck",
+  "category": "Pool party",
+  "items": [
+   "top-district-mariner-tee-sky",
+   "legs-district-trail-shorts-ivory",
+   "shoes-district-court-classics-sky",
+   "hat-district-crest-cap-ivory"
+  ]
+ },
+ {
+  "id": "od2-city-ice-pop",
+  "name": "Ice Pop",
+  "category": "Pool party",
+  "items": [
+   "top-district-palm-tank-cherry",
+   "legs-district-wave-shorts-sky",
+   "shoes-district-court-classics-cherry"
+  ]
+ },
+ {
+  "id": "od2-city-cabana-key",
+  "name": "Cabana Key",
+  "category": "Pool party",
+  "items": [
+   "top-studio-38-1",
+   "legs-district-wave-shorts-violet",
+   "shoes-1-jet",
+   "glasses-3-shades"
+  ]
+ },
+ {
+  "id": "od2-city-lemon-fizz",
+  "name": "Lemon Fizz",
+  "category": "Pool party",
+  "items": [
+   "top-studio-39-12",
+   "legs-district-trail-shorts-sand",
+   "shoes-district-tennis-trainers-mint",
+   "bag-district-glacier-sling-gold"
+  ]
+ },
+ {
+  "id": "od2-city-pool-noodle",
+  "name": "Pool Noodle",
+  "category": "Pool party",
+  "items": [
+   "top-studio-38-16",
+   "legs-district-wave-shorts-rose",
+   "shoes-district-dash-runners-rose"
+  ]
+ },
+ {
+  "id": "od2-city-splash-zone",
+  "name": "Splash Zone",
+  "category": "Pool party",
+  "items": [
+   "top-district-palm-tank-teal",
+   "legs-1-summer",
+   "shoes-1-ocean",
+   "hat-district-crest-snapback-teal"
+  ]
+ },
+ {
+  "id": "od2-city-poolside-lunch",
+  "name": "Poolside Lunch",
+  "category": "Pool party",
+  "items": [
+   "top-district-resort-polo-sand",
+   "legs-district-trail-shorts-mint",
+   "shoes-district-tennis-trainers-sand",
+   "glasses-district-round-frames-jade-mirror"
+  ]
+ },
+ {
+  "id": "od2-city-dust-devil",
+  "name": "Dust Devil",
+  "category": "Desert festival",
+  "items": [
+   "top-studio-37-6",
+   "legs-studio-25-1",
+   "shoes-district-steel-toe-boots-rust",
+   "hat-district-crest-bucket-cocoa"
+  ]
+ },
+ {
+  "id": "od2-city-cactus-flower",
+  "name": "Cactus Flower",
+  "category": "Desert festival",
+  "items": [
+   "top-district-palm-tank-rose",
+   "legs-district-cuffed-chinos-olive",
+   "shoes-district-court-classics-rose",
+   "glasses-district-shades-rose-quartz"
+  ]
+ },
+ {
+  "id": "od2-city-sound-tent",
+  "name": "Sound Tent",
+  "category": "Desert festival",
+  "items": [
+   "top-studio-32-11",
+   "legs-district-patchwork-denim-rust",
+   "shoes-district-ranger-boots-pine"
+  ]
+ },
+ {
+  "id": "od2-city-star-blanket",
+  "name": "Star Blanket",
+  "category": "Desert festival",
+  "items": [
+   "top-district-lumberjack-plaid-sand",
+   "legs-district-selvedge-denim-marine",
+   "shoes-district-steel-toe-boots-wheat",
+   "bag-district-brass-daypack-wheat"
+  ]
+ },
+ {
+  "id": "od2-city-desert-disco",
+  "name": "Desert Disco",
+  "category": "Desert festival",
+  "items": [
+   "top-studio-37-13",
+   "legs-studio-25-19",
+   "shoes-district-buckle-boots-ink",
+   "glasses-district-aviators-amber-smoke"
+  ]
+ },
+ {
+  "id": "od2-city-open-air",
+  "name": "Open Air",
+  "category": "Desert festival",
+  "items": [
+   "top-studio-38-18",
+   "legs-district-trail-shorts-sand",
+   "shoes-district-tennis-trainers-sand",
+   "hat-3-wine"
+  ]
+ },
+ {
+  "id": "od2-city-camp-lights",
+  "name": "Camp Lights",
+  "category": "Desert festival",
+  "items": [
+   "top-district-flight-jacket-olive",
+   "legs-district-signal-cargos-wheat",
+   "shoes-district-ranger-boots-olive",
+   "gloves-district-driving-gloves-wheat"
+  ]
+ },
+ {
+  "id": "od2-city-frontier",
+  "name": "Frontier",
+  "category": "Desert festival",
+  "items": [
+   "top-district-fleece-lined-denim-rust",
+   "legs-studio-25-15",
+   "shoes-4-clay",
+   "hat-district-crest-bucket-rust"
+  ]
+ },
+ {
+  "id": "od2-city-high-noon",
+  "name": "High Noon",
+  "category": "Desert festival",
+  "items": [
+   "top-studio-37-15",
+   "legs-district-cuffed-chinos-sand",
+   "shoes-district-buckle-boots-marine"
+  ]
+ },
+ {
+  "id": "od2-city-sound-oasis",
+  "name": "Sound Oasis",
+  "category": "Desert festival",
+  "items": [
+   "top-district-storm-shell-mint",
+   "legs-1-indigo",
+   "shoes-district-dash-runners-mint",
+   "glasses-4-aviator"
+  ]
+ },
+ {
+  "id": "od2-city-flat-white",
+  "name": "Flat White",
+  "category": "Coffee run",
+  "items": [
+   "top-district-diamond-knit-ivory",
+   "legs-district-cuffed-chinos-cocoa",
+   "shoes-district-penny-loafers-ivory"
+  ]
+ },
+ {
+  "id": "od2-city-filter-coffee",
+  "name": "Filter Coffee",
+  "category": "Coffee run",
+  "items": [
+   "top-3-ash-fleck",
+   "legs-0-indigo",
+   "shoes-1-jet",
+   "bag-1-jet"
+  ]
+ },
+ {
+  "id": "od2-city-cinnamon-bun",
+  "name": "Cinnamon Bun",
+  "category": "Coffee run",
+  "items": [
+   "top-district-lumberjack-plaid-rust",
+   "legs-district-cuffed-chinos-wheat",
+   "shoes-district-steel-toe-boots-cocoa",
+   "glasses-1-round"
+  ]
+ },
+ {
+  "id": "od2-city-iced-latte",
+  "name": "Iced Latte",
+  "category": "Coffee run",
+  "items": [
+   "top-district-resort-polo-sky",
+   "legs-studio-22-19",
+   "shoes-district-tennis-trainers-sky"
+  ]
+ },
+ {
+  "id": "od2-city-first-edition",
+  "name": "First Edition",
+  "category": "Coffee run",
+  "items": [
+   "top-studio-34-15",
+   "legs-district-cuffed-chinos-sand",
+   "shoes-district-buckle-boots-marine",
+   "bag-district-brass-crossbody-marine"
+  ]
+ },
+ {
+  "id": "od2-city-cold-brew",
+  "name": "Cold Brew",
+  "category": "Coffee run",
+  "items": [
+   "top-district-fleece-lined-denim-ink",
+   "legs-studio-25-15",
+   "shoes-5-jet",
+   "hat-2-jet"
+  ]
+ },
+ {
+  "id": "od2-city-espresso-bar",
+  "name": "Espresso Bar",
+  "category": "Coffee run",
+  "items": [
+   "top-district-diamond-knit-sand",
+   "legs-district-pinstripe-slacks-ink",
+   "shoes-district-penny-loafers-ink",
+   "glasses-2-square"
+  ]
+ },
+ {
+  "id": "od2-city-oat-milk",
+  "name": "Oat Milk",
+  "category": "Coffee run",
+  "items": [
+   "top-studio-39-4",
+   "legs-district-selvedge-denim-pine",
+   "shoes-district-tennis-trainers-ivory"
+  ]
+ },
+ {
+  "id": "od2-city-corner-table",
+  "name": "Corner Table",
+  "category": "Coffee run",
+  "items": [
+   "top-1-wildflower",
+   "legs-0-midnight",
+   "shoes-1-wine",
+   "bag-3-wine"
+  ]
+ },
+ {
+  "id": "od2-city-green-tea",
+  "name": "Green Tea",
+  "category": "Coffee run",
+  "items": [
+   "top-district-mariner-tee-mint",
+   "legs-district-cuffed-chinos-pine",
+   "shoes-district-tennis-trainers-mint",
+   "hat-district-alpine-beanie-mint"
+  ]
+ },
+ {
+  "id": "od2-city-matinee",
+  "name": "Matinee",
+  "category": "Weekend plans",
+  "items": [
+   "top-studio-32-15",
+   "legs-district-cuffed-chinos-rust",
+   "shoes-district-penny-loafers-marine",
+   "glasses-district-round-frames-amber-smoke"
+  ]
+ },
+ {
+  "id": "od2-city-library-card",
+  "name": "Library Card",
+  "category": "Weekend plans",
+  "items": [
+   "top-district-diamond-knit-rose",
+   "legs-district-cuffed-chinos-marine",
+   "shoes-district-tennis-trainers-rose",
+   "bag-district-brass-daypack-cocoa"
+  ]
+ },
+ {
+  "id": "od2-city-dog-walk",
+  "name": "Dog Walk",
+  "category": "Weekend plans",
+  "items": [
+   "top-district-quilted-parka-wheat",
+   "legs-0-woodland",
+   "shoes-district-ranger-boots-wheat"
+  ]
+ },
+ {
+  "id": "od2-city-ferry-ride",
+  "name": "Ferry Ride",
+  "category": "Weekend plans",
+  "items": [
+   "top-studio-34-7",
+   "legs-studio-22-15",
+   "shoes-district-buckle-boots-marine",
+   "hat-district-alpine-beanie-ivory"
+  ]
+ },
+ {
+  "id": "od2-city-window-seat",
+  "name": "Window Seat",
+  "category": "Weekend plans",
+  "items": [
+   "top-district-split-hoodie-ivory",
+   "legs-2-granite",
+   "shoes-2-jet",
+   "bag-7-jet"
+  ]
+ },
+ {
+  "id": "od2-city-market-flowers",
+  "name": "Market Flowers",
+  "category": "Weekend plans",
+  "items": [
+   "top-studio-33-12",
+   "legs-district-selvedge-denim-indigo",
+   "shoes-district-tennis-trainers-mint"
+  ]
+ },
+ {
+  "id": "od2-city-late-brunch",
+  "name": "Late Brunch",
+  "category": "Weekend plans",
+  "items": [
+   "top-district-rugby-shirt-ivory",
+   "legs-district-cuffed-chinos-olive",
+   "shoes-district-trail-runners-sand",
+   "hat-district-crest-cap-pine"
+  ]
+ },
+ {
+  "id": "od2-city-rainy-saturday",
+  "name": "Rainy Saturday",
+  "category": "Weekend plans",
+  "items": [
+   "top-district-storm-shell-sky",
+   "legs-district-flight-pants-marine",
+   "shoes-district-dash-runners-sky",
+   "bag-district-glacier-sling-sky"
+  ]
+ },
+ {
+  "id": "od2-city-park-picnic",
+  "name": "Park Picnic",
+  "category": "Weekend plans",
+  "items": [
+   "top-district-lumberjack-plaid-olive",
+   "legs-studio-25-6",
+   "shoes-district-steel-toe-boots-olive"
+  ]
+ },
+ {
+  "id": "od2-city-sunday-drive",
+  "name": "Sunday Drive",
+  "category": "Weekend plans",
+  "items": [
+   "top-studio-36-13",
+   "legs-district-selvedge-denim-ink",
+   "shoes-district-checker-high-tops-teal",
+   "gloves-district-driving-gloves-cocoa",
+   "glasses-district-aviators-jade-mirror"
+  ]
+ },
+ {
+  "id": "od2-utility-concrete-pour",
+  "category": "Construction",
+  "name": "Concrete Pour",
+  "items": [
+   "top-district-workshop-overalls-ink",
+   "legs-district-signal-cargos-graphite",
+   "shoes-district-signal-boots-graphite",
+   "hat-4-amber",
+   "gloves-studio-3-2"
+  ]
+ },
+ {
+  "id": "od2-utility-steel-fixer",
+  "category": "Construction",
+  "name": "Steel Fixer",
+  "items": [
+   "top-district-signal-jacket-rust",
+   "legs-6-midnight",
+   "shoes-district-steel-toe-boots-wheat",
+   "hat-district-rescue-helmet-graphite",
+   "gloves-studio-3-1",
+   "glasses-district-shades-amber-smoke"
+  ]
+ },
+ {
+  "id": "od2-utility-tower-crane",
+  "category": "Construction",
+  "name": "Tower Crane",
+  "items": [
+   "top-district-utility-harness-pine",
+   "legs-district-tool-trousers-cocoa",
+   "shoes-district-steel-toe-boots-cocoa",
+   "hat-district-rescue-helmet-wheat",
+   "gloves-district-rigger-gloves-pine"
+  ]
+ },
+ {
+  "id": "od2-utility-bricklayer",
+  "category": "Construction",
+  "name": "Bricklayer",
+  "items": [
+   "top-district-lumberjack-plaid-rust",
+   "legs-district-tool-trousers-wheat",
+   "shoes-4-jet",
+   "hat-4-jet",
+   "gloves-3-jet"
+  ]
+ },
+ {
+  "id": "od2-utility-timber-frame",
+  "category": "Construction",
+  "name": "Timber Frame",
+  "items": [
+   "top-district-workshop-overalls-cocoa",
+   "legs-studio-25-15",
+   "shoes-district-steel-toe-boots-wheat",
+   "hat-district-rescue-helmet-wheat",
+   "gloves-district-rigger-gloves-wheat"
+  ]
+ },
+ {
+  "id": "od2-utility-road-paver",
+  "category": "Construction",
+  "name": "Road Paver",
+  "items": [
+   "top-district-signal-jacket-gold",
+   "legs-7-midnight",
+   "shoes-district-signal-boots-ink",
+   "hat-district-rescue-helmet-ink",
+   "gloves-studio-3-1",
+   "glasses-3-shades"
+  ]
+ },
+ {
+  "id": "od2-utility-high-scaffold",
+  "category": "Construction",
+  "name": "High Scaffold",
+  "items": [
+   "top-district-utility-harness-rust",
+   "legs-district-selvedge-denim-marine",
+   "shoes-4-jet",
+   "hat-district-pilot-helmet-rust",
+   "gloves-studio-3-6",
+   "bag-district-trail-pack-ink"
+  ]
+ },
+ {
+  "id": "od2-utility-site-foreman",
+  "category": "Construction",
+  "name": "Site Foreman",
+  "items": [
+   "top-district-signal-jacket-marine",
+   "legs-district-cuffed-chinos-wheat",
+   "shoes-district-steel-toe-boots-cocoa",
+   "hat-district-pilot-helmet-marine",
+   "glasses-district-aviators-amber-smoke"
+  ]
+ },
+ {
+  "id": "od2-utility-glass-fitter",
+  "category": "Construction",
+  "name": "Glass Fitter",
+  "items": [
+   "top-district-workshop-overalls-ivory",
+   "legs-district-signal-cargos-fog",
+   "shoes-district-signal-boots-graphite",
+   "hat-district-rescue-helmet-graphite",
+   "glasses-district-square-frames-polar-blue",
+   "gloves-district-rigger-gloves-graphite"
+  ]
+ },
+ {
+  "id": "od2-utility-bridge-riveter",
+  "category": "Construction",
+  "name": "Bridge Riveter",
+  "items": [
+   "top-7-original",
+   "legs-district-alpine-trousers-marine",
+   "shoes-district-ranger-boots-ink",
+   "hat-4-amber",
+   "gloves-studio-3-2"
+  ]
+ },
+ {
+  "id": "od2-utility-cement-mixer",
+  "category": "Construction",
+  "name": "Cement Mixer",
+  "items": [
+   "top-district-lumberjack-plaid-pine",
+   "legs-district-tool-trousers-olive",
+   "shoes-4-original",
+   "hat-district-rescue-helmet-olive",
+   "gloves-district-rigger-gloves-sand"
+  ]
+ },
+ {
+  "id": "od2-utility-tunnel-borer",
+  "category": "Construction",
+  "name": "Tunnel Borer",
+  "items": [
+   "top-district-signal-jacket-graphite",
+   "legs-district-flight-pants-ink",
+   "shoes-district-signal-boots-wheat",
+   "hat-district-rescue-helmet-wheat",
+   "gloves-district-rigger-gloves-wheat",
+   "bag-district-field-pack-olive"
+  ]
+ },
+ {
+  "id": "od2-utility-water-main",
+  "category": "City services",
+  "name": "Water Main",
+  "items": [
+   "top-district-workshop-overalls-marine",
+   "legs-district-signal-cargos-graphite",
+   "shoes-4-jet",
+   "hat-district-pit-lane-cap-marine",
+   "gloves-studio-3-2"
+  ]
+ },
+ {
+  "id": "od2-utility-street-lights",
+  "category": "City services",
+  "name": "Street Lights",
+  "items": [
+   "top-district-utility-harness-gold",
+   "legs-district-signal-cargos-sand",
+   "shoes-district-signal-boots-sand",
+   "hat-district-reflective-beanie-ink",
+   "gloves-district-rigger-gloves-sand"
+  ]
+ },
+ {
+  "id": "od2-utility-grid-repair",
+  "category": "City services",
+  "name": "Grid Repair",
+  "items": [
+   "top-district-signal-jacket-ink",
+   "legs-district-tool-trousers-wheat",
+   "shoes-district-steel-toe-boots-wheat",
+   "hat-district-rescue-helmet-wheat",
+   "gloves-studio-3-1",
+   "bag-district-brass-daypack-rust"
+  ]
+ },
+ {
+  "id": "od2-utility-meter-reader",
+  "category": "City services",
+  "name": "Meter Reader",
+  "items": [
+   "top-district-resort-polo-fog",
+   "legs-district-cuffed-chinos-marine",
+   "shoes-district-trail-runners-graphite",
+   "hat-district-crest-cap-marine",
+   "bag-district-brass-crossbody-marine"
+  ]
+ },
+ {
+  "id": "od2-utility-park-keeper",
+  "category": "City services",
+  "name": "Park Keeper",
+  "items": [
+   "top-district-workshop-overalls-pine",
+   "legs-district-tool-trousers-sand",
+   "shoes-district-ranger-boots-wheat",
+   "hat-district-crest-cap-pine",
+   "gloves-district-rigger-gloves-pine"
+  ]
+ },
+ {
+  "id": "od2-utility-snow-plow",
+  "category": "City services",
+  "name": "Snow Plow",
+  "items": [
+   "top-studio-33-6",
+   "legs-district-alpine-trousers-graphite",
+   "shoes-district-ranger-boots-ink",
+   "hat-district-reflective-beanie-graphite",
+   "gloves-studio-3-6"
+  ]
+ },
+ {
+  "id": "od2-utility-transit-driver",
+  "category": "City services",
+  "name": "Transit Driver",
+  "items": [
+   "top-studio-34-15",
+   "legs-district-pinstripe-slacks-marine",
+   "shoes-district-penny-loafers-marine",
+   "gloves-district-piped-gloves-marine",
+   "glasses-4-aviator"
+  ]
+ },
+ {
+  "id": "od2-utility-drain-crew",
+  "category": "City services",
+  "name": "Drain Crew",
+  "items": [
+   "top-district-storm-shell-teal",
+   "legs-district-signal-cargos-marine",
+   "shoes-district-signal-boots-ink",
+   "hat-district-reflective-beanie-teal",
+   "gloves-studio-3-13"
+  ]
+ },
+ {
+  "id": "od2-utility-tree-surgeon",
+  "category": "City services",
+  "name": "Tree Surgeon",
+  "items": [
+   "top-district-utility-harness-olive",
+   "legs-district-alpine-trousers-olive",
+   "shoes-district-steel-toe-boots-cocoa",
+   "hat-district-rescue-helmet-olive",
+   "gloves-studio-3-1",
+   "bag-district-trail-pack-olive"
+  ]
+ },
+ {
+  "id": "od2-utility-bike-messenger",
+  "category": "City services",
+  "name": "Bike Messenger",
+  "items": [
+   "top-district-split-hoodie-gold",
+   "legs-district-moto-pants-ink",
+   "shoes-district-dash-runners-gold",
+   "hat-district-reflective-snapback-ink",
+   "gloves-district-cycle-mitts-gold",
+   "bag-district-glacier-sling-gold"
+  ]
+ },
+ {
+  "id": "od2-utility-sign-painter",
+  "category": "City services",
+  "name": "Sign Painter",
+  "items": [
+   "top-district-fleece-lined-denim-sky",
+   "legs-district-patchwork-denim-marine",
+   "shoes-district-steel-toe-boots-sand",
+   "hat-district-crest-cap-ivory",
+   "gloves-studio-3-4"
+  ]
+ },
+ {
+  "id": "od2-utility-street-sweeper",
+  "category": "City services",
+  "name": "Street Sweeper",
+  "items": [
+   "top-district-signal-jacket-fog",
+   "legs-district-signal-cargos-olive",
+   "shoes-district-signal-boots-olive",
+   "hat-district-crest-bucket-olive",
+   "gloves-district-rigger-gloves-olive"
+  ]
+ },
+ {
+  "id": "od2-utility-brakeman",
+  "category": "Freight",
+  "name": "Brakeman",
+  "items": [
+   "top-district-flight-jacket-rust",
+   "legs-district-flight-pants-ink",
+   "shoes-district-steel-toe-boots-cocoa",
+   "hat-2-jet",
+   "gloves-district-driving-gloves-cocoa"
+  ]
+ },
+ {
+  "id": "od2-utility-forklift",
+  "category": "Freight",
+  "name": "Forklift",
+  "items": [
+   "top-district-workshop-overalls-sand",
+   "legs-district-tool-trousers-marine",
+   "shoes-district-steel-toe-boots-wheat",
+   "hat-district-pit-lane-cap-marine",
+   "gloves-district-rigger-gloves-sand"
+  ]
+ },
+ {
+  "id": "od2-utility-loading-dock",
+  "category": "Freight",
+  "name": "Loading Dock",
+  "items": [
+   "top-district-utility-harness-ink",
+   "legs-7-granite",
+   "shoes-8-jet",
+   "hat-district-reflective-beanie-ink",
+   "gloves-studio-3-1"
+  ]
+ },
+ {
+  "id": "od2-utility-long-haul",
+  "category": "Freight",
+  "name": "Long Haul",
+  "items": [
+   "top-district-lumberjack-plaid-marine",
+   "legs-studio-25-15",
+   "shoes-4-original",
+   "hat-district-crest-cap-marine",
+   "glasses-district-aviators-amber-smoke"
+  ]
+ },
+ {
+  "id": "od2-utility-cargo-pilot",
+  "category": "Freight",
+  "name": "Cargo Pilot",
+  "items": [
+   "top-district-flight-jacket-marine",
+   "legs-district-flight-pants-graphite",
+   "shoes-district-buckle-boots-marine",
+   "hat-district-pilot-helmet-marine",
+   "gloves-district-piped-gloves-marine",
+   "glasses-district-aviators-polar-blue"
+  ]
+ },
+ {
+  "id": "od2-utility-night-crossing",
+  "category": "Freight",
+  "name": "Night Crossing",
+  "items": [
+   "top-studio-34-1",
+   "legs-studio-22-1",
+   "shoes-district-buckle-boots-ink",
+   "hat-2-jet",
+   "gloves-studio-2-1"
+  ]
+ },
+ {
+  "id": "od2-utility-shipwright",
+  "category": "Freight",
+  "name": "Shipwright",
+  "items": [
+   "top-district-workshop-overalls-olive",
+   "legs-district-selvedge-denim-marine",
+   "shoes-district-steel-toe-boots-sand",
+   "hat-district-crest-bucket-cocoa",
+   "gloves-studio-3-1"
+  ]
+ },
+ {
+  "id": "od2-utility-crate-runner",
+  "category": "Freight",
+  "name": "Crate Runner",
+  "items": [
+   "top-district-checker-tee-teal",
+   "legs-district-trail-shorts-ink",
+   "shoes-district-dash-runners-teal",
+   "hat-district-reflective-snapback-teal",
+   "gloves-district-cycle-mitts-teal",
+   "bag-district-ice-hydration-pack-teal"
+  ]
+ },
+ {
+  "id": "od2-utility-harbor-winch",
+  "category": "Freight",
+  "name": "Harbor Winch",
+  "items": [
+   "top-district-signal-jacket-sand",
+   "legs-district-alpine-trousers-marine",
+   "shoes-district-signal-boots-graphite",
+   "hat-district-alpine-beanie-sand",
+   "gloves-studio-3-2"
+  ]
+ },
+ {
+  "id": "od2-utility-container-yard",
+  "category": "Freight",
+  "name": "Container Yard",
+  "items": [
+   "top-district-utility-harness-graphite",
+   "legs-district-tool-trousers-rust",
+   "shoes-district-steel-toe-boots-rust",
+   "hat-district-pilot-helmet-rust",
+   "gloves-district-rescue-gloves-rust"
+  ]
+ },
+ {
+  "id": "od2-utility-air-cargo",
+  "category": "Freight",
+  "name": "Air Cargo",
+  "items": [
+   "top-district-flight-jacket-wheat",
+   "legs-district-flight-pants-marine",
+   "shoes-district-ranger-boots-wheat",
+   "hat-district-crest-cap-marine",
+   "gloves-district-driving-gloves-wheat",
+   "bag-district-brass-daypack-wheat"
+  ]
+ },
+ {
+  "id": "od2-utility-freight-broker",
+  "category": "Freight",
+  "name": "Freight Broker",
+  "items": [
+   "top-district-pinstripe-suit-graphite",
+   "legs-district-pinstripe-slacks-ink",
+   "shoes-district-penny-loafers-ink",
+   "glasses-district-square-frames-polar-blue",
+   "bag-district-brass-crossbody-ink"
+  ]
+ },
+ {
+  "id": "od2-utility-vault-watch",
+  "category": "Security",
+  "name": "Vault Watch",
+  "items": [
+   "top-district-pinstripe-suit-ink",
+   "legs-district-satin-seam-trousers-graphite",
+   "shoes-district-penny-loafers-ink",
+   "gloves-district-piped-gloves-ink",
+   "glasses-3-shades"
+  ]
+ },
+ {
+  "id": "od2-utility-stage-door",
+  "category": "Security",
+  "name": "Stage Door",
+  "items": [
+   "top-4-night-shift",
+   "legs-studio-22-1",
+   "shoes-district-buckle-boots-ink",
+   "gloves-2-jet"
+  ]
+ },
+ {
+  "id": "od2-utility-control-room",
+  "category": "Security",
+  "name": "Control Room",
+  "items": [
+   "top-district-resort-polo-ink",
+   "legs-district-pinstripe-slacks-ink",
+   "shoes-district-penny-loafers-ink",
+   "glasses-district-square-frames-polar-blue"
+  ]
+ },
+ {
+  "id": "od2-utility-gatehouse",
+  "category": "Security",
+  "name": "Gatehouse",
+  "items": [
+   "top-7-night-shift",
+   "legs-district-flight-pants-graphite",
+   "shoes-district-ranger-boots-ink",
+   "hat-district-crest-cap-ink",
+   "gloves-studio-2-2"
+  ]
+ },
+ {
+  "id": "od2-utility-museum-guard",
+  "category": "Security",
+  "name": "Museum Guard",
+  "items": [
+   "top-district-pinstripe-suit-marine",
+   "legs-district-satin-seam-trousers-marine",
+   "shoes-district-penny-loafers-marine",
+   "gloves-district-piped-gloves-marine",
+   "glasses-2-square"
+  ]
+ },
+ {
+  "id": "od2-utility-convoy-lead",
+  "category": "Security",
+  "name": "Convoy Lead",
+  "items": [
+   "top-district-flight-jacket-ink",
+   "legs-district-signal-cargos-graphite",
+   "shoes-5-jet",
+   "hat-4-jet",
+   "gloves-studio-2-1",
+   "glasses-district-aviators-amber-smoke"
+  ]
+ },
+ {
+  "id": "od2-utility-rope-line",
+  "category": "Security",
+  "name": "Rope Line",
+  "items": [
+   "top-district-satin-tuxedo-ink",
+   "legs-district-pinstripe-slacks-ink",
+   "shoes-district-spats-ink",
+   "gloves-district-piped-gloves-ink"
+  ]
+ },
+ {
+  "id": "od2-utility-after-hours",
+  "category": "Security",
+  "name": "After Hours",
+  "items": [
+   "top-district-fleece-lined-denim-ink",
+   "legs-3-midnight",
+   "shoes-district-buckle-boots-ink",
+   "hat-district-reflective-beanie-ink",
+   "gloves-studio-1-1"
+  ]
+ },
+ {
+  "id": "od2-utility-keyholder",
+  "category": "Security",
+  "name": "Keyholder",
+  "items": [
+   "top-district-diamond-knit-ink",
+   "legs-district-pinstripe-slacks-graphite",
+   "shoes-district-penny-loafers-ink",
+   "glasses-2-square",
+   "bag-district-brass-crossbody-ink"
+  ]
+ },
+ {
+  "id": "od2-utility-secure-transit",
+  "category": "Security",
+  "name": "Secure Transit",
+  "items": [
+   "top-district-utility-harness-marine",
+   "legs-district-flight-pants-marine",
+   "shoes-district-ranger-boots-graphite",
+   "hat-district-rescue-helmet-graphite",
+   "gloves-studio-2-2",
+   "bag-district-field-pack-ink"
+  ]
+ },
+ {
+  "id": "od2-utility-watchtower",
+  "category": "Security",
+  "name": "Watchtower",
+  "items": [
+   "top-district-quilted-parka-ink",
+   "legs-district-flight-pants-pine",
+   "shoes-district-ranger-boots-pine",
+   "hat-district-crest-cap-pine",
+   "gloves-district-rigger-gloves-pine",
+   "glasses-district-shades-jade-mirror"
+  ]
+ },
+ {
+  "id": "od2-utility-close-escort",
+  "category": "Security",
+  "name": "Close Escort",
+  "items": [
+   "top-district-asymmetric-jacket-ink",
+   "legs-district-satin-seam-trousers-ink",
+   "shoes-5-jet",
+   "gloves-district-piped-gloves-ink",
+   "glasses-district-aviators-polar-blue"
+  ]
+ },
+ {
+  "id": "od2-utility-night-breach",
+  "category": "Tactical",
+  "name": "Night Breach",
+  "items": [
+   "top-6-night-shift",
+   "legs-district-flight-pants-graphite",
+   "shoes-district-ranger-boots-ink",
+   "hat-district-rescue-helmet-ink",
+   "gloves-studio-2-1",
+   "bag-district-field-pack-ink"
+  ]
+ },
+ {
+  "id": "od2-utility-dust-recon",
+  "category": "Tactical",
+  "name": "Dust Recon",
+  "items": [
+   "top-district-utility-harness-sand",
+   "legs-district-flight-pants-wheat",
+   "shoes-district-ranger-boots-sand",
+   "hat-district-rescue-helmet-wheat",
+   "gloves-district-rigger-gloves-sand",
+   "glasses-district-shades-amber-smoke",
+   "bag-district-field-pack-wheat"
+  ]
+ },
+ {
+  "id": "od2-utility-forest-scout",
+  "category": "Tactical",
+  "name": "Forest Scout",
+  "items": [
+   "top-6-brush-camo",
+   "legs-district-flight-pants-pine",
+   "shoes-district-ranger-boots-pine",
+   "hat-4-ranger",
+   "gloves-studio-2-11",
+   "bag-district-field-pack-pine"
+  ]
+ },
+ {
+  "id": "od2-utility-snow-blind",
+  "category": "Tactical",
+  "name": "Snow Blind",
+  "items": [
+   "top-district-utility-harness-fog",
+   "legs-district-alpine-trousers-fog",
+   "shoes-district-ranger-boots-graphite",
+   "hat-district-rescue-helmet-graphite",
+   "gloves-studio-2-4",
+   "glasses-district-shades-polar-blue",
+   "bag-district-field-pack-graphite"
+  ]
+ },
+ {
+  "id": "od2-utility-radio-check",
+  "category": "Tactical",
+  "name": "Radio Check",
+  "items": [
+   "top-6-original",
+   "legs-district-flight-pants-olive",
+   "shoes-7-original",
+   "hat-district-crest-bucket-olive",
+   "gloves-district-rigger-gloves-olive",
+   "bag-5-original"
+  ]
+ },
+ {
+  "id": "od2-utility-smoke-cover",
+  "category": "Tactical",
+  "name": "Smoke Cover",
+  "items": [
+   "top-6-ash-fleck",
+   "legs-district-alpine-trousers-ink",
+   "shoes-district-ranger-boots-graphite",
+   "hat-4-jet",
+   "gloves-studio-2-2",
+   "bag-district-field-pack-graphite"
+  ]
+ },
+ {
+  "id": "od2-utility-gravel-pit",
+  "category": "Tactical",
+  "name": "Gravel Pit",
+  "items": [
+   "top-district-signal-jacket-olive",
+   "legs-6-woodland",
+   "shoes-7-jet",
+   "hat-district-reflective-beanie-ink",
+   "gloves-district-rigger-gloves-ink",
+   "bag-5-jet"
+  ]
+ },
+ {
+  "id": "od2-utility-crosswind",
+  "category": "Tactical",
+  "name": "Crosswind",
+  "items": [
+   "top-district-flight-jacket-olive",
+   "legs-6-midnight",
+   "shoes-district-ranger-boots-olive",
+   "hat-district-rescue-helmet-olive",
+   "gloves-studio-2-1",
+   "bag-district-ice-hydration-pack-ink"
+  ]
+ },
+ {
+  "id": "od2-utility-storm-drain",
+  "category": "Tactical",
+  "name": "Storm Drain",
+  "items": [
+   "top-district-storm-shell-ink",
+   "legs-district-signal-cargos-graphite",
+   "shoes-district-signal-boots-ink",
+   "hat-district-rescue-helmet-ink",
+   "gloves-studio-3-2",
+   "bag-district-trail-pack-ink"
+  ]
+ },
+ {
+  "id": "od2-utility-roof-access",
+  "category": "Tactical",
+  "name": "Roof Access",
+  "items": [
+   "top-district-neon-rig-ink",
+   "legs-7-midnight",
+   "shoes-district-buckle-boots-ink",
+   "hat-2-jet",
+   "gloves-studio-2-1",
+   "bag-district-ice-hydration-pack-ink"
+  ]
+ },
+ {
+  "id": "od2-utility-dune-patrol",
+  "category": "Tactical",
+  "name": "Dune Patrol",
+  "items": [
+   "top-district-utility-harness-wheat",
+   "legs-district-alpine-trousers-olive",
+   "shoes-district-ranger-boots-wheat",
+   "hat-district-crest-bucket-wheat",
+   "gloves-district-rigger-gloves-wheat",
+   "bag-district-trail-pack-olive"
+  ]
+ },
+ {
+  "id": "od2-utility-black-ice",
+  "category": "Tactical",
+  "name": "Black Ice",
+  "items": [
+   "top-district-quilted-parka-graphite",
+   "legs-district-flight-pants-ink",
+   "shoes-district-signal-boots-graphite",
+   "hat-district-reflective-beanie-graphite",
+   "gloves-studio-2-2",
+   "glasses-district-shades-polar-blue",
+   "bag-district-trail-pack-ink"
+  ]
+ },
+ {
+  "id": "od2-utility-supply-cache",
+  "category": "Survival",
+  "name": "Supply Cache",
+  "items": [
+   "top-7-brush-camo",
+   "legs-district-tool-trousers-cocoa",
+   "shoes-district-steel-toe-boots-cocoa",
+   "hat-2-jet",
+   "gloves-studio-3-1",
+   "bag-2-jet"
+  ]
+ },
+ {
+  "id": "od2-utility-radio-silence",
+  "category": "Survival",
+  "name": "Radio Silence",
+  "items": [
+   "top-studio-35-1",
+   "legs-6-midnight",
+   "shoes-district-ranger-boots-ink",
+   "gloves-studio-2-1",
+   "bag-district-field-pack-ink"
+  ]
+ },
+ {
+  "id": "od2-utility-empty-highway",
+  "category": "Survival",
+  "name": "Empty Highway",
+  "items": [
+   "top-district-moto-leathers-ink",
+   "legs-studio-25-1",
+   "shoes-5-jet",
+   "glasses-4-aviator",
+   "gloves-2-jet",
+   "bag-5-jet"
+  ]
+ },
+ {
+  "id": "od2-utility-river-crossing",
+  "category": "Survival",
+  "name": "River Crossing",
+  "items": [
+   "top-district-storm-shell-sky",
+   "legs-district-alpine-trousers-olive",
+   "shoes-district-ranger-boots-olive",
+   "hat-district-crest-bucket-olive",
+   "gloves-district-rigger-gloves-olive",
+   "bag-district-trail-pack-olive"
+  ]
+ },
+ {
+  "id": "od2-utility-first-aid",
+  "category": "Survival",
+  "name": "First Aid",
+  "items": [
+   "top-district-storm-shell-cherry",
+   "legs-district-alpine-trousers-ink",
+   "shoes-district-buckle-boots-ink",
+   "hat-district-alpine-beanie-ivory",
+   "gloves-studio-3-7",
+   "bag-district-signal-medic-pack-cherry"
+  ]
+ },
+ {
+  "id": "od2-utility-salvage-yard",
+  "category": "Survival",
+  "name": "Salvage Yard",
+  "items": [
+   "top-district-workshop-overalls-rust",
+   "legs-district-patchwork-denim-ink",
+   "shoes-district-steel-toe-boots-rust",
+   "hat-district-reflective-beanie-ink",
+   "gloves-district-rigger-gloves-graphite",
+   "bag-district-brass-daypack-cocoa"
+  ]
+ },
+ {
+  "id": "od2-utility-rooftop-evac",
+  "category": "Survival",
+  "name": "Rooftop Evac",
+  "items": [
+   "top-district-split-hoodie-ink",
+   "legs-district-signal-cargos-graphite",
+   "shoes-district-signal-boots-graphite",
+   "gloves-studio-1-2",
+   "bag-district-trail-pack-ink"
+  ]
+ },
+ {
+  "id": "od2-utility-dry-gulch",
+  "category": "Survival",
+  "name": "Dry Gulch",
+  "items": [
+   "top-district-flight-jacket-sand",
+   "legs-district-flight-pants-sand",
+   "shoes-district-steel-toe-boots-sand",
+   "hat-district-crest-bucket-cocoa",
+   "gloves-district-driving-gloves-cocoa",
+   "bag-district-field-pack-wheat"
+  ]
+ },
+ {
+  "id": "od2-utility-night-forager",
+  "category": "Survival",
+  "name": "Night Forager",
+  "items": [
+   "top-district-lumberjack-plaid-olive",
+   "legs-district-flight-pants-ink",
+   "shoes-district-ranger-boots-ink",
+   "hat-2-jet",
+   "gloves-studio-2-1",
+   "bag-district-field-pack-pine"
+  ]
+ },
+ {
+  "id": "od2-utility-dust-storm",
+  "category": "Survival",
+  "name": "Dust Storm",
+  "items": [
+   "top-district-quilted-parka-sand",
+   "legs-district-tool-trousers-olive",
+   "shoes-district-ranger-boots-sand",
+   "hat-district-alpine-beanie-sand",
+   "gloves-district-rigger-gloves-sand",
+   "glasses-district-shades-amber-smoke",
+   "bag-district-trail-pack-wheat"
+  ]
+ },
+ {
+  "id": "od2-utility-signal-fire",
+  "category": "Survival",
+  "name": "Signal Fire",
+  "items": [
+   "top-district-fleece-lined-denim-marine",
+   "legs-7-midnight",
+   "shoes-district-steel-toe-boots-wheat",
+   "hat-2-amber",
+   "gloves-studio-3-1",
+   "bag-district-brass-daypack-rust"
+  ]
+ },
+ {
+  "id": "od2-utility-final-ferry",
+  "category": "Survival",
+  "name": "Final Ferry",
+  "items": [
+   "top-studio-34-7",
+   "legs-studio-22-1",
+   "shoes-district-buckle-boots-ink",
+   "hat-district-reflective-beanie-ink",
+   "gloves-2-jet",
+   "bag-district-trail-pack-ink"
+  ]
+ },
+ {
+  "id": "od2-utility-summit-push",
+  "category": "Alpine",
+  "name": "Summit Push",
+  "items": [
+   "top-studio-33-14",
+   "legs-district-alpine-trousers-fog",
+   "shoes-district-ranger-boots-graphite",
+   "hat-district-alpine-beanie-sky",
+   "gloves-studio-2-4",
+   "glasses-district-shades-polar-blue",
+   "bag-district-ice-hydration-pack-graphite"
+  ]
+ },
+ {
+  "id": "od2-utility-avalanche-beacon",
+  "category": "Alpine",
+  "name": "Avalanche Beacon",
+  "items": [
+   "top-studio-33-9",
+   "legs-district-alpine-trousers-ink",
+   "shoes-district-signal-boots-ink",
+   "hat-district-reflective-beanie-ink",
+   "gloves-district-rescue-gloves-gold",
+   "bag-district-signal-medic-pack-ink"
+  ]
+ },
+ {
+  "id": "od2-utility-blue-glacier",
+  "category": "Alpine",
+  "name": "Blue Glacier",
+  "items": [
+   "top-district-quilted-parka-marine",
+   "legs-district-alpine-trousers-sand",
+   "shoes-district-ranger-boots-sand",
+   "hat-district-alpine-beanie-sand",
+   "gloves-district-rigger-gloves-sand",
+   "bag-district-signal-medic-pack-marine"
+  ]
+ },
+ {
+  "id": "od2-utility-alpine-guide",
+  "category": "Alpine",
+  "name": "Alpine Guide",
+  "items": [
+   "top-district-quilted-parka-pine",
+   "legs-district-alpine-trousers-graphite",
+   "shoes-district-ranger-boots-pine",
+   "hat-district-reflective-beanie-graphite",
+   "gloves-studio-2-11",
+   "bag-district-trail-pack-pine"
+  ]
+ },
+ {
+  "id": "od2-utility-ice-cave",
+  "category": "Alpine",
+  "name": "Ice Cave",
+  "items": [
+   "top-studio-33-3",
+   "legs-district-alpine-trousers-marine",
+   "shoes-district-ranger-boots-graphite",
+   "hat-district-alpine-beanie-ivory",
+   "gloves-studio-3-15",
+   "glasses-district-aviators-polar-blue"
+  ]
+ },
+ {
+  "id": "od2-utility-chairlift",
+  "category": "Alpine",
+  "name": "Chairlift",
+  "items": [
+   "top-district-split-hoodie-violet",
+   "legs-district-moto-pants-ink",
+   "shoes-district-trail-runners-ink",
+   "hat-district-reflective-beanie-plum",
+   "gloves-district-stunt-mitts-plum"
+  ]
+ },
+ {
+  "id": "od2-utility-lodge-keeper",
+  "category": "Alpine",
+  "name": "Lodge Keeper",
+  "items": [
+   "top-district-diamond-knit-ivory",
+   "legs-district-selvedge-denim-marine",
+   "shoes-district-steel-toe-boots-cocoa",
+   "hat-district-alpine-beanie-sand",
+   "gloves-district-driving-gloves-cocoa"
+  ]
+ },
+ {
+  "id": "od2-utility-snowline",
+  "category": "Alpine",
+  "name": "Snowline",
+  "items": [
+   "top-studio-33-7",
+   "legs-district-flight-pants-graphite",
+   "shoes-district-buckle-boots-ink",
+   "hat-2-jet",
+   "gloves-studio-2-7",
+   "bag-district-trail-pack-ink"
+  ]
+ },
+ {
+  "id": "od2-utility-white-ridge",
+  "category": "Alpine",
+  "name": "White Ridge",
+  "items": [
+   "top-district-storm-shell-ivory",
+   "legs-district-alpine-trousers-fog",
+   "shoes-district-ranger-boots-sand",
+   "hat-district-alpine-beanie-ivory",
+   "gloves-studio-2-4",
+   "bag-district-ice-hydration-pack-graphite"
+  ]
+ },
+ {
+  "id": "od2-utility-fir-valley",
+  "category": "Alpine",
+  "name": "Fir Valley",
+  "items": [
+   "top-district-quilted-parka-olive",
+   "legs-district-tool-trousers-cocoa",
+   "shoes-district-ranger-boots-olive",
+   "hat-district-crest-bucket-cocoa",
+   "gloves-district-rigger-gloves-olive",
+   "bag-district-trail-pack-olive"
+  ]
+ },
+ {
+  "id": "od2-utility-high-pass",
+  "category": "Alpine",
+  "name": "High Pass",
+  "items": [
+   "top-studio-33-13",
+   "legs-district-alpine-trousers-ink",
+   "shoes-district-ranger-boots-graphite",
+   "hat-district-reflective-beanie-teal",
+   "gloves-studio-3-13",
+   "bag-district-ice-hydration-pack-teal"
+  ]
+ },
+ {
+  "id": "od2-utility-cloud-forest",
+  "category": "Alpine",
+  "name": "Cloud Forest",
+  "items": [
+   "top-district-storm-shell-mint",
+   "legs-district-alpine-trousers-olive",
+   "shoes-district-trail-runners-olive",
+   "hat-district-alpine-beanie-mint",
+   "gloves-district-rigger-gloves-olive",
+   "bag-district-trail-pack-pine"
+  ]
+ },
+ {
+  "id": "od2-utility-fence-line",
+  "category": "Ranch",
+  "name": "Fence Line",
+  "items": [
+   "top-studio-37-19",
+   "legs-studio-25-15",
+   "shoes-district-steel-toe-boots-cocoa",
+   "hat-district-crest-bucket-cocoa",
+   "gloves-district-driving-gloves-cocoa"
+  ]
+ },
+ {
+  "id": "od2-utility-hay-bales",
+  "category": "Ranch",
+  "name": "Hay Bales",
+  "items": [
+   "top-district-lumberjack-plaid-wheat",
+   "legs-district-selvedge-denim-marine",
+   "shoes-district-steel-toe-boots-wheat",
+   "hat-district-crest-bucket-wheat",
+   "gloves-district-driving-gloves-wheat"
+  ]
+ },
+ {
+  "id": "od2-utility-horse-trailer",
+  "category": "Ranch",
+  "name": "Horse Trailer",
+  "items": [
+   "top-studio-37-15",
+   "legs-studio-25-19",
+   "shoes-5-original",
+   "glasses-district-aviators-amber-smoke",
+   "gloves-district-driving-gloves-cocoa"
+  ]
+ },
+ {
+  "id": "od2-utility-saddle-shop",
+  "category": "Ranch",
+  "name": "Saddle Shop",
+  "items": [
+   "top-district-flight-jacket-cocoa",
+   "legs-studio-25-1",
+   "shoes-district-steel-toe-boots-cocoa",
+   "gloves-district-driving-gloves-wheat"
+  ]
+ },
+ {
+  "id": "od2-utility-cattle-drive",
+  "category": "Ranch",
+  "name": "Cattle Drive",
+  "items": [
+   "top-studio-37-7",
+   "legs-district-selvedge-denim-marine",
+   "shoes-district-buckle-boots-cherry",
+   "hat-district-crest-cap-ink",
+   "gloves-district-driving-gloves-cocoa"
+  ]
+ },
+ {
+  "id": "od2-utility-pasture-walk",
+  "category": "Ranch",
+  "name": "Pasture Walk",
+  "items": [
+   "top-studio-37-11",
+   "legs-district-cuffed-chinos-wheat",
+   "shoes-district-steel-toe-boots-olive",
+   "hat-district-crest-cap-pine",
+   "bag-district-brass-daypack-cocoa"
+  ]
+ },
+ {
+  "id": "od2-utility-apple-picker",
+  "category": "Ranch",
+  "name": "Apple Picker",
+  "items": [
+   "top-district-workshop-overalls-wheat",
+   "legs-district-selvedge-denim-pine",
+   "shoes-district-steel-toe-boots-sand",
+   "hat-district-crest-bucket-wheat",
+   "gloves-district-rigger-gloves-wheat"
+  ]
+ },
+ {
+  "id": "od2-utility-wagon-wheel",
+  "category": "Ranch",
+  "name": "Wagon Wheel",
+  "items": [
+   "top-district-fleece-lined-denim-rust",
+   "legs-studio-25-19",
+   "shoes-district-steel-toe-boots-rust",
+   "hat-district-pit-lane-cap-rust",
+   "gloves-district-driving-gloves-wheat"
+  ]
+ },
+ {
+  "id": "od2-utility-farrier",
+  "category": "Ranch",
+  "name": "Farrier",
+  "items": [
+   "top-district-lumberjack-plaid-ink",
+   "legs-studio-25-15",
+   "shoes-4-jet",
+   "gloves-studio-3-1",
+   "glasses-district-square-frames-amber-smoke"
+  ]
+ },
+ {
+  "id": "od2-utility-barn-dance",
+  "category": "Ranch",
+  "name": "Barn Dance",
+  "items": [
+   "top-studio-37-18",
+   "legs-studio-25-1",
+   "shoes-district-buckle-boots-plum",
+   "glasses-district-aviators-amber-smoke"
+  ]
+ },
+ {
+  "id": "od2-utility-open-prairie",
+  "category": "Ranch",
+  "name": "Open Prairie",
+  "items": [
+   "top-district-fleece-lined-denim-ivory",
+   "legs-studio-25-11",
+   "shoes-district-steel-toe-boots-sand",
+   "hat-district-crest-bucket-wheat",
+   "bag-district-brass-daypack-cocoa"
+  ]
+ },
+ {
+  "id": "od2-utility-mill-creek",
+  "category": "Ranch",
+  "name": "Mill Creek",
+  "items": [
+   "top-district-lumberjack-plaid-sand",
+   "legs-district-tool-trousers-olive",
+   "shoes-district-steel-toe-boots-wheat",
+   "hat-district-crest-bucket-cocoa",
+   "gloves-district-driving-gloves-cocoa"
+  ]
+ },
+ {
+  "id": "od2-utility-center-court",
+  "category": "Team sports",
+  "name": "Center Court",
+  "items": [
+   "top-district-courtside-jersey-cherry",
+   "legs-district-courtside-shorts-ink",
+   "shoes-district-basketball-highs-cherry",
+   "hat-district-crest-snapback-cherry",
+   "bag-district-club-duffel-cherry"
+  ]
+ },
+ {
+  "id": "od2-utility-baseline",
+  "category": "Team sports",
+  "name": "Baseline",
+  "items": [
+   "top-district-courtside-jersey-ivory",
+   "legs-district-courtside-shorts-marine",
+   "shoes-district-basketball-highs-marine",
+   "hat-district-crest-cap-ivory"
+  ]
+ },
+ {
+  "id": "od2-utility-jump-ball",
+  "category": "Team sports",
+  "name": "Jump Ball",
+  "items": [
+   "top-district-courtside-jersey-gold",
+   "legs-district-courtside-shorts-marine",
+   "shoes-district-basketball-highs-gold",
+   "hat-district-crest-snapback-gold",
+   "gloves-studio-1-1"
+  ]
+ },
+ {
+  "id": "od2-utility-sideline-pass",
+  "category": "Team sports",
+  "name": "Sideline Pass",
+  "items": [
+   "top-district-rugby-shirt-marine",
+   "legs-district-courtside-shorts-pine",
+   "shoes-district-trail-runners-pine",
+   "hat-district-crest-cap-pine"
+  ]
+ },
+ {
+  "id": "od2-utility-scrum-half",
+  "category": "Team sports",
+  "name": "Scrum Half",
+  "items": [
+   "top-district-rugby-shirt-cherry",
+   "legs-district-courtside-shorts-marine",
+   "shoes-district-basketball-highs-cherry",
+   "bag-district-club-duffel-cherry"
+  ]
+ },
+ {
+  "id": "od2-utility-clubhouse",
+  "category": "Team sports",
+  "name": "Clubhouse",
+  "items": [
+   "top-district-resort-polo-ivory",
+   "legs-district-trail-shorts-sand",
+   "shoes-district-tennis-trainers-ivory",
+   "hat-district-crest-cap-ivory"
+  ]
+ },
+ {
+  "id": "od2-utility-goal-line",
+  "category": "Team sports",
+  "name": "Goal Line",
+  "items": [
+   "top-district-rugby-shirt-pine",
+   "legs-district-courtside-shorts-pine",
+   "shoes-district-trail-runners-pine",
+   "hat-district-crest-cap-pine",
+   "gloves-studio-1-1"
+  ]
+ },
+ {
+  "id": "od2-utility-home-stand",
+  "category": "Team sports",
+  "name": "Home Stand",
+  "items": [
+   "top-district-letterman-jacket-marine",
+   "legs-district-selvedge-denim-marine",
+   "shoes-district-basketball-highs-marine",
+   "hat-district-pit-lane-cap-marine",
+   "bag-district-brass-crossbody-marine"
+  ]
+ },
+ {
+  "id": "od2-utility-hardwood",
+  "category": "Team sports",
+  "name": "Hardwood",
+  "items": [
+   "top-5-original",
+   "legs-5-midnight",
+   "shoes-6-jet",
+   "hat-5-jet"
+  ]
+ },
+ {
+  "id": "od2-utility-team-captain",
+  "category": "Team sports",
+  "name": "Team Captain",
+  "items": [
+   "top-district-letterman-jacket-cherry",
+   "legs-district-twin-stripe-joggers-cherry",
+   "shoes-district-court-classics-cherry",
+   "hat-district-pit-lane-cap-cherry",
+   "bag-district-club-duffel-cherry"
+  ]
+ },
+ {
+  "id": "od2-utility-pennant-chase",
+  "category": "Team sports",
+  "name": "Pennant Chase",
+  "items": [
+   "top-district-letterman-jacket-ivory",
+   "legs-district-selvedge-denim-marine",
+   "shoes-district-basketball-highs-ink",
+   "hat-district-crest-cap-ink"
+  ]
+ },
+ {
+  "id": "od2-utility-final-whistle",
+  "category": "Team sports",
+  "name": "Final Whistle",
+  "items": [
+   "top-district-track-jacket-ink",
+   "legs-2-midnight",
+   "shoes-district-trail-runners-ink",
+   "hat-district-reflective-snapback-ink",
+   "bag-7-jet"
+  ]
+ },
+ {
+  "id": "od2-utility-dawn-runner",
+  "category": "Endurance",
+  "name": "Dawn Runner",
+  "items": [
+   "top-district-track-jacket-sky",
+   "legs-district-trail-shorts-sky",
+   "shoes-district-dash-runners-sky",
+   "hat-district-crest-cap-ivory",
+   "bag-district-glacier-sling-sky"
+  ]
+ },
+ {
+  "id": "od2-utility-track-meet",
+  "category": "Endurance",
+  "name": "Track Meet",
+  "items": [
+   "top-district-track-jacket-cherry",
+   "legs-district-twin-stripe-joggers-cherry",
+   "shoes-district-court-classics-cherry",
+   "gloves-district-cycle-mitts-cherry",
+   "bag-district-club-duffel-cherry"
+  ]
+ },
+ {
+  "id": "od2-utility-long-distance",
+  "category": "Endurance",
+  "name": "Long Distance",
+  "items": [
+   "top-district-split-hoodie-teal",
+   "legs-district-twin-stripe-joggers-teal",
+   "shoes-district-dash-runners-teal",
+   "hat-district-crest-snapback-teal",
+   "bag-district-ice-hydration-pack-teal"
+  ]
+ },
+ {
+  "id": "od2-utility-hill-sprint",
+  "category": "Endurance",
+  "name": "Hill Sprint",
+  "items": [
+   "top-1-speedway",
+   "legs-district-trail-shorts-ink",
+   "shoes-district-dash-runners-gold",
+   "gloves-district-cycle-mitts-gold",
+   "bag-district-ice-hydration-pack-ink"
+  ]
+ },
+ {
+  "id": "od2-utility-cross-country",
+  "category": "Endurance",
+  "name": "Cross Country",
+  "items": [
+   "top-district-track-jacket-teal",
+   "legs-district-trail-shorts-mint",
+   "shoes-district-dash-runners-mint",
+   "hat-district-alpine-beanie-mint",
+   "gloves-district-cycle-mitts-mint"
+  ]
+ },
+ {
+  "id": "od2-utility-relay-anchor",
+  "category": "Endurance",
+  "name": "Relay Anchor",
+  "items": [
+   "top-district-track-jacket-indigo",
+   "legs-district-twin-stripe-joggers-indigo",
+   "shoes-district-checker-high-tops-ink",
+   "hat-district-reflective-snapback-indigo"
+  ]
+ },
+ {
+  "id": "od2-utility-hill-climb",
+  "category": "Endurance",
+  "name": "Hill Climb",
+  "items": [
+   "top-studio-36-7",
+   "legs-studio-24-7",
+   "shoes-district-buckle-boots-cherry",
+   "hat-district-pilot-helmet-cherry",
+   "gloves-studio-2-7"
+  ]
+ },
+ {
+  "id": "od2-utility-night-ride",
+  "category": "Endurance",
+  "name": "Night Ride",
+  "items": [
+   "top-studio-36-1",
+   "legs-studio-24-1",
+   "shoes-district-buckle-boots-ink",
+   "hat-district-pilot-helmet-ink",
+   "gloves-studio-2-1"
+  ]
+ },
+ {
+  "id": "od2-utility-forest-loop",
+  "category": "Endurance",
+  "name": "Forest Loop",
+  "items": [
+   "top-district-checker-tee-pine",
+   "legs-district-trail-shorts-sand",
+   "shoes-district-trail-runners-pine",
+   "hat-district-crest-cap-pine",
+   "bag-district-trail-pack-pine"
+  ]
+ },
+ {
+  "id": "od2-utility-road-race",
+  "category": "Endurance",
+  "name": "Road Race",
+  "items": [
+   "top-studio-36-13",
+   "legs-studio-24-13",
+   "shoes-district-checker-high-tops-teal",
+   "hat-district-rescue-helmet-ink",
+   "gloves-studio-2-13"
+  ]
+ },
+ {
+  "id": "od2-utility-desert-rally",
+  "category": "Endurance",
+  "name": "Desert Rally",
+  "items": [
+   "top-studio-36-6",
+   "legs-studio-24-6",
+   "shoes-district-steel-toe-boots-rust",
+   "hat-district-pilot-helmet-rust",
+   "gloves-studio-2-6"
+  ]
+ },
+ {
+  "id": "od2-utility-finish-chute",
+  "category": "Endurance",
+  "name": "Finish Chute",
+  "items": [
+   "top-district-track-jacket-ivory",
+   "legs-district-twin-stripe-joggers-sky",
+   "shoes-district-court-classics-sky",
+   "hat-district-crest-cap-ivory",
+   "bag-district-club-duffel-sky"
+  ]
+ }
+]

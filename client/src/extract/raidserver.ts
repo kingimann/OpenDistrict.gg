@@ -3,6 +3,7 @@
 import * as Api from "../api.js";
 import type { InvView, ItemKind } from "../generated/messages.js";
 import { setupInventory, iconSvg } from "../inventory.js";
+import { wornPieces } from "../npclooks.js";
 import type { RaidServer, RaidStart, RaidEnd } from "./game.js";
 
 // a toast for the inventory's lines (the map page has its own)
@@ -60,6 +61,8 @@ export function raidServer(name: string, level: number, mode: "raid" | "waves" =
       const c = (slot: number): number | undefined => view!.me.items.find((i) => i.slot === slot)?.cond;
       return { shirt: c(-2), pants: c(-3), shoes: c(-4) };
     },
+    // the wardrobe pieces you wear (head, body, legs, feet, back; npclooks.ts wornPieces): they dress you
+    outfit: () => (view ? wornPieces(view.me.items) : []),
     // ---- a zombie run (088)
     money: () => view?.cash ?? null,
     holding: () => view?.me.items.find((i) => i.slot === -6)?.kind ?? null,
