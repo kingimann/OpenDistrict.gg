@@ -16,6 +16,8 @@
 // the slots: health, food, water (server 057) and energy (they run down; low energy or health slows walking).
 import type { InvView, Inventory, InvItem, InvSection, ItemKind } from "./generated/messages.js";
 import { ask } from "./ui.js";
+import { createWardrobeBridge, type StyleProfile, type WardrobeHost } from "./wardrobeBridge.js";
+import { loadCatalog, pieceArt, loadWardrobe, wardrobe, drawPerson, wornPieces, setMyPieces, setMyBody } from "./npclooks.js";
 import { Kian, CLIP_SECONDS, LOOK_PARTS, LOOK_TONES, LOOK_LABEL, PRESETS, cleanLook, randomLook, sameLook, myLook, loadMyLook,
   setMyLook, pose, type KianLook, type Sprites } from "./kian.js";
 import { spritesFor } from "./interior.js";
@@ -42,6 +44,10 @@ interface Deps {
   onUse?: (it: InvItem, k: ItemKind) => boolean | Promise<boolean>;
   locked?: (path: string) => string | null;
   onView?: (v: InvView) => void;
+  // the wardrobe (wardrobeBridge.ts): the profile (body, skin, face, hair, dyes), host-owned accessories, a stable copy id
+  wardrobeProfile?: () => StyleProfile;
+  wardrobeExtras?: WardrobeHost["extras"];
+  wardrobeInstance?: WardrobeHost["instanceId"];
   // a tap on one of your things: true when the page took it (a fight uses it as the turn's item)
   onPick?: (it: InvItem, k: ItemKind) => boolean;
   // the weapon slots beside the hotbar (Primary -6, Secondary -7): a scene that fights with them takes a tap on one (it
@@ -57,6 +63,8 @@ export interface InvApi {
   dropOne: (slot: number) => Promise<number | null>;          // one of it onto the ground (the server's drop): the ground's id
   pickUp: (kind: string) => Promise<boolean>;                 // one of that kind back off the ground into your pockets
   hands: (s: HandsState) => void;
+  // the wardrobe (wardrobeBridge.ts): what you own and wear, put on and take off through the server's own moves
+  clothes: () => Promise<ReturnType<typeof createWardrobeBridge>>;
 }
 
 const EQUIP: Array<[number, string, string]> = [[-1, "head", "Head"], [-2, "body", "Body"], [-3, "legs", "Legs"],
@@ -252,18 +260,22 @@ export function iconSrc(code: string, id?: string): string | null {
   const key = id && ITEM_IDS.has(id) ? id : Object.hasOwn(ITEM_ART, code) ? ITEM_ART[code] : undefined;
   return key && !code.startsWith("wd:") ? `art/stock3d/icons/${key}.webp` : null;
 }
+// the body the wardrobe's thumbnails are drawn on (thumbs-0 the man, thumbs-1 the woman): the player's own
+let thumbBody = 0;
 const icon = (code: string, id?: string): string => {
   const key = id && ITEM_IDS.has(id) ? id : Object.hasOwn(ITEM_ART, code) ? ITEM_ART[code] : undefined;
+  // a found piece of clothing (091): its own picture from the wardrobe (art/outfit8/thumbs-<body>.webp), else its kind's
+  if (code.startsWith("wd:")) return pieceArt(code.slice(3), thumbBody) || icon(id ?? "wd_top", id);
   if (key) return `<img class="it-img" src="art/stock3d/icons/${key}.webp" alt="" draggable="false" loading="lazy">`;
   return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[code] ?? "M5 5h14v14H5z"}"/></svg>`;
 };
-// A found piece of clothing (091) shows its name and its rarity's colour, with its kind's 3D stock icon (art/stock3d/icons
-// wd_hat, wd_top, wd_legs, wd_shoes). Found clothes are items only: they do not change how you look.
+// A found piece of clothing (091) shows as itself: its name, its picture from the wardrobe, its rarity's colour. Worn,
+// it dresses you (npclooks.ts, the OD Wardrobe pack).
 const RARITY_TIER = ["common", "uncommon", "rare", "epic"];
 type Shown = ItemKind & { tier?: string };
 function shownKind(k: ItemKind | undefined, it: InvItem | undefined): Shown | undefined {
   if (!k || !it?.look) return k;
-  return { ...k, label: it.name ?? k.label, tier: RARITY_TIER[it.rarity ?? 0] ?? "common" };
+  return { ...k, label: it.name ?? k.label, icon: `wd:${it.look}`, tier: RARITY_TIER[it.rarity ?? 0] ?? "common" };
 }
 // a stack of money shows its amount ($25k), not a count
 const isMoney = (kind: string): boolean => kind === "cash" || kind === "dirty_cash";
@@ -318,8 +330,36 @@ function condText(k: ItemKind, it: InvItem): string {
 
 export const iconSvg = (code: string): string => icon(code);
 export function setupInventory(deps: Deps): InvApi {
+  // the wardrobe's catalogue (a small JSON file): the found clothes' pictures, and which pieces you wear
+  void loadCatalog().then(() => { if (view) { setMyPieces(wornPieces(view.me.items)); if (!root.hidden) render(); else renderBar(); } });
   let kinds = new Map<string, ItemKind>();
   let view: InvView | null = null;
+  // The wardrobe bridge (wardrobeBridge.ts, the pack's adapter): reads what you own and wear from the accepted view and
+  // puts clothes on or takes them off with one POST /api/inv/move each; the server checks ownership, room and weight.
+  // A preview never grants anything. Made once the runtime is in.
+  let bridge: ReturnType<typeof createWardrobeBridge> | undefined;
+  function connect(w: WardrobeRuntime): ReturnType<typeof createWardrobeBridge> {
+    return bridge ??= createWardrobeBridge(w, {
+      view: () => view, kinds: () => kinds, post: deps.post,
+      locked: (path) => deps.locked?.(path) ?? null,
+      ...(deps.wardrobeExtras ? { extras: deps.wardrobeExtras } : {}),
+      ...(deps.wardrobeInstance ? { instanceId: deps.wardrobeInstance } : {}),
+      accept(next) {
+        view = { ...next, other: next.other ?? view?.other ?? null };
+        deps.onView?.(view);
+        deps.onCash(view.cash, view.dirtyCash);
+        if (!root.hidden) render(); else { hud(view.me); renderBar(); }
+        if (next.line) deps.toast(next.line, "good");
+      }
+    });
+  }
+  async function clothes(): Promise<ReturnType<typeof createWardrobeBridge>> {
+    if (!view) await peek();
+    if (!kinds.size) await loadKinds();
+    const w = await loadWardrobe();
+    if (!w || !view || !kinds.size) throw new Error("Wardrobe unavailable. Reopen your inventory.");
+    return connect(w);
+  }
   let half = false;
   let nearby: Array<{ id: number; label: string; kind?: string }> = [];
   // the map page has these; another page gets them made
@@ -527,6 +567,8 @@ export function setupInventory(deps: Deps): InvApi {
 
   // on the map: how much slower the load makes you walk (nothing at full speed)
   function hud(me: Inventory): void {
+    // what you wear, for every scene on the page that draws you (npclooks.ts): from each accepted view
+    if (me.kind === "player") setMyPieces(wornPieces(me.items));
     const speed = me.speed ?? 1, badge = document.getElementById("inv-speed");
     if (badge) badge.textContent = speed >= 0.995 ? "" : `${Math.round(speed * 100)}%`;
     document.getElementById("btn-inv")?.setAttribute("title", `Inventory (I): ${kg(me.weightG)} of ${kg(me.carryG ?? 0)}${speed >= 0.995 ? "" : `, walking at ${Math.round(speed * 100)}%`}`);
@@ -571,6 +613,7 @@ export function setupInventory(deps: Deps): InvApi {
     kian?.set(current(), "idle");
     kian?.render(q);
     if (styling) syncStyle();
+    if (view && !root.hidden && bridge) drawDoll(view.me);
   }
   function styleHtml(): string {
     const l = current();
@@ -684,6 +727,21 @@ export function setupInventory(deps: Deps): InvApi {
     const box = document.getElementById("inv-doll");
     const who = deps.who?.();
     if (!box || !who) return;
+    thumbBody = current().body ?? 0;
+    setMyBody(thumbBody);
+    // the wardrobe's live rig (the pack's bridge, wardrobeBridge.ts): the preview is you in what you wear, from the
+    // accepted view (owner: "if user changes clothes, have it change in character preview"), in your own body (the
+    // basics in an empty slot); the same look the scenes draw you in. Until the runtime is in: the 3D character below.
+    const w = wardrobe();
+    if (w && kinds.size && view?.me === me) {
+      const profile: StyleProfile = { body: current().body ?? 0, ...deps.wardrobeProfile?.() };
+      const r = connect(w).read(profile);
+      drawWardrobeDoll(box, r.look);
+      return;
+    } else if (!w) {
+      // (the runtime for the preview and for Wear / Take off through the bridge; the 3D character meanwhile)
+      void loadWardrobe().then((ready) => { if (ready && view && !root.hidden) drawDoll(view.me); });
+    }
     // everyone is the plain 3D model (found clothes do not change how you look): drawn with the very sprites the game draws you with (interior.ts spritesFor, the 3D
     // character sheets) in your look, idle and facing you (owner: "character preview doesnt reflect what the character
     // looks like": it used the older layered figure). Your look is loaded once if it is not known yet.
@@ -715,6 +773,29 @@ export function setupInventory(deps: Deps): InvApi {
       spRaf = requestAnimationFrame(tick);
     };
     if (!spRaf) spRaf = requestAnimationFrame(tick);
+  }
+
+  // The wardrobe preview: one canvas, idle and facing you, a new pose each display frame while it is on the page.
+  let wdCanvas: HTMLCanvasElement | null = null, wdRaf = 0, wdLook: WardrobeLook | null = null;
+  function drawWardrobeDoll(box: HTMLElement, look: WardrobeLook): void {
+    if (!wdCanvas) { wdCanvas = document.createElement("canvas"); wdCanvas.className = "kian-canvas wd-doll"; wdCanvas.setAttribute("role", "img"); wdCanvas.setAttribute("aria-label", "Your character"); }
+    if (wdCanvas.parentElement !== box) box.replaceChildren(wdCanvas);
+    box.classList.add("kian");
+    wdLook = look;
+    const tick = (t: number): void => {
+      wdRaf = 0;
+      if (!wdCanvas || !wdCanvas.isConnected || root.hidden || !wdLook) return;
+      // (the size is the stylesheet's, like the other preview: small, so the whole bag fits)
+      const dpr = Math.min(2, window.devicePixelRatio || 1), r = wdCanvas.getBoundingClientRect();
+      const cw = Math.max(60, Math.round(r.width || 125)), ch = Math.max(120, Math.round(r.height || 250));
+      if (wdCanvas.width !== cw * dpr || wdCanvas.height !== ch * dpr) { wdCanvas.width = cw * dpr; wdCanvas.height = ch * dpr; }
+      const ctx = wdCanvas.getContext("2d")!;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, cw, ch);
+      ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.beginPath(); ctx.ellipse(cw / 2, ch * 0.93, cw * 0.17, ch * 0.025, 0, 0, Math.PI * 2); ctx.fill();
+      drawPerson(ctx, wdLook, "idle", 0, dragging() ? 0 : (t / 2600) % 1, cw / 2, ch * 0.93, ch * 0.8);
+      wdRaf = requestAnimationFrame(tick);
+    };
+    if (!wdRaf) wdRaf = requestAnimationFrame(tick);
   }
 
   // Mend a worn thing (085): the price first, then pay and it is as good as new.
@@ -801,6 +882,23 @@ export function setupInventory(deps: Deps): InvApi {
     const src = invOf(fromInv)?.items.find((i) => i.slot === fromSlot);
     if (!src) return;
     const k = kinds.get(src.kind);
+    // clothes (not the hands: weapons keep their own way): on or off through the wardrobe bridge, one checked move
+    if (fromInv === "me" && bridge && k?.equip && k.equip !== "hands") {
+      const item = bridge.read().owned.find((i) => i.source === fromSlot);
+      if (item) {
+        if (bridge.busy) return;
+        const moveGear = item.worn ? bridge.unequip : bridge.equip;
+        const player = view.me.id;
+        void moveGear(item.key).catch(async (err: unknown) => {
+          if (view?.me.id !== player) return;
+          deps.toast(deps.message(err), "bad");
+          const line = document.getElementById("inv-line");
+          if (line) line.textContent = deps.message(err);
+          await resync();
+        });
+        return;
+      }
+    }
     let target: Inventory | null = null, slot: number | null = null;
     if (fromInv === "me" && fromSlot >= 0 && k?.equip) {
       target = view.me;
@@ -1357,5 +1455,5 @@ export function setupInventory(deps: Deps): InvApi {
     bar.hidden = true; vitals.hidden = true;
     close();
   }
-  return { open, close, peek, hide, shown: () => !root.hidden, selected, dropOne, pickUp, hands: setHands };
+  return { open, close, peek, hide, shown: () => !root.hidden, selected, dropOne, pickUp, hands: setHands, clothes };
 }

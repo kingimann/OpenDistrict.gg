@@ -1,8 +1,8 @@
 // The loading screens' stage (owner, 2026-12-17: "improve the loading screens with the new models"). A small lit
-// plinth (client/loading.css: pure CSS, there on the first paint) with the game's own Depth characters on it, drawn
-// from the very sheets the game itself loads (art/people/<body>-walk.webp and friends), so the stage costs the page
-// nothing the game would not fetch anyway: the player's own body walking a loop through all 8 directions, with a
-// mode's cast (a friend who turns to watch, zombies on your heels, a sparring partner, the casino's dealer).
+// plinth (client/loading.css: pure CSS, there on the first paint) with the game's characters on it, rendered from the
+// wardrobe's live rig (the OD Wardrobe pack, the same rig the game draws everyone with) into strips once it is ready:
+// the player's own body walking a loop through all 8 directions, with a mode's cast (a friend who turns to watch,
+// zombies on your heels, a sparring partner).
 //
 // It never holds the loading up: the sheets are asked for at low priority, nothing waits on them, and each character
 // simply fades in when its sheet has arrived. The loop stops by itself once its screen is removed, and idles (a cheap
@@ -10,14 +10,55 @@
 // own (dist/loadscreen.js) long before the game's code arrives.
 
 type Cast = "stroll" | "solo" | "chase" | "horde" | "fight" | "casino";
-interface Sheet { url: string; cw: number; ch: number; fx: number; fy: number; fig: number; cols: number }
+// rig: a strip rendered at runtime from the wardrobe's live rig (art/outfit8/wardrobe.js, the OD Wardrobe pack), eight
+// rows (S, SE, E, NE, N, NW, W, SW) of `cols` poses, in the cells the CSS animation steps through; url: a picture
+interface Sheet { url: string; cw: number; ch: number; fx: number; fy: number; fig: number; cols: number; rig?: { key: string; body: number; raw: boolean } }
 
 const SHEETS = {
-  walk: (body: string): Sheet => ({ url: `art/people/${body}-walk.webp`, cw: 168, ch: 252, fx: 84, fy: 236.9, fig: 215, cols: 8 }),
-  stand: (body: string): Sheet => ({ url: `art/people/${body}-stand.webp`, cw: 168, ch: 252, fx: 84, fy: 236.9, fig: 215, cols: 1 }),
-  punch: (body: string): Sheet => ({ url: `art/people/${body}-punch.webp`, cw: 294, ch: 294, fx: 147, fy: 236.9, fig: 215, cols: 9 }),
+  walk: (body: number): Sheet => ({ url: "", cw: 168, ch: 252, fx: 84, fy: 237, fig: 214, cols: 8, rig: { key: "walk", body, raw: false } }),
+  stand: (body: number): Sheet => ({ url: "", cw: 168, ch: 252, fx: 84, fy: 237, fig: 214, cols: 1, rig: { key: "idle", body, raw: false } }),
+  punch: (body: number): Sheet => ({ url: "", cw: 294, ch: 294, fx: 147, fy: 237, fig: 214, cols: 9, rig: { key: "punch", body, raw: true } }),
   shamble: (): Sheet => ({ url: "art/people/zombie-shamble.webp", cw: 294, ch: 294, fx: 147, fy: 236.9, fig: 215, cols: 8 }),
 };
+
+// The live rig, loaded once by the stage (a classic script: the game's own npclooks.ts finds it already there). The
+// stage's figures are rendered from it into strips once it is ready (a few dozen poses, once), then the browser's
+// compositor animates them; before that the figures are not shown (no older art).
+type Rig = { ready: Promise<unknown>; basics(body: 0 | 1): object; animate(out: HTMLCanvasElement, look: object, dir: number, key: string, phase: number, raw?: boolean): HTMLCanvasElement };
+let rigP: Promise<Rig | null> | null = null;
+function rig(): Promise<Rig | null> {
+  rigP ??= new Promise<Rig | null>((done) => {
+    const ready = (): void => { const w = (window as unknown as { Wardrobe?: Rig }).Wardrobe; if (w) void w.ready.then(() => done(w), () => done(null)); else done(null); };
+    const src = new URL("art/outfit8/wardrobe.js", document.baseURI).href;
+    const have = [...document.scripts].find((x) => x.src === src);
+    if ((window as unknown as { Wardrobe?: Rig }).Wardrobe) { ready(); return; }
+    const el = have ?? document.createElement("script");
+    el.addEventListener("load", ready); el.addEventListener("error", () => done(null));
+    if (!have) { el.src = src; document.head.append(el); }
+  });
+  return rigP;
+}
+const strips = new Map<string, Promise<string | null>>();
+function rigStrip(s: Sheet): Promise<string | null> {
+  const r = s.rig!, key = `${r.key}:${r.body}`;
+  let p = strips.get(key);
+  if (!p) {
+    p = rig().then((w) => new Promise<string | null>((done) => {
+      if (!w) { done(null); return; }
+      const look = w.basics(r.body ? 1 : 0), tmp = document.createElement("canvas"), cv = document.createElement("canvas");
+      cv.width = s.cols * s.cw; cv.height = 8 * s.ch;
+      const c = cv.getContext("2d")!;
+      for (let row = 0; row < 8; row++) for (let col = 0; col < s.cols; col++) {
+        w.animate(tmp, look, row, r.key, s.cols > 1 ? col / (r.key === "walk" ? s.cols : s.cols - 1) : 0, r.raw);
+        // (a raw frame is twice a cell, feet at (2 fx, 474); so is a walk's)
+        c.drawImage(tmp, col * s.cw + s.fx - tmp.width / 4, row * s.ch + s.fy - (tmp.height > tmp.width * 1.2 && r.raw ? 638 : 474) / 2, tmp.width / 2, tmp.height / 2);
+      }
+      cv.toBlob((b) => done(b ? URL.createObjectURL(b) : null), "image/webp", 0.92);
+    }));
+    strips.set(key, p);
+  }
+  return p;
+}
 
 // The player's body (0 the man, 1 the woman), remembered on this device by kian.ts when their look loads or changes,
 // so a loading screen can show them before anything has been asked of the server.
@@ -59,7 +100,7 @@ export function startStage(el: HTMLElement): void {
   if (running.has(el)) return;
   running.add(el);
   const cast = (el.dataset["cast"] ?? "stroll") as Cast;
-  const body = myBody(), me = body === 1 ? "female" : "male", other = body === 1 ? "male" : "female";
+  const body = myBody(), me = body, other = body === 1 ? 0 : 1;
   const want: Record<string, Sheet> =
     cast === "solo" ? { me: SHEETS.walk(me) }
     : cast === "stroll" ? { me: SHEETS.walk(me), friend: SHEETS.stand(other) }
@@ -67,8 +108,15 @@ export function startStage(el: HTMLElement): void {
     : cast === "fight" ? { me: SHEETS.punch(me), foe: SHEETS.punch(other) }
     : { me: SHEETS.walk(me) };   // (only you, as the game draws you: owner, no second character on the casino's loading screens)
   const got: Record<string, HTMLImageElement | null> = {};
+  // (a rig strip's picture goes into its figures as soon as it is rendered)
+  const later: Array<[Sheet, HTMLImageElement]> = [];
   for (const [k, s] of Object.entries(want)) {
-    void picture(s.url).then((im) => { got[k] = im; if (im && k === "me") el.classList.add("live"); });
+    if (s.rig) void rigStrip(s).then((url) => {
+      if (!url) return;
+      for (const [sh, im] of later) if (sh === s) im.src = url;
+      if (k === "me") el.classList.add("live");
+    });
+    else void picture(s.url).then((im) => { got[k] = im; if (im && k === "me") el.classList.add("live"); });
   }
 
   // The characters are DOM sprites moved only by CSS animations made here once (transforms, stepped through the
@@ -95,9 +143,10 @@ export function startStage(el: HTMLElement): void {
     const row0 = first.get(rows.split(" ")[0]!) ?? "";
     a.innerHTML = `<i class="ls-sh" style="left:${px(-r)};top:${px(-r * 0.42)};width:${px(r * 2)};height:${px(r * 0.84)}"></i>`
       + `<div class="ls-w" style="left:${px(-sheet.fx * k)};top:${px(-sheet.fy * k)};width:${px(sheet.cw * k)};height:${px(sheet.ch * k)}">`
-      + `<div class="ls-r" style="animation:${rows};${row0}"><img alt="" draggable="false" decoding="async" src="${new URL(sheet.url, document.baseURI).href}"`
+      + `<div class="ls-r" style="animation:${rows};${row0}"><img alt="" draggable="false" decoding="async"${sheet.url ? ` src="${new URL(sheet.url, document.baseURI).href}"` : ""}`
       + ` style="width:${px(sheet.cols * sheet.cw * k)};height:${px(8 * sheet.ch * k)};animation:${cols}"></div></div>`;
     layer.append(a);
+    if (sheet.rig) { const im = a.querySelector("img")!; later.push([sheet, im]); const done = strips.get(`${sheet.rig.key}:${sheet.rig.body}`); void done?.then((url) => { if (url) im.src = url; }); }
     return a;
   };
   const kf = (frames: Array<[number, string]>): string => {

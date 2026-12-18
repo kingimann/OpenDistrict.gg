@@ -7,6 +7,7 @@ import type { InvView, Inventory, InvItem, ItemKind } from "../generated/message
 import { setupInventory, iconSvg } from "../inventory.js";
 import type { RaidServer, RaidStart, RaidEnd, ShopGood } from "./game.js";
 import { toast } from "./raidserver.js";
+import { loadCatalog, rollPiece as rollCatalogPiece, wornPieces } from "../npclooks.js";
 
 interface Kind extends ItemKind { w: number; h: number }
 interface Box { id: number; label: string; kind: "player" | "raid" | "ground"; items: InvItem[]; cols: number; rows: number }
@@ -26,8 +27,9 @@ const LOOT: Record<string, string[]> = {
 };
 
 // A piece of clothing as the server rolls one (091's wardrobe_items and wardrobe_rarity, for a page that plays without
-// it: a guest's run): a hat, top, trousers or shoes, weighted common 60 / uncommon 25 / rare 10 / very rare 3. Found
-// clothes are items only: everyone is drawn as the plain 3D model, whatever they wear.
+// it: a guest's run): a hat, top, trousers or shoes, weighted common 60 / uncommon 25 / rare 10 / very rare 3. From the
+// wardrobe's catalogue (npclooks.ts rollPiece: a real art ID, so it dresses you when worn); these stand-ins only when
+// the catalogue could not be loaded.
 const ROLL_SLOTS = ["hat", "top", "legs", "shoes"] as const, ROLL_WEIGHT = [60, 25, 10, 3];
 const ROLL_STYLES: Record<(typeof ROLL_SLOTS)[number], string[]> = {
   hat: ["Beanie", "Bucket", "Cap", "Visor"], top: ["Bomber", "Denim", "Fleece", "Varsity"],
@@ -47,6 +49,7 @@ export async function mockRaidServer(name: string, opts: { practice?: boolean; m
   const practice = opts.practice ?? true, mode = opts.mode ?? "waves";
   const kinds: Kind[] = await (await fetch(new URL("data/item-kinds.json", document.baseURI).href)).json() as Kind[];
   const K = new Map(kinds.map((k) => [k.code, k]));
+  await loadCatalog();
   let nextId = 10, cash = practice ? 99999 : 0, shown: number | null = null, view: InvView | null = null, ending = false;
   const me: Box = { id: 1, label: "You", kind: "player", items: [], cols: 6, rows: 5 };
   // the ground where you stand (thrown things that missed, things dropped): one container for the run, as the server's
@@ -190,7 +193,7 @@ export async function mockRaidServer(name: string, opts: { practice?: boolean; m
     const pool = [...(LOOT[stash] ?? LOOT.crate!), ...(PARTS[stash] ?? []).filter((c) => K.has(c))], out: InvItem[] = [];
     for (let s = 0; s < n; s++) { const code = pool[Math.floor(Math.random() * pool.length)]!; out.push(item(s, code, code === "ammo_9mm" ? 12 : 1)); }
     // now and then a piece of clothing (091's wardrobe_stash chances)
-    const pc = Math.random() < (CLOTHES[stash] ?? 0) ? rollPiece() : null, wk = pc ? K.get(`wd_${pc.slot}`) : undefined;
+    const pc = Math.random() < (CLOTHES[stash] ?? 0) ? (rollCatalogPiece() ?? rollPiece()) : null, wk = pc ? K.get(`wd_${pc.slot}`) : undefined;
     if (pc && wk) out.push({ ...item(out.length, wk.code), look: pc.id, name: `${pc.name} ${wk.label.toLowerCase()}`, rarity: pc.rarity });
     return out;
   };
@@ -225,6 +228,8 @@ export async function mockRaidServer(name: string, opts: { practice?: boolean; m
     },
     icon: iconSvg,
     worn: () => null,
+    // the wardrobe pieces you wear (npclooks.ts wornPieces): they dress you (the OD Wardrobe pack)
+    outfit: () => wornPieces(me.items),
     money: () => cash,
     holding: () => me.items.find((i) => i.slot === -6)?.kind ?? null,
     second: () => me.items.find((i) => i.slot === -7)?.kind ?? null,

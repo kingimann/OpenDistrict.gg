@@ -2,7 +2,7 @@ import type { Floor, TableWorld } from "./casinoFloor.js";
 import { paintInterior } from "./casinoInterior.js";
 import { paintChair } from "./casinoChairs.js";
 import { pool } from "./sceneDepth.js";
-import { paintCast, castPortrait, spritesOf as castSprites, actEnd, type Act, type Who } from "./casinoCast.js";
+import { paintCast, castPortrait, spritesOf as castSprites, paintDressed, dressedPortrait, actEnd, type Act, type Who } from "./casinoCast.js";
 import { SitFigure, SIT_SECONDS } from "./casinoSit.js";
 
 type Pen=CanvasRenderingContext2D;
@@ -83,11 +83,13 @@ function plinth(g:Pen,r:Geometry,rl:boolean){
 // cues (dealing, paying, sweeping, the ball's launch), else standing. Drawn once, on the back layer, so the felt and the
 // rail stand in front of her. (Owner, 2026-12-18: no drawn arms, the same dealer at blackjack and roulette.)
 function dealer(g:Pen,r:Geometry,t:number,act:Act|null){
-  const sp=castSprites({npc:"dealer"});
-  if(!sp)return;
   const [x,y]=at(r,.5,.095),s=r.u/735;
+  // (in the wardrobe's house uniform while you are dressed by it: casinoCast.ts paintDressed)
   g.save();g.translate(x,y);g.scale(s,s);
-  paintCast(g,sp,0,0,74,206,t,act);
+  if(!paintDressed(g,{npc:"dealer"},0,0,74,206,t,act)){
+    const sp=castSprites({npc:"dealer"});
+    if(sp)paintCast(g,sp,0,0,74,206,t,act);
+  }
   g.restore();
 }
 function patrons(g:Pen,s:TableWorld,key:string,w:number,h:number,time:number){
@@ -323,15 +325,23 @@ export function openRoom(root:HTMLElement,floor:Floor,key:string,join?:()=>void)
       if(who){
         const look=id===undefined?null:s.lookOf?.(id);
         const cast:Who|null=id===undefined?{npc:"guest:"+who.name}:look?{id,...look}:null;
+        const k0=who.name+":"+(who.you?1:0);
+        let dcv=figures.get(k0);
+        if(!dcv){dcv=document.createElement("canvas");figures.set(k0,dcv);}
+        const dressedFig=cast?dressedPortrait(dcv,cast,row,t,who.act):undefined;
+        // (on the live rig: the seated portrait in its act, a new pose each frame; the sit and the rise from the same rig)
         const sp=cast?castSprites(cast):null;
-        if(sp){
+        if(sp||dressedFig){
           const k=who.name+":"+(who.you?1:0);
-          let cv=figures.get(k);
-          if(!cv){cv=document.createElement("canvas");figures.set(k,cv);}
-          portrait=castPortrait(cv,sp,row,t,who.act);
+          if(dressedFig)portrait=dressedFig;
+          else{
+            let cv=figures.get(k+":3d");
+            if(!cv){cv=document.createElement("canvas");figures.set(k+":3d",cv);}
+            portrait=castPortrait(cv,sp!,row,t,who.act);
+          }
           // walking up to the chair and lowering onto it, or rising and stepping away (owner: "the animation where
           // player sits down and gets up at the casino table isnt there")
-          if(who.sat<1&&!reduce){
+          if(who.sat<1&&!reduce&&sp){
             let fig=sitters.get(k);
             if(!fig){fig=new SitFigure();sitters.set(k,fig);}
             move=fig.move(sp,face,row,who.sat,!(who.leaving||(!!depart&&who.you)),true,t);

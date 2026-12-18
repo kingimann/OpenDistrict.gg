@@ -10,6 +10,7 @@ import { cast, footLight, pool } from "./sceneDepth.js";
 // pays it: POST /api/travel/claim), and dodges puddles and road works. (Bikes and umbrellas wait for their own art.)
 import { P, setView, box, poly, shade, disc, cyl, leaves, line, ft, fy, fx, spritesFor, type Thing } from "./interior.js";
 import { dir8, sideOfRow, pose, npcSprites, type KianLook, type Sprites } from "./kian.js";
+import { drawWalker, houseLook, myWardrobeLook, loadWardrobe } from "./npclooks.js";
 import * as Art from "./streetart.js";
 import { loadObjects, drawObject, objectDef, preloadObjects, pixelsPerMetre, PLAYER_HEIGHT } from "./objects.js";
 import { loadCars, pickCar, drawCar } from "./carsprites.js";
@@ -23,6 +24,7 @@ export interface WalkHooks {
   get<T>(path: string): Promise<T>;
   post<T>(path: string, body: unknown): Promise<T>;
   look(): KianLook;
+  wardrobeLook?(): WardrobeLook;   // a confirmed full outfit (synchronous); else what the page's inventory says you wear
   onCash(cash: number): void;
   message(err: unknown): string;
   hour?(): number;   // the time of day to show (default: the player's own clock)
@@ -263,6 +265,8 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   void npcSprites("bomber-female", 220).then((s) => { pedSprites[3] = s; }).catch(() => undefined);
   const SHOPPER = 3;
   let mySpr: Sprites | null = null;
+  void loadWardrobe();   // (the live rig: you and the passers-by in the wardrobe once it is in, scene-playback)
+  let playerCycle = 0;   // (strides walked: a walk stride 1.28, a sprint 3.36)
   void spritesFor(h.look()).then((s) => { mySpr = s; }).catch(() => undefined);
 
   // ---- the events on the way (the server's), and the player
@@ -797,16 +801,38 @@ export async function openWalk(h: WalkHooks): Promise<void> {
   }
   // each person blends from one action or direction to the next (blend.ts); `who` keeps their own blend
   const blends = new WeakMap<object, Blend>();
-  function person(x: number, y: number, s: Sprites | null, walking: boolean, side: number, walked: number, now: number, scale = 1, row = side ? 6 : 2, who?: object): void {
+  // The wardrobe (npclooks.ts, the OD Wardrobe pack): once its live rig is in, you walk in what you wear and the
+  // passers-by in their own clothes from it, on live walk, sprint and idle poses; until then everyone is the 3D character.
+  const houseIds = new WeakMap<object, number>();
+  const actorKeys = new Map<string, object>();
+  const actorKey = (k: string): object => { let o = actorKeys.get(k); if (!o) { o = {}; actorKeys.set(k, o); } return o; };
+  let houseNext = 0;
+  function fitOf(who: object | undefined, key?: string): WardrobeLook | null {
+    const mine = h.wardrobeLook?.() ?? myWardrobeLook(h.look().body ?? 0);
+    if (!mine || (!who && !key)) return null;
+    if (who === me) return mine;
+    let id = key ?? "";
+    if (!key && who) { let n = houseIds.get(who); if (n === undefined) { n = houseNext++; houseIds.set(who, n); } id = `ped:${n}`; }
+    const seed = [...(w.seed + ":" + id)].reduce((t, c) => (t * 31 + c.charCodeAt(0)) >>> 0, 7);
+    return houseLook(`walk:${w.seed}:${id}`, "civilian", seed);
+  }
+  function person(x: number, y: number, s: Sprites | null, walking: boolean, side: number, walked: number, now: number, scale = 1, row = side ? 6 : 2, who?: object, key?: string): void {
     const [px, py] = sx(x, y);
     if (s) footLight(ctx, px, py, TW * 0.28 * scale, night ? 0.6 : 1);
     if (!s) return;
     const hh = ZH * PLAYER_HEIGHT * scale;   // the player's 1.75 m, as the library's scale
-    const { img, w: ww } = pose(s, walking, row, side, walked / 0.16, now / 1000, hh);
-    if (!who) { ctx.drawImage(img, px - ww / 2, py - hh, ww, hh); return; }
+    const fit = fitOf(who, key);
+    const paint = (c: CanvasRenderingContext2D): string => {
+      const player = who === me;
+      if (fit && drawWalker(c, fit, row, walking, player && me.running, player ? playerCycle : walked / 1.28, now / 1000, px, py, hh * 0.97, player ? undefined : who ?? actorKey(key ?? ""))) return `fit-${walking ? "walk" : "idle"}:${row}`;
+      const { img, w: ww } = pose(s, walking, row, side, walked / 0.16, now / 1000, hh);
+      c.drawImage(img, px - ww / 2, py - hh, ww, hh);
+      return `${walking ? "walk" : "idle"}:${row}`;
+    };
+    if (!who) { paint(ctx); return; }
     let bl = blends.get(who);
     if (!bl) { bl = new Blend(); blends.set(who, bl); }
-    bl.draw(ctx, px, py, hh, (c) => { c.drawImage(img, px - ww / 2, py - hh, ww, hh); return `${walking ? "walk" : "idle"}:${row}`; });
+    bl.draw(ctx, px, py, hh, paint);
   }
   function eventArt(e: Ev, now: number): void {
     const [ex, ey] = sx(e.x, e.y);
@@ -841,7 +867,7 @@ export async function openWalk(h: WalkHooks): Promise<void> {
     } else if (e.kind === "wallet" && !e.done) {
       box(ctx, { x: e.x - 0.15, y: e.y - 0.1, w: 0.3, d: 0.2, h: 0.06, top: "#6b3f24" } as Thing);
     } else if (e.kind === "tourist" || e.kind === "busker") {
-      person(e.x, e.y + 0.1, pedSprites[e.spr] ?? null, false, 1, 0, now, 1, 0);
+      person(e.x, e.y + 0.1, pedSprites[e.spr] ?? null, false, 1, 0, now, 1, 0, undefined, `ev:${e.i}`);
       hitY = ey - ZH; r = TW * 0.6;
       if (e.kind === "tourist" && !e.done) {
         const [mx, my] = sx(e.x - 0.25, e.y, 1.25);
@@ -994,7 +1020,9 @@ export async function openWalk(h: WalkHooks): Promise<void> {
       if (!a && free(me.x + dx, me.y) && Math.abs(dx) > Math.abs(dy) * 0.5) { me.x += dx; break; }
       if (!a && free(me.x, me.y + dy) && Math.abs(dy) > Math.abs(dx) * 0.5) { me.y += dy; break; }
     }
-    me.walked += Math.hypot(me.x - ox, me.y - oy) * (me.running ? 1.15 : 1);
+    const travelled = Math.hypot(me.x - ox, me.y - oy);
+    me.walked += travelled * (me.running ? 1.15 : 1);
+    playerCycle += travelled / (me.running ? 3.36 : 1.28);
     if (me.x === ox && me.y === oy) me.moving = false;
   }
 
