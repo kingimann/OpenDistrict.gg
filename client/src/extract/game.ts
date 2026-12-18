@@ -1,4 +1,5 @@
 import { proneMuzzle } from "./proneArms.js";
+import { Blend } from "../blend.js";
 import { flashOffset } from "./muzzle.js";
 import { cast, pool, actorShadow, hazard, panes, packingCrate } from "./sceneDepth.js";
 import { PLATE, PLATE_W, PLATE_D, PLATE_SPOTS, plateColliders, plateProject, preloadPlate, plateReady, drawPlate, occluded, type PlateView } from "./warehousePlate.js";
@@ -3520,8 +3521,18 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
         fy(ctx,y1,x+0.28,x+1.52,1.38,1.43,"#fff5c4");
         B(x+0.15,y1,1.5,0.35,0.065,0.75,"#b99262");
         B(x+0.15,y1,1.5,0.47,0.06,1.6,"#b83b32");
-        fy(ctx,y1+0.47,x+0.15,x+1.65,1.39,1.61,"#8f2924");
-        faceText("y",x+0.34,y1+0.472,1.595,"SUPPLIES",0.2,"#fff5e7");
+        // the sign board under the awning, and its name centred on it, sized to fit inside the board (owner: "fix the text
+        // on supplies truck": the letters ran off the bottom of a board shorter than they were)
+        fy(ctx,y1+0.47,x+0.15,x+1.65,1.33,1.61,"#8f2924");
+        fy(ctx,y1+0.471,x+0.19,x+1.61,1.355,1.585,"#a5332c");
+        onFace("y",x+0.15,y1+0.473,1.61,(c)=>{
+          const bw=150, bh=28;   // the board, in the face's units (100 a tile): 1.5 wide, 0.28 high
+          c.font="900 100px system-ui, sans-serif"; c.textAlign="center"; c.textBaseline="middle";
+          const m=c.measureText("SUPPLIES"), k=Math.min((bw*0.84)/m.width,(bh*0.68)/72);
+          c.translate(bw/2,bh/2); c.scale(k,k);
+          c.fillStyle="rgba(60,10,8,.55)"; c.fillText("SUPPLIES",3,5);
+          c.fillStyle="#fff5e7"; c.fillText("SUPPLIES",0,0);
+        });
         const [lx,ly]=P(x+0.94,y1+0.22,1.13);
         pool(ctx,lx,ly,TW*0.74,TW*0.53,"255,199,115",0.34);
         return;
@@ -3682,6 +3693,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     return { gait:gaitState, facing:gunRow(me.row), moving:me.walking, running:me.sprinting, armed:gunOut,
       now:t, action:meAct?.clip, frame:meAct ? (t-meAct.t0)*meAct.fps : 0, jab:t-punchT, jabRow:face };
   }
+  const meBlend = new Blend();
   function drawMe(now: number): void {
     const [px, py] = P(me.x, me.y);
     ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(px, py, TW * 0.22, TW * 0.11, 0, 0, Math.PI * 2); ctx.fill();
@@ -3691,23 +3703,32 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const fit = myOutfit();
     const prone = groundPose();
     fitFlash = null;
-    if (fit && drawOutfit(fit, tn2, px, py, h)) { /* the wardrobe owns this pose */ }
-    else if (hp > 0 && spr) {
-      const drawTop = py - h + TW * .03;
-      if (prone && drawProne(ctx, spr, { ...motion(tn2), facing: me.row, held:weapon.id }, px, drawTop, h, prone.mode, prone.phase, prone.entry)) return;
-      if (strike && striking(tn2) && drawMovingKick(ctx, spr, { ...motion(tn2), facing: strike.row }, px, drawTop, h, (tn2 - strike.t0) * STRIKE_RATE[strike.gait] / 16, strike.lead)) return;
-      if ((dive || (crouch > 0 && !strike && (!meAct || meAct.clip === "pistolfire" || meAct.clip === "pistolreload"))) &&
-          drawLowPose(ctx, spr, motion(tn2), px, drawTop, h, crouch, dive?.t ?? -1)) return;
-      const split = !meAct || meAct.clip === "pistolfire" || meAct.clip === "pistolreload";
-      if (split && (wasMovingKick || me.walking || tn2-kickT >= .75) &&
-          drawLayers(ctx,spr,motion(tn2),px,py-h+TW*.03,h)) return;
-      if (meAct && !(me.walking && split) && spr.clips?.[meAct.clip] && drawClip(ctx, spr, meAct.clip, split ? gunRow(me.row) : meAct.row, (tn2 - meAct.t0) * meAct.fps, px, py - h + TW * 0.03, h)) { /* drawn */ }
-      else if (me.walking && gunOut && spr.clips?.[me.sprinting ? "pistolrun" : "pistolwalk"]) drawClip(ctx, spr, me.sprinting ? "pistolrun" : "pistolwalk", gunRow(me.row), gaitState.phase, px, py - h + TW * 0.03, h);
-      else if (me.walking && me.sprinting && spr.clips?.run && !(tn2 - punchT < 0.5) && !(tn2 - kickT < 0.75)) drawClip(ctx, spr, "run", me.row, (me.walked / 0.42) % 8, px, py - h + TW * 0.03, h);
-      else if (me.walking && !me.sprinting && spr.clips?.walkx && !(tn2 - punchT < 0.5) && !(tn2 - kickT < 0.75)) drawClip(ctx, spr, "walkx", me.row, (me.walked / 0.16) % 8, px, py - h + TW * 0.03, h);
-      else if (gunOut && !me.walking && spr.clips?.pistolhold && !(tn2 - kickT < 0.75)) drawClip(ctx, spr, "pistolhold", gunRow(me.row), (tn2 * 6) % 8, px, py - h + TW * 0.03, h);
-      else figure(spr, px, py, h, me.row, me.walking, me.walked, now, (tn2 - punchT), -1, tn2 - hurtT, false, tn2 - kickT);
-    } else figure(spr, px, py, h, me.row, me.walking, me.walked, now, (tn2 - punchT), hp <= 0 ? tn2 - deadT : -1, tn2 - hurtT, false, tn2 - kickT);
+    // drawn through a blend (blend.ts): a change of action or direction fades from the last frame instead of jumping
+    let early = false;
+    meBlend.draw(ctx, px, py, h, (c) => {
+      const fk = fit ? drawOutfit(fit, tn2, px, py, h, c) : null;
+      if (fk) return fk;   // (the wardrobe owns this pose)
+      if (hp > 0 && spr) {
+        const drawTop = py - h + TW * .03;
+        if (prone && drawProne(c, spr, { ...motion(tn2), facing: me.row, held:weapon.id }, px, drawTop, h, prone.mode, prone.phase, prone.entry)) { early = true; return `prone-${prone.mode}:${me.row}`; }
+        if (strike && striking(tn2) && drawMovingKick(c, spr, { ...motion(tn2), facing: strike.row }, px, drawTop, h, (tn2 - strike.t0) * STRIKE_RATE[strike.gait] / 16, strike.lead)) { early = true; return `strike:${strike.row}`; }
+        if ((dive || (crouch > 0 && !strike && (!meAct || meAct.clip === "pistolfire" || meAct.clip === "pistolreload"))) &&
+            drawLowPose(c, spr, motion(tn2), px, drawTop, h, crouch, dive?.t ?? -1)) { early = true; return `${dive ? "dive" : "low"}:${dive ? dive.row : me.row}`; }
+        const split = !meAct || meAct.clip === "pistolfire" || meAct.clip === "pistolreload";
+        if (split && (wasMovingKick || me.walking || tn2-kickT >= .75) &&
+            drawLayers(c,spr,motion(tn2),px,py-h+TW*.03,h)) { early = true; return `layers-${me.walking ? (me.sprinting ? "run" : "walk") : "stand"}${gunOut ? "-gun" : ""}:${me.row}`; }
+        if (meAct && !(me.walking && split) && spr.clips?.[meAct.clip] && drawClip(c, spr, meAct.clip, split ? gunRow(me.row) : meAct.row, (tn2 - meAct.t0) * meAct.fps, px, py - h + TW * 0.03, h)) return `${meAct.clip}:${split ? gunRow(me.row) : meAct.row}`;
+        if (me.walking && gunOut && spr.clips?.[me.sprinting ? "pistolrun" : "pistolwalk"]) { drawClip(c, spr, me.sprinting ? "pistolrun" : "pistolwalk", gunRow(me.row), gaitState.phase, px, py - h + TW * 0.03, h); return `${me.sprinting ? "pistolrun" : "pistolwalk"}:${gunRow(me.row)}`; }
+        if (me.walking && me.sprinting && spr.clips?.run && !(tn2 - punchT < 0.5) && !(tn2 - kickT < 0.75)) { drawClip(c, spr, "run", me.row, (me.walked / 0.42) % 8, px, py - h + TW * 0.03, h); return `run:${me.row}`; }
+        if (me.walking && !me.sprinting && spr.clips?.walkx && !(tn2 - punchT < 0.5) && !(tn2 - kickT < 0.75)) { drawClip(c, spr, "walkx", me.row, (me.walked / 0.16) % 8, px, py - h + TW * 0.03, h); return `walk:${me.row}`; }
+        if (gunOut && !me.walking && spr.clips?.pistolhold && !(tn2 - kickT < 0.75)) { drawClip(c, spr, "pistolhold", gunRow(me.row), (tn2 * 6) % 8, px, py - h + TW * 0.03, h); return `pistolhold:${gunRow(me.row)}`; }
+        figure(spr, px, py, h, me.row, me.walking, me.walked, now, (tn2 - punchT), -1, tn2 - hurtT, false, tn2 - kickT, "", c);
+        return `${tn2 - kickT < 0.75 ? "kick" : tn2 - punchT < 0.5 ? "punch" : tn2 - hurtT < 0.5 ? "hurt" : me.walking ? "walk" : "idle"}:${me.row}`;
+      }
+      figure(spr, px, py, h, me.row, me.walking, me.walked, now, (tn2 - punchT), hp <= 0 ? tn2 - deadT : -1, tn2 - hurtT, false, tn2 - kickT, "", c);
+      return `${hp <= 0 ? "dead" : me.walking ? "walk" : "idle"}:${me.row}`;
+    });
+    if (early) return;
     // weighed down: a sweat drop over the head
     if (me.walking && (srv ? srv.speed() < 0.75 : loadFactor(bagKg()).label === "Overloaded")) { ctx.fillStyle = "#9fd0ff"; ctx.beginPath(); ctx.arc(px + TW * 0.14, py - h - 4 - (now / 60) % 6, 3, 0, Math.PI * 2); ctx.fill(); }
   }
@@ -3724,9 +3745,9 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
   // phase, independently of the shooting, kick, reload or crouch clock.
   const fitFrame = document.createElement("canvas") as HTMLCanvasElement & { wardrobeMuzzle?: [number,number] | null };
   let fitFlash: [number,number] | null = null;
-  function drawOutfit(look: WardrobeLook, t: number, px: number, py: number, h: number): boolean {
+  function drawOutfit(look: WardrobeLook, t: number, px: number, py: number, h: number, out: CanvasRenderingContext2D = ctx): string | null {
     const renderer = wardrobe();
-    if (!renderer) return false;
+    if (!renderer) return null;
     const prone = groundPose(), moving = hp > 0 && me.walking, gait = gaitState.cycles;
     let key = "idle", ph = (t / 2.6) % 1, row = me.row;
     if (hp <= 0) { key = "death"; ph = (t - deadT) / 1.1; }
@@ -3746,7 +3767,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     else if (crouch > 0) { key = (gunOut ? "pistol" : "") + (moving ? "crouchwalk" : "crouchidle"); ph = moving ? gait : ph; }
     else if (moving) { key = (gunOut ? "pistol" : "") + (me.sprinting ? "run" : "walk"); ph = gait; }
     else if (gunOut) key = "pistolhold";
-    if (!renderer.motions[key]) return false;
+    if (!renderer.motions[key]) return null;
     const wear = spr?.wear;
     const level = (part: "shirt" | "pants" | "shoes"): number => {
       const d = wear?.[part];
@@ -3761,17 +3782,17 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       ...(lowGunReady() && meAct?.clip === "pistolreload" ? { reload:Math.max(0,Math.min(1,(t-meAct.t0)*meAct.fps/8)) } : {})
     });
     const scale = h / 428;
-    ctx.drawImage(fitFrame, px - 294 * scale, py - 474 * scale, 588 * scale, 588 * scale);
+    out.drawImage(fitFrame, px - 294 * scale, py - 474 * scale, 588 * scale, 588 * scale);
     if (fitFrame.wardrobeMuzzle) {
       const [mx,my] = fitFrame.wardrobeMuzzle;
       fitFlash = [(mx - 294) / 428, (my - 474) / 428];
     }
-    return true;
+    return `fit-${key}:${row & 7}`;
   }
   // a figure: the punch (its clip, or a lunge), the fall, a red flash when hurt; zombies tinted green and slumped
   const scratch = document.createElement("canvas"), sctx = scratch.getContext("2d")!;
   function figure(sp: Sprites | null, px: number, py: number, h: number, row: number, walking: boolean, walked: number, now: number,
-                  sincePunch: number, sinceDeath: number, sinceHurt: number, zombie: boolean, sinceKick = -1, tint = ""): void {
+                  sincePunch: number, sinceDeath: number, sinceHurt: number, zombie: boolean, sinceKick = -1, tint = "", out: CanvasRenderingContext2D = ctx): void {
     const top = py - h + TW * 0.03;
     const paint = (c: CanvasRenderingContext2D, ox: number, oy: number): void => {
       if (!sp) { c.fillStyle = zombie ? "#6f8f4a" : "#e8692a"; c.beginPath(); c.arc(ox, oy + h * 0.5, TW * 0.15, 0, Math.PI * 2); c.fill(); return; }
@@ -3785,7 +3806,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
       if (sinceDeath >= 0) { c.save(); c.translate(ox, oy + h); c.rotate(Math.min(1, sinceDeath * 3) * Math.PI / 2 * (row >= 5 ? -1 : 1)); c.drawImage(img, -w / 2, -h, w, h); c.restore(); return; }
       c.drawImage(img, ox - w / 2 + Math.sin(a) * lunge, oy + Math.cos(a) * lunge * 0.5, w, h);
     };
-    if (!zombie && !tint && !(sinceHurt >= 0 && sinceHurt < 0.18)) { paint(ctx, px, top); return; }
+    if (!zombie && !tint && !(sinceHurt >= 0 && sinceHurt < 0.18)) { paint(out, px, top); return; }
     // drawn off to the side, then tinted: green and dark for a zombie, red for a moment when hurt
     const W2 = Math.ceil(h * 1.4), H2 = Math.ceil(h * 1.25);
     if (scratch.width < W2 || scratch.height < H2) { scratch.width = W2; scratch.height = H2; }
@@ -3794,7 +3815,7 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     sctx.globalCompositeOperation = "source-atop";
     sctx.fillStyle = sinceHurt >= 0 && sinceHurt < 0.18 ? "rgba(255,60,50,.55)" : tint || "rgba(70,120,50,.55)";
     sctx.fillRect(0, 0, scratch.width, scratch.height);
-    ctx.drawImage(scratch, 0, 0, W2, H2, px - W2 / 2, top - (H2 - h - h * 0.12), W2, H2);
+    out.drawImage(scratch, 0, 0, W2, H2, px - W2 / 2, top - (H2 - h - h * 0.12), W2, H2);
   }
   // the person inside a place: turned toward you when you are near, a marker over their head (! a favour to ask, ✓ done)
   function drawNpc(now: number): void {
@@ -3842,7 +3863,17 @@ export function openExtraction(host: HTMLElement, hooks: ExtractHooks): { close(
     const h = TW * 0.56 * 1.9, moving = z.state === "chase" || (z.state === "wander" && (z.dir[0] || z.dir[1]) !== 0);
     // the wind-up: a shake and a warning over the head
     const shake = z.state === "windup" ? Math.sin(t * 60) * 2 : 0;
-    if (heads.naturalWidth) {
+    // dying (owner: "the way zombies die i dont like"): an intact zombie plays the art's own death (it crumples, 9 frames
+    // in its direction), then lies in the dead pose until the body fades; one that lost a limb keeps the jointed body
+    // (the death sheet would put the limb back), which buckles at the knees and tips over (zedRig.ts)
+    if (z.state === "dead" && !(z.missing ?? 0) && zArt && zspr?.clips?.death) {
+      const big = z.kind ? TOUGH[z.kind].size : 1, hh = h * big, top = py - hh + TW * 0.03;
+      if (z.kind === "brute") ctx.filter = "saturate(1.5) hue-rotate(-35deg) brightness(.8)"; else if (z.kind === "runner") ctx.filter = "saturate(.6) brightness(1.18)";
+      const frames = 9, fps = 10, f = z.t * fps;   // (the sheet's own pace: 0.9 s to the ground)
+      if (f < frames - 0.5 || !zspr.clips.dead) drawClip(ctx, zspr, "death", z.row, Math.min(frames - 1, f), px, top, hh);
+      else drawClip(ctx, zspr, "dead", z.row, 0, px, top, hh);
+      ctx.filter = "none";
+    } else if (heads.naturalWidth) {
       const big = z.kind ? TOUGH[z.kind].size : 1;
       ctx.save(); ctx.translate(px, py); ctx.scale(h * big / 200, h * big / 200);
       if (z.kind === "brute") ctx.filter = "saturate(1.5) hue-rotate(-35deg) brightness(.8)"; else if (z.kind === "runner") ctx.filter = "saturate(.6) brightness(1.18)";
