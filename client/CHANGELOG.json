@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.88",
+    "date": "2026-12-18",
+    "title": "Jump",
+    "notes": [
+      "Press J to jump, from standing, walking or sprinting. You keep moving the way you were going, can face or aim another way, and land straight back into your stride.",
+      "Jump has its own key in the controls menu, so you can move it to any key you like. If you had already given J to something else, the jump takes a free key instead; check the controls menu.",
+      "On touch screens, Jump sits with Crouch, Prone and Dive.",
+      "A jump is only a jump: it does not clear obstacles, dodge hits or let you attack, shoot, reload or use items in the air. You cannot jump while crouched, prone, diving, reloading or busy, and getting hit ends it.",
+      "Other players in your room see you jump."
+    ]
+  },
+  {
     "version": "0.87",
     "date": "2026-12-18",
     "title": "Casino people match the players",
