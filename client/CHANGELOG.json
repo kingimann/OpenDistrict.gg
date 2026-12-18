@@ -1,5 +1,20 @@
 [
   {
+    "version": "1.27",
+    "date": "2026-12-18",
+    "title": "A better chat, and a safer one",
+    "notes": [
+      "Chat has its own panel now, on the map, in zombie runs and raids, and at the casino tables. Press Enter to chat and Esc to close it (at the casino, tap the chat button). While you type, your keys only go into the chat, never to your character.",
+      "Tabs for every kind of chat, each with a count of new messages: Local (players near you on the map), Party, Global (everyone online), your friends' messages, and the match or table you are in. Messages show the time and staff badges, and you can add emoji.",
+      "Tap a name to message that player, or to report the message. A report sends the staff the message and what was said before it.",
+      "The game now checks every message before anyone sees it. Slurs and hate, scams (like \"free money\" or anyone asking for your password), links to other sites and spam are not sent, and you are told why.",
+      "For your safety, phone numbers, email addresses and home addresses can't be shared in chat.",
+      "Swear words are shown as **** unless you turn on Show swear words in the chat settings (the gear button).",
+      "Sending blocked messages again and again gets you a short automatic mute, a little longer each time. If you are muted, the chat tells you for how many minutes.",
+      "Moderators can now remove a message for everyone at once, and mute players straight from the chat."
+    ]
+  },
+  {
     "version": "1.26",
     "date": "2026-12-18",
     "title": "Homes for rent, land for sale, and a clearer property card",

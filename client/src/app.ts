@@ -29,7 +29,8 @@ import { findRoute, estimate, durationText, distanceText, metersBetween } from "
 import { errandText, runErrand } from "./errands.js";
 import { initPhone } from "./phone.js";
 import { initSocial, partyIds } from "./social.js";
-import { initMapLive } from "./maplive.js";
+import { EMOTES, emote, initMapLive, showSaid } from "./maplive.js";
+import { chatServerUrl, mountChat, setChatVisible } from "./chat.js";
 import { setRoomConfig } from "./room.js";
 import { setSafe, watchUpdates } from "./netupdate.js";
 import { initGuard, guardSignedIn, setAdmin, showSuspended } from "./guard.js";
@@ -252,6 +253,7 @@ function showPlayer(p: Player | null): void {
   if (p && p.id !== staffFor) { staffFor = p.id; void refreshMyStatus(toast); }
   else if (!p) { staffFor = 0; void refreshMyStatus(); }
   $("stats").hidden = !p;
+  setChatVisible(!!p);   // (chat.ts: in the game, not on the sign-in screen)
   $("btn-inv").hidden = !p;
   $("btn-signin").hidden = !!p;
   $("btn-save").hidden = !p || !p.guest;
@@ -2646,13 +2648,16 @@ interface PageConfig {
   supabase?: { url: string; key: string }; // the project (map blocks, email sign-in) when the API is the Edge Function
   mapLoader?: string;        // the map loader (Edge Function openwar-map): called while parts of the map are still coming
   realtime?: RealtimeConfig; // Supabase Realtime; absent: the native server's SSE stream
+  gameserver?: string;       // the game server (wss://...): matches, matchmaking and live chat
 }
 
 async function start(): Promise<void> {
+  let gameCfg: PageConfig = {};
   try {
     const res = await fetch("config.json");
     if (res.ok) {
       const cfg = (await res.json()) as PageConfig;
+      gameCfg = cfg;
       if (cfg.api) Api.setBase(cfg.api);
       if (cfg.mapLoader) mapLoader = cfg.mapLoader;
       if (cfg.supabase) {
@@ -2673,6 +2678,10 @@ async function start(): Promise<void> {
   } catch {
     // no config: everything from this site
   }
+  // chat (client/src/chat.ts, over the game server's /chat; every line judged by the server): Local (players near you on
+  // the map, with a bubble over them), Party, Global and your friends' DMs; Enter opens it, the map's emotes are in it
+  mountChat({ place: "map", primary: { ch: "local", label: "Local" }, server: chatServerUrl(gameCfg), enterKey: true, toast,
+    emotes: { list: EMOTES, send: emote }, onLine: (l) => { if (l.ch === "local" && l.from) showSaid(l.from.id, l.body, !!l.mine); } });
   void loadPlaceKinds();
   map.start();
   splash(45, "Finding your city…");

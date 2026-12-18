@@ -1,18 +1,21 @@
 // Other players on the city map, live (owner, 2026-12-16: "improve the multiplayer", "all of them"): everyone signed in
 // shares one map room (room.ts). A player says where they stand, or the trip they are on (its route and when it starts
 // and ends), only when that changes and once in a while; everyone else moves them along it smoothly by the clock,
-// the same way the map moves your own character. Names over them, chat bubbles and emotes (a small bar), and a tap on
-// a name to report someone (guard.ts). Nothing here is the server's record of anything: positions and words only.
+// the same way the map moves your own character. Names over them, chat bubbles and emotes, and a tap on a name to
+// report someone (guard.ts). Nothing here is the server's record of anything: positions only.
+// Chat (owner, 2026-12-18: the server has the final say on what is sent): what players say is no longer sent over
+// Realtime, where any page could claim any name and a muted player could still be heard. It goes through the game
+// server's chat (chat.ts, gameserver/src/chat.ts), which checks every line before anyone gets it; the map only shows a
+// local line it was given (showSaid) as a bubble over the player. The emotes stay here: six fixed pictures, no words.
 import { Room, roomsAvailable } from "./room.js";
 import { netBadge } from "./net.js";
 import { setSafe, watchUpdates } from "./netupdate.js";
 import { latToY, lonToX, TILE } from "./geo.js";
 import { reportPlayer } from "./guard.js";
 import { addFriend, inviteToParty } from "./social.js";
-// staff badges and mutes (server migration 104): a badge only when the id AND the name a player announces match the
-// server's public staff list (presence is self-reported, so a claimed badge means nothing); a muted player's words
-// are hidden here, and a muted page does not send them (chat over Realtime never reaches the server to be refused)
-import { badgeHtml, injectStaffStyles, isMuted, muteLine, roleOfClaim } from "./staff.js";
+// staff badges (server migration 104): a badge only when the id AND the name a player announces match the server's
+// public staff list (presence is self-reported, so a claimed badge means nothing)
+import { badgeHtml, injectStaffStyles, roleOfClaim } from "./staff.js";
 
 export interface MapLiveHooks {
   me(): { id: number; name: string; level: number } | null;   // signed in (guests are not on the map)
@@ -25,8 +28,8 @@ interface Other {
   id: string; pid: number; name: string; level: number; loc: [number, number] | null; route: number[] | null; cum: number[];
   depart: number; arrive: number; seen: number; said: string; saidAt: number; emote: string; emoteAt: number;
 }
-const EMOTES = ["👋", "😂", "👍", "🔥", "😡", "💸"];
-const SAY_S = 7, EMOTE_S = 4, SAY_MAX = 80, SAY_GAP_MS = 2500, BEAT_MS = 25000, GONE_MS = 70000;
+export const EMOTES = ["👋", "😂", "👍", "🔥", "😡", "💸"];
+const SAY_S = 7, EMOTE_S = 4, SAY_MAX = 80, BEAT_MS = 25000, GONE_MS = 70000;
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 let hooks: MapLiveHooks | null = null;
@@ -41,15 +44,11 @@ export function initMapLive(h: MapLiveHooks): void {
   hooks = h;
   injectStaffStyles();
   const layer = document.createElement("div"); layer.id = "live-layer"; document.body.appendChild(layer);
+  // (the old bar held the emotes and the Realtime "say": the emotes are in the chat panel now, chat.ts; the bar stays,
+  // hidden, for the room's network badge)
   const bar = document.createElement("div"); bar.id = "live-bar"; bar.hidden = true;
-  bar.innerHTML = `<button type="button" class="lb-toggle" aria-expanded="false" title="Chat with players near you">💬<b id="lb-n"></b></button>
-    <form class="lb-box" hidden><div class="lb-emotes">${EMOTES.map((e) => `<button type="button" data-emote="${e}">${e}</button>`).join("")}</div>
-      <div class="lb-say"><input maxlength="${SAY_MAX}" placeholder="Say something to players nearby" aria-label="Say something"><button type="submit" class="gold small">Say</button></div></form>`;
+  bar.innerHTML = `<b id="lb-n" hidden></b>`;
   document.body.appendChild(bar);
-  const box = bar.querySelector<HTMLFormElement>(".lb-box")!, input = bar.querySelector("input")!, toggle = bar.querySelector<HTMLButtonElement>(".lb-toggle")!;
-  toggle.addEventListener("click", () => { box.hidden = !box.hidden; toggle.setAttribute("aria-expanded", String(!box.hidden)); if (!box.hidden) input.focus(); });
-  box.addEventListener("submit", (e) => { e.preventDefault(); say(input.value); input.value = ""; });
-  bar.addEventListener("click", (e) => { const em = (e.target as HTMLElement).closest<HTMLElement>("[data-emote]")?.dataset.emote; if (em) emote(em); });
   // a tap on someone: a small card (add them as a friend, invite them to your party, report them)
   const card = document.createElement("div"); card.id = "live-card"; card.hidden = true; document.body.appendChild(card);
   layer.addEventListener("click", (e) => {
@@ -81,7 +80,6 @@ function check(): void {
   const want = me && roomsAvailable() ? me.id : 0;
   if (want !== roomFor) {
     room?.close(); room = null; others.clear(); roomFor = want;
-    (document.getElementById("live-bar") as HTMLElement).hidden = !want;
     if (want && me) {
       room = new Room("map-1", { id: `p${me.id}`, name: me.name });
       room.track({ level: me.level });
@@ -94,7 +92,6 @@ function check(): void {
       room.onState((st) => { if (st === "live") announce(true); });
       room.onLeave((id) => others.delete(id));
       room.on("here", (p, from) => heard(from, p), { latest: true });
-      room.on("say", (p, from) => { const o = others.get(from); if (o && !isMuted(o.pid)) { o.said = String(p.t ?? "").slice(0, SAY_MAX); o.saidAt = performance.now(); o.seen = o.saidAt; } });
       room.on("emote", (p, from) => { const o = others.get(from); const e = String(p.e ?? ""); if (o && EMOTES.includes(e)) { o.emote = e; o.emoteAt = performance.now(); o.seen = o.emoteAt; } });
     }
   }
@@ -140,17 +137,13 @@ function atNow(o: Other, now: number): [number, number] | null {
   return [o.route[i]! + (o.route[i + 2]! - o.route[i]!) * t, o.route[i + 1]! + (o.route[i + 3]! - o.route[i + 1]!) * t];
 }
 
-function say(text: string): void {
-  const t = text.replace(/\s+/g, " ").trim().slice(0, SAY_MAX);
-  if (!t || !room) return;
-  const muted = muteLine();
-  if (muted) { const input = document.querySelector<HTMLInputElement>("#live-bar input"); if (input) { input.value = ""; input.placeholder = muted; } return; }
-  const now = performance.now();
-  if (now - lastSaid < SAY_GAP_MS) return;
-  lastSaid = now; mySaid = t; mySaidAt = now;
-  room.sendReliable("say", { t });
+/** A local chat line the game server delivered (already judged): a bubble over the player who said it, or over me. */
+export function showSaid(pid: number, text: string, mine: boolean): void {
+  const t = text.slice(0, SAY_MAX), now = performance.now();
+  if (mine) { mySaid = t; mySaidAt = now; return; }
+  for (const o of others.values()) if (o.pid === pid) { o.said = t; o.saidAt = now; }
 }
-function emote(e: string): void {
+export function emote(e: string): void {
   if (!room || !EMOTES.includes(e)) return;
   const now = performance.now();
   if (now - lastSaid < 800) return;
@@ -181,7 +174,7 @@ function draw(): void {
     inView++;
     const far = v.zoom < 14;   // (zoomed out: just a dot)
     marks.push(`<div class="lv-mark${party.has(o.pid) ? " mate" : ""}${o.route && now < o.arrive ? " moving" : ""}${far ? " far" : ""}" style="transform:translate(${x.toFixed(1)}px,${y.toFixed(1)}px)" data-pid="${o.pid}" data-name="${esc(o.name)}">`
-      + `${bubble(isMuted(o.pid) ? "" : o.said, isMuted(o.pid) ? -1e9 : o.saidAt, o.emote, o.emoteAt)}<i></i>${far ? "" : `<span>${esc(o.name)}${badgeHtml(roleOfClaim(o.pid, o.name))} <small>${o.level}</small></span>`}</div>`);
+      + `${bubble(o.said, o.saidAt, o.emote, o.emoteAt)}<i></i>${far ? "" : `<span>${esc(o.name)}${badgeHtml(roleOfClaim(o.pid, o.name))} <small>${o.level}</small></span>`}</div>`);
   }
   // my own words, over my character
   const mine = hooks.myAt();

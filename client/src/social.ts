@@ -164,7 +164,11 @@ async function call<T>(path: string, body: Record<string, unknown> = {}): Promis
   if (busy) return null;
   busy = true;
   try {
-    return await Api.post<T>(path, { key: hooks.key(), ...body });
+    const r = await Api.post<T>(path, { key: hooks.key(), ...body });
+    // a message the chat filter refused (server migration 109): the thread or the party comes back, with why
+    const blocked = (r as { blocked?: string } | null)?.blocked;
+    if (blocked) hooks.toast(blocked, true);
+    return r;
   } catch (err) {
     hooks.toast(err instanceof Error ? err.message : String(err), true);
     return null;
