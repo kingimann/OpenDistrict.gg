@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.77",
+    "date": "2026-12-18",
+    "title": "Eat and drink each thing for real",
+    "notes": [
+      "Food and drink each have their own animation in extraction and zombie mode: you sip a soda or coffee, slurp a slushie, bite a hot dog or donut, crunch chips, unwrap a candy bar or energy bar, and chew jerky. This works in your own clothes and in found clothes.",
+      "Extraction now shows you eating and drinking too, not only zombie mode. Nothing about what items do has changed."
+    ]
+  },
+  {
     "version": "0.76",
     "date": "2026-12-18",
     "title": "Health, hunger, thirst and energy in every mode",
