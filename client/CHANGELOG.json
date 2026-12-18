@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.22",
+    "date": "2026-12-18",
+    "title": "Straight into Port Calder",
+    "notes": [
+      "New players start in Port Calder right away; there's no city to pick any more.",
+      "The sign-in screen no longer has \"Just look around\", and it now describes the game's own city."
+    ]
+  },
+  {
     "version": "1.21",
     "date": "2026-12-18",
     "title": "A cleaner top bar",
