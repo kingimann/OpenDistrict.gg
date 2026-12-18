@@ -3,7 +3,7 @@
 // messages generated from the OkayScript server.
 import { stageHTML, startStage } from "./loadstage.js";
 import { Room, roomsAvailable, guestId } from "./room.js";
-import { zonesNear, metresTo, RARITY, type RaidZone } from "./raidzones.js";
+import { zonesNear, metresTo, insideZone, RARITY, type RaidZone } from "./raidzones.js";
 import * as Api from "./api.js";
 import * as Email from "./emailauth.js";
 import { GameMap } from "./map.js";
@@ -2755,7 +2755,7 @@ function zoneActs(): void {
   // (square zones: inside when within `radius` metres of the centre on both axes; the distance is to the nearest side)
   const at = map.characterAt();
   const ex = at ? metresTo([at[0], z.lat], [z.lon, z.lat]) : 0, ey = at ? metresTo([z.lon, at[1]], [z.lon, z.lat]) : 0;
-  const d = at ? Math.max(ex, ey) : null, inside = d !== null && d <= z.radius;
+  const d = at ? Math.max(ex, ey) : null, inside = !!at && insideZone(z, at);   // (a city zone: its block exactly)
   const hrs = Math.max(1, Math.round((z.ends - Date.now()) / 3600000));
   $("pc-hours").textContent = `${RARITY[z.rarity].label} raid · danger ${"★".repeat(z.danger)}${"☆".repeat(3 - z.danger)} · gone in ${hrs} h`;
   $("pc-hours").className = "";

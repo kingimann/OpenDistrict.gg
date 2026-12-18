@@ -1386,7 +1386,10 @@ export class GameMap {
       // circles i want them to square"), with the corners only slightly rounded, standing still
       ctx.save();
       ctx.beginPath();
-      ctx.roundRect(cx - rpx, cy - rpx, rpx * 2, rpx * 2, Math.min(10, rpx * 0.06));
+      // (a city zone covers its block exactly: the block's outline; otherwise the square)
+      const ring = z.ring && z.ring.length > 2 ? z.ring.map(([lo, la]) => [this.sx(lonToX(lo)), this.sy(latToY(la))] as [number, number]) : null;
+      if (ring) { ctx.moveTo(ring[0]![0], ring[0]![1]); for (const q of ring.slice(1)) ctx.lineTo(q[0], q[1]); }
+      else ctx.roundRect(cx - rpx, cy - rpx, rpx * 2, rpx * 2, Math.min(10, rpx * 0.06));
       ctx.closePath();
       const g = ctx.createRadialGradient(cx, cy, rpx * 0.1, cx, cy, rpx * 1.1);
       g.addColorStop(0, rgba(0.06)); g.addColorStop(0.7, rgba(0.14)); g.addColorStop(1, rgba(0.26));
@@ -1397,7 +1400,7 @@ export class GameMap {
       // its name and danger, on a frosted chip
       if (this.zoom >= 12.5) {
         const label = `${z.name}`, stars = "★".repeat(z.danger) + "☆".repeat(3 - z.danger);
-        const ly = cy - rpx - 26;   // (above the square, clear of the district's own name in the middle)
+        const top = ring ? Math.min(...ring.map((q) => q[1])) : cy - rpx, ly = top - 26;   // (above the zone, clear of the district's own name in the middle)
         ctx.save();
         ctx.font = "700 13px Inter, 'Segoe UI', system-ui, sans-serif";
         const w = Math.max(ctx.measureText(label).width, 128) + 26;
@@ -1408,7 +1411,7 @@ export class GameMap {
         ctx.font = "700 11px Inter, 'Segoe UI', system-ui, sans-serif"; ctx.fillStyle = rgba(1); ctx.fillText(`${RARITY[z.rarity].label.toUpperCase()} ${stars}  ·  ${n === undefined ? "RAID" : `👥 ${n}`}`, cx, ly + 9);
         ctx.restore();
       }
-      this.zoneDrawn.push({ x: cx, y: cy, r: rpx, zone: z });
+      this.zoneDrawn.push({ x: cx, y: cy, r: ring ? Math.max(...ring.map((q) => Math.max(Math.abs(q[0] - cx), Math.abs(q[1] - cy)))) : rpx, zone: z });
     }
     this.canvas.dataset.zones = JSON.stringify(this.zoneDrawn.map((d) => ({ id: d.zone.id, name: d.zone.name, x: Math.round(d.x), y: Math.round(d.y), r: Math.round(d.r) })));
   }
